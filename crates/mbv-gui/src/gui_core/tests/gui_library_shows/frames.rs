@@ -1,15 +1,18 @@
-//! Tests of the Shows destination's neutral list frame
-//! (`gui-component-architecture` design D6, task 2.3): the All series tree
-//! becomes one `GuiListFrame` with a row per role it emits and its A to Z rail,
-//! and the New and Upcoming lists become one flat `GuiListFrame` each. The
-//! tests read the frame the projection mints from `App` data, so they guard the
-//! mapping and not a hand-built frame.
+//! Tests of the Shows destination's neutral frames (`gui-component-architecture`
+//! design D6 and D5, tasks 2.3 and 2.4): the All series tree becomes one
+//! `GuiListFrame` with a row per role it emits and its A to Z rail, the New and
+//! Upcoming lists become one flat `GuiListFrame` each, and the selected series
+//! or episode becomes one `GuiHeroFrame` whose body is the selected season's
+//! episodes. The tests read the frames the projection mints from `App` data, so
+//! they guard the mapping and not a hand-built frame.
 
 use super::*;
-use crate::bridge::frame::library::GuiShowsList;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::library::{GuiShowsDetail, GuiShowsList};
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
+    GuiHomeRowStateFrame, GuiListFrame, GuiListHeadingFrame, GuiListId, GuiListRowFrame,
+    GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey,
+    GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
 };
 
 /// The Shows list's neutral frame over `app`'s projection, as the neutral
@@ -23,6 +26,14 @@ fn shows_list_frame(app: &mut App) -> GuiListFrame {
     .expect("a content view mints a list frame")
 }
 
+/// The Shows Hero's neutral frame over `app`'s projection, as the neutral
+/// section carries it.
+fn shows_hero_frame(app: &mut App) -> crate::bridge::frame::hero::GuiHeroFrame {
+    GuiShowsDetail::from_projection(&crate::gui_core::test_support::gui_shows_projection(app, 0))
+        .hero_frame()
+        .expect("the selected row has a Hero")
+}
+
 /// The row `key` names, in paint order.
 fn row<'a>(frame: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
     frame
@@ -30,6 +41,14 @@ fn row<'a>(frame: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
         .iter()
         .find(|row| row.key.as_str() == key)
         .unwrap_or_else(|| panic!("the list holds no row {key}"))
+}
+
+/// The body list of `hero`, which only a series Hero carries.
+fn workspace_body(hero: &crate::bridge::frame::hero::GuiHeroFrame) -> &GuiListFrame {
+    let GuiHeroBodyFrame::Workspace(body) = &hero.body else {
+        panic!("the series Hero paints a Workspace body");
+    };
+    body
 }
 
 /// A letter heading above the first series of its letter (design D6): a
@@ -279,4 +298,136 @@ fn the_upcoming_view_projects_display_only_rows() {
         flat.hover_actions.actions.is_empty(),
         "a display-only premiere takes no play and no enqueue"
     );
+}
+
+/// The series Hero (design D5): the series' header pills, its block over the
+/// selected season with the episode count, the Play and Enqueue actions, the
+/// heart, and the Episodes body with its season dropdown and the playing row.
+#[test]
+fn the_series_hero_projects_its_facts_and_episodes_body() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+    let mut playing = make_item("Pilot", "Episode");
+    playing.id = "ep-1".into();
+    app.adopt_playing_queue_items_with_active_for_test(
+        vec![mbv_queue::QueueItem::Emby(Box::new(playing))],
+        0,
+        0,
+    );
+    app.edit_player_status_for_test(|status| {
+        status.active = true;
+        status.current_idx = 0;
+    });
+
+    let hero = shows_hero_frame(&mut app);
+
+    assert_eq!(hero.header.title, "Alfred");
+    assert_eq!(
+        hero.header
+            .pills
+            .iter()
+            .map(|pill| pill.segments.iter().map(|s| s.text.as_str()).collect())
+            .collect::<Vec<String>>(),
+        ["2013 - 2022", "Drama", "2 Seasons"]
+    );
+    assert_eq!(hero.detail.label, "Alfred");
+    assert_eq!(hero.detail.name.as_deref(), Some("Season 1"));
+    assert!(!hero.detail.name_episode);
+    assert_eq!(
+        hero.detail.pills[0].segments,
+        [GuiMetaSegmentFrame {
+            text: "2 episodes".to_owned(),
+            kind: GuiMetaKindFrame::Plain,
+        }]
+    );
+    assert_eq!(hero.detail.rows.len(), 1, "the Network row");
+    assert_eq!(
+        hero.actions
+            .iter()
+            .map(|action| (action.id.as_str(), action.label.as_str()))
+            .collect::<Vec<_>>(),
+        [("play", "Play"), ("enqueue", "Enqueue")]
+    );
+    let favourite = hero
+        .favourite
+        .as_ref()
+        .expect("a series supports favourites");
+    assert_eq!(favourite.item.as_str(), "series-a");
+    assert!(!favourite.favourite);
+
+    let body = workspace_body(&hero);
+    assert_eq!(body.id, GuiListId::new("shows-hero:series-a"));
+    assert_eq!(
+        body.header.heading,
+        GuiListHeadingFrame::Title("Episodes".to_owned())
+    );
+    let seasons = &body.header.choices[0];
+    assert_eq!(seasons.id.as_str(), "seasons");
+    assert_eq!(seasons.label, "Season 1");
+    let entries: Vec<(&str, &str, bool)> = seasons
+        .entries
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.label.as_str(), entry.checked))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("season-1", "Season 1", true),
+            ("season-2", "Season 2", false)
+        ]
+    );
+    let rows: Vec<(&str, &str, &str)> = body
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.key.as_str(),
+                row.cells.number.as_deref().unwrap_or_default(),
+                row.cells.title.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [("ep-1", "1", "Pilot"), ("ep-2", "2", "Second")]);
+    let playing: Vec<bool> = body.rows.iter().map(|row| row.playing).collect();
+    assert_eq!(
+        playing,
+        [true, false],
+        "the row whose episode plays at the playhead keeps its own mark"
+    );
+    assert!(body.notice.is_none());
+}
+
+/// The episode Hero of the New view (design D5): the series takes the header
+/// and the episode paints in the block's name line, one step smaller, with no
+/// body band.
+#[test]
+fn the_episode_hero_takes_the_series_in_the_header() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-a".into(),
+            GuiSectionRequest::Landed(vec![new_episode(
+                "ep-new",
+                "New",
+                "2026-11-10T00:00:00.0000000Z",
+            )]),
+        );
+    });
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::New,
+        },
+    );
+
+    let hero = shows_hero_frame(&mut app);
+
+    assert_eq!(hero.header.title, "Show", "the series took the header");
+    assert_eq!(hero.detail.label, "New");
+    assert_eq!(hero.detail.name.as_deref(), Some("New"));
+    assert!(hero.detail.name_episode);
+    assert_eq!(hero.detail.pills, Vec::new());
+    assert!(matches!(hero.body, GuiHeroBodyFrame::None));
 }

@@ -1,8 +1,9 @@
-//! The Shows destination's neutral list frame (design D6 of
+//! The Shows destination's neutral frames (design D6 and D5 of
 //! `gui-component-architecture`): the All series tree and the flat New and
-//! Upcoming lists as one [`GuiListFrame`]. The window paints this frame and
-//! sends a `GuiListAct` back (design D7); the core resolves each act to the
-//! command the destination runs today.
+//! Upcoming lists as one [`GuiListFrame`], and the selected series' or
+//! episode's Hero as one [`GuiHeroFrame`]. The window paints these frames and
+//! sends a `GuiListAct` or a `GuiHeroAct` back (design D7); the core resolves
+//! each act to the command the destination runs today.
 //!
 //! The tree frame holds every row the projection carries. The window's open
 //! nodes and its filter text pick the rows it paints (design D11), so the
@@ -11,7 +12,7 @@
 //! open asks the core for the load.
 //!
 //! The favourites views paint the favourites list, which task 2.6 projects, so
-//! this projection mints no list frame for them.
+//! this projection mints no list frame for them and no Hero of its own.
 //!
 //! ## The old per-destination frame's facts, and the neutral field each one
 //! ## goes to
@@ -74,9 +75,50 @@
 //! | `display_only` | no hover action: an Upcoming premiere takes no play and no enqueue |
 //! | `art` | the row's `art` thumb |
 //! | `media` | the thumb frame's media kind |
+//!
+//! [`GuiShowsDetail`] → [`GuiHeroFrame`]:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `hero` (`None`) | no Hero frame |
+//! | `selected` | the body list's `GuiListId`, `shows-hero:{series_id}`: the Episodes list is one instance per series |
+//! | `workspace_loading` | the body's notice, `Loading` with `Loading episodes…`, and an empty season pill |
+//! | `playing_episode_id` | `playing` on the body row whose episode id it names: the playing Workspace row keeps its own mark |
+//! | the action row | `Play` and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
+//! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
+//! | the cast | none on Shows: empty |
+//!
+//! [`GuiShowsHeroFrame`] → the Hero's bands:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `title` | the header's title on a series Hero, and the detail's label on both subjects; on an episode Hero it is also the detail's name line |
+//! | `parent` | the header's title on an episode Hero (the series took the header), which also makes the detail's name line an episode |
+//! | `facts.pills` | the header's pills |
+//! | `facts.rows` | the detail's labelled fact rows |
+//! | `overview` | the Hero's `overview` |
+//! | `art_shape` | the Hero's `art_shape` |
+//! | `art` | the Hero's `art` |
+//! | `workspace` | the body's `Workspace` list: the seasons choice in its header and the selected season's episodes as rows; `None` paints no body band, which is the episode Hero |
+//! | `heart` | the Hero's `favourite`, with the item's key and its state |
+//!
+//! [`GuiShowsWorkspaceFrame`] → the body's list:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `seasons` | the header's one `GuiChoiceFrame` (id `seasons`, the selected season's name as its label, and one entry per season with its checked flag) |
+//! | `selected_season` | the checked entry and the choice's label |
+//! | `episodes` | the body's rows, keyed by the bare episode id |
+//!
+//! [`GuiShowsSeasonPillFrame`] → one entry of the seasons choice: `season_id`
+//! is the entry's key, `name` its label, and `selected` its checked flag.
 
 use std::sync::Arc;
 
+use crate::bridge::frame::hero::{
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame,
+    GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
@@ -84,23 +126,44 @@ use crate::bridge::frame::list::{
     GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
-use crate::gui_core::{GuiDestinationKind, GuiLibraryView};
+use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
 use super::super::row_thumb_frame;
 use super::{
-    GuiShowsEpisodeRowFrame, GuiShowsList, GuiShowsRowFrame, GuiShowsSeasonFrame,
-    GuiShowsSeriesFrame, gui_episode_row_id, gui_season_row_id, gui_series_row_id,
+    GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
+    GuiShowsSeasonFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame, gui_episode_row_id,
+    gui_season_row_id, gui_series_row_id,
 };
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
 /// act names it, and the core resolves it to the destination's own view.
 const VIEW_CHOICE_ID: &str = "view";
 
+/// The choice id the Hero body's season dropdown carries (design D7): the
+/// `Choose` act names it, and the core resolves it to the select-season
+/// command.
+const SEASONS_CHOICE_ID: &str = "seasons";
+
+/// The word the season dropdown's trigger paints while no season is selected.
+const NO_SEASON_LABEL: &str = "Season";
+
+/// The Hero's actions, in paint order (design D5): the stable id the core
+/// resolves and the label the control paints.
+const HERO_ACTIONS: [(&str, &str); 2] = [("play", "Play"), ("enqueue", "Enqueue")];
+
+/// The word the body list's header names (design D4): the table's accessible
+/// name today.
+const WORKSPACE_HEADING: &str = "Episodes";
+
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
 
 /// The word the list paints while the Upcoming fetch has failed.
 const UPCOMING_FAILED_TEXT: &str = "Upcoming fetch failed";
+
+/// The word the Hero's body paints while the series detail or the selected
+/// season's episodes have not landed.
+const EPISODES_LOADING_TEXT: &str = "Loading episodes…";
 
 impl GuiShowsList {
     /// The Shows list's neutral frame (design D6): the All series tree or the
@@ -131,6 +194,29 @@ impl GuiShowsList {
             rows: Arc::from(rows),
             letters,
             notice: list_notice(self),
+        })
+    }
+}
+
+impl GuiShowsDetail {
+    /// The Shows Hero's neutral frame (design D5): the selected series' Hero
+    /// with its Episodes body, or the selected episode's Hero with no body.
+    /// `None` while no row is selected, which is the Upcoming view and an
+    /// empty list.
+    #[must_use]
+    pub fn hero_frame(&self) -> Option<GuiHeroFrame> {
+        let hero = self.hero.as_ref()?;
+        Some(GuiHeroFrame {
+            header: hero_header(hero),
+            detail: hero_detail(hero, self.workspace_loading),
+            art_shape: hero.art_shape,
+            art: hero.art.clone(),
+            overview: hero.overview.clone(),
+            cast: Vec::new(),
+            actions: hero_actions(),
+            favourite: hero.heart.as_ref().map(hero_favourite),
+            backdrop: None,
+            body: hero_body(hero, self),
         })
     }
 }
@@ -309,6 +395,21 @@ fn tree_episode_row(episode: &GuiShowsEpisodeRowFrame) -> GuiListRowFrame {
     )
 }
 
+/// One episode row of the Hero's body: a leaf whose key is the episode's own
+/// stable id, the value the Workspace's commands name. `playing` is the carried
+/// playhead fact: the row that plays paints its own mark.
+fn workspace_episode_row(
+    episode: &GuiShowsEpisodeRowFrame,
+    playing: Option<&str>,
+) -> GuiListRowFrame {
+    episode_row(
+        GuiRowKey::new(episode.episode_id.clone()),
+        0,
+        episode,
+        playing == Some(episode.episode_id.as_str()),
+    )
+}
+
 /// The cells an episode row carries, on the tree or in the Hero's body: the
 /// number and the runtime in the number and trailing cells, and the carried
 /// played or resume state.
@@ -418,4 +519,175 @@ fn flat_letters(rows: &[GuiShowsRowFrame]) -> Option<GuiLettersFrame> {
                 })
                 .collect(),
         })
+}
+
+/// The Hero's header band (design D5): the series' name on a series Hero, and
+/// the series' name on an episode Hero too, because the episode's own name
+/// paints in the detail block.
+fn hero_header(hero: &GuiShowsHeroFrame) -> GuiHeroHeaderFrame {
+    GuiHeroHeaderFrame {
+        title: header_title(hero),
+        pills: hero.facts.pills.clone(),
+    }
+}
+
+/// The header's title: the item's own title on a series Hero, and the parent
+/// series' name on an episode Hero — the invariant 30 header title rule.
+fn header_title(hero: &GuiShowsHeroFrame) -> String {
+    if hero.workspace.is_some() {
+        return hero.title.clone();
+    }
+    parent_name(hero).map_or_else(|| hero.title.clone(), ToString::to_string)
+}
+
+/// The largest unit's name, when the item belongs to one: `None` for a series,
+/// which is its own largest unit, and for an episode with no series name.
+fn parent_name(hero: &GuiShowsHeroFrame) -> Option<&str> {
+    hero.parent.as_deref().filter(|parent| !parent.is_empty())
+}
+
+/// The Hero's detail block (design D5): the series' block over the selected
+/// season and the season's episode count, and the episode's block over the
+/// series that took the header.
+fn hero_detail(hero: &GuiShowsHeroFrame, workspace_loading: bool) -> GuiHeroDetailFrame {
+    let rows = hero.facts.rows.clone();
+    let Some(workspace) = hero.workspace.as_ref() else {
+        return GuiHeroDetailFrame {
+            label: hero.title.clone(),
+            eyebrow: None,
+            name: parent_name(hero).map(|_| hero.title.clone()),
+            // A Latest Hero's item is an episode, whose name line paints one
+            // step smaller than a season's.
+            name_episode: true,
+            pills: Vec::new(),
+            rows,
+        };
+    };
+    GuiHeroDetailFrame {
+        label: hero.title.clone(),
+        eyebrow: None,
+        name: Some(selected_season_name(workspace)),
+        name_episode: false,
+        pills: season_pills(workspace_loading, workspace.episodes.len()),
+        rows,
+    }
+}
+
+/// The selected season's name, empty while the Workspace holds no season.
+fn selected_season_name(workspace: &GuiShowsWorkspaceFrame) -> String {
+    workspace
+        .seasons
+        .iter()
+        .find(|season| season.selected)
+        .map_or_else(String::new, |season| season.name.clone())
+}
+
+/// The selected season's episode count as one block pill: empty while the
+/// season's episodes have not landed. The whole line is one plain segment, as
+/// today, so the pill keeps its colour.
+fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> {
+    if workspace_loading || count == 0 {
+        return Vec::new();
+    }
+    vec![GuiHeroPillFrame {
+        segments: vec![GuiMetaSegmentFrame {
+            text: format!(
+                "{count} {}",
+                if count == 1 { "episode" } else { "episodes" }
+            ),
+            kind: GuiMetaKindFrame::Plain,
+        }],
+        link: None,
+    }]
+}
+
+/// The Hero's action row (design D5): Play, then Enqueue, in paint order.
+fn hero_actions() -> Vec<GuiHeroActionFrame> {
+    HERO_ACTIONS
+        .iter()
+        .map(|(id, label)| GuiHeroActionFrame {
+            id: GuiHeroActionId::new(*id),
+            label: (*label).to_owned(),
+        })
+        .collect()
+}
+
+/// The Hero's favourite heart (design D5): the item the toggle addresses and
+/// its state, `None` while the item supports no favourite.
+fn hero_favourite(heart: &GuiHeroHeart) -> GuiHeroFavouriteFrame {
+    GuiHeroFavouriteFrame {
+        item: GuiRowKey::new(heart.item_id.clone()),
+        favourite: heart.favourite,
+    }
+}
+
+/// The Hero's body band (design D5): the selected season's episodes as one
+/// Workspace list, whose header carries the season dropdown. An episode Hero
+/// paints no body.
+fn hero_body(hero: &GuiShowsHeroFrame, detail: &GuiShowsDetail) -> GuiHeroBodyFrame {
+    let Some(workspace) = hero.workspace.as_ref() else {
+        return GuiHeroBodyFrame::None;
+    };
+    let playing = detail.playing_episode_id.as_deref();
+    GuiHeroBodyFrame::Workspace(GuiListFrame {
+        id: body_id(detail),
+        shape: GuiListShape::Flat,
+        header: Box::new(body_header(workspace)),
+        rows: Arc::from(
+            workspace
+                .episodes
+                .iter()
+                .map(|episode| workspace_episode_row(episode, playing))
+                .collect::<Vec<_>>(),
+        ),
+        letters: None,
+        notice: detail.workspace_loading.then(|| GuiListNoticeFrame {
+            kind: GuiListNoticeKind::Loading,
+            text: EPISODES_LOADING_TEXT.to_owned(),
+        }),
+    })
+}
+
+/// The body list's identity (design D6): one instance per series, so the
+/// window's scroll survives a season change.
+fn body_id(detail: &GuiShowsDetail) -> GuiListId {
+    match detail.selected.as_deref() {
+        Some(series) => GuiListId::new(format!("shows-hero:{series}")),
+        None => GuiListId::new("shows-hero"),
+    }
+}
+
+/// A Workspace list's header (design D4): the table's name, the season
+/// dropdown, and no sort, refresh, or tree control.
+fn body_header(workspace: &GuiShowsWorkspaceFrame) -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+        sort: None,
+        choices: vec![seasons_choice(workspace)],
+        refresh: false,
+        expand_all: false,
+        collapse_all: false,
+    }
+}
+
+/// The season dropdown's data (design D6, D7): the selected season's name as
+/// the trigger, and one entry per season with its checked flag.
+fn seasons_choice(workspace: &GuiShowsWorkspaceFrame) -> GuiChoiceFrame {
+    GuiChoiceFrame {
+        id: GuiChoiceId::new(SEASONS_CHOICE_ID),
+        label: workspace
+            .seasons
+            .iter()
+            .find(|season| season.selected)
+            .map_or_else(|| NO_SEASON_LABEL.to_owned(), |season| season.name.clone()),
+        entries: workspace
+            .seasons
+            .iter()
+            .map(|season| GuiChoiceEntryFrame {
+                key: GuiChoiceKey::new(season.season_id.clone()),
+                label: season.name.clone(),
+                checked: season.selected,
+            })
+            .collect(),
+    }
 }
