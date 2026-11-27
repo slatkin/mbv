@@ -85,7 +85,7 @@ the destination accepts that asserts the resulting command.
 
 - [x] 3.1 Music: press, activate, toggle, menu, row actions, header acts. Verify: the new tests
   pass.
-- [ ] 3.2 Shows (All, New, Upcoming; an Upcoming row resolves no act). Verify: the new tests
+- [x] 3.2 Shows (All, New, Upcoming; an Upcoming row resolves no act). Verify: the new tests
   pass.
 - [ ] 3.3 Home and Emby (Favourites included). Verify: the new tests pass.
 - [ ] 3.4 Audiobooks, Podcasts, and Feeds. Verify: the new tests pass.
