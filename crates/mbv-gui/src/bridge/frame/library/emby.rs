@@ -16,6 +16,9 @@ use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 pub(super) mod neutral;
+mod resolve;
+
+pub use self::resolve::resolve;
 
 /// The plain Emby-library destination's list part (row 8.1; design D8): the
 /// feed-group folder selector, the active list's rows, and the load facts.

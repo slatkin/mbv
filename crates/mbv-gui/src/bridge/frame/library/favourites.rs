@@ -10,6 +10,9 @@ use crate::gui_core::GuiFavouritesProjection;
 use super::emby::{GuiEmbyHeroFrame, GuiEmbyRowFrame};
 
 mod neutral;
+mod resolve;
+
+pub use self::resolve::{GuiFavouritesListContext, resolve};
 
 /// One library's Favourites list (emby-favourites design D6), as the Shows,
 /// Music, and plain Emby library list parts carry it while their view is

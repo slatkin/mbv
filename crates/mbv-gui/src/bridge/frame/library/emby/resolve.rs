@@ -1,0 +1,152 @@
+//! The plain Emby library's list acts, resolved to the commands the
+//! destination runs today (design D7 of `gui-component-architecture`, task
+//! 3.3). The window sends a `GuiListAct` keyed by the list and the row's
+//! stable identity, and this module maps it to the command the window's own
+//! press, key, hover, and header paths send today, so no destination behaviour
+//! moves into the window.
+//!
+//! The list is the same in both play-state modes: the plain mode's name order
+//! and the feed-group mode's merged date order carry one row frame, so every
+//! row act resolves the same way in both. A letter heading and a key a repaint
+//! no longer carries name no row, so every row act on them runs nothing.
+//!
+//! The acts the window runs itself resolve to `None`: the list is flat, so it
+//! carries no open control, no rename draft, and no tree control, and the
+//! rows-in-view report belongs to LIST BASE (design D3). The Hero's acts are
+//! task 3.6's, so this module resolves the destination's own list only.
+
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::library::GuiLibraryCommand;
+use crate::gui_core::{GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView};
+
+use super::super::collections::GuiCollectionsFrame as _;
+use super::neutral::{COLLECTIONS_CHOICE_ID, VIEW_CHOICE_ID};
+use super::{GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame};
+
+/// The command a plain Emby list act runs today (design D7, task 3.3).
+///
+/// `None` while the act runs no core command: the act names no item row (a
+/// letter heading, or a key a repaint no longer holds), the row offers no such
+/// control (Shuffle outside a collection row), the header carries no control
+/// the act names (Sort outside the All view's sort control, Expand all and
+/// Collapse all on a flat list), or the act names a dropdown entry the
+/// destination does not offer.
+#[must_use]
+pub fn resolve(list: &GuiEmbyList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => press(list, key),
+        GuiListAct::Activate(key) => activate(list, key),
+        GuiListAct::Menu(key) => menu(list, key),
+        GuiListAct::RowAction(key, action) => row_action(list, key, *action),
+        GuiListAct::Header(act) => header(list, *act),
+        GuiListAct::Choose(id, key) => choose(list, id, key),
+        // The list is flat, so it carries no open control and no rename draft,
+        // and the rows-in-view report belongs to LIST BASE (design D3).
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// A press selects the row (row 8.1): the Hero shows the picked row.
+fn press(list: &GuiEmbyList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::EmbySelect {
+        lib_idx: list.lib_idx,
+        row: row.id.clone(),
+    })
+}
+
+/// A double-click plays the row (row 8.1): the folder-play rule expands a
+/// collection row, so every row is playable.
+fn activate(list: &GuiEmbyList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::EmbyPlay {
+        lib_idx: list.lib_idx,
+        item_id: row.id.clone(),
+    })
+}
+
+/// The context menu's press names the row's item (design D8): the core builds
+/// the row's entries, and the window keeps the position it paints the menu at.
+fn menu(list: &GuiEmbyList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Item(row.id.clone()),
+    })
+}
+
+/// A hover control's press (gui-row-hover-actions design D3, D4): Play and
+/// Enqueue run the commands the row's keys run, and Shuffle runs the row's own
+/// menu entry — which only a `Collection` row's menu carries.
+fn row_action(
+    list: &GuiEmbyList,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let row = item_row(list, key)?;
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::EmbyPlay {
+            lib_idx: list.lib_idx,
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EmbyQueue {
+            lib_idx: list.lib_idx,
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Shuffle => {
+            (row.kind == GuiEmbyRowKindFrame::Collection).then(|| GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Item(row.id.clone()),
+            })
+        }
+    }
+}
+
+/// The header's presses (design D7): Sort sets the All view's sort through the
+/// target its control carries, and Refresh reloads the library in place — the
+/// flat list names no album id. Expand all and Collapse all change only the
+/// window's open nodes, which a flat list does not have.
+fn header(list: &GuiEmbyList, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListHeaderAct::Sort(sort) => {
+            list.sort.as_ref().map(|frame| GuiLibraryCommand::ListSort {
+                target: frame.target,
+                sort,
+            })
+        }
+        GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        }),
+        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
+    }
+}
+
+/// A header dropdown's press (design D7): the collection selector toggles its
+/// folder or selects All, and the view dropdown selects one of the
+/// destination's own views. A choice id the list carries no control for runs
+/// nothing, and so does an entry the destination does not offer.
+fn choose(list: &GuiEmbyList, id: &GuiChoiceId, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
+    match id.as_str() {
+        COLLECTIONS_CHOICE_ID => list
+            .collections
+            .as_ref()
+            .map(|collections| collections.pressed(key.as_str())),
+        VIEW_CHOICE_ID => view_command(list.lib_idx, key),
+        _ => None,
+    }
+}
+
+/// The view a dropdown entry names (design D7; emby-favourites design D5): one
+/// of the plain Emby destination's own choices, never a Shows-only view.
+fn view_command(lib_idx: usize, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
+    let view = GuiLibraryView::from_key(key.as_str())?;
+    GuiLibraryView::choices(GuiDestinationKind::Library { lib_idx })
+        .contains(&view)
+        .then_some(GuiLibraryCommand::LibrarySetView { lib_idx, view })
+}
+
+/// The item row a key names in the carried list (design D6): the key is the
+/// row's stable Service id, which the projection mints as the row key. A
+/// letter heading and a row a repaint no longer carries name no row.
+fn item_row<'a>(list: &'a GuiEmbyList, key: &GuiRowKey) -> Option<&'a GuiEmbyRowFrame> {
+    list.rows.iter().find(|row| row.id == key.as_str())
+}
+
+#[cfg(test)]
+mod tests;

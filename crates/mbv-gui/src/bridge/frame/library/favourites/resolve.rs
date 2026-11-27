@@ -1,0 +1,156 @@
+//! The Favourites view's list acts, resolved to the commands the view runs
+//! today (design D7 of `gui-component-architecture`, task 3.3). The window
+//! sends a `GuiListAct` keyed by the list and the row's stable identity, and
+//! this module maps it to the command the window's own press, key, hover, and
+//! header paths send today, so no destination behaviour moves into the window.
+//!
+//! The list is one list for the Shows, Music, and plain Emby destinations that
+//! paint it, so its rows are the plain library's own row frame and every row
+//! act resolves the same way for all three. The site decides only what the
+//! header's view dropdown offers: the destination whose choices the dropdown
+//! paints. A row a repaint no longer carries names no row, so every row act on
+//! it runs nothing.
+//!
+//! The acts the window runs itself resolve to `None`: the list is flat, so it
+//! carries no open control, no rename draft, no collection selector, and no
+//! sort control, and the rows-in-view report belongs to LIST BASE (design D3).
+//! The Hero's acts are task 3.6's, so this module resolves the list only.
+
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::library::GuiLibraryCommand;
+use crate::gui_core::{GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView};
+
+use super::super::emby::neutral::VIEW_CHOICE_ID;
+use super::super::{GuiEmbyRowFrame, GuiEmbyRowKindFrame};
+use super::GuiFavouritesList;
+
+/// The Favourites list's own input to [`resolve`] (design D7, task 3.3): the
+/// carried list and the site whose view dropdown its header paints.
+#[derive(Debug)]
+pub struct GuiFavouritesListContext<'a> {
+    /// The carried Favourites list.
+    pub list: &'a GuiFavouritesList,
+    /// The library index the view command names.
+    pub lib_idx: usize,
+    /// The destination whose view choices the dropdown offers (design D5).
+    pub destination: GuiDestinationKind,
+}
+
+/// The command a Favourites list act runs today (design D7, task 3.3).
+///
+/// `None` while the act runs no core command: the act names no item row (a key
+/// a repaint no longer holds), the row offers no such control (Shuffle outside
+/// a collection row), the list carries no control the act names (Sort, Expand
+/// all, Collapse all, and the collection selector), or the view dropdown's
+/// entry is not one the site's destination offers.
+#[must_use]
+pub fn resolve(
+    context: &GuiFavouritesListContext<'_>,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => press(context.list, key),
+        GuiListAct::Activate(key) => activate(context.list, key),
+        GuiListAct::Menu(key) => menu(context.list, key),
+        GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
+        GuiListAct::Header(act) => header(*act),
+        GuiListAct::Choose(id, key) => choose(context, id, key),
+        // The list is flat, so it carries no open control and no rename draft,
+        // and the rows-in-view report belongs to LIST BASE (design D3).
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// A press picks the row for the Favourites Hero (design D6): the row's own
+/// stable Service id through the shared detail command.
+fn press(list: &GuiFavouritesList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::ShowDetail {
+        item_id: row.id.clone(),
+    })
+}
+
+/// A double-click plays the row (design D6): the shared play command, which a
+/// favourite music artist plays as its tracks.
+fn activate(list: &GuiFavouritesList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::Play {
+        item_id: row.id.clone(),
+    })
+}
+
+/// The context menu's press names the row's item (design D6, D8): the core
+/// builds the row's entries, and the window keeps the position it paints the
+/// menu at.
+fn menu(list: &GuiFavouritesList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Item(row.id.clone()),
+    })
+}
+
+/// A hover control's press (gui-row-hover-actions design D3, D4): Play and
+/// Enqueue run the shared item commands the row's keys run, and Shuffle runs
+/// the row's own menu entry — which only a `Collection` row's menu carries.
+fn row_action(
+    list: &GuiFavouritesList,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let row = item_row(list, key)?;
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::Play {
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue {
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Shuffle => {
+            (row.kind == GuiEmbyRowKindFrame::Collection).then(|| GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Item(row.id.clone()),
+            })
+        }
+    }
+}
+
+/// The header's presses (design D7): Refresh reloads the destination in place,
+/// and the view paints no sort control and no tree control.
+fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        }),
+        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
+            None
+        }
+    }
+}
+
+/// A header dropdown's press (design D7; emby-favourites design D5): the view
+/// dropdown selects one of the site destination's own views. The list paints
+/// no collection selector, so a collections choice runs nothing, and so does a
+/// choice id the list carries no control for.
+fn choose(
+    context: &GuiFavouritesListContext<'_>,
+    id: &GuiChoiceId,
+    key: &GuiChoiceKey,
+) -> Option<GuiLibraryCommand> {
+    if id.as_str() != VIEW_CHOICE_ID {
+        return None;
+    }
+    let view = GuiLibraryView::from_key(key.as_str())?;
+    GuiLibraryView::choices(context.destination)
+        .contains(&view)
+        .then_some(GuiLibraryCommand::LibrarySetView {
+            lib_idx: context.lib_idx,
+            view,
+        })
+}
+
+/// The item row a key names in the carried list (design D6): the key is the
+/// row's stable Service id, which the projection mints as the row key. A row a
+/// repaint no longer carries names no row.
+fn item_row<'a>(list: &'a GuiFavouritesList, key: &GuiRowKey) -> Option<&'a GuiEmbyRowFrame> {
+    list.rows.iter().find(|row| row.id == key.as_str())
+}
+
+#[cfg(test)]
+mod tests;

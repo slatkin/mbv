@@ -89,11 +89,11 @@ use super::{GuiEmbyDetail, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame, GuiEm
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
 /// act names it, and the core resolves it to the destination's own view.
-const VIEW_CHOICE_ID: &str = "view";
+pub(in crate::bridge::frame::library) const VIEW_CHOICE_ID: &str = "view";
 
 /// The choice id the header's collection selector carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the folder selection.
-const COLLECTIONS_CHOICE_ID: &str = "collections";
+pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The label the collection selector's All entry paints.
 const ALL_LABEL: &str = "All";

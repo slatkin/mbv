@@ -43,12 +43,15 @@ pub use self::audiobooks::{
 };
 pub use self::collections::{ALL_KEY, GuiCollectionEntry, GuiCollections, GuiCollectionsFrame};
 pub use self::detail::GuiLibraryDetail;
+pub use self::emby::resolve as resolve_emby;
 pub use self::emby::{
     GuiEmbyDetail, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame,
 };
 pub use self::entry_list::GuiEntryRowFrame;
-pub use self::favourites::GuiFavouritesList;
+pub use self::favourites::resolve as resolve_favourites;
+pub use self::favourites::{GuiFavouritesList, GuiFavouritesListContext};
 pub use self::feeds::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
+pub use self::home::resolve as resolve_home;
 pub use self::home::{
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
     GuiHomeRowIdFrame, GuiHomeRowKindFrame, home_row_key,
