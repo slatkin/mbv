@@ -24,17 +24,17 @@
 //! | each artist's `artist_key` | the row's key, in the shared `gui_artist_row_id` encoding |
 //! | each artist's `name` | the row's title cell |
 //! | each artist's `albums` | `Branch` rows at depth one |
-//! | each artist's `art` | the row's `art`, the image or its loading state |
-//! | each artist's `media` | no neutral field: the thumb's icon for a row with no image is an open question |
+//! | each artist's `art` | the row's `art` thumb, with the image's fit and, while the row holds no image, its loading state |
+//! | each artist's `media` | the thumb frame's media kind, which the thumb paints in place of a missing image |
 //! | each album's `album_id` | the row's key, in the shared `gui_album_row_id` encoding |
 //! | each album's `name` | the row's title cell |
-//! | each album's `year` | the row's trailing text (its date type is an open question) |
+//! | each album's `year` | the row's trailing segment, typed as a date |
 //! | each album's `tracks` | `Leaf` rows at depth two |
 //! | each album's `total` | no neutral field: the Hero's pills carry it |
 //! | each track's `track_id` | the row's key, `track:{track_id}` |
 //! | each track's `name` | the row's title cell |
 //! | each track's `number` | the row's number cell |
-//! | each track's `duration` | the row's trailing text |
+//! | each track's `duration` | the row's trailing segment, typed as a time |
 //! | the tree itself | `shape: Tree`, and `expandable` on the artist and album rows |
 //! | the hover controls | `Play`, `Enqueue`, and `Shuffle` with a toggle on an artist and an album, and `Play` and `Enqueue` on a track; an artist the Service does not resolve offers the toggle alone |
 //!
@@ -48,7 +48,7 @@
 //! | `hero.subject`, artist page | the header's pills (the selected collections, the album count, the year span, and the artist's track count and total time), and the detail's label (the artist's name) |
 //! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
 //! | `art` | the Hero's `art`, in the square shape |
-//! | `playing_track_id` | no neutral field: the playing row's mark is an open question |
+//! | `playing_track_id` | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
 //! | the picked item's menu entries | no neutral field: the More actions control and its menu are an open question |
 //! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
@@ -56,7 +56,6 @@
 
 use std::sync::Arc;
 
-use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame,
     GuiHeroHeaderFrame, GuiHeroPillFrame,
@@ -72,10 +71,11 @@ use crate::gui_core::GuiCollections;
 
 use super::super::GuiArtShapeFrame;
 use super::super::collections::{ALL_KEY, GuiCollectionsFrame as _};
+use super::super::row_thumb_frame;
 use super::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame,
-    GuiMusicTrackTotalFrame, GuiRowArtFrame, gui_album_row_id, gui_artist_row_id,
+    GuiMusicTrackTotalFrame, gui_album_row_id, gui_artist_row_id,
 };
 
 /// The choice id the Music header's collection dropdown carries (design D7):
@@ -131,7 +131,7 @@ impl GuiMusicDetail {
             actions: hero_actions(),
             favourite: None,
             backdrop: None,
-            body: GuiHeroBodyFrame::Workspace(hero_body(hero)),
+            body: GuiHeroBodyFrame::Workspace(hero_body(hero, self.playing_track_id.as_deref())),
         })
     }
 }
@@ -226,6 +226,7 @@ fn heading_row(letter: char) -> GuiListRowFrame {
             trailing: None,
         },
         play: None,
+        playing: false,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -250,7 +251,8 @@ fn artist_row(artist: &GuiMusicArtistFrame) -> GuiListRowFrame {
             trailing: None,
         },
         play: None,
-        art: row_art(&artist.art),
+        playing: false,
+        art: Some(row_thumb_frame(&artist.art, artist.media)),
         expandable: true,
         hover_actions: GuiRowActionsFrame {
             actions: artist_hover_actions(&artist.artist_key),
@@ -286,9 +288,13 @@ fn album_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
             title: album.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: Some(album.year.clone()),
+            trailing: Some(GuiMetaSegmentFrame {
+                text: album.year.clone(),
+                kind: GuiMetaKindFrame::Date,
+            }),
         },
         play: None,
+        playing: false,
         art: None,
         expandable: true,
         hover_actions: GuiRowActionsFrame {
@@ -303,25 +309,33 @@ fn album_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
 }
 
 /// One track row of the tree: a leaf at depth two, whose key is the track
-/// row's own `track:{track_id}` encoding.
+/// row's own `track:{track_id}` encoding. The tree paints no playing mark, so
+/// its rows are never the playing row.
 fn tree_track_row(track: &GuiMusicTrackFrame) -> GuiListRowFrame {
     track_row(
         GuiRowKey::new(format!("track:{}", track.track_id)),
         2,
         track,
+        false,
     )
 }
 
 /// One track row of a Workspace body: a leaf whose key is the track's own
-/// stable id, the value the destination's commands name.
-fn workspace_track_row(track: &GuiMusicTrackFrame) -> GuiListRowFrame {
-    track_row(GuiRowKey::new(track.track_id.clone()), 0, track)
+/// stable id, the value the destination's commands name. `playing` is the
+/// carried playhead fact: the row that plays paints its own mark.
+fn workspace_track_row(track: &GuiMusicTrackFrame, playing: bool) -> GuiListRowFrame {
+    track_row(GuiRowKey::new(track.track_id.clone()), 0, track, playing)
 }
 
 /// The cells a track row carries, on a list or in a Workspace body: the
 /// number and the duration in the number and trailing cells. A track is no
 /// collection, so it offers no shuffle.
-fn track_row(key: GuiRowKey, depth: usize, track: &GuiMusicTrackFrame) -> GuiListRowFrame {
+fn track_row(
+    key: GuiRowKey,
+    depth: usize,
+    track: &GuiMusicTrackFrame,
+    playing: bool,
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key,
         role: GuiRowRole::Leaf,
@@ -331,9 +345,13 @@ fn track_row(key: GuiRowKey, depth: usize, track: &GuiMusicTrackFrame) -> GuiLis
             title: track.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: Some(track.duration.clone()),
+            trailing: Some(GuiMetaSegmentFrame {
+                text: track.duration.clone(),
+                kind: GuiMetaKindFrame::Time,
+            }),
         },
         play: None,
+        playing,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -357,17 +375,6 @@ fn list_letters(artists: &[GuiMusicArtistFrame]) -> GuiLettersFrame {
                     .map(|artist| GuiRowKey::new(gui_artist_row_id(&artist.artist_key))),
             })
             .collect(),
-    }
-}
-
-/// The row's art reference (design D6): the cached image, or its loading
-/// state. A row whose source gave no image and a row kind with no source hold
-/// no reference.
-fn row_art(art: &GuiRowArtFrame) -> Option<GuiArtRef> {
-    match art {
-        GuiRowArtFrame::Image { art, .. } => Some(art.clone()),
-        GuiRowArtFrame::Loading => Some(GuiArtRef::Loading),
-        GuiRowArtFrame::Missing | GuiRowArtFrame::NoSource => None,
     }
 }
 
@@ -419,8 +426,9 @@ fn hero_actions() -> Vec<GuiHeroActionFrame> {
 }
 
 /// The Hero's body band (design D5): the picked album's tracklist, or the
-/// artist page's tracks grouped by album. Both are one Workspace list.
-fn hero_body(hero: &GuiMusicHeroFrame) -> GuiListFrame {
+/// artist page's tracks grouped by album. Both are one Workspace list, and
+/// `playing` names the track that plays at the playhead.
+fn hero_body(hero: &GuiMusicHeroFrame, playing: Option<&str>) -> GuiListFrame {
     match &hero.subject {
         GuiMusicHeroSubjectFrame::Album(album) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", gui_album_row_id(&album.album_id))),
@@ -431,7 +439,7 @@ fn hero_body(hero: &GuiMusicHeroFrame) -> GuiListFrame {
                     .tracks
                     .iter()
                     .flatten()
-                    .map(workspace_track_row)
+                    .map(|track| workspace_track_row(track, plays(track, playing)))
                     .collect::<Vec<_>>(),
             ),
             letters: None,
@@ -444,7 +452,7 @@ fn hero_body(hero: &GuiMusicHeroFrame) -> GuiListFrame {
             )),
             shape: GuiListShape::Flat,
             header: Box::new(workspace_header()),
-            rows: Arc::from(artist_page_rows(page)),
+            rows: Arc::from(artist_page_rows(page, playing)),
             letters: None,
             notice: None,
         },
@@ -466,13 +474,24 @@ fn workspace_header() -> GuiListHeaderFrame {
 
 /// The artist page's body rows (design D5): one `Heading` row per album, over
 /// the album's track rows while the cache holds them.
-fn artist_page_rows(page: &GuiMusicArtistPageFrame) -> Vec<GuiListRowFrame> {
+fn artist_page_rows(page: &GuiMusicArtistPageFrame, playing: Option<&str>) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for album in &page.albums {
         rows.push(album_heading_row(album));
-        rows.extend(album.tracks.iter().flatten().map(workspace_track_row));
+        rows.extend(
+            album
+                .tracks
+                .iter()
+                .flatten()
+                .map(|track| workspace_track_row(track, plays(track, playing))),
+        );
     }
     rows
+}
+
+/// Whether `track` is the track playing at the playhead.
+fn plays(track: &GuiMusicTrackFrame, playing: Option<&str>) -> bool {
+    playing == Some(track.track_id.as_str())
 }
 
 /// One album label of the artist page: a `Heading` row that no press selects.
@@ -489,6 +508,7 @@ fn album_heading_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
             trailing: None,
         },
         play: None,
+        playing: false,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {

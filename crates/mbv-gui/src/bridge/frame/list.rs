@@ -132,7 +132,7 @@ pub enum GuiRowRole {
 }
 
 /// The text cells one row paints (design D3): the number, the primary and
-/// secondary labels, the typed fact runs, and the trailing text. The art
+/// secondary labels, the typed fact runs, and the typed trailing text. The art
 /// thumb rides the row frame's `art`, and the level's own cells stay inside
 /// the level.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,8 +145,43 @@ pub struct GuiRowCellsFrame {
     pub subtitle: Option<String>,
     /// The row's typed fact runs, in paint order.
     pub facts: Vec<GuiMetaSegmentFrame>,
-    /// The row's trailing text, `None` while the row paints no gutter value.
-    pub trailing: Option<String>,
+    /// The row's trailing text and its data type, which picks its colour,
+    /// `None` while the row paints no gutter value.
+    pub trailing: Option<GuiMetaSegmentFrame>,
+}
+
+/// The media kind a row's thumb paints in place of an image (design D6): the
+/// icon the thumb shows while the row's source holds no image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowMediaKind {
+    /// The row's item is audio.
+    Audio,
+    /// The row's item is video.
+    Video,
+}
+
+/// One row's art thumb (design D6): the cached image with its fit, the fetch
+/// in flight, the source's answer of no image, or a row kind with no art
+/// source. The last two carry the media kind, because the thumb paints its
+/// icon in their place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiRowThumbFrame {
+    /// The row's cached image. `square` says the image shows whole instead of
+    /// cover-filling the thumb.
+    Image {
+        /// The image the window paints.
+        art: GuiArtRef,
+        /// Whether the image shows whole.
+        square: bool,
+    },
+    /// The row's image fetch is in flight or awaits its retry.
+    Loading,
+    /// The row's source answered with no image: final, and the thumb paints
+    /// the media kind's icon.
+    Missing(GuiRowMediaKind),
+    /// The row's kind declares no art source: final, and the thumb paints the
+    /// media kind's icon.
+    NoSource(GuiRowMediaKind),
 }
 
 /// One row action a hover control sends (design D7): the control runs the same
@@ -175,8 +210,8 @@ pub struct GuiRowActionsFrame {
 }
 
 /// One row of a neutral list (design D6): the identity, the role, the depth,
-/// the text cells, the play state, the art thumb, whether the row opens, and
-/// the hover controls it offers.
+/// the text cells, the play state, whether it plays at the playhead, the art
+/// thumb, whether the row opens, and the hover controls it offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListRowFrame {
     /// The row's stable identity.
@@ -189,8 +224,12 @@ pub struct GuiListRowFrame {
     pub cells: GuiRowCellsFrame,
     /// The row's played or resume state, `None` on a list that carries none.
     pub play: Option<GuiHomeRowStateFrame>,
-    /// The row's art thumb, `None` on a row whose item has no art.
-    pub art: Option<GuiArtRef>,
+    /// Whether the row is the one playing at the playhead: the Workspace
+    /// paints its whole row as playing, with the playing mark in its number
+    /// cell, and the row's carried `play` state changes none of it.
+    pub playing: bool,
+    /// The row's art thumb, `None` on a row that paints none (a nested row).
+    pub art: Option<GuiRowThumbFrame>,
     /// Whether the row opens to show children: a tree parent, or a flat row
     /// whose item the core expands.
     pub expandable: bool,

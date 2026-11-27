@@ -17,7 +17,7 @@ use crate::gui_core::{
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
 
 use super::hero::GuiHeroFrame;
-use super::list::GuiListFrame;
+use super::list::{GuiListFrame, GuiRowMediaKind as NeutralRowMediaKind, GuiRowThumbFrame};
 
 mod audiobooks;
 mod collections;
@@ -198,6 +198,27 @@ impl From<GuiRowMediaKind> for GuiRowMediaKindFrame {
             GuiRowMediaKind::Audio => Self::Audio,
             GuiRowMediaKind::Video => Self::Video,
         }
+    }
+}
+
+/// One row's neutral thumb frame (design D6): the row's art state with its
+/// fit, and the media kind the thumb paints while the row holds no image. The
+/// one conversion every destination's row projection reads, so no destination
+/// restates which states fall back to the icon.
+#[must_use]
+pub fn row_thumb_frame(art: &GuiRowArtFrame, media: GuiRowMediaKindFrame) -> GuiRowThumbFrame {
+    let media = match media {
+        GuiRowMediaKindFrame::Audio => NeutralRowMediaKind::Audio,
+        GuiRowMediaKindFrame::Video => NeutralRowMediaKind::Video,
+    };
+    match art {
+        GuiRowArtFrame::Image { art, square } => GuiRowThumbFrame::Image {
+            art: art.clone(),
+            square: *square,
+        },
+        GuiRowArtFrame::Loading => GuiRowThumbFrame::Loading,
+        GuiRowArtFrame::Missing => GuiRowThumbFrame::Missing(media),
+        GuiRowArtFrame::NoSource => GuiRowThumbFrame::NoSource(media),
     }
 }
 

@@ -10,8 +10,8 @@ use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::{GuiMusicDetail, GuiMusicList};
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiRowActionId,
-    GuiRowKey, GuiRowRole,
+    GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
 };
 
 /// The Music list's neutral frame over `app`'s projection, as the neutral
@@ -21,11 +21,19 @@ fn music_list_frame(app: &mut App) -> GuiListFrame {
 }
 
 /// The Music Hero's neutral frame over `app`'s projection, as the neutral
-/// section carries it.
-fn music_hero_frame(app: &mut App) -> crate::bridge::frame::hero::GuiHeroFrame {
-    GuiMusicDetail::from_projection(&gui_music_projection(app, 0), None, &[], None)
-        .hero_frame()
-        .expect("the picked album has a Hero")
+/// section carries it, with `playing_track_id` as the playhead fact.
+fn music_hero_frame(
+    app: &mut App,
+    playing_track_id: Option<&str>,
+) -> crate::bridge::frame::hero::GuiHeroFrame {
+    GuiMusicDetail::from_projection(
+        &gui_music_projection(app, 0),
+        None,
+        &[],
+        playing_track_id.map(str::to_owned),
+    )
+    .hero_frame()
+    .expect("the picked album has a Hero")
 }
 
 /// The row `key` names, in paint order.
@@ -86,6 +94,11 @@ fn the_music_tree_roots_each_artist() {
     assert_eq!(artist.role, GuiRowRole::Root);
     assert_eq!(artist.depth, 0);
     assert_eq!(artist.cells.title, "Beastie Boys");
+    assert_eq!(
+        artist.art,
+        Some(GuiRowThumbFrame::NoSource(GuiRowMediaKind::Audio)),
+        "an artist the Service names no image for paints the audio icon"
+    );
     assert!(artist.expandable);
     assert!(artist.hover_actions.toggle);
     assert_eq!(
@@ -109,7 +122,15 @@ fn the_music_tree_branches_each_album() {
     assert_eq!(album.role, GuiRowRole::Branch);
     assert_eq!(album.depth, 1);
     assert_eq!(album.cells.title, "Licensed to Ill");
-    assert_eq!(album.cells.trailing.as_deref(), Some("1986"));
+    assert_eq!(
+        album.cells.trailing,
+        Some(GuiMetaSegmentFrame {
+            text: "1986".to_owned(),
+            kind: GuiMetaKindFrame::Date,
+        })
+    );
+    assert_eq!(album.art, None, "a nested row paints no thumb");
+    assert!(!album.playing);
     assert!(album.expandable);
     assert!(album.hover_actions.toggle);
     assert_eq!(
@@ -144,7 +165,14 @@ fn the_music_tree_leaves_each_track() {
     assert_eq!(track.depth, 2);
     assert_eq!(track.cells.number.as_deref(), Some("1"));
     assert_eq!(track.cells.title, "Rhymin & Stealin");
-    assert_eq!(track.cells.trailing.as_deref(), Some("4:08"));
+    assert_eq!(
+        track.cells.trailing,
+        Some(GuiMetaSegmentFrame {
+            text: "4:08".to_owned(),
+            kind: GuiMetaKindFrame::Time,
+        })
+    );
+    assert!(!track.playing, "the tree paints no playing mark");
     assert!(!track.expandable);
     assert_eq!(
         track.hover_actions.actions,
@@ -195,7 +223,7 @@ fn the_album_hero_body_is_its_tracklist() {
         },
     );
 
-    let hero = music_hero_frame(&mut app);
+    let hero = music_hero_frame(&mut app, Some("trk-1"));
 
     assert_eq!(hero.detail.label, "Licensed to Ill");
     let body = workspace_body(&hero);
@@ -221,6 +249,12 @@ fn the_album_hero_body_is_its_tracklist() {
             (GuiRowRole::Leaf, Some("2"), "The New Style"),
         ]
     );
+    let playing: Vec<bool> = body.rows.iter().map(|row| row.playing).collect();
+    assert_eq!(
+        playing,
+        [true, false],
+        "the row whose track plays at the playhead keeps its own mark"
+    );
 }
 
 /// The album block's pills (design D5): the track count typed as a count and
@@ -240,7 +274,7 @@ fn the_album_hero_pills_type_the_count_and_the_time() {
         },
     );
 
-    let hero = music_hero_frame(&mut app);
+    let hero = music_hero_frame(&mut app, None);
 
     let pills: Vec<Vec<(String, GuiMetaKindFrame)>> = hero
         .detail
@@ -282,7 +316,7 @@ fn the_artist_page_body_heads_each_album() {
     );
     seed_page_pick(&mut app, PagePick::UnionArtist);
 
-    let hero = music_hero_frame(&mut app);
+    let hero = music_hero_frame(&mut app, None);
 
     let body = workspace_body(&hero);
     let rows: Vec<(GuiRowRole, &str)> = body
