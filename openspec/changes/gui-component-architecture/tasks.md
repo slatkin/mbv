@@ -73,7 +73,7 @@ for its Hero body.
   pass.
 - [x] 2.11 Search: project the inline Search results into a Flat `GuiListFrame`. Verify: the new
   tests pass.
-- [ ] 2.12 Fill the neutral Library section of task 1.5 from tasks 2.1 to 2.11 for the shown
+- [x] 2.12 Fill the neutral Library section of task 1.5 from tasks 2.1 to 2.11 for the shown
   destination. Verify: one core test per destination shows that switching to it sends its list
   and Hero frames.
 
