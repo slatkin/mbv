@@ -63,7 +63,8 @@
 //! place in the subscription's own list: `id` is the row's key, the ordinal is
 //! the number cell, the title is the title cell, and the gutter date is the
 //! trailing segment typed as a date. A press selects, a double-click plays, and
-//! the hover offers `Play` and `Enqueue`.
+//! the hover offers `Play` and `Enqueue`. The Workspace band paints no thumb, so
+//! a body row carries no art even where the lettered list's row does.
 
 use std::sync::Arc;
 
@@ -279,10 +280,12 @@ fn body_id(parent: Option<&str>) -> GuiListId {
 /// One entry row of the Hero's body (design D5): a leaf whose key is the
 /// entry's own stable identity, whose number cell is its place in the
 /// subscription's list, and whose gutter date paints the trailing cell. The
-/// row that plays at the playhead keeps its own mark.
+/// row that plays at the playhead keeps its own mark. The body band paints no
+/// thumb, so the row carries no art, unlike the lettered list's row.
 fn body_row(index: usize, row: &GuiEntryRowFrame, playing: Option<&str>) -> GuiListRowFrame {
     let mut neutral = row.neutral_row();
     neutral.cells.number = Some((index + 1).to_string());
     neutral.playing = playing == Some(row.id.as_str());
+    neutral.art = None;
     neutral
 }

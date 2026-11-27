@@ -144,6 +144,10 @@ fn the_entry_hero_body_is_its_subscriptions_entries() {
     );
     let first = row(body, &entry_id(FEED_A, "a-new"));
     assert_eq!(first.role, GuiRowRole::Leaf);
+    assert_eq!(
+        first.art, None,
+        "the Workspace band paints no thumb, so its rows carry no art"
+    );
     assert_eq!(first.play, Some(GuiHomeRowStateFrame::Ordinary));
     assert!(!first.playing);
     assert_eq!(
