@@ -63,10 +63,10 @@ for its Hero body.
   Verify: the new tests pass.
 - [x] 2.6 Emby plain libraries and Favourites: project the rows (the shared Emby play state in
   plain and feed-group mode) and the Emby Hero. Verify: the new tests pass.
-- [ ] 2.7 Audiobooks: project the rows and the Hero with its chapters Workspace body. Verify:
+- [x] 2.7 Audiobooks: project the rows and the Hero with its chapters Workspace body. Verify:
   the new tests pass.
-- [ ] 2.8 Podcasts: project the rows and the Podcasts Hero. Verify: the new tests pass.
-- [ ] 2.9 Feeds: project the rows and the Feeds Hero with its entries Workspace body. Verify:
+- [x] 2.8 Podcasts: project the rows and the Podcasts Hero. Verify: the new tests pass.
+- [x] 2.9 Feeds: project the rows and the Feeds Hero with its entries Workspace body. Verify:
   the new tests pass.
 - [ ] 2.10 Playlists: project the playlists and items as a Tree `GuiListFrame` (playlist `Root`,
   item `Leaf`, the rename draft as a `Field` row under the open playlist). Verify: the new tests
