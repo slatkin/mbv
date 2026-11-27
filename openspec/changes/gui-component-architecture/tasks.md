@@ -59,9 +59,9 @@ for its Hero body.
   seasons) and the New and Upcoming views (Flat). Verify: the new tests pass.
 - [x] 2.4 Shows Hero: project the series and episode Hero, its fact rows, cast, and episodes
   Workspace body. Verify: the new tests pass.
-- [ ] 2.5 Home: project the Home rows (Continue watching time left included) and the Home Hero.
+- [x] 2.5 Home: project the Home rows (Continue watching time left included) and the Home Hero.
   Verify: the new tests pass.
-- [ ] 2.6 Emby plain libraries and Favourites: project the rows (the shared Emby play state in
+- [x] 2.6 Emby plain libraries and Favourites: project the rows (the shared Emby play state in
   plain and feed-group mode) and the Emby Hero. Verify: the new tests pass.
 - [ ] 2.7 Audiobooks: project the rows and the Hero with its chapters Workspace body. Verify:
   the new tests pass.
