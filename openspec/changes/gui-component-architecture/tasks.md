@@ -68,10 +68,10 @@ for its Hero body.
 - [x] 2.8 Podcasts: project the rows and the Podcasts Hero. Verify: the new tests pass.
 - [x] 2.9 Feeds: project the rows and the Feeds Hero with its entries Workspace body. Verify:
   the new tests pass.
-- [ ] 2.10 Playlists: project the playlists and items as a Tree `GuiListFrame` (playlist `Root`,
+- [x] 2.10 Playlists: project the playlists and items as a Tree `GuiListFrame` (playlist `Root`,
   item `Leaf`, the rename draft as a `Field` row under the open playlist). Verify: the new tests
   pass.
-- [ ] 2.11 Search: project the inline Search results into a Flat `GuiListFrame`. Verify: the new
+- [x] 2.11 Search: project the inline Search results into a Flat `GuiListFrame`. Verify: the new
   tests pass.
 - [ ] 2.12 Fill the neutral Library section of task 1.5 from tasks 2.1 to 2.11 for the shown
   destination. Verify: one core test per destination shows that switching to it sends its list
