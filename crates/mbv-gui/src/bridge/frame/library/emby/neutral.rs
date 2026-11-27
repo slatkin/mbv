@@ -270,6 +270,7 @@ fn heading_row(letter: char) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: no_actions(),
@@ -320,6 +321,7 @@ pub(in crate::bridge::frame::library) fn item_row(row: &GuiEmbyRowFrame) -> GuiL
         },
         play: Some(row.state.clone()),
         playing: false,
+        span: None,
         art: Some(row_thumb_frame(&row.art, row.media)),
         expandable: false,
         hover_actions: GuiRowActionsFrame {

@@ -17,7 +17,11 @@ use crate::gui_core::{
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
 
 use super::hero::GuiHeroFrame;
-use super::list::{GuiListFrame, GuiRowMediaKind as NeutralRowMediaKind, GuiRowThumbFrame};
+use super::list::{
+    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListRowFrame,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowMediaKind as NeutralRowMediaKind,
+    GuiRowRole, GuiRowThumbFrame,
+};
 
 mod audiobooks;
 mod collections;
@@ -220,6 +224,74 @@ pub fn row_thumb_frame(art: &GuiRowArtFrame, media: GuiRowMediaKindFrame) -> Gui
         GuiRowArtFrame::Loading => GuiRowThumbFrame::Loading,
         GuiRowArtFrame::Missing => GuiRowThumbFrame::Missing(media),
         GuiRowArtFrame::NoSource => GuiRowThumbFrame::NoSource(media),
+    }
+}
+
+/// One lettered flat list's rows and rail (design D6): the `Heading` row above
+/// the first row of each letter, then the row itself, and the A to Z rail
+/// anchored on the first row under each letter. The rail is present exactly
+/// while a painted row carries a letter, so a date-sorted list paints none.
+/// Each row arrives as its sort letter and its neutral frame, so the Audiobooks,
+/// Podcasts, and Feeds projections share the heading and rail rule.
+#[must_use]
+pub fn lettered_list_rows(
+    heading_key: &str,
+    rows: impl IntoIterator<Item = (Option<char>, GuiListRowFrame)>,
+) -> (Vec<GuiListRowFrame>, Option<GuiLettersFrame>) {
+    let mut built = Vec::new();
+    let mut heading: Option<char> = None;
+    let mut letters: Vec<(Option<char>, GuiRowKey)> = Vec::new();
+    for (letter, row) in rows {
+        if let Some(letter) = letter
+            && heading != Some(letter)
+        {
+            heading = Some(letter);
+            built.push(letter_heading_row(heading_key, letter));
+        }
+        letters.push((letter, row.key.clone()));
+        built.push(row);
+    }
+    let rail = letters
+        .iter()
+        .any(|(letter, _)| letter.is_some())
+        .then(|| GuiLettersFrame {
+            letters: GUI_RAIL_LETTERS
+                .iter()
+                .map(|letter| GuiLetterFrame {
+                    letter: *letter,
+                    first: letters
+                        .iter()
+                        .find(|(carried, _)| *carried == Some(*letter))
+                        .map(|(_, key)| key.clone()),
+                })
+                .collect(),
+        });
+    (built, rail)
+}
+
+/// One letter heading of a lettered list: a `Heading` row that paints no press
+/// and carries the letter as its title cell.
+fn letter_heading_row(heading_key: &str, letter: char) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(format!("{heading_key}:{letter}")),
+        role: GuiRowRole::Heading,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: letter.to_string(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
     }
 }
 

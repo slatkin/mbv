@@ -13,6 +13,8 @@ use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
+mod neutral;
+
 /// The Audiobooks destination's list part (add-gui-library-panel design D12,
 /// row 9.1; `gui-change-driven-sections` design D8): the book list and the
 /// catalog's load facts.

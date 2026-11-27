@@ -16,6 +16,7 @@ use mbv_audiobookshelf::{
 };
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState;
 
+mod frames;
 mod projection;
 
 /// The generation the event arms accept while the test's runtime holds none.

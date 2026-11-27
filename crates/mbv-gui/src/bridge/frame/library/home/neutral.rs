@@ -173,6 +173,7 @@ fn heading_row(text: &str) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: no_actions(),
@@ -195,6 +196,7 @@ fn spacer_row(following_heading: &str) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: no_actions(),
@@ -217,6 +219,7 @@ fn item_row(item: &GuiHomeItemRowFrame) -> GuiListRowFrame {
         },
         play: Some(item.state.clone()),
         playing: false,
+        span: None,
         art: Some(row_thumb_frame(&item.art, item.media)),
         expandable: false,
         hover_actions: GuiRowActionsFrame {

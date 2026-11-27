@@ -213,6 +213,19 @@ pub struct GuiRowActionsFrame {
     pub toggle: bool,
 }
 
+/// One row's span on its item's timeline (design D5): the half-open interval
+/// `[start_ticks, end_ticks)`, in ticks, that the row covers. The window
+/// compares the playhead's predicted position against it, so a row whose span
+/// holds the position is the one playing there. An empty span holds no
+/// position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiRowSpanFrame {
+    /// The span's first tick, which the span holds.
+    pub start_ticks: i64,
+    /// The span's end tick, which the span does not hold.
+    pub end_ticks: i64,
+}
+
 /// One row of a neutral list (design D6): the identity, the role, the depth,
 /// the text cells, the play state, whether it plays at the playhead, the art
 /// thumb, whether the row opens, and the hover controls it offers.
@@ -232,6 +245,13 @@ pub struct GuiListRowFrame {
     /// paints its whole row as playing, with the playing mark in its number
     /// cell, and the row's carried `play` state changes none of it.
     pub playing: bool,
+    /// The row's span on its item's timeline (design D5), carried exactly
+    /// while the row's item plays at the playhead and the window's predicted
+    /// position picks which row of the body holds the playing mark — an
+    /// Audiobooks book's chapters. The window marks the row whose span holds
+    /// the position, so `playing` stays `false` on those rows. Every other
+    /// row carries `None`.
+    pub span: Option<GuiRowSpanFrame>,
     /// The row's art thumb, `None` on a row that paints none (a nested row).
     pub art: Option<GuiRowThumbFrame>,
     /// Whether the row opens to show children: a tree parent, or a flat row

@@ -308,6 +308,7 @@ fn heading_row(letter: char) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -334,6 +335,7 @@ fn series_row(series: &GuiShowsSeriesFrame) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: Some(row_thumb_frame(&series.art, series.media)),
         expandable: series.expandable,
         hover_actions: GuiRowActionsFrame {
@@ -370,6 +372,7 @@ fn season_row(series: &GuiShowsSeriesFrame, season: &GuiShowsSeasonFrame) -> Gui
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable,
         hover_actions: GuiRowActionsFrame {
@@ -432,6 +435,7 @@ fn episode_row(
         },
         play: Some(episode.state.clone()),
         playing,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -470,6 +474,7 @@ fn flat_row(row: &GuiShowsRowFrame) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: Some(row_thumb_frame(&row.art, row.media)),
         expandable: false,
         hover_actions: GuiRowActionsFrame {

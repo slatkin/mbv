@@ -1,0 +1,340 @@
+//! The Audiobooks destination's neutral frames (design D6 and D5 of
+//! `gui-component-architecture`): the flat book list as one [`GuiListFrame`],
+//! and the selected book's Hero with its chapters Workspace body as one
+//! [`GuiHeroFrame`]. The window paints these frames and sends a `GuiListAct`
+//! or a `GuiHeroAct` back (design D7); the core resolves each act to the
+//! command the destination runs today.
+//!
+//! The frame carries every row the projection builds. The window's filter text
+//! picks the rows it paints (design D11), so the frame carries no filtered
+//! subset.
+//!
+//! ## The old per-destination frame's facts, and the neutral field each one
+//! ## goes to
+//!
+//! [`GuiAudiobooksList`] → [`GuiListFrame`]:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `lib_idx` | the list's `GuiListId`, `audiobooks:{lib_idx}`; the index itself is the core's |
+//! | `loading` | the list's one notice, `Loading` |
+//! | `failed` | the notice, `Failed`, with `Couldn’t load this catalog.` |
+//! | `rows` | `Heading` rows under a name sort, keyed `abs-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the book's `library_item_id` |
+//! | `sort` | the header's `sort` |
+//! | a landed list holding no row | the notice, `Empty` with `No audiobooks` |
+//! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
+//! | the header's Refresh control | the header's `refresh` |
+//! | the collection selector, the view dropdown, the tree controls (Audiobooks paints none) | no `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
+//! | the list's filter text | no neutral field: it is window list state (design D11) |
+//!
+//! [`GuiAudiobooksRowFrame`] → one flat `Leaf` row:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `id` | the row's key, the book's stable `library_item_id` |
+//! | `title` | the row's title cell |
+//! | `subtitle` | the row's subtitle cell: the author credit |
+//! | `duration` | the row's trailing segment, typed as a time; `None` while the catalog holds no duration |
+//! | `sort_letter` | the `Heading` row above the first row of the letter, and the rail's entry |
+//! | `art` | the row's `art` thumb, with the image's fit and its loading state |
+//! | `media` | the thumb frame's media kind, which the thumb paints in place of a missing image |
+//! | the row's play state (Audiobooks paints none) | `play: None` |
+//! | the hover controls | `Play` and `Enqueue`: a book is no collection, so it offers no shuffle and no toggle |
+//! | the playing row (the list paints none) | `playing: false`, and `span: None` |
+//!
+//! [`GuiAudiobooksDetail`] → [`GuiHeroFrame`]:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `hero` (`None`) | no Hero frame |
+//! | `selected` | the body list's `GuiListId`, `abs-hero:{book}`: the Chapters list is one instance per book |
+//! | `workspace_loading` | the body's notice, `Loading` with `Loading chapters…`, while no Workspace has landed; a book whose detail has landed no Workspace paints no body band |
+//! | `playing_book_id` | the chapter rows' `span`, carried exactly while it names the selected book: the window marks the row whose span holds the playhead position |
+//! | the action row | `Play` and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
+//! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
+//! | the cast and the favourite heart | none on Audiobooks: empty, and `None` |
+//!
+//! [`GuiAudiobooksHeroFrame`] → the Hero's bands:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `title` | the header's title and the detail's label: a book is its own largest unit, so no name line paints |
+//! | `facts.pills` | the header's pills |
+//! | `facts.rows` | the detail's labelled fact rows |
+//! | `overview` | the Hero's `overview` |
+//! | `art_shape` | the Hero's `art_shape`, the portrait box |
+//! | `art` | the Hero's `art` |
+//! | `workspace` | the body's `Workspace` list: the book's chapter rows |
+//!
+//! [`GuiAudiobooksWorkspaceFrame`] → the body's list:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `rows` | the body's `Leaf` rows at depth zero, keyed by the chapter's stable Service discriminator |
+//!
+//! [`GuiAudiobooksChapterRowFrame`] → one `Leaf` row of the body:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `chapter` | the row's key and its number cell: the value a chapter command names |
+//! | `title` | the row's title cell |
+//! | `duration` | the row's trailing segment, typed as a time; `None` while the chapter holds no duration |
+//! | `start_ticks` and `end_ticks` | the row's `span`, present exactly while the Hero's book plays at the playhead |
+//! | the hover controls | `Play` alone: a chapter enqueues nothing, and no press selects it |
+//! | the row's play state (a chapter carries none) | `play: None`, and `playing: false`: the position picks the mark |
+
+use std::sync::Arc;
+
+use crate::bridge::frame::hero::{
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame,
+    GuiHeroHeaderFrame,
+};
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
+    GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame,
+    GuiServiceMarkFrame,
+};
+
+use super::super::{lettered_list_rows, row_thumb_frame};
+use super::{
+    GuiAudiobooksChapterRowFrame, GuiAudiobooksDetail, GuiAudiobooksHeroFrame, GuiAudiobooksList,
+    GuiAudiobooksRowFrame,
+};
+
+/// The heading key prefix of the list's letter headings (design D6): the hook
+/// the book list's headings keep today.
+const HEADING_KEY: &str = "abs-letter";
+
+/// The Hero's actions, in paint order (design D5): the stable id the core
+/// resolves and the label the control paints.
+const HERO_ACTIONS: [(&str, &str); 2] = [("play", "Play"), ("enqueue", "Enqueue")];
+
+/// The word the body list's header names (design D4): the table's accessible
+/// name today.
+const WORKSPACE_HEADING: &str = "Chapters";
+
+/// The word the list paints while its rows have not landed.
+const LOADING_TEXT: &str = "Loading…";
+
+/// The word the list paints while its fetch failed.
+const FAILED_TEXT: &str = "Couldn’t load this catalog.";
+
+/// The word the list paints while it landed holding no row.
+const EMPTY_TEXT: &str = "No audiobooks";
+
+/// The word the Hero's body paints while the book's detail has not landed.
+const CHAPTERS_LOADING_TEXT: &str = "Loading chapters…";
+
+impl GuiAudiobooksList {
+    /// The Audiobooks list's neutral frame (design D6): the book list with its
+    /// header facts, its letter headings, and its one notice.
+    #[must_use]
+    pub fn list_frame(&self) -> GuiListFrame {
+        let (rows, letters) = lettered_list_rows(
+            HEADING_KEY,
+            self.rows.iter().map(|row| (row.sort_letter, item_row(row))),
+        );
+        GuiListFrame {
+            id: GuiListId::new(format!("audiobooks:{}", self.lib_idx)),
+            shape: GuiListShape::Flat,
+            header: Box::new(list_header(self)),
+            rows: Arc::from(rows),
+            letters,
+            notice: list_notice(self),
+        }
+    }
+}
+
+impl GuiAudiobooksDetail {
+    /// The book Hero's neutral frame (design D5): the selected book's Hero
+    /// with its Chapters body. `None` while no book is selected, which is an
+    /// empty catalog.
+    #[must_use]
+    pub fn hero_frame(&self) -> Option<GuiHeroFrame> {
+        let hero = self.hero.as_ref()?;
+        Some(GuiHeroFrame {
+            header: GuiHeroHeaderFrame {
+                title: hero.title.clone(),
+                pills: hero.facts.pills.clone(),
+            },
+            detail: GuiHeroDetailFrame {
+                label: hero.title.clone(),
+                eyebrow: None,
+                name: None,
+                name_episode: false,
+                pills: Vec::new(),
+                rows: hero.facts.rows.clone(),
+            },
+            art_shape: hero.art_shape,
+            art: hero.art.clone(),
+            overview: hero.overview.clone(),
+            cast: Vec::new(),
+            actions: hero_actions(),
+            favourite: None,
+            backdrop: None,
+            body: hero_body(self, hero),
+        })
+    }
+}
+
+/// The list header's facts (design D6): the Audiobookshelf mark, the book
+/// library's sort control, and the refresh control. Audiobooks has no
+/// collection selector, no view dropdown, and no tree, so it carries no choice
+/// and no tree control.
+fn list_header(list: &GuiAudiobooksList) -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
+        sort: list.sort.clone(),
+        choices: Vec::new(),
+        refresh: true,
+        expand_all: false,
+        collapse_all: false,
+    }
+}
+
+/// The one notice the list paints (design D6): the load line while the list
+/// has not landed, else the failure line, else the empty line over a landed
+/// list holding no row.
+fn list_notice(list: &GuiAudiobooksList) -> Option<GuiListNoticeFrame> {
+    let (kind, text) = if list.loading {
+        (GuiListNoticeKind::Loading, LOADING_TEXT)
+    } else if list.failed {
+        (GuiListNoticeKind::Failed, FAILED_TEXT)
+    } else if list.rows.is_empty() {
+        (GuiListNoticeKind::Empty, EMPTY_TEXT)
+    } else {
+        return None;
+    };
+    Some(GuiListNoticeFrame {
+        kind,
+        text: text.to_owned(),
+    })
+}
+
+/// One book row (design D6): a flat leaf that carries the author credit as its
+/// subtitle, its duration as typed trailing text, its art thumb, and the hover
+/// controls a book offers. A book carries no play state and is never the
+/// playing row.
+fn item_row(row: &GuiAudiobooksRowFrame) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(row.id.clone()),
+        role: GuiRowRole::Leaf,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: row.title.clone(),
+            subtitle: row.subtitle.clone(),
+            facts: Vec::new(),
+            trailing: duration_segment(&row.duration),
+        },
+        play: None,
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(&row.art, row.media)),
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+            toggle: false,
+        },
+    }
+}
+
+/// The duration's trailing cell, typed as a time: `None` while the catalog
+/// holds no duration, so the row paints no gutter value.
+fn duration_segment(duration: &str) -> Option<GuiMetaSegmentFrame> {
+    (!duration.is_empty()).then(|| GuiMetaSegmentFrame {
+        text: duration.to_owned(),
+        kind: GuiMetaKindFrame::Time,
+    })
+}
+
+/// The Hero's action row (design D5): Play, then Enqueue, in paint order.
+fn hero_actions() -> Vec<GuiHeroActionFrame> {
+    HERO_ACTIONS
+        .iter()
+        .map(|(id, label)| GuiHeroActionFrame {
+            id: GuiHeroActionId::new(*id),
+            label: (*label).to_owned(),
+        })
+        .collect()
+}
+
+/// The Hero's body band (design D5): the book's chapter rows as one Workspace
+/// list, with the load line while the detail fetch has not landed. A book
+/// whose detail has not landed and is not loading paints no body band.
+fn hero_body(detail: &GuiAudiobooksDetail, hero: &GuiAudiobooksHeroFrame) -> GuiHeroBodyFrame {
+    let playing = detail.playing_book_id.is_some() && detail.playing_book_id == detail.selected;
+    let (rows, loading) = match (&hero.workspace, detail.workspace_loading) {
+        (Some(workspace), _) => (
+            workspace
+                .rows
+                .iter()
+                .map(|row| chapter_row(row, playing))
+                .collect::<Vec<_>>(),
+            false,
+        ),
+        (None, true) => (Vec::new(), true),
+        (None, false) => return GuiHeroBodyFrame::None,
+    };
+    GuiHeroBodyFrame::Workspace(GuiListFrame {
+        id: body_id(detail),
+        shape: GuiListShape::Flat,
+        header: Box::new(GuiListHeaderFrame {
+            heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+            sort: None,
+            choices: Vec::new(),
+            refresh: false,
+            expand_all: false,
+            collapse_all: false,
+        }),
+        rows: Arc::from(rows),
+        letters: None,
+        notice: loading.then(|| GuiListNoticeFrame {
+            kind: GuiListNoticeKind::Loading,
+            text: CHAPTERS_LOADING_TEXT.to_owned(),
+        }),
+    })
+}
+
+/// The body list's identity (design D6): one instance per book, so the
+/// window's scroll survives a book switch and a re-landed detail.
+fn body_id(detail: &GuiAudiobooksDetail) -> GuiListId {
+    match detail.selected.as_deref() {
+        Some(book) => GuiListId::new(format!("abs-hero:{book}")),
+        None => GuiListId::new("abs-hero"),
+    }
+}
+
+/// One chapter row of the body (design D5): a leaf whose key and number cell
+/// are the chapter's stable Service discriminator, whose duration paints the
+/// trailing cell, and whose hover offers Play alone. `playing` is the gate the
+/// projection decides; the window's position picks the row, so every row keeps
+/// `playing` false and carries its span while the gate holds.
+fn chapter_row(row: &GuiAudiobooksChapterRowFrame, playing: bool) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(row.chapter.to_string()),
+        role: GuiRowRole::Leaf,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: Some(row.chapter.to_string()),
+            title: row.title.clone(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: duration_segment(&row.duration),
+        },
+        play: None,
+        playing: false,
+        span: playing.then_some(GuiRowSpanFrame {
+            start_ticks: row.start_ticks,
+            end_ticks: row.end_ticks,
+        }),
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: vec![GuiRowActionId::Play],
+            toggle: false,
+        },
+    }
+}

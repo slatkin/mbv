@@ -227,6 +227,7 @@ fn heading_row(letter: char) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -252,6 +253,7 @@ fn artist_row(artist: &GuiMusicArtistFrame) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: Some(row_thumb_frame(&artist.art, artist.media)),
         expandable: true,
         hover_actions: GuiRowActionsFrame {
@@ -295,6 +297,7 @@ fn album_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: true,
         hover_actions: GuiRowActionsFrame {
@@ -352,6 +355,7 @@ fn track_row(
         },
         play: None,
         playing,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
@@ -509,6 +513,7 @@ fn album_heading_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
         },
         play: None,
         playing: false,
+        span: None,
         art: None,
         expandable: false,
         hover_actions: GuiRowActionsFrame {
