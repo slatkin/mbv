@@ -8,8 +8,11 @@
 
 use crate::gui_core::GuiEntryRow;
 
-use super::{GuiRowArtFrame, GuiRowMediaKindFrame};
-use crate::bridge::frame::list::GuiHomeRowStateFrame;
+use super::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
+use crate::bridge::frame::list::{
+    GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+};
 
 /// One row of a collection-scoped destination's entry list (rows 10.1, 11.1). The
 /// identity is the entry's stable Service identity, as one opaque string a
@@ -39,6 +42,42 @@ pub struct GuiEntryRowFrame {
     pub art: GuiRowArtFrame,
     /// The media kind the row shows when it has no image (design D4).
     pub media: GuiRowMediaKindFrame,
+}
+
+impl GuiEntryRowFrame {
+    /// The row's neutral frame (design D6): a flat `Leaf` at depth zero that
+    /// carries the entry's played or resume state, its gutter date as typed
+    /// trailing text, its art thumb, and the hover controls an entry offers.
+    /// The Podcasts and Feeds lists paint the same row, so this is the one
+    /// mapping both read; a press, a play, and an enqueue name the row's
+    /// stable identity.
+    #[must_use]
+    pub fn neutral_row(&self) -> GuiListRowFrame {
+        GuiListRowFrame {
+            key: GuiRowKey::new(self.id.clone()),
+            role: GuiRowRole::Leaf,
+            depth: 0,
+            cells: GuiRowCellsFrame {
+                number: None,
+                title: self.title.clone(),
+                subtitle: self.subtitle.clone(),
+                facts: Vec::new(),
+                trailing: self.date.as_ref().map(|date| GuiMetaSegmentFrame {
+                    text: date.clone(),
+                    kind: GuiMetaKindFrame::Date,
+                }),
+            },
+            play: Some(self.state.clone()),
+            playing: false,
+            span: None,
+            art: Some(row_thumb_frame(&self.art, self.media)),
+            expandable: false,
+            hover_actions: GuiRowActionsFrame {
+                actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+                toggle: false,
+            },
+        }
+    }
 }
 
 impl From<&GuiEntryRow> for GuiEntryRowFrame {

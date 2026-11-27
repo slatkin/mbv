@@ -15,6 +15,7 @@ use super::*;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 mod data_path;
+mod frames;
 
 /// Press one show in the Podcasts destination's collection dropdown.
 fn toggle_show(app: &mut App, lib_idx: usize, show_id: &str) {

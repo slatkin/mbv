@@ -15,6 +15,8 @@ use super::entry_list::GuiEntryRowFrame;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
+mod neutral;
+
 /// The Podcasts destination's list part (add-gui-library-panel design D12, row
 /// 10.1; `gui-change-driven-sections` design D8): the show selector and the
 /// selected shows' episode rows, with the load facts.

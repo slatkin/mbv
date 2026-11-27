@@ -13,6 +13,7 @@
 
 use crate::gui_core::GuiCollectionTarget;
 
+use crate::bridge::frame::list::{GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey};
 use crate::bridge::library::GuiLibraryCommand;
 
 pub use crate::gui_core::{GuiCollectionEntry, GuiCollections};
@@ -21,6 +22,30 @@ pub use crate::gui_core::{GuiCollectionEntry, GuiCollections};
 /// empty, so the row keeps All and the entries in one key space and a press
 /// names one row's command (design D6).
 pub const ALL_KEY: &str = "";
+
+/// The collection selector's choice data (design D6, D7): the All row, then
+/// every collection in catalog order with its checked flag, and the
+/// selector's own label as the trigger. `id` is the choice identity the
+/// `Choose` act names, which the core resolves to the destination's own
+/// selector.
+#[must_use]
+pub fn collections_choice(id: &str, collections: &GuiCollections) -> GuiChoiceFrame {
+    let mut entries = vec![GuiChoiceEntryFrame {
+        key: GuiChoiceKey::new(ALL_KEY),
+        label: "All".to_owned(),
+        checked: collections.all,
+    }];
+    entries.extend(collections.entries.iter().map(|entry| GuiChoiceEntryFrame {
+        key: GuiChoiceKey::new(entry.key.clone()),
+        label: entry.name.clone(),
+        checked: entry.checked,
+    }));
+    GuiChoiceFrame {
+        id: GuiChoiceId::new(id),
+        label: collections.label(),
+        entries,
+    }
+}
 
 /// The frame-shaped helpers over the core's collection selector (design D5,
 /// D6): the label the trigger reads and the wire command a row press sends.
