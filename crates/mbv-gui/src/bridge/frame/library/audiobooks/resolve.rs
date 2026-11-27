@@ -1,0 +1,131 @@
+//! The Audiobooks destination's list acts, resolved to the commands the
+//! destination runs today (design D7 of `gui-component-architecture`, task
+//! 3.4). The window sends a `GuiListAct` keyed by the list and the row's
+//! stable identity, and this module maps it to the command the window's own
+//! press, key, hover, and header paths send today, so no destination behaviour
+//! moves into the window.
+//!
+//! A book row is named by the book's stable `library_item_id`, which the
+//! projection mints as the row key, so a press, a play, a queue, and a menu
+//! address the book that paint showed. A letter heading and a key a repaint no
+//! longer carries name no book, so every row act on them runs nothing.
+//!
+//! The acts the window runs itself resolve to `None`: the list is flat, so it
+//! carries no open control, no rename draft, and no tree control, it paints no
+//! collection selector and no view dropdown, and the rows-in-view report
+//! belongs to LIST BASE (design D3). A book is no collection, so its row offers
+//! Play and Enqueue alone and a Shuffle act runs nothing.
+//!
+//! The Hero's acts are task 3.6's, so this module resolves the destination's
+//! own list only. That boundary matters here: the Hero's Chapters body rows
+//! resolve `AbsPlayChapter`, a command this list's vocabulary does not carry, so
+//! they cannot resolve as list acts at all.
+
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::library::GuiLibraryCommand;
+use crate::gui_core::GuiLibraryMenuRow;
+
+use super::{GuiAudiobooksList, GuiAudiobooksRowFrame};
+
+/// The command an Audiobooks list act runs today (design D7, task 3.4).
+///
+/// `None` while the act runs no core command: the act names no book row (a
+/// letter heading, or a key a repaint no longer holds), the row offers no such
+/// control (Shuffle on a book), the header carries no control the act names
+/// (Expand all and Collapse all on a flat list), or Audiobooks does not accept
+/// the act at all (`Toggle`, `Rename`, `Choose`, and `RowsInView`).
+#[must_use]
+pub fn resolve(list: &GuiAudiobooksList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => press(list, key),
+        GuiListAct::Activate(key) => activate(list, key),
+        GuiListAct::Menu(key) => menu(list, key),
+        GuiListAct::RowAction(key, action) => row_action(list, key, *action),
+        GuiListAct::Header(act) => header(list, *act),
+        // The list is flat, so it carries no open control and no rename draft,
+        // it paints no dropdown, and the rows-in-view report belongs to LIST
+        // BASE (design D3).
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// A press selects the book (design D12): the Hero shows the picked book.
+fn press(list: &GuiAudiobooksList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::AbsSelect {
+        lib_idx: list.lib_idx,
+        row: row.id.clone(),
+    })
+}
+
+/// A double-click plays the book (design D12): the Owner replaces the queue
+/// with the book at its saved position.
+fn activate(list: &GuiAudiobooksList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::AbsPlay {
+        lib_idx: list.lib_idx,
+        item_id: row.id.clone(),
+    })
+}
+
+/// The context menu's press names the row's item (design D8, D15): the core
+/// builds the row's entries, and the window keeps the position it paints the
+/// menu at.
+fn menu(list: &GuiAudiobooksList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Item(row.id.clone()),
+    })
+}
+
+/// A hover control's press (gui-row-hover-actions design D3, D4): Play and
+/// Enqueue run the commands the row's keys run. A book is no collection, so its
+/// hover offers no Shuffle and the act runs nothing.
+fn row_action(
+    list: &GuiAudiobooksList,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let row = item_row(list, key)?;
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::AbsPlay {
+            lib_idx: list.lib_idx,
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AbsQueue {
+            lib_idx: list.lib_idx,
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Shuffle => None,
+    }
+}
+
+/// The header's presses (design D7): Sort sets the book list's sort through the
+/// target its control carries, and Refresh reloads the catalog in place — the
+/// flat list names no album id. Expand all and Collapse all change only the
+/// window's open nodes, which a flat list does not have.
+fn header(list: &GuiAudiobooksList, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListHeaderAct::Sort(sort) => {
+            list.sort.as_ref().map(|frame| GuiLibraryCommand::ListSort {
+                target: frame.target,
+                sort,
+            })
+        }
+        GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        }),
+        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
+    }
+}
+
+/// The book row a key names in the carried list (design D6): the key is the
+/// book's stable `library_item_id`, which the projection mints as the row key.
+/// A letter heading and a book a repaint no longer carries name no row.
+fn item_row<'a>(list: &'a GuiAudiobooksList, key: &GuiRowKey) -> Option<&'a GuiAudiobooksRowFrame> {
+    list.rows.iter().find(|row| row.id == key.as_str())
+}
+
+#[cfg(test)]
+mod tests;

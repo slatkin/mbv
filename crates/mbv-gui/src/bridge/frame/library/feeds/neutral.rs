@@ -85,7 +85,7 @@ use super::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
 /// The choice id the header's collection selector carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the Feeds tab's own
 /// selector.
-const COLLECTIONS_CHOICE_ID: &str = "collections";
+pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the entry list's headings keep today.

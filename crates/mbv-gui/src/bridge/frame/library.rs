@@ -37,6 +37,7 @@ mod podcasts;
 mod search;
 mod shows;
 
+pub use self::audiobooks::resolve as resolve_audiobooks;
 pub use self::audiobooks::{
     GuiAudiobooksChapterRowFrame, GuiAudiobooksDetail, GuiAudiobooksHeroFrame, GuiAudiobooksList,
     GuiAudiobooksRowFrame, GuiAudiobooksWorkspaceFrame,
@@ -50,6 +51,7 @@ pub use self::emby::{
 pub use self::entry_list::GuiEntryRowFrame;
 pub use self::favourites::resolve as resolve_favourites;
 pub use self::favourites::{GuiFavouritesList, GuiFavouritesListContext};
+pub use self::feeds::resolve as resolve_feeds;
 pub use self::feeds::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
 pub use self::home::resolve as resolve_home;
 pub use self::home::{
@@ -64,6 +66,7 @@ pub use self::music::{
     GuiMusicTrackFrame, GuiMusicTrackTotalFrame, album_pills, artist_page_pills, gui_album_row_id,
     gui_artist_row_id,
 };
+pub use self::podcasts::resolve as resolve_podcasts;
 pub use self::podcasts::{GuiPodcastsDetail, GuiPodcastsHeroFrame, GuiPodcastsList};
 pub use self::search::{GuiSearchFrame, GuiSearchRowFrame};
 pub use self::shows::resolve as resolve_shows;
