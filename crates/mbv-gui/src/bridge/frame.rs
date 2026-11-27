@@ -7,6 +7,7 @@
 
 pub mod chrome;
 pub mod library;
+pub mod list;
 pub mod overlay;
 pub mod playback;
 pub mod playlists;

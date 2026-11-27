@@ -10,7 +10,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{PlayMark, RowPlay};
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 
 /// The mark slot the document paints.

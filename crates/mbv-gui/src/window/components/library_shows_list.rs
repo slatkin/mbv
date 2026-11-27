@@ -35,7 +35,8 @@ use std::collections::HashSet;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiHomeRowStateFrame, GuiShowsList};
+use crate::bridge::frame::library::GuiShowsList;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::library::GuiRowArtScopeFrame;
 use crate::gui_core::{GuiDestinationKind, GuiLibraryView};
 use crate::window::components::library_letter_heading::paint_letter_heading;

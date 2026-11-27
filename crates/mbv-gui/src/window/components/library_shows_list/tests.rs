@@ -19,10 +19,11 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::LibraryShowsList;
 use crate::bridge::frame::library::{
-    GuiDestinationList, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame,
-    GuiRowMediaKindFrame, GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsList, GuiShowsRowFrame,
-    GuiShowsSeasonFrame, GuiShowsSeriesFrame,
+    GuiDestinationList, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsList, GuiShowsRowFrame, GuiShowsSeasonFrame,
+    GuiShowsSeriesFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};

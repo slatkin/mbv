@@ -5,9 +5,9 @@
 //! layout and no test opens a window.
 
 use crate::bridge::frame::library::{
-    GuiEmbyRowFrame, GuiEmbyRowKindFrame, GuiFavouritesList, GuiHomeRowStateFrame, GuiRowArtFrame,
-    GuiRowMediaKindFrame,
+    GuiEmbyRowFrame, GuiEmbyRowKindFrame, GuiFavouritesList, GuiRowArtFrame, GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::library::favourites::favourites_rows;
 use crate::window::library::list::LIBRARY_ROW_HEIGHT;
 

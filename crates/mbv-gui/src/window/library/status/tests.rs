@@ -6,10 +6,11 @@ use super::*;
 use crate::bridge::frame::library::{
     GuiArtistKey, GuiAudiobooksDetail, GuiAudiobooksList, GuiCollectionEntry, GuiEmbyDetail,
     GuiEmbyList, GuiEmbyRowKindFrame, GuiFeedsDetail, GuiFeedsList, GuiHomeDetail,
-    GuiHomeHeroFrame, GuiHomeList, GuiHomeRowStateFrame, GuiMusicAlbumFrame,
-    GuiMusicArtistPageFrame, GuiMusicDetail, GuiMusicHeroSubjectFrame, GuiMusicList,
-    GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsDetail, GuiShowsList,
+    GuiHomeHeroFrame, GuiHomeList, GuiMusicAlbumFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
+    GuiMusicHeroSubjectFrame, GuiMusicList, GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsDetail,
+    GuiShowsList,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The fixture's tabs: Music at place 1, Audiobooks at place 2.
 fn tabs() -> Vec<GuiLibraryTabFrame> {
@@ -254,7 +255,7 @@ fn feeds_content() -> (GuiLibraryList, GuiLibraryDetail) {
                 title: "The Long Road Home".to_owned(),
                 subtitle: Some("Bits and Bites".to_owned()),
                 date: Some("08 Oct".to_owned()),
-                state: crate::bridge::frame::library::GuiHomeRowStateFrame::Ordinary,
+                state: crate::bridge::frame::list::GuiHomeRowStateFrame::Ordinary,
             }],
         }),
     };

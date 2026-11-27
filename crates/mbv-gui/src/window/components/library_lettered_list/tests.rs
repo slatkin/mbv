@@ -25,9 +25,10 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame, GuiCollections,
     GuiDestinationList, GuiEmbyDetail, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame,
-    GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiHomeRowStateFrame, GuiLibraryDetail,
-    GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail, GuiLibraryList,
+    GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame, GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};

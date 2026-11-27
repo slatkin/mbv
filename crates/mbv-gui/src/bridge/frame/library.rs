@@ -50,7 +50,7 @@ pub use self::hero_facts::{
 };
 pub use self::home::{
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
-    GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiHomeRowStateFrame,
+    GuiHomeRowIdFrame, GuiHomeRowKindFrame,
 };
 pub use self::list::{GuiDestinationList, GuiLibraryList};
 pub use self::meta::{GuiMetaKindFrame, GuiMetaSegmentFrame, gui_meta_segments};

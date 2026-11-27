@@ -11,8 +11,9 @@ use crate::gui_core::{
 
 use super::favourites::GuiFavouritesList;
 use super::hero_facts::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
-use super::{GuiArtShapeFrame, GuiHomeRowStateFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
+use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The plain Emby-library destination's list part (row 8.1; design D8): the
 /// feed-group folder selector, the active list's rows, and the load facts.

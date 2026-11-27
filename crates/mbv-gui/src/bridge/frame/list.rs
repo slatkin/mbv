@@ -1,0 +1,173 @@
+//! The neutral list vocabulary (design D6 of `gui-component-architecture`):
+//! the list identity, the row identity, the row's role, its cells, its hover
+//! actions, and one row frame. The core mints every value; the window paints
+//! it and sends the identity back in a `GuiListAct` (design D7). A row carries
+//! no destination fact: the destination lives in the core's projection, and
+//! the window keys its list state by `GuiListId` alone.
+
+use std::fmt;
+
+use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
+
+use super::library::GuiMetaSegmentFrame;
+use crate::art::GuiArtRef;
+
+/// One list instance's opaque identity (design D6): the core mints it per
+/// destination, view, and collection, and the window keys its list state by
+/// it. The window never reads its parts; it prints the id for the pointer
+/// marker (design D8).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiListId(String);
+
+impl GuiListId {
+    /// The id the core mints for one list instance.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+}
+
+impl fmt::Display for GuiListId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One row's stable identity (design D6): the id the core mints today, as the
+/// row's own id string. A `GuiListAct` names a row by this key, never by a
+/// position, so a press built from a stale paint addresses the row that paint
+/// showed or nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiRowKey(String);
+
+impl GuiRowKey {
+    /// The key the core mints for one row.
+    #[must_use]
+    pub fn new(key: impl Into<String>) -> Self {
+        Self(key.into())
+    }
+
+    /// The key's string form, which a projection matches against the core's
+    /// own row ids.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiRowKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The part a row plays in its list (design D3, D6): the row host paints one
+/// shape per role, and the level's own cells stay inside the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowRole {
+    /// A tree list's top-level row, or a flat list's only row kind.
+    Root,
+    /// A tree row that opens to show children.
+    Branch,
+    /// A tree row with no children, and a flat list's ordinary item row.
+    Leaf,
+    /// A grouped body's letter or section heading: it paints no press.
+    Heading,
+    /// A draft field row, such as the Playlists rename row.
+    Field,
+}
+
+/// The text cells one row paints (design D3): the number, the primary and
+/// secondary labels, the typed fact runs, and the trailing text. The art
+/// thumb rides the row frame's `art`, and the level's own cells stay inside
+/// the level.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiRowCellsFrame {
+    /// The number cell's text, `None` on a row that paints none.
+    pub number: Option<String>,
+    /// The row's primary label.
+    pub title: String,
+    /// The row's secondary label, `None` while the row paints one line.
+    pub subtitle: Option<String>,
+    /// The row's typed fact runs, in paint order.
+    pub facts: Vec<GuiMetaSegmentFrame>,
+    /// The row's trailing text, `None` while the row paints no gutter value.
+    pub trailing: Option<String>,
+}
+
+/// One row action a hover control sends (design D7): the control runs the same
+/// path as the row's gesture or its menu entry, so it adds no new action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowActionId {
+    /// Play the row.
+    Play,
+    /// Add the row to the queue.
+    Enqueue,
+    /// Shuffle the row's items.
+    Shuffle,
+}
+
+/// The hover controls one row offers (design D3, D7): the actions in paint
+/// order, and whether the row is a tree parent whose control toggles it. The
+/// row's open state stays window list state (design D11), so it rides no
+/// frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiRowActionsFrame {
+    /// The row actions the row offers, in paint order.
+    pub actions: Vec<GuiRowActionId>,
+    /// Whether the row is a tree parent, whose hover control opens or closes
+    /// it.
+    pub toggle: bool,
+}
+
+/// One row of a neutral list (design D6): the identity, the role, the depth,
+/// the text cells, the play state, the art thumb, whether the row opens, and
+/// the hover controls it offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListRowFrame {
+    /// The row's stable identity.
+    pub key: GuiRowKey,
+    /// The part the row plays in its list.
+    pub role: GuiRowRole,
+    /// The row's depth in a tree list; zero on a flat list's top level.
+    pub depth: usize,
+    /// The row's text cells.
+    pub cells: GuiRowCellsFrame,
+    /// The row's played or resume state, `None` on a list that carries none.
+    pub play: Option<GuiHomeRowStateFrame>,
+    /// The row's art thumb, `None` on a row whose item has no art.
+    pub art: Option<GuiArtRef>,
+    /// Whether the row opens to show children: a tree parent, or a flat row
+    /// whose item the core expands.
+    pub expandable: bool,
+    /// The hover controls the row offers.
+    pub hover_actions: GuiRowActionsFrame,
+}
+
+/// The state one item row paints (design D6), from the shared
+/// `MediaSemanticState`: a resume state is `active` with the bounded
+/// percentage (`playing`'s resume position maps the same way), `played` is
+/// `played`, otherwise `ordinary`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiHomeRowStateFrame {
+    Ordinary,
+    Played,
+    Active {
+        /// The resume progress's bounded percentage, `None` when the
+        /// item's runtime is unknown.
+        progress: Option<u8>,
+    },
+}
+
+impl From<&MediaSemanticState> for GuiHomeRowStateFrame {
+    fn from(state: &MediaSemanticState) -> Self {
+        match state {
+            MediaSemanticState::Ordinary => Self::Ordinary,
+            MediaSemanticState::Played => Self::Played,
+            MediaSemanticState::Active { progress }
+            | MediaSemanticState::NowPlaying { progress } => Self::Active {
+                progress: progress.map(ActiveProgress::percent),
+            },
+        }
+    }
+}

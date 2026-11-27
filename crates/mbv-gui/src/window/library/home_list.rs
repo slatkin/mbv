@@ -10,9 +10,9 @@
 use mbv_queue::QueueItemContentId;
 
 use crate::bridge::frame::library::{
-    GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiHomeRowStateFrame, GuiRowArtFrame,
-    GuiRowMediaKindFrame,
+    GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiRowArtFrame, GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::library::list::{GeometryRow, LIBRARY_ROW_HEIGHT, filter_match};
 
 /// The section heading row's height in logical pixels: the letter heading

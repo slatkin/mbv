@@ -27,10 +27,10 @@ use super::{
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiHomeRowStateFrame, GuiLibraryDetail, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame,
-    GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
+    GuiHeroPillFrame, GuiLibraryDetail, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiShowsDetail,
+    GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

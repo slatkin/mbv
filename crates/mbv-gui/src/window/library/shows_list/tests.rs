@@ -6,7 +6,7 @@
 //! The model is plain data, so the geometry is asserted without a layout.
 
 use super::*;
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// One episode row of a season, as the frame carries it.
 fn episode(id: &str, name: &str) -> GuiShowsEpisodeRowFrame {

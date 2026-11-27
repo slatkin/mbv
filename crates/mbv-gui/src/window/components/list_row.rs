@@ -14,7 +14,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::LEAF_ROW_FONT_WEIGHT;
 use crate::window::input::f32_from_f64;

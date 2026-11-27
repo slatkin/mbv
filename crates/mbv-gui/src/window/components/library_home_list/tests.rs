@@ -24,9 +24,10 @@ use mbv_queue::QueueItemContentId;
 use super::LibraryHomeList;
 use crate::bridge::frame::library::{
     GuiDestinationList, GuiHomeDetail, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
-    GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList,
-    GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame,
+    GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

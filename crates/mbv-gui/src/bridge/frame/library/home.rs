@@ -9,11 +9,11 @@ use crate::gui_core::{
     GuiHomeRowKind,
 };
 use mbv_queue::QueueItemContentId;
-use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 
 use super::hero_facts::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The Home destination's list part (design D8): whether the first fetch has
 /// landed, and the flat list's rows in paint order.
@@ -114,21 +114,6 @@ pub enum GuiHomeRowIdFrame {
     Continue(String),
     /// A `Recently added` row's queue-item content id.
     Recent(QueueItemContentId),
-}
-
-/// The state one item row paints (design D12), from the shared
-/// `MediaSemanticState`: a resume state is `active` with the bounded
-/// percentage (`playing`'s resume position maps the same way), `played` is
-/// `played`, otherwise `ordinary`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GuiHomeRowStateFrame {
-    Ordinary,
-    Played,
-    Active {
-        /// The resume progress's bounded percentage, `None` when the
-        /// item's runtime is unknown.
-        progress: Option<u8>,
-    },
 }
 
 /// The kind one item row paints (design D12), mirroring
@@ -235,19 +220,6 @@ impl From<&GuiHomeRowIdFrame> for crate::bridge::library::GuiHomeRowId {
 impl From<GuiHomeRowIdFrame> for crate::bridge::library::GuiHomeRowId {
     fn from(id: GuiHomeRowIdFrame) -> Self {
         Self::from(&id)
-    }
-}
-
-impl From<&MediaSemanticState> for GuiHomeRowStateFrame {
-    fn from(state: &MediaSemanticState) -> Self {
-        match state {
-            MediaSemanticState::Ordinary => Self::Ordinary,
-            MediaSemanticState::Played => Self::Played,
-            MediaSemanticState::Active { progress }
-            | MediaSemanticState::NowPlaying { progress } => Self::Active {
-                progress: progress.map(ActiveProgress::percent),
-            },
-        }
     }
 }
 

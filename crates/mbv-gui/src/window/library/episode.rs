@@ -3,7 +3,7 @@
 //! live here, not in `shows_workspace`, so the Feeds Hero and the shared item
 //! row do not import Shows logic.
 
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// Whether a row paints the played state: a played episode without a resume
 /// position (the shared row state the Home rows carry).

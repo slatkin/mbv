@@ -17,8 +17,9 @@ use mbv_queue::QueueItemContentId;
 
 use crate::bridge::frame::library::{
     GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame,
-    GuiHomeRowStateFrame, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiRowArtFrame, GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 use crate::bridge::sections::GuiSectionBatch;
 use crate::core_thread::CoreInput;

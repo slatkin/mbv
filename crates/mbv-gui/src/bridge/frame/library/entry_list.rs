@@ -8,7 +8,8 @@
 
 use crate::gui_core::GuiEntryRow;
 
-use super::{GuiHomeRowStateFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
+use super::{GuiRowArtFrame, GuiRowMediaKindFrame};
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// One row of a collection-scoped destination's entry list (rows 10.1, 11.1). The
 /// identity is the entry's stable Service identity, as one opaque string a

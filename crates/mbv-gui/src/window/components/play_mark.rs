@@ -23,7 +23,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::icons::Check;
 use crate::window::library::episode::{episode_progress, is_played_episode};

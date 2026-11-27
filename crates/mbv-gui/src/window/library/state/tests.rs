@@ -15,11 +15,12 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::library::{
     GuiCollections, GuiDestinationList, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame,
-    GuiEmbyRowKindFrame, GuiFavouritesList, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList,
-    GuiLibraryTabFrame, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicDetail, GuiMusicHeroFrame,
+    GuiEmbyRowKindFrame, GuiFavouritesList, GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame,
+    GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicDetail, GuiMusicHeroFrame,
     GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame, GuiRowArtFrame,
     GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;

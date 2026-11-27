@@ -20,7 +20,8 @@ use super::{
     TreeRow, TreeTrail,
 };
 use crate::art::GuiArtRef;
-use crate::bridge::frame::library::{GuiHomeRowStateFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame};
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::tree_guide::{LEAF_INSET_X, NESTED_INSET_X};

@@ -26,9 +26,10 @@ use super::LibraryFeedsHero;
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiCollections, GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail,
     GuiFeedsHeroFrame, GuiFeedsList, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiHeroPillFrame, GuiLibraryDetail, GuiLibraryList, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowArtFrame, GuiRowMediaKindFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

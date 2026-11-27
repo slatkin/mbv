@@ -16,11 +16,12 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiDestinationList, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList,
-    GuiLibraryTabFrame, GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsDetail,
-    GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsSeasonFrame,
-    GuiShowsSeasonPillFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,
+    GuiArtShapeFrame, GuiDestinationList, GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame,
+    GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsDetail, GuiShowsEpisodeRowFrame,
+    GuiShowsHeroFrame, GuiShowsList, GuiShowsSeasonFrame, GuiShowsSeasonPillFrame,
+    GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use crate::core_thread::CoreInput;

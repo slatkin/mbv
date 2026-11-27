@@ -27,7 +27,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiHomeRowStateFrame, GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::bridge::frame::library::{GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list_row::row_host_style;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};

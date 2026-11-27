@@ -13,8 +13,9 @@ use crate::gui_core::{
 
 use super::favourites::GuiFavouritesList;
 use super::hero_facts::GuiHeroFactsFrame;
-use super::{GuiArtShapeFrame, GuiHomeRowStateFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
+use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The Shows destination's list part (add-gui-library-panel design D12, the
 /// USER-APPROVED GUI Shows design; `gui-change-driven-sections` design D8;

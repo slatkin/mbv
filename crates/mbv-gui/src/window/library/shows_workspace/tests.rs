@@ -13,9 +13,10 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiHomeRowStateFrame, GuiShowsDetail, GuiShowsEpisodeRowFrame,
-    GuiShowsHeroFrame, GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
+    GuiArtShapeFrame, GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame,
+    GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};

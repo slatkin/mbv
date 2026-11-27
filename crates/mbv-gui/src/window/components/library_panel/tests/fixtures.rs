@@ -8,11 +8,12 @@ use crate::bridge::frame::library::{
     GuiDestinationList, GuiEmbyDetail, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame,
     GuiEmbyRowKindFrame, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList,
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
-    GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiHomeRowStateFrame, GuiLibraryDetail, GuiLibraryList,
-    GuiLibraryTabFrame, GuiMusicAlbumFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
-    GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiRowArtFrame,
-    GuiRowMediaKindFrame, GuiShowsDetail, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
+    GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame,
+    GuiMusicAlbumFrame, GuiMusicArtistPageFrame, GuiMusicDetail, GuiMusicHeroFrame,
+    GuiMusicHeroSubjectFrame, GuiMusicList, GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsDetail,
+    GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
 };
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The carried Music list part with no album picked.
 pub(super) fn music_list() -> GuiMusicList {

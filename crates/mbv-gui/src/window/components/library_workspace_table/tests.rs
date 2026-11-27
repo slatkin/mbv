@@ -12,7 +12,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{LibraryWorkspaceTable, WorkspaceRow, row_fill};
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::pointer_target::PointerList;
 
 /// The row id the fixture's case rows carry.
