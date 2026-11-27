@@ -11,6 +11,8 @@ use crate::gui_core::gui_library::{FavouritesFetch, GuiSectionRequest, favourite
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_net::mock_http::MockHttp;
 
+mod frames;
+
 const LIB_ID: &str = "lib-tv";
 
 /// An Emby item of one type, with the sort name its Title order reads. A
