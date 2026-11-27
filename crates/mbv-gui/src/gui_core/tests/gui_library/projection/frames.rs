@@ -1,19 +1,31 @@
-//! Tests of the Music destination's neutral list frame
-//! (`gui-component-architecture` design D6, task 2.1): the union's artist tree
-//! becomes one `GuiListFrame` with a row per role it emits and its A to Z rail.
-//! The tests read the frame the projection mints from `App` data, so they guard
-//! the mapping and not a hand-built frame.
+//! Tests of the Music destination's neutral frames (`gui-component-architecture`
+//! design D6 and D5, tasks 2.1 and 2.2): the union's artist tree becomes one
+//! `GuiListFrame` with a row per role it emits and its A to Z rail, and the
+//! picked subject becomes one `GuiHeroFrame` whose body is the album's
+//! tracklist or the artist page's grouped tracks. The tests read the frames the
+//! projection mints from `App` data, so they guard the mapping and not a
+//! hand-built frame.
 
 use super::*;
-use crate::bridge::frame::library::GuiMusicList;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::library::{GuiMusicDetail, GuiMusicList};
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListRowFrame, GuiRowActionId, GuiRowKey, GuiRowRole,
+    GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiRowActionId,
+    GuiRowKey, GuiRowRole,
 };
 
 /// The Music list's neutral frame over `app`'s projection, as the neutral
 /// section carries it.
 fn music_list_frame(app: &mut App) -> GuiListFrame {
     GuiMusicList::from_projection(0, &gui_music_projection(app, 0)).list_frame()
+}
+
+/// The Music Hero's neutral frame over `app`'s projection, as the neutral
+/// section carries it.
+fn music_hero_frame(app: &mut App) -> crate::bridge::frame::hero::GuiHeroFrame {
+    GuiMusicDetail::from_projection(&gui_music_projection(app, 0), None, &[], None)
+        .hero_frame()
+        .expect("the picked album has a Hero")
 }
 
 /// The row `key` names, in paint order.
@@ -23,6 +35,14 @@ fn row<'a>(frame: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
         .iter()
         .find(|row| row.key.as_str() == key)
         .unwrap_or_else(|| panic!("the list holds no row {key}"))
+}
+
+/// The body list of `hero`, which both Music subjects carry.
+fn workspace_body(hero: &crate::bridge::frame::hero::GuiHeroFrame) -> &GuiListFrame {
+    let GuiHeroBodyFrame::Workspace(body) = &hero.body else {
+        panic!("the Music Hero paints a Workspace body");
+    };
+    body
 }
 
 /// Two Beastie Boys albums, the fixture every Music frame test reads.
@@ -153,4 +173,133 @@ fn the_music_rail_anchors_the_first_artist_of_each_letter() {
         anchored,
         [('A', None), ('B', Some("artist:fallback:Beastie Boys")),]
     );
+}
+
+/// The album subject's body (design D5): the picked album's tracklist as one
+/// Workspace list, whose header names the table.
+#[test]
+fn the_album_hero_body_is_its_tracklist() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = two_albums();
+    app.seed_album_track_items_for_test(
+        "alb-ill",
+        vec![
+            cached_track("trk-1", "Rhymin & Stealin", 1, 248),
+            cached_track("trk-2", "The New Style", 2, 275),
+        ],
+    );
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ShowDetail {
+            item_id: "alb-ill".into(),
+        },
+    );
+
+    let hero = music_hero_frame(&mut app);
+
+    assert_eq!(hero.detail.label, "Licensed to Ill");
+    let body = workspace_body(&hero);
+    assert_eq!(
+        body.header.heading,
+        GuiListHeadingFrame::Title("Tracklist".to_owned())
+    );
+    let rows: Vec<(GuiRowRole, Option<&str>, &str)> = body
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.role,
+                row.cells.number.as_deref(),
+                row.cells.title.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (GuiRowRole::Leaf, Some("1"), "Rhymin & Stealin"),
+            (GuiRowRole::Leaf, Some("2"), "The New Style"),
+        ]
+    );
+}
+
+/// The album block's pills (design D5): the track count typed as a count and
+/// the total time typed as a time, so a reader paints each in its own colour.
+#[test]
+fn the_album_hero_pills_type_the_count_and_the_time() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = two_albums();
+    app.seed_album_track_items_for_test(
+        "alb-ill",
+        vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
+    );
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ShowDetail {
+            item_id: "alb-ill".into(),
+        },
+    );
+
+    let hero = music_hero_frame(&mut app);
+
+    let pills: Vec<Vec<(String, GuiMetaKindFrame)>> = hero
+        .detail
+        .pills
+        .iter()
+        .map(|pill| {
+            pill.segments
+                .iter()
+                .map(|segment| (segment.text.clone(), segment.kind))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        pills,
+        [
+            vec![
+                ("1".to_owned(), GuiMetaKindFrame::Count),
+                (" track".to_owned(), GuiMetaKindFrame::Plain),
+            ],
+            vec![("4:08".to_owned(), GuiMetaKindFrame::Time)],
+        ]
+    );
+}
+
+/// The artist page's body (design D5, the `gui-client` spec's artist page
+/// album label): one `Heading` row per album over that album's track rows, and
+/// no press on a label.
+#[test]
+fn the_artist_page_body_heads_each_album() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = two_albums();
+    app.seed_album_track_items_for_test(
+        "alb-ill",
+        vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
+    );
+    app.seed_album_track_items_for_test(
+        "alb-paul",
+        vec![cached_track("trk-3", "Shake Your Rump", 1, 195)],
+    );
+    seed_page_pick(&mut app, PagePick::UnionArtist);
+
+    let hero = music_hero_frame(&mut app);
+
+    let body = workspace_body(&hero);
+    let rows: Vec<(GuiRowRole, &str)> = body
+        .rows
+        .iter()
+        .map(|row| (row.role, row.cells.title.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (GuiRowRole::Heading, "Licensed to Ill · 1986"),
+            (GuiRowRole::Leaf, "Rhymin & Stealin"),
+            (GuiRowRole::Heading, "Paul's Boutique · 1989"),
+            (GuiRowRole::Leaf, "Shake Your Rump"),
+        ]
+    );
+    let label = row(body, "album-label:alb-ill");
+    assert_eq!(label.hover_actions.actions, Vec::new());
+    assert!(!label.expandable);
 }

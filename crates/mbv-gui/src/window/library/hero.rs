@@ -6,13 +6,10 @@
 //! A line that joins values of several data types is built as typed segments
 //! (`add-gui-settings-screen` design D14): colour carries the type, so a count
 //! and a time on one line each carry their own kind, and the painter paints the
-//! kinds through `TypedText`. A fact that stands alone is a pill over its
-//! typed segments (`gui-hero-design-polish` design D5).
+//! kinds through `TypedText`. The Hero's fact pills are the frame's own data
+//! now, minted with it (`crate::bridge::frame::library::music`).
 
-use crate::bridge::frame::hero::GuiHeroPillFrame;
-use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicTrackTotalFrame,
-};
+use crate::bridge::frame::library::GuiLibraryDetail;
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::sections::SectionRef;
 
@@ -36,110 +33,6 @@ pub fn plain_segments(text: &str) -> Segments {
             kind: GuiMetaKindFrame::Plain,
         }]
     }
-}
-
-/// One fact pill over its typed segments (design D1): a plain fact, no link.
-fn fact_pill(segments: Segments) -> GuiHeroPillFrame {
-    GuiHeroPillFrame {
-        segments,
-        link: None,
-    }
-}
-
-/// `13 tracks` and `44:25` as two pills: the track count, then the total time.
-/// The count is singular when it is one, and each value carries its own type
-/// (design D14).
-#[must_use]
-pub fn track_total_pills(total: &GuiMusicTrackTotalFrame) -> Vec<GuiHeroPillFrame> {
-    vec![
-        fact_pill(vec![
-            GuiMetaSegmentFrame {
-                text: total.count.to_string(),
-                kind: GuiMetaKindFrame::Count,
-            },
-            GuiMetaSegmentFrame {
-                text: match total.count {
-                    1 => " track",
-                    _ => " tracks",
-                }
-                .to_owned(),
-                kind: GuiMetaKindFrame::Plain,
-            },
-        ]),
-        fact_pill(vec![GuiMetaSegmentFrame {
-            text: total.duration.clone(),
-            kind: GuiMetaKindFrame::Time,
-        }]),
-    ]
-}
-
-/// An album count's pill, `3 albums` in the singular when the count is one.
-fn album_count_pill(count: usize) -> GuiHeroPillFrame {
-    fact_pill(vec![
-        GuiMetaSegmentFrame {
-            text: count.to_string(),
-            kind: GuiMetaKindFrame::Count,
-        },
-        GuiMetaSegmentFrame {
-            text: match count {
-                1 => " album",
-                _ => " albums",
-            }
-            .to_owned(),
-            kind: GuiMetaKindFrame::Plain,
-        },
-    ])
-}
-
-/// A year span's text (gui-music-artist-page design D6): the year alone when
-/// the span's ends meet, `1986–1989` otherwise.
-fn year_span_text(first: &str, last: &str) -> String {
-    if first == last {
-        first.to_owned()
-    } else {
-        format!("{first}\u{2013}{last}")
-    }
-}
-
-/// The album block's pills (design D5): the album's track count and total
-/// time, empty while the album's tracklist has not landed and while the
-/// subject is the artist page (the page's block shows the artist, not an
-/// album; gui-music-artist-page design D6).
-#[must_use]
-pub fn album_pills(hero: &GuiMusicHeroFrame) -> Vec<GuiHeroPillFrame> {
-    hero.album()
-        .and_then(|album| album.total.as_ref())
-        .map_or_else(Vec::new, track_total_pills)
-}
-
-/// The artist page header's pills (gui-music-artist-page design D6, design
-/// D5): the selected collections as a label pill, the artist's album count in
-/// the union, the span of the artist's release years, and the track count and
-/// total time once every album of the artist has loaded its tracks. Empty
-/// while the subject is an album.
-#[must_use]
-pub fn artist_page_pills(hero: &GuiMusicHeroFrame) -> Vec<GuiHeroPillFrame> {
-    let GuiMusicHeroSubjectFrame::Artist(page) = &hero.subject else {
-        return Vec::new();
-    };
-    let mut pills = Vec::new();
-    if !hero.collections.is_empty() {
-        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
-            text: hero.collections.join(" + "),
-            kind: GuiMetaKindFrame::Label,
-        }]));
-    }
-    pills.push(album_count_pill(hero.album_count));
-    if let Some((first, last)) = page.years.as_ref() {
-        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
-            text: year_span_text(first, last),
-            kind: GuiMetaKindFrame::Date,
-        }]));
-    }
-    if let Some(total) = hero.artist_tracks.as_ref() {
-        pills.extend(track_total_pills(total));
-    }
-    pills
 }
 
 /// The attribute name of one part of a destination's Hero (`add-gui-library-panel`
@@ -185,6 +78,3 @@ pub fn hero_command<D: LetteredDestination>(
     };
     command(state, item_id);
 }
-
-#[cfg(test)]
-mod tests;

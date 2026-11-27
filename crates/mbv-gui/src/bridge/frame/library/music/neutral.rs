@@ -1,7 +1,8 @@
-//! The Music destination's neutral list frame (design D6 of
-//! `gui-component-architecture`): the artist tree as one [`GuiListFrame`]. The
-//! window paints the frame and sends a `GuiListAct` back (design D7); the core
-//! resolves each act to the command the destination runs today.
+//! The Music destination's neutral frames (design D6 and D5 of
+//! `gui-component-architecture`): the artist tree as one [`GuiListFrame`] and
+//! the picked subject's Hero as one [`GuiHeroFrame`]. The window paints these
+//! frames and sends a `GuiListAct` or a `GuiHeroAct` back (design D7); the
+//! core resolves each act to the command the destination runs today.
 //!
 //! The tree frame holds every row the union carries. The window's open nodes
 //! and its filter text pick the rows it paints (design D11), so the frame
@@ -37,22 +38,44 @@
 //! | the tree itself | `shape: Tree`, and `expandable` on the artist and album rows |
 //! | the hover controls | `Play`, `Enqueue`, and `Shuffle` with a toggle on an artist and an album, and `Play` and `Enqueue` on a track; an artist the Service does not resolve offers the toggle alone |
 //!
+//! [`GuiMusicDetail`] → [`GuiHeroFrame`]:
+//!
+//! | old fact | neutral field |
+//! | --- | --- |
+//! | `hero` (`None`) | no Hero frame |
+//! | `hero.artist` | the header's title, and the artist page's detail label |
+//! | `hero.subject`, album | the detail's label and name (the album's name), its eyebrow (the year as a date segment), and its pills (the album's track count and total time) |
+//! | `hero.subject`, artist page | the header's pills (the selected collections, the album count, the year span, and the artist's track count and total time), and the detail's label (the artist's name) |
+//! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
+//! | `art` | the Hero's `art`, in the square shape |
+//! | `playing_track_id` | no neutral field: the playing row's mark is an open question |
+//! | the picked item's menu entries | no neutral field: the More actions control and its menu are an open question |
+//! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
+//! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
+//! | the cast, the overview, and the favourite heart | none on Music: empty, `None`, and `None` |
+
 use std::sync::Arc;
 
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::{
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame,
+    GuiHeroHeaderFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
     GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-    GuiServiceMarkFrame,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiCollections;
 
+use super::super::GuiArtShapeFrame;
 use super::super::collections::{ALL_KEY, GuiCollectionsFrame as _};
 use super::{
-    GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicList, GuiMusicTrackFrame,
-    GuiRowArtFrame, gui_album_row_id, gui_artist_row_id,
+    GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
+    GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame,
+    GuiMusicTrackTotalFrame, GuiRowArtFrame, gui_album_row_id, gui_artist_row_id,
 };
 
 /// The choice id the Music header's collection dropdown carries (design D7):
@@ -63,6 +86,18 @@ const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The word the empty Music list paints: the union's groups landed holding no
 /// artist.
 const EMPTY_LIST_TEXT: &str = "No artists";
+
+/// The Hero's actions, in paint order (design D5): the stable id the core
+/// resolves and the label the control paints.
+const HERO_ACTIONS: [(&str, &str); 3] = [
+    ("play", "Play"),
+    ("shuffle", "Shuffle"),
+    ("enqueue", "Enqueue"),
+];
+
+/// The word a Workspace body's header row names (design D4): the table's
+/// accessible name today.
+const WORKSPACE_HEADING: &str = "Tracklist";
 
 impl GuiMusicList {
     /// The Music list's neutral frame (design D6): the union's artist tree with
@@ -77,6 +112,27 @@ impl GuiMusicList {
             letters: Some(list_letters(&self.artists)),
             notice: list_notice(self),
         }
+    }
+}
+
+impl GuiMusicDetail {
+    /// The Music Hero's neutral frame (design D5): the picked subject's Hero
+    /// with its Workspace body, `None` while the detail holds no Hero.
+    #[must_use]
+    pub fn hero_frame(&self) -> Option<GuiHeroFrame> {
+        let hero = self.hero.as_ref()?;
+        Some(GuiHeroFrame {
+            header: hero_header(hero),
+            detail: hero_detail(hero),
+            art_shape: GuiArtShapeFrame::Square,
+            art: self.art.clone(),
+            overview: None,
+            cast: Vec::new(),
+            actions: hero_actions(),
+            favourite: None,
+            backdrop: None,
+            body: GuiHeroBodyFrame::Workspace(hero_body(hero)),
+        })
     }
 }
 
@@ -256,6 +312,12 @@ fn tree_track_row(track: &GuiMusicTrackFrame) -> GuiListRowFrame {
     )
 }
 
+/// One track row of a Workspace body: a leaf whose key is the track's own
+/// stable id, the value the destination's commands name.
+fn workspace_track_row(track: &GuiMusicTrackFrame) -> GuiListRowFrame {
+    track_row(GuiRowKey::new(track.track_id.clone()), 0, track)
+}
+
 /// The cells a track row carries, on a list or in a Workspace body: the
 /// number and the duration in the number and trailing cells. A track is no
 /// collection, so it offers no shuffle.
@@ -307,4 +369,243 @@ fn row_art(art: &GuiRowArtFrame) -> Option<GuiArtRef> {
         GuiRowArtFrame::Loading => Some(GuiArtRef::Loading),
         GuiRowArtFrame::Missing | GuiRowArtFrame::NoSource => None,
     }
+}
+
+/// The Hero's header band (design D5): the artist's name, and the artist
+/// page's fact pills. An album subject's header carries no pill.
+fn hero_header(hero: &GuiMusicHeroFrame) -> GuiHeroHeaderFrame {
+    GuiHeroHeaderFrame {
+        title: hero.artist.clone(),
+        pills: artist_page_pills(hero),
+    }
+}
+
+/// The Hero's detail block (design D5): the album block for an album subject,
+/// and the artist's name alone for an artist page.
+fn hero_detail(hero: &GuiMusicHeroFrame) -> GuiHeroDetailFrame {
+    match &hero.subject {
+        GuiMusicHeroSubjectFrame::Album(album) => GuiHeroDetailFrame {
+            label: album.name.clone(),
+            eyebrow: Some(vec![GuiMetaSegmentFrame {
+                text: album.year.clone(),
+                kind: GuiMetaKindFrame::Date,
+            }]),
+            name: Some(album.name.clone()),
+            name_episode: false,
+            pills: album_pills(hero),
+            rows: Vec::new(),
+        },
+        GuiMusicHeroSubjectFrame::Artist(_) => GuiHeroDetailFrame {
+            label: hero.artist.clone(),
+            eyebrow: None,
+            name: None,
+            name_episode: false,
+            pills: Vec::new(),
+            rows: Vec::new(),
+        },
+    }
+}
+
+/// The Hero's action row (design D5): the album's or the artist page's Play,
+/// Shuffle, and Enqueue, in paint order.
+fn hero_actions() -> Vec<GuiHeroActionFrame> {
+    HERO_ACTIONS
+        .iter()
+        .map(|(id, label)| GuiHeroActionFrame {
+            id: GuiHeroActionId::new(*id),
+            label: (*label).to_owned(),
+        })
+        .collect()
+}
+
+/// The Hero's body band (design D5): the picked album's tracklist, or the
+/// artist page's tracks grouped by album. Both are one Workspace list.
+fn hero_body(hero: &GuiMusicHeroFrame) -> GuiListFrame {
+    match &hero.subject {
+        GuiMusicHeroSubjectFrame::Album(album) => GuiListFrame {
+            id: GuiListId::new(format!("music-hero:{}", gui_album_row_id(&album.album_id))),
+            shape: GuiListShape::Flat,
+            header: Box::new(workspace_header()),
+            rows: Arc::from(
+                album
+                    .tracks
+                    .iter()
+                    .flatten()
+                    .map(workspace_track_row)
+                    .collect::<Vec<_>>(),
+            ),
+            letters: None,
+            notice: None,
+        },
+        GuiMusicHeroSubjectFrame::Artist(page) => GuiListFrame {
+            id: GuiListId::new(format!(
+                "music-hero:{}",
+                gui_artist_row_id(&page.artist_key)
+            )),
+            shape: GuiListShape::Flat,
+            header: Box::new(workspace_header()),
+            rows: Arc::from(artist_page_rows(page)),
+            letters: None,
+            notice: None,
+        },
+    }
+}
+
+/// A Workspace list's header (design D4): the table's name, and no sort,
+/// choice, refresh, or tree control.
+fn workspace_header() -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+        sort: None,
+        choices: Vec::new(),
+        refresh: false,
+        expand_all: false,
+        collapse_all: false,
+    }
+}
+
+/// The artist page's body rows (design D5): one `Heading` row per album, over
+/// the album's track rows while the cache holds them.
+fn artist_page_rows(page: &GuiMusicArtistPageFrame) -> Vec<GuiListRowFrame> {
+    let mut rows = Vec::new();
+    for album in &page.albums {
+        rows.push(album_heading_row(album));
+        rows.extend(album.tracks.iter().flatten().map(workspace_track_row));
+    }
+    rows
+}
+
+/// One album label of the artist page: a `Heading` row that no press selects.
+fn album_heading_row(album: &GuiMusicAlbumFrame) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(format!("album-label:{}", album.album_id)),
+        role: GuiRowRole::Heading,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: album_label(album),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        play: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
+/// The album label's text: the album's name, and its release year after a
+/// separator while the Service names one.
+fn album_label(album: &GuiMusicAlbumFrame) -> String {
+    if album.year.is_empty() {
+        album.name.clone()
+    } else {
+        format!("{} · {}", album.name, album.year)
+    }
+}
+
+/// One fact pill over its typed segments (design D1): a plain fact, no link.
+fn fact_pill(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroPillFrame {
+    GuiHeroPillFrame {
+        segments,
+        link: None,
+    }
+}
+
+/// `13 tracks` and `44:25` as two pills: the track count, then the total time.
+/// The count is singular when it is one, and each value carries its own type
+/// (design D14 of `add-gui-settings-screen`).
+pub fn track_total_pills(total: &GuiMusicTrackTotalFrame) -> Vec<GuiHeroPillFrame> {
+    vec![
+        fact_pill(vec![
+            GuiMetaSegmentFrame {
+                text: total.count.to_string(),
+                kind: GuiMetaKindFrame::Count,
+            },
+            GuiMetaSegmentFrame {
+                text: match total.count {
+                    1 => " track",
+                    _ => " tracks",
+                }
+                .to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            },
+        ]),
+        fact_pill(vec![GuiMetaSegmentFrame {
+            text: total.duration.clone(),
+            kind: GuiMetaKindFrame::Time,
+        }]),
+    ]
+}
+
+/// An album count's pill, `3 albums` in the singular when the count is one.
+fn album_count_pill(count: usize) -> GuiHeroPillFrame {
+    fact_pill(vec![
+        GuiMetaSegmentFrame {
+            text: count.to_string(),
+            kind: GuiMetaKindFrame::Count,
+        },
+        GuiMetaSegmentFrame {
+            text: match count {
+                1 => " album",
+                _ => " albums",
+            }
+            .to_owned(),
+            kind: GuiMetaKindFrame::Plain,
+        },
+    ])
+}
+
+/// A year span's text (gui-music-artist-page design D6): the year alone when
+/// the span's ends meet, `1986–1989` otherwise.
+fn year_span_text(first: &str, last: &str) -> String {
+    if first == last {
+        first.to_owned()
+    } else {
+        format!("{first}\u{2013}{last}")
+    }
+}
+
+/// The album block's pills (design D5): the album's track count and total
+/// time, empty while the album's tracklist has not landed and while the
+/// subject is the artist page.
+#[must_use]
+pub fn album_pills(hero: &GuiMusicHeroFrame) -> Vec<GuiHeroPillFrame> {
+    hero.album()
+        .and_then(|album| album.total.as_ref())
+        .map_or_else(Vec::new, track_total_pills)
+}
+
+/// The artist page header's pills (gui-music-artist-page design D6, design
+/// D5): the selected collections as a label pill, the artist's album count in
+/// the union, the span of the artist's release years, and the track count and
+/// total time once every album of the artist has loaded its tracks. Empty
+/// while the subject is an album.
+#[must_use]
+pub fn artist_page_pills(hero: &GuiMusicHeroFrame) -> Vec<GuiHeroPillFrame> {
+    let GuiMusicHeroSubjectFrame::Artist(page) = &hero.subject else {
+        return Vec::new();
+    };
+    let mut pills = Vec::new();
+    if !hero.collections.is_empty() {
+        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
+            text: hero.collections.join(" + "),
+            kind: GuiMetaKindFrame::Label,
+        }]));
+    }
+    pills.push(album_count_pill(hero.album_count));
+    if let Some((first, last)) = page.years.as_ref() {
+        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
+            text: year_span_text(first, last),
+            kind: GuiMetaKindFrame::Date,
+        }]));
+    }
+    if let Some(total) = hero.artist_tracks.as_ref() {
+        pills.extend(track_total_pills(total));
+    }
+    pills
 }

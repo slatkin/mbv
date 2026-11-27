@@ -15,6 +15,8 @@ use crate::art::GuiArtRef;
 
 mod neutral;
 
+pub use self::neutral::{album_pills, artist_page_pills};
+
 /// The Music destination's list part (design D8): the group selector, the
 /// union of the selected groups' artists with their albums and cached
 /// tracklists, and the load facts.

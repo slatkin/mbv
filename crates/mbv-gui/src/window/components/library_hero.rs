@@ -28,6 +28,7 @@ use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibraryDetail, GuiMusicArtistPageFrame, GuiMusicDetail, GuiMusicHeroFrame,
     GuiMusicHeroSubjectFrame, GuiMusicMenuEntryFrame,
 };
+use crate::bridge::frame::library::{album_pills, artist_page_pills};
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::library_artist_tracklist::LibraryArtistTracklist;
@@ -39,7 +40,6 @@ use crate::window::components::library_panel::row_menu_entries;
 use crate::window::components::library_tracklist::LibraryTracklist;
 use crate::window::components::queue_row_menu::QueueRowMenu;
 use crate::window::icons::Ellipsis;
-use crate::window::library::hero::{album_pills, artist_page_pills};
 use crate::window::library::parts::library_music_detail;
 use crate::window::sections::SectionRef;
 
