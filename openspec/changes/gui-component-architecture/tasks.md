@@ -51,9 +51,9 @@ that map in the projection module's doc comment. Each task adds projection tests
 `gui_core` for its destination's rows and Hero frame: one test per row role it emits and one
 for its Hero body.
 
-- [ ] 2.1 Music list: project the artist, album, and track rows and the letters into a Tree
+- [x] 2.1 Music list: project the artist, album, and track rows and the letters into a Tree
   `GuiListFrame`. Verify: the new Music projection tests pass.
-- [ ] 2.2 Music Hero: project the album Hero (Workspace body) and the artist page (Workspace body
+- [x] 2.2 Music Hero: project the album Hero (Workspace body) and the artist page (Workspace body
   with `Heading` rows per album) into `GuiHeroFrame`. Verify: the new tests pass.
 - [ ] 2.3 Shows: project the All view (series, season, episode, Tree, with `expandable: false`
   seasons) and the New and Upcoming views (Flat). Verify: the new tests pass.
