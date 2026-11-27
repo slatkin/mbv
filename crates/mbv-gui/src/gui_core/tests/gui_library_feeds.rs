@@ -13,6 +13,8 @@ use mbv_feed::FeedPlatform;
 use mbv_ui_model::media_list::MediaSemanticState;
 use rstest::rstest;
 
+mod frames;
+
 /// The two subscriptions the tests configure: the feed identity is the URL,
 /// as the fetch stamps it on every entry.
 const FEED_A: &str = "https://example.test/a";

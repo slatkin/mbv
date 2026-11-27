@@ -14,6 +14,8 @@ use super::GuiArtShapeFrame;
 use super::entry_list::GuiEntryRowFrame;
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
+mod neutral;
+
 /// The Feeds destination's list part (add-gui-library-panel design D12, row
 /// 11.1; `gui-change-driven-sections` design D8): the subscription selector and
 /// the selected subscriptions' entry rows, with the load facts.
