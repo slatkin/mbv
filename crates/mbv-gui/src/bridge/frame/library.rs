@@ -54,14 +54,16 @@ pub use self::home::{
     GuiHomeRowIdFrame, GuiHomeRowKindFrame, home_row_key,
 };
 pub use self::list::{GuiDestinationList, GuiLibraryList};
+pub use self::music::resolve as resolve_music;
 pub use self::music::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicListContext,
     GuiMusicTrackFrame, GuiMusicTrackTotalFrame, album_pills, artist_page_pills, gui_album_row_id,
-    gui_artist_row_id, resolve,
+    gui_artist_row_id,
 };
 pub use self::podcasts::{GuiPodcastsDetail, GuiPodcastsHeroFrame, GuiPodcastsList};
 pub use self::search::{GuiSearchFrame, GuiSearchRowFrame};
+pub use self::shows::resolve as resolve_shows;
 pub use self::shows::{
     GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
     GuiShowsSeasonFrame, GuiShowsSeasonPillFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,

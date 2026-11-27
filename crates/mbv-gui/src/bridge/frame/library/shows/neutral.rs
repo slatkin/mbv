@@ -137,7 +137,7 @@ use super::{
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
 /// act names it, and the core resolves it to the destination's own view.
-const VIEW_CHOICE_ID: &str = "view";
+pub(super) const VIEW_CHOICE_ID: &str = "view";
 
 /// The choice id the Hero body's season dropdown carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the select-season
