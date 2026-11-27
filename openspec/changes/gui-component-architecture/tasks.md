@@ -55,9 +55,9 @@ for its Hero body.
   `GuiListFrame`. Verify: the new Music projection tests pass.
 - [x] 2.2 Music Hero: project the album Hero (Workspace body) and the artist page (Workspace body
   with `Heading` rows per album) into `GuiHeroFrame`. Verify: the new tests pass.
-- [ ] 2.3 Shows: project the All view (series, season, episode, Tree, with `expandable: false`
+- [x] 2.3 Shows: project the All view (series, season, episode, Tree, with `expandable: false`
   seasons) and the New and Upcoming views (Flat). Verify: the new tests pass.
-- [ ] 2.4 Shows Hero: project the series and episode Hero, its fact rows, cast, and episodes
+- [x] 2.4 Shows Hero: project the series and episode Hero, its fact rows, cast, and episodes
   Workspace body. Verify: the new tests pass.
 - [ ] 2.5 Home: project the Home rows (Continue watching time left included) and the Home Hero.
   Verify: the new tests pass.
