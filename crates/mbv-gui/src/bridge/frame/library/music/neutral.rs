@@ -81,7 +81,7 @@ use super::{
 /// The choice id the Music header's collection dropdown carries (design D7):
 /// the `Choose` act names it, and the core resolves it to the Music library's
 /// own selector.
-const COLLECTIONS_CHOICE_ID: &str = "collections";
+pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The word the empty Music list paints: the union's groups landed holding no
 /// artist.

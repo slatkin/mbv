@@ -1,0 +1,248 @@
+//! The Music destination's list acts, resolved to the commands the destination
+//! runs today (design D7 of `gui-component-architecture`, task 3.1). The
+//! window sends a `GuiListAct` keyed by the list and the row's stable identity,
+//! and this module maps it to the command the window's own press, key, and
+//! hover paths send today, so no destination behaviour moves into the window.
+//!
+//! The acts the window runs itself resolve to `None`: the open nodes of a
+//! `Toggle` or a parent row's `Activate`, the Expand all and Collapse all
+//! presses, and the row menu's position stay window list state (design D11).
+
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::library::GuiLibraryCommand;
+use crate::gui_core::GuiLibraryMenuRow;
+
+use super::super::collections::GuiCollectionsFrame as _;
+use super::neutral::COLLECTIONS_CHOICE_ID;
+use super::{
+    GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicDetail,
+    GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame, gui_album_row_id,
+    gui_artist_row_id,
+};
+
+/// The Music list's own input to [`resolve`] (design D7, task 3.1): the list
+/// frame's data, the carried detail, and the open album rows the list paints in
+/// view.
+#[derive(Debug)]
+pub struct GuiMusicListContext<'a> {
+    /// The Music list the act belongs to: its library index, its collection
+    /// selector, and the union of artists the acts address.
+    pub list: &'a GuiMusicList,
+    /// The carried detail: its Hero subject decides which command the list's
+    /// track activate sends today (gui-music-artist-page design D6).
+    pub detail: Option<&'a GuiMusicDetail>,
+    /// The open album rows the list paints in view, in paint order: the set the
+    /// header's Refresh names today (gui-list-header-buttons design D7). The
+    /// open nodes and the viewport are the window's list state (design D11), so
+    /// the caller supplies the set.
+    pub open_albums_in_view: &'a [String],
+}
+
+/// One row of the Music tree that a list act addresses.
+enum MusicListRow<'a> {
+    /// A top-level artist row, which picks the artist page.
+    Artist(&'a GuiMusicArtistFrame),
+    /// An album row, which picks the album.
+    Album(&'a GuiMusicAlbumFrame),
+    /// A track row under an open album, with the album it belongs to.
+    Track {
+        track: &'a GuiMusicTrackFrame,
+        album: &'a GuiMusicAlbumFrame,
+    },
+}
+
+/// The command a Music list act runs today (design D7, task 3.1).
+///
+/// `None` while the act runs no core command: the window owns that half of the
+/// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the
+/// Expand all and Collapse all presses, the row menu's position), the act names
+/// no row of the carried union (a letter heading, or a key a repaint no longer
+/// holds), the row offers no such control, or Music does not accept the act at
+/// all (`Rename`, and `RowsInView`, whose report LIST BASE owns).
+#[must_use]
+pub fn resolve(context: &GuiMusicListContext<'_>, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => press(context.list, key),
+        GuiListAct::Activate(key) => activate(context, key),
+        GuiListAct::Toggle(key, open) => toggle(context.list, key, *open),
+        GuiListAct::Menu(key) => menu(context.list, key),
+        GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
+        GuiListAct::Header(act) => header(context, *act),
+        GuiListAct::Choose(id, key) => choose(context.list, id, key),
+        // Music carries no rename draft, and the rows-in-view report belongs
+        // to LIST BASE (design D3).
+        GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// A press picks the row (gui-music-artist-page design D6): an artist row picks
+/// the artist page, and an album or track row picks its album — a track's pick
+/// is its album.
+fn press(list: &GuiMusicList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    match list_row(list, key)? {
+        MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
+            lib_idx: list.lib_idx,
+            artist_key: artist.artist_key.clone(),
+        }),
+        MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
+            Some(show_detail(&album.album_id))
+        }
+    }
+}
+
+/// The detail command the pick sends.
+fn show_detail(item_id: &str) -> GuiLibraryCommand {
+    GuiLibraryCommand::ShowDetail {
+        item_id: item_id.to_owned(),
+    }
+}
+
+/// A double-click runs the row's activate path (design D3, D7): a track plays,
+/// and a parent row flips its open node, which the window owns — the `Toggle`
+/// act carries the state it wants.
+fn activate(context: &GuiMusicListContext<'_>, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    match list_row(context.list, key)? {
+        MusicListRow::Artist(_) | MusicListRow::Album(_) => None,
+        MusicListRow::Track { track, .. } => Some(play_track(context.detail, &track.track_id)),
+    }
+}
+
+/// The list's track activate (gui-music-artist-page design D6): the carried
+/// subject decides it. While the Hero shows the artist page, the command is
+/// `PlayArtistTrack` over the page's albums in their shown order; otherwise it
+/// is the track's own play, the command Enter sends.
+fn play_track(detail: Option<&GuiMusicDetail>, track_id: &str) -> GuiLibraryCommand {
+    let page = detail
+        .and_then(|detail| detail.hero.as_ref())
+        .and_then(|hero| match &hero.subject {
+            GuiMusicHeroSubjectFrame::Artist(page) => Some(page),
+            GuiMusicHeroSubjectFrame::Album(_) => None,
+        });
+    page.map_or_else(
+        || GuiLibraryCommand::Play {
+            item_id: track_id.to_owned(),
+        },
+        |page| GuiLibraryCommand::PlayArtistTrack {
+            album_ids: page
+                .albums
+                .iter()
+                .map(|album| album.album_id.clone())
+                .collect(),
+            track_id: track_id.to_owned(),
+        },
+    )
+}
+
+/// The open control's press: opening an album whose tracklist the carried
+/// content does not hold asks the core to load it. The window flips the open
+/// node itself, so closing a node, opening a loaded album, and opening an
+/// artist row send no command.
+fn toggle(list: &GuiMusicList, key: &GuiRowKey, open: bool) -> Option<GuiLibraryCommand> {
+    let MusicListRow::Album(album) = list_row(list, key)? else {
+        return None;
+    };
+    (open && album.tracks.is_none()).then(|| GuiLibraryCommand::OpenAlbum {
+        album_id: album.album_id.clone(),
+    })
+}
+
+/// The context menu's press: the core builds the row's entries, and the window
+/// keeps the position it paints the menu at. A row that names no item — a
+/// fallback artist, a letter heading — opens no menu.
+fn menu(list: &GuiMusicList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    row_item_id(&list_row(list, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Item(item_id),
+    })
+}
+
+/// A hover control's press (gui-row-hover-actions design D3, D4): Play and
+/// Enqueue run the commands the row's keys run, and Shuffle runs the row's own
+/// menu entry. A track is no collection, so its row offers no Shuffle, and a row
+/// that names no item offers none of the three.
+fn row_action(
+    list: &GuiMusicList,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let row = list_row(list, key)?;
+    let item_id = row_item_id(&row)?;
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::Play { item_id }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue { item_id }),
+        GuiRowActionId::Shuffle => match row {
+            MusicListRow::Artist(_) | MusicListRow::Album(_) => Some(GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Item(item_id),
+            }),
+            MusicListRow::Track { .. } => None,
+        },
+    }
+}
+
+/// The header's presses (design D7): Refresh reloads the destination in place
+/// and the open album rows it names reload their tracks. Music carries no sort
+/// control, and Expand all and Collapse all change only the window's open
+/// nodes, so they run no core command.
+fn header(context: &GuiMusicListContext<'_>, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
+            album_ids: context.open_albums_in_view.to_vec(),
+        }),
+        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
+            None
+        }
+    }
+}
+
+/// A header dropdown's press (design D7): Music's one dropdown is the
+/// collection selector, whose All row selects All and whose other rows toggle
+/// their collection. A choice id the destination carries no control for runs
+/// nothing.
+fn choose(list: &GuiMusicList, id: &GuiChoiceId, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
+    (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| list.collections.pressed(key.as_str()))
+}
+
+/// The item a row names for a command (gui-row-hover-actions design D3, D8): a
+/// Service artist's own item, an album's id, or a track's id. A fallback artist
+/// and a letter heading name none.
+fn row_item_id(row: &MusicListRow<'_>) -> Option<String> {
+    match row {
+        MusicListRow::Artist(artist) => match &artist.artist_key {
+            GuiArtistKey::Service(id) => Some(id.clone()),
+            GuiArtistKey::Fallback(_) => None,
+        },
+        MusicListRow::Album(album) => Some(album.album_id.clone()),
+        MusicListRow::Track { track, .. } => Some(track.track_id.clone()),
+    }
+}
+
+/// The row a key names in the tree (design D6): the key encodings the
+/// projection mints, matched through the same functions. A key the carried union
+/// does not hold — a letter heading, or a row a repaint no longer carries —
+/// names no row.
+fn list_row<'a>(list: &'a GuiMusicList, key: &GuiRowKey) -> Option<MusicListRow<'a>> {
+    let key = key.as_str();
+    for artist in &list.artists {
+        if gui_artist_row_id(&artist.artist_key) == key {
+            return Some(MusicListRow::Artist(artist));
+        }
+        for album in &artist.albums {
+            if gui_album_row_id(&album.album_id) == key {
+                return Some(MusicListRow::Album(album));
+            }
+            if let Some(track_id) = key.strip_prefix("track:")
+                && let Some(track) = album
+                    .tracks
+                    .iter()
+                    .flatten()
+                    .find(|track| track.track_id == track_id)
+            {
+                return Some(MusicListRow::Track { track, album });
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

@@ -14,8 +14,10 @@ use super::{GuiMusicMenuEntryFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
 
 mod neutral;
+mod resolve;
 
 pub use self::neutral::{album_pills, artist_page_pills};
+pub use self::resolve::{GuiMusicListContext, resolve};
 
 /// The Music destination's list part (design D8): the group selector, the
 /// union of the selected groups' artists with their albums and cached
