@@ -83,7 +83,7 @@ Each task adds a `resolve` function to the destination's projection module that 
 `GuiListAct` or `GuiHeroAct` to the command the destination runs today, and one test per act
 the destination accepts that asserts the resulting command.
 
-- [ ] 3.1 Music: press, activate, toggle, menu, row actions, header acts. Verify: the new tests
+- [x] 3.1 Music: press, activate, toggle, menu, row actions, header acts. Verify: the new tests
   pass.
 - [ ] 3.2 Shows (All, New, Upcoming; an Upcoming row resolves no act). Verify: the new tests
   pass.
