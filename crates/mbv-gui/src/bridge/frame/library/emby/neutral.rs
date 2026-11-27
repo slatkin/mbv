@@ -152,9 +152,11 @@ impl GuiEmbyDetail {
 fn list_header(list: &GuiEmbyList) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
-        sort: (list.view == GuiLibraryView::All)
-            .then(|| list.sort.clone())
-            .flatten(),
+        sort: if list.view == GuiLibraryView::All {
+            list.sort.clone()
+        } else {
+            None
+        },
         choices: list
             .collections
             .as_ref()
