@@ -6,8 +6,12 @@
 //! the window keys its list state by `GuiListId` alone.
 
 use std::fmt;
+use std::sync::Arc;
 
+use mbv_feed::FeedPlatform;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
+
+use crate::gui_core::GuiListSortFrame;
 
 use super::library::GuiMetaSegmentFrame;
 use crate::art::GuiArtRef;
@@ -170,4 +174,191 @@ impl From<&MediaSemanticState> for GuiHomeRowStateFrame {
             },
         }
     }
+}
+
+/// The shape a neutral list paints (design D6): a flat list of top-level
+/// rows, or a tree list whose rows open and close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListShape {
+    Flat,
+    Tree,
+}
+
+/// One list's header facts (design D6): the heading, the flat list's sort
+/// control, the dropdowns as choice data, the refresh control, and the tree
+/// list's Expand all and Collapse all controls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListHeaderFrame {
+    /// What the heading line paints at its left end.
+    pub heading: GuiListHeadingFrame,
+    /// The flat list's sort control, `None` on a list with no sort.
+    pub sort: Option<GuiListSortFrame>,
+    /// The dropdowns the heading line paints, in paint order (the collection
+    /// selector and the view selector, when the destination has them).
+    pub choices: Vec<GuiChoiceFrame>,
+    /// Whether the header paints its refresh control.
+    pub refresh: bool,
+    /// Whether the header paints its Expand all control: a tree list only.
+    pub expand_all: bool,
+    /// Whether the header paints its Collapse all control: a tree list only.
+    pub collapse_all: bool,
+}
+
+/// What a list header paints at the left end of its heading line (design D6):
+/// a text title, or a Service mark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiListHeadingFrame {
+    /// A text title, as Home paints.
+    Title(String),
+    /// A Service mark, which the window maps to its own mark painter.
+    Mark(GuiServiceMarkFrame),
+}
+
+/// The Service mark a list header paints (design D6), as the core names it.
+/// The window maps each variant to its own brand mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiServiceMarkFrame {
+    /// Emby.
+    Emby,
+    /// Audiobookshelf.
+    Audiobookshelf,
+    /// A generic feed, painted with the RSS mark.
+    Rss,
+    /// A feed on a known Feed platform.
+    Feed(FeedPlatform),
+}
+
+/// One choice control's identity (design D7): the `Choose` act names it, and
+/// the core resolves it to the destination's own selector.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiChoiceId(String);
+
+impl GuiChoiceId {
+    /// The id the core mints for one choice control.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    /// The id's string form.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiChoiceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One choice entry's stable key (design D7): the `Choose` act names it, and
+/// the core resolves it to the destination's own choice.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiChoiceKey(String);
+
+impl GuiChoiceKey {
+    /// The key the core mints for one choice entry.
+    #[must_use]
+    pub fn new(key: impl Into<String>) -> Self {
+        Self(key.into())
+    }
+
+    /// The key's string form.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiChoiceKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One dropdown's data (design D6): the control's identity, its trigger
+/// label, and the entries its open menu paints. The window paints the menu
+/// through MENU and sends a press back as `Choose` (design D7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceFrame {
+    /// The control's identity.
+    pub id: GuiChoiceId,
+    /// The trigger's label.
+    pub label: String,
+    /// The entries the open menu paints, in order.
+    pub entries: Vec<GuiChoiceEntryFrame>,
+}
+
+/// One entry of a dropdown's open menu (design D6): its stable key, its
+/// label, and whether the current selection checks it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceEntryFrame {
+    /// The entry's stable key.
+    pub key: GuiChoiceKey,
+    /// The entry's label.
+    pub label: String,
+    /// Whether the current selection checks the entry.
+    pub checked: bool,
+}
+
+/// A list's A to Z rail (design D6): one entry per letter, with the first row
+/// under it. A letter no painted row carries holds no first row, so the rail
+/// paints it disabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLettersFrame {
+    /// The rail's letters, in order.
+    pub letters: Vec<GuiLetterFrame>,
+}
+
+/// One rail letter (design D6): the letter, and the first row under it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLetterFrame {
+    /// The rail letter.
+    pub letter: char,
+    /// The first row under the letter, `None` while no painted row carries
+    /// it.
+    pub first: Option<GuiRowKey>,
+}
+
+/// One list notice's kind (design D3, D6): the load line, the failure line,
+/// or the empty line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListNoticeKind {
+    /// The list has not landed yet.
+    Loading,
+    /// The list's fetch failed.
+    Failed,
+    /// The list landed holding no row.
+    Empty,
+}
+
+/// The one notice a list paints above its rows (design D3, D6): the kind and
+/// the line's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListNoticeFrame {
+    /// Which line the notice paints.
+    pub kind: GuiListNoticeKind,
+    /// The line's text.
+    pub text: String,
+}
+
+/// One neutral list (design D6): the list instance's identity, its shape, its
+/// header, its rows, its letter rail, and its one notice. The rows ride one
+/// `Arc`, so a repaint copies no section content (the `gui-client` spec).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListFrame {
+    /// The list instance's identity, which the window keys its state by.
+    pub id: GuiListId,
+    /// The shape the list paints.
+    pub shape: GuiListShape,
+    /// The list's header facts.
+    pub header: GuiListHeaderFrame,
+    /// The list's rows, in paint order.
+    pub rows: Arc<[GuiListRowFrame]>,
+    /// The list's letter rail, `None` on a list with no rail.
+    pub letters: Option<GuiLettersFrame>,
+    /// The list's one notice, `None` while the list paints no line.
+    pub notice: Option<GuiListNoticeFrame>,
 }
