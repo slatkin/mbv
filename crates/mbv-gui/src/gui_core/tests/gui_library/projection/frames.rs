@@ -8,7 +8,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::library::{GuiMusicDetail, GuiMusicList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiLibraryDetail, GuiMusicDetail, GuiMusicList,
+};
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
     GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
@@ -336,4 +338,30 @@ fn the_artist_page_body_heads_each_album() {
     let label = row(body, "album-label:alb-ill");
     assert_eq!(label.hover_actions.actions, Vec::new());
     assert!(!label.expandable);
+}
+
+/// Switching to Music sends its list and Hero frames (task 2.12): the neutral
+/// Library section carries the list part's artist tree and the detail part's
+/// picked-album Hero.
+#[test]
+fn switching_to_music_sends_its_list_and_hero_frames() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_stored_groups(
+        vec![stored_album(
+            "alb-ill",
+            "Licensed to Ill",
+            "Beastie Boys",
+            1986,
+        )],
+        Vec::new(),
+    );
+
+    let (neutral, GuiDestinationList::Music(list), GuiLibraryDetail::Music(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Music");
+    };
+
+    assert_eq!(neutral.list, list.list_frame());
+    assert_eq!(neutral.hero, detail.hero_frame());
 }

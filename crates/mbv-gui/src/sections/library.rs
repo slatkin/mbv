@@ -1,29 +1,35 @@
 //! The Library build (add-gui-library-panel design D2, split by
 //! `gui-change-driven-sections` design D8): one gated pass that builds the three
-//! Library sections, `libraryList`, `libraryDetail`, and `rowMenu`. Each
-//! destination makes one App projection call, and that call feeds both its list
-//! part and its detail part. The active destination's load pass runs before the
-//! parts, so a build starts the loads its sections wait on (design D12 of
-//! add-gui-library-panel; gui-one-destination-ensure design D2). The ledger
-//! compares each section on its own.
+//! Library sections, `libraryList`, `libraryDetail`, and `rowMenu`, and the
+//! neutral Library section beside them (design D6). Each destination makes one
+//! App projection call, and that call feeds its list part, its detail part, and
+//! the neutral list and Hero frames. The active destination's load pass runs
+//! before the parts, so a build starts the loads its sections wait on (design
+//! D12 of add-gui-library-panel; gui-one-destination-ensure design D2). The
+//! ledger compares each section on its own.
+//!
+//! The neutral section covers the seven presented destination kinds only.
+//! Playlists and Search are not `GuiDestinationKind` members: their neutral
+//! frames belong to their own screens, so this pass mints none for them.
 
 use crate::gui_core::{GuiCore, GuiDestinationKind, GuiLibraryTabs};
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksList, GuiDestinationList, GuiEmbyDetail, GuiEmbyList,
-    GuiFeedsDetail, GuiFeedsList, GuiHomeDetail, GuiHomeList, GuiLibraryDetail, GuiLibraryList,
-    GuiLibraryRowMenuFrame, GuiLibrarySection, GuiLibraryTabFrame, GuiMusicDetail, GuiMusicList,
-    GuiPodcastsDetail, GuiPodcastsList, GuiShowsDetail, GuiShowsList,
+    GuiFavouritesList, GuiFeedsDetail, GuiFeedsList, GuiHomeDetail, GuiHomeList, GuiLibraryDetail,
+    GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiLibraryTabFrame, GuiMusicDetail,
+    GuiMusicList, GuiPodcastsDetail, GuiPodcastsList, GuiShowsDetail, GuiShowsList,
 };
 
-/// The three Library sections one gated pass builds (design D8). The list and
-/// the detail are `None` while no presented destination is active, and the row
-/// menu goes with them, as the menu rode the content before the split.
+/// The Library sections one gated pass builds (design D8, D6): the neutral
+/// list and Hero, the list and detail parts, and the row menu. Every section is
+/// `None` while no presented destination is active, and the row menu goes with
+/// them, as the menu rode the content before the split.
 #[derive(Debug, Default)]
 pub(crate) struct LibraryPass {
-    /// The neutral Library section's value: the shown list and Hero. The
-    /// projections fill it in tasks 2.1 to 2.12, so it stays `None` for now.
+    /// The neutral Library section's value: the shown destination's list and
+    /// Hero frames, `None` while no presented destination is active.
     pub(crate) neutral: Option<GuiLibrarySection>,
     /// The `libraryList` section's value.
     pub(crate) list: Option<GuiLibraryList>,
@@ -41,7 +47,7 @@ pub(crate) struct LibraryPass {
 /// starts a load of its own.
 pub(crate) fn build(core: &mut GuiCore) -> LibraryPass {
     let destination = core.ensure_gui_active_destination();
-    let Some((list, detail)) = destination_parts(core, destination) else {
+    let Some(parts) = destination_parts(core, destination) else {
         return LibraryPass::default();
     };
     let GuiLibraryTabs { tabs, current } = core.gui_library_tabs();
@@ -52,25 +58,37 @@ pub(crate) fn build(core: &mut GuiCore) -> LibraryPass {
     // ran may have started the refresh's own loads.
     let refreshing = core.gui_destination_refreshing();
     LibraryPass {
-        neutral: None,
+        neutral: parts.neutral,
         list: Some(GuiLibraryList {
             tabs: tabs.into_iter().map(GuiLibraryTabFrame::from).collect(),
             current_tab: current,
             refreshing,
-            destination: list,
+            destination: parts.list,
         }),
-        detail: Some(detail),
+        detail: Some(parts.detail),
         row_menu: row_menu.as_ref().map(GuiLibraryRowMenuFrame::from),
     }
 }
 
-/// The list and detail parts of the active destination, or `None` while no
-/// presented destination is active. The match names every destination, so a new
+/// One active destination's sections (design D8, D6): the old list and detail
+/// parts, and the neutral Library section the same projection mints. One
+/// projection call feeds all three, so they cannot disagree.
+struct DestinationParts {
+    /// The destination's old list part.
+    list: GuiDestinationList,
+    /// The destination's old detail part.
+    detail: GuiLibraryDetail,
+    /// The destination's neutral list and Hero frames.
+    neutral: Option<GuiLibrarySection>,
+}
+
+/// The parts of the active destination, or `None` while no presented
+/// destination is active. The match names every destination, so a new
 /// destination forces a row here.
 fn destination_parts(
     core: &mut GuiCore,
     destination: Option<GuiDestinationKind>,
-) -> Option<(GuiDestinationList, GuiLibraryDetail)> {
+) -> Option<DestinationParts> {
     match destination {
         None => None,
         Some(GuiDestinationKind::Home) => Some(home_parts(core)),
@@ -83,10 +101,27 @@ fn destination_parts(
     }
 }
 
+/// A favourites view's neutral section (design D6, D5): the destination's
+/// favourites list and its picked row's Hero. A favourites view mints no plain
+/// list frame, so both come from the favourites part the projection carries.
+/// `None` only when the projection carries no favourites part, which no
+/// favourites view does.
+fn favourites_neutral(
+    favourites: Option<&GuiFavouritesList>,
+    lib_idx: usize,
+    destination: GuiDestinationKind,
+) -> Option<GuiLibrarySection> {
+    let favourites = favourites?;
+    Some(GuiLibrarySection {
+        list: favourites.list_frame(lib_idx, destination),
+        hero: favourites.hero_frame(),
+    })
+}
+
 /// The Music destination's parts (design D5): the projection's list facts, and
 /// the detail facts with the Hero's artwork, the picked item's menu, and the
 /// playing track's id.
-fn music_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLibraryDetail) {
+fn music_parts(core: &mut GuiCore, lib_idx: usize) -> DestinationParts {
     let projection = core.gui_music_projection(lib_idx);
     // The Hero's art and menu follow the subject (gui-music-artist-page design
     // D5): the album subject keeps the album's art and the picked item's menu;
@@ -105,70 +140,132 @@ fn music_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLi
         None => (None, Vec::new()),
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
-    (
-        GuiDestinationList::Music(GuiMusicList::from_projection(lib_idx, &projection)),
-        GuiLibraryDetail::Music(GuiMusicDetail::from_projection(
-            &projection,
-            art,
-            &menu,
-            playing_track_id,
-        )),
-    )
+    let list = GuiMusicList::from_projection(lib_idx, &projection);
+    let detail = GuiMusicDetail::from_projection(&projection, art, &menu, playing_track_id);
+    let neutral = Some(GuiLibrarySection {
+        list: list.list_frame(),
+        hero: detail.hero_frame(),
+    });
+    DestinationParts {
+        list: GuiDestinationList::Music(list),
+        detail: GuiLibraryDetail::Music(detail),
+        neutral,
+    }
 }
 
 /// The Home destination's parts (design D12).
-fn home_parts(core: &mut GuiCore) -> (GuiDestinationList, GuiLibraryDetail) {
+fn home_parts(core: &mut GuiCore) -> DestinationParts {
     let projection = core.gui_home_projection();
-    (
-        GuiDestinationList::Home(GuiHomeList::from_projection(&projection)),
-        GuiLibraryDetail::Home(GuiHomeDetail::from_projection(&projection)),
-    )
+    let list = GuiHomeList::from_projection(&projection);
+    let detail = GuiHomeDetail::from_projection(&projection);
+    let neutral = Some(GuiLibrarySection {
+        list: list.list_frame(),
+        hero: detail.hero_frame(),
+    });
+    DestinationParts {
+        list: GuiDestinationList::Home(list),
+        detail: GuiLibraryDetail::Home(detail),
+        neutral,
+    }
 }
 
-/// The Shows destination's parts (design D14).
-fn shows_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLibraryDetail) {
+/// The Shows destination's parts (design D14). A favourites view mints its
+/// list and Hero from the favourites part the projection carries.
+fn shows_parts(core: &mut GuiCore, lib_idx: usize) -> DestinationParts {
     let projection = core.gui_shows_projection(lib_idx);
-    (
-        GuiDestinationList::Shows(GuiShowsList::from_projection(lib_idx, &projection)),
-        GuiLibraryDetail::Shows(GuiShowsDetail::from_projection(&projection)),
-    )
+    let list = GuiShowsList::from_projection(lib_idx, &projection);
+    let detail = GuiShowsDetail::from_projection(&projection);
+    let neutral = match list.list_frame() {
+        Some(frame) => Some(GuiLibrarySection {
+            list: frame,
+            hero: detail.hero_frame(),
+        }),
+        None => favourites_neutral(
+            list.favourites.as_ref(),
+            lib_idx,
+            GuiDestinationKind::Shows { lib_idx },
+        ),
+    };
+    DestinationParts {
+        list: GuiDestinationList::Shows(list),
+        detail: GuiLibraryDetail::Shows(detail),
+        neutral,
+    }
 }
 
-/// The Emby-library destination's parts (design D12, row 8.1).
-fn emby_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLibraryDetail) {
+/// The Emby-library destination's parts (design D12, row 8.1). A favourites
+/// view mints its list and Hero from the favourites part the projection
+/// carries.
+fn emby_parts(core: &mut GuiCore, lib_idx: usize) -> DestinationParts {
     let projection = core.gui_emby_projection(lib_idx);
-    (
-        GuiDestinationList::Emby(GuiEmbyList::from_projection(lib_idx, &projection)),
-        GuiLibraryDetail::Emby(GuiEmbyDetail::from_projection(&projection)),
-    )
+    let list = GuiEmbyList::from_projection(lib_idx, &projection);
+    let detail = GuiEmbyDetail::from_projection(&projection);
+    let neutral = match list.list_frame() {
+        Some(frame) => Some(GuiLibrarySection {
+            list: frame,
+            hero: detail.hero_frame(),
+        }),
+        None => favourites_neutral(
+            list.favourites.as_ref(),
+            lib_idx,
+            GuiDestinationKind::Library { lib_idx },
+        ),
+    };
+    DestinationParts {
+        list: GuiDestinationList::Emby(list),
+        detail: GuiLibraryDetail::Emby(detail),
+        neutral,
+    }
 }
 
 /// The Audiobooks destination's parts (design D12, row 9.1).
-fn audiobooks_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLibraryDetail) {
+fn audiobooks_parts(core: &mut GuiCore, lib_idx: usize) -> DestinationParts {
     let projection = core.gui_audiobooks_projection(lib_idx);
-    (
-        GuiDestinationList::Audiobooks(GuiAudiobooksList::from_projection(lib_idx, &projection)),
-        GuiLibraryDetail::Audiobooks(GuiAudiobooksDetail::from_projection(&projection)),
-    )
+    let list = GuiAudiobooksList::from_projection(lib_idx, &projection);
+    let detail = GuiAudiobooksDetail::from_projection(&projection);
+    let neutral = Some(GuiLibrarySection {
+        list: list.list_frame(),
+        hero: detail.hero_frame(),
+    });
+    DestinationParts {
+        list: GuiDestinationList::Audiobooks(list),
+        detail: GuiLibraryDetail::Audiobooks(detail),
+        neutral,
+    }
 }
 
 /// The Podcasts destination's parts (design D12, row 10.1).
-fn podcasts_parts(core: &mut GuiCore, lib_idx: usize) -> (GuiDestinationList, GuiLibraryDetail) {
+fn podcasts_parts(core: &mut GuiCore, lib_idx: usize) -> DestinationParts {
     let projection = core.gui_podcasts_projection(lib_idx);
-    (
-        GuiDestinationList::Podcasts(GuiPodcastsList::from_projection(lib_idx, &projection)),
-        GuiLibraryDetail::Podcasts(GuiPodcastsDetail::from_projection(&projection)),
-    )
+    let list = GuiPodcastsList::from_projection(lib_idx, &projection);
+    let detail = GuiPodcastsDetail::from_projection(&projection);
+    let neutral = Some(GuiLibrarySection {
+        list: list.list_frame(),
+        hero: detail.hero_frame(),
+    });
+    DestinationParts {
+        list: GuiDestinationList::Podcasts(list),
+        detail: GuiLibraryDetail::Podcasts(detail),
+        neutral,
+    }
 }
 
 /// The Feeds destination's parts (design D12, row 11.1). The entries arrive
-/// from the shared startup fetch.
-fn feeds_parts(core: &mut GuiCore) -> (GuiDestinationList, GuiLibraryDetail) {
+/// from the shared startup fetch, and the Hero's body narrows the list's rows
+/// to the picked entry's subscription, so it takes the list value.
+fn feeds_parts(core: &mut GuiCore) -> DestinationParts {
     let projection = core.gui_feeds_projection();
-    (
-        GuiDestinationList::Feeds(GuiFeedsList::from_projection(&projection)),
-        GuiLibraryDetail::Feeds(GuiFeedsDetail::from_projection(&projection)),
-    )
+    let list = GuiFeedsList::from_projection(&projection);
+    let detail = GuiFeedsDetail::from_projection(&projection);
+    let neutral = Some(GuiLibrarySection {
+        list: list.list_frame(),
+        hero: detail.hero_frame(&list),
+    });
+    DestinationParts {
+        list: GuiDestinationList::Feeds(list),
+        detail: GuiLibraryDetail::Feeds(detail),
+        neutral,
+    }
 }
 
 /// The Library sections' revisions and the active destination's shape, logged

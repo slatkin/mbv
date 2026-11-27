@@ -8,7 +8,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::library::{GuiFeedsDetail, GuiFeedsList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail,
+};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame,
     GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey, GuiRowRole,
@@ -161,4 +163,21 @@ fn the_entry_hero_body_is_its_subscriptions_entries() {
         first.hover_actions.actions,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
     );
+}
+
+/// Switching to Feeds sends its list and Hero frames (task 2.12): the neutral
+/// Library section carries the entry list and the selected entry's Hero, whose
+/// body narrows the same list value.
+#[test]
+fn switching_to_feeds_sends_its_list_and_hero_frames() {
+    let mut app = fetched_feeds_app();
+
+    let (neutral, GuiDestinationList::Feeds(list), GuiLibraryDetail::Feeds(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Feeds");
+    };
+
+    assert_eq!(neutral.list, list.list_frame());
+    assert_eq!(neutral.hero, detail.hero_frame(&list));
 }

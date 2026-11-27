@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::library::GuiDestinationList;
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListId, GuiListRowFrame, GuiRowRole,
 };
@@ -87,4 +88,27 @@ fn the_favourites_hero_paints_no_body_band() {
     assert_eq!(hero.detail.label, "Zulu");
     let actions: Vec<&str> = hero.actions.iter().map(|a| a.id.as_str()).collect();
     assert_eq!(actions, ["play", "enqueue"]);
+}
+
+/// Switching to a Shows Favourites view sends the favourites frames (task
+/// 2.12): the Shows list part mints no frame on the view, so the neutral
+/// section carries the favourites list and its picked row's Hero.
+#[test]
+fn switching_to_a_shows_favourites_view_sends_the_favourites_frames() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = favourites_app(vec![typed_item("series-z", "Zulu", "Series")]);
+
+    let (neutral, GuiDestinationList::Shows(list), _) = neutral_library_pass(&mut app) else {
+        panic!("the active destination is Shows");
+    };
+    let favourites = list
+        .favourites
+        .as_ref()
+        .expect("the favourites view carries the list");
+
+    assert_eq!(
+        neutral.list,
+        favourites.list_frame(0, GuiDestinationKind::Shows { lib_idx: 0 })
+    );
+    assert_eq!(neutral.hero, favourites.hero_frame());
 }

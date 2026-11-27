@@ -8,7 +8,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::library::{GuiShowsDetail, GuiShowsList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiLibraryDetail, GuiShowsDetail, GuiShowsList,
+};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListHeadingFrame, GuiListId, GuiListRowFrame,
     GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey,
@@ -430,4 +432,24 @@ fn the_episode_hero_takes_the_series_in_the_header() {
     assert!(hero.detail.name_episode);
     assert_eq!(hero.detail.pills, Vec::new());
     assert!(matches!(hero.body, GuiHeroBodyFrame::None));
+}
+
+/// Switching to Shows sends its list and Hero frames (task 2.12): the neutral
+/// Library section carries the All tree and the selected series' Hero.
+#[test]
+fn switching_to_shows_sends_its_list_and_hero_frames() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let (neutral, GuiDestinationList::Shows(list), GuiLibraryDetail::Shows(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Shows");
+    };
+
+    assert_eq!(
+        neutral.list,
+        list.list_frame().expect("the All view mints a list frame")
+    );
+    assert_eq!(neutral.hero, detail.hero_frame());
 }

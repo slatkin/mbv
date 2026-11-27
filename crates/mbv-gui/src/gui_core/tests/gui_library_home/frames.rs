@@ -7,7 +7,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroActionId, GuiHeroBodyFrame};
-use crate::bridge::frame::library::{GuiHomeDetail, GuiHomeList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiHomeDetail, GuiHomeList, GuiLibraryDetail,
+};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame,
     GuiMetaSegmentFrame, GuiRowActionId, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
@@ -148,4 +150,22 @@ fn the_home_hero_paints_no_body_band() {
     let favourite = hero.favourite.expect("a movie supports favourites");
     assert_eq!(favourite.item.as_str(), "cw-first");
     assert!(!favourite.favourite, "the stub item is no favourite");
+}
+
+/// Switching to Home sends its list and Hero frames (task 2.12): the neutral
+/// Library section carries the list part's flat frame and the detail part's
+/// picked-row Hero.
+#[test]
+fn switching_to_home_sends_its_list_and_hero_frames() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = two_section_app();
+
+    let (neutral, GuiDestinationList::Home(list), GuiLibraryDetail::Home(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Home");
+    };
+
+    assert_eq!(neutral.list, list.list_frame());
+    assert_eq!(neutral.hero, detail.hero_frame());
 }

@@ -7,7 +7,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::library::{GuiPodcastsDetail, GuiPodcastsList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiLibraryDetail, GuiPodcastsDetail, GuiPodcastsList,
+};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
     GuiRowActionId, GuiRowKey, GuiRowRole,
@@ -127,4 +129,22 @@ fn the_episode_hero_paints_no_body_band() {
     assert_eq!(hero.detail.name.as_deref(), Some("B New"));
     assert!(hero.detail.name_episode);
     assert_eq!(hero.body, GuiHeroBodyFrame::None);
+}
+
+/// Switching to Podcasts sends its list and Hero frames (task 2.12): the
+/// neutral Library section carries the episode list and the selected
+/// episode's Hero.
+#[test]
+fn switching_to_podcasts_sends_its_list_and_hero_frames() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    let (neutral, GuiDestinationList::Podcasts(list), GuiLibraryDetail::Podcasts(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Podcasts");
+    };
+
+    assert_eq!(neutral.list, list.list_frame());
+    assert_eq!(neutral.hero, detail.hero_frame());
 }

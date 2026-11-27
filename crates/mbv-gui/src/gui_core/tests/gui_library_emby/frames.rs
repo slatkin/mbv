@@ -8,7 +8,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::library::{GuiEmbyDetail, GuiEmbyList};
+use crate::bridge::frame::library::{
+    GuiDestinationList, GuiEmbyDetail, GuiEmbyList, GuiLibraryDetail,
+};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame,
     GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame, GuiServiceMarkFrame,
@@ -38,6 +40,21 @@ fn plain_movies_app(items: Vec<EmbyItem>) -> App {
             0,
             crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(items),
         );
+    });
+    app
+}
+
+/// A stub `App` whose plain Movies library is active, its view Favourites, and
+/// whose favourites store holds `items`: the state a press on the view
+/// dropdown leaves.
+fn movies_favourites_app(items: Vec<EmbyItem>) -> App {
+    let app = plain_movies_app(Vec::new());
+    stub_gui_state(|gui| {
+        gui.favourites.insert(
+            "lib-movies".to_string(),
+            crate::gui_core::gui_library::GuiSectionRequest::landed(items),
+        );
+        gui.library_views.insert(0, GuiLibraryView::Favourites);
     });
     app
 }
@@ -213,4 +230,48 @@ fn the_emby_hero_paints_no_body_band() {
         Some("m-1".to_owned()),
         "a movie supports favourites"
     );
+}
+
+/// Switching to a plain Emby library sends its list and Hero frames (task
+/// 2.12): the neutral Library section carries the lettered list and the
+/// selected row's Hero.
+#[test]
+fn switching_to_an_emby_library_sends_its_list_and_hero_frames() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = plain_movies_app(vec![movie("m-1", "A Movie", 1999)]);
+
+    let (neutral, GuiDestinationList::Emby(list), GuiLibraryDetail::Emby(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is a plain Emby library");
+    };
+
+    assert_eq!(
+        neutral.list,
+        list.list_frame().expect("the All view mints a list frame")
+    );
+    assert_eq!(neutral.hero, detail.hero_frame());
+}
+
+/// Switching to an Emby Favourites view sends the favourites frames (task
+/// 2.12): the plain list part mints no frame on the view, so the neutral
+/// section carries the favourites list and its picked row's Hero.
+#[test]
+fn switching_to_an_emby_favourites_view_sends_the_favourites_frames() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = movies_favourites_app(vec![movie("m-1", "A Movie", 1999)]);
+
+    let (neutral, GuiDestinationList::Emby(list), _) = neutral_library_pass(&mut app) else {
+        panic!("the active destination is a plain Emby library");
+    };
+    let favourites = list
+        .favourites
+        .as_ref()
+        .expect("the favourites view carries the list");
+
+    assert_eq!(
+        neutral.list,
+        favourites.list_frame(0, GuiDestinationKind::Library { lib_idx: 0 })
+    );
+    assert_eq!(neutral.hero, favourites.hero_frame());
 }

@@ -7,7 +7,9 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::library::{GuiAudiobooksDetail, GuiAudiobooksList};
+use crate::bridge::frame::library::{
+    GuiAudiobooksDetail, GuiAudiobooksList, GuiDestinationList, GuiLibraryDetail,
+};
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
     GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
@@ -252,4 +254,22 @@ fn the_playing_books_chapters_carry_their_spans() {
         body.rows.iter().all(|row| !row.playing),
         "the window's position picks the playing chapter, not the projection"
     );
+}
+
+/// Switching to Audiobooks sends its list and Hero frames (task 2.12): the
+/// neutral Library section carries the book list and the selected book's
+/// chapters Hero.
+#[test]
+fn switching_to_audiobooks_sends_its_list_and_hero_frames() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = two_chapters();
+
+    let (neutral, GuiDestinationList::Audiobooks(list), GuiLibraryDetail::Audiobooks(detail)) =
+        neutral_library_pass(&mut app)
+    else {
+        panic!("the active destination is Audiobooks");
+    };
+
+    assert_eq!(neutral.list, list.list_frame());
+    assert_eq!(neutral.hero, detail.hero_frame());
 }
