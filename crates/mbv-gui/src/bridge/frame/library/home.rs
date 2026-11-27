@@ -15,6 +15,8 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
+mod neutral;
+
 /// The Home destination's list part (design D8): whether the first fetch has
 /// landed, and the flat list's rows in paint order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,6 +203,40 @@ impl GuiHomeRowIdFrame {
     pub fn rows_in_view_id(&self) -> String {
         crate::gui_core::GuiHomeRowId::from(&crate::bridge::library::GuiHomeRowId::from(self))
             .rows_in_view_id()
+    }
+}
+
+/// The row's stable key (design D12): the `GuiHomeRowId` as one string, so a
+/// cursor and an each-block can carry it. A `Continue` row keys on its Emby
+/// item id, a `Recent` row on its queue-item content id's provider and value.
+/// The core's neutral projection mints the same key, so one encoding names the
+/// row on both sides of the channel.
+#[must_use]
+pub fn home_row_key(id: &GuiHomeRowIdFrame) -> String {
+    match id {
+        GuiHomeRowIdFrame::Continue(item_id) => format!("home-continue:{item_id}"),
+        GuiHomeRowIdFrame::Recent(content_id) => {
+            let (provider, value) = home_content_parts(content_id);
+            format!("home-recent:{provider}:{value}")
+        }
+    }
+}
+
+/// The content id's provider and value parts as the key carries them (the
+/// wire form's `provider` and `value`): a scalar value as itself, and a struct
+/// value as its field list.
+fn home_content_parts(id: &QueueItemContentId) -> (&'static str, String) {
+    match id {
+        QueueItemContentId::Emby(value) => ("Emby", value.clone()),
+        QueueItemContentId::Feed(value) => ("Feed", value.clone()),
+        QueueItemContentId::Audiobookshelf {
+            library_item_id,
+            episode_id,
+        } => ("Audiobookshelf", format!("{library_item_id}:{episode_id}")),
+        QueueItemContentId::AudiobookshelfBook { library_item_id } => {
+            ("AudiobookshelfBook", library_item_id.clone())
+        }
+        QueueItemContentId::Twitch(value) => ("Twitch", value.clone()),
     }
 }
 

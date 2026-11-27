@@ -6,6 +6,7 @@
 use super::*;
 use crate::bridge::frame::library::GuiHomeItemRowFrame;
 use crate::window::library::list::{ListWindow, list_window};
+use mbv_queue::QueueItemContentId;
 
 /// The `Continue watching` row the fixture carries: an Emby item with its
 /// resume percent.

@@ -127,6 +127,10 @@ pub enum GuiRowRole {
     Leaf,
     /// A grouped body's letter or section heading: it paints no press.
     Heading,
+    /// The gap between two sections of a flat list, such as Home's: it paints
+    /// no cell, no press, and no art. It is a row so the frame carries the gap
+    /// the projection decides, and the level paints it at its own height.
+    Spacer,
     /// A draft field row, such as the Playlists rename row.
     Field,
 }

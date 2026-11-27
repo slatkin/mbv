@@ -7,11 +7,11 @@
 use super::*;
 use mbv_queue::QueueItemContentId;
 
+use crate::bridge::frame::library::home_row_key;
 use crate::bridge::frame::library::{
     GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
-use crate::window::library::home_list::home_row_key;
 
 /// The `Continue watching` row the Home fixture carries.
 fn continued_row() -> GuiHomeItemRowFrame {

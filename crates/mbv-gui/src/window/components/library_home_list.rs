@@ -18,6 +18,7 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::library::home_row_key;
 use crate::bridge::frame::library::{GuiHomeRowIdFrame, GuiHomeRowKindFrame};
 use crate::bridge::library::GuiRowArtScopeFrame;
 use crate::window::components::library_list_column::{
@@ -27,7 +28,7 @@ use crate::window::components::library_list_header::LibraryListHeaderProps;
 use crate::window::components::library_list_header::LibraryListHeading;
 use crate::window::components::list_frame_notices::{ListFrameNoticeLine, ListFrameNoticesProps};
 use crate::window::components::list_row::{FlatRow, LibraryRowThumb, LibraryTrailPart};
-use crate::window::library::home_list::{HomeItemRow, HomeListRow, home_row_key};
+use crate::window::library::home_list::{HomeItemRow, HomeListRow};
 use crate::window::library::parts::{library_home_detail, library_home_list};
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerList;

@@ -7,10 +7,9 @@
 //! structural, the cursor never rests on them. The model is plain data over
 //! fixed heights, so the geometry is asserted without a layout.
 
-use mbv_queue::QueueItemContentId;
-
 use crate::bridge::frame::library::{
     GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiRowArtFrame, GuiRowMediaKindFrame,
+    home_row_key,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::window::library::list::{GeometryRow, LIBRARY_ROW_HEIGHT, filter_match};
@@ -134,38 +133,6 @@ impl GeometryRow for HomeListRow {
             | HomeListRow::Spacer { height, .. }
             | HomeListRow::Item { height, .. } => *height,
         }
-    }
-}
-
-/// The row's stable key (design D12): the `GuiHomeRowId` as one string, so a
-/// cursor and an each-block can carry it. A `Continue` row keys on its Emby
-/// item id, a `Recent` row on its queue-item content id's provider and value.
-#[must_use]
-pub fn home_row_key(id: &GuiHomeRowIdFrame) -> String {
-    match id {
-        GuiHomeRowIdFrame::Continue(item_id) => format!("home-continue:{item_id}"),
-        GuiHomeRowIdFrame::Recent(content_id) => {
-            let (provider, value) = home_content_parts(content_id);
-            format!("home-recent:{provider}:{value}")
-        }
-    }
-}
-
-/// The content id's provider and value parts as the key carries them (the
-/// wire form's `provider` and `value`): a scalar value as itself, and
-/// a struct value as its field list.
-fn home_content_parts(id: &QueueItemContentId) -> (&'static str, String) {
-    match id {
-        QueueItemContentId::Emby(value) => ("Emby", value.clone()),
-        QueueItemContentId::Feed(value) => ("Feed", value.clone()),
-        QueueItemContentId::Audiobookshelf {
-            library_item_id,
-            episode_id,
-        } => ("Audiobookshelf", format!("{library_item_id}:{episode_id}")),
-        QueueItemContentId::AudiobookshelfBook { library_item_id } => {
-            ("AudiobookshelfBook", library_item_id.clone())
-        }
-        QueueItemContentId::Twitch(value) => ("Twitch", value.clone()),
     }
 }
 

@@ -14,6 +14,8 @@ use mbv_queue::{QueueItem, QueueItemContentId};
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
 
+mod frames;
+
 /// One Continue Watching row's Emby item, `position_ticks` of resume.
 fn continue_item(id: &str, name: &str, position_ticks: i64, runtime_ticks: i64) -> EmbyItem {
     let mut item = make_item(name, "Movie");

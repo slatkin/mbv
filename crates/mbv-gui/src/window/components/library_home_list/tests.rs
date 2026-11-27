@@ -22,6 +22,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_queue::QueueItemContentId;
 
 use super::LibraryHomeList;
+use crate::bridge::frame::library::home_row_key;
 use crate::bridge::frame::library::{
     GuiDestinationList, GuiHomeDetail, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
     GuiHomeRowIdFrame, GuiHomeRowKindFrame, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame,
@@ -33,7 +34,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::layout::LayoutEpoch;
-use crate::window::library::home_list::{HOME_ITEM_ROW_HEIGHT, HomeListRow, home_row_key};
+use crate::window::library::home_list::{HOME_ITEM_ROW_HEIGHT, HomeListRow};
 use crate::window::library::state::LibraryState;
 use crate::window::sections::SectionRef;
 use crate::window::sections::Sections;

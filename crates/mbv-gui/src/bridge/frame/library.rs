@@ -47,7 +47,7 @@ pub use self::favourites::GuiFavouritesList;
 pub use self::feeds::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
 pub use self::home::{
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
-    GuiHomeRowIdFrame, GuiHomeRowKindFrame,
+    GuiHomeRowIdFrame, GuiHomeRowKindFrame, home_row_key,
 };
 pub use self::list::{GuiDestinationList, GuiLibraryList};
 pub use self::music::{
