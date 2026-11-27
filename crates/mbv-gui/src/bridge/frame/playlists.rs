@@ -5,6 +5,8 @@ use crate::gui_core::{
     GuiCore, GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
 };
 
+mod neutral;
+
 /// The Playlists section value the Client core's open screen projects, `None`
 /// while the screen is closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
