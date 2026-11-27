@@ -118,7 +118,8 @@ fn carried_gated(batch: &GuiSectionBatch) -> Vec<Section> {
         (Section::Theme, batch.theme.is_some()),
         (
             Section::Library,
-            batch.library_list.is_some()
+            batch.library.is_some()
+                || batch.library_list.is_some()
                 || batch.library_detail.is_some()
                 || batch.row_menu.is_some(),
         ),

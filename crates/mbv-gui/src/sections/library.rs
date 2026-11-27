@@ -13,8 +13,8 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksList, GuiDestinationList, GuiEmbyDetail, GuiEmbyList,
     GuiFeedsDetail, GuiFeedsList, GuiHomeDetail, GuiHomeList, GuiLibraryDetail, GuiLibraryList,
-    GuiLibraryRowMenuFrame, GuiLibraryTabFrame, GuiMusicDetail, GuiMusicList, GuiPodcastsDetail,
-    GuiPodcastsList, GuiShowsDetail, GuiShowsList,
+    GuiLibraryRowMenuFrame, GuiLibrarySection, GuiLibraryTabFrame, GuiMusicDetail, GuiMusicList,
+    GuiPodcastsDetail, GuiPodcastsList, GuiShowsDetail, GuiShowsList,
 };
 
 /// The three Library sections one gated pass builds (design D8). The list and
@@ -22,6 +22,9 @@ use crate::bridge::frame::library::{
 /// menu goes with them, as the menu rode the content before the split.
 #[derive(Debug, Default)]
 pub(crate) struct LibraryPass {
+    /// The neutral Library section's value: the shown list and Hero. The
+    /// projections fill it in tasks 2.1 to 2.12, so it stays `None` for now.
+    pub(crate) neutral: Option<GuiLibrarySection>,
     /// The `libraryList` section's value.
     pub(crate) list: Option<GuiLibraryList>,
     /// The `libraryDetail` section's value.
@@ -49,6 +52,7 @@ pub(crate) fn build(core: &mut GuiCore) -> LibraryPass {
     // ran may have started the refresh's own loads.
     let refreshing = core.gui_destination_refreshing();
     LibraryPass {
+        neutral: None,
         list: Some(GuiLibraryList {
             tabs: tabs.into_iter().map(GuiLibraryTabFrame::from).collect(),
             current_tab: current,

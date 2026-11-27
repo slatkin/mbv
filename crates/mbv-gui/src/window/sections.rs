@@ -19,7 +19,7 @@ use mbv_client_core::NowPlayingMediaKind;
 
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
+    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiSearchFrame,
 };
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
@@ -74,6 +74,9 @@ pub struct Sections {
     /// The live toasts the toast stack paints as floating cards, oldest
     /// first (design D6 of `gui-floating-toasts`).
     pub toasts: Signal<GuiToasts>,
+    /// The neutral Library section: the shown list and Hero, `None` while no
+    /// destination presents one, as the one handle every reader clones.
+    pub library: Signal<Option<SectionRef<GuiLibrarySection>>>,
     /// The Library list: the destination tabs and the active destination's
     /// list part, `None` while no presented destination is active, as the one
     /// handle every reader clones.
@@ -127,6 +130,7 @@ struct Held {
     footer: Option<u64>,
     status: Option<u64>,
     toasts: Option<u64>,
+    library: Option<u64>,
     library_list: Option<u64>,
     library_detail: Option<u64>,
     row_menu: Option<u64>,
@@ -162,6 +166,7 @@ impl Sections {
             footer: Signal::new(fresh_footer()),
             status: Signal::new(fresh_status()),
             toasts: Signal::new(fresh_toasts()),
+            library: Signal::new(None),
             library_list: Signal::new(None),
             library_detail: Signal::new(None),
             row_menu: Signal::new(None),
@@ -211,6 +216,7 @@ impl Sections {
             footer,
             status,
             toasts,
+            library,
             library_list,
             library_detail,
             row_menu,
@@ -234,6 +240,12 @@ impl Sections {
         write(footer.as_ref(), &mut held.footer, self.footer);
         write(status.as_ref(), &mut held.status, self.status);
         write(toasts.as_ref(), &mut held.toasts, self.toasts);
+        write_shared(
+            library.as_ref(),
+            &mut held.library,
+            self.library,
+            shared_option,
+        );
         write_shared(
             library_list.as_ref(),
             &mut held.library_list,

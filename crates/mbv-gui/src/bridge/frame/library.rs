@@ -16,6 +16,9 @@ use crate::gui_core::{
 
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
 
+use super::hero::GuiHeroFrame;
+use super::list::GuiListFrame;
+
 mod audiobooks;
 mod collections;
 mod detail;
@@ -58,6 +61,17 @@ pub use self::shows::{
     GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
     GuiShowsSeasonFrame, GuiShowsSeasonPillFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,
 };
+
+/// The neutral Library section (design D6): the shown list's frame and the
+/// shown Hero. The per-destination sections still carry the content while the
+/// projections land, so this section holds `None` until task 2.12 fills it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLibrarySection {
+    /// The shown list's frame.
+    pub list: GuiListFrame,
+    /// The shown Hero, `None` while no row is selected.
+    pub hero: Option<GuiHeroFrame>,
+}
 
 /// One destination tab of the top bar (design D2).
 #[derive(Debug, Clone, PartialEq, Eq)]

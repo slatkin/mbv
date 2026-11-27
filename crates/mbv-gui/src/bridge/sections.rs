@@ -12,7 +12,7 @@ use super::frame::GuiAttachState;
 use super::frame::GuiPanelToggles;
 use super::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use super::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
+    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiSearchFrame,
 };
 use super::frame::overlay::GuiOverlayFrame;
 use super::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
@@ -66,6 +66,10 @@ pub struct GuiSectionBatch {
     /// The live toasts the window paints as floating cards, oldest first
     /// (design D6 of `gui-floating-toasts`).
     pub toasts: Option<GuiSection<GuiToasts>>,
+    /// The neutral Library section: the shown list's frame and the shown Hero,
+    /// `null` while no destination presents one. It rides beside the old
+    /// per-destination sections while their projections land.
+    pub library: Option<GuiSection<Option<GuiLibrarySection>>>,
     /// The Library list: the destination tabs and the active destination's list
     /// part, `null` while no presented destination is active.
     pub library_list: Option<GuiSection<Option<GuiLibraryList>>>,

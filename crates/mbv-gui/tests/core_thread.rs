@@ -198,6 +198,7 @@ impl Held {
         held.footer = batch.footer.or(held.footer.take());
         held.status = batch.status.or(held.status.take());
         held.toasts = batch.toasts.or(held.toasts.take());
+        held.library = batch.library.or(held.library.take());
         held.library_list = batch.library_list.or(held.library_list.take());
         held.library_detail = batch.library_detail.or(held.library_detail.take());
         held.row_menu = batch.row_menu.or(held.row_menu.take());

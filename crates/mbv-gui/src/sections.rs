@@ -34,7 +34,7 @@ use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
+    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiSearchFrame,
 };
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
@@ -207,6 +207,10 @@ pub struct SectionLedger {
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
     toasts: Slot<GuiToasts>,
+    /// The neutral Library section (design D6): the shown list and Hero. One
+    /// gated Library pass builds it with the old per-destination sections
+    /// while their projections land.
+    library: Slot<Option<GuiLibrarySection>>,
     /// The `libraryList` section (design D8): the tabs and the list part. One
     /// gated Library pass builds it with `library_detail` and `row_menu`.
     library_list: Slot<Option<GuiLibraryList>>,
@@ -252,6 +256,7 @@ impl Default for SectionLedger {
             footer: Slot::default(),
             status: Slot::default(),
             toasts: Slot::default(),
+            library: Slot::default(),
             library_list: Slot::default(),
             library_detail: Slot::default(),
             row_menu: Slot::default(),
@@ -325,6 +330,7 @@ impl SectionLedger {
         self.footer.release();
         self.status.release();
         self.toasts.release();
+        self.library.release();
         self.library_list.release();
         self.library_detail.release();
         self.row_menu.release();
@@ -432,6 +438,7 @@ impl SectionLedger {
         }
         if !marked.contains(&Section::Library) {
             let pass = library::build(core);
+            audit_clean(Section::Library, &self.library, &pass.neutral);
             audit_clean(Section::Library, &self.library_list, &pass.list);
             audit_clean(Section::Library, &self.library_detail, &pass.detail);
             audit_clean(Section::Library, &self.row_menu, &pass.row_menu);
@@ -466,6 +473,7 @@ impl SectionLedger {
         if marked.contains(&Section::Library) {
             let before = (self.library_list.revision, self.library_detail.revision);
             let pass = library::build(core);
+            self.library.adopt(pass.neutral);
             self.library_list.adopt(pass.list);
             self.library_detail.adopt(pass.detail);
             self.row_menu.adopt(pass.row_menu);
@@ -508,6 +516,7 @@ impl SectionLedger {
             footer: self.footer.take(),
             status: self.status.take(),
             toasts: self.toasts.take(),
+            library: self.library.take(),
             library_list: self.library_list.take(),
             library_detail: self.library_detail.take(),
             row_menu: self.row_menu.take(),
