@@ -15,11 +15,12 @@ use crate::bridge::frame::library::{
     GuiDestinationList, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame, GuiRowMediaKindFrame,
     GuiShowsDetail, GuiShowsList, GuiShowsSeasonFrame, GuiShowsSeriesFrame,
 };
+use crate::bridge::frame::library::{gui_season_row_id, gui_series_row_id};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
-use crate::window::library::shows_list::{ShowsListRow, season_row_id, series_row_id};
+use crate::window::library::shows_list::ShowsListRow;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::Sections;
 
@@ -236,10 +237,10 @@ fn node_marks(state: &LibraryState) -> String {
 #[test]
 fn expand_all_shows_opens_every_painted_series_and_no_season() {
     let expected = [
-        format!("{}=true", series_row_id("s1")),
-        format!("{}=false", season_row_id("s1", "se1")),
-        format!("{}=false", season_row_id("s1", "se2")),
-        format!("{}=true", series_row_id("s2")),
+        format!("{}=true", gui_series_row_id("s1")),
+        format!("{}=false", gui_season_row_id("s1", "se1")),
+        format!("{}=false", gui_season_row_id("s1", "se2")),
+        format!("{}=true", gui_series_row_id("s2")),
     ]
     .join(" ");
     let list = shows_list(tree());
@@ -258,8 +259,8 @@ fn expand_all_shows_opens_every_painted_series_and_no_season() {
 #[test]
 fn collapse_all_shows_closes_every_open_series_and_season() {
     let expected = [
-        format!("{}=false", series_row_id("s1")),
-        format!("{}=false", series_row_id("s2")),
+        format!("{}=false", gui_series_row_id("s1")),
+        format!("{}=false", gui_series_row_id("s2")),
     ]
     .join(" ");
     let list = shows_list(tree());
@@ -267,8 +268,8 @@ fn collapse_all_shows_closes_every_open_series_and_season() {
         carry(state, list.clone());
         let mut shows_ui = state.shows_ui;
         shows_ui.with_mut(|ui| {
-            ui.open.push(series_row_id("s1"));
-            ui.open.push(season_row_id("s1", "se1"));
+            ui.open.push(gui_series_row_id("s1"));
+            ui.open.push(gui_season_row_id("s1", "se1"));
         });
         state.collapse_all_shows();
         let (open_empty, closed_empty) = {

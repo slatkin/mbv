@@ -17,6 +17,8 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
+mod neutral;
+
 /// The Shows destination's list part (add-gui-library-panel design D12, the
 /// USER-APPROVED GUI Shows design; `gui-change-driven-sections` design D8;
 /// gui-collection-dropdown design D8): the series list's tree and the load
@@ -340,4 +342,24 @@ impl From<&GuiShowsEpisodeRow> for GuiShowsEpisodeRowFrame {
             state: GuiHomeRowStateFrame::from(&row.state),
         }
     }
+}
+
+/// The row key of a series node (design D6): the frame's stable row id, which
+/// the neutral projection mints and the window's open nodes and rail key on.
+#[must_use]
+pub fn gui_series_row_id(series_id: &str) -> String {
+    format!("shows-series:{series_id}")
+}
+
+/// The row key of a season node: the series is part of the key, so two series
+/// that share a season id cannot collide.
+#[must_use]
+pub fn gui_season_row_id(series_id: &str, season_id: &str) -> String {
+    format!("shows-season:{series_id}:{season_id}")
+}
+
+/// The row key of an episode leaf.
+#[must_use]
+pub fn gui_episode_row_id(episode_id: &str) -> String {
+    format!("shows-episode:{episode_id}")
 }

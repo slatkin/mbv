@@ -96,7 +96,7 @@ fn heading_letter(row: &ShowsListRow) -> Option<char> {
 // The series list paints the tree at the Music heights.
 #[test]
 fn the_series_list_paints_the_tree_at_the_music_heights() {
-    let open = vec![series_row_id("s1"), season_row_id("s1", "se1")];
+    let open = vec![gui_series_row_id("s1"), gui_season_row_id("s1", "se1")];
     let closed: Vec<String> = Vec::new();
     let painted = build_shows_rows(
         GuiLibraryView::All,
@@ -158,7 +158,7 @@ fn the_series_list_paints_the_tree_at_the_music_heights() {
 // (gui-delineated-rows design D7).
 #[test]
 fn the_row_art_set_names_the_top_level_rows_alone() {
-    let open = vec![series_row_id("s1"), season_row_id("s1", "se1")];
+    let open = vec![gui_series_row_id("s1"), gui_season_row_id("s1", "se1")];
     let closed: Vec<String> = Vec::new();
     let tree = build_shows_rows(
         GuiLibraryView::All,
@@ -260,10 +260,10 @@ fn the_rail_holds_the_first_series_row_under_each_letter_and_disables_the_rest()
             .and_then(|entry| entry.row_id.clone())
     };
 
-    assert_eq!(letter('A'), Some(series_row_id("s1")));
-    assert_eq!(letter('B'), Some(series_row_id("s3")));
+    assert_eq!(letter('A'), Some(gui_series_row_id("s1")));
+    assert_eq!(letter('B'), Some(gui_series_row_id("s3")));
     assert_eq!(letter('C'), None);
-    assert_eq!(episode_row_id("ep1"), "shows-episode:ep1");
+    assert_eq!(gui_episode_row_id("ep1"), "shows-episode:ep1");
 }
 
 /// One flat New or Upcoming row, as the frame carries it.

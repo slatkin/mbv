@@ -13,7 +13,8 @@ use crate::gui_core::GuiLibraryView;
 
 use crate::bridge::frame::library::{
     GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsEpisodeRowFrame, GuiShowsRowFrame,
-    GuiShowsSeasonFrame, GuiShowsSeriesFrame,
+    GuiShowsSeasonFrame, GuiShowsSeriesFrame, gui_episode_row_id, gui_season_row_id,
+    gui_series_row_id,
 };
 use crate::window::library::list::{
     GeometryRow, LETTER_ROW_HEIGHT, LIBRARY_ROW_HEIGHT, LetterHeading, LetteredRow,
@@ -307,25 +308,6 @@ impl GeometryRow for ShowsListRow {
     }
 }
 
-/// The row key of a series node.
-#[must_use]
-pub fn series_row_id(series_id: &str) -> String {
-    format!("shows-series:{series_id}")
-}
-
-/// The row key of a season node: the series is part of the key, so two series
-/// that share a season id cannot collide.
-#[must_use]
-pub fn season_row_id(series_id: &str, season_id: &str) -> String {
-    format!("shows-season:{series_id}:{season_id}")
-}
-
-/// The row key of an episode leaf.
-#[must_use]
-pub fn episode_row_id(episode_id: &str) -> String {
-    format!("shows-episode:{episode_id}")
-}
-
 /// The painted rows of the Shows list (design D14): the Music tree over the
 /// TUI's node kinds — each series node under the letter heading of its rail
 /// letter, its seasons when it is open, and each season's episodes when that
@@ -423,7 +405,7 @@ fn series_shows_rows(
         // The frame's rail letter is one `char`, so the empty-letter row the
         // TypeScript model guards arrives as `#` from the core.
         let letter = node.sort_letter;
-        let node_id = series_row_id(&node.id);
+        let node_id = gui_series_row_id(&node.id);
         let seasons: Vec<(&GuiShowsSeasonFrame, Vec<&GuiShowsEpisodeRowFrame>, bool)> = node
             .seasons
             .iter()
@@ -473,7 +455,7 @@ fn series_shows_rows(
             if !kept {
                 continue;
             }
-            let season_id = season_row_id(&node.id, &season.id);
+            let season_id = gui_season_row_id(&node.id, &season.id);
             let open = if narrowing {
                 !kept_episodes.is_empty() && !tree.closed.contains(&season_id)
             } else {
@@ -497,7 +479,7 @@ fn series_shows_rows(
             }
             for episode in kept_episodes {
                 built.push(ShowsListRow::Episode(ShowsEpisodeRow {
-                    id: episode_row_id(&episode.episode_id),
+                    id: gui_episode_row_id(&episode.episode_id),
                     source_id: episode.episode_id.clone(),
                     series_id: node.id.clone(),
                     title: episode.name.clone(),

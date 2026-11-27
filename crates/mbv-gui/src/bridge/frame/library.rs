@@ -60,6 +60,7 @@ pub use self::search::{GuiSearchFrame, GuiSearchRowFrame};
 pub use self::shows::{
     GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
     GuiShowsSeasonFrame, GuiShowsSeasonPillFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,
+    gui_episode_row_id, gui_season_row_id, gui_series_row_id,
 };
 
 /// The neutral Library section (design D6): the shown list's frame and the

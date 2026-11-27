@@ -1,0 +1,282 @@
+//! Tests of the Shows destination's neutral list frame
+//! (`gui-component-architecture` design D6, task 2.3): the All series tree
+//! becomes one `GuiListFrame` with a row per role it emits and its A to Z rail,
+//! and the New and Upcoming lists become one flat `GuiListFrame` each. The
+//! tests read the frame the projection mints from `App` data, so they guard the
+//! mapping and not a hand-built frame.
+
+use super::*;
+use crate::bridge::frame::library::GuiShowsList;
+use crate::bridge::frame::list::{
+    GuiHomeRowStateFrame, GuiListFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
+};
+
+/// The Shows list's neutral frame over `app`'s projection, as the neutral
+/// section carries it.
+fn shows_list_frame(app: &mut App) -> GuiListFrame {
+    GuiShowsList::from_projection(
+        0,
+        &crate::gui_core::test_support::gui_shows_projection(app, 0),
+    )
+    .list_frame()
+    .expect("a content view mints a list frame")
+}
+
+/// The row `key` names, in paint order.
+fn row<'a>(frame: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
+    frame
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == key)
+        .unwrap_or_else(|| panic!("the list holds no row {key}"))
+}
+
+/// A letter heading above the first series of its letter (design D6): a
+/// `Heading` row that paints no press, and the rail's anchor for that letter.
+#[test]
+fn the_shows_tree_heads_each_letter_with_a_heading_row() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let frame = shows_list_frame(&mut app);
+
+    let heading = row(&frame, "shows-letter:A");
+    assert_eq!(heading.role, GuiRowRole::Heading);
+    assert_eq!(heading.cells.title, "A");
+    assert_eq!(heading.hover_actions.actions, Vec::new());
+    assert!(!heading.expandable);
+    let letters = frame.letters.as_ref().expect("the tree paints a rail");
+    let anchored: Vec<(char, Option<&str>)> = letters
+        .letters
+        .iter()
+        .filter(|letter| letter.letter == 'A' || letter.letter == 'B')
+        .map(|letter| (letter.letter, letter.first.as_ref().map(GuiRowKey::as_str)))
+        .collect();
+    assert_eq!(
+        anchored,
+        [
+            ('A', Some("shows-series:series-a")),
+            ('B', Some("shows-series:series-b"))
+        ]
+    );
+}
+
+/// The tree's top-level series row (design D6): a `Root` at depth zero that
+/// opens, carries its art thumb, and offers play, enqueue, and shuffle beside
+/// its open control.
+#[test]
+fn the_shows_tree_roots_each_series() {
+    let _guard = TestStateDirGuard::new();
+    let mut first = series_item("series-a", "Alfred", "Alfred");
+    first.image_tags.thumb = "tag".into();
+    let key = mbv_images::row::emby_row_request(&first, false).cache_key;
+    let mut app = shows_app(vec![first]);
+    let still = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+        450,
+        300,
+        image::Rgba([20, 40, 60, 255]),
+    ));
+    app.seed_card_image_for_test(key, still);
+
+    let frame = shows_list_frame(&mut app);
+
+    let series = row(&frame, "shows-series:series-a");
+    assert_eq!(series.role, GuiRowRole::Root);
+    assert_eq!(series.depth, 0);
+    assert_eq!(series.cells.title, "Alfred");
+    assert!(series.expandable);
+    assert!(series.hover_actions.toggle);
+    assert_eq!(
+        series.hover_actions.actions,
+        vec![
+            GuiRowActionId::Play,
+            GuiRowActionId::Enqueue,
+            GuiRowActionId::Shuffle,
+        ]
+    );
+    let Some(GuiRowThumbFrame::Image { square, .. }) = &series.art else {
+        panic!("the seeded image is the series row's thumb");
+    };
+    assert!(!*square, "a 3:2 still cover-fills the thumb");
+}
+
+/// A season row under its series (design D6): a `Branch` at depth one, keyed by
+/// the series and the season. A season whose episodes have landed and hold none
+/// paints no open control, and one whose load has not landed opens to ask for
+/// it.
+#[test]
+fn the_shows_tree_branches_each_season() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = shows_app(vec![series_item("series-a", "Alfred", "Alfred")]);
+    let mut loaded = make_item("Season 1", "Season");
+    loaded.id = "season-1".into();
+    let mut unloaded = make_item("Season 2", "Season");
+    unloaded.id = "season-2".into();
+    let mut empty = make_item("Specials", "Season");
+    empty.id = "season-specials".into();
+    let mut pilot = make_item("Pilot", "Episode");
+    pilot.id = "ep-1".into();
+    app.seed_series_detail_for_test(
+        "series-a",
+        SeriesDetail {
+            seasons: vec![loaded, unloaded, empty],
+            episodes: [
+                ("season-1".to_string(), vec![pilot]),
+                ("season-specials".to_string(), Vec::new()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+
+    let frame = shows_list_frame(&mut app);
+
+    let season_1 = row(&frame, "shows-season:series-a:season-1");
+    assert_eq!(season_1.role, GuiRowRole::Branch);
+    assert_eq!(season_1.depth, 1);
+    assert_eq!(season_1.cells.title, "Season 1");
+    assert!(season_1.expandable, "a season holding episodes opens");
+    assert!(season_1.hover_actions.toggle);
+    assert_eq!(
+        season_1.hover_actions.actions,
+        vec![
+            GuiRowActionId::Play,
+            GuiRowActionId::Enqueue,
+            GuiRowActionId::Shuffle,
+        ]
+    );
+    assert!(
+        row(&frame, "shows-season:series-a:season-2").expandable,
+        "a season whose load has not landed opens to ask for it"
+    );
+    let specials = row(&frame, "shows-season:series-a:season-specials");
+    assert!(
+        !specials.expandable && !specials.hover_actions.toggle,
+        "a landed season with no episode paints no open control"
+    );
+}
+
+/// An episode row under its season (design D6): a `Leaf` at depth two, whose
+/// number and runtime paint the number and trailing cells, whose carried state
+/// picks the row's tone, and whose hover offers play and enqueue alone.
+#[test]
+fn the_shows_tree_leaves_each_episode() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let frame = shows_list_frame(&mut app);
+
+    let played = row(&frame, "shows-episode:ep-1");
+    assert_eq!(played.role, GuiRowRole::Leaf);
+    assert_eq!(played.depth, 2);
+    assert_eq!(played.cells.number.as_deref(), Some("1"));
+    assert_eq!(played.cells.title, "Pilot");
+    assert_eq!(
+        played.cells.trailing, None,
+        "an unknown runtime paints no gutter value"
+    );
+    assert_eq!(played.play, Some(GuiHomeRowStateFrame::Played));
+    assert!(!played.playing, "the tree paints no playing mark");
+    assert_eq!(
+        played.hover_actions.actions,
+        vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
+    );
+    let resumed = row(&frame, "shows-episode:ep-2");
+    assert_eq!(
+        resumed.cells.trailing,
+        Some(GuiMetaSegmentFrame {
+            text: "20:00".to_owned(),
+            kind: GuiMetaKindFrame::Time,
+        })
+    );
+    assert_eq!(
+        resumed.play,
+        Some(GuiHomeRowStateFrame::Active { progress: Some(25) })
+    );
+}
+
+/// The New view's rows (design D6): a flat list of leaves at depth zero, whose
+/// second title line and date gutter are the old Home section's, and whose art
+/// thumb carries the row's own state. The date-sorted list paints no rail.
+#[test]
+fn the_new_view_projects_flat_rows() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-a".into(),
+            GuiSectionRequest::Landed(vec![new_episode(
+                "ep-new",
+                "New",
+                "2026-11-10T00:00:00.0000000Z",
+            )]),
+        );
+    });
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::New,
+        },
+    );
+
+    let frame = shows_list_frame(&mut app);
+
+    assert_eq!(frame.shape, GuiListShape::Flat);
+    let flat = row(&frame, "ep-new");
+    assert_eq!(flat.role, GuiRowRole::Leaf);
+    assert_eq!(flat.depth, 0);
+    assert_eq!(flat.cells.title, "Show");
+    assert_eq!(flat.cells.subtitle.as_deref(), Some("New"));
+    assert_eq!(
+        flat.cells.trailing,
+        Some(GuiMetaSegmentFrame {
+            text: "10 Nov".to_owned(),
+            kind: GuiMetaKindFrame::Date,
+        })
+    );
+    assert_eq!(
+        flat.hover_actions.actions,
+        vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
+    );
+    assert_eq!(
+        flat.art,
+        Some(GuiRowThumbFrame::NoSource(GuiRowMediaKind::Video)),
+        "an item with no image source paints the video icon"
+    );
+    assert!(
+        frame.letters.is_none(),
+        "the date-sorted list paints no rail"
+    );
+}
+
+/// The Upcoming view's rows (design D6): every premiere is display-only, so it
+/// offers no hover action and carries the series name over the premiere line.
+#[test]
+fn the_upcoming_view_projects_display_only_rows() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    let premiere = premiere("series-a", "Show A", "2026-11-20T00:00:00.0000000Z");
+    app.seed_tv_upcoming_snapshot_for_test("lib-a", vec![premiere.clone()]);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::Upcoming,
+        },
+    );
+
+    let frame = shows_list_frame(&mut app);
+
+    let flat = row(&frame, &premiere.stable_key());
+    assert_eq!(flat.cells.title, "Show A");
+    assert_eq!(
+        flat.cells.subtitle.as_deref(),
+        Some("S01:E02 — The Episode")
+    );
+    assert!(
+        flat.hover_actions.actions.is_empty(),
+        "a display-only premiere takes no play and no enqueue"
+    );
+}
