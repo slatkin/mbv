@@ -20,10 +20,11 @@ use rstest::rstest;
 
 use super::{HeroBlock, HeroHeader, LibraryHeroFrame, LibraryHeroFrameProps};
 use crate::art::{GuiArtRef, art_url};
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiHeroCastMemberFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame,
-    GuiHeroPillFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+use crate::bridge::frame::hero::{
+    GuiHeroCastMemberFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroPillFrame,
 };
+use crate::bridge::frame::library::GuiArtShapeFrame;
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

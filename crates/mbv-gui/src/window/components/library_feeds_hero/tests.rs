@@ -23,13 +23,16 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::LibraryFeedsHero;
+use crate::bridge::frame::hero::{
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiCollections, GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail,
-    GuiFeedsHeroFrame, GuiFeedsList, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiLibraryDetail, GuiLibraryList, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiFeedsHeroFrame, GuiFeedsList, GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame,
+    GuiRowMediaKindFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

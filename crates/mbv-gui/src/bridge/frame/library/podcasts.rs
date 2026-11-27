@@ -12,8 +12,8 @@ use crate::gui_core::{GuiCollections, GuiListSortFrame, GuiPodcastsHero, GuiPodc
 
 use super::GuiArtShapeFrame;
 use super::entry_list::GuiEntryRowFrame;
-use super::hero_facts::GuiHeroFactsFrame;
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
 /// The Podcasts destination's list part (add-gui-library-panel design D12, row
 /// 10.1; `gui-change-driven-sections` design D8): the show selector and the

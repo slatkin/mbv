@@ -7,7 +7,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiHeroFactLabelFrame, GuiHeroFactRowFrame};
+use crate::bridge::frame::hero::{GuiHeroFactLabelFrame, GuiHeroFactRowFrame};
 use crate::window::components::library_hero_frame::own;
 use crate::window::components::typed_text::TypedText;
 

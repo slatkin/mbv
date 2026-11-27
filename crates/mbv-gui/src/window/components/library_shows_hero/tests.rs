@@ -25,12 +25,15 @@ use super::{
     LibraryShowsHero, ShowsAction, act_on, action_target, play_episode, queue_episode,
     select_season,
 };
+use crate::bridge::frame::hero::{
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiLibraryDetail, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiShowsDetail,
-    GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
+    GuiArtShapeFrame, GuiLibraryDetail, GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame,
+    GuiShowsSeasonPillFrame, GuiShowsWorkspaceFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

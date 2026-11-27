@@ -10,9 +10,9 @@ use crate::gui_core::{
 };
 
 use super::favourites::GuiFavouritesList;
-use super::hero_facts::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The plain Emby-library destination's list part (row 8.1; design D8): the

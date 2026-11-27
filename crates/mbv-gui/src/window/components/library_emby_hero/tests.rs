@@ -27,11 +27,15 @@ use rstest::rstest;
 
 use super::LibraryEmbyHero;
 use crate::art::{GuiArtRef, art_url};
+use crate::bridge::frame::hero::{
+    GuiHeroCastMemberFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
+    GuiHeroPillFrame,
+};
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiDestinationList, GuiEmbyDetail, GuiEmbyHeroFrame, GuiEmbyList,
-    GuiHeroCastMemberFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiLibraryDetail, GuiLibraryList, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiLibraryDetail, GuiLibraryList,
 };
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

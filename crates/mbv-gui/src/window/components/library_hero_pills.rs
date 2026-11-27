@@ -6,7 +6,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiHeroPillFrame;
+use crate::bridge::frame::hero::GuiHeroPillFrame;
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::library_hero_frame::own;
 use crate::window::components::typed_text::TypedText;

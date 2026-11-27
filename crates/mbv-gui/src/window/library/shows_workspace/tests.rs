@@ -148,7 +148,7 @@ fn shows_detail(episodes: Vec<GuiShowsEpisodeRowFrame>, selected_season: &str) -
         heart: None,
         title: "Better Call Saul".to_owned(),
         parent: None,
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },

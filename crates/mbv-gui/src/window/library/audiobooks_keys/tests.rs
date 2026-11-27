@@ -95,7 +95,7 @@ fn audiobooks_detail(hero: Option<GuiAudiobooksHeroFrame>) -> GuiAudiobooksDetai
 fn audiobooks_hero() -> GuiAudiobooksHeroFrame {
     GuiAudiobooksHeroFrame {
         title: "Aftermath".to_owned(),
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },

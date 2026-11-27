@@ -130,7 +130,7 @@ pub(super) fn home_sections(with_hero: bool) -> (GuiLibraryList, GuiLibraryDetai
                 heart: None,
                 title: "Better Call Saul".to_owned(),
                 parent: None,
-                facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+                facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
                     pills: Vec::new(),
                     rows: Vec::new(),
                 },
@@ -177,7 +177,7 @@ pub(super) fn shows_detail() -> GuiShowsDetail {
             heart: None,
             title: "Atlanta".to_owned(),
             parent: None,
-            facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+            facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
                 pills: Vec::new(),
                 rows: Vec::new(),
             },
@@ -254,7 +254,7 @@ pub(super) fn emby_sections(feed_group: bool, label: &str) -> (GuiLibraryList, G
             hero: Some(GuiEmbyHeroFrame {
                 heart: None,
                 title: "Alien".to_owned(),
-                facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+                facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
                     pills: Vec::new(),
                     rows: Vec::new(),
                 },
@@ -275,7 +275,7 @@ pub(super) fn emby_favourites_sections() -> (GuiLibraryList, GuiLibraryDetail) {
     let hero = GuiEmbyHeroFrame {
         heart: None,
         title: "Heat".to_owned(),
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },
@@ -373,7 +373,7 @@ pub(super) fn audiobooks_hero(
 ) -> GuiAudiobooksHeroFrame {
     GuiAudiobooksHeroFrame {
         title: "Aftermath".to_owned(),
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },
@@ -437,7 +437,7 @@ pub(super) fn feeds_hero() -> GuiFeedsHeroFrame {
     GuiFeedsHeroFrame {
         title: "Entry A".to_owned(),
         parent: None,
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },

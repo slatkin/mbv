@@ -22,11 +22,13 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use super::LibraryHomeHero;
 use super::press;
 use crate::art::{GuiArtRef, art_url};
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame, GuiHomeDetail, GuiHomeHeroFrame, GuiHomeRowIdFrame, GuiLibraryDetail,
-    GuiMetaKindFrame, GuiMetaSegmentFrame,
+use crate::bridge::frame::hero::{
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame, GuiHeroPillFrame,
 };
+use crate::bridge::frame::library::{
+    GuiArtShapeFrame, GuiHomeDetail, GuiHomeHeroFrame, GuiHomeRowIdFrame, GuiLibraryDetail,
+};
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::FiredTimers;

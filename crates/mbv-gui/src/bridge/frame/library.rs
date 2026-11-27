@@ -23,10 +23,8 @@ mod emby;
 mod entry_list;
 mod favourites;
 mod feeds;
-mod hero_facts;
 mod home;
 mod list;
-mod meta;
 mod music;
 mod podcasts;
 mod search;
@@ -44,16 +42,11 @@ pub use self::emby::{
 pub use self::entry_list::GuiEntryRowFrame;
 pub use self::favourites::GuiFavouritesList;
 pub use self::feeds::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
-pub use self::hero_facts::{
-    GuiHeroCastMemberFrame, GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame,
-    GuiHeroPillFrame,
-};
 pub use self::home::{
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
     GuiHomeRowIdFrame, GuiHomeRowKindFrame,
 };
 pub use self::list::{GuiDestinationList, GuiLibraryList};
-pub use self::meta::{GuiMetaKindFrame, GuiMetaSegmentFrame, gui_meta_segments};
 pub use self::music::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame,

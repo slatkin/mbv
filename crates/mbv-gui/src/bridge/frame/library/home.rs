@@ -10,9 +10,9 @@ use crate::gui_core::{
 };
 use mbv_queue::QueueItemContentId;
 
-use super::hero_facts::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactsFrame};
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The Home destination's list part (design D8): whether the first fetch has

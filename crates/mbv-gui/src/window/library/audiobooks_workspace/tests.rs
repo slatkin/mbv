@@ -142,7 +142,7 @@ fn chapter(
 fn hero(rows: Vec<GuiAudiobooksChapterRowFrame>) -> GuiAudiobooksHeroFrame {
     GuiAudiobooksHeroFrame {
         title: "The Caves of Steel".to_owned(),
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },

@@ -6,7 +6,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiHeroCastMemberFrame;
+use crate::bridge::frame::hero::GuiHeroCastMemberFrame;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::library_hero_frame::{FALLBACK_PANE_WIDTH, HeroPaneWidth, own};
 

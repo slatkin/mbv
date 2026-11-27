@@ -28,9 +28,8 @@ use dioxus_native::prelude::*;
 
 use crate::art::GuiArtRef;
 use crate::art::backdrop::BACKDROP_HEIGHT;
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiHeroCastMemberFrame, GuiHeroFactRowFrame, GuiHeroPillFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactRowFrame, GuiHeroPillFrame};
+use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::library_hero_cast::LibraryHeroCast;

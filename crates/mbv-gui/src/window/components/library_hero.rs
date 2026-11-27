@@ -25,10 +25,10 @@ use dioxus_native::prelude::*;
 use crate::art::backdrop::{BackdropStyle, baked_width};
 use crate::art::{GuiArtRef, backdrop_from_art};
 use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiLibraryDetail, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiMusicArtistPageFrame, GuiMusicDetail, GuiMusicHeroFrame, GuiMusicHeroSubjectFrame,
-    GuiMusicMenuEntryFrame,
+    GuiArtShapeFrame, GuiLibraryDetail, GuiMusicArtistPageFrame, GuiMusicDetail, GuiMusicHeroFrame,
+    GuiMusicHeroSubjectFrame, GuiMusicMenuEntryFrame,
 };
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::library_artist_tracklist::LibraryArtistTracklist;
 use crate::window::components::library_hero_actions::LibraryHeroActions;

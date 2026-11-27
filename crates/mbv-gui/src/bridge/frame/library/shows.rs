@@ -12,9 +12,9 @@ use crate::gui_core::{
 };
 
 use super::favourites::GuiFavouritesList;
-use super::hero_facts::GuiHeroFactsFrame;
 use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::GuiHeroFactsFrame;
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 
 /// The Shows destination's list part (add-gui-library-panel design D12, the

@@ -24,8 +24,9 @@ use dioxus_native::prelude::*;
 
 use super::library_hero::hero_backdrop;
 use crate::art::backdrop::BackdropStyle;
+use crate::bridge::frame::hero::GuiHeroPillFrame;
 use crate::bridge::frame::library::{
-    GuiHeroPillFrame, GuiLibraryDetail, GuiShowsDetail, GuiShowsHeroFrame, GuiShowsSeasonPillFrame,
+    GuiLibraryDetail, GuiShowsDetail, GuiShowsHeroFrame, GuiShowsSeasonPillFrame,
     GuiShowsWorkspaceFrame,
 };
 use crate::bridge::library::GuiLibraryCommand;

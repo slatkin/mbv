@@ -21,12 +21,15 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::{LibraryAudiobooksHero, play_chapter_row};
+use crate::bridge::frame::hero::{
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFactsFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiAudiobooksChapterRowFrame, GuiAudiobooksDetail, GuiAudiobooksHeroFrame,
-    GuiAudiobooksList, GuiAudiobooksWorkspaceFrame, GuiDestinationList, GuiHeroFactLabelFrame,
-    GuiHeroFactRowFrame, GuiHeroFactsFrame, GuiHeroPillFrame, GuiLibraryDetail, GuiLibraryList,
-    GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiAudiobooksList, GuiAudiobooksWorkspaceFrame, GuiDestinationList, GuiLibraryDetail,
+    GuiLibraryList,
 };
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};

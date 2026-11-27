@@ -177,7 +177,7 @@ fn emby_favourites_hero_list(hero: bool) -> GuiLibraryList {
         selected: Some("m1".to_owned()),
         hero: hero.then(|| GuiEmbyHeroFrame {
             title: "Alien".to_owned(),
-            facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+            facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
                 pills: Vec::new(),
                 rows: Vec::new(),
             },

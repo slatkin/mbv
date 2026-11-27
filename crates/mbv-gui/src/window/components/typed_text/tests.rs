@@ -9,7 +9,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{TypedText, kind_name};
-use crate::bridge::frame::library::{GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 
 /// The typed line's props: the segments and the repeat flag.
 type TypedProps = (Vec<GuiMetaSegmentFrame>, bool);

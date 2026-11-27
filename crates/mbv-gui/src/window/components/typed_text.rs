@@ -15,7 +15,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 
 /// The props of one typed line (the `TypedText` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]

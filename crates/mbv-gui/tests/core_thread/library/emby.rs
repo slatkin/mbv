@@ -9,10 +9,11 @@
 use crate::Held;
 use mbv_client_core::ClientTickHost;
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_gui::bridge::frame::hero::GuiHeroPillFrame;
 use mbv_gui::bridge::frame::library::{
-    GuiDestinationList, GuiEmbyDetail, GuiEmbyList, GuiHeroPillFrame, GuiLibraryDetail,
-    GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiDestinationList, GuiEmbyDetail, GuiEmbyList, GuiLibraryDetail,
 };
+use mbv_gui::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_net::mock_http::MockHttp;

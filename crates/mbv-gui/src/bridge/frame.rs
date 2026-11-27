@@ -6,6 +6,7 @@
 //! is gone: each section is built and sent on its own (`crate::sections`).
 
 pub mod chrome;
+pub mod hero;
 pub mod library;
 pub mod list;
 pub mod overlay;

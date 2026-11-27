@@ -334,7 +334,7 @@ fn series_hero() -> GuiShowsHeroFrame {
         heart: None,
         title: "Better Call Saul".to_owned(),
         parent: None,
-        facts: crate::bridge::frame::library::GuiHeroFactsFrame {
+        facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
             pills: Vec::new(),
             rows: Vec::new(),
         },

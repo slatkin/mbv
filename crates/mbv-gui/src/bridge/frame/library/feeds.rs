@@ -12,7 +12,7 @@ use mbv_feed::FeedPlatform;
 
 use super::GuiArtShapeFrame;
 use super::entry_list::GuiEntryRowFrame;
-use super::hero_facts::GuiHeroFactsFrame;
+use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
 /// The Feeds destination's list part (add-gui-library-panel design D12, row
 /// 11.1; `gui-change-driven-sections` design D8): the subscription selector and

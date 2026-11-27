@@ -9,9 +9,9 @@ use crate::gui_core::{
     GuiAudiobooksWorkspace, GuiListSortFrame,
 };
 
-use super::hero_facts::GuiHeroFactsFrame;
 use super::{GuiArtShapeFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::GuiHeroFactsFrame;
 
 /// The Audiobooks destination's list part (add-gui-library-panel design D12,
 /// row 9.1; `gui-change-driven-sections` design D8): the book list and the

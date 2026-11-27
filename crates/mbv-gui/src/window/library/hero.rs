@@ -9,10 +9,11 @@
 //! kinds through `TypedText`. A fact that stands alone is a pill over its
 //! typed segments (`gui-hero-design-polish` design D5).
 
+use crate::bridge::frame::hero::GuiHeroPillFrame;
 use crate::bridge::frame::library::{
-    GuiHeroPillFrame, GuiLibraryDetail, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiMusicHeroFrame,
-    GuiMusicHeroSubjectFrame, GuiMusicTrackTotalFrame,
+    GuiLibraryDetail, GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicTrackTotalFrame,
 };
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::sections::SectionRef;
 
 use super::lettered::LetteredDestination;
