@@ -10,6 +10,8 @@
 
 use crate::gui_core::{GuiSearchProjection, GuiSearchRow};
 
+mod neutral;
+
 /// The Search facts one frame carries (design D12, row 12.1). `None` on the
 /// frame while the store holds no query and no row: no field text is up, or
 /// the last query closed.
