@@ -15,31 +15,31 @@ Commit each task with a message that names the task number.
 
 ## 1. Neutral bridge vocabulary
 
-- [ ] 1.1 In `src/bridge/frame/list.rs` (new), add `GuiListId`, `GuiRowKey`, `GuiRowRole`
+- [x] 1.1 In `src/bridge/frame/list.rs` (new), add `GuiListId`, `GuiRowKey`, `GuiRowRole`
   (`Root`, `Branch`, `Leaf`, `Heading`, `Field`), `GuiRowCellsFrame`, `GuiRowActionsFrame`, and
   `GuiListRowFrame` as `design.md` D6 states, with rows behind `Arc<[_]>`. Also move the shared
   types that survive task 9.2 out of the files it deletes: `GuiHomeRowStateFrame` (from
   `frame/library/home.rs`; `play_mark.rs` uses it) into `frame/list.rs`, and update every
   importer. Leave no re-export. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 1.2 In the same module, add `GuiListFrame`, `GuiListHeaderFrame`, `GuiChoiceFrame`,
+- [x] 1.2 In the same module, add `GuiListFrame`, `GuiListHeaderFrame`, `GuiChoiceFrame`,
   `GuiLettersFrame`, and `GuiListNoticeFrame` (D6). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 1.3 In `src/bridge/frame/hero.rs` (new), add `GuiHeroFrame`, `GuiHeroActionFrame`, `GuiHeroFavouriteFrame`, and
+- [x] 1.3 In `src/bridge/frame/hero.rs` (new), add `GuiHeroFrame`, `GuiHeroActionFrame`, `GuiHeroFavouriteFrame`, and
   `GuiHeroBodyFrame::{None, Workspace(GuiListFrame)}` (D5). Also move `GuiHeroFactsFrame`,
   `GuiHeroPillFrame`, `GuiHeroFactRowFrame`, `GuiHeroFactLabelFrame`, `GuiHeroCastMemberFrame`
   (from `frame/library/hero_facts.rs`) into `frame/hero.rs`, and `GuiMetaSegmentFrame` and
   `GuiMetaKindFrame` (from `frame/library/meta.rs`; `typed_text.rs` uses them) into
   `frame/list.rs`, updating every importer with no re-export. Verify: `make checks PKG=mbv-gui`
   passes.
-- [ ] 1.4 In `src/bridge/intent.rs` (new), add `GuiListIntent`, `GuiListAct`,
+- [x] 1.4 In `src/bridge/intent.rs` (new), add `GuiListIntent`, `GuiListAct`,
   `GuiListHeaderAct`, `GuiHeroIntent`, `GuiHeroAct` (with `SetFavourite(bool)`), and `GuiPointerAct` over the existing
   `RegionTarget` (D7, D8). Route each intent type through the window-to-core channel beside
   `GuiLibraryCommand`; the core answers with a documented no-op for now. Verify:
   `make checks PKG=mbv-gui` passes and `rg -n '_ =>' src/core_thread.rs` shows no wildcard arm
   over the new types.
-- [ ] 1.5 Add a neutral Library section to the frame that carries the shown list's
+- [x] 1.5 Add a neutral Library section to the frame that carries the shown list's
   `GuiListFrame` and the shown `GuiHeroFrame`, with its own revision, beside the old
   per-destination sections. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 1.6 In `CONTEXT.md` (repository root), add the GUI terms *List base*, *Library list*,
+- [x] 1.6 In `CONTEXT.md` (repository root), add the GUI terms *List base*, *Library list*,
   *Flat list*, *Tree list*, *Queue list*, *Workspace list*, *Hero base*, *Control base*, *Field
   base*, *Popup base*, *Bar base*, *Settings row*, *Panel base*, *List intent*, with *Avoid*
   lines. Verify: `rg -n 'List base|Hero base|List intent' CONTEXT.md` prints each term.
