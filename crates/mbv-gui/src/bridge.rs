@@ -2,6 +2,7 @@
 //! mirrors one message that the window and the Rust core exchange (design D4).
 
 pub mod frame;
+pub mod intent;
 pub mod keys;
 pub mod layout;
 pub mod library;

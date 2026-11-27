@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use mbv_ui_msg::{KeyEvent, PointerEvent};
 
+use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct};
 use crate::bridge::keys::KeyTarget;
 use crate::bridge::layout::LayoutReport;
 use crate::bridge::library::GuiLibraryCommand;
@@ -142,6 +143,24 @@ impl CoreLink {
             CoreInput::Playlists(crate::bridge::playlists::neutral(command)),
             "playlists",
         );
+    }
+
+    /// One neutral list act (design D7 of `gui-component-architecture`): the
+    /// window sends the list and the row identity, never a destination.
+    pub fn list(&self, intent: GuiListIntent) {
+        self.push(CoreInput::List(intent), "list");
+    }
+
+    /// One neutral Hero act (design D7): the window sends the Hero's list and
+    /// the act, never a destination.
+    pub fn hero(&self, intent: GuiHeroIntent) {
+        self.push(CoreInput::Hero(intent), "hero");
+    }
+
+    /// One pointer act (design D8): the component sends the semantic target
+    /// it painted and the gesture, never a point.
+    pub fn pointer_act(&self, act: GuiPointerAct) {
+        self.push(CoreInput::PointerAct(act), "pointer_act");
     }
 
     /// The `sync` command (D4): the window asks for a full snapshot once its

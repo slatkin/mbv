@@ -82,6 +82,19 @@ pub enum CoreInput {
     /// One Playlists screen request: the window content's `playlists`
     /// command, applied through [`GuiCore::apply_gui_playlists_command`].
     Playlists(crate::gui_core::GuiPlaylistsCommand),
+    /// One neutral list act (design D7 of `gui-component-architecture`): the
+    /// core resolves it to the destination's own command. Until the
+    /// resolvers land, every act is a documented no-op.
+    List(crate::bridge::intent::GuiListIntent),
+    /// One neutral Hero act (design D7): the core resolves it to the
+    /// destination's own command. Until the resolvers land, every act is a
+    /// documented no-op.
+    Hero(crate::bridge::intent::GuiHeroIntent),
+    /// One pointer act (design D8): the component names the semantic target
+    /// it painted and the gesture, so the core runs the per-target handling
+    /// the hit map reaches today. Until the components send it, the act is a
+    /// documented no-op.
+    PointerAct(crate::bridge::intent::GuiPointerAct),
     /// The window asks for a full snapshot (design D4): the core releases
     /// every section the window holds, so the next batch carries every present
     /// section at its current revision. It marks no section.

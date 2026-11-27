@@ -14,11 +14,13 @@ use mbv_client_core::{
 };
 use mbv_images::QUEUE_CARD_PLACEHOLDER_BYTES;
 use mbv_ui_model::settings::PanelFocus;
-use mbv_ui_msg::{Msg, PointerKind, ServiceRequest};
+use mbv_ui_msg::{KeyEvent, Msg, PointerKind, ServiceRequest};
 
 use super::{CoreInput, CoreThread};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
+use crate::bridge::keys::KeyTarget;
+use crate::gui_core::GuiSettingsCommand;
 use crate::sections::{DrainHook, marks_for_hook};
 
 /// Whether a pointer event marks the gated sections (design D3 rule 1): a
@@ -97,6 +99,64 @@ impl CoreThread {
             return;
         }
         self.backdrop.submit(request, source.bytes, reply);
+    }
+
+    /// Take the collected inputs out and answer every art request first
+    /// (design D7): an image load waits on nothing the input routing can
+    /// delay it behind, and each answer sets no mark and no `input_received`.
+    fn take_non_art_inputs(&mut self) -> Vec<CoreInput> {
+        // The routing borrows the whole `self`, which the drain's field
+        // borrow would conflict with, so the collected inputs leave first.
+        let mut pending = std::mem::take(&mut self.pending);
+        let mut routed = Vec::with_capacity(pending.len());
+        for input in pending.drain(..) {
+            match input {
+                CoreInput::Art(request) => self.answer_art(request),
+                input => routed.push(input),
+            }
+        }
+        routed
+    }
+
+    /// Route one key chord through the shared router with the focused
+    /// surface as the leaf (design D4), after the Panel-focus adapter sets
+    /// that surface from the key's target (design D3 of
+    /// `gui-pointer-target-interaction`). A routed quit ends the run.
+    fn accept_key(&mut self, key: KeyEvent, target: KeyTarget, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        self.ledger.mark_all_gated();
+        if self.route_key(key, target) {
+            outcome.quit_requested = true;
+        }
+    }
+
+    /// Resolve one pointer gesture against the slice hit map and route it
+    /// through `App::route_gui_pointer` with the surface that owns the region
+    /// (design D4). A press on the daemon-lost dialog's quit choice ends the
+    /// run through the same quit edge a routed quit key uses.
+    fn accept_pointer(&mut self, event: mbv_ui_msg::PointerEvent, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        if pointer_marks_gated(event.kind) {
+            self.ledger.mark_all_gated();
+        }
+        if self.route_pointer(event) {
+            outcome.quit_requested = true;
+        }
+    }
+
+    /// Apply one Settings screen request (`add-gui-settings-screen` design
+    /// D5): the App applies the semantic intent, and the sidebar drain below
+    /// mirrors the screen's state onto the core `FocusStack`. The UI reset
+    /// spans the App and this thread (design D10), so it runs here in one
+    /// place.
+    fn accept_settings(&mut self, command: GuiSettingsCommand, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        self.ledger.mark_all_gated();
+        if matches!(command, GuiSettingsCommand::ResetUiState) {
+            self.reset_gui_ui_state();
+        } else {
+            self.core.apply_gui_settings_command(command);
+        }
     }
 }
 
@@ -331,48 +391,11 @@ impl ClientTickHost for CoreThread {
     }
 
     fn tick_input(&mut self, outcome: &mut TickOutcome) {
-        // Take the collected inputs out first: the routing borrows the
-        // whole `self`, which the drain's field borrow would conflict with.
-        // The art requests answer before any other input applies (design D7):
-        // an image load waits on nothing the routing below can delay it
-        // behind, and each answer sets no mark and no `input_received`.
-        let mut pending = std::mem::take(&mut self.pending);
-        let mut routed = Vec::with_capacity(pending.len());
-        for input in pending.drain(..) {
-            match input {
-                CoreInput::Art(request) => self.answer_art(request),
-                input => routed.push(input),
-            }
-        }
-        for input in routed {
+        for input in self.take_non_art_inputs() {
             match input {
                 CoreInput::Wake => outcome.input_received = true,
-                CoreInput::Key { key, target } => {
-                    // The chord routes through `App::route_gui_input` with
-                    // the focused surface as the leaf (design D4), after the
-                    // Panel-focus adapter sets that surface from the key's
-                    // target (design D3 of `gui-pointer-target-interaction`);
-                    // a routed quit ends the run.
-                    outcome.input_received = true;
-                    self.ledger.mark_all_gated();
-                    if self.route_key(key, target) {
-                        outcome.quit_requested = true;
-                    }
-                }
-                CoreInput::Pointer(event) => {
-                    // The gesture resolves against the slice hit map and
-                    // routes through `App::route_gui_pointer` with the
-                    // surface that owns the region (design D4). A press on
-                    // the daemon-lost dialog's quit choice ends the run
-                    // through the same quit edge a routed quit key uses.
-                    outcome.input_received = true;
-                    if pointer_marks_gated(event.kind) {
-                        self.ledger.mark_all_gated();
-                    }
-                    if self.route_pointer(event) {
-                        outcome.quit_requested = true;
-                    }
-                }
+                CoreInput::Key { key, target } => self.accept_key(key, target, outcome),
+                CoreInput::Pointer(event) => self.accept_pointer(event, outcome),
                 CoreInput::Library(command) => {
                     // The Library panel's request (add-gui-library-panel design
                     // D2): the App applies the semantic intent. The Panel-focus
@@ -385,26 +408,53 @@ impl ClientTickHost for CoreThread {
                     self.apply_panel_focus(PanelFocus::Library);
                     self.core.apply_gui_library_command(command);
                 }
-                CoreInput::Settings(command) => {
-                    // The Settings screen's request (`add-gui-settings-screen`
-                    // design D5): the App applies the semantic intent, and the
-                    // sidebar drain below mirrors the screen's state onto the
-                    // core `FocusStack`. The UI reset spans the App and this
-                    // thread (design D10), so it runs here in one place.
-                    outcome.input_received = true;
-                    self.ledger.mark_all_gated();
-                    if matches!(command, crate::gui_core::GuiSettingsCommand::ResetUiState) {
-                        self.reset_gui_ui_state();
-                    } else {
-                        self.core.apply_gui_settings_command(command);
-                    }
-                }
+                CoreInput::Settings(command) => self.accept_settings(command, outcome),
                 CoreInput::Playlists(command) => {
                     // The Playlists screen's request: the App applies the
                     // semantic intent, and the sections it marks rebuild.
                     outcome.input_received = true;
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_playlists_command(command);
+                }
+                CoreInput::List(intent) => {
+                    // The neutral list act (design D7 of
+                    // `gui-component-architecture`): the core resolves it to
+                    // the destination's own command. The resolver lands with
+                    // the projections, so every act is a documented no-op
+                    // until then.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    tracing::debug!(
+                        target: "gui_commands",
+                        intent = ?intent,
+                        "the list intent has no resolver yet"
+                    );
+                }
+                CoreInput::Hero(intent) => {
+                    // The neutral Hero act (design D7): the core resolves it to
+                    // the destination's own command. The resolver lands with
+                    // the projections, so every act is a documented no-op
+                    // until then.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    tracing::debug!(
+                        target: "gui_commands",
+                        intent = ?intent,
+                        "the hero intent has no resolver yet"
+                    );
+                }
+                CoreInput::PointerAct(act) => {
+                    // The pointer act (design D8): the component names the
+                    // semantic target it painted. The per-target handling the
+                    // hit map reaches today moves here with the input-system
+                    // retirement, so the act is a documented no-op until then.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    tracing::debug!(
+                        target: "gui_commands",
+                        act = ?act,
+                        "the pointer act has no handler yet"
+                    );
                 }
                 CoreInput::Layout(report) => {
                     // A `report_layout` applies the layout and marks no

@@ -1,0 +1,109 @@
+//! The neutral intents the window sends to the core (design D7, D8 of
+//! `gui-component-architecture`): a list act keyed by the list and the row's
+//! stable identity, a Hero act keyed the same way, and a pointer act keyed by
+//! the semantic target the component painted. The core resolves each act to
+//! the destination's own behaviour, so the window names no destination.
+
+use crate::bridge::frame::hero::GuiHeroActionId;
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiListId, GuiRowActionId, GuiRowKey};
+use crate::bridge::layout::RegionTarget;
+use crate::gui_core::GuiListSort;
+
+/// One list act (design D7): the list instance it belongs to and the act
+/// itself. The core resolves the pair to the command the destination runs
+/// today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListIntent {
+    /// The list instance the act belongs to.
+    pub list: GuiListId,
+    /// The act the window reports.
+    pub act: GuiListAct,
+}
+
+/// One neutral list act (design D7): a row gesture, a row action, a rename
+/// commit, a header control, a dropdown choice, or the rows in view. A row is
+/// always named by its stable key, never by a position.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiListAct {
+    /// A press on the row: it picks the row's item.
+    Press(GuiRowKey),
+    /// A double-click on the row: it runs the row's activate path.
+    Activate(GuiRowKey),
+    /// A press on the row's open control, with the state the window wants.
+    Toggle(GuiRowKey, bool),
+    /// A right press on the row: it opens the row's context menu.
+    Menu(GuiRowKey),
+    /// A press on one of the row's hover actions.
+    RowAction(GuiRowKey, GuiRowActionId),
+    /// The rename draft's commit, with the new text.
+    Rename(GuiRowKey, String),
+    /// A press on one of the list header's controls.
+    Header(GuiListHeaderAct),
+    /// A press on one entry of a header dropdown.
+    Choose(GuiChoiceId, GuiChoiceKey),
+    /// The stable keys of the rows the list paints, plus its overscan, in
+    /// paint order.
+    RowsInView(Vec<GuiRowKey>),
+}
+
+/// One list header act (design D7): the flat list's sort, the refresh, and the
+/// tree list's Expand all and Collapse all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListHeaderAct {
+    /// Set the list's sort to the carried choice.
+    Sort(GuiListSort),
+    /// Reload the destination's own content in place.
+    Refresh,
+    /// Open every parent row at the tree's top level.
+    ExpandAll,
+    /// Close every open row at every level.
+    CollapseAll,
+}
+
+/// One Hero act (design D7): the Hero's list instance and the act itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiHeroIntent {
+    /// The Hero's list instance.
+    pub list: GuiListId,
+    /// The act the window reports.
+    pub act: GuiHeroAct,
+}
+
+/// One neutral Hero act (design D7): a press on one of the Hero's actions, a
+/// list act over the Hero's body, or the favourite heart's new state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiHeroAct {
+    /// A press on one of the Hero's actions.
+    Action(GuiHeroActionId),
+    /// A list act over the Hero's body.
+    Body(GuiListAct),
+    /// The favourite heart's new state: `true` favourites the item, `false`
+    /// unfavourites it.
+    SetFavourite(bool),
+}
+
+/// One pointer act (design D8): the semantic target the component painted,
+/// and the gesture that landed on it. The core runs the per-target handling
+/// the hit map reaches today, so no component resolves a point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GuiPointerAct {
+    /// The target the component painted.
+    pub target: RegionTarget,
+    /// The gesture that landed on the target.
+    pub gesture: GuiPointerGesture,
+}
+
+/// One pointer gesture a component reports (design D8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GuiPointerGesture {
+    /// A press.
+    Press,
+    /// A double-click.
+    DoubleClick,
+    /// A right press.
+    Context,
+    /// One wheel step, in the direction's signed amount.
+    Wheel(f32),
+    /// A scrubber's seek to the carried fraction of the bar.
+    Seek(f32),
+}

@@ -282,7 +282,10 @@ impl<'a> AttachCampaign<'a> {
                 | CoreInput::Wake
                 | CoreInput::Library(_)
                 | CoreInput::Settings(_)
-                | CoreInput::Playlists(_),
+                | CoreInput::Playlists(_)
+                | CoreInput::List(_)
+                | CoreInput::Hero(_)
+                | CoreInput::PointerAct(_),
             )
             | Err(RecvTimeoutError::Timeout) => {}
         }
@@ -337,7 +340,10 @@ impl<'a> AttachCampaign<'a> {
                     CoreInput::Wake
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_),
+                    | CoreInput::Playlists(_)
+                    | CoreInput::List(_)
+                    | CoreInput::Hero(_)
+                    | CoreInput::PointerAct(_),
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
@@ -426,7 +432,10 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Wake
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_),
+                    | CoreInput::Playlists(_)
+                    | CoreInput::List(_)
+                    | CoreInput::Hero(_)
+                    | CoreInput::PointerAct(_),
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
