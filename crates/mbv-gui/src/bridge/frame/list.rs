@@ -353,6 +353,14 @@ pub struct GuiChoiceEntryFrame {
     pub checked: bool,
 }
 
+/// The letters a lettered list's rail spans (design D6): A to Z, in the order
+/// the rail paints them. A `#` heading for a Service's non-alphabetic names
+/// stays off the rail, so it holds no entry.
+pub const GUI_RAIL_LETTERS: [char; 26] = [
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S',
+    'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
+];
+
 /// A list's A to Z rail (design D6): one entry per letter, with the first row
 /// under it. A letter no painted row carries holds no first row, so the rail
 /// paints it disabled.

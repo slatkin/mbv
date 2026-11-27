@@ -13,6 +13,8 @@ use mbv_ui_model::music_grouping::ArtistKey;
 use super::{GuiMusicMenuEntryFrame, GuiRowArtFrame, GuiRowMediaKindFrame};
 use crate::art::GuiArtRef;
 
+mod neutral;
+
 /// The Music destination's list part (design D8): the group selector, the
 /// union of the selected groups' artists with their albums and cached
 /// tracklists, and the load facts.
