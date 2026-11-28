@@ -195,7 +195,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 7. TREE
 
-- [ ] 7.1 Add TREE (`list/library/tree.rs`): expand and collapse, Expand all and Collapse all,
+- [x] 7.1 Add TREE (`list/library/tree.rs`): expand and collapse, Expand all and Collapse all,
   the rails and guides, child loads on open (a `Toggle` intent), and the `Field` row over FIELD
   BASE. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 7.2 Mount TREE for Music. Delete `library_list.rs` and the Music parts of
