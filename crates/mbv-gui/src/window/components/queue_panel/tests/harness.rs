@@ -1,8 +1,7 @@
 //! The shared fixture of the Queue panel's headless tests: the context
 //! providers the root hands a mounted panel (the section stores, the
 //! playhead, the layout epoch, and the art painter's), the mock core pair,
-//! the frame builders, and the document wrapper's text, style, and report
-//! readers. The layout rules are the handful of utilities the queue tree
+//! the frame builders, and the document wrapper's text and style readers. The layout rules are the handful of utilities the queue tree
 //! sizes its cells with; the styles the assertions read are the component's
 //! inline ones.
 
@@ -32,7 +31,6 @@ use crate::bridge::frame::queue::{
     GuiTrailing,
 };
 use crate::bridge::frame::theme::GuiTheme;
-use crate::bridge::layout::{LayoutReport, RegionTarget};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -183,17 +181,6 @@ pub(super) fn renamed(mut row: GuiQueueRow, primary: &str) -> GuiQueueRow {
 pub(super) fn in_state(mut row: GuiQueueRow, state: GuiSemanticState) -> GuiQueueRow {
     if let GuiQueueRow::Item { state: field, .. } = &mut row {
         *field = state;
-    }
-    row
-}
-
-/// The item row with its duration gone.
-pub(super) fn untimed(mut row: GuiQueueRow) -> GuiQueueRow {
-    if let GuiQueueRow::Item {
-        duration: field, ..
-    } = &mut row
-    {
-        *field = None;
     }
     row
 }
@@ -409,7 +396,8 @@ pub(super) fn panel_tree_app(props: FixtureProps) -> Element {
 
 pub(super) struct Fixture {
     pub(super) doc: DioxusDocument,
-    pub(super) receiver: Receiver<CoreInput>,
+    /// The mock core pair's receiver, held so the link's sends land.
+    pub(super) _receiver: Receiver<CoreInput>,
     pub(super) sections: Sections,
     pub(super) playhead: Playhead,
     pub(super) epoch: LayoutEpoch,
@@ -492,16 +480,6 @@ impl Fixture {
     pub(super) fn in_runtime(&mut self, f: impl FnOnce() + 'static) {
         self.doc.vdom.in_runtime(f);
         self.poll_until_idle();
-    }
-
-    /// The region targets of the last merged layout report.
-    pub(super) fn last_reported_targets(&self) -> Vec<RegionTarget> {
-        crate::window::layout::region_set::last_reported_targets(&self.receiver)
-    }
-
-    /// The last merged layout report.
-    pub(super) fn last_report(&self) -> Option<LayoutReport> {
-        crate::window::layout::region_set::last_report(&self.receiver)
     }
 
     /// Resolve the document's style and layout, as the renderer's frame
@@ -619,7 +597,7 @@ fn built_at_with_css(
         .expect("the root handed the contexts over");
     let mut fixture = Fixture {
         doc,
-        receiver,
+        _receiver: receiver,
         sections,
         playhead,
         epoch,
@@ -634,12 +612,6 @@ fn built_at_with_css(
 /// titles fit their boxes and the `Truncate` measure paints them whole.
 pub(super) fn built_sized(app: fn(FixtureProps) -> Element) -> Fixture {
     built_at(app, 640, 900)
-}
-
-/// A fixture whose document lays out into a zero viewport: every rect is
-/// zero, so the list's whole-row capacity is its zero-height value.
-pub(super) fn built_unsized(app: fn(FixtureProps) -> Element) -> Fixture {
-    built_at(app, 0, 0)
 }
 
 /// A fixture whose painted frame is `rows` under `summary` (and `overlay`

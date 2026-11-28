@@ -37,7 +37,6 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::look::PopupLook;
 use crate::window::components::popup::press::inside_press;
 use crate::window::components::popup::style::card_style;
-use crate::window::layout::region_set::MarkHandler;
 
 pub mod entry;
 
@@ -142,13 +141,6 @@ pub struct MenuProps {
     /// The entries, in paint order.
     #[props(default)]
     pub entries: Vec<MenuEntry>,
-    /// The painted rows' marks in paint order — the closures the surface that
-    /// owns the menu produced with its region set. A row takes its own entry
-    /// when the vector reaches it, and a row that names a target takes none:
-    /// its press is its act (design D8), and a region for it would let the
-    /// core's hit map dispatch the same press a second time.
-    #[props(default)]
-    pub row_marks: Vec<MarkHandler>,
     /// The target each painted row sends its press as, in paint order (design
     /// D8). A row with a target sends its act instead of the consumer's
     /// `on_select`, and reports no region.
@@ -265,7 +257,6 @@ pub fn Menu(props: MenuProps) -> Element {
                             look,
                             entry,
                             position,
-                            props.row_marks.get(position).copied(),
                             props
                                 .row_targets
                                 .get(position)

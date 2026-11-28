@@ -11,7 +11,6 @@ use crate::bridge::layout::RegionTarget;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::style::{ControlFace, control_style, press};
 use crate::window::components::cursor_reveal::cursor_reveal;
-use crate::window::layout::region_set::MarkHandler;
 
 /// The button's kind: its look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -51,10 +50,6 @@ pub struct TextButtonProps {
     /// the keyboard.
     #[props(default)]
     pub cursor: bool,
-    /// The control's mounted hook: the region a surface reports for it. A
-    /// control that names a target attaches none.
-    #[props(default)]
-    pub onmount: Option<MarkHandler>,
     /// The target the button's press sends as a pointer act (design D8, task
     /// 10.4): the button names what it painted and the core runs the
     /// per-target handling, so it reports no region and no point is resolved.
@@ -85,14 +80,6 @@ pub fn TextButton(props: TextButtonProps) -> Element {
     // painted. A tree with no link — a headless test paints none — sends
     // nothing.
     let act = target.zip(try_consume_context::<CoreLink>());
-    // A button that names a target reports no region: the core's hit map would
-    // dispatch the same press a second time, so the caller's mark is not
-    // attached.
-    let onmount = if target.is_some() {
-        None
-    } else {
-        props.onmount
-    };
     let disabled = props.disabled;
     let title = props.title.clone();
     let mut reveal = cursor_reveal(props.cursor);
@@ -103,10 +90,7 @@ pub fn TextButton(props: TextButtonProps) -> Element {
             title: title,
             disabled: props.disabled,
             onmounted: move |event| {
-                reveal.set(Some(event.clone()));
-                if let Some(onmount) = onmount {
-                    onmount.call(event);
-                }
+                reveal.set(Some(event));
             },
             onclick: move |_| {
                 if disabled {

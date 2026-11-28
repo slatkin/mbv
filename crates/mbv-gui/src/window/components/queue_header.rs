@@ -37,20 +37,13 @@
 //! a point. They report no region: the core has no dedupe, so a region beside
 //! the act would let the hit map dispatch the same press twice.
 //!
-//! The switcher keeps its `queueChooser` region report, and the panel keeps
-//! marking it: the switcher owns the Queue chooser's overlay, and the point
-//! path's outside-press dismissal reads that region to keep an open chooser
-//! open. Its act would arrive on the click, after the press, so a switcher that
-//! sent one would reopen what the press had just dismissed. The chooser's rows
-//! keep their marks for the same reason.
+//! The switcher and the chooser's rows send their own acts naming the target
+//! they painted, like every other control here: a press on either reaches the
+//! core once, and the press stops at the trigger or the row (design D8).
 //!
 //! The close and rename controls paint disabled while they act on nothing (the
 //! only local queue has no close, and the peer has no name to edit), and a
 //! disabled control answers no pointer.
-//!
-//! The four mark props stay in the props until `QueuePanel`'s own lane hands
-//! the acts down: this component no longer attaches them, so their regions
-//! retract.
 
 use dioxus_native::prelude::*;
 
@@ -143,7 +136,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: false,
         spin: false,
-        onmount: None,
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::NewQueue)),
         attrs: vec![Attribute::new("data-new-queue", "", None, false)],
     });
@@ -159,7 +151,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: !props.close_enabled,
         spin: false,
-        onmount: None,
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
         attrs: vec![Attribute::new("data-close-queue", "", None, false)],
     });
@@ -174,7 +165,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: !props.rename_enabled,
         spin: false,
-        onmount: None,
         onpress: press_act(
             link.clone(),
             RegionTarget::Queue(QueueTargetId::RenameQueue),

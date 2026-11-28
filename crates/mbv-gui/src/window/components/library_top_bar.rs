@@ -240,7 +240,6 @@ fn route_icon(
         },
         disabled: false,
         spin: false,
-        onmount: None,
         onpress: Some(onpress),
         attrs,
     })
@@ -334,7 +333,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: false,
         spin: false,
-        onmount: None,
         onpress: Some(Callback::new(move |()| open_settings(&settings_library))),
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });

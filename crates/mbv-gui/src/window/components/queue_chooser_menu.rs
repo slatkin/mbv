@@ -27,16 +27,11 @@
 //! The rows are MENU data ([`chooser_entries`]), not a painter: BAR BASE's
 //! switcher paints them in the shared chooser card under its trigger
 //! (`bar/popup.rs`), so the dropdown has no card, item, or placement mechanic of
-//! its own. The surface that owns the dropdown marks its `[data-chooser-entry]`
-//! rows: `QueuePanel` passes one closure per painted row, from its region set's
-//! `mark_over` at the dropdown's position in its `rsx`, so the entries report
-//! under the panel's overlay key, after the queue's regions in the merged
-//! report, and win the hit map where the dropdown paints over a queue row
-//! beneath it (the hit map's last push wins). Reporting from the owner, not from
-//! a mount effect, keeps that order even when the first painted frame already
-//! carries the open chooser: a mount effect runs before the parent's, so a
-//! held key would land first and the entries would lose to the regions beneath
-//! them. The key belongs to the panel, not to where the card mounts.
+//! its own. The surface that owns the dropdown names each `[data-chooser-entry]`
+//! row's act: `QueuePanel` passes one `row_targets` entry per painted row, so a
+//! press on an entry sends the act naming the identity the row painted (design
+//! D8) and stops at the row, and the core runs the per-target handling without
+//! resolving a point.
 
 use dioxus_native::prelude::*;
 

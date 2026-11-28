@@ -51,7 +51,6 @@ pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::RegionTarget;
 use crate::window::channel::CoreLink;
-use crate::window::layout::region_set::MarkHandler;
 
 /// The press a bar control sends (design D8, task 10.4): the control names the
 /// target it painted, and the core runs the per-target handling the hit map
@@ -165,7 +164,7 @@ pub struct BarProps {
     /// The band's mounted hook: a bar that measures its own width records it
     /// here.
     #[props(default)]
-    pub onmount: Option<MarkHandler>,
+    pub onmount: Option<EventHandler<Event<MountedData>>>,
     /// The consumer's own attributes: its hooks, its zone, and its name.
     #[props(default)]
     pub attrs: Vec<Attribute>,

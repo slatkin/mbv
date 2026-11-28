@@ -1,23 +1,22 @@
 //! The Queue chooser's dropdown contracts (gui-named-queues task 8.3, restyled
 //! by design D8 of `gui-queue-panel-redesign`, spec `gui-queue-chooser` "The
 //! chooser lists local queues and connected peers"): the local queues in queue
-//! order then the peer, each entry its own pointer region under the identity it
-//! paints; the shown, current, and peer marks; every entry's slot count; and the
+//! order then the peer, each entry its own act under the identity it paints;
+//! the shown, current, and peer marks; every entry's slot count; and the
 //! inline rename entry's draft text with its caret.
 
 use blitz_dom::LocalName;
 
 use super::harness::*;
 use crate::bridge::frame::overlay::GuiQueueChooserRename;
-use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
 
 /// Contract (spec `gui-queue-chooser` "The chooser lists local queues and
 /// connected peers"): the dropdown paints the local Owner's queues in queue
-/// order and then the connected peer, and each entry reports its own region
-/// last — the decision of `Default` and `Kids` lands on the queue the entry
-/// painted, and the peer entry names the peer rather than a queue.
+/// order and then the connected peer — the decision of `Default` and `Kids`
+/// lands on the queue the entry painted, and the peer entry names the peer
+/// rather than a queue.
 #[test]
-fn the_chooser_lists_the_local_queues_then_the_peer_and_reports_each_entry() {
+fn the_chooser_lists_the_local_queues_then_the_peer() {
     let fixture = built_with_frame(
         queue_panel_app,
         queue(Vec::new()),
@@ -36,20 +35,6 @@ fn the_chooser_lists_the_local_queues_then_the_peer_and_reports_each_entry() {
     assert_eq!(
         fixture.text_of("[data-chooser-entry=\"peer\"] [data-chooser-label]"),
         "living-room"
-    );
-    assert_eq!(
-        fixture.last_reported_targets(),
-        vec![
-            RegionTarget::Queue(QueueTargetId::QueueChooser),
-            RegionTarget::Queue(QueueTargetId::NewQueue),
-            RegionTarget::Queue(QueueTargetId::CloseQueue),
-            RegionTarget::Queue(QueueTargetId::RenameQueue),
-            RegionTarget::Queue(QueueTargetId::Filter),
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
-            RegionTarget::Queue(QueueTargetId::QueueChooserEntry(1)),
-            RegionTarget::Queue(QueueTargetId::QueueChooserEntry(2)),
-            RegionTarget::Queue(QueueTargetId::QueueChooserPeer),
-        ]
     );
 }
 

@@ -130,7 +130,6 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
             tone: IconButtonTone::Muted,
             disabled: false,
             spin: false,
-            onmount: None,
             onpress: press_act(
                 link.clone(),
                 RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),

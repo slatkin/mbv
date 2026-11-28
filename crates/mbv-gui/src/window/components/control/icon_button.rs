@@ -22,7 +22,6 @@ use crate::bridge::layout::RegionTarget;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press_now};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The button's look: its box, its border, and its glyph's numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -179,10 +178,6 @@ pub struct IconButtonProps {
     /// out of the tab order: a field's clear control.
     #[props(default)]
     pub keeps_focus: bool,
-    /// The control's mounted hook: the region a surface reports for it. A
-    /// control that names a target attaches none.
-    #[props(default)]
-    pub onmount: Option<MarkHandler>,
     /// The target the control's press sends as a pointer act (design D8, task
     /// 10.4): the control names what it painted and the core runs the
     /// per-target handling, so it reports no region and no point is resolved.
@@ -213,23 +208,6 @@ pub fn IconButton(props: IconButtonProps) -> Element {
     // it painted. A tree with no link — a headless test paints none — sends
     // nothing.
     let act = target.zip(try_consume_context::<CoreLink>());
-    // A control that names a target reports no region: the core's hit map would
-    // dispatch the same press a second time, so the caller's mark is not
-    // attached.
-    let onmount = if target.is_some() {
-        None
-    } else {
-        props.onmount
-    };
-    // The mounted listener joins the attributes only while the consumer names
-    // one. A control that paints the same listener whether or not it acts never
-    // reports after it starts acting: the renderer fires `onmounted` when a
-    // listener appears, not when an existing one's handler changes (the Queue
-    // header's close and rename controls depend on this).
-    let mut attrs = attrs;
-    if let Some(onmount) = onmount {
-        attrs = attrs.onmounted(onmount);
-    }
     let keeps_focus = props.keeps_focus;
     let disabled = props.disabled;
     let glyph_class = if props.spin { "animate-spin" } else { "" };

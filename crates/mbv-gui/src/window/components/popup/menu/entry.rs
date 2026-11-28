@@ -18,7 +18,6 @@ use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
-use crate::window::layout::region_set::MarkHandler;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The leading mark a menu entry paints.
@@ -388,23 +387,18 @@ fn row_attrs(look: MenuLook, entry: &MenuEntry, position: usize, index: usize) -
 }
 
 /// One menu row: the look's chrome, the leading mark and icon, the label block,
-/// the shortcut, the trailing marks, and a submenu chevron. The row hands its
-/// mount event to the mark its owner passed, and its press sends its own act
-/// where the owner named a target, the entry's own index otherwise.
+/// the shortcut, the trailing marks, and a submenu chevron. The row's press
+/// sends its own act where the owner named a target, the entry's own index
+/// otherwise.
 pub(in crate::window::components::popup) fn entry_row(
     look: MenuLook,
     entry: &MenuEntry,
     position: usize,
-    mark: Option<MarkHandler>,
     act: Option<Callback<()>>,
     on_select: Option<Callback<usize>>,
 ) -> Element {
     let index = entry.index.unwrap_or(position);
     let attrs = row_attrs(look, entry, position, index);
-    // A row that sends its press as an act reports no region (design D8): the
-    // core's hit map would dispatch the same press a second time, so the mark
-    // the owner built for the row is not attached.
-    let mark = if act.is_some() { None } else { mark };
     // A row that names a target sends its act on the press and stops the press
     // at the row (design D8): the window's root press forward would otherwise
     // reach the core after the act and, because the row reports no region, read
@@ -431,11 +425,6 @@ pub(in crate::window::components::popup) fn entry_row(
             "data-menu-row": "",
             onpointerdown: on_press,
             onclick: select,
-            onmounted: move |event: Event<MountedData>| {
-                if let Some(mark) = mark {
-                    mark.call(event);
-                }
-            },
             ..attrs,
             if let Some(mark) = entry.mark {
                 { mark_element(look, mark, &entry.mark_attrs) }

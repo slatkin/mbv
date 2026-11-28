@@ -21,7 +21,6 @@ use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::library_search_control::LibrarySearchControl;
 use crate::window::components::queue_target_control::QueueTargetControl;
 use crate::window::icons::Search;
-use crate::window::layout::region_set::MarkHandler;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 use crate::window::theme::{EfToken, canvas_var, ef_var, role_var};
 
@@ -178,8 +177,6 @@ pub struct BarIcon {
     pub disabled: bool,
     /// Whether the glyph spins: a refresh in flight.
     pub spin: bool,
-    /// The control's mounted hook: the region a surface reports for it.
-    pub onmount: Option<MarkHandler>,
     /// A press on the control.
     pub onpress: Option<Callback<()>>,
     /// The control's own attributes: its markers.
@@ -198,7 +195,6 @@ impl BarIcon {
             tone: IconButtonTone::Look,
             disabled: false,
             spin: false,
-            onmount: None,
             onpress: None,
             attrs: Vec::new(),
         }
@@ -241,7 +237,6 @@ impl BarIcon {
                 tone: self.tone,
                 spin: self.spin,
                 disabled: self.disabled,
-                onmount: self.onmount,
                 onpress: self.onpress,
                 attrs: self.attrs,
             }
@@ -327,8 +322,6 @@ pub struct BarPill {
     pub dot: bool,
     /// Whether the pill acts without a Rust press handler.
     pub acts: bool,
-    /// The pill's mounted hook.
-    pub onmount: Option<MarkHandler>,
     /// A press on the pill.
     pub press: Option<Callback<()>>,
     /// The pill's own attributes: its markers.
@@ -348,7 +341,6 @@ impl BarPill {
             count: None,
             dot: false,
             acts: false,
-            onmount: None,
             press: None,
             attrs: Vec::new(),
         }
@@ -377,7 +369,6 @@ impl BarPill {
                 count: self.count,
                 dot: self.dot,
                 acts: self.acts,
-                onmount: self.onmount,
                 press: self.press,
                 attrs: self.attrs,
             }
@@ -592,7 +583,6 @@ impl BarFilter {
                 tone: IconButtonTone::Look,
                 disabled: false,
                 spin: false,
-                onmount: None,
                 onpress: press,
                 attrs,
             };

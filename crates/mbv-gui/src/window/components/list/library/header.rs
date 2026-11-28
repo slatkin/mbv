@@ -152,7 +152,6 @@ fn trail_slots(
             // fact, and the section build fills it.
             spin: header.refresh.in_flight(),
             disabled: false,
-            onmount: None,
             onpress: Some(Callback::new(move |()| {
                 send.call(GuiListAct::Header(GuiListHeaderAct::Refresh));
             })),
@@ -204,7 +203,6 @@ fn tree_control(
         tone: IconButtonTone::Look,
         spin: false,
         disabled: false,
-        onmount: None,
         onpress: Some(Callback::new(move |()| {
             send.call(GuiListAct::Header(act));
         })),

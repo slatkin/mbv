@@ -18,7 +18,6 @@ use crate::bridge::layout::RegionTarget;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The pill's kind: its shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -195,10 +194,6 @@ pub struct PillProps {
     /// Whether the badge kind paints its leading dot.
     #[props(default)]
     pub dot: bool,
-    /// The control's mounted hook: the region a surface reports for it. A pill
-    /// that names a target attaches none.
-    #[props(default)]
-    pub onmount: Option<MarkHandler>,
     /// Whether the pill acts without a Rust press handler: a popup trigger the
     /// core resolves from the pointer path.
     #[props(default)]
@@ -256,19 +251,6 @@ pub fn Pill(props: PillProps) -> Element {
         }
     });
     let target = props.target;
-    // A pill that names a target reports no region: the core's hit map would
-    // dispatch the same press a second time, so the caller's mark is not
-    // attached.
-    let onmount = if target.is_some() {
-        None
-    } else {
-        props.onmount
-    };
-    let mounted = move |event: Event<MountedData>| {
-        if let Some(onmount) = onmount {
-            onmount.call(event);
-        }
-    };
     // The press a pill with a target sends (design D8): the act naming what it
     // painted. A tree with no link — a headless test paints none — sends
     // nothing.
@@ -282,7 +264,6 @@ pub fn Pill(props: PillProps) -> Element {
             button {
                 "type": "button",
                 style: control_style(),
-                onmounted: mounted,
                 // A pill that names a target sends its act on the press and
                 // stops the press at the pill (design D8): the window's root
                 // press forward would otherwise reach the core after the act
@@ -313,7 +294,6 @@ pub fn Pill(props: PillProps) -> Element {
         rsx! {
             span {
                 style: control_style(),
-                onmounted: mounted,
                 ..attrs,
                 if dot {
                     span { "aria-hidden": "true", "data-control-dot": "" }
