@@ -84,7 +84,7 @@ fn rows_in_view(list: &GuiShowsList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
         .filter_map(|key| art_id(list, key.as_str()))
         .collect();
     GuiLibraryCommand::RowsInView {
-        scope: lists_row_art_scope(list.view),
+        scope: rows_in_view_scope(list.view),
         ids,
     }
 }
@@ -114,7 +114,7 @@ fn art_id(list: &GuiShowsList, key: &str) -> Option<String> {
 /// design D7): each flat view names its own, and the All tree names the series
 /// scope. A favourites view paints the Favourites frame, whose resolver names
 /// the favourites scope, so its own scope never carries a fetch.
-fn lists_row_art_scope(view: GuiLibraryView) -> GuiRowArtScopeFrame {
+fn rows_in_view_scope(view: GuiLibraryView) -> GuiRowArtScopeFrame {
     match view {
         GuiLibraryView::New => GuiRowArtScopeFrame::ShowsNew,
         GuiLibraryView::Upcoming => GuiRowArtScopeFrame::ShowsUpcoming,
