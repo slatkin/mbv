@@ -30,39 +30,18 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{GuiTargetChoice, GuiTargetKey};
-use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
-use crate::window::components::chooser_menu::{ChooserKind, ChooserMenu, ChooserRow};
+use crate::window::brand_icons::TargetBrand;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
-use crate::window::icons::{Check, Monitor, RefreshCcwDot};
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuIcon, MenuMark};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::layout::region_set::{MarkHandler, use_region_set};
 use crate::window::sections::Sections;
-use crate::window::theme::{EfToken, ef_var, role_var};
-use crate::window::truncate::{TextStyle, Truncate};
 
-/// The glyph a target choice paints, in the chooser's rows and on the control's
-/// button alike: one function, so the two cannot drift apart.
-fn target_icon(choice: &GuiTargetChoice, size: u16) -> Element {
-    match &choice.key {
-        GuiTargetKey::Local => rsx! {
-            Monitor { size, color: role_var(GuiRole::PlaybackTargetLocalFg) }
-        },
-        GuiTargetKey::Cast(_) => rsx! {
-            TargetBrandIcon { brand: TargetBrand::Cast, size }
-        },
-        GuiTargetKey::Emby(_) if choice.is_direct_peer => rsx! {
-            TargetBrandIcon { brand: TargetBrand::DirectPeer, size }
-        },
-        GuiTargetKey::Emby(_) => rsx! {
-            TargetBrandIcon { brand: TargetBrand::Emby, size }
-        },
-    }
-}
-
-/// The same glyph as CONTROL BASE data, for the control's own button: the
-/// control paints a [`ControlGlyph`], never a consumer's markup.
+/// The same glyph as CONTROL BASE and MENU data, for the control's own button
+/// and the chooser's rows: both paint a [`ControlGlyph`], never a consumer's
+/// markup.
 fn target_glyph(choice: &GuiTargetChoice) -> ControlGlyph {
     match &choice.key {
         GuiTargetKey::Local => ControlGlyph::Monitor,
@@ -222,55 +201,58 @@ impl std::fmt::Debug for TargetChooserPopoverProps {
 }
 
 /// The chooser's popover, hung under the button with its leading edge on the
-/// button's. Each row is a shared `ChooserRow` whose mount hands its event to
-/// the control's mark for that row, under the row's `data-chooser-entry` value.
+/// button's. Each row is a MENU chooser row whose mount hands its event to the
+/// control's mark for that row, under the row's `data-chooser-entry` value.
 #[component]
 fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
+    let mut entries: Vec<MenuEntry> = props
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            let mut flags = vec![MenuFlag::Truncate];
+            if index == props.cursor {
+                flags.push(MenuFlag::Current);
+            }
+            MenuEntry {
+                label: choice.label.clone(),
+                key: Some(index.to_string()),
+                mark: choice.is_active.then_some(MenuMark::Check),
+                icon: Some(MenuIcon::new(target_glyph(choice), 14)),
+                flags,
+                ..MenuEntry::default()
+            }
+        })
+        .collect();
+    // The Refresh row (user request): a press starts the same session and cast
+    // discovery the TUI's F3 refresh starts, and the chooser stays open. While
+    // one runs the label says so, the row dims, and its glyph spins; the core
+    // refuses a second discovery until it lands.
+    entries.push(MenuEntry {
+        label: if props.refreshing {
+            "Refreshing…".to_owned()
+        } else {
+            "Refresh".to_owned()
+        },
+        key: Some("refresh".to_owned()),
+        icon: Some(MenuIcon::new(ControlGlyph::RefreshTargets, 16)),
+        flags: if props.refreshing {
+            vec![MenuFlag::Busy]
+        } else {
+            Vec::new()
+        },
+        ..MenuEntry::default()
+    });
+    let mut row_marks = props.row_marks.clone();
+    if let Some(mark) = props.refresh_mark {
+        row_marks.push(mark);
+    }
     rsx! {
-        ChooserMenu { kind: ChooserKind::Target, label: None,
-            for (index, choice) in props.choices.iter().enumerate() {
-                ChooserRow {
-                    entry: index.to_string(),
-                    cursor: index == props.cursor,
-                    busy: false,
-                    class: String::new(),
-                    mark: props.row_marks.get(index).copied(),
-                    span {
-                        class: "flex w-4 shrink-0 justify-center",
-                        if choice.is_active {
-                            Check { size: 14, color: ef_var(EfToken::Green).to_owned() }
-                        }
-                    }
-                    {target_icon(choice, 14)}
-                    Truncate {
-                        text: choice.label.clone(),
-                        class: "min-w-0 flex-1".to_owned(),
-                        style: TextStyle::sans(13.0, 500.0),
-                    }
-                }
-            }
-            // The Refresh row (user request): a press starts the same session
-            // and cast discovery the TUI's F3 refresh starts, and the chooser
-            // stays open. While one runs the label says so and the row dims;
-            // the core refuses a second discovery until it lands.
-            ChooserRow {
-                entry: "refresh".to_owned(),
-                cursor: false,
-                busy: props.refreshing,
-                class: String::new(),
-                mark: props.refresh_mark,
-                // The refresh glyph spins while a discovery runs.
-                RefreshCcwDot {
-                    size: 16,
-                    class: if props.refreshing { "animate-spin" } else { "" },
-                    aria_hidden: true,
-                }
-                if props.refreshing {
-                    "Refreshing…"
-                } else {
-                    "Refresh"
-                }
-            }
+        Menu {
+            look: MenuLook::Chooser,
+            entries,
+            row_marks,
+            attrs: vec![Attribute::new("data-chooser-menu", "target", None, false)],
         }
     }
 }

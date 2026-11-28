@@ -38,7 +38,8 @@ use crate::window::components::library_hero_frame::{
 };
 use crate::window::components::library_panel::row_menu_entries;
 use crate::window::components::library_tracklist::LibraryTracklist;
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::Ellipsis;
 use crate::window::library::parts::library_music_detail;
 use crate::window::sections::SectionRef;
@@ -200,11 +201,14 @@ fn album_actions_row(
             }
         }
         if item_menu_open && !menu.is_empty() {
-            QueueRowMenu {
-                cursor: None,
+            Menu {
+                look: MenuLook::RowActions,
+                placement: PopupPlacement {
+                    top: Some("52px".to_owned()),
+                    right: Some("0".to_owned()),
+                    ..PopupPlacement::default()
+                },
                 entries: row_menu_entries(menu),
-                top: "52px".to_owned(),
-                right: Some("0".to_owned()),
                 on_select: Some(on_select),
             }
         }

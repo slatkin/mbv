@@ -41,17 +41,12 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiTrackChipKind, GuiTrackPopoverChoice};
 use crate::bridge::frame::playback::{GuiTrackChip, GuiTrackChips};
-use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
-use crate::window::icons::Check;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuTrail};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set_for};
-use crate::window::theme::{canvas_var, role_var};
-use crate::window::truncate::{TextStyle, Truncate};
-
-#[cfg(test)]
-mod tests;
 
 /// The props the `QueuePlaybackPanel` call site passes.
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -212,7 +207,7 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
                         {
                             let row_marks = mark_popover_rows(&region_set, choices.len());
                             rsx! {
-                                TrackPopoverList { kind, cursor, choices, row_marks }
+                                { track_popover(kind, cursor, &choices, row_marks) }
                             }
                         }
                     }
@@ -237,7 +232,7 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
                         {
                             let row_marks = mark_popover_rows(&region_set, choices.len());
                             rsx! {
-                                TrackPopoverList { kind, cursor, choices, row_marks }
+                                { track_popover(kind, cursor, &choices, row_marks) }
                             }
                         }
                     }
@@ -247,115 +242,53 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
     }
 }
 
-/// The track popover list's props: the chip kind the dialog names, the
-/// core's cursor row, the live choice list, and the marks of the rows the row
-/// reports.
-#[derive(Props, Clone, PartialEq)]
-struct TrackPopoverProps {
-    /// Which chip's popover this is: the dialog's aria label names it.
+/// The track popover (the Menus artboard): the core's live choice list in MENU's
+/// popover look below the chip, right-aligned, the chosen choice filled and
+/// checked at the row's trailing edge, and the cursor row's text highlighted.
+/// Each row reports its `trackPopoverChoice` index on mount, through the mark the
+/// row that owns the popover handed down. The look's above-panel stacking tier
+/// (`gui-art-player-overlay` D1) hangs the card past the artwork and paints it
+/// over the panel's content and the queue rows, never under them.
+fn track_popover(
     kind: GuiTrackChipKind,
-    /// The core's cursor row.
     cursor: usize,
-    /// The chip's choices, in the frame's order (the subtitle popover lists
-    /// Off first).
-    choices: Vec<GuiTrackPopoverChoice>,
-    /// The painted rows' marks, in row order — the closures the row that owns
-    /// the popover produced with its region set's `mark_over`. A row takes its
-    /// own entry when the vector reaches it.
-    #[props(default)]
+    choices: &[GuiTrackPopoverChoice],
     row_marks: Vec<MarkHandler>,
-}
-
-impl std::fmt::Debug for TrackPopoverProps {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TrackPopoverProps")
-            .field("kind", &matches!(self.kind, GuiTrackChipKind::Audio))
-            .field("cursor", &self.cursor)
-            .field("choices", &self.choices)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The track popover (the Menus artboard): the core's live choice list in
-/// the canvas dialog below the chip, right-aligned, the chosen choice
-/// filled and checked at the row's trailing edge, and the cursor row's text
-/// highlighted. Each row reports its `trackPopoverChoice` index on mount,
-/// through the mark the row that owns the popover handed down.
-#[component]
-fn TrackPopoverList(props: TrackPopoverProps) -> Element {
-    let dialog_label = match props.kind {
+) -> Element {
+    let dialog_label = match kind {
         GuiTrackChipKind::Audio => "Audio",
         GuiTrackChipKind::Subtitles => "Subtitles",
     };
-    rsx! {
-        div {
-            // The above-panel stacking tier (`gui-art-player-overlay` D1):
-            // the popover hangs past the artwork and paints over the panel's
-            // content and the queue rows, never under them.
-            class: "absolute top-full right-0 z-30 mt-1 flex flex-col",
-            role: "dialog",
-            "aria-label": "{dialog_label}",
-            style: "width: 260px; padding: 6px; gap: 2px; background: {canvas_var(\"popover\")}; border: 1px solid {canvas_var(\"popover-border\")}; border-radius: 8px; box-shadow: {canvas_var(\"popover-shadow\")};",
-            for (index, choice) in props.choices.iter().enumerate() {
-                {
-                    let row_fill = if choice.chosen {
-                        canvas_var("selected")
-                    } else {
-                        "none".to_owned()
-                    };
-                    let row_color = if choice.chosen {
-                        canvas_var("heading")
-                    } else if index == props.cursor {
-                        role_var(GuiRole::TextFocusAccent)
-                    } else {
-                        canvas_var("text")
-                    };
-                    // A forced row keeps its tag right after the label, so its
-                    // label is sized by its text; any other row's label fills the
-                    // room.
-                    let label_class = if choice.forced { "min-w-0" } else { "min-w-0 flex-1" };
-                    rsx! {
-                        button {
-                            "type": "button",
-                            class: "flex items-center justify-between text-left",
-                            style: "height: 36px; padding: 0 10px; border-radius: 4px; font-size: 13px; background: {row_fill}; color: {row_color};",
-                            "data-popover-row": "{index}",
-                            onmounted: {
-                                let row_mark = props.row_marks.get(index).copied();
-                                move |event| {
-                                    // The row that owns the popover marks this
-                                    // row: the closure records the handle its
-                                    // overlay region reads.
-                                    if let Some(mark) = row_mark {
-                                        mark.call(event);
-                                    }
-                                }
-                            },
-                            span {
-                                class: "flex min-w-0 flex-1 items-center",
-                                // The 13 px the row's style sets is the label's
-                                // inherited size and weight: the box carries no
-                                // style of its own.
-                                Truncate {
-                                    text: choice.label.clone(),
-                                    class: label_class.to_owned(),
-                                    style: TextStyle::sans(13.0, 400.0),
-                                }
-                                if choice.forced {
-                                    span {
-                                        class: "shrink-0 font-mono",
-                                        style: "margin-left: 6px; font-size: 11px; color: {canvas_var(\"muted\")};",
-                                        "forced"
-                                    }
-                                }
-                            }
-                            if choice.chosen {
-                                Check { size: 14, stroke_width: 2.5, color: canvas_var("accent") }
-                            }
-                        }
-                    }
-                }
+    let entries = choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            let mut flags = vec![MenuFlag::Truncate];
+            if choice.chosen {
+                flags.push(MenuFlag::Chosen);
             }
+            if index == cursor {
+                flags.push(MenuFlag::Current);
+            }
+            MenuEntry {
+                label: choice.label.clone(),
+                tag: choice.forced.then(|| "forced".to_owned()),
+                trails: if choice.chosen {
+                    vec![MenuTrail::Check]
+                } else {
+                    Vec::new()
+                },
+                flags,
+                ..MenuEntry::default()
+            }
+        })
+        .collect();
+    rsx! {
+        Menu {
+            look: MenuLook::Popover,
+            label: Some(dialog_label.to_owned()),
+            entries,
+            row_marks,
         }
     }
 }

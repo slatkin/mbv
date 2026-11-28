@@ -29,7 +29,6 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::playlists::{GuiOpenPlaylist, GuiPlaylistRow, GuiPlaylistsFrame};
 use crate::bridge::playlists::{GuiPlaylistAction, GuiPlaylistsCommand};
 use crate::window::arrangement::GuiArrangement;
@@ -41,7 +40,9 @@ use crate::window::components::list_row::{
     FlatRow, LibraryTrailPart, TreeDepth, TreeLevel, TreeRow,
 };
 use crate::window::components::panel_divider::{DividerName, DividerSide, PanelDivider};
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::tree_guide::{GuideTone, NESTED_INSET_X, TOP_GUIDE_X, TreeGuide};
 use crate::window::library::state::LibraryState;
 use crate::window::resize::PanelWidthsStore;
@@ -317,14 +318,16 @@ pub fn PlaylistsPanel(props: PlaylistsPanelProps) -> Element {
         .filter(|row_menu| pick_title(&frame, &row_menu.pick).is_some());
     let menu_view = menu_open.map(|row_menu| {
         let controls = controls_for(&row_menu.pick);
-        let entries: Vec<GuiRowMenuEntry> = controls
+        let entries: Vec<MenuEntry> = controls
             .iter()
-            .map(|control| GuiRowMenuEntry {
+            .map(|control| MenuEntry {
                 label: control.label().to_owned(),
-                key_hint: None,
-                destructive: *control == Control::Delete,
-                checked: None,
-                index: None,
+                tone: if *control == Control::Delete {
+                    MenuTone::Destructive
+                } else {
+                    MenuTone::Normal
+                },
+                ..MenuEntry::default()
             })
             .collect();
         let select_link = link.clone();
@@ -349,13 +352,16 @@ pub fn PlaylistsPanel(props: PlaylistsPanelProps) -> Element {
                 style: "left: 0; top: 0; width: 0; height: 0;",
                 // A press on the menu does not close it.
                 onpointerdown: move |event: PointerEvent| event.stop_propagation(),
-                QueueRowMenu {
-                    cursor: None,
+                Menu {
+                    look: MenuLook::RowActions,
+                    placement: PopupPlacement {
+                        top: Some(format!("{}px", row_menu.y)),
+                        left: Some(format!("{}px", row_menu.x)),
+                        ..PopupPlacement::default()
+                    },
                     entries,
-                    top: format!("{}px", row_menu.y),
-                    left: Some(format!("{}px", row_menu.x)),
                     on_select: Some(on_select),
-                    label: "Playlist actions".to_owned(),
+                    label: Some("Playlist actions".to_owned()),
                 }
             }
         }

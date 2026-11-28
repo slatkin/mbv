@@ -68,10 +68,6 @@ pub(super) const GHOST_LEFT_PX: u16 = TITLE_LEFT_PX - ROW_INSET_PX;
 /// row's too.
 pub(super) const GHOST_RIGHT_OVERHANG_PX: i16 = -6;
 
-/// The Queue chooser card's drop under the switcher, in logical pixels (design
-/// D8).
-pub(in crate::window::components) const MENU_DROP_PX: u16 = 4;
-
 /// The canvas's row-menu overlap into its anchor row, in logical pixels (the
 /// `Menus.dc.html` menu sits over the row's bottom edge, not under it).
 pub(super) const MENU_OVERLAP_PX: u16 = 6;

@@ -1,7 +1,7 @@
 //! The one dialog frame the window's two modals share
 //! (`gui-tech-debt-simplification` design D3): the window-modal scrim, the card
-//! on [`MENU_CARD_STYLE`], the body the dialog supplies, and the button row
-//! whose choices report the dialog's own regions.
+//! on POPUP BASE's canvas-card tokens, the body the dialog supplies, and the
+//! button row whose choices report the dialog's own regions.
 //!
 //! The confirmation modal and the daemon-lost recovery dialog painted the same
 //! scrim, card, button row, button fill, mounted-handle map, and report, and
@@ -20,7 +20,6 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiConfirmButton, GuiConfirmButtonTone};
 use crate::bridge::layout::RegionTarget;
-use crate::window::components::menu_card::MENU_CARD_STYLE;
 use crate::window::layout::region_set::{MarkHandler, use_region_set_for};
 
 /// The frame's props: the four sizes that make the dialog's look, the choices
@@ -139,8 +138,10 @@ pub fn DialogFrame(props: DialogFrameProps) -> Element {
         .collect();
     let chrome = props.sizes.button_chrome();
     let scrim_attrs = vec![Attribute::new(props.marker, "true", None, false)];
+    // The canvas menu card's chrome, which the dialog paints through the popup
+    // tokens until task 4.11 moves the dialog onto DIALOG.
     let card_style = format!(
-        "{MENU_CARD_STYLE} padding: {}px; gap: {}px; max-width: {}px;",
+        "background: var(--popup-fill); border: var(--popup-border); border-radius: var(--popup-radius); box-shadow: var(--popup-shadow); padding: {}px; gap: {}px; max-width: {}px;",
         props.sizes.padding, props.sizes.gap, props.sizes.max_width
     );
     let row_style = format!("gap: {}px;", chrome.row_gap);

@@ -3,7 +3,6 @@
 
 pub mod art_image;
 pub mod attach_screen;
-pub mod chooser_menu;
 pub mod collapsed_rail;
 pub mod compact_strip;
 pub mod confirm_overlay;
@@ -55,7 +54,6 @@ pub mod library_virtual_list;
 pub mod library_workspace_table;
 pub mod list_frame_notices;
 pub mod list_row;
-pub mod menu_card;
 pub mod panel;
 pub mod panel_divider;
 pub mod play_mark;
@@ -66,7 +64,6 @@ pub mod queue_footer;
 pub mod queue_header;
 pub mod queue_panel;
 pub mod queue_playback_panel;
-pub mod queue_row_menu;
 pub mod queue_target_control;
 pub mod row_hover_actions;
 pub mod settings_card;

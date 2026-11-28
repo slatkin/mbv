@@ -36,10 +36,12 @@ use dioxus_native::prelude::*;
 use mbv_client_core::NowPlayingMediaKind;
 
 use crate::art::GuiArtRef;
-use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiRowMenuEntry};
+use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::components::art_image::ArtEvents;
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
@@ -341,14 +343,21 @@ pub fn QueuePlaybackPanel() -> Element {
             }
             if let Some((cursor, x, y)) = player_menu {
                 {
-                    let top = format!("{y}px");
-                    let left = format!("{x}px");
-                    let entries = vec![GuiRowMenuEntry {
+                    let placement = PopupPlacement {
+                        top: Some(format!("{y}px")),
+                        left: Some(format!("{x}px")),
+                        ..PopupPlacement::default()
+                    };
+                    let entries = vec![MenuEntry {
                         label: "Auto-hide controls".to_owned(),
-                        key_hint: Some("Enter".to_owned()),
-                        destructive: false,
-                        index: None,
-                        checked: Some(playback.controls.auto_hide),
+                        shortcut: Some("Enter".to_owned()),
+                        mark: Some(MenuMark::Checkbox(playback.controls.auto_hide)),
+                        flags: if cursor == 0 {
+                            vec![MenuFlag::Current]
+                        } else {
+                            Vec::new()
+                        },
+                        ..MenuEntry::default()
                     }];
                     // The player menu's entries mark the set's one overlay, one
                     // per painted row in row order (design D1): the entry's
@@ -370,12 +379,11 @@ pub fn QueuePlaybackPanel() -> Element {
                         div {
                             class: "fixed",
                             style: "left: 0; top: 0; width: 0; height: 0;",
-                            QueueRowMenu {
-                                cursor: Some(cursor),
+                            Menu {
+                                look: MenuLook::RowActions,
+                                placement,
                                 entries,
-                                top,
-                                left: Some(left),
-                                label: "Player panel".to_owned(),
+                                label: Some("Player panel".to_owned()),
                                 row_marks,
                             }
                         }

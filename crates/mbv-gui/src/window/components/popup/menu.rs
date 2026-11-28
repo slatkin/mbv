@@ -202,6 +202,12 @@ pub fn Menu(props: MenuProps) -> Element {
         Attribute::new("data-popup", look.popup().name(), None, false),
         Attribute::new("data-menu", look.name(), None, false),
     ];
+    // The canvas menu's own card marker, which the window's row-menu locations
+    // query. A chooser and a dropdown name their cards through the consumer's
+    // own hooks, because their marker's value is the consumer's identity.
+    if look == MenuLook::RowActions {
+        attrs.push(Attribute::new("data-row-menu", "", None, false));
+    }
     attrs.extend(props.attrs.iter().cloned());
     let style = card_style(&props.placement);
     let role = look.role();

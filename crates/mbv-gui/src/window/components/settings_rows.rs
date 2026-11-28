@@ -17,13 +17,14 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use crate::window::components::control::button::Button;
 use crate::window::components::control::pick_button::PickButton;
 use crate::window::components::control::switch::Switch;
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_checkbox_grid::{CheckboxOption, SettingsCheckboxGrid};
 use crate::window::components::settings_row::SettingsRow;
@@ -220,17 +221,17 @@ fn PickRow(props: PickRowProps) -> Element {
         .pick_menu
         .cloned()
         .filter(|menu| menu.setting == props.setting);
-    let entries: Vec<GuiRowMenuEntry> = menu
+    let cursor = menu.as_ref().map(|menu| menu.cursor);
+    let entries: Vec<MenuEntry> = menu
         .as_ref()
         .map(|menu| {
             menu.values
                 .iter()
-                .map(|candidate| GuiRowMenuEntry {
+                .enumerate()
+                .map(|(index, candidate)| MenuEntry {
                     label: pick_value_label(candidate).to_owned(),
-                    key_hint: None,
-                    destructive: false,
-                    checked: None,
-                    index: None,
+                    flags: cursor_flags(Some(index) == cursor),
+                    ..MenuEntry::default()
                 })
                 .collect()
         })
@@ -253,7 +254,7 @@ fn PickRow(props: PickRowProps) -> Element {
                     press_inside(&button_press);
                 })),
             }
-            if let Some(menu) = menu.as_ref() {
+            if menu.is_some() {
                 div {
                     // A press inside the menu selects its entry; it is not an
                     // outside press, so it does not reach the screen root's
@@ -262,12 +263,15 @@ fn PickRow(props: PickRowProps) -> Element {
                         press_inside(&menu_press);
                         event.stop_propagation();
                     },
-                    QueueRowMenu {
-                        label: format!("{} values", props.label),
-                        cursor: Some(menu.cursor),
+                    Menu {
+                        look: MenuLook::RowActions,
+                        placement: PopupPlacement {
+                            top: Some("calc(100% + 4px)".to_owned()),
+                            right: Some("0".to_owned()),
+                            ..PopupPlacement::default()
+                        },
+                        label: Some(format!("{} values", props.label)),
                         entries: entries.clone(),
-                        top: "calc(100% + 4px)".to_owned(),
-                        right: Some("0".to_owned()),
                         on_select: Some(Callback::new(move |index: usize| {
                             select.select_pick_value(index);
                         })),
@@ -275,6 +279,15 @@ fn PickRow(props: PickRowProps) -> Element {
                 }
             }
         }
+    }
+}
+
+/// The flags one entry carries: the cursor row, and nothing else.
+fn cursor_flags(current: bool) -> Vec<MenuFlag> {
+    if current {
+        vec![MenuFlag::Current]
+    } else {
+        Vec::new()
     }
 }
 

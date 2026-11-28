@@ -32,13 +32,14 @@
 use dioxus_native::prelude::*;
 use mbv_queue::FeedKind;
 
-use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::window::components::control::button::{Button, ButtonKind};
 use crate::window::components::control::text_button::TextButton;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_entry_row::SettingsEntryRow;
 use crate::window::components::settings_screen::{
@@ -281,14 +282,17 @@ fn FeedKindControl(kind: FeedKind) -> Element {
     let press = settings.clone();
     let menu_press = settings.clone();
     let choose = settings.clone();
-    let entries: Vec<GuiRowMenuEntry> = FEED_KINDS
+    let entries: Vec<MenuEntry> = FEED_KINDS
         .iter()
-        .map(|candidate| GuiRowMenuEntry {
+        .enumerate()
+        .map(|(index, candidate)| MenuEntry {
             label: feed_kind_label(*candidate).to_owned(),
-            key_hint: None,
-            destructive: false,
-            checked: None,
-            index: None,
+            flags: if Some(index) == menu {
+                vec![MenuFlag::Current]
+            } else {
+                Vec::new()
+            },
+            ..MenuEntry::default()
         })
         .collect();
     rsx! {
@@ -317,22 +321,25 @@ fn FeedKindControl(kind: FeedKind) -> Element {
                     "{feed_kind_label(kind)}"
                     ChevronDown { size: 12, stroke_width: 2.2, aria_hidden: true }
                 }
-                if let Some(cursor) = menu {
+                if menu.is_some() {
                     div {
                         onpointerdown: move |event: PointerEvent| {
                             menu_press.hide_settings_cursor();
                             event.stop_propagation();
                         },
-                        QueueRowMenu {
-                            label: "Feed kind".to_owned(),
-                            cursor: Some(cursor),
+                        Menu {
+                            look: MenuLook::RowActions,
+                            placement: PopupPlacement {
+                                top: Some("calc(100% + 4px)".to_owned()),
+                                right: Some("0".to_owned()),
+                                ..PopupPlacement::default()
+                            },
+                            label: Some("Feed kind".to_owned()),
                             entries: entries.clone(),
-                            top: "calc(100% + 4px)".to_owned(),
-                            right: Some("0".to_owned()),
                             on_select: Some(Callback::new(move |index: usize| {
                                 choose.choose_feed_kind(index);
                             })),
-                        }
+                            }
                     }
                 }
             }

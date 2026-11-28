@@ -81,9 +81,11 @@ use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{ListId, QueueTargetId, RegionTarget};
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenu, QueueChooserMenuState};
 use crate::window::components::queue_header::QueueHeader;
-use crate::window::components::queue_row_menu::QueueRowMenu;
 use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set};
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
@@ -174,7 +176,21 @@ pub fn QueuePanel() -> Element {
     let menu_open = menu.clone().and_then(|frame| match frame {
         GuiOverlayFrame::RowMenu {
             cursor, entries, ..
-        } => Some((cursor, entries)),
+        } => Some((
+            cursor,
+            entries
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| MenuEntry {
+                    flags: if index == cursor {
+                        vec![MenuFlag::Current]
+                    } else {
+                        Vec::new()
+                    },
+                    ..MenuEntry::from(entry)
+                })
+                .collect::<Vec<_>>(),
+        )),
         _ => None,
     });
     let menu_top = menu.as_ref().map(|frame| match frame {
@@ -331,17 +347,22 @@ pub fn QueuePanel() -> Element {
                 // The recessed box's one-row bottom spacer: its own fill, so
                 // the rows never touch the box's edges.
                 div { style: "height: var(--mbv-cell-row);" }
-                if let Some((cursor, entries)) = menu_open {
+                if let Some((_, entries)) = menu_open {
                     // The open row menu (design D15): the frame's entries and
                     // key hints, dropped over the bottom edge of the row the
                     // menu opened on, as the canvas places it. Its entries
                     // report through the set's overlay 0, last over the rows
                     // beneath (the module comment names why).
-                    QueueRowMenu {
-                        cursor: Some(cursor),
+                    Menu {
+                        look: MenuLook::RowActions,
+                        placement: PopupPlacement {
+                            top: Some(menu_top.unwrap_or_default()),
+                            right: Some("var(--mbv-cell-col)".to_owned()),
+                            ..PopupPlacement::default()
+                        },
                         entries,
-                        top: menu_top.unwrap_or_default(),
                         row_marks: menu_marks,
+                        label: Some("Row actions".to_owned()),
                     }
                 }
             }

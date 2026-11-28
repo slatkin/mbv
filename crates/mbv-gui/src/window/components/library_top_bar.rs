@@ -36,10 +36,9 @@ use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::window::components::control::tab::{Tab, TabKind};
-use crate::window::components::library_dropdown::{
-    LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
-};
+use crate::window::components::library_dropdown::LibraryDropdown;
 use crate::window::components::library_search_control::LibrarySearchControl;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::icons::{ChevronLeft, ChevronRight, ListVideo, Settings};
 use crate::window::layout::track_width;
 use crate::window::library::state::LibraryState;
@@ -95,15 +94,29 @@ const DESTINATIONS_LABEL: &str = "Libraries";
 
 /// The destination dropdown's rows: one per tab, in the tabs' order, keyed by
 /// the destination's position, with the current tab selected.
-fn destination_rows(
-    tabs: &[GuiLibraryTabFrame],
-    current_tab: Option<usize>,
-) -> Vec<LibraryDropdownRow> {
+fn destination_rows(tabs: &[GuiLibraryTabFrame], current_tab: Option<usize>) -> Vec<MenuEntry> {
     tabs.iter()
-        .map(|tab| LibraryDropdownRow {
-            key: tab.position.to_string(),
-            label: tab.label.clone(),
-            selected: Some(tab.position) == current_tab,
+        .map(|tab| {
+            let selected = Some(tab.position) == current_tab;
+            MenuEntry {
+                label: tab.label.clone(),
+                key: Some(tab.position.to_string()),
+                mark: Some(MenuMark::Radio(selected)),
+                mark_attrs: vec![Attribute::new(
+                    "data-library-destinations-mark",
+                    "",
+                    None,
+                    false,
+                )],
+                flags: chosen_flags(selected),
+                attrs: vec![Attribute::new(
+                    "data-library-destinations-row",
+                    tab.position.to_string(),
+                    None,
+                    false,
+                )],
+                ..MenuEntry::default()
+            }
         })
         .collect()
 }
@@ -125,7 +138,6 @@ fn destinations_dropdown(
     let on_toggle = Callback::new(move |()| toggle_library.toggle_destinations_dropdown());
     let inside_library = library.clone();
     let on_inside_press = Callback::new(move |()| inside_library.close_library_row_menu());
-    let on_filter = Callback::new(move |_: String| {});
     let select_library = library.clone();
     let on_select = Callback::new(move |key: String| {
         select_library.close_destinations_dropdown();
@@ -141,17 +153,12 @@ fn destinations_dropdown(
             LibraryDropdown {
                 label,
                 open,
-                rows: destination_rows(tabs, current_tab),
-                marker: LibraryDropdownMarker::Radio,
+                entries: destination_rows(tabs, current_tab),
                 aria_label: "Library destination",
                 trigger_attr: "data-library-destinations-trigger",
                 menu_attr: "data-library-destinations-menu",
-                row_attr: "data-library-destinations-row",
-                mark_attr: "data-library-destinations-mark",
-                filter: None,
                 on_toggle,
                 on_select,
-                on_filter,
                 on_inside_press,
                 align_end: false,
             }

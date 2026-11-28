@@ -153,6 +153,17 @@ impl MenuEntry {
     }
 }
 
+/// The flags a chosen entry carries: the chosen fact, or none. A dropdown's
+/// selected row and the track popover's chosen track paint through it.
+#[must_use]
+pub fn chosen_flags(chosen: bool) -> Vec<MenuFlag> {
+    if chosen {
+        vec![MenuFlag::Chosen]
+    } else {
+        Vec::new()
+    }
+}
+
 impl From<&GuiRowMenuEntry> for MenuEntry {
     fn from(entry: &GuiRowMenuEntry) -> Self {
         Self {
@@ -395,17 +406,31 @@ pub(in crate::window::components::popup) fn entry_row(
                 { mark_element(look, mark, &entry.mark_attrs) }
             }
             if let Some(icon) = entry.icon {
-                span { "data-menu-icon": "", { icon.glyph.paint(GlyphPaint { size: icon.size, stroke: 2.0 }, "") } }
+                {
+                    // A busy entry's glyph spins, as the playback-target
+                    // chooser's Refresh row spins while a discovery runs.
+                    let class = if entry.has(MenuFlag::Busy) {
+                        "animate-spin"
+                    } else {
+                        ""
+                    };
+                    rsx! {
+                        span {
+                            "data-menu-icon": "",
+                            { icon.glyph.paint(GlyphPaint { size: icon.size, stroke: 2.0 }, class) }
+                        }
+                    }
+                }
             }
             { label_block(entry) }
-            if let Some(shortcut) = entry.shortcut.as_ref() {
-                span { "data-menu-shortcut": "", "{shortcut}" }
-            }
-            if !entry.trails.is_empty() {
+            if !entry.trails.is_empty() || entry.shortcut.is_some() {
                 span {
                     "data-menu-trails": "",
                     for trail in entry.trails.iter().copied() {
                         { trail_element(trail) }
+                    }
+                    if let Some(shortcut) = entry.shortcut.as_ref() {
+                        span { "data-menu-shortcut": "", "{shortcut}" }
                     }
                 }
             }

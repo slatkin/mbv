@@ -43,7 +43,6 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::{GuiLibraryDetail, GuiLibraryList, GuiMusicMenuEntryFrame};
-use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_audiobooks_hero::LibraryAudiobooksHero;
 use crate::window::components::library_emby_hero::LibraryEmbyHero;
@@ -61,7 +60,9 @@ use crate::window::components::library_shows_hero::LibraryShowsHero;
 use crate::window::components::library_shows_list::LibraryShowsList;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::panel_divider::{DividerName, DividerSide, PanelDivider};
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::favourites::favourites_part;
 use crate::window::library::lettered::{AudiobooksList, EmbyList, FeedsList, PodcastsList};
 use crate::window::library::parts::{LibraryPair, library_pair};
@@ -223,13 +224,11 @@ const VIEW_DETAIL_INDEX: usize = usize::MAX;
 /// The View Detail entry (user request 2026-11-20): the window paints it first
 /// in the row menu while the Hero would be an overlay, because right-clicking
 /// it is the only way the Narrow Hero opens.
-fn view_detail_entry() -> GuiRowMenuEntry {
-    GuiRowMenuEntry {
+fn view_detail_entry() -> MenuEntry {
+    MenuEntry {
         label: "View Detail".to_owned(),
-        key_hint: None,
-        destructive: false,
-        checked: None,
         index: Some(VIEW_DETAIL_INDEX),
+        ..MenuEntry::default()
     }
 }
 
@@ -238,15 +237,14 @@ fn view_detail_entry() -> GuiRowMenuEntry {
 /// `index` — the core's shared-builder order — rides in the frame the
 /// conversion keeps, so the menu paints and reports it and a press names the
 /// entry it painted.
-pub(crate) fn row_menu_entries(entries: &[GuiMusicMenuEntryFrame]) -> Vec<GuiRowMenuEntry> {
+pub(crate) fn row_menu_entries(entries: &[GuiMusicMenuEntryFrame]) -> Vec<MenuEntry> {
     entries
         .iter()
-        .map(|entry| GuiRowMenuEntry {
+        .map(|entry| MenuEntry {
             label: entry.label.clone(),
-            key_hint: entry.key_hint.clone(),
-            destructive: false,
-            checked: None,
+            shortcut: entry.key_hint.clone(),
             index: Some(entry.index),
+            ..MenuEntry::default()
         })
         .collect()
 }
@@ -476,8 +474,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     if arrangement == GuiArrangement::Narrow && !overlay_open {
                         entries.insert(0, view_detail_entry());
                     }
-                    let top = format!("{}px", row_menu.y);
-                    let left = format!("{}px", row_menu.x);
+                    let placement = PopupPlacement {
+                        top: Some(format!("{}px", row_menu.y)),
+                        left: Some(format!("{}px", row_menu.x)),
+                        ..PopupPlacement::default()
+                    };
                     rsx! {
                         div {
                             class: "fixed",
@@ -488,12 +489,12 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                                 // stop keeps the panel's close from running.
                                 event.stop_propagation();
                             },
-                            QueueRowMenu {
-                                cursor: None,
+                            Menu {
+                                look: MenuLook::RowActions,
+                                placement,
                                 entries,
-                                top,
-                                left: Some(left),
                                 on_select: Some(on_select),
+                                label: Some("Row actions".to_owned()),
                             }
                         }
                     }

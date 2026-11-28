@@ -30,15 +30,15 @@ use crate::bridge::frame::library::{
     GuiShowsWorkspaceFrame,
 };
 use crate::bridge::library::GuiLibraryCommand;
-use crate::window::components::library_dropdown::{
-    LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
-};
+use crate::window::components::library_dropdown::LibraryDropdown;
 use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_hero_heart::LibraryHeroHeart;
 use crate::window::components::library_workspace_table::{
     LibraryWorkspaceTable, WorkspaceLoading, WorkspaceRow,
 };
+use crate::window::components::popup::menu::MenuFilter;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::library::hero::plain_segments;
 use crate::window::library::list::filter_match;
 use crate::window::library::parts::library_shows_detail;
@@ -128,14 +128,28 @@ fn act_on(library: &LibraryState, command: ShowsAction, lib_idx: usize, target: 
 /// The season rows the open dropdown paints under `filter`: the seasons whose
 /// name matches by the Library filter's rule, in the core's order, with the
 /// core's selected season marked.
-fn season_rows(seasons: &[GuiShowsSeasonPillFrame], filter: &str) -> Vec<LibraryDropdownRow> {
+fn season_rows(seasons: &[GuiShowsSeasonPillFrame], filter: &str) -> Vec<MenuEntry> {
     seasons
         .iter()
         .filter(|season| filter_match(&season.name, filter))
-        .map(|season| LibraryDropdownRow {
-            key: season.season_id.clone(),
+        .map(|season| MenuEntry {
             label: season.name.clone(),
-            selected: season.selected,
+            key: Some(season.season_id.clone()),
+            mark: Some(MenuMark::Radio(season.selected)),
+            mark_attrs: vec![Attribute::new(
+                "data-library-shows-season-mark",
+                "",
+                None,
+                false,
+            )],
+            flags: chosen_flags(season.selected),
+            attrs: vec![Attribute::new(
+                "data-library-shows-season",
+                season.season_id.clone(),
+                None,
+                false,
+            )],
+            ..MenuEntry::default()
         })
         .collect()
 }
@@ -168,6 +182,17 @@ fn paint_season_dropdown(
     let filter_library = library.clone();
     let on_filter =
         Callback::new(move |text: String| filter_library.set_shows_seasons_filter(text));
+    let filter = open.then(|| MenuFilter {
+        value: dropdown.filter().to_owned(),
+        placeholder: Some("Find a season".to_owned()),
+        on_input: on_filter,
+        attrs: vec![Attribute::new(
+            "data-library-shows-seasons-filter",
+            "",
+            None,
+            false,
+        )],
+    });
     let select_library = library.clone();
     let on_select = Callback::new(move |season_id: String| {
         select_season(&select_library, lib_idx, &season_id);
@@ -178,19 +203,13 @@ fn paint_season_dropdown(
         LibraryDropdown {
             label,
             open,
-            rows,
-            marker: LibraryDropdownMarker::Radio,
+            entries: rows,
             aria_label: "Seasons",
             trigger_attr: "data-library-shows-seasons-trigger",
             menu_attr: "data-library-shows-seasons-menu",
-            row_attr: "data-library-shows-season",
-            mark_attr: "data-library-shows-season-mark",
-            filter: open.then(|| dropdown.filter().to_owned()),
-            filter_placeholder: Some("Find a season"),
-            filter_attr: Some("data-library-shows-seasons-filter"),
+            filter,
             on_toggle,
             on_select,
-            on_filter,
             on_inside_press,
             align_end: false,
         }

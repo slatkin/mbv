@@ -20,9 +20,9 @@ use crate::gui_core::GuiCollectionNoun;
 use crate::bridge::frame::library::{
     ALL_KEY, GuiCollectionEntry, GuiCollections, GuiCollectionsFrame as _,
 };
-use crate::window::components::library_dropdown::{
-    LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
-};
+use crate::window::components::library_dropdown::LibraryDropdown;
+use crate::window::components::popup::menu::MenuFilter;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark, chosen_flags};
 use crate::window::library::list::filter_match;
 use crate::window::library::state::LibraryState;
 
@@ -62,21 +62,49 @@ fn placeholder_for(noun: GuiCollectionNoun) -> &'static str {
     }
 }
 
-/// One collection row is the shared dropdown's checkbox row, so this
-/// destination adds no paint of its own.
-fn rows(collections: &GuiCollections, filter: &str) -> Vec<LibraryDropdownRow> {
-    let mut rows = vec![LibraryDropdownRow {
-        key: ALL_KEY.to_owned(),
+/// The collection rows the open menu paints, the All row first: the shared
+/// dropdown's checkbox row, so this destination adds no paint of its own.
+fn rows(collections: &GuiCollections, filter: &str) -> Vec<MenuEntry> {
+    let mark_attrs = vec![Attribute::new(
+        "data-library-collections-checkbox",
+        "",
+        None,
+        false,
+    )];
+    let mut rows = vec![MenuEntry {
         label: "All".to_owned(),
-        selected: collections.all,
+        key: Some(ALL_KEY.to_owned()),
+        mark: Some(MenuMark::Checkbox(collections.all)),
+        mark_attrs: mark_attrs.clone(),
+        flags: {
+            let mut flags = vec![MenuFlag::SpaceBelow];
+            if collections.all {
+                flags.push(MenuFlag::Chosen);
+            }
+            flags
+        },
+        attrs: vec![
+            Attribute::new("data-library-collections-row", ALL_KEY, None, false),
+            Attribute::new("data-library-collections-all", "", None, false),
+        ],
+        ..MenuEntry::default()
     }];
     rows.extend(
         matching_entries(collections, filter)
             .into_iter()
-            .map(|entry| LibraryDropdownRow {
-                key: entry.key.clone(),
+            .map(|entry| MenuEntry {
                 label: entry.name.clone(),
-                selected: entry.checked,
+                key: Some(entry.key.clone()),
+                mark: Some(MenuMark::Checkbox(entry.checked)),
+                mark_attrs: mark_attrs.clone(),
+                flags: chosen_flags(entry.checked),
+                attrs: vec![Attribute::new(
+                    "data-library-collections-row",
+                    entry.key.clone(),
+                    None,
+                    false,
+                )],
+                ..MenuEntry::default()
             }),
     );
     rows
@@ -105,6 +133,17 @@ pub fn LibraryCollectionDropdown(props: LibraryCollectionDropdownProps) -> Eleme
     let on_inside_press = Callback::new(move |()| inside_library.close_library_row_menu());
     let filter_library = library.clone();
     let on_filter = Callback::new(move |text: String| filter_library.set_collections_filter(text));
+    let filter = open.then(|| MenuFilter {
+        value: filter.clone(),
+        placeholder: Some(placeholder.to_owned()),
+        on_input: on_filter,
+        attrs: vec![Attribute::new(
+            "data-library-collections-filter",
+            "",
+            None,
+            false,
+        )],
+    });
     let target = collections.target.clone();
     let on_select = Callback::new(move |key: String| {
         library.press_collection_target(&target, &key);
@@ -114,25 +153,14 @@ pub fn LibraryCollectionDropdown(props: LibraryCollectionDropdownProps) -> Eleme
         LibraryDropdown {
             label,
             open,
-            rows: entries,
-            marker: LibraryDropdownMarker::Check,
+            entries,
             aria_label: "Collections",
             trigger_attr: "data-library-collections-trigger",
             menu_attr: "data-library-collections-menu",
-            row_attr: "data-library-collections-row",
-            mark_attr: "data-library-collections-checkbox",
-            first_row_attr: Some("data-library-collections-all"),
-            first_row_gap: true,
-            filter: open.then_some(filter),
-            filter_placeholder: Some(placeholder),
-            filter_attr: Some("data-library-collections-filter"),
+            filter,
             on_toggle,
             on_select,
-            on_filter,
             on_inside_press,
         }
     }
 }
-
-#[cfg(test)]
-mod tests;
