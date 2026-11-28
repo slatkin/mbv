@@ -123,6 +123,11 @@ pub enum GuiLibraryCommand {
         series: Vec<String>,
         seasons: Vec<(String, String)>,
     },
+    /// Report the open Music album rows the tree paints in view
+    /// (`gui-component-architecture`): the album ids the header's Refresh
+    /// reloads the tracks of. The core stores the report, and each report
+    /// replaces the last.
+    MusicOpenInView { album_ids: Vec<String> },
     /// Refresh the active destination (gui-list-header-buttons design D7): the
     /// destination's own content reloads in place, and a tree list also
     /// reloads the children of its open rows in view. `album_ids` are the open
@@ -294,6 +299,7 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
                 series,
                 seasons,
             },
+            G::MusicOpenInView { album_ids } => Self::MusicOpenInView { album_ids },
             G::Refresh { album_ids } => Self::Refresh { album_ids },
             G::EmbySelect { lib_idx, row } => Self::EmbySelect { lib_idx, row },
             G::EmbyPlay { lib_idx, item_id } => Self::EmbyPlay { lib_idx, item_id },

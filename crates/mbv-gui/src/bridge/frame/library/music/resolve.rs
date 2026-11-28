@@ -42,8 +42,8 @@ pub struct GuiMusicListContext<'a> {
     pub detail: Option<&'a GuiMusicDetail>,
     /// The open album rows the list paints in view, in paint order: the set the
     /// header's Refresh names today (gui-list-header-buttons design D7). The
-    /// open nodes and the viewport are the window's list state (design D11), so
-    /// the caller supplies the set.
+    /// tree reports them in view (`gui-component-architecture`), the core
+    /// keeps the last report, and the caller supplies the kept set.
     pub open_albums_in_view: &'a [String],
 }
 
@@ -79,9 +79,27 @@ pub fn resolve(context: &GuiMusicListContext<'_>, act: &GuiListAct) -> Option<Gu
         GuiListAct::Header(act) => header(context, *act),
         GuiListAct::Choose(id, key) => choose(context.list, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(context.list, keys)),
+        GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(context.list, keys)),
         // Music carries no rename draft, and its rows never reorder.
         GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
     }
+}
+
+/// The open parent rows the list paints in view (`gui-component-architecture`,
+/// the tree carrier): the open album rows' own ids, which the core keeps for
+/// the header's Refresh to reload the tracks of. An open artist row names
+/// nothing — a refresh reloads an artist's albums through the group refetch it
+/// already runs — and a track row, a heading, and a stale key name no album.
+fn open_rows_in_view(list: &GuiMusicList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let album_ids = keys
+        .iter()
+        .filter_map(|key| list_row(list, key))
+        .filter_map(|row| match row {
+            MusicListRow::Album(album) => Some(album.album_id.clone()),
+            MusicListRow::Artist(_) | MusicListRow::Track { .. } => None,
+        })
+        .collect();
+    GuiLibraryCommand::MusicOpenInView { album_ids }
 }
 
 /// The rows in view the list paints (design D3): the Music scope's report,
@@ -371,7 +389,8 @@ fn body_act(detail: &GuiMusicDetail, act: &GuiListAct) -> Option<GuiLibraryComma
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

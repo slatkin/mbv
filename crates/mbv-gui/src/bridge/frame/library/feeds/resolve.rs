@@ -52,9 +52,14 @@ pub fn resolve(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryComman
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // The list is flat: no open parent paints, so the open-parent report
+        // names none.
         // The list is flat, so it carries no open control and no rename draft,
         // and its rows never reorder.
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 
@@ -209,7 +214,8 @@ fn body_act(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryCommand> 
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

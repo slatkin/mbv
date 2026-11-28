@@ -63,7 +63,8 @@ pub fn resolve(frame: &GuiPlaylistsFrame, act: &GuiListAct) -> Option<GuiPlaylis
         | GuiListAct::Menu(..)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

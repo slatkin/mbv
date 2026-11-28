@@ -302,6 +302,12 @@ pub enum GuiLibraryCommand {
         series: Vec<String>,
         seasons: Vec<(String, String)>,
     },
+    /// Report the open Music album rows the tree paints in view
+    /// (`gui-component-architecture`): the album ids the header's Refresh
+    /// reloads the tracks of. Each report replaces the last, so an album that
+    /// left the view leaves the set with it. A report while the active
+    /// destination is not Music is an ignored command.
+    MusicOpenInView { album_ids: Vec<String> },
     /// Refresh the active destination (gui-list-header-buttons design D7): the
     /// destination's own content reloads in place, and a tree list also
     /// reloads the children of its open rows in view. `album_ids` are the open
@@ -511,6 +517,7 @@ impl GuiCore {
             | GuiLibraryCommand::ShowsPlay { .. }
             | GuiLibraryCommand::ShowsQueue { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
+            | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }
             | GuiLibraryCommand::EmbySelect { .. }
             | GuiLibraryCommand::EmbyPlay { .. }

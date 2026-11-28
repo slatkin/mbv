@@ -41,7 +41,7 @@ use crate::window::components::list::viewport::window::{
     ListWindow, list_window, row_top, rows_height, rows_in_view_keys,
 };
 use crate::window::components::list::{
-    ListCap, ListSink, ListSource, painted_state, role_takes_press,
+    ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
 };
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
@@ -98,18 +98,14 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
     let drag = reorder.drag();
 
-    // The rows in view: only these paint, so a long list stays fast. The row
-    // art set the core fetches is the same window plus the overscan either
-    // side, reported once when it changes.
+    // The rows in view: only these paint, so a long list stays fast. The
+    // window's keys and the open parents in view are the one report, sent once
+    // when it changes.
     let scrolled: ListWindow = list_window(rows, heights, view.scroll_top, view.viewport_height);
     let painted = &rows[scrolled.start..scrolled.end];
-    let keys = if wiring.report_rows_in_view {
-        rows_in_view_keys(rows, scrolled, &sink)
-    } else {
-        Vec::new()
-    };
-    let report = wiring.report_rows_in_view.then(|| sink.clone());
-    use_rows_in_view_report(report, keys);
+    let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
+    let report_sink = report.then(|| sink.clone());
+    use_rows_in_view_report(report_sink, keys, open_parents);
 
     // The list's whole painted height, and the spacers that hold its scroll
     // range while only the rows in view paint.
@@ -252,13 +248,68 @@ fn use_scroll_mirror(mounted: Signal<Option<Event<MountedData>>>, scroll_top: f3
     }));
 }
 
+/// The rows-in-view report's parts (design D7, widened by
+/// `gui-component-architecture`): whether the list reports at all, the window's
+/// row keys, and the open parent keys beside them. The row art set the core
+/// fetches is the window plus the overscan either side; the open parents are
+/// the painted window's expandable rows the source holds open. A list reports
+/// while it paints row art or any expandable row, so a tree whose rows carry
+/// no art still reports its open parents.
+fn in_view_report<S: ListSource>(
+    rows: &[ListRow<S::Key, S::Extra>],
+    painted: &[ListRow<S::Key, S::Extra>],
+    scrolled: ListWindow,
+    wiring: &ViewportWiring<'_, S>,
+    sink: &ListSink<S::Key>,
+) -> (bool, Vec<GuiRowKey>, Vec<GuiRowKey>) {
+    let report = wiring.report_rows_in_view || rows.iter().any(|row| row.expandable);
+    let keys = if report {
+        rows_in_view_keys(rows, scrolled, sink)
+    } else {
+        Vec::new()
+    };
+    let open_parents = if report {
+        open_parent_keys(painted, wiring.source, sink)
+    } else {
+        Vec::new()
+    };
+    (report, keys, open_parents)
+}
+
+/// The keys of the window's open parent rows (`gui-component-architecture`):
+/// the expandable rows the window paints, whose painted open fact the source
+/// holds — a tree's open nodes in view, whose children the core keeps loaded
+/// and whose children a refresh reloads. A flat list's rows name none.
+fn open_parent_keys<S: ListSource>(
+    painted: &[ListRow<S::Key, S::Extra>],
+    source: &S,
+    sink: &ListSink<S::Key>,
+) -> Vec<GuiRowKey> {
+    painted
+        .iter()
+        .filter(|row| row.expandable && source.row_state(row).open == Some(true))
+        .map(|row| sink.row_key(row.key.clone()))
+        .collect()
+}
+
 /// Report the rows in view (design D7) once their set changes, through the
 /// list's sink: the row art the core fetches, and for the Queue the rows its
-/// page keys and wheel follow act on.
-fn use_rows_in_view_report<Key: 'static>(sink: Option<ListSink<Key>>, keys: Vec<GuiRowKey>) {
-    use_effect(use_reactive(&(keys,), move |(keys,)| {
-        if let Some(sink) = sink.clone() {
+/// page keys and wheel follow act on; beside it the open parent rows in view
+/// (`gui-component-architecture`), whose children the core keeps loaded. Two
+/// acts, because each resolves to one command of its own.
+fn use_rows_in_view_report<Key: 'static>(
+    sink: Option<ListSink<Key>>,
+    keys: Vec<GuiRowKey>,
+    open_parents: Vec<GuiRowKey>,
+) {
+    use_effect(use_reactive(
+        &(keys, open_parents),
+        move |(keys, open_parents)| {
+            let Some(sink) = sink.clone() else {
+                return;
+            };
             sink.send(GuiListAct::RowsInView(keys));
-        }
-    }));
+            sink.send(GuiListAct::OpenRowsInView(open_parents));
+        },
+    ));
 }

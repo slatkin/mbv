@@ -46,11 +46,14 @@ pub fn resolve(list: &GuiAudiobooksList, act: &GuiListAct) -> Option<GuiLibraryC
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // The list is flat: no open parent paints, so the open-parent report
+        // names none.
         // The list is flat, so it carries no open control and no rename draft,
         // it paints no dropdown, and its rows never reorder.
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Reorder(..) => None,
     }
 }
@@ -217,7 +220,8 @@ fn body_act(
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

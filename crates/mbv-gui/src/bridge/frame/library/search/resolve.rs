@@ -45,7 +45,8 @@ pub fn resolve(frame: &GuiSearchFrame, act: &GuiListAct) -> Option<GuiLibraryCom
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

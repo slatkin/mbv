@@ -5,9 +5,10 @@
 //!
 //! A tree refresh reloads the children of the open parent rows in view (spec
 //! "A tree refresh reloads the children of the open rows in view"): Music takes
-//! the open album ids from the window, and Shows takes the open series and
-//! seasons from the last in-view report, which the window keeps current on each
-//! scroll. No refresh starts a load for an open row out of view.
+//! the open album ids from the last in-view report the tree painted
+//! (`gui-component-architecture`), and Shows takes the open series and seasons
+//! from the same kind of report, which the tree keeps current on each scroll.
+//! No refresh starts a load for an open row out of view.
 //!
 //! The reused paths keep their own failure reporting: a failed refresh keeps
 //! the content the destination paints, and each path keeps its published
@@ -22,6 +23,26 @@ use super::library_view::{GuiLibraryView, library_view, paints_favourites};
 use super::{emby, favourites, projection, shows, shows_open_loads, store};
 
 impl GuiCore {
+    /// Store one Music in-view report (`gui-component-architecture`): the
+    /// open album rows the tree paints in view, which the header's Refresh
+    /// reloads the tracks of. Each report replaces the last, so an album that
+    /// left the view leaves the set with it. A report while the active
+    /// destination is not Music is an ignored command, because the report
+    /// then describes a list the Client no longer paints.
+    pub(crate) fn apply_gui_music_open_in_view(&mut self, album_ids: Vec<String>) {
+        if !matches!(
+            self.gui_active_destination(),
+            Some(GuiDestinationKind::Music { .. })
+        ) {
+            super::log_ignored_library_command(
+                "musicOpenInView",
+                format_args!("the active destination is not Music"),
+            );
+            return;
+        }
+        self.gui.music_open_albums_in_view = album_ids;
+    }
+
     /// Whether the active destination's refresh is in flight: the Library
     /// list header's refresh busy fact, which its refresh glyph spins on
     /// (design D7). Each destination's own refresh path keeps the fact — the

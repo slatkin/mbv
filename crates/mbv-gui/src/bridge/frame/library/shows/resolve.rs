@@ -63,12 +63,46 @@ pub fn resolve(list: &GuiShowsList, act: &GuiListAct) -> Option<GuiLibraryComman
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(list, keys)),
         // These acts run no core command: the open control's press paints the
         // node's children, which is the window's open-node state (design D11; a
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
         // rename draft, and its rows never reorder.
         GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The open parent rows the list paints in view (`gui-component-architecture`,
+/// the tree carrier): the open series rows' and open season rows' Service ids,
+/// which the core's bounded in-view loader loads and a refresh reloads. A flat
+/// view paints no tree, so its report names none — the empty report stops the
+/// loader the All view started, exactly as the old painter's view guard did.
+fn open_rows_in_view(list: &GuiShowsList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let mut series = Vec::new();
+    let mut seasons = Vec::new();
+    if list.view == GuiLibraryView::All {
+        for series_row in &list.series {
+            if keys
+                .iter()
+                .any(|key| key.as_str() == gui_series_row_id(&series_row.id))
+            {
+                series.push(series_row.id.clone());
+            }
+            for season in &series_row.seasons {
+                if keys
+                    .iter()
+                    .any(|key| key.as_str() == gui_season_row_id(&series_row.id, &season.id))
+                {
+                    seasons.push((series_row.id.clone(), season.id.clone()));
+                }
+            }
+        }
+    }
+    GuiLibraryCommand::ShowsOpenInView {
+        lib_idx: list.lib_idx,
+        series,
+        seasons,
     }
 }
 
@@ -377,7 +411,8 @@ fn body_act(
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

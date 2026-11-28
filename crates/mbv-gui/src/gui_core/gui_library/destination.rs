@@ -27,6 +27,7 @@ impl GuiCore {
             | GuiLibraryCommand::ShowsPlay { .. }
             | GuiLibraryCommand::ShowsQueue { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
+            | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. } => self.dispatch_gui_home_shows_command(command),
             // The provider destinations: one pass per catalog's own steps.
             GuiLibraryCommand::EmbySelect { .. }
@@ -104,6 +105,9 @@ impl GuiCore {
                 series,
                 seasons,
             } => self.apply_gui_shows_open_in_view(lib_idx, series, seasons),
+            GuiLibraryCommand::MusicOpenInView { album_ids } => {
+                self.apply_gui_music_open_in_view(album_ids);
+            }
             GuiLibraryCommand::Refresh { album_ids } => {
                 self.refresh_gui_destination(&album_ids);
             }
@@ -209,6 +213,7 @@ impl GuiCore {
             | GuiLibraryCommand::ShowsPlay { .. }
             | GuiLibraryCommand::ShowsQueue { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
+            | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }
             | GuiLibraryCommand::SearchQuery { .. }
             | GuiLibraryCommand::SearchActivate { .. }
@@ -266,6 +271,7 @@ impl GuiCore {
             | GuiLibraryCommand::ShowsPlay { .. }
             | GuiLibraryCommand::ShowsQueue { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
+            | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }
             | GuiLibraryCommand::EmbySelect { .. }
             | GuiLibraryCommand::EmbyPlay { .. }

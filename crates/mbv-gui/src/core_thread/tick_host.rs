@@ -154,7 +154,11 @@ impl CoreThread {
     fn accept_list(&mut self, intent: &GuiListIntent, outcome: &mut TickOutcome) {
         outcome.input_received = true;
         self.ledger.mark_all_gated();
-        match intents::resolve_list(&self.ledger.painted_frames(), intent) {
+        // The Music tree's last open-albums-in-view report (`gui-component-
+        // `architecture`): the set the header's Refresh act names, copied out
+        // of the store so a route that writes it never meets the read.
+        let open_albums = self.core.gui.music_open_albums_in_view.clone();
+        match intents::resolve_list(&self.ledger.painted_frames(), intent, &open_albums) {
             Some(ResolvedCommand::Library(command)) => {
                 // The Library panel's command path (add-gui-library-panel
                 // design D2): the Panel-focus adapter sets the Library focus

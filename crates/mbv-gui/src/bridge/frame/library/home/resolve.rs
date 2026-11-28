@@ -47,11 +47,14 @@ pub fn resolve(list: &GuiHomeList, act: &GuiListAct) -> Option<GuiLibraryCommand
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(*act),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // The list is flat: no open parent paints, so the open-parent report
+        // names none.
         // Home carries no open control, no rename draft, no dropdown, and no
         // reorder.
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Reorder(..) => None,
     }
 }

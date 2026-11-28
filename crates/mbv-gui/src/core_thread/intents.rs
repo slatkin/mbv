@@ -51,14 +51,18 @@ pub(super) enum ResolvedCommand {
 
 /// The command one list intent runs, or `None` while it runs no core command
 /// (design D7).
+///
+/// `open_albums` is the Music tree's last open-albums-in-view report
+/// (`gui-component-architecture`), which a Refresh act names.
 pub(super) fn resolve_list(
     painted: &PaintedFrames<'_>,
     intent: &GuiListIntent,
+    open_albums: &[String],
 ) -> Option<ResolvedCommand> {
     if let Some(section) = painted.library
         && section.list.id == intent.list
     {
-        return library_list(painted, &intent.act)
+        return library_list(painted, &intent.act, open_albums)
             .map(|command| ResolvedCommand::Library(command.into()));
     }
     if let Some(frame) = painted.search
@@ -103,9 +107,15 @@ fn paints_hero_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
 
 /// The command one list act runs over the shown destination's list (design
 /// D7): the resolver of the destination the painted list part belongs to.
-fn library_list(painted: &PaintedFrames<'_>, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+fn library_list(
+    painted: &PaintedFrames<'_>,
+    act: &GuiListAct,
+    open_albums: &[String],
+) -> Option<GuiLibraryCommand> {
     match painted.list? {
-        GuiDestinationList::Music(list) => resolve_music(&music_context(list, painted.detail), act),
+        GuiDestinationList::Music(list) => {
+            resolve_music(&music_context(list, painted.detail, open_albums), act)
+        }
         GuiDestinationList::Home(list) => resolve_home(list, act),
         GuiDestinationList::Shows(list) => shows_list(list, act),
         GuiDestinationList::Emby(list) => emby_list(list, act),
@@ -115,21 +125,18 @@ fn library_list(painted: &PaintedFrames<'_>, act: &GuiListAct) -> Option<GuiLibr
     }
 }
 
-/// The Music list's resolver input (task 3.1): the painted list and the detail
-/// the same pass minted.
-///
-/// The open album rows in view are the window's list state (design D11), which
-/// no frame carries today. A Refresh therefore names no album and reloads the
-/// list without reloading an open album's tracklist; the act carries the set
-/// once the window reports it.
+/// The Music list's resolver input (task 3.1): the painted list, the detail
+/// the same pass minted, and the open album rows in view the tree last
+/// reported (`gui-component-architecture`).
 fn music_context<'a>(
     list: &'a GuiMusicList,
     detail: Option<&'a GuiLibraryDetail>,
+    open_albums: &'a [String],
 ) -> GuiMusicListContext<'a> {
     GuiMusicListContext {
         list,
         detail: music_detail(detail),
-        open_albums_in_view: &[],
+        open_albums_in_view: open_albums,
     }
 }
 

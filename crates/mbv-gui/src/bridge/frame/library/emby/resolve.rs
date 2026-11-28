@@ -49,9 +49,15 @@ pub fn resolve(list: &GuiEmbyList, act: &GuiListAct) -> Option<GuiLibraryCommand
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // The list is flat: no open parent paints, so the open-parent report
+        // names none.
         // The list is flat, so it carries no open control, no rename draft, and
-        // no reorder.
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        // no reorder, and no open parent paints for the open-parent report to
+        // name.
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenRowsInView(_) => None,
     }
 }
 

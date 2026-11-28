@@ -47,6 +47,11 @@ pub enum GuiListAct {
     /// The stable keys of the rows the list paints, plus its overscan, in
     /// paint order.
     RowsInView(Vec<GuiRowKey>),
+    /// The stable keys of the open parent rows the list paints in view, in
+    /// paint order (the tree carrier of `gui-component-architecture`): the
+    /// open nodes whose children the core keeps loaded and whose children a
+    /// refresh reloads. Empty for a list that paints no open parent.
+    OpenRowsInView(Vec<GuiRowKey>),
 }
 
 /// Where a dragged row lands (design D9): the anchor row, named by its stable
