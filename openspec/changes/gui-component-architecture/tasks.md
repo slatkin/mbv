@@ -365,7 +365,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.30 LIBRARY LIST key map: one test per key act (task 6.3).
 - [x] 13.31 TREE: a toggle opens and sends `Toggle`, Collapse all closes every level, the
   `Field` row commits `Rename` (task 7.1).
-- [ ] 13.32 WORKSPACE: the playing row paints the bars in place of its number, a press on the
+- [x] 13.32 WORKSPACE: the playing row paints the bars in place of its number, a press on the
   header row does nothing, a press on a data row sends `Press`, a double-click activates, a
   heading takes no press (task 8.1).
 - [ ] 13.33 HERO BASE: no body paints no list band, a titled body paints its section header, an
