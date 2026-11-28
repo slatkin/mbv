@@ -317,7 +317,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.4 Emby: the plain-library and Favourites rows with the shared play state, and the Emby
   Hero (task 2.6).
 - [x] 13.5 Audiobooks: the rows and the Hero with its chapters Workspace body (task 2.7).
-- [ ] 13.6 Podcasts: the rows and the Podcasts Hero (task 2.8).
+- [x] 13.6 Podcasts: the rows and the Podcasts Hero (task 2.8).
 - [ ] 13.7 Feeds: the rows and the Hero with its entries Workspace body (task 2.9).
 - [ ] 13.8 Playlists: the Tree with the playlist `Root`, item `Leaf`, and the rename draft as a
   `Field` row under the open playlist (task 2.10).
