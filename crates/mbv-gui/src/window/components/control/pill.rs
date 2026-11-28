@@ -27,6 +27,9 @@ pub enum PillKind {
     Chip,
     /// A dropdown trigger: a leading mark, a label, and a trailing chevron.
     Nav,
+    /// The Library list header's dropdown trigger: the accent outline around the
+    /// active choice's label and a trailing chevron.
+    Trigger,
     /// A state badge with a leading dot.
     Badge,
     /// A bare word with no box.
@@ -40,6 +43,7 @@ impl PillKind {
             Self::Action => "action",
             Self::Chip => "chip",
             Self::Nav => "nav",
+            Self::Trigger => "trigger",
             Self::Badge => "badge",
             Self::Label => "label",
         }
@@ -120,12 +124,20 @@ const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
     stroke: 2.0,
 };
 
+/// The Library trigger's trailing chevron: the box its button painted before
+/// the pill owned it.
+const TRIGGER_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
+    size: 14,
+    stroke: 2.0,
+};
+
 /// The paint a kind gives its leading glyph.
 fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
     match kind {
         // The nav pill's mark leads the Queue header's trigger in the box the
-        // control carried before the pill painted it.
-        PillKind::Nav => NAV_GLYPH,
+        // control carried before the pill painted it, and the Library trigger's
+        // chevron paints at the same size.
+        PillKind::Nav | PillKind::Trigger => NAV_GLYPH,
         // The Play triangle is its fill alone: the Hero's Play has never
         // carried a stroke.
         PillKind::Action => match glyph {
@@ -190,9 +202,14 @@ pub fn Pill(props: PillProps) -> Element {
     let glyph = props
         .glyph
         .map(|glyph| glyph_box(glyph.paint(glyph_paint(kind, glyph), "")));
-    let trail = props
-        .trail
-        .map(|trail| glyph_box(trail.paint(CHEVRON_GLYPH, "")));
+    let trail = props.trail.map(|trail| {
+        let paint = if kind == PillKind::Trigger {
+            TRIGGER_CHEVRON_GLYPH
+        } else {
+            CHEVRON_GLYPH
+        };
+        glyph_box(trail.paint(paint, ""))
+    });
     let dot = props.dot;
     let label = props.label;
     // An absent label paints no box, so the pill's gap stays between the glyphs

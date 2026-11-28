@@ -689,6 +689,30 @@ button[data-control] {
 	--control-border: 1px solid var(--ef-grey0);
 }
 
+/* The Library list header's dropdown trigger: the active choice's label in the
+   accent outline with a trailing chevron. The label clips where the box ends, so
+   the trigger never moves its own edge. */
+[data-control="pill"][data-control-kind="trigger"] {
+	--control-height: 28px;
+	--control-padding: 0 12px;
+	--control-gap: 6px;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-accent);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-accent);
+	--control-font-size: 14px;
+	--control-flex: none;
+	max-width: 18rem;
+}
+
+[data-control="pill"][data-control-kind="trigger"] [data-control-label] {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 [data-control="pill"][data-control-kind="badge"] {
 	--control-height: 24px;
 	--control-padding: 0 10px;
@@ -1045,6 +1069,639 @@ button[data-control] {
 	font-family: var(--font-mono);
 	font-size: 13px;
 	outline: none;
+}
+
+/* The popup's look tokens (gui-component-architecture design D10, D1): one
+   name per anchored-card mechanic, so POPUP BASE paints one placement, one
+   chrome, and one inside press for every menu, dialog, and screen in the window,
+   and each look sets only these values at its own `data-popup` root. The
+   defaults are the canvas menu card — the row menu, the Library dropdown, and
+   the two dialogs — and the `dropdown`, `chooser`, `popover`, `modal`, and
+   `screen` looks below override them. The card's inline style
+   (`popup/style.rs`) names no colour, size, or radius of its own: it reads these
+   tokens. */
+:root {
+	--popup-position: absolute; /* the card's position scheme */
+	--popup-z: 20; /* the card's stacking order */
+	--popup-top: auto; /* the card's top edge */
+	--popup-right: auto; /* the card's right edge */
+	--popup-bottom: auto; /* the card's bottom edge */
+	--popup-left: auto; /* the card's left edge */
+	--popup-margin-top: 0; /* the card's drop below its anchor */
+	--popup-width: auto; /* the card's width */
+	--popup-min-width: auto; /* the card's least width */
+	--popup-max-width: none; /* the card's greatest width */
+	--popup-height: auto; /* the card's height */
+	--popup-direction: column; /* the card's children's direction */
+	--popup-align: stretch; /* the card's cross-axis alignment */
+	--popup-justify: flex-start; /* the card's main-axis alignment */
+	--popup-padding: 0; /* the card's inner padding */
+	--popup-gap: 0; /* the card's children's gap */
+	--popup-fill: var(--canvas-menu); /* the card's fill */
+	--popup-border: 1px solid var(--canvas-menu-border); /* the card's border */
+	--popup-radius: 8px; /* the card's corner */
+	--popup-shadow: var(--canvas-menu-shadow); /* the card's lift */
+	--popup-veil: var(--canvas-hover-veil); /* the pointer veil over the card */
+}
+
+/* The one anchored card: the window's menu, dialog, and screen frame. A card
+   that closes on an outside press stops the press itself (popup/press.rs), and
+   its children are MENU's or DIALOG's. */
+[data-popup] {
+	position: var(--popup-position);
+	z-index: var(--popup-z);
+	top: var(--popup-top);
+	right: var(--popup-right);
+	bottom: var(--popup-bottom);
+	left: var(--popup-left);
+	margin-top: var(--popup-margin-top);
+	width: var(--popup-width);
+	min-width: var(--popup-min-width);
+	max-width: var(--popup-max-width);
+	height: var(--popup-height);
+	display: flex;
+	flex-direction: var(--popup-direction);
+	align-items: var(--popup-align);
+	justify-content: var(--popup-justify);
+	padding: var(--popup-padding);
+	gap: var(--popup-gap);
+	background: var(--popup-fill);
+	border: var(--popup-border);
+	border-radius: var(--popup-radius);
+	box-shadow: var(--popup-shadow);
+	--hover-veil: var(--popup-veil);
+}
+
+/* The canvas menu card: the row menus, the player menu, and the Settings and
+   Playlist menus. */
+[data-popup='menu'] {
+	--popup-width: 230px;
+	--popup-padding: 6px;
+	--popup-gap: 2px;
+}
+
+/* A Library dropdown's popover: under its trigger, 20 rem wide, cut to the
+   window's own width. */
+[data-popup='dropdown'] {
+	--popup-top: 34px;
+	--popup-width: 20rem;
+	--popup-max-width: calc(100vw - 48px);
+}
+
+/* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser and
+   the playback-target chooser, dropped under their switcher. */
+[data-popup='chooser'] {
+	--popup-top: calc(100% + 4px);
+	--popup-left: 0;
+	--popup-min-width: 260px;
+	--popup-max-width: 28rem;
+	--popup-padding: 4px;
+	--popup-fill: var(--ef-bg2);
+	--popup-border: 1px solid var(--ef-bg4);
+	--popup-shadow: none;
+	--popup-veil: transparent;
+}
+
+/* The player panel's track popover: above the panel's content and the queue
+   rows below it, as the stage's top layer paints. */
+[data-popup='popover'] {
+	--popup-top: 100%;
+	--popup-right: 0;
+	--popup-margin-top: 4px;
+	--popup-z: 30;
+	--popup-width: 260px;
+	--popup-padding: 6px;
+	--popup-gap: 2px;
+	--popup-fill: var(--canvas-popover);
+	--popup-border: 1px solid var(--canvas-popover-border);
+	--popup-shadow: var(--canvas-popover-shadow);
+}
+
+/* A window-modal dialog's scrim: the window over every panel, its card centred
+   in it. */
+[data-popup='modal'] {
+	--popup-z: 30;
+	--popup-top: 0;
+	--popup-right: 0;
+	--popup-bottom: 0;
+	--popup-left: 0;
+	--popup-direction: row;
+	--popup-align: center;
+	--popup-justify: center;
+	--popup-fill: var(--canvas-modal-scrim);
+	--popup-border: 0;
+	--popup-radius: 0;
+	--popup-shadow: none;
+}
+
+/* The Owner attach screen: the window's own surface in place of the panels,
+   with no scrim and no card chrome. */
+[data-popup='screen'] {
+	--popup-position: static;
+	--popup-width: 100%;
+	--popup-height: 100%;
+	--popup-direction: row;
+	--popup-align: center;
+	--popup-justify: center;
+	--popup-fill: none;
+	--popup-border: 0;
+	--popup-radius: 0;
+	--popup-shadow: none;
+}
+
+/* The menu's look tokens: one name per menu-entry mechanic, so MENU paints one
+   row, one mark, one shortcut, and one trailing mark for every menu in the
+   window, and each look sets only these values at its own `data-menu` root. The
+   defaults are the canvas row menu; the `dropdown`, `chooser`, and `popover`
+   looks below override them. */
+:root {
+	--menu-list-padding: 0; /* the row list's padding */
+	--menu-list-gap: 2px; /* the rows' gap */
+	--menu-entry-height: 34px; /* a row's height */
+	--menu-entry-padding: 0 10px; /* a row's inner padding */
+	--menu-entry-gap: 0; /* a row's children's gap */
+	--menu-entry-radius: 4px; /* a row's corner */
+	--menu-entry-fill: none; /* a row's rest fill */
+	--menu-entry-ink: var(--canvas-text); /* a row's rest ink */
+	--menu-entry-font-size: 13px; /* a row's label size */
+	--menu-entry-font-weight: 400; /* a row's label weight */
+	--menu-entry-fill-current: var(--canvas-selected); /* the cursor row's fill */
+	--menu-entry-ink-current: var(--canvas-heading); /* the cursor row's ink */
+	--menu-entry-fill-chosen: none; /* the chosen row's fill */
+	--menu-entry-ink-chosen: inherit; /* the chosen row's ink */
+	--menu-entry-font-weight-chosen: 400; /* the chosen row's weight */
+	--menu-entry-ink-destructive: var(--canvas-destructive); /* a destructive row's ink */
+	--menu-entry-ink-busy: inherit; /* a busy row's ink */
+	--menu-entry-opacity-busy: 1; /* a busy row's opacity */
+	--menu-entry-space-below: 8px; /* a row's extra space below */
+	--menu-entry-label-overflow: visible; /* the label box's overflow */
+	--menu-entry-label-wrap: normal; /* the label box's wrapping */
+	--menu-entry-mark-width: auto; /* a leading check's slot */
+	--menu-entry-mark-size: 14px; /* a radio ring's size */
+	--menu-entry-mark-radius: 9999px; /* a radio ring's corner */
+	--menu-entry-mark-border: 1px solid var(--canvas-border); /* an unchecked ring's border */
+	--menu-entry-mark-border-checked: 1px solid var(--canvas-accent); /* a checked ring's border */
+	--menu-entry-mark-fill: none; /* an unchecked ring's fill */
+	--menu-entry-mark-fill-checked: var(--canvas-accent); /* a checked ring's fill */
+	--menu-entry-mark-dot-size: 4px; /* a checked ring's centre */
+	--menu-entry-mark-dot-fill: var(--canvas-menu); /* a checked ring's centre fill */
+	--menu-entry-mark-ink: var(--ef-green); /* a leading check's ink */
+	--menu-entry-trail-gap: 0; /* the trailing marks' gap */
+	--menu-entry-trail-check-ink: var(--canvas-accent); /* a trailing check's ink */
+	--menu-entry-trail-playing-ink: var(--ef-aqua); /* the playing mark's ink */
+	--menu-entry-trail-current-size: 8px; /* the current queue's dot */
+	--menu-entry-trail-current-fill: var(--ef-green); /* the current queue's dot fill */
+	--menu-entry-shortcut-size: 11px; /* a key hint's size */
+	--menu-entry-shortcut-ink: var(--canvas-muted); /* a key hint's ink */
+	--menu-entry-tag-size: 11px; /* a tag's size */
+	--menu-entry-tag-ink: var(--canvas-muted); /* a tag's ink */
+	--menu-entry-caret-fill: var(--ef-fg); /* a draft's caret */
+	--menu-entry-draft-fill: var(--ef-green); /* a selected draft's fill */
+	--menu-entry-draft-ink: var(--ef-bg-dim); /* a selected draft's ink */
+	--menu-entry-divider: var(--canvas-menu-border); /* a destructive row's divider */
+	--menu-entry-divider-size: 1px; /* the divider's width */
+	--menu-entry-divider-margin: 4px 0; /* the divider's space */
+}
+
+/* The menu's rows: one column, the look's padding and gap. */
+[data-menu-list] {
+	display: flex;
+	flex-direction: column;
+	padding: var(--menu-list-padding);
+	gap: var(--menu-list-gap);
+	flex: 0 0 auto;
+}
+
+/* One row: the look's box, fill, ink, and face. The hover look is the shared
+   pointer veil, which the card's `--hover-veil` value can silence. */
+[data-menu-row] {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	height: var(--menu-entry-height);
+	padding: var(--menu-entry-padding);
+	gap: var(--menu-entry-gap);
+	border-radius: var(--menu-entry-radius);
+	background: var(--menu-entry-fill);
+	color: var(--menu-entry-ink);
+	font-size: var(--menu-entry-font-size);
+	font-weight: var(--menu-entry-font-weight);
+	text-align: left;
+}
+
+[data-menu-row][data-menu-entry-current] {
+	background: var(--menu-entry-fill-current);
+	color: var(--menu-entry-ink-current);
+}
+
+[data-menu-row][data-menu-entry-chosen] {
+	background: var(--menu-entry-fill-chosen);
+	color: var(--menu-entry-ink-chosen);
+	font-weight: var(--menu-entry-font-weight-chosen);
+}
+
+[data-menu-row][data-menu-entry-tone='destructive'] {
+	color: var(--menu-entry-ink-destructive);
+}
+
+[data-menu-row][data-menu-entry-busy] {
+	color: var(--menu-entry-ink-busy);
+	opacity: var(--menu-entry-opacity-busy);
+}
+
+[data-menu-row][data-menu-entry-space-below] {
+	margin-bottom: var(--menu-entry-space-below);
+}
+
+/* The label block: the label, an optional tag, and a draft's caret. A draft
+   aligns to the end so its caret stays in view. */
+[data-menu-label] {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 0%;
+	overflow: var(--menu-entry-label-overflow);
+	white-space: var(--menu-entry-label-wrap);
+}
+
+[data-menu-row][data-menu-entry-draft] [data-menu-label] {
+	justify-content: flex-end;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-menu-label-text] {
+	flex: none;
+}
+
+[data-menu-draft] {
+	padding: 0 2px;
+	border-radius: 2px;
+	background: var(--menu-entry-draft-fill);
+	color: var(--menu-entry-draft-ink);
+}
+
+[data-menu-caret] {
+	display: inline-block;
+	width: 1px;
+	height: 14px;
+	flex: none;
+	background: var(--menu-entry-caret-fill);
+}
+
+[data-menu-tag] {
+	flex: none;
+	margin-left: 6px;
+	font-family: var(--font-mono);
+	font-size: var(--menu-entry-tag-size);
+	color: var(--menu-entry-tag-ink);
+}
+
+[data-menu-shortcut] {
+	flex: none;
+	font-family: var(--font-mono);
+	font-size: var(--menu-entry-shortcut-size);
+	color: var(--menu-entry-shortcut-ink);
+	font-variant-numeric: tabular-nums;
+}
+
+[data-menu-trails] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--menu-entry-trail-gap);
+}
+
+[data-menu-icon] {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+
+[data-menu-submenu] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	color: var(--menu-entry-shortcut-ink);
+}
+
+/* The single-choice ring: the unchecked border, the checked accent fill and its
+   centre dot. */
+[data-menu-mark='radio'] {
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--menu-entry-mark-size);
+	height: var(--menu-entry-mark-size);
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--menu-entry-mark-radius);
+	border: var(--menu-entry-mark-border);
+	background: var(--menu-entry-mark-fill);
+}
+
+[data-menu-mark='radio'][data-menu-mark-checked='true'] {
+	border: var(--menu-entry-mark-border-checked);
+	background: var(--menu-entry-mark-fill-checked);
+}
+
+[data-menu-mark='radio'] [data-menu-mark-dot] {
+	width: var(--menu-entry-mark-dot-size);
+	height: var(--menu-entry-mark-dot-size);
+	border-radius: var(--menu-entry-mark-radius);
+	background: var(--menu-entry-mark-dot-fill);
+}
+
+[data-menu-mark='radio'][data-menu-mark-checked='false'] [data-menu-mark-dot] {
+	display: none;
+}
+
+/* The played green check a chooser's shown entry paints, in the fixed slot that
+   lines the labels up. */
+[data-menu-mark='check'] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--menu-entry-mark-width);
+}
+
+[data-menu-divider] {
+	height: var(--menu-entry-divider-size);
+	margin: var(--menu-entry-divider-margin);
+	background: var(--menu-entry-divider);
+}
+
+/* A Library dropdown's rows: 14 px labels over the shared row box, with the
+   collection All row's extra space below it. */
+[data-menu='dropdown'] {
+	--menu-list-padding: 6px;
+	--menu-list-gap: 0;
+	--menu-entry-height: 32px;
+	--menu-entry-gap: 10px;
+	--menu-entry-font-size: 14px;
+	--menu-entry-fill-current: none;
+	--menu-entry-ink-current: inherit;
+	--menu-entry-fill-chosen: var(--canvas-selected);
+	--menu-entry-ink-chosen: var(--canvas-heading);
+	--menu-entry-font-weight-chosen: 600;
+	--menu-entry-mark-width: 14px;
+}
+
+/* A chooser's rows: the Queue column's raised cursor fill, its 40 px rows, and
+   its busy dim. */
+[data-menu='chooser'] {
+	--menu-list-padding: 0;
+	--menu-list-gap: 0;
+	--menu-entry-height: 40px;
+	--menu-entry-padding: 0 8px;
+	--menu-entry-gap: 8px;
+	--menu-entry-radius: 5px;
+	--menu-entry-ink: var(--ef-fg);
+	--menu-entry-font-weight: 500;
+	--menu-entry-fill-current: var(--ef-bg3);
+	--menu-entry-ink-current: var(--ef-fg);
+	--menu-entry-fill-chosen: none;
+	--menu-entry-ink-chosen: inherit;
+	--menu-entry-font-weight-chosen: 500;
+	--menu-entry-ink-busy: var(--ef-grey1);
+	--menu-entry-opacity-busy: 0.6;
+	--menu-entry-label-overflow: hidden;
+	--menu-entry-label-wrap: nowrap;
+	--menu-entry-mark-width: 16px;
+	--menu-entry-trail-gap: 6px;
+	--menu-entry-shortcut-ink: var(--ef-grey2);
+}
+
+/* The track popover's rows: the chosen choice filled and checked, the cursor
+   row in the accent ink. */
+[data-menu='popover'] {
+	--menu-list-padding: 0;
+	--menu-list-gap: 2px;
+	--menu-entry-height: 36px;
+	--menu-entry-gap: 0;
+	--menu-entry-font-size: 13px;
+	--menu-entry-fill-current: none;
+	--menu-entry-ink-current: var(--mbv-textFocusAccent);
+	--menu-entry-fill-chosen: var(--canvas-selected);
+	--menu-entry-ink-chosen: var(--canvas-heading);
+}
+
+/* The dialog's look tokens: one name per dialog mechanic, so DIALOG paints one
+   card, one body, and one button row for the two modals and the attach screen,
+   and each look sets only these values at its own `data-dialog` root. */
+:root {
+	--dialog-card-width: auto; /* the card's width */
+	--dialog-card-height: auto; /* the card's height */
+	--dialog-card-padding: 19px; /* the card's inner padding */
+	--dialog-card-gap: 14px; /* the card's children's gap */
+	--dialog-card-max-width: 398px; /* the card's greatest width */
+	--dialog-card-align: stretch; /* the card's cross-axis alignment */
+	--dialog-card-justify: flex-start; /* the card's main-axis alignment */
+	--dialog-card-fill: var(--canvas-menu); /* the card's fill */
+	--dialog-card-border: 1px solid var(--canvas-menu-border); /* the card's border */
+	--dialog-card-radius: 8px; /* the card's corner */
+	--dialog-card-shadow: var(--canvas-menu-shadow); /* the card's lift */
+	--dialog-body-gap: var(--dialog-card-gap); /* the body lines' gap */
+	--dialog-heading-size: 14px; /* the heading line's size */
+	--dialog-body-size: 12px; /* a secondary line's size */
+	--dialog-plain-size: 14px; /* a plain or error line's size */
+	--dialog-error-size: 12px; /* a failure line's size */
+	--dialog-line-text-align: left; /* a line's alignment */
+	--dialog-line-max-width: none; /* a line's greatest width */
+	--dialog-line-leading: normal; /* a line's leading */
+	--dialog-line-whitespace: normal; /* a line's wrapping */
+	--dialog-wait-gap: 0; /* the wait's glyph-to-text gap */
+	--dialog-wait-ink: var(--mbv-textSecondary); /* the wait's text ink */
+	--dialog-wait-size: 14px; /* the wait's text size */
+	--dialog-wait-weight: 500; /* the wait's text weight */
+	--dialog-wait-glyph-ink: var(--mbv-textMuted); /* the wait's glyph ink */
+	--dialog-actions-gap: 9px; /* the choices' gap */
+	--dialog-actions-justify: flex-end; /* the choices' alignment */
+	--dialog-button-width: auto; /* a choice's width */
+	--dialog-button-height: auto; /* a choice's height */
+	--dialog-button-padding: 4px 12px; /* a choice's inner padding */
+	--dialog-button-gap: 7px; /* a choice's label-to-keys gap */
+	--dialog-button-border: 0; /* a choice's border */
+	--dialog-button-radius: 5px; /* a choice's corner */
+	--dialog-button-fill: var(--canvas-well); /* a choice's fill */
+	--dialog-button-ink: var(--canvas-text); /* a choice's ink */
+	--dialog-button-font-family: var(--font-sans); /* a choice's face */
+	--dialog-button-font-size: 14px; /* a choice's size */
+	--dialog-button-font-weight: 400; /* a choice's weight */
+	--dialog-button-keys-family: var(--font-mono); /* a key hint's face */
+	--dialog-button-keys-size: 12px; /* a key hint's size */
+	--dialog-button-keys-ink: currentColor; /* a key hint's ink */
+	--dialog-button-icon-ink: currentColor; /* a choice's leading icon */
+}
+
+/* The shared confirmation modal: the 398 px card at 19 px padding and its 14 px
+   choices. */
+[data-dialog='confirm'] {
+	--dialog-card-padding: 19px;
+	--dialog-card-gap: 14px;
+	--dialog-card-max-width: 398px;
+	--dialog-heading-size: 14px;
+	--dialog-actions-gap: 9px;
+	--dialog-button-padding: 4px 12px;
+	--dialog-button-gap: 7px;
+	--dialog-button-radius: 5px;
+	--dialog-button-font-size: 14px;
+	--dialog-button-keys-size: 12px;
+}
+
+/* The daemon-lost recovery dialog: the 420 px card at 16 px padding and its
+   12 px choices. */
+[data-dialog='daemon'] {
+	--dialog-card-padding: 16px;
+	--dialog-card-gap: 12px;
+	--dialog-card-max-width: 420px;
+	--dialog-heading-size: 13px;
+	--dialog-body-size: 12px;
+	--dialog-error-size: 12px;
+	--dialog-body-gap: 12px;
+	--dialog-actions-gap: 8px;
+	--dialog-button-padding: 4px 10px;
+	--dialog-button-gap: 6px;
+	--dialog-button-radius: 4px;
+	--dialog-button-font-size: 12px;
+	--dialog-button-keys-size: 11px;
+}
+
+/* The Owner attach screen: the window's own surface, its content centred in it,
+   and its pill choices. */
+[data-dialog='screen'] {
+	--dialog-card-width: 100%;
+	--dialog-card-height: 100%;
+	--dialog-card-padding: 0 calc(var(--mbv-cell-col) * 2);
+	--dialog-card-gap: var(--mbv-cell-col);
+	--dialog-card-max-width: none;
+	--dialog-card-align: center;
+	--dialog-card-justify: center;
+	--dialog-card-fill: none;
+	--dialog-card-border: 0;
+	--dialog-card-radius: 0;
+	--dialog-card-shadow: none;
+	--dialog-body-gap: var(--mbv-cell-col);
+	--dialog-line-text-align: center;
+	--dialog-line-max-width: 65ch;
+	--dialog-line-leading: 1.625;
+	--dialog-line-whitespace: pre-line;
+	--dialog-wait-gap: var(--mbv-cell-col);
+	--dialog-actions-gap: calc(var(--mbv-cell-col) / 2);
+	--dialog-actions-justify: center;
+	--dialog-button-padding: 6px 12px;
+	--dialog-button-gap: 6px;
+	--dialog-button-border: 1px solid var(--mbv-border);
+	--dialog-button-radius: 9999px;
+	--dialog-button-fill: var(--mbv-secondary);
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-font-size: 12px;
+	--dialog-button-font-weight: 500;
+	--dialog-button-keys-size: 12px;
+	--dialog-button-keys-ink: var(--mbv-textMuted);
+}
+
+/* A dialog's body: the wait's column, or the lines in the look's gap. */
+[data-dialog-body] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--dialog-body-gap);
+}
+
+[data-dialog-line] {
+	max-width: var(--dialog-line-max-width);
+	text-align: var(--dialog-line-text-align);
+	line-height: var(--dialog-line-leading);
+	white-space: var(--dialog-line-whitespace);
+}
+
+[data-dialog-line='heading'] {
+	font-size: var(--dialog-heading-size);
+	color: var(--canvas-heading);
+}
+
+[data-dialog-line='secondary'] {
+	font-size: var(--dialog-body-size);
+	color: var(--canvas-text-secondary);
+}
+
+[data-dialog-line='destructive'] {
+	font-size: var(--dialog-error-size);
+	color: var(--canvas-destructive);
+}
+
+[data-dialog-line='error'] {
+	font-size: var(--dialog-plain-size);
+	color: var(--mbv-statusError);
+}
+
+[data-dialog-line='plain'] {
+	font-size: var(--dialog-plain-size);
+	color: var(--mbv-textPrimary);
+}
+
+[data-dialog-wait-text] {
+	font-size: var(--dialog-wait-size);
+	font-weight: var(--dialog-wait-weight);
+	color: var(--dialog-wait-ink);
+}
+
+/* The dialog's button row and one choice's chrome. */
+[data-dialog-actions] {
+	display: flex;
+	justify-content: var(--dialog-actions-justify);
+	gap: var(--dialog-actions-gap);
+}
+
+[data-dialog-button] {
+	display: inline-flex;
+	align-items: center;
+	width: var(--dialog-button-width);
+	height: var(--dialog-button-height);
+	padding: var(--dialog-button-padding);
+	gap: var(--dialog-button-gap);
+	border: var(--dialog-button-border);
+	border-radius: var(--dialog-button-radius);
+	background: var(--dialog-button-fill);
+	color: var(--dialog-button-ink);
+	font-family: var(--dialog-button-font-family);
+	font-size: var(--dialog-button-font-size);
+	font-weight: var(--dialog-button-font-weight);
+}
+
+[data-dialog-button][data-dialog-tone='affirmative'] {
+	--dialog-button-ink: var(--canvas-accent);
+}
+
+[data-dialog-button][data-dialog-tone='cancel'] {
+	--dialog-button-ink: var(--canvas-destructive);
+}
+
+[data-dialog-button][data-dialog-tone='restart'] {
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-icon-ink: var(--mbv-accent);
+}
+
+[data-dialog-button][data-dialog-tone='quit'] {
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-icon-ink: var(--mbv-statusError);
+}
+
+[data-dialog-icon] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	color: var(--dialog-button-icon-ink);
+}
+
+[data-dialog-keys] {
+	font-family: var(--dialog-button-keys-family);
+	font-size: var(--dialog-button-keys-size);
+	color: var(--dialog-button-keys-ink);
+	font-variant-numeric: tabular-nums;
 }
 
 /* Every interactive control answers the pointer (design D16): one rule, so a

@@ -60,6 +60,7 @@ pub mod panel;
 pub mod panel_divider;
 pub mod play_mark;
 pub mod playlists_panel;
+pub mod popup;
 pub mod queue_chooser_menu;
 pub mod queue_footer;
 pub mod queue_header;

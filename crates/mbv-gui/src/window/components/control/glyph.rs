@@ -19,13 +19,13 @@ use dioxus_native::prelude::*;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
     AudioLines, Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsLeft, ChevronsRight,
-    ChevronsUpDown, ClosedCaption, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw, Shuffle,
-    SkipBack, SkipForward, X,
+    ChevronsUpDown, ClosedCaption, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw,
+    RefreshCcwDot, RotateCcw, Shuffle, SkipBack, SkipForward, X,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct GlyphPaint {
+pub(in crate::window::components) struct GlyphPaint {
     /// The svg's width and height, in CSS pixels.
     pub size: u16,
     /// The svg's stroke width, in the 24-unit view box.
@@ -37,6 +37,10 @@ pub(super) struct GlyphPaint {
 pub enum ControlGlyph {
     /// The list header's refresh.
     Refresh,
+    /// The playback-target chooser's discovery refresh.
+    RefreshTargets,
+    /// The attach screen's Restart control.
+    Restart,
     /// The tree's Expand all.
     ExpandAll,
     /// The tree's Collapse all.
@@ -80,10 +84,18 @@ pub enum ControlGlyph {
 impl ControlGlyph {
     /// The glyph, at `paint`'s box and stroke, with `class` merged into its svg
     /// class list.
-    pub(super) fn paint(self, paint: GlyphPaint, class: &'static str) -> Element {
+    pub(in crate::window::components) fn paint(
+        self,
+        paint: GlyphPaint,
+        class: &'static str,
+    ) -> Element {
         let GlyphPaint { size, stroke } = paint;
         match self {
             Self::Refresh => rsx! { RefreshCcw { size, stroke_width: stroke, class } },
+            Self::RefreshTargets => {
+                rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
+            }
+            Self::Restart => rsx! { RotateCcw { size, stroke_width: stroke, class } },
             Self::ExpandAll => rsx! { ChevronsUpDown { size, stroke_width: stroke, class } },
             Self::CollapseAll => rsx! { ChevronsDownUp { size, stroke_width: stroke, class } },
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },
