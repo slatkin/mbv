@@ -33,3 +33,6 @@ pub mod input;
 pub mod keys;
 pub mod look;
 pub mod style;
+
+#[cfg(test)]
+mod tests;
