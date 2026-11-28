@@ -95,16 +95,16 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 4. Tokens, the drag gesture, and the small bases
 
-- [ ] 4.1 Rewrite `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`
+- [x] 4.1 Rewrite `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`
   (repository root): the whole-GUI scope, the level rule, the sealed-extension rule, the
   data-only rule (no `Element` prop on a base), no rule 3 exception, and a "Where it currently
   fails" list with one line per surface that tasks 5 to 11 have not moved yet. Each later task
   that moves a surface removes its line. Verify: the file names D1's levels and the list holds
   one line per un-moved surface.
-- [ ] 4.2 Add the token names of D10 to `assets/app.css` with today's values, one name per
+- [x] 4.2 Add the token names of D10 to `assets/app.css` with today's values, one name per
   mechanic, and the level-root overrides that keep the Queue's and Workspace's current values.
   Run `make gui-css`. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.3 Add `src/window/components/gesture.rs` (D9) and the root `onpointermove`,
+- [x] 4.3 Add `src/window/components/gesture.rs` (D9) and the root `onpointermove`,
   `onpointerup`, and `onpointerleave` handlers in the app root. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 4.4 Add CONTROL BASE (`control.rs`, `control/`) with button, icon button, text button,
   tab, pill, switch, checkbox, pick button, and hover action variants. Verify: `make checks PKG=mbv-gui` passes.
