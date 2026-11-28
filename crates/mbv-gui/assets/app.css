@@ -237,6 +237,36 @@
 	--ef-red: var(--canvas-destructive); /* the parent line, a destructive entry */
 }
 
+/* The list's look tokens (gui-component-architecture design D10): one name
+   per repeated row mechanic, so LIST BASE paints a mechanic once and a level
+   changes only its value at the level root. The defaults are the Library's
+   values: the selection fill `RowLevel::selection_fill` paints today, no
+   active, hover, or striped fill of its own (a hovered Library row takes the
+   shared hover veil instead), and the `--canvas-border` divider the flat row
+   paints. The Queue's marked, now-playing, and hovered fills become its
+   overrides at `[data-queue-list]`; a Workspace table's playing row and zebra
+   stripe become its overrides at `[data-workspace-list]`. The divider's width
+   is not a token: the base owns `ROW_DIVIDER_PX`, and a Workspace table passes
+   it as 0 because it paints no divider. */
+:root {
+	--list-row-fill-selected: var(--canvas-library-raise); /* the selection's fill: a selected Library row, a marked Queue row */
+	--list-row-fill-active: transparent; /* the row the playhead is on */
+	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */
+	--list-row-fill-striped: transparent; /* every second row of a striped list */
+	--list-row-divider: var(--canvas-border); /* the 1 px line under a row */
+}
+
+[data-queue-list] {
+	--list-row-fill-selected: var(--ef-bg3);
+	--list-row-fill-active: var(--ef-bg-green);
+	--list-row-fill-hover: var(--ef-bg0);
+}
+
+[data-workspace-list] {
+	--list-row-fill-active: var(--canvas-playing-row);
+	--list-row-fill-striped: var(--canvas-list-stripe);
+}
+
 @theme inline {
 	--font-sans: 'IBM Plex Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', monospace;

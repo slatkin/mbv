@@ -501,6 +501,10 @@ pub fn LibraryWorkspaceTable(props: LibraryWorkspaceTableProps) -> Element {
         section {
             class: "flex flex-col",
             "aria-label": "{props.label}",
+            // The level root of a Workspace table (gui-component-architecture
+            // design D10): the stylesheet sets this level's list look tokens
+            // here, so a row keeps the table's values and no row names one.
+            "data-workspace-list": "",
             ..root_attrs,
             if let Some(loading) = props.loading.as_ref() {
                 { paint_loading(loading) }
