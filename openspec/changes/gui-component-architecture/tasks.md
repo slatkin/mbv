@@ -346,7 +346,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.21 POPUP BASE (MENU and DIALOG): anchor, outside press closes, the topmost entry takes
   the press, entry intent (task 4.9).
 - [x] 13.22 BAR BASE: lead, title, and trail slots as data (task 4.12).
-- [ ] 13.23 SETTINGS ROW: its contract test (task 4.13).
+- [x] 13.23 SETTINGS ROW: its contract test (task 4.13).
 - [ ] 13.24 PANEL BASE: the four `GuiPanelState`s each select their own content, each state's
   region order holds, the rail and the compact strip paint their own content, the no-collapse
   rule folds and collapses the queue alone, and a divider takes hover and drag (task 4.14).
