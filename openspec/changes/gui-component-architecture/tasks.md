@@ -256,7 +256,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 - [x] 10.1 Add QUEUE (`list/queue.rs`): `QueueSource` with `QueueSlotId` keys, the ordinal, the
   progress ring, the now-playing and marked fills, `reorder`, and `active_row`. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 10.2 Mount QUEUE in the Queue panel and the folded queue. `GuiQueue.rows` becomes the full list and the core stops cropping rows to its viewport.
+- [x] 10.2 Mount QUEUE in the Queue panel and the folded queue. `GuiQueue.rows` becomes the full list and the core stops cropping rows to its viewport.
   The window reports the Queue's
   rows in view, and the core uses that report for page keys and the wheel-follow rule. The
   build may stay red until task 10.4. Delete `queue_panel/row.rs`, `row_cells.rs`, and
