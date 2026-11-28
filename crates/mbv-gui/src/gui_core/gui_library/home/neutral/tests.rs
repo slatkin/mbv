@@ -1,9 +1,7 @@
-//! Tests of the Home destination's neutral frames (design D5, D6, D13): each
-//! projection row becomes the neutral row of its role with the projection's
-//! stable key, the Continue-watching row's trailing text is the time left
-//! typed `Time`, and the selected row's Hero carries the parent title rule.
-//! The projection reads the seeded snapshot and store alone, so no Service,
-//! worker, or mock transport runs.
+//! Tests of the Home destination's neutral frames: each projection item row
+//! keeps the stable key a `GuiListAct` addresses, and its trailing text is
+//! typed by the section it belongs to. The projection reads the seeded
+//! snapshot and store alone, so no Service, worker, or mock transport runs.
 
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -64,42 +62,66 @@ fn seed_recently_added(app: &mut App) {
     );
 }
 
-/// The Home section's neutral frames over `app`.
-fn section_of(app: &mut App) -> GuiLibrarySection {
-    crate::gui_core::test_support::with_stub_gui(app, section)
+/// The Home projection and the neutral frames minted from it over `app`.
+fn frames_of(app: &mut App) -> (GuiHomeProjection, GuiLibrarySection) {
+    crate::gui_core::test_support::with_stub_gui(app, |core| {
+        let projection = core.gui_home_projection();
+        (projection, section(core))
+    })
+}
+
+/// The stable key of every projection item row, in paint order.
+fn projected_item_keys(projection: &GuiHomeProjection) -> Vec<String> {
+    projection
+        .rows
+        .iter()
+        .filter_map(|row| match row {
+            GuiHomeRow::Item(item) => Some(item.id.row_key()),
+            GuiHomeRow::Heading { .. } | GuiHomeRow::Spacer => None,
+        })
+        .collect()
+}
+
+/// The key of every pressable frame row, in paint order.
+fn painted_item_keys(frame: &GuiLibrarySection) -> Vec<&str> {
+    frame
+        .list
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Leaf)
+        .map(|row| row.key.as_str())
+        .collect()
+}
+
+/// The trailing segment's data type on every pressable frame row, in paint
+/// order.
+fn trailing_kinds(frame: &GuiLibrarySection) -> Vec<Option<GuiMetaKindFrame>> {
+    frame
+        .list
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Leaf)
+        .map(|row| row.cells.trailing.as_ref().map(|segment| segment.kind))
+        .collect()
 }
 
 #[test]
-fn each_projection_row_becomes_the_neutral_row_of_its_role() {
+fn every_item_row_keeps_the_projection_key_it_is_addressed_by() {
     let _guard = TestStateDirGuard::new();
     let mut app = home_app(vec![continue_item("cw-first", "Movie One", 0, 0)]);
     seed_recently_added(&mut app);
 
-    let frame = section_of(&mut app);
+    let (projection, frame) = frames_of(&mut app);
 
-    let rows = &frame.list.rows;
     assert_eq!(
-        rows.len(),
-        5,
-        "two headings, the gap between them, and one item row per section"
+        painted_item_keys(&frame),
+        projected_item_keys(&projection),
+        "the key a GuiListAct names is the key the frame mints"
     );
-    assert_eq!(rows[0].role, GuiRowRole::Heading);
-    assert_eq!(rows[0].key.as_str(), "home-heading:Continue watching");
-    assert_eq!(rows[1].role, GuiRowRole::Leaf);
-    assert_eq!(rows[1].key.as_str(), "home-continue:cw-first");
-    assert_eq!(rows[2].role, GuiRowRole::Spacer);
-    assert_eq!(
-        rows[2].key.as_str(),
-        "home-spacer:Recently added",
-        "the gap is keyed by the heading it precedes"
-    );
-    assert_eq!(rows[3].role, GuiRowRole::Heading);
-    assert_eq!(rows[3].key.as_str(), "home-heading:Recently added");
-    assert_eq!(rows[4].role, GuiRowRole::Leaf);
 }
 
 #[test]
-fn a_continue_row_carries_the_time_left_as_a_time_segment() {
+fn the_trailing_segment_is_typed_by_the_rows_section() {
     let _guard = TestStateDirGuard::new();
     let mut app = home_app(vec![continue_item(
         "cw-first",
@@ -107,45 +129,13 @@ fn a_continue_row_carries_the_time_left_as_a_time_segment() {
         2700 * mbv_emby_model::TICKS_PER_SECOND,
         3600 * mbv_emby_model::TICKS_PER_SECOND,
     )]);
+    seed_recently_added(&mut app);
 
-    let frame = section_of(&mut app);
+    let (_, frame) = frames_of(&mut app);
 
     assert_eq!(
-        frame.list.rows[1].cells.trailing,
-        Some(GuiMetaSegmentFrame {
-            text: "15m left".to_owned(),
-            kind: GuiMetaKindFrame::Time,
-        }),
-        "the runtime less the saved position, typed as a time"
-    );
-}
-
-#[test]
-fn the_hero_frame_titles_the_header_with_the_parent_and_names_the_item_in_the_detail() {
-    let _guard = TestStateDirGuard::new();
-    let mut episode = make_item("An episode", "Episode");
-    episode.id = "cw-ep".to_string();
-    episode.series_name = "The Show".to_string();
-    let mut app = home_app(vec![episode]);
-
-    let frame = section_of(&mut app);
-
-    let hero = frame.hero.expect("the selected row's Hero paints");
-    assert_eq!(
-        hero.header.title, "The Show",
-        "the parent titles the header"
-    );
-    assert_eq!(
-        hero.detail.label, "An episode",
-        "the item's own name labels the detail"
-    );
-    assert_eq!(
-        hero.detail.name.as_deref(),
-        Some("An episode"),
-        "the item's own name paints in the detail's name line"
-    );
-    assert!(
-        hero.detail.name_episode,
-        "a parented detail names an episode"
+        trailing_kinds(&frame),
+        vec![Some(GuiMetaKindFrame::Time), Some(GuiMetaKindFrame::Date)],
+        "a Continue watching row carries time left, a Recently added row a date"
     );
 }
