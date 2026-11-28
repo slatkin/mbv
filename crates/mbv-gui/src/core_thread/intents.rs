@@ -221,3 +221,6 @@ fn paints_hero_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
         Some(GuiHeroBodyFrame::None) | None => false,
     }
 }
+
+#[cfg(test)]
+mod tests;
