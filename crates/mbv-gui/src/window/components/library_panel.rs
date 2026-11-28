@@ -59,7 +59,7 @@ use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_shows_hero::LibraryShowsHero;
 use crate::window::components::library_shows_list::LibraryShowsList;
 use crate::window::components::library_status_bar::LibraryStatusBar;
-use crate::window::components::panel_divider::{DividerName, DividerSide, PanelDivider};
+use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};

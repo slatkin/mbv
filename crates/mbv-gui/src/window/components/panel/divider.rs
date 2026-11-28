@@ -1,18 +1,18 @@
-//! The column divider (`replace-tauri-with-blitz` task 5.1, the port of
-//! `PanelDivider`; add-gui-library-panel design D4): the Queue panel's
-//! column and the Wide arrangement's list column are resized by dragging.
-//! The drag reports the sized column's new width in pixels and the session
-//! keeps it ([`crate::window::resize`]), so this component holds nothing
-//! beyond the drag itself. A double-click reports the reset to the default
-//! width, and the pointer affordance is the column-resize cursor over a band
-//! that lights while hovered or dragged. The band takes no width in the row:
-//! its negative margins lay it over the seam, above both columns, so the two
-//! columns meet directly.
+//! PANEL BASE's column divider (`gui-component-architecture` design D1, D10; the
+//! port of `PanelDivider`, `replace-tauri-with-blitz` task 5.1 / add-gui-library-
+//! panel design D4): the Queue panel's column and the Wide arrangement's list
+//! column are resized by dragging. The drag reports the sized column's new width
+//! in pixels and the session keeps it ([`crate::window::resize`]), so this
+//! component holds nothing beyond the drag itself. A double-click reports the
+//! reset to the default width, and the pointer affordance is the column-resize
+//! cursor over a band that lights while hovered or dragged. The band takes no
+//! width in the row: its negative margins lay it over the seam, above both
+//! columns, so the two columns meet directly.
 //!
-//! the former client port listened for the drag's moves on the `window`: the pointer
-//! leaves the band's few pixels as soon as the drag starts. The Dioxus tree
-//! has no window listener, so the drag lives in the [`DividerDrag`] store the
-//! root provides: the divider's `pointerdown` arms it with the drag's
+//! the former client port listened for the drag's moves on the `window`: the
+//! pointer leaves the band's few pixels as soon as the drag starts. The Dioxus
+//! tree has no window listener, so the drag lives in the [`DividerDrag`] store
+//! the root provides: the divider's `pointerdown` arms it with the drag's
 //! callback, and the root's `pointermove`, `pointerup`, and `pointercancel`
 //! handlers drive it — exactly the events the `window` listeners took. The
 //! sized column sits on one side of the divider, so a drag right widens a
@@ -20,8 +20,9 @@
 
 use dioxus_native::prelude::*;
 
+use super::style;
+
 use crate::window::input::f32_from_f64;
-use crate::window::resize::DIVIDER_WIDTH_PX;
 
 /// The side of the divider the sized column sits on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +43,7 @@ pub enum DividerName {
 }
 
 impl DividerName {
-    /// The `data-divider` value the former markup paints.
+    /// The `data-divider` value the band paints.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -208,10 +209,7 @@ pub fn PanelDivider(props: PanelDividerProps) -> Element {
         button {
             "type": "button",
             "aria-label": props.name.label(),
-            "data-divider": props.name.name(),
-            "data-divider-dragging": dragging.cloned().then_some(""),
-            class: "relative z-10 flex-none self-stretch border-0 p-0 hover:bg-[var(--canvas-border)] data-[divider-dragging]:bg-[var(--canvas-border)]",
-            style: "width: {DIVIDER_WIDTH_PX}px; margin-inline: -{DIVIDER_WIDTH_PX / 2.0}px; cursor: col-resize;",
+            style: style::divider_style(),
             onpointerdown: move |event: PointerEvent| {
                 // Only the primary button drags, as the former client `startDrag`
                 // did; the press itself forwards to the core through the
@@ -235,6 +233,7 @@ pub fn PanelDivider(props: PanelDividerProps) -> Element {
             ondoubleclick: move |_| {
                 props.on_reset.call(());
             },
+            ..style::divider_attrs(props.name.name(), dragging.cloned()),
         }
     }
 }

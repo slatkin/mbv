@@ -1344,6 +1344,70 @@ button[data-control] {
 	font-size: 12px;
 }
 
+/* The panel's look tokens (`gui-component-architecture` design D10, task 4.14):
+   one name per repeated panel mechanic — the box a shape paints, the compact
+   strip's still and progress line, the rail's ring, and the divider's band — so
+   PANEL BASE paints the frame, the rail, the strip, and the divider once and a
+   state changes only these values at its own `[data-panel]` root. The defaults
+   are the frame's: the column a state paints its content in. The level's inline
+   styles (`panel/style.rs`) name no colour, size, or radius of their own: they
+   read these tokens. The rail's width and the divider band's width are not
+   tokens: they are the numbers `arrangement.rs` and `resize.rs` compute with. */
+:root {
+	--panel-direction: column; /* the box's main axis */
+	--panel-align: stretch; /* the box's cross-axis alignment */
+	--panel-height: 100%; /* the box's height */
+	--panel-min-height: 0; /* the box's least height in its column */
+	--panel-shrink: 1; /* the box in its flex row */
+	--panel-padding: 0; /* the box's inner space */
+	--panel-gap: 0; /* the space between the box's children */
+	--panel-fill: none; /* the box's fill */
+	--panel-still-width: 96px; /* the compact strip's still */
+	--panel-still-height: 54px;
+	--panel-still-radius: calc(var(--radius) * 0.6); /* the still's corner */
+	--panel-strip-line-gap: calc(var(--mbv-cell-row) / 4); /* the strip's title, meta, and line space */
+	--panel-art-fill: var(--mbv-textMuted); /* the artwork's fill while none loads */
+	--panel-progress-height: 2px; /* the strip's progress line */
+	--panel-progress-radius: 9999px;
+	--panel-progress-track: var(--mbv-progressTrack); /* the line's track */
+	--panel-progress-fill: var(--mbv-accent); /* the line's played fraction */
+	--panel-ring-track: var(--mbv-progressTrack); /* the rail ring's track */
+	--panel-ring-arc: var(--mbv-accent); /* the rail ring's played arc */
+	--panel-divider-fill: transparent; /* the divider band at rest */
+	--panel-divider-fill-active: var(--canvas-border); /* the band hovered or dragged */
+	--panel-divider-cursor: col-resize; /* the band's pointer affordance */
+}
+
+/* The collapsed rail: the 72 px column at the window edge, its ring and
+   transport centred over the dim canvas fill. Its width is
+   `QUEUE_RAIL_WIDTH_PX`, the collapsed width the arrangement measures the
+   Library column against. */
+[data-panel="rail"] {
+	--panel-align: center;
+	--panel-shrink: 0;
+	--panel-padding: var(--mbv-cell-row) 0;
+	--panel-gap: var(--mbv-cell-row);
+	--panel-fill: var(--canvas-dim);
+}
+
+/* The compact strip: one row across the column's top over the playback band's
+   fill. */
+[data-panel="strip"] {
+	--panel-direction: row;
+	--panel-align: center;
+	--panel-height: auto;
+	--panel-padding: var(--mbv-cell-row) calc(var(--mbv-cell-col) * 2);
+	--panel-gap: calc(var(--mbv-cell-col) * 2);
+	--panel-fill: var(--mbv-queuePlaybackBand);
+}
+
+/* The divider band lights while hovered or dragged: the one look its two
+   pointer states share. */
+[data-panel="divider"]:hover,
+[data-panel="divider"][data-panel-divider-dragging] {
+	background: var(--panel-divider-fill-active);
+}
+
 /* The Settings row's look tokens (`gui-component-architecture` design D10,
    task 4.13): one name per repeated Settings mechanic — the setting row, the
    card that holds rows, the form well, and the loose lines a section paints

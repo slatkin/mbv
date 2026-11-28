@@ -119,9 +119,7 @@ fn panel_app(props: FixtureProps) -> Element {
     provide_context(epoch);
     // The divider drag store the Wide list column's divider drives (the app
     // root provides it; the tests drag no divider).
-    provide_context(use_hook(
-        crate::window::components::panel_divider::DividerDrag::new,
-    ));
+    provide_context(use_hook(crate::window::components::panel::DividerDrag::new));
     handle.borrow_mut().replace((state, epoch));
     rsx! {
         LibraryPanel {

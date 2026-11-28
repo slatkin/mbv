@@ -1,23 +1,24 @@
-//! The panel's rail state (task 5.7, the port of `CollapsedRail`;
-//! add-tauri-gui-client row 6.6, design D10): the panel collapsed to 72 px
-//! by the `z` toggle. The canvas's rail is the artwork with the played
-//! fraction as a ring around it, the transport's play/pause and next, the
-//! remaining time, and the control that expands the panel again.
+//! PANEL BASE's rail state (`gui-component-architecture` design D1, D10; the
+//! port of `CollapsedRail`, task 5.7 / add-tauri-gui-client row 6.6): the panel
+//! collapsed to 72 px by the `z` toggle. The canvas's rail is the artwork with
+//! the played fraction as a ring around it, the transport's play/pause and next,
+//! the remaining time, and the control that expands the panel again.
 //!
-//! The expand control reports the `collapse` target, so its press runs the
-//! same `z` toggle the expanded header's control runs — one core path for
-//! both directions, as the toggle's own rule ("pressing `z` again restores
-//! the previous state") requires. The rail paints nothing else: the queue
-//! and the footer belong to the expanded artboard, and the core keeps
-//! their state while the rail is up (the `gui-client` spec: the window
-//! holds no interaction state).
+//! The expand control reports the `collapse` target, so its press runs the same
+//! `z` toggle the expanded header's control runs — one core path for both
+//! directions, as the toggle's own rule ("pressing `z` again restores the
+//! previous state") requires. The rail paints nothing else: the queue and the
+//! footer belong to the expanded artboard, and the core keeps their state while
+//! the rail is up (the `gui-client` spec: the window holds no interaction
+//! state).
 
 use dioxus_native::prelude::*;
+
+use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::arrangement::QUEUE_RAIL_WIDTH_PX;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
@@ -26,9 +27,9 @@ use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
 
-/// The rail's width is the Queue panel's collapsed width (`arrangement.ts`),
-/// the same number the window measures the Library column against. The ring
-/// hugs the artwork, and its stroke spans the played fraction.
+/// The ring's geometry: the size and stroke the rail paints around the artwork.
+/// Both are numbers the played arc's `stroke-dasharray` is computed from, so they
+/// stay constants rather than look tokens.
 const RING_SIZE_PX: f32 = 52.0;
 const RING_STROKE_PX: f32 = 3.0;
 const RING_RADIUS_PX: f32 = (RING_SIZE_PX - RING_STROKE_PX) / 2.0;
@@ -37,7 +38,7 @@ const ART_SIZE_PX: f32 = RING_SIZE_PX - 2.0 * RING_STROKE_PX - 4.0;
 
 /// The props of the collapsed rail (the `CollapsedRail` props).
 #[derive(Props, Debug, Clone, PartialEq)]
-pub struct CollapsedRailProps {
+pub(super) struct CollapsedRailProps {
     /// The artwork the window carries for the active item (design D10):
     /// the playback section arms it on a change and `Panel` keeps it, so
     /// the rail paints the same art the expanded artboard showed. `None`
@@ -49,7 +50,7 @@ pub struct CollapsedRailProps {
 /// The collapsed rail: the ring and transport centred, the remaining time
 /// under them, and the expand control at the bottom.
 #[component]
-pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
+pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
 
@@ -99,6 +100,7 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
     } else {
         IconButtonTone::Focus
     };
+    let attrs = style::rail_attrs();
 
     rsx! {
         // The rail: the 72 px rail at the right window edge (design D1 of
@@ -106,9 +108,8 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
         // centred, the remaining time under them, and the expand control at
         // the bottom.
         div {
-            class: "flex h-full shrink-0 flex-col items-center",
-            style: "width: {QUEUE_RAIL_WIDTH_PX}px; padding: var(--mbv-cell-row) 0; gap: var(--mbv-cell-row); background: var(--canvas-dim);",
-            "data-panel-state": "rail",
+            style: style::rail_style(),
+            ..attrs,
             // The artwork with the played fraction as a ring around it: the
             // track circle in the progress-track role, the arc in the
             // accent. Each circle names `currentColor` and carries its role in
@@ -133,7 +134,7 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
                         r: "{RING_RADIUS_PX}",
                         fill: "none",
                         stroke: "currentColor",
-                        style: "color: var(--mbv-progressTrack);",
+                        style: "color: var(--panel-ring-track);",
                         "stroke-width": "{RING_STROKE_PX}",
                     }
                     circle {
@@ -142,7 +143,7 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
                         r: "{RING_RADIUS_PX}",
                         fill: "none",
                         stroke: "currentColor",
-                        style: "color: var(--mbv-accent);",
+                        style: "color: var(--panel-ring-arc);",
                         "stroke-width": "{RING_STROKE_PX}",
                         "stroke-linecap": "round",
                         "stroke-dasharray": "{played_arc} {RING_CIRCUMFERENCE_PX}",
@@ -156,7 +157,7 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     fallback: rsx! {
                         div {
                             class: "rounded-full",
-                            style: "width: {ART_SIZE_PX}px; height: {ART_SIZE_PX}px; background: var(--mbv-textMuted);",
+                            style: "width: {ART_SIZE_PX}px; height: {ART_SIZE_PX}px; background: var(--panel-art-fill);",
                         }
                     },
                 }

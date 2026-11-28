@@ -4,8 +4,6 @@
 pub mod art_image;
 pub mod attach_screen;
 pub mod bar;
-pub mod collapsed_rail;
-pub mod compact_strip;
 pub mod confirm_overlay;
 pub mod control;
 pub mod cursor_reveal;
@@ -55,7 +53,6 @@ pub mod library_workspace_table;
 pub mod list_frame_notices;
 pub mod list_row;
 pub mod panel;
-pub mod panel_divider;
 pub mod play_mark;
 pub mod playlists_panel;
 pub mod popup;

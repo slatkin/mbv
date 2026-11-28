@@ -39,7 +39,7 @@ use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::list_row::{
     FlatRow, LibraryTrailPart, TreeDepth, TreeLevel, TreeRow,
 };
-use crate::window::components::panel_divider::{DividerName, DividerSide, PanelDivider};
+use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
 use crate::window::components::popup::menu::{Menu, MenuLook};

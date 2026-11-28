@@ -29,9 +29,7 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
-use crate::window::components::panel_divider::{
-    DividerDrag, DividerName, DividerSide, PanelDivider,
-};
+use crate::window::components::panel::DividerDrag;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
@@ -50,7 +48,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
-use render::{library_column, overlay_layer, queue_column};
+use render::{library_column, overlay_layer, queue_column, queue_divider};
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
 /// `assets/app.css` over the Rust sources, and the output is committed.
@@ -606,13 +604,6 @@ pub fn App() -> Element {
     let mut gesture_cancel = drag_gesture;
     let mut gesture_leave = drag_gesture;
     let mut gesture_key = drag_gesture;
-    // The drag's width callback (D14): every step clamps and saves, as the
-    // the former client `dragQueueWidth` did. It needs no layout bump: the step writes the
-    // width the tree paints, so the frame that resolves the new inline width
-    // reports the change and the measure follows (D9).
-    let mut drag_widths = widths_store.clone();
-    let mut reset_widths = widths_store;
-    let drag_container = container;
 
     rsx! {
         {root_style_element()}
@@ -752,22 +743,7 @@ pub fn App() -> Element {
                                 widths,
                             )}
                             if two_columns && !panel.collapsed {
-                                // The Queue panel's divider (design D4): dragging
-                                // it resizes the Queue column and, with it, the
-                                // Library column the arrangement measures; a
-                                // double-click returns the canvas width.
-                                PanelDivider {
-                                    side: DividerSide::Right,
-                                    name: DividerName::Queue,
-                                    width: widths.queue,
-                                    on_drag: move |width| {
-                                        drag_widths
-                                            .drag_queue_width(width, drag_container.cloned().width);
-                                    },
-                                    on_reset: move |()| {
-                                        reset_widths.reset_queue_width();
-                                    },
-                                }
+                                {queue_divider(widths.queue, widths_store.clone(), container)}
                             }
                             {queue_column(
                                 queue_visible,

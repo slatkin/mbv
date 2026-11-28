@@ -1,24 +1,35 @@
-//! The player panel (`replace-tauri-with-blitz` task 5.1, the port of
-//! `Panel`): the panel's four states — the expanded canvas artboard,
-//! its queue folded to one line (`q`), the compact strip for a container
-//! shorter than 520 px, and the 72 px rail (`z`).
+//! PANEL BASE (`gui-component-architecture` design D1, D2, D10; invariant 38):
+//! the window's one panel. Every panel shape the window paints — the player
+//! panel's expanded artboard, its compact strip, its collapsed rail, and the
+//! two column dividers — paints through this level, so one frame, one divider,
+//! one rail, and one strip serve them all.
 //!
-//! The state comes from [`panel_state`] — the measured panel container size
-//! plus the Client core's two toggles — so the window picks the layout from
-//! the panel's own size, never the window's, and never from interaction
-//! state of its own (the `gui-client` spec). The measurement is the one `App`
-//! reports to the core as `LayoutReport.containerSize`, so the painted state
-//! and the core's capacity and hit map follow one size.
+//! A shape takes data: the measured container size and the Library panel's
+//! visibility for the panel entry, the artwork a state paints, the next item's
+//! title, and the divider's side, width, and acts. It takes no `Element`, no
+//! children, and no closure that returns one (design D2), so no consumer hands
+//! the level its own markup.
 //!
-//! The artwork is not held here: every playback section carries the art
-//! reference (design D7), so each state reads it from the section, and a
-//! state that mounts later paints the same reference.
+//! The panel's four states are the window's [`GuiPanelState`] (`window/panel.rs`,
+//! the measurement of the container and the Client core's two toggles). The
+//! base paints the state it is given and changes nothing: the collapse and the
+//! fold are the core's `z` and `q` (`gui-client`).
+//!
+//! The look lives in `assets/app.css`, keyed by the `data-panel` attribute a
+//! shape paints with its [`style::PanelLook`] name (design D10): each look sets
+//! only the panel tokens' values at its own root, and the level's inline styles
+//! name no colour, size, or radius but read those tokens through [`style`].
+
+mod divider;
+mod rail;
+mod strip;
+mod style;
+
+pub use divider::{DividerDrag, DividerName, DividerSide, PanelDivider, PanelDividerProps};
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::layout::LayoutSize;
-use crate::window::components::collapsed_rail::CollapsedRail;
-use crate::window::components::compact_strip::CompactStrip;
 use crate::window::components::folded_queue::FoldedQueue;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
@@ -67,29 +78,32 @@ pub fn Panel(props: PanelProps) -> Element {
         GuiPanelState::Rail => {
             // The collapsed rail (`z`): the ring, the transport, the
             // remaining time, and the control that expands the panel again.
+            // The rail paints its own frame and state, so no column wraps it.
             rsx! {
-                CollapsedRail { art }
+                rail::CollapsedRail { art }
             }
         }
         GuiPanelState::CompactStrip => {
             // The compact strip: the container is shorter than 520 px. The
             // strip paints from the playback and summary sections; the queue
             // and the footer are absent, and the core keeps their state.
+            let attrs = style::frame_attrs(layout);
             rsx! {
                 div {
-                    class: "flex h-full min-h-0 flex-col",
-                    "data-panel-state": "{layout.name()}",
-                    CompactStrip { next, art }
+                    style: style::panel_style(),
+                    ..attrs,
+                    strip::CompactStrip { next, art }
                 }
             }
         }
         state => {
             // The expanded artboard, with the queue rows or (`q`) their
             // one-line summary.
+            let attrs = style::frame_attrs(state);
             rsx! {
                 div {
-                    class: "flex h-full min-h-0 flex-col",
-                    "data-panel-state": "{state.name()}",
+                    style: style::panel_style(),
+                    ..attrs,
                     QueuePlaybackPanel {}
                     div {
                         class: "min-h-0 flex-1",
@@ -105,6 +119,3 @@ pub fn Panel(props: PanelProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;
