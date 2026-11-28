@@ -255,65 +255,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
         .peek()
         .as_ref()
         .map(|frame| frame.id.clone());
-
-    // A mount closes any pointer-anchored menu an earlier screen opened: the
-    // point belonged to the surface that left.
-    let mount_anchor = anchor;
-    use_effect(move || mount_anchor.close());
-
-    // The core holds one playlist open at a time — its open fact is a single
-    // playlist — while the window's tree writes the node the user opens
-    // (design D11). Keep only the node the last toggle opened, so a second
-    // open closes the first in the window too, also while neither playlist's
-    // items are in the frame.
-    let rule_states = states.clone();
-    let rule_id = tree_id.clone();
-    use_effect(move || {
-        let Some(id) = rule_id.clone() else {
-            return;
-        };
-        rule_states.update(&id, |state| {
-            if let Some(last) = state.open.last().cloned() {
-                state.open.retain(|key| *key == last);
-            }
-        });
-    });
-
-    // The window's list state owns the tree's open set (design D11): the tree
-    // writes the node the user opens and the core's one open playlist follows
-    // that act, so the frame mirrors no open fact back. The pick falls back to
-    // the first playlist while it names no row. The mirror follows the frame
-    // alone (`ListStates::mirror`), so a store write the frame has not
-    // answered yet never re-runs this effect to read the stale frame back over
-    // it; the repair reads the store through the same unfollowed read.
-    let sync_states = states.clone();
-    use_effect(move || {
-        let Some(frame) = sections.playlists.cloned() else {
-            return;
-        };
-        let id = frame.id.clone();
-        let picked = sync_states.peek_state(&id);
-        let held = picked
-            .selected
-            .as_ref()
-            .and_then(|key| pick_for_key(&frame, key))
-            .is_some();
-        if !held && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root) {
-            let key = first.key.clone();
-            sync_states.mirror(&id, move |state| state.selected = Some(key));
-        }
-    });
-
-    // The screen's close clears the core's open playlist
-    // (`close_gui_playlists`), so the window's open set clears with it: the
-    // frame carries no open fact, and a reopen must start with nothing open,
-    // as the core does.
-    let close_states = states.clone();
-    use_drop(move || {
-        if let Some(id) = tree_id {
-            close_states.mirror(&id, |state| state.open.clear());
-        }
-    });
+    screen_hooks(&sections, states.clone(), anchor, tree_id);
 
     let Some(frame) = sections.playlists.cloned() else {
         return rsx! {};
@@ -341,90 +283,9 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
         .as_ref()
         .and_then(|key| pick_for_key(&frame, key));
 
-    let tree = rsx! {
-        div {
-            "data-playlists-region": "tree",
-            class: if wide {
-                "flex min-h-0 flex-col flex-none border-r"
-            } else {
-                "flex min-h-0 flex-col min-w-0 flex-1"
-            },
-            style: if wide {
-                format!(
-                    "width: {}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);",
-                    props.list_width
-                )
-            } else {
-                "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
-            },
-            LibraryTreeView { frame: frame.clone() }
-        }
-    };
-    let hero = rsx! {
-        div {
-            "data-playlists-region": "hero",
-            class: if wide {
-                "flex min-h-0 min-w-0 flex-1 flex-col"
-            } else {
-                "flex flex-none flex-col"
-            },
-            style: "background: var(--canvas-library-column); overflow-y: auto;",
-            { hero_pane(&frame, &link, &states, &list_id, picked.as_ref()) }
-        }
-    };
-
-    let menu_view = anchor.point().zip(menu_pick).map(|(point, target)| {
-        let controls = controls_for(&target);
-        let entries: Vec<MenuEntry> = controls
-            .iter()
-            .map(|control| MenuEntry {
-                label: control.label().to_owned(),
-                tone: if *control == Control::Delete {
-                    MenuTone::Destructive
-                } else {
-                    MenuTone::Normal
-                },
-                ..MenuEntry::default()
-            })
-            .collect();
-        let select_link = link.clone();
-        let select_states = states.clone();
-        let select_list_id = list_id.clone();
-        let select_frame = frame.clone();
-        let select_anchor = anchor;
-        let on_select = Callback::new(move |index: usize| {
-            if let Some(control) = controls.get(index) {
-                run_control(
-                    &select_link,
-                    &select_states,
-                    &select_list_id,
-                    &select_frame,
-                    &target,
-                    *control,
-                );
-            }
-            select_anchor.close();
-        });
-        rsx! {
-            div {
-                class: "fixed",
-                style: "left: 0; top: 0; width: 0; height: 0; z-index: 30;",
-                // A press on the menu does not close it.
-                onpointerdown: move |event: PointerEvent| event.stop_propagation(),
-                Menu {
-                    look: MenuLook::RowActions,
-                    placement: PopupPlacement {
-                        top: Some(format!("{}px", point.y)),
-                        left: Some(format!("{}px", point.x)),
-                        ..PopupPlacement::default()
-                    },
-                    entries,
-                    on_select: Some(on_select),
-                    label: Some("Playlist actions".to_owned()),
-                }
-            }
-        }
-    });
+    let tree = tree_pane(&frame, wide, props.list_width);
+    let hero = hero_column(&frame, &link, &states, &list_id, picked.as_ref(), wide);
+    let menu = menu_view(anchor, menu_pick, &frame, &link, &states, &list_id);
 
     rsx! {
         div {
@@ -462,11 +323,190 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
                 {hero}
                 {tree}
             }
-            if let Some(menu_view) = menu_view {
-                {menu_view}
+            if let Some(menu) = menu {
+                {menu}
             }
         }
     }
+}
+
+/// Register the screen's hooks in one fixed order: the mount's menu close, the
+/// one-open rule, the pick mirror, and the open-set clear on drop.
+fn screen_hooks(
+    sections: &Sections,
+    states: ListStates,
+    anchor: MenuAnchor,
+    tree_id: Option<GuiListId>,
+) {
+    // A mount closes any pointer-anchored menu an earlier screen opened: the
+    // point belonged to the surface that left.
+    use_effect(move || anchor.close());
+
+    // The core holds one playlist open at a time — its open fact is a single
+    // playlist — while the window's tree writes the node the user opens
+    // (design D11). Keep only the node the last toggle opened, so a second
+    // open closes the first in the window too, also while neither playlist's
+    // items are in the frame.
+    let rule_states = states.clone();
+    let rule_id = tree_id.clone();
+    use_effect(move || {
+        let Some(id) = rule_id.clone() else {
+            return;
+        };
+        rule_states.update(&id, |state| {
+            if let Some(last) = state.open.last().cloned() {
+                state.open.retain(|key| *key == last);
+            }
+        });
+    });
+
+    // The window's list state owns the tree's open set (design D11): the tree
+    // writes the node the user opens and the core's one open playlist follows
+    // that act, so the frame mirrors no open fact back. The pick falls back to
+    // the first playlist while it names no row. The mirror follows the frame
+    // alone (`ListStates::mirror`), so a store write the frame has not
+    // answered yet never re-runs this effect to read the stale frame back over
+    // it; the repair reads the store through the same unfollowed read.
+    let sync_states = states.clone();
+    let sync_sections = sections.clone();
+    use_effect(move || {
+        let Some(frame) = sync_sections.playlists.cloned() else {
+            return;
+        };
+        let id = frame.id.clone();
+        let picked = sync_states.peek_state(&id);
+        let held = picked
+            .selected
+            .as_ref()
+            .and_then(|key| pick_for_key(&frame, key))
+            .is_some();
+        if !held && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root) {
+            let key = first.key.clone();
+            sync_states.mirror(&id, move |state| state.selected = Some(key));
+        }
+    });
+
+    // The screen's close clears the core's open playlist
+    // (`close_gui_playlists`), so the window's open set clears with it: the
+    // frame carries no open fact, and a reopen must start with nothing open,
+    // as the core does.
+    use_drop(move || {
+        if let Some(id) = tree_id {
+            states.mirror(&id, |state| state.open.clear());
+        }
+    });
+}
+
+/// The tree column: the neutral frame's rows, in the column the divider drags
+/// in Wide.
+fn tree_pane(frame: &GuiListFrame, wide: bool, list_width: f32) -> Element {
+    let class = if wide {
+        "flex min-h-0 flex-col flex-none border-r"
+    } else {
+        "flex min-h-0 flex-col min-w-0 flex-1"
+    };
+    let style = if wide {
+        format!(
+            "width: {list_width}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);"
+        )
+    } else {
+        "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
+    };
+    rsx! {
+        div {
+            "data-playlists-region": "tree",
+            class,
+            style,
+            LibraryTreeView { frame: frame.clone() }
+        }
+    }
+}
+
+/// The hero column: the picked row's control set, beside the tree in Wide and
+/// above it otherwise.
+fn hero_column(
+    frame: &GuiListFrame,
+    link: &CoreLink,
+    states: &ListStates,
+    list_id: &GuiListId,
+    picked: Option<&Pick>,
+    wide: bool,
+) -> Element {
+    let class = if wide {
+        "flex min-h-0 min-w-0 flex-1 flex-col"
+    } else {
+        "flex flex-none flex-col"
+    };
+    rsx! {
+        div {
+            "data-playlists-region": "hero",
+            class,
+            style: "background: var(--canvas-library-column); overflow-y: auto;",
+            { hero_pane(frame, link, states, list_id, picked) }
+        }
+    }
+}
+
+/// The right-click menu at the anchor point, `None` while the menu is closed or
+/// no row is picked.
+fn menu_view(
+    anchor: MenuAnchor,
+    pick: Option<Pick>,
+    frame: &GuiListFrame,
+    link: &CoreLink,
+    states: &ListStates,
+    list_id: &GuiListId,
+) -> Option<Element> {
+    let (point, target) = anchor.point().zip(pick)?;
+    let controls = controls_for(&target);
+    let entries: Vec<MenuEntry> = controls
+        .iter()
+        .map(|control| MenuEntry {
+            label: control.label().to_owned(),
+            tone: if *control == Control::Delete {
+                MenuTone::Destructive
+            } else {
+                MenuTone::Normal
+            },
+            ..MenuEntry::default()
+        })
+        .collect();
+    let select_link = link.clone();
+    let select_states = states.clone();
+    let select_list_id = list_id.clone();
+    let select_frame = frame.clone();
+    let on_select = Callback::new(move |index: usize| {
+        if let Some(control) = controls.get(index) {
+            run_control(
+                &select_link,
+                &select_states,
+                &select_list_id,
+                &select_frame,
+                &target,
+                *control,
+            );
+        }
+        anchor.close();
+    });
+    Some(rsx! {
+        div {
+            class: "fixed",
+            style: "left: 0; top: 0; width: 0; height: 0; z-index: 30;",
+            // A press on the menu does not close it.
+            onpointerdown: move |event: PointerEvent| event.stop_propagation(),
+            Menu {
+                look: MenuLook::RowActions,
+                placement: PopupPlacement {
+                    top: Some(format!("{}px", point.y)),
+                    left: Some(format!("{}px", point.x)),
+                    ..PopupPlacement::default()
+                },
+                entries,
+                on_select: Some(on_select),
+                label: Some("Playlist actions".to_owned()),
+            }
+        }
+    })
 }
 
 /// The hero: the picked row's title and its control set, or a hint while no
