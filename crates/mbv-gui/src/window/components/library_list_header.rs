@@ -44,14 +44,13 @@ use dioxus_native::prelude::*;
 
 use crate::gui_core::{GuiCollections, GuiDestinationKind, GuiLibraryView, GuiListSortFrame};
 
-use crate::window::components::header_icon_button::{
-    HEADER_ICON_SIZE, HEADER_ICON_STROKE_WIDTH, HeaderIconButton,
-};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::IconButton;
+use crate::window::components::control::tab::{Tab, TabKind};
 use crate::window::components::library_collection_dropdown::LibraryCollectionDropdown;
 use crate::window::components::library_filter_field::LibraryFilterField;
-use crate::window::components::library_sort_control::LibrarySortControl;
 use crate::window::components::library_view_dropdown::LibraryViewDropdown;
-use crate::window::icons::{ChevronsDownUp, ChevronsUpDown, RefreshCcw};
+use crate::window::library::state::LibraryState;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 
 /// What a destination paints at the left end of its heading line (design
@@ -196,36 +195,37 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                 div {
                     class: "flex flex-none items-center",
                     style: "gap: 6px;",
-                    HeaderIconButton {
-                        label: "Refresh",
-                        hook: "data-library-refresh",
-                        onpress: on_refresh,
+                    IconButton {
+                        glyph: ControlGlyph::Refresh,
+                        label: "Refresh".to_owned(),
                         // The refresh glyph spins while the destination's
                         // refresh is in flight (design D7).
-                        RefreshCcw {
-                            size: HEADER_ICON_SIZE,
-                            stroke_width: HEADER_ICON_STROKE_WIDTH,
-                            class: if refreshing { "animate-spin" } else { "" },
-                        }
+                        spin: refreshing,
+                        attrs: vec![Attribute::new("data-library-refresh", "", None, false)],
+                        onpress: on_refresh,
                     }
                     if let Some(tree) = tree {
-                        HeaderIconButton {
-                            label: "Expand all",
-                            hook: "data-library-expand-all",
+                        IconButton {
+                            glyph: ControlGlyph::ExpandAll,
+                            label: "Expand all".to_owned(),
+                            attrs: vec![Attribute::new(
+                                "data-library-expand-all",
+                                "",
+                                None,
+                                false,
+                            )],
                             onpress: tree.on_expand_all,
-                            ChevronsUpDown {
-                                size: HEADER_ICON_SIZE,
-                                stroke_width: HEADER_ICON_STROKE_WIDTH,
-                            }
                         }
-                        HeaderIconButton {
-                            label: "Collapse all",
-                            hook: "data-library-collapse-all",
+                        IconButton {
+                            glyph: ControlGlyph::CollapseAll,
+                            label: "Collapse all".to_owned(),
+                            attrs: vec![Attribute::new(
+                                "data-library-collapse-all",
+                                "",
+                                None,
+                                false,
+                            )],
                             onpress: tree.on_collapse_all,
-                            ChevronsDownUp {
-                                size: HEADER_ICON_SIZE,
-                                stroke_width: HEADER_ICON_STROKE_WIDTH,
-                            }
                         }
                     }
                     if let Some(collections) = collections.filter(|_| paints_collections) {
@@ -255,7 +255,7 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                     // item, right of the dropdown or the view dropdown when
                     // there is one.
                     if let Some(sort) = sort {
-                        LibrarySortControl { sort }
+                        {sort_control(&sort)}
                     }
                 }
             }
@@ -265,6 +265,50 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                 aria_label,
                 on_input,
                 on_accept,
+            }
+        }
+    }
+}
+
+/// The flat lists' sort control (gui-flat-list-sort design D7): one segmented
+/// control over the carried sort frame, so the five flat lists cannot drift in
+/// how a sort is picked. The core owns the choices, their paint order, and
+/// their labels; the window owns nothing but the press. The control is
+/// pointer-only and registers no key: a press calls
+/// `LibraryState::select_list_sort`, which sends the list-sort command and
+/// resets that list's scroll. It closes the heading line's trailing group, so
+/// it is the group's rightmost item.
+fn sort_control(frame: &GuiListSortFrame) -> Element {
+    let library = consume_context::<LibraryState>();
+    let target = frame.target;
+    rsx! {
+        div {
+            "data-control-group": "segmented",
+            role: "radiogroup",
+            "aria-label": "Sort",
+            "data-library-sort-control": "",
+            for choice in frame.choices.iter().copied() {
+                {
+                    let press_library = library.clone();
+                    rsx! {
+                        Tab {
+                            key: "{choice.label()}",
+                            label: choice.label().to_owned(),
+                            current: choice == frame.active,
+                            kind: TabKind::Segment,
+                            attrs: vec![
+                                Attribute::new("data-library-sort-choice", choice.label(), None, false),
+                                Attribute::new(
+                                    "aria-label",
+                                    format!("Sort by {}", choice.label()),
+                                    None,
+                                    false,
+                                ),
+                            ],
+                            onpress: move |()| press_library.select_list_sort(target, choice),
+                        }
+                    }
+                }
             }
         }
     }

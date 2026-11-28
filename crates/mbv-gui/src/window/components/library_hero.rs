@@ -32,7 +32,7 @@ use crate::bridge::frame::library::{album_pills, artist_page_pills};
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::library_artist_tracklist::LibraryArtistTracklist;
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{
     FALLBACK_PANE_WIDTH, HeroBlock, HeroHeader, HeroPaneWidth, LibraryHeroFrame,
 };
@@ -186,12 +186,7 @@ fn album_actions_row(
     let on_select =
         Callback::new(move |index: usize| press_menu_entry(&menu_library, &menu_id, index));
     rsx! {
-        LibraryHeroActions {
-            attr: "",
-            on_play: Some(on_play),
-            on_shuffle: Some(on_shuffle),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("", Some(on_play), Some(on_shuffle), Some(on_queue))}
         if !menu.is_empty() {
             button {
                 "type": "button",
@@ -322,12 +317,7 @@ fn artist_hero(
     // artist. The artist page offers no More actions control — the frame
     // carries no entries for it.
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "",
-            on_play: Some(on_play),
-            on_shuffle: Some(on_shuffle),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("", Some(on_play), Some(on_shuffle), Some(on_queue))}
     };
 
     rsx! {

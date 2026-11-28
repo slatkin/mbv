@@ -10,7 +10,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::clear_field_button::ClearFieldButton;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::use_focus_while::use_focus_while;
 use crate::window::library::state::LibraryState;
 
@@ -65,9 +66,13 @@ pub fn LibraryFilterField(props: LibraryFilterFieldProps) -> Element {
                 oninput: move |event: FormEvent| on_input.call(event.value()),
             }
             if !props.value.is_empty() {
-                ClearFieldButton {
-                    label: "Clear filter",
-                    on_clear: move |()| on_input.call(String::new()),
+                IconButton {
+                    glyph: ControlGlyph::Close,
+                    label: "Clear filter".to_owned(),
+                    look: IconButtonLook::Field,
+                    keeps_focus: true,
+                    attrs: vec![Attribute::new("data-field-clear", "", None, false)],
+                    onpress: move |()| on_input.call(String::new()),
                 }
             }
         }

@@ -27,7 +27,7 @@ use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksWorkspaceFrame, GuiLibraryDetail,
 };
 use crate::bridge::library::GuiLibraryCommand;
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_workspace_table::{
     LibraryWorkspaceTable, WorkspaceLoading, WorkspaceRow,
@@ -176,11 +176,7 @@ pub fn LibraryAudiobooksHero(props: LibraryAudiobooksHeroProps) -> Element {
         hero_command::<AudiobooksList>(&queue_library, &queue_detail, AudiobooksList::queue);
     });
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "abs",
-            on_play: Some(on_play),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("abs", Some(on_play), None, Some(on_queue))}
     };
 
     // The Workspace's press and play (design D12, D6): a press on a row does

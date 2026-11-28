@@ -33,7 +33,7 @@ use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::library_dropdown::{
     LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
 };
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_hero_heart::LibraryHeroHeart;
 use crate::window::components::library_workspace_table::{
@@ -328,11 +328,7 @@ pub fn LibraryShowsHero(props: LibraryShowsHeroProps) -> Element {
         );
     });
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "shows",
-            on_play: Some(on_play),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("shows", Some(on_play), None, Some(on_queue))}
     };
 
     // The Workspace's press and play (design D12, D6): a press on a row does

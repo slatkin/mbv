@@ -18,7 +18,7 @@ use dioxus_native::prelude::*;
 use super::library_hero::hero_backdrop;
 use crate::art::backdrop::BackdropStyle;
 use crate::bridge::frame::library::{GuiHomeHeroFrame, GuiHomeRowIdFrame, GuiLibraryDetail};
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_hero_heart::LibraryHeroHeart;
 use crate::window::library::hero::selected_with_hero;
@@ -106,11 +106,7 @@ pub fn LibraryHomeHero(props: LibraryHomeHeroProps) -> Element {
 
     let (header, block) = header_and_block(&hero);
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "home",
-            on_play: Some(on_play),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("home", Some(on_play), None, Some(on_queue))}
     };
 
     // The header band's backdrop (design D4): the shared art-to-backdrop mapping over

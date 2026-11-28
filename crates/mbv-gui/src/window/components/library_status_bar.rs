@@ -32,7 +32,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::chrome::GuiStatusBar;
 use crate::bridge::frame::library::{GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame};
-use crate::window::components::prefix_badge::PrefixBadge;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::library::status::library_location;
 use crate::window::sections::SectionRef;
 
@@ -89,9 +89,16 @@ pub fn LibraryStatusBar(props: LibraryStatusBarProps) -> Element {
                 span {
                     class: "overflow-hidden",
                     if props.status.prefix_armed {
-                        PrefixBadge {
-                            class: "font-bold",
-                            hook: "data-library-status-prefix",
+                        Pill {
+                            label: "PREFIX".to_owned(),
+                            kind: PillKind::Label,
+                            tone: PillTone::Accent,
+                            attrs: vec![Attribute::new(
+                                "data-library-status-prefix",
+                                "",
+                                None,
+                                false,
+                            )],
                         }
                     }
                 }

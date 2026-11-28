@@ -34,19 +34,15 @@ use crate::bridge::frame::playlists::{GuiOpenPlaylist, GuiPlaylistRow, GuiPlayli
 use crate::bridge::playlists::{GuiPlaylistAction, GuiPlaylistsCommand};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
-use crate::window::components::header_icon_button::{
-    HEADER_ICON_SIZE, HEADER_ICON_STROKE_WIDTH, HeaderIconButton,
-};
-use crate::window::components::library_hero_actions::{
-    ACCENT_STYLE, DESTRUCTIVE_STYLE, RAISED_STYLE,
-};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::list_row::{
     FlatRow, LibraryTrailPart, TreeDepth, TreeLevel, TreeRow,
 };
 use crate::window::components::panel_divider::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::queue_row_menu::QueueRowMenu;
 use crate::window::components::tree_guide::{GuideTone, NESTED_INSET_X, TOP_GUIDE_X, TreeGuide};
-use crate::window::icons::RefreshCcw;
 use crate::window::library::state::LibraryState;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
@@ -440,20 +436,18 @@ fn tree_column(
                 style: "font-size: 15px; font-weight: 600; color: var(--canvas-heading);",
                 "Playlists"
             }
-            HeaderIconButton {
-                label: "Refresh",
-                hook: "data-playlists-refresh",
-                onpress: Callback::new(move |()| {
-                    refresh_link.playlists(GuiPlaylistsCommand::Refresh { id: None });
-                }),
+            IconButton {
+                glyph: ControlGlyph::Refresh,
+                label: "Refresh".to_owned(),
+                look: IconButtonLook::Header,
                 // The refresh glyph spins while the playlist list's fetch is
                 // out — a press's refresh included, which sets the same
                 // loading flag the empty line reads.
-                RefreshCcw {
-                    size: HEADER_ICON_SIZE,
-                    stroke_width: HEADER_ICON_STROKE_WIDTH,
-                    class: if frame.loading { "animate-spin" } else { "" },
-                }
+                spin: frame.loading,
+                attrs: vec![Attribute::new("data-playlists-refresh", "", None, false)],
+                onpress: Callback::new(move |()| {
+                    refresh_link.playlists(GuiPlaylistsCommand::Refresh { id: None });
+                }),
             }
         }
         div {
@@ -663,19 +657,17 @@ fn hero_pane(
                         let run_frame = frame.clone();
                         let target = picked.clone();
                         rsx! {
-                            button {
+                            Pill {
                                 key: "{control.label()}",
-                                "type": "button",
-                                class: "flex items-center flex-none whitespace-nowrap",
-                                style: match control {
-                                    Control::Play => ACCENT_STYLE,
-                                    Control::Delete => DESTRUCTIVE_STYLE,
-                                    _ => RAISED_STYLE,
+                                label: control.label().to_owned(),
+                                tone: match control {
+                                    Control::Play => PillTone::Accent,
+                                    Control::Delete => PillTone::Destructive,
+                                    _ => PillTone::Raised,
                                 },
-                                onclick: move |_| {
+                                press: Some(Callback::new(move |()| {
                                     run_control(&run_link, &run_settings, &run_frame, &target, control);
-                                },
-                                "{control.label()}"
+                                })),
                             }
                         }
                     }

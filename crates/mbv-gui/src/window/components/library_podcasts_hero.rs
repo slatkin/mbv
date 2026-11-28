@@ -18,7 +18,7 @@ use dioxus_native::prelude::*;
 use super::library_hero::hero_backdrop;
 use crate::art::backdrop::BackdropStyle;
 use crate::bridge::frame::library::GuiLibraryDetail;
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::library::hero::hero_command;
 use crate::window::library::lettered::{LetteredDestination, PodcastsList};
@@ -84,11 +84,7 @@ pub fn LibraryPodcastsHero(props: LibraryPodcastsHeroProps) -> Element {
         hero_command::<PodcastsList>(&queue_library, &queue_detail, PodcastsList::queue);
     });
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "podcasts",
-            on_play: Some(on_play),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("podcasts", Some(on_play), None, Some(on_queue))}
     };
 
     // The header band's backdrop (design D4): the shared art-to-backdrop mapping over

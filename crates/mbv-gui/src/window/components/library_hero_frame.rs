@@ -31,6 +31,8 @@ use crate::art::backdrop::BACKDROP_HEIGHT;
 use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactRowFrame, GuiHeroPillFrame};
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::library_hero_cast::LibraryHeroCast;
 use crate::window::components::library_hero_detail::LibraryHeroDetail;
@@ -167,6 +169,47 @@ pub(super) fn own(attr: &'static str, part: &str) -> &'static str {
     // The name interns through [`library_attr`], so each distinct name is
     // built once and the per-render lookup key drops.
     library_attr(&prefix, part)
+}
+
+/// The Hero's action row (design D15): Play, Shuffle, and Enqueue, each
+/// painted only when the destination supplies its handler, in that order and
+/// only under a Play. The three are CONTROL BASE pills; the frame places the
+/// row, so a fix to one button's look lands in every Hero.
+pub(super) fn hero_actions(
+    attr: &'static str,
+    on_play: Option<Callback<()>>,
+    on_shuffle: Option<Callback<()>>,
+    on_queue: Option<Callback<()>>,
+) -> Element {
+    rsx! {
+        if let Some(on_play) = on_play {
+            Pill {
+                label: "Play".to_owned(),
+                tone: PillTone::Accent,
+                glyph: Some(ControlGlyph::Play),
+                attrs: vec![Attribute::new(own(attr, "play"), "", None, false)],
+                press: Some(on_play),
+            }
+            if let Some(on_shuffle) = on_shuffle {
+                Pill {
+                    label: "Shuffle".to_owned(),
+                    tone: PillTone::Raised,
+                    glyph: Some(ControlGlyph::Shuffle),
+                    attrs: vec![Attribute::new(own(attr, "shuffle"), "", None, false)],
+                    press: Some(on_shuffle),
+                }
+            }
+            if let Some(on_queue) = on_queue {
+                Pill {
+                    label: "Enqueue".to_owned(),
+                    tone: PillTone::Raised,
+                    glyph: Some(ControlGlyph::Plus),
+                    attrs: vec![Attribute::new(own(attr, "add"), "", None, false)],
+                    press: Some(on_queue),
+                }
+            }
+        }
+    }
 }
 
 /// The Hero's heading look (user request 2026-11-24, revised 2026-11-25): the

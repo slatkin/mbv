@@ -17,7 +17,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::{GuiEntryRowFrame, GuiLibraryDetail, GuiLibraryList};
-use crate::window::components::library_hero_actions::LibraryHeroActions;
+use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_workspace_table::{LibraryWorkspaceTable, WorkspaceRow};
 use crate::window::library::hero::hero_command;
@@ -115,11 +115,7 @@ pub fn LibraryFeedsHero(props: LibraryFeedsHeroProps) -> Element {
         hero_command::<FeedsList>(&queue_library, &queue_detail, FeedsList::queue);
     });
     let actions = rsx! {
-        LibraryHeroActions {
-            attr: "feeds",
-            on_play: Some(on_play),
-            on_queue: Some(on_queue),
-        }
+        {hero_actions("feeds", Some(on_play), None, Some(on_queue))}
     };
 
     // The list band's press and play (design D12): a press selects the entry

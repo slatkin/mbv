@@ -9,7 +9,8 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::checkbox_box::{CheckboxBox, CheckboxBoxElement};
-use crate::window::components::clear_field_button::ClearFieldButton;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::menu_card::MENU_CARD_STYLE;
 use crate::window::components::use_focus_while::use_focus_while;
 use crate::window::icons::{ChevronDown, ChevronUp};
@@ -314,9 +315,13 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
                                     ..filter_attrs,
                                 }
                                 if !filter.is_empty() {
-                                    ClearFieldButton {
-                                        label: "Clear filter",
-                                        on_clear: move |()| on_filter.call(String::new()),
+                                    IconButton {
+                                        glyph: ControlGlyph::Close,
+                                        label: "Clear filter".to_owned(),
+                                        look: IconButtonLook::Field,
+                                        keeps_focus: true,
+                                        attrs: vec![Attribute::new("data-field-clear", "", None, false)],
+                                        onpress: move |()| on_filter.call(String::new()),
                                     }
                                 }
                             }

@@ -294,9 +294,9 @@
 	--control-transform: none; /* the label's case */
 }
 
-/* The one control: an inline box that centres its content, so it shrinks to
-   its label where it sits and blockifies to a flex item where a flex row
-   holds it. A pressable control answers the pointer; a disabled one is
+/* The one control: an inline box that centres its content across its height,
+   so it shrinks to its label where it sits and blockifies to a flex item where
+   a flex row holds it. A pressable control answers the pointer; a disabled one is
    unavailable and takes no press. The hover look is the shared pointer veil
    (`button:not(:disabled):hover`), and a control that paints its own pointer
    look sets `--hover-veil: transparent` at its root. */
@@ -329,6 +329,7 @@ button[data-control] {
 	--control-height: 36px;
 	--control-padding: 0 14px;
 	--control-radius: 6px;
+	--control-justify: center;
 	--control-font-size: 13px;
 	--control-flex: none;
 	white-space: nowrap;
@@ -356,6 +357,7 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
+	--control-justify: center;
 	--control-flex: none;
 	white-space: nowrap;
 }
@@ -368,6 +370,7 @@ button[data-control] {
 	--control-height: 28px;
 	--control-padding: 0;
 	--control-justify: center;
+	--control-fill: none;
 	--control-border: 1px solid var(--canvas-border);
 	--control-ink: var(--canvas-muted);
 	--control-flex: none;
@@ -454,6 +457,8 @@ button[data-control] {
 	--control-border: 0;
 	--control-ink: var(--canvas-text);
 	--control-font-size: 13px;
+	--control-flex: none;
+	white-space: nowrap;
 }
 
 [data-control="pill"][data-control-kind="action"][data-control-tone="accent"] {

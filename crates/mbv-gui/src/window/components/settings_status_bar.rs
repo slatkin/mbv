@@ -10,7 +10,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::chrome::GuiStatusBar;
-use crate::window::components::prefix_badge::PrefixBadge;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 
 /// The screen's fixed keys (design D11), which `[keys]` does not configure,
 /// so the text is fixed.
@@ -45,9 +45,16 @@ pub fn SettingsStatusBar(props: SettingsStatusBarProps) -> Element {
                 style: "gap: 12px;",
                 "data-settings-status-hints": "",
                 if props.status.prefix_armed {
-                    PrefixBadge {
-                        class: "font-bold",
-                        hook: "data-settings-status-prefix",
+                    Pill {
+                        label: "PREFIX".to_owned(),
+                        kind: PillKind::Label,
+                        tone: PillTone::Accent,
+                        attrs: vec![Attribute::new(
+                            "data-settings-status-prefix",
+                            "",
+                            None,
+                            false,
+                        )],
                     }
                 }
                 if !props.status.prefix_armed {

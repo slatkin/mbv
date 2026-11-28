@@ -16,7 +16,8 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiSearchFrame;
-use crate::window::components::clear_field_button::ClearFieldButton;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::use_focus_while::use_focus_while;
 use crate::window::icons::Search;
 use crate::window::library::state::LibraryState;
@@ -195,13 +196,19 @@ fn paint_search_box(
         // The clear button at the field's right end, while the field holds
         // text.
         if !query.is_empty() {
-            ClearFieldButton {
-                label: "Clear search",
-                placement: "position: absolute; right: 4px; top: 50%; transform: translateY(-50%);",
-                on_clear: move |()| {
-                    clear_library.set_search_query(String::new());
-                    clear_library.focus_search_field();
-                },
+            div {
+                style: "position: absolute; right: 4px; top: 50%; transform: translateY(-50%);",
+                IconButton {
+                    glyph: ControlGlyph::Close,
+                    label: "Clear search".to_owned(),
+                    look: IconButtonLook::Field,
+                    keeps_focus: true,
+                    attrs: vec![Attribute::new("data-field-clear", "", None, false)],
+                    onpress: move |()| {
+                        clear_library.set_search_query(String::new());
+                        clear_library.focus_search_field();
+                    },
+                }
             }
         }
         if let Some(search) = search {

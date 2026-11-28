@@ -35,6 +35,7 @@ use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
+use crate::window::components::control::tab::{Tab, TabKind};
 use crate::window::components::library_dropdown::{
     LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
 };
@@ -245,9 +246,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         strip_width.cloned(),
     );
 
-    // The current tab's run: the tab bar's underline role in both strokes.
-    let underline = role_var(GuiRole::TabSelectedUnderline);
-
     // The Home icon's and the tabs' painted colours, resolved before the
     // markup. The icon tabs mark active in
     // mauve — the TabSelectedUnderline role — because the near-white
@@ -354,34 +352,21 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                         {
                             let current = Some(tab.position) == props.current_tab;
                             let position = tab.position;
-                            let label = tab.label.clone();
-                            let color = if current {
-                                canvas_var("heading")
-                            } else {
-                                canvas_var("muted")
-                            };
                             let tab_library = library.clone();
                             let tab_opened = props.on_destination_opened;
                             rsx! {
-                                button {
+                                Tab {
                                     key: "{position}",
-                                    "type": "button",
-                                    class: "flex items-center uppercase",
-                                    style: "height: 56px; padding: 0 12px; font-family: var(--font-mono); font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: {color};",
-                                    "aria-current": current.then_some("page"),
-                                    "data-library-tab": "{position}",
-                                    onclick: move |_| open_destination(&tab_library, position, tab_opened),
-                                    if current {
-                                        // The current tab's run: the canvas's two
-                                        // underline strokes around the label.
-                                        span {
-                                            class: "block",
-                                            style: "border-top: 2px solid {underline}; border-bottom: 2px solid {underline}; padding: 3px 1px 2px; line-height: 1;",
-                                            "{label}"
-                                        }
-                                    } else {
-                                        "{label}"
-                                    }
+                                    label: tab.label.clone(),
+                                    current,
+                                    kind: TabKind::Bar,
+                                    attrs: vec![Attribute::new(
+                                        "data-library-tab",
+                                        position.to_string(),
+                                        None,
+                                        false,
+                                    )],
+                                    onpress: move |()| open_destination(&tab_library, position, tab_opened),
                                 }
                             }
                         }
