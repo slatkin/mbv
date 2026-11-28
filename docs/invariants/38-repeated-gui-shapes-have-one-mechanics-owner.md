@@ -1,75 +1,125 @@
 # Invariant 38 — A repeated GUI shape has one mechanics owner
 
-**Scope:** GUI components under `crates/mbv-gui/src/window/components/`, their
-row-state inputs, and the window code that maps destination data onto them.
+**Scope:** the whole GUI Client (`crates/mbv-gui`): the window components and
+their composites, the window state and keys, the bridge frames and intents,
+and the core-thread path — every place a shape's mechanics can be painted,
+resolved, or reported a second time.
 
 ## The invariant
 
-1. Two GUI surfaces that share a semantic shape SHALL share the shape's
-   mechanics: chrome, state derivation, cursor or selection look, and input or
-   layout-report plumbing. A second implementation of those mechanics is a
-   review finding.
-2. A consumer supplies data, content, hooks, and handlers. It does not repeat
-   style strings, state enums, colour rules, row geometry, or mounted-mark
-   handling that belong to the shared shape.
-3. Shapes with different semantics or token families stay separate. A flat
-   Library row, a Workspace table row, and a Queue row need not be one
-   component. They share only the rules that are truly the same.
-4. A shared semantic state has one derivation. Different row shapes may lay out
-   that state differently, but they do not convert it again or derive its look
-   again.
-5. Sharing presentation does not move interaction authority. The existing
-   owner keeps cursor, focus, open state, and command dispatch. A shared part
-   reports its regions or marks; it does not invent a second input path.
+1. Every GUI surface is one shape with one mechanics owner: one component
+   holds its chrome, state derivation, cursor or selection look, and input or
+   layout-report plumbing. A Library list, the Queue, a Hero, a Workspace
+   table, a menu, a dialog, a bar, a Settings row, a panel, and the player
+   panel each have exactly one. A second implementation of a shape's
+   mechanics is a review finding.
+2. The level rule (`gui-component-architecture` design D1). A shape's
+   mechanics live at the highest level that all of its children share:
+   LIST BASE → LIBRARY LIST (→ FLAT, TREE) | QUEUE | WORKSPACE, HERO BASE,
+   CONTROL BASE, FIELD BASE, POPUP BASE (→ MENU, DIALOG), BAR BASE,
+   SETTINGS ROW, and PANEL BASE, with LIBRARY as the composite
+   (BAR + LIST + HERO + BAR) and TOAST as its own single owner. A child level
+   adds to its parent and never re-implements it. A level's parts are
+   `pub(in <level path>)`; only the level's entry component and its data
+   types are `pub`, so nothing outside the level can compose its parts.
+3. The sealed-extension rule. A child level extends its parent through a
+   sealed trait (for the list: `ListSource` and `RowExtra`, design D2) that
+   only modules inside the parent can implement. A consumer composes shapes
+   only through a level's entry component; it cannot reach a level's
+   internals, re-derive its state, or paint its parts itself.
+4. The data-only rule. A base's props hold data only: neutral frames and
+   intent sinks. No `Element`, no `children`, no closure that returns an
+   `Element`. Only a composite puts bases together. A consumer that supplies
+   its own rsx to a shared part is painting a second copy of that part.
+5. No exception. A surface may not claim different semantics, a different
+   token family, or a different size to keep its own copy of a mechanic.
+   Where variants differ, they differ in the token values set at their level
+   root (design D10); the mechanic's implementation stays one. There is no
+   "these shapes are different enough" escape hatch.
+6. One input path per shape. A shape's mechanics include its input: Dioxus
+   Native handlers, Blitz hover, and pointer markers that name the key target
+   (design D8). No surface adds a second input path, such as a region set the
+   core hit-tests.
+7. Interaction state stays with its owner (design D11). The window holds the
+   generic list state — scroll, hover, open nodes, filter text, rename draft —
+   keyed by `GuiListId`, and the core holds the Queue's active row, marks,
+   prefix mode, folds, and open menu. A consumer never mirrors or re-derives
+   that state.
 
 ## Why it matters
 
-The TUI convention is one owner and one painter for each semantic shape. A
-destination maps typed data onto that shape and cannot restate its look. The
-GUI has the same rule.
+One rule reaches only the surfaces that were wired by hand. The GUI grew one
+copy per destination and per surface, so a list fix or a look change goes into
+each copy, and the copies drift when one surface receives a fix and the other
+does not. Issue #1074 records the latest proof: the row parts were shared
+(`gui-unified-list-rows`), yet every list still composed them in its own
+painter.
 
-Without it, one rule reaches only the surfaces that were wired by hand. The
-GUI review found two concrete copies:
-
-- `LibraryWorkspaceTable` had `WorkspaceRowState`, its own played-title
-  rule, and duplicate `row_state` conversions in the Shows and Feeds Heroes,
-  while flat and tree rows use `GuiHomeRowStateFrame`. The
-  `gui-shared-workspace-row-state` change removed that copy.
-- The Queue chooser and the playback-target chooser repeated the same card
-  style, row geometry, cursor fill, menu roles, and mounted-mark handling.
-  The `gui-shared-chooser-menu` change removed that copy.
-
-The copies pass type checks and painted-structure tests. They drift later,
-when one surface receives a fix and the other does not.
+Invariant 38 previously did not stop this. Its consumer-composition rule let a
+surface rebuild a shape from shared parts, its different-semantics rule let
+every shape claim an exception, and `Element` props let a consumer hand its
+own rsx to a shared part. Every earlier partial migration passed through an
+`Element` slot. Rules 2 to 5 close those doors.
 
 ## How the code upholds it today
 
-- `LibraryListHeader`, `LibraryLetteredList`, `LibraryVirtualList`,
-  `LibraryWorkspaceTable`, `LibraryHeroFrame`, `DialogFrame`, `QueueRowMenu`,
-  `ChooserMenu`, `ChooserRow`, `ArtImage`, `TypedText`, `Truncate`, and
-  `TreeGuide` each own one shape's mechanics.
-- `QueueRowMenu` serves the Library row menu, Queue row menu, Playlists menu,
-  Settings value menus, and other context menus. Their entries differ; the
-  menu shell does not.
-- `ChooserMenu` and `ChooserRow` (`chooser_menu.rs`, `gui-shared-chooser-menu`)
-  serve the Queue chooser and the playback-target chooser, Refresh row
-  included. Their entries and marks differ; the card and row mechanics do not,
-  and each owner keeps its own interaction authority (rule 5).
-- `play_mark.rs` (`RowPlay`, `PlayMark`) is the one played-state derivation and
-  mark: the flat row, the tree row, the Workspace table, and the queue rows all
-  take their played title tone, weight, and mark from it
-  (`gui-played-row-marks`). Workspace rows carry `GuiHomeRowStateFrame`, the
-  frame the list rows carry; the Workspace table keeps its own playhead mark
-  (`gui-shared-workspace-row-state`).
-- The open `gui-unified-list-rows` change makes `FlatRow` and `TreeRow` the
-  canonical Library row painters and removes their caller-supplied look props.
-- The open `gui-row-hover-actions` change makes `RowHoverActions` the one
-  hover-controls painter for every row shape that shows those controls.
-- The open `gui-list-header-buttons` change makes `HeaderIconButton` the one
-  painter for the Library header's refresh and tree controls.
+- The neutral layer of `gui-component-architecture` sections 1 to 3 is in:
+  `bridge/frame/list.rs` and `bridge/frame/hero.rs` hold the neutral frames
+  (`GuiListFrame`, `GuiListRowFrame`, `GuiChoiceFrame`, `GuiHeroFrame`, and
+  their row, cell, action, letters, and notice types), `bridge/intent.rs`
+  holds the neutral intents (`GuiListIntent`, `GuiHeroIntent`,
+  `GuiPointerAct`), and the `gui_core` projections mint the frames and
+  resolve the intents per destination.
+- The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
+  `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
+  mark), `RowHoverActions`, `HeaderIconButton`, `QueueRowMenu`,
+  `ChooserMenu`, `TreeGuide`, and `toast_stack`.
+- The level tree of rule 2 does not exist yet. The failure list below records
+  every surface that still paints its own copy; each task of the change that
+  moves a surface removes its line.
 
 ## Where it currently fails
 
-- A future universal button or menu abstraction is not required. Extract a
-  part when the mechanics are the same. Keep different sizes, token families,
-  and interaction owners separate.
+- The Library lists: six painters (`LibraryList`, `LibraryShowsList`,
+  `LibraryHomeList`, `LibraryLetteredList`, the Playlists tree in
+  `playlists_panel`, and the Queue list in `queue_panel`) each compose the
+  shared row parts into their own list mechanics.
+- The viewports: three of them — the Library virtual window, the core-owned
+  Queue viewport, and the full-render Playlists and Workspace lists.
+- The Queue: `queue_panel` (with `row`, `row_cells`, `geometry`) and
+  `folded_queue` paint their own rows, fills, and reports, and the core owns
+  the viewport, hover, and drag state that D11 gives the window.
+- The Workspace tables: `library_workspace_table`, `library_tracklist`, and
+  `library_artist_tracklist` each paint the Hero body's list again.
+- The Heroes: every destination paints its own Hero (`library_hero`,
+  `library_home_hero`, `library_shows_hero`, `library_emby_hero`,
+  `library_favourites_hero`, `library_audiobooks_hero`,
+  `library_podcasts_hero`, `library_feeds_hero`), each composing
+  `LibraryHeroFrame` with its own action row and list band through `Element`
+  slots.
+- The controls: 38 component files build their own `button` and five build
+  their own `input`.
+- The menus: `queue_row_menu`, `chooser_menu`, `queue_chooser_menu`,
+  `menu_card`, `library_dropdown`, `library_collection_dropdown`,
+  `library_view_dropdown`, and the `track_chips` popover each own card and
+  entry mechanics.
+- The dialogs: `dialog_frame`, `confirm_overlay`, `daemon_lost_overlay`, and
+  `attach_screen` each own frame and button-row mechanics.
+- The bars: six separate headers, status bars, and footers
+  (`library_top_bar`, `library_list_header`, `queue_header`,
+  `library_status_bar`, `settings_status_bar`, `queue_footer`).
+- The Settings rows: `settings_row`, `settings_rows`, `settings_entry_row`,
+  `settings_card`, and `settings_checkbox_grid` each paint their own row
+  mechanics.
+- The panels: `panel`, `panel_divider`, `collapsed_rail`, `compact_strip`,
+  and the `queue_playback_panel` frame each own panel mechanics.
+- The input: two systems — the Library's Dioxus handlers, Blitz hover, and
+  pointer markers, versus the region sets (`window/layout/region_set.rs`)
+  that `core_thread/pointer.rs` hit-tests against `HitMap`.
+- The drag: two sites with no shared gesture — the Queue reorder and the
+  scrubber seek, each with its own state machine.
+- The destinations in the window: per-destination bridge frames
+  (`bridge/frame/library/`, `bridge/frame/playlists.rs`), per-destination
+  window state and key files (`window/library/`, about 3,000 lines), and 53
+  `GuiLibraryCommand` variants plus 9 `GuiPlaylistsCommand` variants that
+  name destination acts the neutral intents should carry.
