@@ -80,8 +80,8 @@ own rsx to a shared part. Every earlier partial migration passed through an
   destinations paint.
 - The level tree of rule 2 exists for the levels the change has built:
   CONTROL BASE, FIELD BASE, POPUP BASE (→ MENU, DIALOG), BAR BASE,
-  SETTINGS ROW, PANEL BASE, LIST BASE, and LIBRARY LIST (→ FLAT). HERO BASE,
-  the QUEUE level, and the Workspace-table level do not exist yet. The
+  SETTINGS ROW, PANEL BASE, LIST BASE, LIBRARY LIST (→ FLAT, TREE),
+  WORKSPACE, and HERO BASE. The QUEUE level does not exist yet. The
   failure list below records every surface that still paints its own copy;
   each task of the change that moves a surface removes its line.
 
@@ -99,19 +99,11 @@ own rsx to a shared part. Every earlier partial migration passed through an
 - The Queue: `queue_panel` (with `row`, `row_cells`, `geometry`) and
   `folded_queue` paint their own rows, fills, and reports, and the core owns
   the viewport, hover, and drag state that D11 gives the window.
-- The Workspace tables: `library_workspace_table`, `library_tracklist`, and
-  `library_artist_tracklist` each paint the Hero body's list again.
-- The Heroes: every destination paints its own Hero (`library_hero`,
-  `library_home_hero`, `library_shows_hero`, `library_emby_hero`,
-  `library_favourites_hero`, `library_audiobooks_hero`,
-  `library_podcasts_hero`, `library_feeds_hero`), each composing
-  `LibraryHeroFrame` with its own action row and list band through `Element`
-  slots.
 - The controls: the button-shaped controls (button, icon button, text button, tab, pill,
   switch, checkbox, pick button, hover action) paint CONTROL BASE, and their moved sites no
   longer build a second copy. What still fails: raw
   `button {` paint remains where its owning level has not taken it yet — the
-  row, hero, and workspace composites their own bullets name.
+  row and Queue composites their own bullets name.
 - The panels: the `queue_playback_panel` frame still owns its own panel mechanics.
 - The input: two systems — the Library's Dioxus handlers, Blitz hover, and
   pointer markers, versus the region sets (`window/layout/region_set.rs`)

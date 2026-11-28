@@ -25,7 +25,7 @@ use mbv_surfaces::gesture::DOUBLE_CLICK_SLOP;
 
 use crate::bridge::keys::DomKey;
 use crate::window::input::f32_from_f64;
-use crate::window::library::keys_shared::bare;
+use crate::window::library::keys::bare;
 
 /// The motion a press must cover before it is a drag rather than a click, in
 /// logical pixels: the pointer tolerance the window already carries for the

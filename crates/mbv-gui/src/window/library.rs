@@ -1,25 +1,16 @@
 //! The Library panel's window-content logic (`replace-tauri-with-blitz`, the
-//! port of `lib/library/`): the row model, the Hero's facts, the interaction
-//! state, the scroll stores, and the key routing. One Rust module per
-//! TypeScript module (D15).
+//! port of `lib/library/`): the interaction state, the section readers, the
+//! scroll stores, and the key routing. One Rust module per TypeScript module
+//! (D15).
 
-pub mod audiobooks_keys;
-pub mod audiobooks_workspace;
 pub mod favourites;
-pub mod feeds;
-pub mod feeds_keys;
-pub mod hero;
 pub mod keys;
-pub mod keys_shared;
-pub mod lettered;
 pub mod list;
-pub mod list_state;
 pub mod parts;
 pub mod reset;
 pub mod row_memo;
 pub mod scroll;
 pub mod search;
-pub mod shows_workspace;
 pub mod state;
 pub mod status;
 

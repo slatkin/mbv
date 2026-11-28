@@ -7,29 +7,56 @@
 //! open a destination, and the Library keys run while the pointer rests over
 //! the Library column. Every other key goes to the core.
 
-use super::keys_shared::is_list_and_hero_key;
-use super::parts::{library_shows_detail, library_shows_list};
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::library::{GuiDestinationList, GuiLibrarySection, GuiSearchFrame};
+use crate::bridge::frame::library::{GuiLibrarySection, GuiSearchFrame};
 use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::channel::CoreLink;
 use crate::window::input::KeyOutcome;
-use crate::window::library::shows_workspace::{
-    play_shows_episode, queue_shows_episode, shows_episode_at, step_shows_season,
-};
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
-use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
+use crate::window::pointer_target::{PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
 
-use super::keys_shared::{bare, core_target};
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
+use crate::window::components::list::viewport::ListMove;
 use crate::window::settings::keys::route_settings_key;
 use crate::window::settings::state::SettingsState;
+
+/// The panel a key's core answer names (design D2 of
+/// `gui-pointer-target-interaction`): the Queue list box when the pointer is
+/// over it, and no Queue target otherwise — the Library column, neither panel,
+/// or outside the window.
+#[must_use]
+pub(crate) fn core_target(pointer: &PointerTarget) -> KeyTarget {
+    match pointer.zone {
+        Some(PointerZone::Queue) => KeyTarget::Queue,
+        Some(PointerZone::Library) | None => KeyTarget::None,
+    }
+}
+
+/// Whether no modifier is held.
+#[must_use]
+pub(crate) fn bare(key: &DomKey) -> bool {
+    !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
+}
+
+/// The list movement each movement key names (design D3, D7).
+#[must_use]
+pub(crate) fn cursor_move(key: &str) -> Option<ListMove> {
+    match key {
+        "ArrowUp" => Some(ListMove::Up),
+        "ArrowDown" => Some(ListMove::Down),
+        "PageUp" => Some(ListMove::PageUp),
+        "PageDown" => Some(ListMove::PageDown),
+        "Home" => Some(ListMove::Home),
+        "End" => Some(ListMove::End),
+        _ => None,
+    }
+}
 
 /// The place of the destination tab a digit opens (design D3, step 3): `1`
 /// opens the first tab after Home, so the digit is the tab's place in the
@@ -246,61 +273,6 @@ fn route_filter_key(state: &LibraryState, key: &DomKey) -> KeyOutcome {
     }
 }
 
-/// The item the pointer's control names (design D2): the Hero's tracklist
-/// track while the tracklist carries the marker. The marker carries the row's
-/// id, so the tracklist's own model resolves it. With no row the key that acts
-/// on it sends no command.
-#[must_use]
-fn hovered_item_id(pointer: &PointerTarget) -> Option<String> {
-    let row = pointer.row.as_deref()?;
-    match pointer.list.as_ref()? {
-        PointerList::Tracklist => Some(row.to_owned()),
-        // Every other list's rows are answered by its own router: the Shows
-        // and Favourites key files, the Hero's controls, and a list level's own
-        // key map (task 6.3).
-        PointerList::Music
-        | PointerList::Home
-        | PointerList::Shows
-        | PointerList::Favourites
-        | PointerList::Emby
-        | PointerList::Audiobooks
-        | PointerList::Podcasts
-        | PointerList::Feeds
-        | PointerList::Workspace
-        | PointerList::Neutral(_) => None,
-    }
-}
-
-/// Play the item the pointer's control names (design D2's Enter): the list row,
-/// or the Hero's tracklist track while the pointer rests on the tracklist. With
-/// no item the key sends no command. Enter never picks: a mouse press picks the
-/// item for the Hero, and Enter plays. The tracklist marker routes through
-/// `play_library_track` (gui-music-artist-page design D6, spec "Enter plays the
-/// hovered artist page track"), so Enter, the hover Play, and the double-click
-/// share one path.
-fn play_hovered_item(state: &LibraryState, pointer: &PointerTarget) {
-    if pointer.list == Some(PointerList::Tracklist) {
-        if let Some(track_id) = pointer.row.as_deref() {
-            state.play_library_track(track_id);
-        }
-        return;
-    }
-    if let Some(item_id) = hovered_item_id(pointer) {
-        state.play_library_item(&item_id);
-    }
-}
-
-/// Route `a` to the item the pointer's control names (design D2, D8): add to
-/// queue. The Library takes the key while the pointer rests over the Library
-/// column, so the core's `a` chord never runs from here; with no item the key
-/// sends no command.
-fn route_item_key(state: &LibraryState, pointer: &PointerTarget) {
-    let Some(item_id) = hovered_item_id(pointer) else {
-        return;
-    };
-    state.queue_library_item(&item_id);
-}
-
 /// Close the window's open menu or overlay with Esc (design D2, step 1): the
 /// right-click item menu and the picked item's menu first, then the Narrow
 /// arrangement's Hero overlay, then the carried Search section — wherever the
@@ -394,237 +366,6 @@ fn route_search_key(
     }
 }
 
-/// Route a key to the active destination's keys (design D2, step 3): the
-/// control the pointer marks acts on it. Home, Music, the plain Emby library,
-/// Podcasts, and Feeds paint through the levels, so their lists take the one
-/// list map's keys; the Shows keys route their list and Hero (row 6.5), and
-/// the Audiobooks and Feeds keys route their Hero's Workspace (rows 9.1,
-/// 11.1). The Settings placeholder remains (row 8.1); a key under that
-/// destination goes to the core's router.
-fn route_panel_key(
-    state: &LibraryState,
-    key: &DomKey,
-    sections: &Sections,
-    lists: &ListStates,
-    pointer: &PointerTarget,
-) -> KeyOutcome {
-    let list = sections.library_list.peek();
-    match list.as_ref().map(|list| &list.destination) {
-        // Home, the plain Emby library, and Podcasts paint through LIBRARY LIST
-        // (tasks 6.4a, 6.4b): their keys are the one list map's, which ran
-        // before this route, so nothing here answers a key for them. No carried
-        // Library list paints no Library keys either: the core takes every one
-        // of them (design D2, D10).
-        Some(
-            GuiDestinationList::Home(_)
-            | GuiDestinationList::Emby(_)
-            | GuiDestinationList::Podcasts(_),
-        )
-        | None => KeyOutcome::Core(core_target(pointer)),
-        Some(GuiDestinationList::Shows(_)) => {
-            route_shows_panel_key(state, key, sections, lists, pointer)
-        }
-        Some(GuiDestinationList::Audiobooks(_)) => {
-            super::audiobooks_keys::route_audiobooks_panel_key(state, key, pointer)
-        }
-        Some(GuiDestinationList::Feeds(_)) => {
-            super::feeds_keys::route_feeds_panel_key(state, key, pointer)
-        }
-        Some(GuiDestinationList::Music(_)) => {
-            route_music_panel_key(state, key, sections, lists, pointer)
-        }
-    }
-}
-
-/// The Music destination's own keys (design D2, D12, task 7.2): the list's
-/// keys ran in the one LIBRARY LIST key map before this route, so what is left
-/// here is the control the pointer marks outside that list — the Music Hero's
-/// tracklist until task 8.3 moves it — and the keys no painted row answers,
-/// which stay the Library's (they act on the hovered track) or the core's.
-fn route_music_panel_key(
-    state: &LibraryState,
-    key: &DomKey,
-    sections: &Sections,
-    lists: &ListStates,
-    pointer: &PointerTarget,
-) -> KeyOutcome {
-    // `/` arms the list's `/` filter, whose field the level paints, wherever
-    // the pointer rests over the Library column (design D3, step 2). With no
-    // painted Music list there is no field to arm, so the core takes the key.
-    if key.key == "/" && bare(key) {
-        let painted = sections.library.peek();
-        let id = painted
-            .as_deref()
-            .map(|section| section.list.id.clone())
-            .filter(|_| LibraryState::library_shown(sections.library_list.peek().as_deref()));
-        if let Some(id) = id {
-            lists.open_filter(&id);
-            return KeyOutcome::Handled;
-        }
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    // Space stays the core's play and pause (design D2, step 4): the
-    // collection dropdown's trigger holds no keyboard focus, so the window
-    // never takes it.
-    if key.key == " " {
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    if !bare(key) {
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    // The movement keys are the list map's over the list and the core's
-    // anywhere else in the column (design D2, step 3), so they fall through.
-    match key.key.as_str() {
-        "Enter" => {
-            play_hovered_item(state, pointer);
-            KeyOutcome::Handled
-        }
-        "a" => {
-            route_item_key(state, pointer);
-            KeyOutcome::Handled
-        }
-        // Nothing else of the Library's answers this key: the core's router
-        // does (design D2, step 4).
-        _ => KeyOutcome::Core(core_target(pointer)),
-    }
-}
-
-/// The Shows destination's own keys (design D2, D12, task 7.3): the All tree's
-/// keys ran in the one LIBRARY LIST key map before this route, so what is left
-/// here is the control the pointer marks outside that list — the Shows Hero's
-/// episode Workspace until task 8.3 moves it — and the keys no painted row
-/// answers, which stay the Library's (they act on the hovered episode) or the
-/// core's.
-fn route_shows_panel_key(
-    state: &LibraryState,
-    key: &DomKey,
-    sections: &Sections,
-    lists: &ListStates,
-    pointer: &PointerTarget,
-) -> KeyOutcome {
-    // `/` arms the list's `/` filter, whose field the level paints, wherever
-    // the pointer rests over the Library column (design D3, step 2). With no
-    // painted Shows list there is no field to arm, so the core takes the key.
-    if key.key == "/" && bare(key) {
-        let painted = sections.library.peek();
-        let id = painted
-            .as_deref()
-            .map(|section| section.list.id.clone())
-            .filter(|_| LibraryState::library_shown(sections.library_list.peek().as_deref()));
-        if let Some(id) = id {
-            lists.open_filter(&id);
-            return KeyOutcome::Handled;
-        }
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    // Space stays the core's play and pause (design D2, step 4): the
-    // collection dropdown's trigger holds no keyboard focus, so the window
-    // never takes it.
-    if key.key == " " {
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    if !bare(key) {
-        return KeyOutcome::Core(core_target(pointer));
-    }
-    // The Hero's episode Workspace (design D12, D2 of
-    // `gui-pointer-target-interaction`): Left and Right step the season, Enter
-    // and `a` act on the episode the pointer marks, and the other list keys
-    // change nothing but are consumed. The Workspace keeps no cursor, so a
-    // movement key moves no row.
-    if pointer.list == Some(PointerList::Workspace) {
-        return route_shows_workspace_key(state, key, pointer);
-    }
-    // The movement keys are the list map's over the list and the core's
-    // anywhere else in the column (design D2, step 3), so they fall through.
-    match key.key.as_str() {
-        // Enter and `a` act on the Workspace episode the pointer marks; a
-        // marker that names none sends nothing, as every Library key does.
-        "Enter" | "a" => {
-            route_shows_enter_key(state, key, pointer);
-            KeyOutcome::Handled
-        }
-        // Nothing else of the Library's answers this key: the core's router
-        // does (design D2, step 4).
-        _ => KeyOutcome::Core(core_target(pointer)),
-    }
-}
-
-/// Run Enter or `a` against the Workspace episode the pointer marks (design
-/// D2): the marker carries the episode's stable Service id, and a marker that
-/// names no painted episode sends nothing. Outside the Workspace the key is
-/// consumed and changes nothing, as every Library key does.
-fn route_shows_enter_key(state: &LibraryState, key: &DomKey, pointer: &PointerTarget) {
-    if pointer.list != Some(PointerList::Workspace) {
-        return;
-    }
-    let detail_section = state.sections.library_detail.peek();
-    let Some(detail) = library_shows_detail(detail_section.as_deref()) else {
-        return;
-    };
-    let Some(episode) = pointer
-        .row
-        .as_deref()
-        .and_then(|row_id| shows_episode_at(detail, row_id))
-    else {
-        return;
-    };
-    let Some(lib_idx) = detail_shows_lib_idx(state) else {
-        return;
-    };
-    let episode_id = episode.episode_id.as_str();
-    if key.key == "a" {
-        queue_shows_episode(state, lib_idx, episode_id);
-        return;
-    }
-    play_shows_episode(state, lib_idx, episode_id);
-}
-
-/// The library index the Shows commands name, from the carried Shows list
-/// part: the Workspace's commands name it. `None` while another destination
-/// holds the window.
-fn detail_shows_lib_idx(state: &LibraryState) -> Option<usize> {
-    let list = state.sections.library_list.peek();
-    library_shows_list(list.as_deref()).map(|shows| shows.lib_idx)
-}
-
-/// Route a key to the Hero's Workspace (design D12, D2 of
-/// `gui-pointer-target-interaction`): Left and Right step the season, Enter and
-/// `a` act on the episode the pointer marks, and the other list keys change
-/// nothing but are consumed.
-fn route_shows_workspace_key(
-    state: &LibraryState,
-    key: &DomKey,
-    pointer: &PointerTarget,
-) -> KeyOutcome {
-    let detail_section = state.sections.library_detail.peek();
-    let Some(detail) = library_shows_detail(detail_section.as_deref()) else {
-        return KeyOutcome::Core(core_target(pointer));
-    };
-    let Some(lib_idx) = detail_shows_lib_idx(state) else {
-        return KeyOutcome::Core(core_target(pointer));
-    };
-    match key.key.as_str() {
-        "ArrowLeft" => {
-            step_shows_season(state, -1, lib_idx, detail);
-            KeyOutcome::Handled
-        }
-        "ArrowRight" => {
-            step_shows_season(state, 1, lib_idx, detail);
-            KeyOutcome::Handled
-        }
-        "Enter" | "a" => {
-            route_shows_enter_key(state, key, pointer);
-            KeyOutcome::Handled
-        }
-        _ if is_list_and_hero_key(&key.key) => KeyOutcome::Handled,
-        _ => KeyOutcome::Core(core_target(pointer)),
-    }
-}
-
-/// The Music destination's own keys (design D2, D12): `/` opens the filter, the
-/// movement keys scroll the list under the pointer, and Enter, `n`, and `a` act
-/// on the hovered row of the list or the Hero's tracklist.
-///
 /// Route the `Ctrl+K` chord and the Search field's keyboard hold (design D3,
 /// step 2 and 3, row 12.1): the Search field takes the keyboard wherever its
 /// element paints, and the top bar's Search control paints at the window's top
@@ -820,8 +561,8 @@ pub fn route_library_key(
     // (5) The Library keys run while the pointer rests over the Library column
     // (design D2, step 3). The carried Search section rides with them: its Esc
     // close needs it. A list the levels paint takes its own keys first: one
-    // route for every Library list, answered before the destination routes
-    // that the old painters still need.
+    // route for every Library list and every Hero's Workspace body (task
+    // 8.3), answered before the panel's own arming.
     if pointer.zone == Some(PointerZone::Library) {
         let painted = sections.library.peek();
         if let Some(outcome) = crate::window::components::list::library::route_library_list_key(
@@ -833,7 +574,23 @@ pub fn route_library_key(
         ) {
             return outcome;
         }
-        return route_panel_key(state, key, sections, lists, pointer);
+        // `/` arms the painted list's `/` filter (design D3, step 2): the
+        // field the level paints, wherever the pointer rests over the Library
+        // column. With no painted Library list there is no field to arm, so
+        // the core takes the key.
+        if key.key == "/" && bare(key) {
+            let id = painted
+                .as_deref()
+                .map(|section| section.list.id.clone())
+                .filter(|_| LibraryState::library_shown(sections.library_list.peek().as_deref()));
+            if let Some(id) = id {
+                lists.open_filter(&id);
+                return KeyOutcome::Handled;
+            }
+        }
+        // Every key the levels and the panel's fields do not answer is the
+        // core's (design D2, step 4).
+        return KeyOutcome::Core(core_target(pointer));
     }
     // (6) Every other key goes to the core's keyboard router.
     KeyOutcome::Core(target)

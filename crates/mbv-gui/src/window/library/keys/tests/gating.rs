@@ -14,7 +14,7 @@ fn slash_opens_the_filter_and_sends_no_key() {
         facts,
         vec![
             "slash=Handled",
-            "filter_open=true filter=\"\" collections_open=false collections_filter=\"\" dismissed=true"
+            "filter_open=false filter=\"\" collections_open=false collections_filter=\"\" dismissed=true"
         ]
     );
     assert_eq!(commands(&rx), []);

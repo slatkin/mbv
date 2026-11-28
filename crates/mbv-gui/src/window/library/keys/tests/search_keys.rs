@@ -61,7 +61,7 @@ fn route_key(
             alt_key: false,
         },
     };
-    let (lists, link) = super::super::super::keys_shared::tests::neutral_list_inputs();
+    let (lists, link) = super::neutral_list_inputs();
     let outcome = route_library_key(
         &dom,
         Some(&state.sections),
@@ -333,8 +333,9 @@ fn enter_with_no_highlighted_row_sends_nothing() {
     assert_eq!(commands(&rx), []);
 }
 
-// The Library list's own movement keys keep their job; the Search state holds
-// no highlight and stays unfocused.
+// A movement key over an old destination list marker routes to the core: the
+// old painters are gone, so no painted list answers it, and the Search state
+// holds no highlight and stays unfocused.
 #[test]
 fn no_search_key_acts_while_the_field_does_not_hold_the_keyboard() {
     let list = music_list(Vec::new());
@@ -357,7 +358,10 @@ fn no_search_key_acts_while_the_field_does_not_hold_the_keyboard() {
     });
     assert_eq!(
         facts,
-        ["down=Handled", "focused=false mounted=false highlight=None"]
+        [
+            "down=Core(None)",
+            "focused=false mounted=false highlight=None"
+        ]
     );
     assert_eq!(commands(&rx), []);
 }

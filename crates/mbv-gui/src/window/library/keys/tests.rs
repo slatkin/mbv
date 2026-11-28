@@ -8,6 +8,19 @@
 
 use std::sync::{Arc, Mutex, mpsc};
 
+/// The two inputs the LIBRARY LIST key map reads beside the pointer: the
+/// window's list state, and a core link no scenario here sends through (the
+/// pointer marks no list a level paints, so that map answers nothing). The
+/// link carries a channel of its own, so the recording link receives only
+/// the commands a route under test sends.
+fn neutral_list_inputs() -> (crate::window::list_states::ListStates, CoreLink) {
+    let (tx, _rx) = mpsc::channel();
+    (
+        crate::window::list_states::ListStates::new(),
+        CoreLink::new(tx),
+    )
+}
+
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -178,7 +191,7 @@ fn route_with(
     arrangement: GuiArrangement,
     pointer: &PointerTarget,
 ) {
-    let (lists, link) = super::super::keys_shared::tests::neutral_list_inputs();
+    let (lists, link) = neutral_list_inputs();
     let outcome = route_library_key(
         &key(value, shift),
         Some(sections),
@@ -204,26 +217,6 @@ fn route_under(state: &LibraryState, facts: &Facts, name: &str, value: &str, zon
         zone: Some(zone),
         list: None,
         row: None,
-    };
-    route_with(
-        state,
-        facts,
-        name,
-        value,
-        false,
-        &state.sections,
-        GuiArrangement::Wide,
-        &pointer,
-    );
-}
-
-/// Route one keydown with the pointer over the Hero's tracklist, resting on the
-/// track `row`.
-fn route_hero(state: &LibraryState, facts: &Facts, name: &str, value: &str, row: &str) {
-    let pointer = PointerTarget {
-        zone: Some(PointerZone::Library),
-        list: Some(PointerList::Tracklist),
-        row: Some(row.to_owned()),
     };
     route_with(
         state,
