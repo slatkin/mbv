@@ -332,7 +332,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.13 Home and Emby, Favourites included (task 3.3).
 - [x] 13.14 Audiobooks, Podcasts, and Feeds (task 3.4).
 - [x] 13.15 Playlists: open, toggle, rename, delete, row actions, item actions (task 3.5).
-- [ ] 13.16 Search, and the Hero acts of every destination (task 3.6).
+- [x] 13.16 Search, and the Hero acts of every destination (task 3.6).
 
 ### Bases and the window (`crates/mbv-gui` contract tests)
 
