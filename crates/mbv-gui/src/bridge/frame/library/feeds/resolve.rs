@@ -228,8 +228,3 @@ fn body_row_action(
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

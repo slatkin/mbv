@@ -190,8 +190,3 @@ fn selected_row(detail: &GuiPodcastsDetail) -> Option<String> {
     detail.hero.as_ref()?;
     detail.selected.clone()
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

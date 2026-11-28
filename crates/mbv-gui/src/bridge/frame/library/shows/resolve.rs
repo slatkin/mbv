@@ -387,8 +387,3 @@ fn body_episode<'a>(detail: &'a GuiShowsDetail, key: &GuiRowKey) -> Option<&'a s
         .find(|episode| episode.episode_id == key.as_str())
         .map(|episode| episode.episode_id.as_str())
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

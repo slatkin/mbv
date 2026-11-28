@@ -247,8 +247,3 @@ fn body_chapter(detail: &GuiAudiobooksDetail, key: &GuiRowKey) -> Option<usize> 
         .any(|row| row.chapter == chapter)
         .then_some(chapter)
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

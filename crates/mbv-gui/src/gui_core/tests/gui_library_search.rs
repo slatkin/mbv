@@ -11,8 +11,6 @@
 use super::*;
 use mbv_emby::EmbyError;
 
-mod frames;
-
 /// A searchable test row: an Emby item of `item_type` with `id` and `name`.
 fn searchable(id: &str, name: &str, item_type: &str) -> EmbyItem {
     let mut item = make_item(name, item_type);

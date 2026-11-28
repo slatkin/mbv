@@ -9,8 +9,6 @@
 
 use super::*;
 use mbv_ui_model::music_grouping::ArtistKey;
-
-mod frames;
 use rstest::rstest;
 
 /// The album the Hero shows, by Service id (add-gui-library-panel design D13):

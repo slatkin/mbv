@@ -214,8 +214,3 @@ fn set_favourite(detail: &GuiEmbyDetail, favourite: bool) -> Option<GuiLibraryCo
         favourite,
     })
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

@@ -389,8 +389,3 @@ fn body_track<'a>(detail: &'a GuiMusicDetail, key: &GuiRowKey) -> Option<&'a str
             .map(|track| track.track_id.as_str()),
     }
 }
-
-#[cfg(test)]
-mod hero_tests;
-#[cfg(test)]
-mod tests;

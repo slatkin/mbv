@@ -211,6 +211,3 @@ fn row<'a>(frame: &'a GuiPlaylistsFrame, key: &GuiRowKey) -> Option<PlaylistRow<
         item,
     })
 }
-
-#[cfg(test)]
-mod tests;

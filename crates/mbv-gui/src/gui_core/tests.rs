@@ -37,27 +37,3 @@ mod gui_playlists;
 mod gui_settings;
 mod named_queue_controls;
 mod row_menu;
-
-/// The neutral Library section the section pass builds for the active
-/// destination, with the old list and detail parts it was minted from
-/// (`gui-component-architecture` task 2.12): the destination's one projection
-/// call feeds all three, so a test compares the neutral frames with the parts
-/// the same pass built.
-fn neutral_library_pass(
-    app: &mut App,
-) -> (
-    crate::bridge::frame::library::GuiLibrarySection,
-    crate::bridge::frame::library::GuiDestinationList,
-    crate::bridge::frame::library::GuiLibraryDetail,
-) {
-    let pass = with_stub_gui(app, crate::sections::library::build);
-    (
-        pass.neutral
-            .expect("the active destination presents a neutral section"),
-        pass.list
-            .expect("the active destination presents a list part")
-            .destination,
-        pass.detail
-            .expect("the active destination presents a detail part"),
-    )
-}

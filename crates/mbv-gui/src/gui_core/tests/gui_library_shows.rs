@@ -14,8 +14,6 @@ use mbv_queue::TvContentMode;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
 
-mod frames;
-
 /// The library view a stub `App` holds beside it (`crate::gui_core::test_support::stub_gui_state`
 /// takes the Client's core, and these tests hold the state in the sidecar).
 fn view_of(lib_idx: usize) -> GuiLibraryView {

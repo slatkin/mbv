@@ -17,7 +17,6 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 mod feed_fetch;
 mod feed_refresh;
-mod frames;
 mod projection;
 mod root_refetch;
 

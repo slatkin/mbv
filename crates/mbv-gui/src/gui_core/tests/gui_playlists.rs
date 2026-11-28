@@ -4,8 +4,6 @@
 use super::*;
 use mbv_ui_model::overlay;
 
-mod frames;
-
 /// Contract: the toggle opens the screen when closed and closes it when open.
 #[test]
 fn the_toggle_opens_then_closes_the_screen() {

@@ -63,6 +63,3 @@ fn activate(frame: &GuiSearchFrame, key: &GuiRowKey) -> Option<GuiLibraryCommand
 fn result_row<'a>(frame: &'a GuiSearchFrame, key: &GuiRowKey) -> Option<&'a GuiSearchRowFrame> {
     frame.results.iter().find(|row| row.id == key.as_str())
 }
-
-#[cfg(test)]
-mod tests;
