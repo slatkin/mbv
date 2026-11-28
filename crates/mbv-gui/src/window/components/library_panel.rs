@@ -55,7 +55,6 @@ use crate::gui_core::GuiLibraryView;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::hero::HeroView;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
-use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
@@ -251,11 +250,15 @@ fn hero_painter(
                 HeroView { frame, list: section.list.id.clone() }
             }
         }
-        LibraryPair::Podcasts(..) => rsx! {
-            LibraryPodcastsHero {
-                detail: detail.clone(),
+        // Podcasts' Hero paints through HERO BASE (task 8.3), the same one
+        // level Music paints.
+        LibraryPair::Podcasts(..) => {
+            let section = neutral?;
+            let frame = section.hero.clone()?;
+            rsx! {
+                HeroView { frame, list: section.list.id.clone() }
             }
-        },
+        }
         // Feeds' Hero paints through HERO BASE (task 8.3), the same one level
         // Music paints.
         LibraryPair::Feeds(..) => {
