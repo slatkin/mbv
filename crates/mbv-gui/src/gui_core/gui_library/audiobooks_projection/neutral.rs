@@ -386,3 +386,6 @@ fn chapter_row(row: &GuiAudiobooksChapterRow, playing: bool) -> GuiListRowFrame 
         },
     }
 }
+
+#[cfg(test)]
+mod tests;
