@@ -358,7 +358,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [ ] 13.26 Row roles: one test per role (task 5.3).
 - [ ] 13.27 Hover and notices: hover actions paint on the hovered row, a context press sends
   `Menu`, a notice replaces the rows (task 5.4).
-- [ ] 13.28 Reorder and active row: a drop sends `Reorder(key, anchor)`, the ghost and insertion
+- [x] 13.28 Reorder and active row: a drop sends `Reorder(key, anchor)`, the ghost and insertion
   line paint only during a drag, the active row paints its fill (task 5.5).
 - [ ] 13.29 LIBRARY LIST letters: letters paint under a name sort only, a rail press scrolls to
   the letter (task 6.1).
