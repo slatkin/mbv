@@ -9,10 +9,12 @@ use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
+use crate::gui_core::ALL_KEY;
 
 const LIB_ID: &str = "lib-mixed";
 
@@ -40,6 +42,48 @@ fn library_app(items: Vec<EmbyItem>) -> App {
             0,
             crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(items),
         );
+    });
+    app
+}
+
+/// One root folder of a home-video library: a category the selector offers.
+fn folder(id: &str, name: &str) -> EmbyItem {
+    let mut item = make_item(name, "Folder");
+    item.id = id.to_string();
+    item.is_folder = true;
+    item
+}
+
+/// A stub `App` whose `YouTube` home-video library is active in the feed-group
+/// mode, with its root listing holding one folder per `(id, name)` pair: the
+/// state a landed root listing leaves, read with no Service behind it.
+fn home_video_app(folders: &[(&str, &str)]) -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("YouTube", "CollectionFolder");
+    library.id = LIB_ID.into();
+    library.collection_type = "homevideos".into();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
+    let items = folders.iter().map(|(id, name)| folder(id, name)).collect();
+    app.edit_library_for_test(0, |library| {
+        library.nav_stack.push(BrowseLevel {
+            parent_id: LIB_ID.to_owned(),
+            title: "YouTube".to_owned(),
+            items,
+            rows: ServerRows::new(0),
+            resting: BrowseResting::new(0, 0),
+            item_types: None,
+            unplayed_only: false,
+            sort_by: "SortName".to_owned(),
+            sort_order: "Ascending".to_owned(),
+            loading: false,
+            all_items: None,
+            letter_filter: None,
+            tv_content_mode: None,
+            music_grouping: None,
+        });
     });
     app
 }
@@ -90,6 +134,35 @@ fn the_same_item_carries_the_same_play_mark_in_the_plain_and_favourites_lists() 
         row(&favourites.list, "m-1").play,
         row(&plain.list, "m-1").play,
         "both lists carry the one shared play state, so the mark is the same"
+    );
+}
+
+/// Contract (user requirement, one view dropdown): the home-video library's
+/// header carries one dropdown — the collection selector's own frame — whose
+/// entries are All, every category the library lists, and Favourites.
+#[test]
+fn the_home_video_header_carries_one_dropdown_over_categories_and_favourites() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = home_video_app(&[("f-1", "Channel 1"), ("f-2", "Channel 2")]);
+
+    let frame = section_of(&mut app);
+    let choices = &frame.list.header.choices;
+
+    assert_eq!(choices.len(), 1, "the header mints one dropdown");
+    assert_eq!(
+        choices[0].id.as_str(),
+        COLLECTIONS_CHOICE_ID,
+        "the one dropdown is the frame the core resolves"
+    );
+    let keys: Vec<&str> = choices[0]
+        .entries
+        .iter()
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert_eq!(
+        keys,
+        [ALL_KEY, "f-1", "f-2", "favourites"],
+        "the dropdown offers All, every category, and Favourites"
     );
 }
 

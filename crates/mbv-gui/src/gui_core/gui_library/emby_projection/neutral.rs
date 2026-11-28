@@ -19,10 +19,10 @@
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}:{view}`; the index itself is the core's |
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, and the All entry plus every root folder with its checked flag), present exactly in the feed-group mode |
+//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, every root folder with its checked flag, and the Favourites entry that selects the Favourites view), present exactly in the feed-group mode, whose header paints no other dropdown |
 //! | `collection_names` | no neutral field: the Library Status bar's location reads it, not the list |
 //! | `feed_group` | no neutral field: the rows' own subtitles, gutter dates, and letters carry the mode's difference |
-//! | `view` | the id's view segment and the header's one view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
+//! | `view` | the id's view segment, and — in the plain mode alone, whose header carries no collection selector — the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `emby-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the row's stable Service id |
@@ -88,8 +88,8 @@ use crate::bridge::frame::list::{
     GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
-    GuiHeroHeart, GuiLibraryView,
+    GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
+    GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView,
 };
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
@@ -194,10 +194,11 @@ fn selected_title(projection: &GuiEmbyProjection) -> Option<String> {
         .map(|row| row.title.clone())
 }
 
-/// The list header's facts (design D6): the Emby mark, the collection
-/// selector, the view dropdown, the All view's sort control, the refresh
-/// control, and the `/` filter field, whose placeholder names the selected
-/// collections.
+/// The list header's facts (design D6): the Emby mark, the mode's one dropdown
+/// — the collection selector carrying the Favourites entry in the feed-group
+/// mode, the view dropdown elsewhere — the All view's sort control, the
+/// refresh control, and the `/` filter field, whose placeholder names the
+/// selected collections.
 fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
@@ -206,16 +207,7 @@ fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderF
         } else {
             None
         },
-        choices: projection
-            .collections
-            .as_ref()
-            .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
-            .into_iter()
-            .chain(std::iter::once(view_choice(
-                GuiDestinationKind::Library { lib_idx },
-                projection.view,
-            )))
-            .collect(),
+        choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
             label: "Filter items".to_owned(),
@@ -224,6 +216,35 @@ fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderF
         expand_all: false,
         collapse_all: false,
     }
+}
+
+/// The header's dropdowns (design D6, D7; user requirement, one view
+/// dropdown): the feed-group mode paints its one selector frame, which carries
+/// the Favourites entry beside the collection rows, and every other library
+/// paints the view dropdown alone, because its header carries no selector.
+fn header_choices(lib_idx: usize, projection: &GuiEmbyProjection) -> Vec<GuiChoiceFrame> {
+    match projection.collections.as_ref() {
+        Some(collections) => vec![feed_group_choice(collections, projection.view)],
+        None => vec![view_choice(
+            GuiDestinationKind::Library { lib_idx },
+            projection.view,
+        )],
+    }
+}
+
+/// The feed-group mode's one dropdown (user requirement, one view dropdown):
+/// the collection selector's All row, every root folder with its checked flag,
+/// the checkbox mark, and the filter row, with the Favourites entry as its last
+/// row. The mode paints this frame alone, so its header offers no second view
+/// dropdown and Favourites is reachable from the one it has.
+fn feed_group_choice(collections: &GuiCollections, active: GuiLibraryView) -> GuiChoiceFrame {
+    let mut frame = collections_choice(COLLECTIONS_CHOICE_ID, collections);
+    frame.entries.push(GuiChoiceEntryFrame {
+        key: GuiChoiceKey::new(GuiLibraryView::Favourites.key()),
+        label: GuiLibraryView::Favourites.label().to_owned(),
+        checked: active.is_favourites_view(),
+    });
+    frame
 }
 
 /// The filter field's placeholder (design D6): the selected collections' names,

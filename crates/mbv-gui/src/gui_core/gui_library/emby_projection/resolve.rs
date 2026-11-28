@@ -171,10 +171,13 @@ fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryC
     }
 }
 
-/// A header dropdown's press (design D7): the collection selector toggles its
-/// folder or selects All, and the view dropdown selects one of the
-/// destination's own views. A choice id the list carries no control for runs
-/// nothing, and so does an entry the destination does not offer.
+/// A header dropdown's press (design D7; user requirement, one view dropdown):
+/// the collection selector toggles its folder or selects All, and its
+/// Favourites entry — the feed-group mode's one dropdown carries it beside the
+/// folders — selects the destination's Favourites view. The view dropdown
+/// selects one of the destination's own views. A choice id the list carries no
+/// control for runs nothing, and so does an entry the destination does not
+/// offer.
 fn choose(
     lib_idx: usize,
     list: &GuiEmbyProjection,
@@ -182,6 +185,9 @@ fn choose(
     key: &GuiChoiceKey,
 ) -> Option<GuiLibraryCommand> {
     match id.as_str() {
+        COLLECTIONS_CHOICE_ID if key.as_str() == GuiLibraryView::Favourites.key() => {
+            view_command(lib_idx, key)
+        }
         COLLECTIONS_CHOICE_ID => list
             .collections
             .as_ref()

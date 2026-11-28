@@ -2,12 +2,14 @@
 //! (gui-component-architecture design D7, task 13.13): the core resolves an
 //! Activate keyed by a row's stable identity to the play command the
 //! destination's own double-click runs, and the Favourites view resolves the
-//! same item id through the shared play command. The projections read the
-//! seeded `App` and GUI state alone, so no Service, worker, or mock transport
-//! runs.
+//! same item id through the shared play command. The feed-group home-video
+//! library's one header dropdown resolves its Favourites entry to the
+//! Favourites view and a category entry to the collection toggle. The
+//! projections read the seeded `App` and GUI state alone, so no Service,
+//! worker, or mock transport runs.
 
 use super::*;
-use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiHomeRowId;
 use crate::gui_core::gui_library::GuiSectionRequest;
@@ -15,6 +17,12 @@ use rstest::rstest;
 
 /// The stub's plain Emby library id.
 const MOVIES: &str = "lib-movies";
+
+/// The stub's feed-group home-video library id.
+const YOUTUBE: &str = "lib-youtube";
+
+/// The root folder of the home-video library's listing.
+const CHANNEL: &str = "f-1";
 
 /// The row key and item id the Emby and Favourites cases share, so the two
 /// resolutions name one item.
@@ -36,6 +44,31 @@ fn movie(id: &str) -> EmbyItem {
     let mut item = make_item("Movie One", "Movie");
     item.id = id.to_string();
     item
+}
+
+/// One root folder of the home-video library's listing.
+fn folder(id: &str) -> EmbyItem {
+    let mut item = make_item("Channel 1", "Folder");
+    item.id = id.to_string();
+    item.is_folder = true;
+    item
+}
+
+/// A stub `App` whose home-video library is the active destination in the
+/// feed-group mode, with its root listing holding one folder.
+fn home_video_app() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("YouTube", "CollectionFolder");
+    library.id = YOUTUBE.into();
+    library.collection_type = "homevideos".into();
+    library.is_folder = true;
+    let mut tab = LibraryTab::new(library);
+    tab.nav_stack
+        .push(level(YOUTUBE, "YouTube", vec![folder(CHANNEL)]));
+    app.push_library_for_test(tab);
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
+    app
 }
 
 /// A stub `App` whose Home destination holds one Continue watching row.
@@ -122,5 +155,38 @@ fn activate_resolves_the_rows_own_play(
         resolved(site, &GuiListAct::Activate(key)),
         Some(expected),
         "a row's double-click resolves the play command its own path runs"
+    );
+}
+
+/// Contract (user requirement, one view dropdown): the home-video header's one
+/// dropdown resolves its Favourites entry to the destination's Favourites view
+/// and a category entry to the collection toggle.
+#[rstest]
+#[case::favourites(
+    GuiLibraryView::Favourites.key(),
+    GuiLibraryCommand::LibrarySetView {
+        lib_idx: 0,
+        view: GuiLibraryView::Favourites,
+    },
+)]
+#[case::category(
+    CHANNEL,
+    GuiLibraryCommand::CollectionToggle {
+        target: GuiCollectionTarget::EmbyFeed(0),
+        key: CHANNEL.to_string(),
+    },
+)]
+fn the_home_video_dropdown_resolves_its_entries(
+    #[case] entry: &str,
+    #[case] expected: GuiLibraryCommand,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = home_video_app();
+    let act = GuiListAct::Choose(GuiChoiceId::new("collections"), GuiChoiceKey::new(entry));
+
+    assert_eq!(
+        with_stub_gui(&mut app, |core| core.resolve_library_list(&act)),
+        Some(expected),
+        "the one dropdown's entries resolve to their own commands"
     );
 }
