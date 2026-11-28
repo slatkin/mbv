@@ -47,6 +47,10 @@ pub(super) struct QueueCells {
     pub(super) state: GuiSemanticState,
     /// Music is exempt from played state: no mark and no played look.
     pub(super) music: bool,
+    /// The pointer rests on this row (the frame's row hover): the row paints
+    /// the Queue's hovered fill and releases its right column for the Play
+    /// control.
+    pub(super) hovered: bool,
 }
 
 impl private::Sealed for QueueCells {}

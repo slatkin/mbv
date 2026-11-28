@@ -39,6 +39,10 @@ pub struct LevelRow<'a, Extra: RowExtra> {
     /// none. The level places them; the base's shared painter puts them beside
     /// the row button.
     pub actions: Option<Element>,
+    /// Whether the paint is the drag ghost's card rather than a painted row
+    /// (design D9, D10): a level whose ghost keeps its own cells paints from
+    /// this fact, and every other paint keeps the row's look.
+    pub ghost: bool,
 }
 
 /// The cells one level paints beside the shared ones (design D2, D3).

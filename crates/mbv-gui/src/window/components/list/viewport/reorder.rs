@@ -362,6 +362,7 @@ pub(super) fn reorder_art<Extra: RowExtra + RowPainter>(
                 subtree: SubtreeFacts { tail: true, shows_children: false },
                 height,
                 sender: ghost_sender,
+                ghost: true,
             }
         }
     })

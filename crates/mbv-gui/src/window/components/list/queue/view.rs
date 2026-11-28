@@ -11,10 +11,10 @@
 //! Queue's page keys and its wheel-follow rule (design D11).
 //!
 //! The level's look is a value at this root (design D10): the queue's resting
-//! fill is none, its marked and now-playing fills are the `[data-queue-list]`
-//! stylesheet's values, its heading tokens paint the canvas's group heading, and
-//! the shared hover veil takes the Queue's own hovered fill. The row painter
-//! names no colour of its own. An empty queue paints the canvas's placeholder
+//! fill is none, its marked, now-playing, and hovered fills are the
+//! `[data-queue-list]` stylesheet's values, its heading tokens paint the
+//! canvas's group heading, and its hover controls sit at the row's own inset.
+//! The row painter names no colour of its own. An empty queue paints the canvas's placeholder
 //! instead of a list (design D15's missing-visual rule).
 
 use std::sync::Arc;
@@ -36,9 +36,9 @@ use mbv_queue::QueueSlotId;
 
 /// The level's look tokens (design D10): no frame rule over the list's first
 /// row, the Queue's transparent resting fill, the canvas's group-heading look
-/// for a structural heading, and the shared hover veil at the Queue's own
-/// hovered fill.
-const TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --hover-veil: var(--list-row-fill-hover);";
+/// for a structural heading, and the shared hover controls at the row's own
+/// inset.
+const TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --list-row-hover-inset: 10px;";
 
 /// The scroller's padding: the queue column's inline inset, and the gap the
 /// list keeps under its header.

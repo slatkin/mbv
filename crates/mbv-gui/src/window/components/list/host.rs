@@ -87,6 +87,10 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     subtree: SubtreeFacts,
     height: f32,
     sender: RowSender,
+    /// Whether the host paints the drag ghost's card rather than a row (design
+    /// D9): the ghost keeps the base's look unless the level paints its own.
+    #[props(default)]
+    ghost: bool,
 ) -> Element {
     let reveal = cursor_reveal(state.cursor);
     match row.role {
@@ -111,6 +115,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 height,
                 handlers: &handlers,
                 actions: actions.clone(),
+                ghost,
             };
             match Extra::paint_row(&paint) {
                 Some(painted) => painted,

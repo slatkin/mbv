@@ -263,6 +263,7 @@
 	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
 	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
+	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
 	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
 	--list-heading-family: var(--font-mono); /* a heading's face */
 	--list-heading-size: 12px; /* a heading's size */
@@ -2476,7 +2477,12 @@ button:disabled {
    (`row-hover-face`) only while the pointer is over that button, so the host's
    `:hover` carries it to the button and to the part's cover together: the row
    reads as one hovered row, whichever of its two boxes the pointer is on. The
-   Workspace table's rows paint no fill, so they take no veil of their own. */
+   Workspace table's rows paint no fill, so they take no veil of their own.
+
+   The part's inset is `--list-row-hover-inset`, so a level whose rows carry
+   their own inset sets it at its root (the Queue's rows, whose controls align
+   with the row's cells). A row that paints its own hover fill and no veil
+   (the Queue's rows) carries no `row-hover-row` class. */
 .row-hover-host {
 	position: relative;
 }
@@ -2489,7 +2495,7 @@ button:disabled {
 	z-index: 1;
 	align-items: center;
 	gap: 2px;
-	padding-inline: 4px;
+	padding-inline: var(--list-row-hover-inset);
 	background: var(--row-fill, transparent);
 }
 .row-hover-host:hover .row-hover-actions {
