@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::bridge::frame::library::{GuiSearchFrame, GuiSearchRowFrame};
+use crate::bridge::frame::list::GuiListId;
 use crate::bridge::frame::playlists::GuiPlaylistsFrame;
 use crate::bridge::sections::GuiSection;
 
@@ -333,9 +334,9 @@ fn enter_with_no_highlighted_row_sends_nothing() {
     assert_eq!(commands(&rx), []);
 }
 
-// A movement key over an old destination list marker routes to the core: the
-// old painters are gone, so no painted list answers it, and the Search state
-// holds no highlight and stays unfocused.
+// A movement key over a list marker that names no painted list routes to the
+// core: no list carries the id, so no key act answers it, and the Search
+// state holds no highlight and stays unfocused.
 #[test]
 fn no_search_key_acts_while_the_field_does_not_hold_the_keyboard() {
     let list = music_list(Vec::new());
@@ -347,7 +348,7 @@ fn no_search_key_acts_while_the_field_does_not_hold_the_keyboard() {
             facts,
             "down",
             "ArrowDown",
-            PointerList::Music,
+            PointerList::Neutral(GuiListId::new("other-list")),
             "nothing",
         );
         let search = state.search.peek();

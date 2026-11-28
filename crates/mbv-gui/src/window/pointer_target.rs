@@ -12,7 +12,8 @@
 //! The DOM markers name the targets: [`ZONE_ATTRIBUTE`] on the Library column
 //! and the Queue list box, [`LIST_ATTRIBUTE`] on a list's scroller, and
 //! [`ROW_ATTRIBUTE`] on a list row. Every value is a fixed token except the
-//! row's, which is the same row id the destination's commands name. The walk
+//! list's and the row's: the list's is the list instance's own id the level
+//! wrote, and the row's is the same row id the core's commands name. The walk
 //! is pure, over the ancestors' attribute values, so its contracts are unit
 //! tests; the launch copy is its only caller.
 //!
@@ -34,12 +35,12 @@ use crate::bridge::frame::list::GuiListId;
 /// filter, the rows, and the footer band — not the player block).
 pub const ZONE_ATTRIBUTE: &str = "data-pointer-zone";
 
-/// The attribute that names the list under the pointer: the destination list
-/// on each list scroller, and `tracklist` or `workspace` inside the Hero.
+/// The attribute that names the list under the pointer: the list level's
+/// instance id on each list scroller.
 pub const LIST_ATTRIBUTE: &str = "data-pointer-list";
 
 /// The attribute that names the row under the pointer: the row's stable id,
-/// the value the destination's own commands name.
+/// the value the core's own commands name.
 pub const ROW_ATTRIBUTE: &str = "data-pointer-row";
 
 /// The panel zone under the pointer (design D1): the Library column or the
@@ -76,81 +77,32 @@ impl PointerZone {
     }
 }
 
-/// The list under the pointer (design D1, D8): a Library destination's list by
-/// the instance id the level wrote, the Hero's tracklist, or a Hero's Workspace
-/// table. A key acts on the hovered row only while the list is the one that
-/// holds it.
-///
-/// The destination variants serve the painters of tasks 7 and 8 while they
-/// still write them; [`PointerList::Neutral`] is the form the levels write, and
-/// its marker value is the list instance's own token (design D8).
+/// The list under the pointer (design D1, D8): a list level's own list, by
+/// the instance id the level wrote. A key acts on the hovered row only while
+/// the list is the one that holds it. The core resolves the id to the
+/// destination's meaning, as it does for every intent (D7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PointerList {
-    /// The Music list.
-    Music,
-    /// The Home list.
-    Home,
-    /// The Shows list.
-    Shows,
-    /// The Favourites list (emby-favourites design D6): the list the Shows
-    /// and plain Emby destinations paint while their view is a favourites
-    /// view, with a scroll store of its own per library. Its rows carry
-    /// stable Service ids, so the panel's keys resolve them uniformly.
-    Favourites,
-    /// A plain Emby library's list.
-    Emby,
-    /// The Audiobooks list.
-    Audiobooks,
-    /// The Podcasts list.
-    Podcasts,
-    /// The Feeds list.
-    Feeds,
-    /// The picked album's tracklist in the Music Hero.
-    Tracklist,
-    /// A Hero's Workspace table: the Shows episodes, the Audiobooks
-    /// chapters, or the Feeds entries.
-    Workspace,
     /// A list level's own list: the instance the core minted, whose id is the
     /// marker's value. The window never reads its parts.
     Neutral(GuiListId),
 }
 
 impl PointerList {
-    /// The value the list's marker carries: a destination's fixed token, or a
-    /// list level's own instance id.
+    /// The value the list's marker carries: the list instance's own token.
     #[must_use]
     pub fn token(&self) -> Cow<'_, str> {
         match self {
-            Self::Music => Cow::Borrowed("music"),
-            Self::Home => Cow::Borrowed("home"),
-            Self::Shows => Cow::Borrowed("shows"),
-            Self::Favourites => Cow::Borrowed("favourites"),
-            Self::Emby => Cow::Borrowed("emby"),
-            Self::Audiobooks => Cow::Borrowed("audiobooks"),
-            Self::Podcasts => Cow::Borrowed("podcasts"),
-            Self::Feeds => Cow::Borrowed("feeds"),
-            Self::Tracklist => Cow::Borrowed("tracklist"),
-            Self::Workspace => Cow::Borrowed("workspace"),
             Self::Neutral(id) => Cow::Owned(id.to_string()),
         }
     }
 
-    /// The list a marker's value names: a destination's fixed token, or a list
-    /// level's instance id, which any other non-empty value is. An empty value
-    /// names no list, so a marker a painter leaves empty marks nothing.
+    /// The list a marker's value names: a list level's instance id, which any
+    /// non-empty value is. An empty value names no list, so a marker a painter
+    /// leaves empty marks nothing.
     #[must_use]
     fn from_token(token: &str) -> Option<Self> {
         match token {
-            "music" => Some(Self::Music),
-            "home" => Some(Self::Home),
-            "shows" => Some(Self::Shows),
-            "favourites" => Some(Self::Favourites),
-            "emby" => Some(Self::Emby),
-            "audiobooks" => Some(Self::Audiobooks),
-            "podcasts" => Some(Self::Podcasts),
-            "feeds" => Some(Self::Feeds),
-            "tracklist" => Some(Self::Tracklist),
-            "workspace" => Some(Self::Workspace),
             id if !id.is_empty() => Some(Self::Neutral(GuiListId::new(id))),
             _ => None,
         }

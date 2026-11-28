@@ -49,21 +49,10 @@ fn bare(key: &DomKey) -> bool {
     !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
 }
 
-/// The list the pointer marks, `None` while it marks no Library list or one of
-/// the old destination lists.
+/// The list the pointer marks, `None` while it marks no list.
 fn pointer_list(pointer: &PointerTarget) -> Option<&GuiListId> {
     match pointer.list.as_ref()? {
         PointerList::Neutral(id) => Some(id),
-        PointerList::Music
-        | PointerList::Home
-        | PointerList::Shows
-        | PointerList::Favourites
-        | PointerList::Emby
-        | PointerList::Audiobooks
-        | PointerList::Podcasts
-        | PointerList::Feeds
-        | PointerList::Tracklist
-        | PointerList::Workspace => None,
     }
 }
 

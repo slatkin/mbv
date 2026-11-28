@@ -17,6 +17,7 @@ use dioxus_native::prelude::*;
 use dioxus_native::winit::dpi::{LogicalSize, Size};
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
+use crate::bridge::frame::list::GuiListId;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
@@ -484,7 +485,7 @@ fn a_pointer_target_writes_only_when_it_changes() {
 
     let target = PointerTarget {
         zone: Some(PointerZone::Library),
-        list: Some(PointerList::Music),
+        list: Some(PointerList::Neutral(GuiListId::new("music-1"))),
         row: Some("artist-1".to_owned()),
     };
     store.set(&doc.vdom, target.clone());

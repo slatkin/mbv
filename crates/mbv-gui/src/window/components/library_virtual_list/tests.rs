@@ -15,6 +15,7 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::library_virtual_list;
+use crate::bridge::frame::list::GuiListId;
 use crate::window::layout::LayoutEpoch;
 use crate::window::library::list::GeometryRow;
 use crate::window::library::scroll::ListScroll;
@@ -95,7 +96,7 @@ fn list_app(props: FixtureProps) -> Element {
             viewport_height: 100.0,
         },
         "",
-        &PointerList::Music,
+        &PointerList::Neutral(GuiListId::new("music-1")),
         "8px 8px 8px 8px",
         Callback::new(move |_| {}),
         Callback::new(move |_| {}),
