@@ -29,6 +29,7 @@ use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
 use crate::window::playhead::Playhead;
+use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::format_duration_short;
 
@@ -119,6 +120,9 @@ pub fn Scrubber() -> Element {
     // arms nothing and keeps the row's press path alone.
     let gesture = try_consume_context::<DragGesture>();
     let link = try_consume_context::<CoreLink>();
+    // The window's open overlay, read at press time: an open overlay owns the
+    // press, so the press dismisses it and arms no drag.
+    let sections = try_consume_context::<Sections>();
     // The row's painted region, measured on every layout change, and the clock
     // of the last admitted scrub: the drag resolves the pointer against both.
     let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
@@ -185,7 +189,10 @@ pub fn Scrubber() -> Element {
     // the bar it measured, so the press needs no region report. The same press
     // arms the window's drag (design D9): only the primary button drags, as the
     // Queue row's press rules. Motion past the threshold starts the drag, so a
-    // press that does not move stays a click.
+    // press that does not move stays a click. A press with an overlay open
+    // still sends its seek act — the core's gate dismisses the overlay and
+    // consumes the seek — but arms no drag: the motions after the dismissal
+    // would otherwise arrive as seeks the dismissal no longer covers.
     let on_pointerdown = move |event: PointerEvent| {
         if !matches!(
             event.data.trigger_button(),
@@ -209,6 +216,15 @@ pub fn Scrubber() -> Element {
                 target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
                 gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
             });
+        }
+        // An open overlay owns this press (the core dismisses it and consumes
+        // the seek), so the press arms no drag: a drag armed here would send
+        // its motions as seeks once the dismissal closed the overlay.
+        if sections
+            .as_ref()
+            .is_some_and(|sections| sections.overlay.peek().is_some())
+        {
+            return;
         }
         let Some(mut gesture) = gesture else {
             return;
