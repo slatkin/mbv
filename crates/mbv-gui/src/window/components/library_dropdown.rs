@@ -177,8 +177,13 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
                 onmounted: move |event: Event<MountedData>| anchor.set(Some(event)),
                 // A press on the dropdown's own surface never reaches the root's
                 // every-press close: the trigger's own press would otherwise
-                // close the popover and the click reopen it.
-                onpointerdown: move |event: PointerEvent| event.stop_propagation(),
+                // close the popover and the click reopen it. It still runs the
+                // consumer's inside press, as the wrapper did, so a trigger press
+                // closes the Library row menu an open popover left behind.
+                onpointerdown: move |event: PointerEvent| {
+                    event.stop_propagation();
+                    on_inside_press.call(());
+                },
                 Pill {
                     label,
                     kind: PillKind::Trigger,

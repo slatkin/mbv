@@ -216,7 +216,7 @@ fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
             MenuEntry {
                 label: choice.label.clone(),
                 key: Some(index.to_string()),
-                mark: choice.is_active.then_some(MenuMark::Check),
+                mark: Some(MenuMark::Check(choice.is_active)),
                 icon: Some(MenuIcon::new(target_glyph(choice), 14)),
                 flags,
                 ..MenuEntry::default()

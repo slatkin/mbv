@@ -29,8 +29,9 @@ pub enum MenuMark {
     Checkbox(bool),
     /// A single-choice ring: the Library dropdown's view, tab, and season rows.
     Radio(bool),
-    /// The played green check a chooser's shown entry paints.
-    Check,
+    /// The played green check slot a chooser paints on every row: the check
+    /// itself paints only on a shown (or an active) entry.
+    Check(bool),
 }
 
 /// A trailing mark a menu entry paints, after its label.
@@ -216,8 +217,9 @@ fn label_text() -> TextStyle {
 /// The leading mark's paint, in the control's checkbox look for the menu's own
 /// look.
 fn mark_element(look: MenuLook, mark: MenuMark, mark_attrs: &[Attribute]) -> Element {
-    let mut attrs = vec![Attribute::new("data-menu-mark", "", None, false)];
-    attrs.extend(mark_attrs.iter().cloned());
+    // The spread lands after every named attribute, so the mark's own value
+    // stays a literal: a seeded `data-menu-mark` would overwrite it.
+    let attrs = mark_attrs.to_vec();
     match mark {
         MenuMark::Checkbox(checked) => rsx! {
             Checkbox {
@@ -231,16 +233,28 @@ fn mark_element(look: MenuLook, mark: MenuMark, mark_attrs: &[Attribute]) -> Ele
                 span { "data-menu-mark-dot": "", }
             }
         },
-        MenuMark::Check => rsx! {
+        // The slot paints on every row, so the labels line up, and only a
+        // shown entry leans the check inside it.
+        MenuMark::Check(shown) => rsx! {
             span { "data-menu-mark": "check", ..attrs,
-                Check {
-                    size: 14,
-                    stroke_width: 2.0,
-                    color: "var(--menu-entry-mark-ink)".to_owned(),
+                if shown {
+                    Check {
+                        size: 14,
+                        stroke_width: 2.0,
+                        color: "var(--menu-entry-mark-ink)".to_owned(),
+                    }
                 }
             }
         },
     }
+}
+
+/// The painted hint: the canvas draws `⏎` where the core's hint chord is the
+/// `Enter` key name. The map is paint-only, so the core's `direct_select` keeps
+/// matching the raw `Enter` string and menu key routing follows the configured
+/// bindings unchanged (design DR7).
+fn paint_hint(hint: &str) -> &str {
+    if hint == "Enter" { "⏎" } else { hint }
 }
 
 /// A trailing mark's paint.
@@ -430,7 +444,7 @@ pub(in crate::window::components::popup) fn entry_row(
                         { trail_element(trail) }
                     }
                     if let Some(shortcut) = entry.shortcut.as_ref() {
-                        span { "data-menu-shortcut": "", "{shortcut}" }
+                        span { "data-menu-shortcut": "", "{paint_hint(shortcut)}" }
                     }
                 }
             }

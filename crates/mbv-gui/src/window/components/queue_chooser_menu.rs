@@ -155,7 +155,15 @@ pub fn QueueChooserMenu(props: QueueChooserMenuProps) -> Element {
             MenuEntry {
                 label: entry.label.clone(),
                 key: Some(entry_key(entry)),
-                mark: Some(MenuMark::Check),
+                mark: Some(MenuMark::Check(entry.shown)),
+                // The shown fact rides the mark's box, as the pre-MENU row
+                // carried it: the window's tests and the entry's paint read it.
+                mark_attrs: vec![Attribute::new(
+                    "data-chooser-shown",
+                    entry.shown.to_string(),
+                    None,
+                    false,
+                )],
                 trails,
                 shortcut: Some(entry.len.to_string()),
                 draft: paint.draft.then_some(MenuDraft {
