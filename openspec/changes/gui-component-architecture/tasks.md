@@ -132,7 +132,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   passes.
 - [x] 4.11 Move `dialog_frame`, `confirm_overlay`, `daemon_lost_overlay`, and `attach_screen`
   onto DIALOG. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.12 Add BAR BASE (`bar.rs`, `bar/`) (lead, title, trail slots as
+- [x] 4.12 Add BAR BASE (`bar.rs`, `bar/`) (lead, title, trail slots as
   data), and move `library_top_bar`, `library_list_header`, `queue_header`,
   `library_status_bar`, `settings_status_bar`, and `queue_footer` onto it. Verify: `make checks
   PKG=mbv-gui` passes.
