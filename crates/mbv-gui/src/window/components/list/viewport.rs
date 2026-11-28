@@ -23,6 +23,8 @@ mod heights;
 mod reorder;
 mod scroll;
 mod shell;
+#[cfg(test)]
+mod tests;
 mod window;
 
 pub use heights::RowHeights;

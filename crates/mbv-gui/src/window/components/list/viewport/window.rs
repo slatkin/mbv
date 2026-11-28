@@ -108,16 +108,23 @@ pub fn rows_in_view_keys<Key: Clone + 'static, Extra>(
     window: ListWindow,
     sink: &ListSink<Key>,
 ) -> Vec<GuiRowKey> {
-    if window.end <= window.start {
-        return Vec::new();
-    }
-    let start = window.start.saturating_sub(ROWS_IN_VIEW_OVERSCAN);
-    let end = window
-        .end
-        .saturating_add(ROWS_IN_VIEW_OVERSCAN)
-        .min(rows.len());
-    rows[start..end]
+    let span = in_view_span(window, rows.len());
+    rows[span.start..span.end]
         .iter()
         .map(|row| sink.row_key(row.key.clone()))
         .collect()
+}
+
+/// The row span an in-view report carries for `window`: the window's rows plus
+/// [`ROWS_IN_VIEW_OVERSCAN`] either side of them, held inside a list of `len`
+/// rows. An empty window reports no row, so an unmeasured list reports none.
+#[must_use]
+pub(super) fn in_view_span(window: ListWindow, len: usize) -> ListWindow {
+    if window.end <= window.start {
+        return ListWindow { start: 0, end: 0 };
+    }
+    ListWindow {
+        start: window.start.saturating_sub(ROWS_IN_VIEW_OVERSCAN),
+        end: window.end.saturating_add(ROWS_IN_VIEW_OVERSCAN).min(len),
+    }
 }
