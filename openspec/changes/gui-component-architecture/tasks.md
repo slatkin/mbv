@@ -89,9 +89,9 @@ the destination accepts that asserts the resulting command.
   pass.
 - [x] 3.3 Home and Emby (Favourites included). Verify: the new tests pass.
 - [x] 3.4 Audiobooks, Podcasts, and Feeds. Verify: the new tests pass.
-- [ ] 3.5 Playlists (open, toggle, rename, delete, row actions, item actions). Verify: the new
+- [x] 3.5 Playlists (open, toggle, rename, delete, row actions, item actions). Verify: the new
   tests pass.
-- [ ] 3.6 Search, and the Hero acts of every destination. Verify: the new tests pass.
+- [x] 3.6 Search, and the Hero acts of every destination. Verify: the new tests pass.
 - [ ] 3.7 Replace the no-op arms of task 1.4 with the resolvers. Verify: `make test PKG=mbv-gui`
   passes.
 
