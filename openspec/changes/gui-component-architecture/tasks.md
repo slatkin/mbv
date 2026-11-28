@@ -238,7 +238,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   `src/sections/library.rs`, and `src/bridge/sections.rs` entries). Keep `GuiArtistKey` only if a
   surviving command uses it. Verify: `make checks PKG=mbv-gui` passes and `rg -n
   'frame::library::(home|meta|hero_facts)' src` prints nothing.
-- [ ] 9.3 Reduce `GuiLibraryCommand` and `GuiPlaylistsCommand` to the acts that are not list or
+- [x] 9.3 Reduce `GuiLibraryCommand` and `GuiPlaylistsCommand` to the acts that are not list or
   Hero acts (D7), and delete the window functions that built the removed variants. Verify:
   `make checks PKG=mbv-gui` passes and `rg -n 'press_shows_row|toggle_library_node|play_library_track'
   src` prints nothing.
