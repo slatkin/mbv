@@ -6,7 +6,7 @@
 //! sealed ([`super::private::Sealed`]), so only the levels inside `list` can be
 //! a list.
 
-use std::fmt::{Debug, Display};
+use std::fmt::Debug;
 use std::hash::Hash;
 
 use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame};
@@ -17,9 +17,9 @@ use super::{ListCaps, ListRow, ListSink, RowExtra, RowState};
 /// mechanics it paints, and its intent sink.
 pub trait ListSource: super::private::Sealed + 'static {
     /// The level's stable row identity: `GuiRowKey` for a Library list,
-    /// `QueueSlotId` for the Queue. `Display` gives the pointer marker's row
-    /// token.
-    type Key: Clone + Eq + Hash + Display + Debug + 'static;
+    /// `QueueSlotId` for the Queue. The sink's row-key mapping names the core's
+    /// row, and the pointer marker's row token is that mapped key.
+    type Key: Clone + Eq + Hash + Debug + 'static;
 
     /// The level's own row cells.
     type Extra: RowExtra;

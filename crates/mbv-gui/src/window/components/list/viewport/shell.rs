@@ -48,8 +48,8 @@ use crate::window::layout::LayoutEpoch;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
-/// heights, the scroll position the list's state holds, its padding, and the
-/// two DOM facts it reports back.
+/// heights, the scroll position the list's state holds, the store that position
+/// lives in, its padding, and the two DOM facts it reports back.
 #[derive(Debug, Clone, Copy)]
 pub struct ViewportWiring<'a, S: ListSource> {
     /// The list the viewport paints: its identity, its rows, and its sink.
@@ -58,6 +58,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub heights: RowHeights,
     /// The list's scroll position, from the state that owns it.
     pub scroll: ListScroll,
+    /// The list's scroll store, which a drag reads live: a wheel while a row
+    /// drags moves the offset the pointer resolves against.
+    pub store: Signal<ListScroll>,
     /// The scroller's padding.
     pub padding: &'static str,
     /// The measured viewport height, reported to the list's scroll store.
@@ -92,7 +95,7 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let boxes = caps
         .has(ListCap::Reorder)
         .then(|| row_boxes(rows, heights, &sink));
-    let reorder = ReorderCapability::new(marker, viewport_top, view.scroll_top);
+    let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
     let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The row
@@ -101,7 +104,7 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let scrolled: ListWindow = list_window(rows, heights, view.scroll_top, view.viewport_height);
     let painted = &rows[scrolled.start..scrolled.end];
     let keys = if wiring.report_rows_in_view {
-        rows_in_view_keys(rows, scrolled)
+        rows_in_view_keys(rows, scrolled, &sink)
     } else {
         Vec::new()
     };

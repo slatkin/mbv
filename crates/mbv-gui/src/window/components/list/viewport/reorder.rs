@@ -13,10 +13,10 @@
 //! the drop into the move request it sends today.
 //!
 //! The pointer's y resolves against the list's content: the scroller's top edge
-//! the shell measures and the offset the level's scroll store holds turn the
-//! window point into a content point, and the row boxes turn that into the
-//! anchor row and its side. A point past either end anchors on the end row, so
-//! a drop outside the rows still lands somewhere sensible.
+//! the shell measures and the offset the level's scroll store holds at that
+//! motion turn the window point into a content point, and the row boxes turn
+//! that into the anchor row and its side. A point past either end anchors on the
+//! end row, so a drop outside the rows still lands somewhere sensible.
 
 use std::sync::Arc;
 
@@ -28,6 +28,7 @@ use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::components::list::host::{RowHost, SubtreeFacts};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::heights::RowHeights;
+use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::{ListRow, ListSink, RowExtra, RowState, role_takes_press};
 
 /// The ghost card's corner radius, in logical pixels: the Queue's drag ghost.
@@ -161,9 +162,9 @@ pub(super) struct ReorderPress<Extra> {
     /// The scroller's top edge in the window's client pixels, measured with the
     /// viewport height.
     viewport_top: Signal<f32>,
-    /// The list's native scroll offset at the press, so the pointer's window
-    /// point becomes a content point.
-    scroll_top: f32,
+    /// The list's scroll store, read at every motion and at the drop so a wheel
+    /// during the drag moves the content under the pointer.
+    store: Signal<ListScroll>,
     /// Where the drop goes.
     sender: RowSender,
     /// The row this press carries: the key the drop names and the row the ghost
@@ -195,11 +196,11 @@ impl<Extra: RowExtra> ReorderPress<Extra> {
     fn handlers(&self) -> DragHandlers {
         let boxes = Arc::clone(&self.boxes);
         let viewport_top = self.viewport_top;
-        let scroll_top = self.scroll_top;
+        let store = self.store;
         let dragged = self.row.clone();
         let mut moved = self.marker;
         let on_move = Callback::new(move |at: DragPoint| {
-            let drop = resolve(&boxes, viewport_top, scroll_top, at);
+            let drop = resolve(&boxes, viewport_top, store, at);
             moved.set(Some(ReorderMarker {
                 row: dragged.clone(),
                 drop,
@@ -212,7 +213,7 @@ impl<Extra: RowExtra> ReorderPress<Extra> {
         let mut dropped = self.marker;
         let on_drop = Callback::new(move |at: DragPoint| {
             dropped.set(None);
-            if let Some(drop) = resolve(&boxes, viewport_top, scroll_top, at) {
+            if let Some(drop) = resolve(&boxes, viewport_top, store, at) {
                 sender.send(GuiListAct::Reorder(dragged.clone(), drop.anchor()));
             }
         });
@@ -236,9 +237,9 @@ pub(super) struct ReorderCapability<Extra> {
     /// The scroller's top edge in the window's client pixels, measured with the
     /// viewport height.
     viewport_top: Signal<f32>,
-    /// The list's native scroll offset at the paint, so a pointer's window point
-    /// becomes a content point.
-    scroll_top: f32,
+    /// The list's scroll store, which the drag reads live: a wheel during the
+    /// drag moves the offset the pointer's window point resolves against.
+    store: Signal<ListScroll>,
 }
 
 /// One painted row's drag parts (design D9): the press that arms the window's
@@ -253,18 +254,18 @@ pub(super) struct RowDrag<Extra> {
 
 impl<Extra: RowExtra> ReorderCapability<Extra> {
     /// The capability of one list paint: its marker, its measured top edge, the
-    /// offset its scroll store holds, and the window's drag gesture when the
-    /// tree provides one.
+    /// scroll store the drag resolves the pointer against, and the window's drag
+    /// gesture when the tree provides one.
     pub(super) fn new(
         marker: Signal<Option<ReorderMarker<Extra>>>,
         viewport_top: Signal<f32>,
-        scroll_top: f32,
+        store: Signal<ListScroll>,
     ) -> Self {
         Self {
             gesture: try_consume_context::<DragGesture>(),
             marker,
             viewport_top,
-            scroll_top,
+            store,
         }
     }
 
@@ -296,7 +297,7 @@ impl<Extra: RowExtra> ReorderCapability<Extra> {
             marker: self.marker,
             boxes: Arc::clone(boxes),
             viewport_top: self.viewport_top,
-            scroll_top: self.scroll_top,
+            store: self.store,
             sender: sender.clone(),
             row: row.clone(),
         });
@@ -308,14 +309,16 @@ impl<Extra: RowExtra> ReorderCapability<Extra> {
 }
 
 /// Resolve a window point against every row's box (design D9): the scroller's
-/// top edge and the list's offset make the pointer's content y.
+/// top edge and the offset the list's scroll store holds right now make the
+/// pointer's content y.
 fn resolve(
     boxes: &[RowBox],
     viewport_top: Signal<f32>,
-    scroll_top: f32,
+    store: Signal<ListScroll>,
     at: DragPoint,
 ) -> Option<RowDrop> {
     let top = *viewport_top.peek();
+    let scroll_top = store.peek().scroll_top;
     drop_at(boxes, at.y - top + scroll_top)
 }
 

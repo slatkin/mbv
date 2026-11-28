@@ -9,12 +9,10 @@
 //! [`RowHeights`], keyed by the row's role (design D3), so a level's row model
 //! carries no geometry of its own.
 
-use std::fmt::Display;
-
 use crate::bridge::frame::list::GuiRowKey;
 
 use super::heights::RowHeights;
-use crate::window::components::list::ListRow;
+use crate::window::components::list::{ListRow, ListSink};
 
 /// The rows a `RowsInView` report adds above and below the painted window (a
 /// `gui-delineated-rows` design D7 rule the base keeps): the row art of the
@@ -101,16 +99,15 @@ pub fn row_span<Key, Extra>(
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows
 /// plus [`ROWS_IN_VIEW_OVERSCAN`] rows above and below it. An unmeasured
 /// viewport reports no row, so the set arrives once the list is measured. Every
-/// painted row names its key; the core names the rows it holds a row art source
+/// painted row names its key through the level's sink, the one mapping every
+/// other crossing key uses; the core names the rows it holds a row art source
 /// for, and a heading or a draft row resolves to none.
 #[must_use]
-pub fn rows_in_view_keys<Key, Extra>(
+pub fn rows_in_view_keys<Key: Clone + 'static, Extra>(
     rows: &[ListRow<Key, Extra>],
     window: ListWindow,
-) -> Vec<GuiRowKey>
-where
-    Key: Display,
-{
+    sink: &ListSink<Key>,
+) -> Vec<GuiRowKey> {
     if window.end <= window.start {
         return Vec::new();
     }
@@ -121,6 +118,6 @@ where
         .min(rows.len());
     rows[start..end]
         .iter()
-        .map(|row| GuiRowKey::new(row.key.to_string()))
+        .map(|row| sink.row_key(row.key.clone()))
         .collect()
 }
