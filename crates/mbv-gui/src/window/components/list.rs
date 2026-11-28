@@ -39,7 +39,7 @@ mod private {
 }
 
 pub use caps::{ListCap, ListCaps};
-pub use library::LibraryListView;
+pub use library::{LibraryListView, LibraryTreeView};
 pub use row::{ListRow, RowExtra, RowFill, RowState, painted_state, role_takes_press};
 pub use sink::ListSink;
 pub use source::ListSource;

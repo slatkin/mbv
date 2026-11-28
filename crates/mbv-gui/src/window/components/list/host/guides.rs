@@ -35,7 +35,9 @@ pub(in crate::window::components::list) struct SubtreeFacts {
 
 /// The subtree facts of the row at `index` (design D3): a descendant row whose
 /// next row is not deeper closes its subtree, and an open row whose next row is
-/// deeper shows children.
+/// deeper shows children. A `Field` row's fact is its own open fact — the
+/// parent's, which the level's source carries — because the guide that crosses
+/// a draft field follows the parent's children, not a child of the field's own.
 pub(in crate::window::components::list) fn subtree_facts<Key, Extra>(
     rows: &[ListRow<Key, Extra>],
     index: usize,
@@ -43,6 +45,12 @@ pub(in crate::window::components::list) fn subtree_facts<Key, Extra>(
 ) -> SubtreeFacts {
     let row = &rows[index];
     let next = rows.get(index + 1);
+    if row.role == GuiRowRole::Field {
+        return SubtreeFacts {
+            tail: false,
+            shows_children: open == Some(true),
+        };
+    }
     let shows_children = open == Some(true) && next.is_some_and(|next| next.depth > row.depth);
     let tail = row.depth > 0 && next.is_none_or(|next| next.depth < row.depth);
     SubtreeFacts {
@@ -83,6 +91,11 @@ pub(in crate::window::components::list) fn row_guides(
         1 => {
             if role == GuiRowRole::Branch {
                 nested_parent_guides(height, shows_children)
+            } else if role == GuiRowRole::Field && !shows_children {
+                // A draft field's guide is its parent's pass-through, and it
+                // crosses only while the parent shows children — the rename of
+                // a closed parent paints no guide, as it never did.
+                rsx! {}
             } else {
                 rsx! {
                     TreeGuide { x: TOP_GUIDE_X, tone: GuideTone::Top, top: 0.0, bottom: 0.0 }

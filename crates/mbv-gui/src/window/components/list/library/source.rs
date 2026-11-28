@@ -21,11 +21,11 @@ use crate::window::list_states::ListState;
 
 /// The mechanics a Library list whose frame carries no rail turns on: the
 /// header band above its rows.
-const PLAIN_CAPS: &[ListCap] = &[ListCap::Header];
+pub(super) const PLAIN_CAPS: &[ListCap] = &[ListCap::Header];
 
 /// The mechanics a lettered list turns on: the header band, and the letter
 /// headings with the A to Z rail.
-const LETTERED_CAPS: &[ListCap] = &[ListCap::Header, ListCap::Letters];
+pub(super) const LETTERED_CAPS: &[ListCap] = &[ListCap::Header, ListCap::Letters];
 
 /// One Library list's data (design D2, D6).
 pub(super) struct LibraryListSource {

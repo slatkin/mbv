@@ -34,16 +34,16 @@ use crate::window::list_states::ListStates;
 /// The scroller's padding inside a list that paints a rail, and inside one that
 /// paints none: a rail list keeps its rows off the rail's edge alone, and a list
 /// with no rail keeps them off both.
-const RAIL_PADDING: &str = "8px 0 8px 8px";
-const SHELL_PADDING: &str = "8px 8px 8px 8px";
+pub(super) const RAIL_PADDING: &str = "8px 0 8px 8px";
+pub(super) const SHELL_PADDING: &str = "8px 8px 8px 8px";
 
 /// The shell's padding, in logical pixels, at each of its sides: the value
 /// [`SHELL_PADDING`] spells in CSS, in the one place a reader can add it up.
-const SHELL_PADDING_PX: f32 = 8.0;
+pub(super) const SHELL_PADDING_PX: f32 = 8.0;
 
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
-const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
+pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
 
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's

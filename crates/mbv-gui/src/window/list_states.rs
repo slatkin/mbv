@@ -58,6 +58,11 @@ pub struct ListState {
     pub selected: Option<GuiRowKey>,
     /// The tree nodes the user opened, in the order they opened.
     pub open: Vec<GuiRowKey>,
+    /// The tree nodes the user closed while the `/` filter narrowed the rows:
+    /// they override the filter's auto-open, so a press still closes a node
+    /// under a filter. The TREE level owns the rule (design D11); this is the
+    /// value.
+    pub filter_closed: Vec<GuiRowKey>,
     /// The `/` filter's text: the list paints the rows whose title contains
     /// it, without case.
     pub filter: String,
@@ -124,16 +129,17 @@ impl ListStates {
         lists.with_mut(HashMap::clear);
     }
 
-    /// Whether any list's `/` field holds the keyboard (design D11): the field
-    /// a level paints opens on its own fact, and it types wherever the pointer
-    /// is, so the router asks the map rather than one list. One field is open at
-    /// a time, because a focus move closes the one it left.
+    /// Whether any list's `/` field holds the keyboard, or any list holds a
+    /// rename draft (design D11): a field a level paints opens on its own
+    /// fact, and it types wherever the pointer is, so the router asks the map
+    /// rather than one list. One field is open at a time, because a focus move
+    /// closes the one it left.
     #[must_use]
     pub fn any_filter_open(&self) -> bool {
         self.lists
             .peek()
             .values()
-            .any(|slot| slot.facts.filter_open)
+            .any(|slot| slot.facts.filter_open || slot.facts.rename.is_some())
     }
 
     /// One list's facts: its entry, or the empty state while the list has not
@@ -177,6 +183,14 @@ impl ListStates {
 
     /// Change one list's facts, marking its readers only when a value changed.
     fn write(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
+        self.update(id, change);
+    }
+
+    /// Change one list's facts through the level that owns them (design D11):
+    /// the expansion machine's and the rename draft's rules are the TREE
+    /// level's; the map holds the values. The write marks its readers only
+    /// when a value changed.
+    pub fn update(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
         let held = self.state(id);
         let mut next = held.clone();
         change(&mut next);

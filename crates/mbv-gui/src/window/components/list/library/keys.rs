@@ -23,9 +23,12 @@
 //! spec), so nothing but the offset moves.
 //!
 //! The tree's open fact is the TREE level's write (task 7.1): this map sends
-//! the Toggle act and lets the level that owns opening record the state.
+//! the Toggle act — and, for a tree's frame, lets the level's machine record
+//! the state through [`tree::key_toggle`] — so the level owns opening.
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
+};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
 use crate::window::channel::CoreLink;
@@ -36,6 +39,7 @@ use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::heights::library_heights;
 use super::rows::painted_rows;
+use super::tree;
 
 /// Whether a key carries no modifier.
 fn bare(key: &DomKey) -> bool {
@@ -103,7 +107,14 @@ pub fn route_library_list_key(
         return None;
     }
     if let Some(mv) = list_move(&key.key) {
-        let rows = painted_rows(frame, &state.filter);
+        // A tree's movement keys measure the rows its open nodes paint (design
+        // D4): the level's walk, not the frame's flat narrow. A flat list's
+        // rows are the frame's, narrowed by the filter.
+        let rows = if frame.shape == GuiListShape::Tree {
+            tree::key_rows(frame, &state)
+        } else {
+            painted_rows(frame, &state.filter)
+        };
         states.step(id, &rows, library_heights(frame), mv);
         return Some(KeyOutcome::Handled);
     }
@@ -115,8 +126,16 @@ pub fn route_library_list_key(
     let act = match key.key.as_str() {
         "Enter" => row.map(GuiListAct::Activate),
         "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
-        "ArrowRight" => row.map(|row| GuiListAct::Toggle(row, true)),
-        "ArrowLeft" => row.map(|row| GuiListAct::Toggle(row, false)),
+        // A tree's Right and Left open and close the node they name: the level
+        // records the write (task 7.1), and the act goes to the core, whose
+        // resolve maps the open to the destination's child load.
+        "ArrowRight" | "ArrowLeft" => row.map(|row| {
+            let open = key.key == "ArrowRight";
+            if frame.shape == GuiListShape::Tree {
+                tree::key_toggle(frame, states, id, &row, open);
+            }
+            GuiListAct::Toggle(row, open)
+        }),
         _ => return None,
     };
     if let Some(act) = act {

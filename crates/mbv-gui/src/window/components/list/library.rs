@@ -23,7 +23,9 @@ mod keys;
 mod rail;
 mod rows;
 mod source;
+mod tree;
 mod view;
 
 pub use keys::route_library_list_key;
+pub use tree::LibraryTreeView;
 pub use view::{LibraryListView, library_list_content_height};

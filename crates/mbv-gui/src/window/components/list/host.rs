@@ -91,7 +91,7 @@ pub(super) fn RowHost<Extra: RowExtra>(
     match row.role {
         GuiRowRole::Spacer => spacer(),
         GuiRowRole::Heading => heading(&row.cells.title),
-        GuiRowRole::Field => field(row.depth, subtree, height),
+        GuiRowRole::Field => field(&row, subtree, height),
         GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
             if row.depth == 0 {
                 flat(&row, state, subtree, height, reveal, &sender)
@@ -133,15 +133,22 @@ fn heading(text: &str) -> Element {
 
 /// The draft field row: the box the level's FIELD BASE paints its input in. It
 /// paints no cell, no press, and no hover control (design D3); the guide under
-/// its parent crosses it.
-fn field(depth: usize, subtree: SubtreeFacts, height: f32) -> Element {
-    let inset = guides::inset(depth);
-    let guide = guides::row_guides(GuiRowRole::Field, depth, height, subtree.shows_children);
+/// its parent crosses it while the parent shows children, and the level's own
+/// cells — the input itself — paint inside the box.
+fn field<Extra: RowExtra>(
+    row: &ListRow<GuiRowKey, Extra>,
+    subtree: SubtreeFacts,
+    height: f32,
+) -> Element {
+    let inset = guides::inset(row.depth);
+    let guide = guides::row_guides(GuiRowRole::Field, row.depth, height, subtree.shows_children);
+    let input = row.extra.paint(&row.cells);
     rsx! {
         div {
             class: "relative flex",
             style: "height: 100%; padding: 4px {ROW_PADDING_PX}px 4px {inset}px;",
             "data-list-row": "field",
+            {input}
             {guide}
         }
     }

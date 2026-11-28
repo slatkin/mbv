@@ -30,8 +30,10 @@ const SECTION_HEADING_HEIGHT: f32 = 28.0;
 /// The gap between two sections, in logical pixels.
 const SECTION_SPACER_HEIGHT: f32 = 20.0;
 
-/// A draft field row's height, in logical pixels.
-const FIELD_ROW_HEIGHT: f32 = 40.0;
+/// A draft field row's height, in logical pixels: the 4 px padding above and
+/// below the Settings field's 38 px input box, which the rename draft paints
+/// (design D4).
+const FIELD_ROW_HEIGHT: f32 = 46.0;
 
 /// The heights `frame`'s rows paint at.
 #[must_use]

@@ -87,9 +87,11 @@ pub(super) fn painted_rows(frame: &GuiListFrame, filter: &str) -> Vec<ListRow<Gu
 /// place and paints disabled.
 ///
 /// A list whose frame carries no rail paints none, so the caller skips this.
+/// The row type is the caller level's own: the rail reads the shared cells
+/// alone.
 #[must_use]
-pub(super) fn rail_entries(
-    rows: &[ListRow<GuiRowKey, ()>],
+pub(super) fn rail_entries<Extra>(
+    rows: &[ListRow<GuiRowKey, Extra>],
     letters: &GuiLettersFrame,
 ) -> Vec<RailEntry> {
     let mut anchors: Vec<(char, GuiRowKey)> = Vec::new();
