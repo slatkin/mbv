@@ -6,7 +6,7 @@
 //! through MENU, so one trigger measurement, one placement, and one card serve
 //! every dropdown in the window. The window holds no open state here: the slot
 //! paints the fact its consumer carries (design D11), and a press sends the
-//! consumer's callback or reports a region the core resolves.
+//! target it painted as its own act (design D8), so the slot reports no region.
 //!
 //! The dropdown itself is the shared [`LibraryDropdown`] presentation, which
 //! measures its trigger and shifts a trailing popover so its leading edge stays
@@ -15,12 +15,12 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::layout::RegionTarget;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::library_dropdown::{LibraryDropdown, LibraryDropdownProps};
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The box a menu slot paints in: its own wrapping box, or the top bar's tab
 /// strip place.
@@ -98,14 +98,15 @@ pub struct BarSwitcher {
     pub count: String,
     /// Whether the chooser's dropdown paints.
     pub open: bool,
-    /// The switcher's mounted hook: the region a surface reports for it.
-    pub mark: MarkHandler,
+    /// The target the switcher's press sends as a pointer act (design D8,
+    /// task 10.4): the switcher names what it painted, so it reports no region.
+    pub target: RegionTarget,
     /// The chooser's accessible name.
     pub menu_label: String,
     /// The chooser's rows, in paint order.
     pub entries: Vec<MenuEntry>,
-    /// The painted rows' marks, in row order.
-    pub row_marks: Vec<MarkHandler>,
+    /// The painted rows' targets, in row order: each row sends its own act.
+    pub row_targets: Vec<RegionTarget>,
     /// The switcher's own attributes: its markers and its tooltip.
     pub attrs: Vec<Attribute>,
     /// The dropdown's own attributes: its markers.
@@ -118,17 +119,17 @@ impl BarSwitcher {
     pub fn new(
         label: impl Into<String>,
         count: impl Into<String>,
-        mark: MarkHandler,
+        target: RegionTarget,
         entries: Vec<MenuEntry>,
     ) -> Self {
         Self {
             label: label.into(),
             count: count.into(),
             open: false,
-            mark,
+            target,
             menu_label: "Queue chooser".to_owned(),
             entries,
-            row_marks: Vec::new(),
+            row_targets: Vec::new(),
             attrs: Vec::new(),
             menu_attrs: Vec::new(),
         }
@@ -140,10 +141,13 @@ impl BarSwitcher {
         Self { open, ..self }
     }
 
-    /// The chooser's row marks.
+    /// The chooser's row targets.
     #[must_use]
-    pub fn row_marks(self, row_marks: Vec<MarkHandler>) -> Self {
-        Self { row_marks, ..self }
+    pub fn row_targets(self, row_targets: Vec<RegionTarget>) -> Self {
+        Self {
+            row_targets,
+            ..self
+        }
     }
 
     /// The switcher's own attributes.
@@ -179,8 +183,7 @@ impl BarSwitcher {
                 glyph: Some(ControlGlyph::List),
                 trail: Some(chevron),
                 count: Some(self.count),
-                acts: true,
-                onmount: Some(self.mark),
+                target: Some(self.target),
                 attrs: trigger_attrs,
             }
         };
@@ -192,7 +195,7 @@ impl BarSwitcher {
                     open: self.open,
                     label: Some(self.menu_label),
                     entries: self.entries,
-                    row_marks: self.row_marks,
+                    row_targets: self.row_targets,
                     attrs: self.menu_attrs,
                 }
             }

@@ -10,20 +10,14 @@
 //! or remote role.
 //!
 //! The popover hangs under the button (`top`), as the Queue chooser's dropdown
-//! hangs under its switcher, in MENU's chooser look. Each row reports its
-//! `targetChoice` index as its `data-chooser-entry` — the
-//! core resolves a row press against the same live choice list the frame
-//! carries — under the control's one overlay key, first inserted when the
-//! chooser opens, so it lands after the queue rows in the merged report: the
-//! hit map's last push wins where a row paints over a queue row beneath it. The
-//! window holds no open, cursor, or hover state; Esc and a press elsewhere close
-//! the popover through the core's key and pointer paths.
-//!
-//! The control owns its one region set: the button is its base contribution and
-//! the open chooser's rows are its one overlay. The control marks both in its
-//! own render — the row closures reach the presentation-only popover as props —
-//! so a painted chooser's rows always record and a closed chooser's overlay
-//! retracts, whatever order the mount effects run in.
+//! hangs under its switcher, in MENU's chooser look. The button and each row
+//! send their own `GuiPointerAct` naming what they painted (design D8, task
+//! 10.4) — the button its `playbackTarget`, a row its `targetChoice` index, and
+//! the Refresh row its own target — and the core resolves each against the same
+//! live choice list the frame carries. The control reports no region: a closed
+//! chooser cannot leave a stale region swallowing presses on the surfaces
+//! beneath it. The window holds no open, cursor, or hover state; Esc and a press
+//! elsewhere close the popover through the core's key and pointer paths.
 
 use dioxus_native::prelude::*;
 
@@ -35,7 +29,6 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuIcon, MenuMark};
 use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::layout::region_set::{MarkHandler, use_region_set};
 use crate::window::sections::Sections;
 
 /// The same glyph as CONTROL BASE and MENU data, for the control's own button
@@ -53,23 +46,11 @@ fn target_glyph(choice: &GuiTargetChoice) -> ControlGlyph {
 }
 
 /// The playback-target control: the button, and the open chooser's popover.
-/// Every paint that moved a region reports — the button's region as the
-/// control's base contribution, and the open chooser's rows as its one overlay.
+/// The button and every row send their own press act (design D8), so the
+/// control reports no region.
 #[component]
 pub fn QueueTargetControl() -> Element {
     let sections = consume_context::<Sections>();
-
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the `playback` and `overlay` sections and the layout epoch
-    // through the set's own read. The button is the base contribution; the open
-    // chooser's rows are overlay 0, so they merge after the areas beneath the
-    // popover and the overlay retracts while the popover is closed.
-    let watch_playback = sections.playback;
-    let watch_overlay = sections.overlay;
-    let region_set = use_region_set(1, move || {
-        let _playback = watch_playback.cloned();
-        let _overlay = watch_overlay.cloned();
-    });
 
     // The playback target chooser: the overlay section's `targetChooser`
     // variant, `None` while another overlay (or none) is up.
@@ -81,10 +62,6 @@ pub fn QueueTargetControl() -> Element {
         }) => (Some((cursor, choices)), refreshing),
         _ => (None, false),
     };
-
-    let target_mark = region_set.mark(RegionTarget::QueuePlayback(
-        QueuePlaybackTargetId::PlaybackTarget,
-    ));
 
     let playback = sections.playback.cloned();
     // The control's tone: the flag picks the local or the remote role, which
@@ -123,8 +100,9 @@ pub fn QueueTargetControl() -> Element {
                 // the control's moves).
                 glyph: attached.as_ref().map(target_glyph),
                 trail: Some(ControlGlyph::ChevronDown),
-                acts: true,
-                onmount: Some(target_mark),
+                target: Some(RegionTarget::QueuePlayback(
+                    QueuePlaybackTargetId::PlaybackTarget,
+                )),
                 attrs: vec![
                     Attribute::new("data-target", "playbackTarget", None, false),
                     Attribute::new("aria-label", "Playback target", None, false),
@@ -134,32 +112,25 @@ pub fn QueueTargetControl() -> Element {
             }
             if let Some((cursor, choices)) = chooser {
                 {
-                    // The chooser's rows mark the set's one overlay, one per
-                    // painted row in row order (design D1, D2): each row's
-                    // `targetChoice` index is its region target, and a closed
-                    // chooser marks none, so the overlay retracts.
-                    let row_marks = (0..choices.len())
+                    // The chooser's rows send their own acts, one per painted
+                    // row in row order (design D8): each row's `targetChoice`
+                    // index is its target, and the Refresh row's own target
+                    // closes the list.
+                    let mut row_targets = (0..choices.len())
                         .map(|index| {
-                            region_set.mark_over(
-                                0,
-                                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(
-                                    index,
-                                )),
-                            )
+                            RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(
+                                index,
+                            ))
                         })
                         .collect::<Vec<_>>();
-                    // The Refresh row closes the overlay's rows: its own
-                    // target, the last one painted and the last one marked.
-                    let refresh_mark = region_set.mark_over(
-                        0,
-                        RegionTarget::QueuePlayback(QueuePlaybackTargetId::RefreshTargets),
-                    );
+                    row_targets.push(RegionTarget::QueuePlayback(
+                        QueuePlaybackTargetId::RefreshTargets,
+                    ));
                     rsx! {
                         TargetChooserPopover {
                             cursor,
                             choices,
-                            row_marks,
-                            refresh_mark,
+                            row_targets,
                             refreshing,
                         }
                     }
@@ -170,21 +141,18 @@ pub fn QueueTargetControl() -> Element {
 }
 
 /// The open playback-target chooser's props: the core's cursor, the live choice
-/// list, and the marks of the rows the control reports.
+/// list, and the targets of the rows the control paints.
 #[derive(Props, Clone, PartialEq)]
 struct TargetChooserPopoverProps {
     /// The core's cursor row.
     cursor: usize,
     /// The choices the frame's `targetChoices` list carries.
     choices: Vec<GuiTargetChoice>,
-    /// The painted rows' marks, in row order — the closures the control that
-    /// owns the chooser produced with its region set's `mark_over`. A row takes
-    /// its own entry when the vector reaches it.
+    /// The painted rows' targets, in row order — each choice's
+    /// `targetChoice` index, then the Refresh row's own target. A row takes its
+    /// own entry when the vector reaches it.
     #[props(default)]
-    row_marks: Vec<MarkHandler>,
-    /// The Refresh row's mark, below the choices.
-    #[props(default)]
-    refresh_mark: Option<MarkHandler>,
+    row_targets: Vec<RegionTarget>,
     /// Whether a discovery is in flight, so the Refresh row paints busy.
     refreshing: bool,
 }
@@ -200,8 +168,7 @@ impl std::fmt::Debug for TargetChooserPopoverProps {
 }
 
 /// The chooser's popover, hung under the button with its leading edge on the
-/// button's. Each row is a MENU chooser row whose mount hands its event to the
-/// control's mark for that row, under the row's `data-chooser-entry` value.
+/// button's. Each row is a MENU chooser row whose press sends its own act.
 #[component]
 fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
     let mut entries: Vec<MenuEntry> = props
@@ -242,15 +209,11 @@ fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
         },
         ..MenuEntry::default()
     });
-    let mut row_marks = props.row_marks.clone();
-    if let Some(mark) = props.refresh_mark {
-        row_marks.push(mark);
-    }
     rsx! {
         Menu {
             look: MenuLook::Chooser,
             entries,
-            row_marks,
+            row_targets: props.row_targets,
             attrs: vec![Attribute::new("data-chooser-menu", "target", None, false)],
         }
     }

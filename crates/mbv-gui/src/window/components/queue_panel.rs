@@ -133,13 +133,13 @@ pub fn QueuePanel() -> Element {
     // set watches the `queue`, `summary`, and `overlay` sections, and the
     // layout epoch through the set's own read. Reading the overlay registers
     // the menu's entries, which appear and disappear with that frame section,
-    // so a closed menu's overlay retracts. The header's controls are the base
-    // contribution, the open row menu's entries overlay 0, and the open Queue
-    // chooser's entries overlay 1, in that order.
+    // so a closed menu's overlay retracts. The header's controls send their
+    // own acts and report no region, so the open row menu's entries are the
+    // set's one overlay.
     let watch_queue = sections.queue;
     let watch_summary = sections.summary;
     let watch_overlay = sections.overlay;
-    let region_set = use_region_set(2, move || {
+    let region_set = use_region_set(1, move || {
         let _queue = watch_queue.cloned();
         let _summary = watch_summary.cloned();
         let _overlay = watch_overlay.cloned();
@@ -204,24 +204,12 @@ pub fn QueuePanel() -> Element {
     // acts by the panel's list id, and the core resolves them.
     let send = Callback::new(move |intent: GuiListIntent| link.list(intent));
 
-    // The marks, in the report's order (design D1): the header's controls first
-    // — the Queue switcher, the new-queue control, the close control, the
-    // rename control, and the filter (design D7 of `gui-queue-panel-redesign`)
-    // — then the footer band's playback target. The switcher and the filter
-    // always paint, so they always report; a control that does not act claims
-    // no pointer, so the close and rename controls are marked only while they
-    // act, and the header attaches their marks only then.
-    let chooser_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::QueueChooser));
-    let new_queue_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::NewQueue));
-    let close_mark = (!summary.header.close_disabled)
-        .then(|| region_set.mark(RegionTarget::Queue(QueueTargetId::CloseQueue)));
-    let rename_mark = (!summary.header.rename_disabled)
-        .then(|| region_set.mark(RegionTarget::Queue(QueueTargetId::RenameQueue)));
-    let filter_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::Filter));
-    // The open row menu's entries mark overlay 0, one per painted row in row
-    // order, and the open Queue chooser's entries mark overlay 1 the same way,
-    // each naming the identity the window paints — a local queue's own, or the
-    // peer entry. A closed menu marks none, so its overlay retracts.
+    // The header's controls send their own acts (design D8), so none of them
+    // reports a region. The open row menu's entries mark overlay 0, one per
+    // painted row in row order, and the open Queue chooser's entries send
+    // their own acts, each naming the identity the window paints — a local
+    // queue's own, or the peer entry. A closed menu marks none, so its overlay
+    // retracts.
     let menu_marks: Vec<MarkHandler> = menu_open.as_ref().map_or_else(Vec::new, |(_, entries)| {
         (0..entries.len())
             .map(|index| {
@@ -229,7 +217,7 @@ pub fn QueuePanel() -> Element {
             })
             .collect()
     });
-    let chooser_marks = chooser_menu.as_ref().map_or_else(Vec::new, |menu| {
+    let chooser_targets = chooser_menu.as_ref().map_or_else(Vec::new, |menu| {
         menu.entries
             .iter()
             .map(|entry| {
@@ -237,7 +225,7 @@ pub fn QueuePanel() -> Element {
                     Some(raw) => QueueTargetId::QueueChooserEntry(raw),
                     None => QueueTargetId::QueueChooserPeer,
                 };
-                region_set.mark_over(1, RegionTarget::Queue(target))
+                RegionTarget::Queue(target)
             })
             .collect()
     });
@@ -266,13 +254,10 @@ pub fn QueuePanel() -> Element {
                 QueueHeader {
                     summary: summary.clone(),
                     chooser_open: chooser_menu.is_some(),
-                    chooser: chooser_mark,
-                    filter: filter_mark,
-                    new_queue: new_queue_mark,
-                    close: close_mark,
-                    rename: rename_mark,
+                    close_enabled: !summary.header.close_disabled,
+                    rename_enabled: !summary.header.rename_disabled,
                     chooser_state: chooser_menu,
-                    chooser_marks,
+                    chooser_targets,
                 }
                 // The list box: the QUEUE level's viewport under the header's
                 // gap. The box is the element the core's capacity reads, so its

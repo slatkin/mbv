@@ -405,9 +405,20 @@ pub(in crate::window::components::popup) fn entry_row(
     // core's hit map would dispatch the same press a second time, so the mark
     // the owner built for the row is not attached.
     let mark = if act.is_some() { None } else { mark };
-    let press = move |_| {
+    // A row that names a target sends its act on the press and stops the press
+    // at the row (design D8): the window's root press forward would otherwise
+    // reach the core after the act and, because the row reports no region, read
+    // it as an outside press on the overlay the row sits in. The act is the
+    // row's only press path then, so the select callback never runs beside it.
+    let has_act = act.is_some();
+    let on_press = move |event: PointerEvent| {
         if let Some(act) = act {
+            event.stop_propagation();
             act.call(());
+        }
+    };
+    let select = move |_| {
+        if has_act {
             return;
         }
         if let Some(on_select) = on_select {
@@ -418,7 +429,8 @@ pub(in crate::window::components::popup) fn entry_row(
         button {
             "type": "button",
             "data-menu-row": "",
-            onclick: press,
+            onpointerdown: on_press,
+            onclick: select,
             onmounted: move |event: Event<MountedData>| {
                 if let Some(mark) = mark {
                     mark.call(event);

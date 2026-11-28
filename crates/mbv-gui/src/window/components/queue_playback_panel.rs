@@ -396,19 +396,14 @@ pub fn QueuePlaybackPanel() -> Element {
                         },
                         ..MenuEntry::default()
                     }];
-                    // The player menu's entries mark the set's one overlay, one
-                    // per painted row in row order (design D1): the entry's
-                    // region merges after the panel's and the queue's regions
-                    // and wins the hit map where the card paints over them,
-                    // and a closed menu marks none, so the overlay retracts.
-                    let row_marks = entries
+                    // The player menu's entries send their own act (design D8):
+                    // each painted row names the set's one menu entry, so the
+                    // menu reports no region and a closed menu leaves none.
+                    let row_targets = entries
                         .iter()
                         .map(|_| {
-                            region_set.mark_over(
-                                0,
-                                RegionTarget::QueuePlayback(
-                                    QueuePlaybackTargetId::PlayerMenuEntry,
-                                ),
+                            RegionTarget::QueuePlayback(
+                                QueuePlaybackTargetId::PlayerMenuEntry,
                             )
                         })
                         .collect::<Vec<_>>();
@@ -421,7 +416,7 @@ pub fn QueuePlaybackPanel() -> Element {
                                 placement,
                                 entries,
                                 label: Some("Player panel".to_owned()),
-                                row_marks,
+                                row_targets,
                             }
                         }
                     }

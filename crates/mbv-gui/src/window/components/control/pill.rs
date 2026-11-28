@@ -283,13 +283,21 @@ pub fn Pill(props: PillProps) -> Element {
                 "type": "button",
                 style: control_style(),
                 onmounted: mounted,
-                onclick: move |_| {
+                // A pill that names a target sends its act on the press and
+                // stops the press at the pill (design D8): the window's root
+                // press forward would otherwise reach the core after the act
+                // and, because the pill reports no region, read it as an
+                // outside press on the overlay the pill owns or sits in.
+                onpointerdown: move |event: PointerEvent| {
                     if let Some((target, link)) = &act {
+                        event.stop_propagation();
                         link.pointer_act(GuiPointerAct {
                             target: *target,
                             gesture: GuiPointerGesture::Press,
                         });
                     }
+                },
+                onclick: move |_| {
                     if let Some(onpress) = onpress {
                         onpress.call(());
                     }

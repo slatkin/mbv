@@ -63,7 +63,6 @@ use crate::window::components::bar::{
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The title the header paints while the shown entry has no name (the label
 /// the header once led with is gone, user request 2026-11-19). The title
@@ -72,8 +71,9 @@ use crate::window::layout::region_set::MarkHandler;
 /// `Default` and keep the cut.
 const DEFAULT_TITLE: &str = "Queue";
 
-/// The props of the Queue header (the `QueueHeader` props, plus the mark
-/// closures the panel's region set reports its controls' regions from).
+/// The props of the Queue header: the summary its controls read, the Queue
+/// chooser's open fact and rows, and whether the close and rename controls
+/// act.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct QueueHeaderProps {
     /// The queue summary the header's controls read.
@@ -81,33 +81,18 @@ pub struct QueueHeaderProps {
     /// Whether the Queue chooser's dropdown is open: the switcher's chevron
     /// points up while it is (design D7).
     pub chooser_open: bool,
-    /// The Queue chooser button's mark — the closure that records the handle
-    /// the `queueChooser` region reads.
-    pub chooser: MarkHandler,
-    /// The filter control's mark — the closure that records the handle the
-    /// `filter` region reads. The header sends the control's act instead
-    /// (design D8), so it no longer attaches this mark.
-    pub filter: MarkHandler,
-    /// The new-queue control's mark — the closure that records the handle the
-    /// `newQueue` region reads. The header sends the control's act instead
-    /// (design D8), so it no longer attaches this mark.
-    pub new_queue: MarkHandler,
-    /// The close control's mark — the closure that records the handle the
-    /// `closeQueue` region reads. The panel passes none while the control is
-    /// disabled, which is what disables it here; the header sends the control's
-    /// act instead (design D8), so it attaches no mark.
-    pub close: Option<MarkHandler>,
-    /// The rename control's mark — the closure that records the handle the
-    /// `renameQueue` region reads. The panel passes none while the shown entry
-    /// is no local queue, which is what disables it here; the header sends the
-    /// control's act instead (design D8), so it attaches no mark.
-    pub rename: Option<MarkHandler>,
+    /// Whether the close control acts. The panel passes `false` on the only
+    /// local queue — there is nothing to close.
+    pub close_enabled: bool,
+    /// Whether the rename control acts. The panel passes `false` while the
+    /// shown entry is the peer, which has no name to edit.
+    pub rename_enabled: bool,
     /// The open Queue chooser's facts, built by `QueuePanel`
-    /// (`queue_chooser_menu.rs`), and the marks of its painted rows, in row
+    /// (`queue_chooser_menu.rs`), and the targets of its painted rows, in row
     /// order. `None` while the chooser is closed.
     pub chooser_state: Option<QueueChooserMenuState>,
-    /// The painted chooser rows' marks, in row order.
-    pub chooser_marks: Vec<MarkHandler>,
+    /// The painted chooser rows' targets, in row order.
+    pub chooser_targets: Vec<RegionTarget>,
 }
 
 /// The Queue header: the playback target and the switcher on the leading edge,
@@ -131,11 +116,11 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     let switcher = BarSwitcher::new(
         title,
         summary.header.shown_len.to_string(),
-        props.chooser,
+        RegionTarget::Queue(QueueTargetId::QueueChooser),
         chooser_rows,
     )
     .open(props.chooser_open)
-    .row_marks(props.chooser_marks)
+    .row_targets(props.chooser_targets)
     .attrs(vec![
         Attribute::new("data-queue-chooser", "", None, false),
         Attribute::new("title", "Queue chooser (t)", None, false),
@@ -172,7 +157,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         title: Some("Close queue (Ctrl+W)".to_owned()),
         look: IconButtonLook::QueueHeader,
         tone: IconButtonTone::Look,
-        disabled: props.close.is_none(),
+        disabled: !props.close_enabled,
         spin: false,
         onmount: None,
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
@@ -180,15 +165,14 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     });
     // The rename control: a press opens the shown local queue's name for edit,
     // in the draft a new queue's name opens in. It is disabled while the shown
-    // entry is the peer, which has no name to edit, and — like the close
-    // control — attaches its mark only while it acts.
+    // entry is the peer, which has no name to edit.
     let rename = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Rename,
         label: "Rename queue".to_owned(),
         title: Some("Rename queue".to_owned()),
         look: IconButtonLook::QueueHeader,
         tone: IconButtonTone::Look,
-        disabled: props.rename.is_none(),
+        disabled: !props.rename_enabled,
         spin: false,
         onmount: None,
         onpress: press_act(
