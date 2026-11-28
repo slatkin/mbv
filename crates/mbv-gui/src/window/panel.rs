@@ -15,6 +15,9 @@
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
 
+#[cfg(test)]
+mod tests;
+
 /// The container height below which the panel paints the compact strip (the
 /// spec's "shorter than 520 px").
 pub const COMPACT_STRIP_MAX_HEIGHT: f32 = 520.0;

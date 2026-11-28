@@ -29,9 +29,19 @@ fn toggles(collapsed: bool, queue_folded: bool) -> GuiPanelToggles {
 
 #[rstest::rstest]
 #[case::the_collapse_toggle_wins_over_a_short_container(SHORT, true, true, GuiPanelState::Rail)]
-#[case::a_container_one_pixel_short_of_520_paints_the_strip(SHORT, false, false, GuiPanelState::CompactStrip)]
+#[case::a_container_one_pixel_short_of_520_paints_the_strip(
+    SHORT,
+    false,
+    false,
+    GuiPanelState::CompactStrip
+)]
 #[case::a_520_px_container_keeps_the_expanded_artboard((640.0, COMPACT_STRIP_MAX_HEIGHT), false, false, GuiPanelState::Expanded)]
-#[case::the_queue_fold_paints_the_expanded_panel_without_its_queue(TALL, false, true, GuiPanelState::ExpandedWithoutQueue)]
+#[case::the_queue_fold_paints_the_expanded_panel_without_its_queue(
+    TALL,
+    false,
+    true,
+    GuiPanelState::ExpandedWithoutQueue
+)]
 #[case::an_unmeasured_container_paints_the_expanded_artboard((0.0, 0.0), false, false, GuiPanelState::Expanded)]
 fn the_panel_state_follows_the_toggles_and_the_container(
     #[case] size: (f32, f32),
@@ -39,5 +49,8 @@ fn the_panel_state_follows_the_toggles_and_the_container(
     #[case] queue_folded: bool,
     #[case] expected: GuiPanelState,
 ) {
-    assert_eq!(panel_state(container(size), &toggles(collapsed, queue_folded)), expected);
+    assert_eq!(
+        panel_state(container(size), &toggles(collapsed, queue_folded)),
+        expected
+    );
 }
