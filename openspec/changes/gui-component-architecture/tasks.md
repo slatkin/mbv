@@ -90,7 +90,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 3.5 Playlists (open, toggle, rename, delete, row actions, item actions). Verify: `make checks
   PKG=mbv-gui` passes.
 - [x] 3.6 Search, and the Hero acts of every destination. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 3.7 Replace the no-op arms of task 1.4 with the resolvers. Verify: `make checks PKG=mbv-gui`
+- [x] 3.7 Replace the no-op arms of task 1.4 with the resolvers. Verify: `make checks PKG=mbv-gui`
   passes.
 
 ## 4. Tokens, the drag gesture, and the small bases
