@@ -8,7 +8,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::GuiHeroCastMemberFrame;
 use crate::window::components::art_image::ArtImage;
-use crate::window::components::library_hero_frame::{FALLBACK_PANE_WIDTH, HeroPaneWidth, own};
+use crate::window::components::hero::frame::{FALLBACK_PANE_WIDTH, HeroPaneWidth, own};
 
 /// The round box's side, in CSS pixels (the artboard's 52 px at two times).
 const PHOTO_BOX_PX: f32 = 26.0;
@@ -31,7 +31,7 @@ const TWO_COLUMN_MIN_PANE_PX: f32 = 640.0;
 
 /// The props of the cast grid (the `LibraryHeroCast` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibraryHeroCastProps {
+pub(in crate::window::components::hero) struct LibraryHeroCastProps {
     /// The cast members, in Emby order.
     pub members: Vec<GuiHeroCastMemberFrame>,
     /// The destination's attribute prefix: empty for Music, as in `shows` or
@@ -46,7 +46,7 @@ pub struct LibraryHeroCastProps {
 /// (the artboard's zebra), each member the photo's round box (or the
 /// initials in it) beside the name and role.
 #[component]
-pub fn LibraryHeroCast(props: LibraryHeroCastProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroCast(props: LibraryHeroCastProps) -> Element {
     let pane =
         try_consume_context::<HeroPaneWidth>().map_or(FALLBACK_PANE_WIDTH, |pane| *pane.0.read());
     let columns: usize = if pane >= TWO_COLUMN_MIN_PANE_PX { 2 } else { 1 };

@@ -12,11 +12,11 @@ use dioxus_native::prelude::*;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::library::GuiArtShapeFrame;
-use crate::window::components::library_hero_art::LibraryHeroArt;
+use crate::window::components::hero::art::LibraryHeroArt;
 
 /// The props of the detail block.
 #[derive(Props, Clone, PartialEq)]
-pub struct LibraryHeroDetailProps {
+pub(in crate::window::components::hero) struct LibraryHeroDetailProps {
     /// The destination's attribute prefix: empty for Music, as in `shows` or
     /// `home` for the rest.
     pub attr: &'static str,
@@ -52,7 +52,9 @@ impl std::fmt::Debug for LibraryHeroDetailProps {
 
 /// The detail block: the artwork box and the text column beside it.
 #[component]
-pub fn LibraryHeroDetail(props: LibraryHeroDetailProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroDetail(
+    props: LibraryHeroDetailProps,
+) -> Element {
     let LibraryHeroDetailProps {
         attr,
         block_attr,

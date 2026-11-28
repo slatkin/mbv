@@ -8,7 +8,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::library_hero_frame::own;
+use crate::window::components::hero::frame::own;
 
 /// The section title's look: the label style (design D2), in the artboard's
 /// small muted capitals.
@@ -16,7 +16,7 @@ const TITLE_STYLE: &str = "font-size: 12px; letter-spacing: 0.08em; text-transfo
 
 /// The props of the section band (the `LibraryHeroSection` props, in order).
 #[derive(Props, Clone, PartialEq)]
-pub struct LibraryHeroSectionProps {
+pub(in crate::window::components::hero) struct LibraryHeroSectionProps {
     /// The section's title word, as the header paints it.
     pub title: String,
     /// The destination's attribute prefix: empty for Music, as in `shows` or
@@ -40,7 +40,9 @@ impl std::fmt::Debug for LibraryHeroSectionProps {
 
 /// The Hero's section: the titled header with a rule over its children.
 #[component]
-pub fn LibraryHeroSection(props: LibraryHeroSectionProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroSection(
+    props: LibraryHeroSectionProps,
+) -> Element {
     rsx! {
         section {
             class: "flex flex-col",

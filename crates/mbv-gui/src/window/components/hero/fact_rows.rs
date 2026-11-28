@@ -8,7 +8,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::{GuiHeroFactLabelFrame, GuiHeroFactRowFrame};
-use crate::window::components::library_hero_frame::own;
+use crate::window::components::hero::frame::own;
 use crate::window::components::typed_text::TypedText;
 
 /// The label column's width, in CSS pixels: the widest label word
@@ -50,7 +50,7 @@ fn label_wire(label: GuiHeroFactLabelFrame) -> &'static str {
 
 /// The props of the fact rows (the `LibraryHeroFactRows` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibraryHeroFactRowsProps {
+pub(in crate::window::components::hero) struct LibraryHeroFactRowsProps {
     /// The labelled rows, in paint order.
     pub rows: Vec<GuiHeroFactRowFrame>,
     /// The destination's attribute prefix: empty for Music, as in `shows` or
@@ -62,7 +62,9 @@ pub struct LibraryHeroFactRowsProps {
 
 /// The Hero's labelled fact rows.
 #[component]
-pub fn LibraryHeroFactRows(props: LibraryHeroFactRowsProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroFactRows(
+    props: LibraryHeroFactRowsProps,
+) -> Element {
     rsx! {
         div {
             class: "flex min-w-0 flex-col",

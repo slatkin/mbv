@@ -41,11 +41,10 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::hero::HeroView;
+use crate::window::components::hero::{HeroPaneWidth, HeroView};
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
-use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};

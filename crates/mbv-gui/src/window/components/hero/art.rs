@@ -15,7 +15,7 @@ use dioxus_native::prelude::*;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
-use crate::window::components::library_hero_frame::own;
+use crate::window::components::hero::frame::own;
 use crate::window::natural_size::NaturalSizeBounds;
 use crate::window::theme::canvas_var;
 
@@ -51,7 +51,7 @@ const DEFAULT_PLACEHOLDER: &str = "[No art · the window's placeholder]";
 
 /// The props of the art box (the `LibraryHeroArt` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibraryHeroArtProps {
+pub(in crate::window::components::hero) struct LibraryHeroArtProps {
     /// The artwork box the Hero reserves, from the artwork policy.
     pub shape: GuiArtShapeFrame,
     /// The fetched artwork, or `None` while the item declares none.
@@ -123,7 +123,7 @@ fn box_attrs(
 
 /// The Library Hero's artwork box: the inset frame's sizing per arm and the art over the placeholder fill.
 #[component]
-pub fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
     let band = band(props.shape);
     let hugs = hugs(props.art.as_ref());
     let art_height = ART_HEIGHT[height_index(props.shape)];

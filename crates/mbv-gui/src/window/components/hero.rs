@@ -23,7 +23,14 @@
 //!
 //! Nothing mounts the level yet (task 8.3 does, from the neutral section).
 
+mod art;
+mod cast;
+mod detail;
+mod fact_rows;
+mod frame;
 mod heart;
+mod pills;
+mod section;
 
 #[cfg(test)]
 mod tests;
@@ -40,15 +47,17 @@ use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillTone};
-use crate::window::components::library_hero_frame::{
-    HeroBlock, HeroHeader, LibraryHeroFrame, hero_backdrop,
-};
 use crate::window::components::list::WorkspaceView;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::Ellipsis;
 use crate::window::list_states::ListStates;
+use frame::{HeroBlock, HeroHeader, LibraryHeroFrame, hero_backdrop};
+
+/// The pane width the Library panel provides (the level's one context type):
+/// the Heroes bake the backdrop at the next 200 px step above it.
+pub use frame::HeroPaneWidth;
 
 use heart::HeroHeart;
 

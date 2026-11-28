@@ -8,7 +8,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::GuiHeroPillFrame;
 use crate::bridge::library::GuiLibraryCommand;
-use crate::window::components::library_hero_frame::own;
+use crate::window::components::hero::frame::own;
 use crate::window::components::typed_text::TypedText;
 use crate::window::library::state::LibraryState;
 
@@ -27,7 +27,7 @@ const LINK_PILL_STYLE: &str =
 
 /// The props of the pills row (the `LibraryHeroPills` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibraryHeroPillsProps {
+pub(in crate::window::components::hero) struct LibraryHeroPillsProps {
     /// The pills, in paint order.
     pub pills: Vec<GuiHeroPillFrame>,
     /// The destination's attribute prefix: empty for Music, as in `shows` or
@@ -39,7 +39,9 @@ pub struct LibraryHeroPillsProps {
 
 /// The Hero's fact pills row: one pill per fact, the link pills clickable.
 #[component]
-pub fn LibraryHeroPills(props: LibraryHeroPillsProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroPills(
+    props: LibraryHeroPillsProps,
+) -> Element {
     let library = consume_context::<LibraryState>();
     rsx! {
         div {

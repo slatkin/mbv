@@ -34,12 +34,12 @@ use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactRowFrame, Gu
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::GuiMetaSegmentFrame;
 use crate::window::components::art_image::ArtImage;
+use crate::window::components::hero::cast::LibraryHeroCast;
+use crate::window::components::hero::detail::LibraryHeroDetail;
+use crate::window::components::hero::fact_rows::LibraryHeroFactRows;
+use crate::window::components::hero::pills::LibraryHeroPills;
+use crate::window::components::hero::section::LibraryHeroSection;
 use crate::window::components::library_attr::library_attr;
-use crate::window::components::library_hero_cast::LibraryHeroCast;
-use crate::window::components::library_hero_detail::LibraryHeroDetail;
-use crate::window::components::library_hero_fact_rows::LibraryHeroFactRows;
-use crate::window::components::library_hero_pills::LibraryHeroPills;
-use crate::window::components::library_hero_section::LibraryHeroSection;
 use crate::window::components::typed_text::TypedText;
 
 /// One meta row as the frames carry it: a line of typed segments.
@@ -49,7 +49,10 @@ type Segments = Vec<GuiMetaSegmentFrame>;
 /// over the Hero's own art, `None` while the art is absent, still loading, or
 /// the bundled placeholder. The frame cannot carry it: the bake's width is the
 /// pane's, which only the window knows.
-pub(crate) fn hero_backdrop(art: Option<&GuiArtRef>, style: BackdropStyle) -> Option<GuiArtRef> {
+pub(in crate::window::components::hero) fn hero_backdrop(
+    art: Option<&GuiArtRef>,
+    style: BackdropStyle,
+) -> Option<GuiArtRef> {
     let pane =
         try_consume_context::<HeroPaneWidth>().map_or(FALLBACK_PANE_WIDTH, |pane| *pane.0.read());
     let width = baked_width(pane);
@@ -59,7 +62,7 @@ pub(crate) fn hero_backdrop(art: Option<&GuiArtRef>, style: BackdropStyle) -> Op
 
 /// The props of the frame (the `LibraryHeroFrame` props, in order).
 #[derive(Props, Clone, PartialEq)]
-pub struct LibraryHeroFrameProps {
+pub(in crate::window::components::hero) struct LibraryHeroFrameProps {
     /// The destination's attribute prefix: empty for Music, `shows` for
     /// Shows.
     pub attr: &'static str,
@@ -131,7 +134,7 @@ impl std::fmt::Debug for LibraryHeroFrameProps {
 
 /// The header band's lines.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HeroHeader {
+pub(in crate::window::components::hero) struct HeroHeader {
     /// The big title: the largest unit.
     pub title: String,
     /// The fact pills, in paint order (design D2: the facts line's
@@ -142,7 +145,7 @@ pub struct HeroHeader {
 /// The detail block's text: each line
 /// paints only when it is non-empty.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HeroBlock {
+pub(in crate::window::components::hero) struct HeroBlock {
     /// The block's label: the item's title.
     pub label: String,
     /// The block's label line, when the item has one.
@@ -175,7 +178,7 @@ fn named(name: Option<&str>) -> bool {
 /// `own` helper): the destination's prefix sits before the shared `hero`
 /// segment, and Music's empty prefix names the shared hooks.
 #[must_use]
-pub(super) fn own(attr: &'static str, part: &str) -> &'static str {
+pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -> &'static str {
     let prefix = if attr.is_empty() {
         "hero".to_owned()
     } else {
@@ -209,13 +212,15 @@ const HERO_EPISODE_NAME_PX: f32 = 16.0;
 pub struct HeroPaneWidth(pub Signal<f32>);
 
 /// The pane width a Hero assumes while no panel provides one.
-pub const FALLBACK_PANE_WIDTH: f32 = 1200.0;
+pub(in crate::window::components::hero) const FALLBACK_PANE_WIDTH: f32 = 1200.0;
 
 /// The Library Hero's frame:
 /// the backdrop behind the header band, the detail block with the artwork and the
 /// picked item's text, and the destination's bands under their sections.
 #[component]
-pub fn LibraryHeroFrame(props: LibraryHeroFrameProps) -> Element {
+pub(in crate::window::components::hero) fn LibraryHeroFrame(
+    props: LibraryHeroFrameProps,
+) -> Element {
     let LibraryHeroFrameProps {
         attr,
         root,
