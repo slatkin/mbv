@@ -9,6 +9,7 @@
 
 use std::time::Instant;
 
+use bytes::Bytes;
 use mbv_client_core::{
     App, ClientLifecycle, ClientTickHost, HomeEventDrain, PlayerEventDrain, TickOutcome,
 };
@@ -63,7 +64,7 @@ impl CoreThread {
             Some(ArtPath::Placeholder) => {
                 (request.reply)(ArtResponse::Found {
                     mime: "image/webp",
-                    bytes: QUEUE_CARD_PLACEHOLDER_BYTES.to_vec(),
+                    bytes: Bytes::from_static(QUEUE_CARD_PLACEHOLDER_BYTES),
                 });
             }
             Some(ArtPath::Card(key)) => {
@@ -72,7 +73,7 @@ impl CoreThread {
                         .gui_art_source(&key)
                         .map_or(ArtResponse::Missing, |source| ArtResponse::Found {
                             mime: source.mime,
-                            bytes: source.bytes,
+                            bytes: Bytes::from(source.bytes),
                         });
                 (request.reply)(response);
             }
@@ -97,7 +98,7 @@ impl CoreThread {
         if let Some(jpeg) = self.backdrop.cached(&request) {
             reply(ArtResponse::Found {
                 mime: "image/jpeg",
-                bytes: jpeg.to_vec(),
+                bytes: Bytes::from_owner(jpeg),
             });
             return;
         }

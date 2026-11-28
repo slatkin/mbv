@@ -7,6 +7,7 @@
 
 use std::sync::mpsc;
 
+use bytes::Bytes;
 use mbv_client_core::stub_app_with_playing_queue;
 use mbv_gui::art::{ArtRequest, ArtResponse, PLACEHOLDER_PATH, card_path};
 use mbv_gui::core_thread::CoreInput;
@@ -76,12 +77,12 @@ fn expected_answer(art_case: ArtCase) -> ArtResponse {
             source.write_to(&mut png, image::ImageFormat::Png).unwrap();
             ArtResponse::Found {
                 mime: "image/png",
-                bytes: png.into_inner(),
+                bytes: Bytes::from(png.into_inner()),
             }
         }
         ArtCase::Placeholder => ArtResponse::Found {
             mime: "image/webp",
-            bytes: QUEUE_CARD_PLACEHOLDER_BYTES.to_vec(),
+            bytes: Bytes::from_static(QUEUE_CARD_PLACEHOLDER_BYTES),
         },
         ArtCase::UnknownCard | ArtCase::MalformedPath => ArtResponse::Missing,
     }

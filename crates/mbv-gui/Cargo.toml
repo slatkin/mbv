@@ -52,6 +52,10 @@ mbv-ui-msg = { path = "../mbv-ui-msg" }
 mimalloc.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+# The art reply's bytes, which the Blitz net stack already carries as
+# `bytes::Bytes`: a cached source, a static placeholder, and a cached backdrop
+# JPEG reach the handler without a copy.
+bytes = { version = "1.11" }
 
 # The window dependencies (replace-tauri-with-blitz design D2): exact pins on
 # the dioxus-native/Blitz stack, with the peer pins D2 records held so Cargo

@@ -12,6 +12,8 @@
 use std::fmt;
 use std::fmt::Write as _;
 
+use bytes::Bytes;
+
 /// The backdrop encoder (design D4): the pure bytes-to-JPEG step the backdrop
 /// request's worker thread runs.
 pub(crate) mod backdrop;
@@ -124,8 +126,11 @@ pub enum ArtResponse {
     Found {
         /// The MIME type the cached source's bytes declare.
         mime: &'static str,
-        /// The cached bytes, as the server sent them.
-        bytes: Vec<u8>,
+        /// The cached bytes, as the server sent them. They reach the window's
+        /// handler as the net stack's own `Bytes`, so a source the cache hands
+        /// over, a static placeholder, and a cached backdrop JPEG cross without
+        /// a copy.
+        bytes: Bytes,
     },
     /// The cache holds nothing under the path's key, or the path is malformed.
     Missing,

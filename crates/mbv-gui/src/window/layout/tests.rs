@@ -17,6 +17,7 @@ use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
+use bytes::Bytes;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
@@ -523,7 +524,7 @@ impl ImageWindow {
         match self.core.try_recv() {
             Ok(CoreInput::Art(request)) => (request.reply)(ArtResponse::Found {
                 mime: "image/png",
-                bytes,
+                bytes: Bytes::from(bytes),
             }),
             other => panic!("the image load reached the core as an art request: {other:?}"),
         }
