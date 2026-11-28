@@ -9,7 +9,7 @@ use std::rc::Rc;
 use dioxus_native::prelude::*;
 use rstest::rstest;
 
-use super::action_press;
+use super::actions::action_press;
 use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroActionId};
 use crate::bridge::intent::GuiHeroAct;
 

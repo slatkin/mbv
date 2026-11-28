@@ -11,18 +11,23 @@
 //! column, the labelled fact rows, the section bands, and the fact pills. The
 //! actions row paints through CONTROL BASE's action pills — one press, one
 //! hover look — and the favourite heart is the band's one toggle ([`heart`]).
-//! The body band is a WORKSPACE list ([`WorkspaceView`]): the strip above it
-//! stacks vertically, and the body's columns run horizontally beneath it.
+//! The body band is a WORKSPACE list: the strip above it stacks vertically,
+//! and the body's columns run horizontally beneath it.
+//!
+//! The level holds the frame and its sinks only (invariant 38 rule 4): the
+//! [`frame`] takes the neutral data and the intent sinks, and every part it
+//! paints — the actions row, the body, the facts — is its own. Nothing hands
+//! it rsx.
 //!
 //! Every act goes back to the core as one [`GuiHeroIntent`] (design D7): an
-//! action press names its [`GuiHeroActionId`], the heart names the new
-//! favourite state, and a body act rides `GuiHeroAct::Body` stamped with the
-//! body list's own identity. The backdrop is the one fact the frame cannot
-//! carry — its baked width is the window's pane width — so the level mints it
-//! from the frame's art, as the per-destination Heroes did.
+//! action press names its
+//! [`GuiHeroActionId`](crate::bridge::frame::hero::GuiHeroActionId), the heart
+//! names the new favourite state, and a body act rides `GuiHeroAct::Body`
+//! stamped with the body list's own identity.
 //!
 //! Nothing mounts the level yet (task 8.3 does, from the neutral section).
 
+mod actions;
 mod art;
 mod cast;
 mod detail;
@@ -37,170 +42,16 @@ mod tests;
 
 use dioxus_native::prelude::*;
 
-use crate::art::backdrop::BackdropStyle;
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame,
-};
-use crate::bridge::frame::library::GuiArtShapeFrame;
-use crate::bridge::frame::list::{GuiListHeadingFrame, GuiListId};
+use crate::bridge::frame::hero::GuiHeroFrame;
+use crate::bridge::frame::list::GuiListId;
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListIntent};
 use crate::window::channel::CoreLink;
-use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::pill::{Pill, PillTone};
-use crate::window::components::list::WorkspaceView;
-use crate::window::components::popup::PopupPlacement;
-use crate::window::components::popup::menu::entry::MenuEntry;
-use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::icons::Ellipsis;
-use crate::window::list_states::ListStates;
-use frame::{HeroBlock, HeroHeader, LibraryHeroFrame, hero_backdrop};
+
+use frame::LibraryHeroFrame;
 
 /// The pane width the Library panel provides (the level's one context type):
 /// the Heroes bake the backdrop at the next 200 px step above it.
 pub use frame::HeroPaneWidth;
-
-use heart::HeroHeart;
-
-/// The backdrop's style from the artwork box the frame reserves: a square item
-/// — an album, an artist — takes the music mapping, and every other shape the
-/// video one (the Favourites Hero's rule, made the level's).
-fn backdrop_style(shape: GuiArtShapeFrame) -> BackdropStyle {
-    match shape {
-        GuiArtShapeFrame::Square => BackdropStyle::Music,
-        GuiArtShapeFrame::Landscape | GuiArtShapeFrame::Portrait => BackdropStyle::Video,
-    }
-}
-
-/// The body band's section title (design D5): the body list's own heading, or
-/// `None` while the body carries no titled band — then the body paints bare,
-/// as an untitled list band does.
-fn body_title(heading: &GuiListHeadingFrame) -> Option<String> {
-    match heading {
-        GuiListHeadingFrame::Title(title) if !title.is_empty() => Some(title.clone()),
-        _ => None,
-    }
-}
-
-/// The action's look (design D10): the core's stable action ids name the
-/// mechanic, and the level names the pill's tone and glyph for each — the
-/// accent Play, and the raised Shuffle and Enqueue beside it. An id the level
-/// does not look up keeps the raised pill with no glyph.
-fn action_look(id: &GuiHeroActionId) -> (PillTone, Option<ControlGlyph>) {
-    match id.as_str() {
-        "play" => (PillTone::Accent, Some(ControlGlyph::Play)),
-        "shuffle" => (PillTone::Raised, Some(ControlGlyph::Shuffle)),
-        "enqueue" => (PillTone::Raised, Some(ControlGlyph::Plus)),
-        _ => (PillTone::Raised, None),
-    }
-}
-
-/// The actions row (design D5, D7): one CONTROL BASE pill per frame action, in
-/// the frame's paint order, followed by the picked item's More actions control
-/// while the frame carries menu entries.
-fn actions_row(
-    actions: &[GuiHeroActionFrame],
-    menu: &[GuiHeroMenuEntryFrame],
-    list: &GuiListId,
-    send: Callback<GuiHeroAct>,
-) -> Element {
-    rsx! {
-        for action in actions.iter() {
-            { action_pill(action, send) }
-        }
-        { more_actions(menu, list, send) }
-    }
-}
-
-/// The More actions control and its menu (design D8): the band's ellipsis
-/// control, painted while the frame carries menu entries, whose press opens
-/// the one MENU the entries paint. A press runs the entry the core built —
-/// the index the entry carries is the core's shared-builder order, forwarded
-/// verbatim — and closes the menu. The open fact is the window's list map's
-/// (design D11), keyed by the list the Hero paints for.
-fn more_actions(
-    menu: &[GuiHeroMenuEntryFrame],
-    list: &GuiListId,
-    send: Callback<GuiHeroAct>,
-) -> Element {
-    let states = consume_context::<ListStates>();
-    let open = states.hero_menu_open(list);
-    let toggle_states = states.clone();
-    let toggle_id = list.clone();
-    let on_toggle = Callback::new(move |()| {
-        let open = toggle_states.hero_menu_open(&toggle_id);
-        toggle_states.set_hero_menu(&toggle_id, !open);
-    });
-    let select_send = send;
-    let select_states = states;
-    let select_id = list.clone();
-    let on_select = Callback::new(move |index: usize| {
-        select_states.set_hero_menu(&select_id, false);
-        select_send.call(GuiHeroAct::MenuEntry(index));
-    });
-    rsx! {
-        if !menu.is_empty() {
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                style: "width: 44px; height: 44px; background: none; border: 0; color: var(--canvas-muted); cursor: pointer;",
-                "aria-label": "More actions",
-                "aria-expanded": "{open}",
-                "data-hero-more": "",
-                onclick: move |_| on_toggle.call(()),
-                Ellipsis { size: 16 }
-            }
-        }
-        if open && !menu.is_empty() {
-            Menu {
-                look: MenuLook::RowActions,
-                placement: PopupPlacement {
-                    top: Some("52px".to_owned()),
-                    right: Some("0".to_owned()),
-                    ..PopupPlacement::default()
-                },
-                entries: menu_entries(menu),
-                on_select: Some(on_select),
-                label: None,
-            }
-        }
-    }
-}
-
-/// The menu's entries in the MENU's entry shape: the label, the key hint, and
-/// the entry's own shared-builder index, which a press reports verbatim.
-fn menu_entries(menu: &[GuiHeroMenuEntryFrame]) -> Vec<MenuEntry> {
-    menu.iter()
-        .map(|entry| MenuEntry {
-            label: entry.label.clone(),
-            shortcut: entry.key_hint.clone(),
-            index: Some(entry.index),
-            ..MenuEntry::default()
-        })
-        .collect()
-}
-
-/// One action's press (design D7): the action's own id goes back as
-/// `GuiHeroAct::Action`, so the core resolves the action the user pressed.
-fn action_press(action: &GuiHeroActionFrame, send: Callback<GuiHeroAct>) -> Callback<()> {
-    let id = action.id.clone();
-    Callback::new(move |()| {
-        send.call(GuiHeroAct::Action(id.clone()));
-    })
-}
-
-/// One action's pill (design D5, D7): the label the frame carries, in the
-/// look the id's mechanic takes, whose press sends the action's own id.
-fn action_pill(action: &GuiHeroActionFrame, send: Callback<GuiHeroAct>) -> Element {
-    let (tone, glyph) = action_look(&action.id);
-    rsx! {
-        Pill {
-            label: action.label.clone(),
-            tone,
-            glyph,
-            press: Some(action_press(action, send)),
-        }
-    }
-}
 
 /// The props of the Hero (design D5): the neutral frame the core minted, and
 /// the list the Hero paints for, whose identity stamps every Hero act.
@@ -248,72 +99,14 @@ pub fn HeroView(props: HeroViewProps) -> Element {
         }
     });
 
-    // The heart (design D5): the header band's one action, present exactly
-    // while the frame carries the favourite's facts. The toggle names the new
-    // state, and the act carries it.
-    let heart = frame.favourite.as_ref().map(|favourite| {
-        let on_toggle = send;
-        rsx! {
-            HeroHeart {
-                favourite: favourite.favourite,
-                on_toggle: Callback::new(move |favourite: bool| {
-                    on_toggle.call(GuiHeroAct::SetFavourite(favourite));
-                }),
-            }
-        }
-    });
-
-    // The body band (design D5): a WORKSPACE list while the frame carries one,
-    // and nothing while the Hero paints no body. The frame paints the band
-    // under its section header while the body's heading carries a title, and
-    // bare while it carries none.
-    let body_frame = match &frame.body {
-        GuiHeroBodyFrame::None => None,
-        GuiHeroBodyFrame::Workspace(body_frame) => {
-            Some((body_title(&body_frame.header.heading), body_frame.clone()))
-        }
-    };
-    let list_title = body_frame.as_ref().and_then(|(title, _)| title.clone());
-    let body = body_frame.map(|(_, body_frame)| {
-        rsx! {
-            WorkspaceView { frame: body_frame, send: body_send }
-        }
-    });
-
-    // The detail block's text (design D5): the frame's lines, each painted
-    // only while it carries one.
-    let detail = &frame.detail;
-    let eyebrow = detail.eyebrow.clone().filter(|eyebrow| !eyebrow.is_empty());
-
     rsx! {
         LibraryHeroFrame {
             attr: "",
             root: "data-hero",
-            header: HeroHeader {
-                title: frame.header.title.clone(),
-                pills: frame.header.pills.clone(),
-            },
-            block: HeroBlock {
-                label: detail.label.clone(),
-                eyebrow,
-                name: detail.name.clone(),
-                name_episode: detail.name_episode,
-                pills: detail.pills.clone(),
-                rows: detail.rows.clone(),
-            },
-            art_shape: frame.art_shape,
-            art: frame.art.clone(),
-            art_title: frame.header.title.clone(),
-            actions: (!frame.actions.is_empty() || !frame.menu.is_empty())
-                .then(|| rsx! {
-                    { actions_row(&frame.actions, &frame.menu, &list, send) }
-                }),
-            overview: frame.overview.clone(),
-            cast: frame.cast.clone(),
-            backdrop: hero_backdrop(frame.art.as_ref(), backdrop_style(frame.art_shape)),
-            list_title,
-            children: body,
-            header_action: heart,
+            frame,
+            list,
+            send,
+            body_send,
         }
     }
 }

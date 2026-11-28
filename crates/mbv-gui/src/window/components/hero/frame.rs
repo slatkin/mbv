@@ -5,20 +5,20 @@
 //!   1. the backdrop layer — the blurred copy of the Hero's art (design D4),
 //!      cover-fit behind the header band under a fade to the pane's
 //!      background, when the destination passes one;
-//!   2. the header band — the title and the fact pills row, with an optional
-//!      action on its right;
+//!   2. the header band — the title and the fact pills row, with the
+//!      favourite heart on its right when the item supports favourites;
 //!   3. the detail block — the artwork box (inset frame)
 //!      and, beside it, the picked item's eyebrow, name, block pills, action
 //!      row, and labelled fact rows;
 //!   4. the bands, each under a titled section header with a rule — the
 //!      Overview (when the item has one), the Cast (when the item has cast),
-//!      and, when the destination passes a `list_title` and children, the
-//!      destination's list band.
+//!      and, when the body's heading carries a title, the body's list band.
 //!
-//! A destination supplies facts and rows and never restates the layout, so a
-//! fix here lands in all of them. The detail block — the artwork box and the
-//! text beside it — is `LibraryHeroDetail`'s, so the art's size and place are
-//! the same in every destination.
+//! The frame takes the neutral `GuiHeroFrame` and the level's intent sinks,
+//! never rsx (invariant 38 rule 4): it paints the header band, the heart, the
+//! detail block, and the sections itself, the actions row through CONTROL
+//! BASE and the body through WORKSPACE. A destination supplies the frame and
+//! never restates the layout, so a fix here lands in all of them.
 //!
 //! `attr` names the destination's own attributes: the Music Hero's are
 //! `data-library-hero-*` (`attr` empty) and the Shows Hero's are
@@ -30,20 +30,17 @@ use crate::art::GuiArtRef;
 use crate::art::backdrop::BACKDROP_HEIGHT;
 use crate::art::backdrop::{BackdropStyle, baked_width};
 use crate::art::backdrop_from_art;
-use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactRowFrame, GuiHeroPillFrame};
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::library::GuiArtShapeFrame;
-use crate::bridge::frame::list::GuiMetaSegmentFrame;
+use crate::bridge::frame::list::{GuiListHeadingFrame, GuiListId};
+use crate::bridge::intent::{GuiHeroAct, GuiListIntent};
 use crate::window::components::art_image::ArtImage;
-use crate::window::components::hero::cast::LibraryHeroCast;
 use crate::window::components::hero::detail::LibraryHeroDetail;
-use crate::window::components::hero::fact_rows::LibraryHeroFactRows;
+use crate::window::components::hero::heart::HeroHeart;
 use crate::window::components::hero::pills::LibraryHeroPills;
-use crate::window::components::hero::section::LibraryHeroSection;
+use crate::window::components::hero::section::{HeroSectionContent, LibraryHeroSection};
 use crate::window::components::library_attr::library_attr;
-use crate::window::components::typed_text::TypedText;
-
-/// One meta row as the frames carry it: a line of typed segments.
-type Segments = Vec<GuiMetaSegmentFrame>;
+use crate::window::components::list::WorkspaceView;
 
 /// The header band's backdrop (design D4): the shared art-to-backdrop mapping
 /// over the Hero's own art, `None` while the art is absent, still loading, or
@@ -60,6 +57,26 @@ pub(in crate::window::components::hero) fn hero_backdrop(
         .map(|src| GuiArtRef::Image { src })
 }
 
+/// The backdrop's style from the artwork box the frame reserves: a square item
+/// — an album, an artist — takes the music mapping, and every other shape the
+/// video one (the Favourites Hero's rule, made the level's).
+fn backdrop_style(shape: GuiArtShapeFrame) -> BackdropStyle {
+    match shape {
+        GuiArtShapeFrame::Square => BackdropStyle::Music,
+        GuiArtShapeFrame::Landscape | GuiArtShapeFrame::Portrait => BackdropStyle::Video,
+    }
+}
+
+/// The body band's section title (design D5): the body list's own heading, or
+/// `None` while the body carries no titled band — then the body paints bare,
+/// as an untitled list band does.
+fn body_title(heading: &GuiListHeadingFrame) -> Option<String> {
+    match heading {
+        GuiListHeadingFrame::Title(title) if !title.is_empty() => Some(title.clone()),
+        _ => None,
+    }
+}
+
 /// The props of the frame (the `LibraryHeroFrame` props, in order).
 #[derive(Props, Clone, PartialEq)]
 pub(in crate::window::components::hero) struct LibraryHeroFrameProps {
@@ -68,46 +85,20 @@ pub(in crate::window::components::hero) struct LibraryHeroFrameProps {
     pub attr: &'static str,
     /// The root's own attribute, the hook the panel's tests take.
     pub root: &'static str,
-    /// The header band: always painted, so every Hero shares the one look.
-    /// The pills carry each value's data type (design D14).
-    pub header: HeroHeader,
-    /// The detail block's text: each line paints only when it is non-empty.
-    pub block: HeroBlock,
-    /// The artwork box's shape and its fetched art.
-    pub art_shape: GuiArtShapeFrame,
-    pub art: Option<GuiArtRef>,
-    /// The alternative text of the artwork.
-    pub art_title: String,
+    /// The Hero's facts: the header band, the detail block, the artwork, the
+    /// overview, the cast, the actions, the heart, and the body.
+    pub frame: GuiHeroFrame,
+    /// The list the Hero paints for: the identity the More actions menu's open
+    /// fact is keyed by (design D11).
+    pub list: GuiListId,
+    /// The level's intent sink: every press goes back as one `GuiHeroAct`.
+    pub send: Callback<GuiHeroAct>,
+    /// The body band's sink: a body act carries the body list's own identity
+    /// (design D7).
+    pub body_send: Callback<GuiListIntent>,
     /// The artwork box's placeholder while no art is carried.
     #[props(default)]
     pub art_placeholder: Option<String>,
-    /// The detail block's action row.
-    #[props(default)]
-    pub actions: Option<Element>,
-    /// The item's overview, under its Overview section (design D2: the
-    /// overview leaves the detail block).
-    #[props(default)]
-    pub overview: Option<String>,
-    /// The item's cast, under its Cast section (design D3).
-    #[props(default)]
-    pub cast: Vec<GuiHeroCastMemberFrame>,
-    /// The list band's section title, as in `Episodes`. A titled list band
-    /// paints inside a section header; a list band with no title paints its
-    /// children bare, as the Music track list does (user direction 2026-11-26).
-    #[props(default)]
-    pub list_title: Option<String>,
-    /// The list band.
-    #[props(default)]
-    pub children: Option<Element>,
-    /// The blurred-artwork backdrop (design D4): the baked image the frame paints
-    /// behind the header and the detail block. `None` paints no backdrop.
-    #[props(default)]
-    pub backdrop: Option<GuiArtRef>,
-    /// The header band's right-end action (emby-favourites design D10): the
-    /// heart control a favouritable Emby item's Hero passes. `None` paints
-    /// nothing, and the band keeps the title and its pills alone.
-    #[props(default)]
-    pub header_action: Option<Element>,
 }
 
 impl std::fmt::Debug for LibraryHeroFrameProps {
@@ -115,63 +106,10 @@ impl std::fmt::Debug for LibraryHeroFrameProps {
         f.debug_struct("LibraryHeroFrameProps")
             .field("attr", &self.attr)
             .field("root", &self.root)
-            .field("header", &self.header)
-            .field("block", &self.block)
-            .field("art_shape", &self.art_shape)
-            .field("art", &self.art)
-            .field("art_title", &self.art_title)
-            .field("art_placeholder", &self.art_placeholder)
-            .field("actions", &self.actions.is_some())
-            .field("overview", &self.overview)
-            .field("cast", &self.cast)
-            .field("list_title", &self.list_title)
-            .field("children", &self.children.is_some())
-            .field("backdrop", &self.backdrop)
-            .field("header_action", &self.header_action.is_some())
-            .finish()
+            .field("frame", &self.frame)
+            .field("list", &self.list)
+            .finish_non_exhaustive()
     }
-}
-
-/// The header band's lines.
-#[derive(Debug, Clone, PartialEq)]
-pub(in crate::window::components::hero) struct HeroHeader {
-    /// The big title: the largest unit.
-    pub title: String,
-    /// The fact pills, in paint order (design D2: the facts line's
-    /// replacement).
-    pub pills: Vec<GuiHeroPillFrame>,
-}
-
-/// The detail block's text: each line
-/// paints only when it is non-empty.
-#[derive(Debug, Clone, PartialEq)]
-pub(in crate::window::components::hero) struct HeroBlock {
-    /// The block's label: the item's title.
-    pub label: String,
-    /// The block's label line, when the item has one.
-    pub eyebrow: Option<Segments>,
-    /// The selected item's name, only when a parent took the header.
-    pub name: Option<String>,
-    /// Whether the name line names an episode, which paints one step smaller
-    /// than a series-level item (user request 2026-11-24).
-    pub name_episode: bool,
-    /// The block's pills, in paint order (design D2: the album's totals).
-    pub pills: Vec<GuiHeroPillFrame>,
-    /// The labelled fact rows, in paint order (design D2: the `meta` rows'
-    /// replacement).
-    pub rows: Vec<GuiHeroFactRowFrame>,
-}
-
-/// Whether a line has anything to paint: the line
-/// carries at least one segment.
-fn painted(segments: Option<&Segments>) -> bool {
-    segments.is_some_and(|segments| !segments.is_empty())
-}
-
-/// Whether a line has a name to paint: the selected item's name, only when a
-/// parent took the header (the former client `(block.name ?? '') !== ''`).
-fn named(name: Option<&str>) -> bool {
-    name.is_some_and(|name| !name.is_empty())
 }
 
 /// The attribute name of one part of the destination's Hero (the former client
@@ -189,22 +127,14 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
     library_attr(&prefix, part)
 }
 
+/// The Hero title's size, in CSS pixels (user request 2026-11-24).
+const HERO_TITLE_PX: f32 = 18.0;
+
 /// The Hero's heading look (user request 2026-11-24, revised 2026-11-25): the
 /// queue now-playing block's bold mono face, so a Hero's title and the name
 /// line under it read as one heading. Both keep their own case: the capitals
 /// read too loud, so no `text-transform` applies.
 const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.06em; color: var(--canvas-heading);";
-
-/// The Hero title's size, in CSS pixels (user request 2026-11-24).
-const HERO_TITLE_PX: f32 = 18.0;
-
-/// The name line's size, in CSS pixels, while it names the series-level item:
-/// a season, an album, a book (user request 2026-11-24).
-const HERO_NAME_PX: f32 = 18.0;
-
-/// The name line's size, in CSS pixels, while it names an episode
-/// (user request 2026-11-24).
-const HERO_EPISODE_NAME_PX: f32 = 16.0;
 
 /// The pane's painted width in CSS pixels, provided by the Library panel: the
 /// Heroes bake the backdrop at the next 200 px step above it.
@@ -216,7 +146,7 @@ pub(in crate::window::components::hero) const FALLBACK_PANE_WIDTH: f32 = 1200.0;
 
 /// The Library Hero's frame:
 /// the backdrop behind the header band, the detail block with the artwork and the
-/// picked item's text, and the destination's bands under their sections.
+/// picked item's text, and the body's bands under their sections.
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroFrame(
     props: LibraryHeroFrameProps,
@@ -224,31 +154,58 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     let LibraryHeroFrameProps {
         attr,
         root,
-        header,
-        block,
-        art_shape,
-        art,
-        art_title,
+        frame,
+        list,
+        send,
+        body_send,
         art_placeholder,
-        actions,
-        overview,
-        cast,
-        list_title,
-        children,
-        backdrop,
-        header_action,
     } = props;
 
     let root_attrs = vec![Attribute::new(root, "", None, false)];
     let title_attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
-    let overview_attrs = vec![Attribute::new(own(attr, "overview"), "", None, false)];
-    // The name line's size (user request 2026-11-24): an episode's name paints
-    // one step under a series-level item's.
-    let name_px = if block.name_episode {
-        HERO_EPISODE_NAME_PX
-    } else {
-        HERO_NAME_PX
-    };
+    let backdrop = hero_backdrop(frame.art.as_ref(), backdrop_style(frame.art_shape));
+
+    // The heart (design D5): the header band's one action, present exactly
+    // while the frame carries the favourite's facts. The toggle names the new
+    // state, and the act carries it.
+    let heart = frame.favourite.as_ref().map(|favourite| {
+        let favourite_state = favourite.favourite;
+        rsx! {
+            HeroHeart {
+                favourite: favourite_state,
+                on_toggle: Callback::new(move |favourite: bool| {
+                    send.call(GuiHeroAct::SetFavourite(favourite));
+                }),
+            }
+        }
+    });
+
+    // The body band (design D5): a WORKSPACE list while the frame carries one,
+    // and nothing while the Hero paints no body. The band paints under its
+    // section header while the body's heading carries a title, and bare while
+    // it carries none.
+    let body_band = match &frame.body {
+        GuiHeroBodyFrame::None => None,
+        GuiHeroBodyFrame::Workspace(body_frame) => Some(body_frame),
+    }
+    .map(|body_frame| match body_title(&body_frame.header.heading) {
+        Some(title) => rsx! {
+            LibraryHeroSection {
+                attr,
+                hook: "list",
+                title,
+                content: HeroSectionContent::Body {
+                    frame: body_frame.clone(),
+                    send: body_send,
+                },
+            }
+        },
+        None => rsx! {
+            WorkspaceView { frame: body_frame.clone(), send: body_send }
+        },
+    });
+
+    let art_title = frame.header.title.clone();
 
     rsx! {
         div {
@@ -284,107 +241,50 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                     h1 {
                         style: format!("{HERO_HEADING_STYLE} font-size: {HERO_TITLE_PX}px;"),
                         ..title_attrs,
-                        "{header.title}"
+                        "{frame.header.title}"
                     }
-                    if !header.pills.is_empty() {
-                        LibraryHeroPills { attr, hook: "pills", pills: header.pills.clone() }
+                    if !frame.header.pills.is_empty() {
+                        LibraryHeroPills { attr, hook: "pills", pills: frame.header.pills.clone() }
                     }
                 }
-                if let Some(header_action) = header_action {
+                if let Some(heart) = heart {
                     div {
                         class: "flex flex-none items-start",
-                        { header_action }
+                        { heart }
                     }
                 }
             }
             LibraryHeroDetail {
                 attr,
                 block_attr: own(attr, "block"),
-                label: block.label.clone(),
-                art_shape,
-                art,
+                block: frame.detail.clone(),
+                art_shape: frame.art_shape,
+                art: frame.art.clone(),
                 art_title,
                 art_placeholder,
-                if painted(block.eyebrow.as_ref())
-                    || named(block.name.as_deref())
-                    || !block.pills.is_empty()
-                    || !block.rows.is_empty()
-                {
-                    div {
-                        class: "flex flex-col",
-                        style: "gap: 6px;",
-                        if let Some(eyebrow) = block.eyebrow.as_ref().filter(|eyebrow| !eyebrow.is_empty()) {
-                            span {
-                                class: "font-mono",
-                                style: "font-size: 12px; letter-spacing: 0.08em; color: var(--canvas-muted);",
-                                TypedText { segments: eyebrow.clone() }
-                            }
-                        }
-                        if let Some(name) = block.name.as_ref().filter(|name| !name.is_empty()) {
-                            h2 {
-                                style: format!(
-                                    "{HERO_HEADING_STYLE} font-size: {name_px}px;"
-                                ),
-                                ..vec![Attribute::new(
-                                    own(attr, "block-name"),
-                                    "",
-                                    None,
-                                    false,
-                                )],
-                                "{name}"
-                            }
-                        }
-                        if !block.pills.is_empty() {
-                            LibraryHeroPills { attr, hook: "block-pills", pills: block.pills.clone() }
-                        }
-                        if !block.rows.is_empty() {
-                            div {
-                                style: "margin-top: 8px;",
-                                LibraryHeroFactRows { attr, hook: "rows", rows: block.rows.clone() }
-                            }
-                        }
-                    }
-                }
-                if let Some(actions) = actions {
-                    div {
-                        class: "relative flex flex-wrap items-center",
-                        style: "gap: 8px;",
-                        { actions }
-                    }
-                }
+                actions: frame.actions.clone(),
+                menu: frame.menu.clone(),
+                list: list.clone(),
+                send,
             }
-            if let Some(overview) = overview.as_ref().filter(|overview| !overview.is_empty()) {
+            if let Some(overview) = frame.overview.as_ref().filter(|overview| !overview.is_empty()) {
                 LibraryHeroSection {
                     attr,
                     hook: "overview",
                     title: "Overview".to_owned(),
-                    p {
-                        class: "min-w-0",
-                        style: "margin: 0; font-size: 14px; line-height: 1.5; color: var(--canvas-muted);",
-                        ..overview_attrs,
-                        "{overview}"
-                    }
+                    content: HeroSectionContent::Overview(overview.clone()),
                 }
             }
-            if !cast.is_empty() {
+            if !frame.cast.is_empty() {
                 LibraryHeroSection {
                     attr,
                     hook: "cast",
                     title: "Cast & Crew".to_owned(),
-                    LibraryHeroCast { attr, hook: "cast-grid", members: cast.clone() }
+                    content: HeroSectionContent::Cast(frame.cast.clone()),
                 }
             }
-            if let Some(children) = children {
-                if let Some(title) = list_title.as_ref().filter(|title| !title.is_empty()) {
-                    LibraryHeroSection {
-                        attr,
-                        hook: "list",
-                        title: title.clone(),
-                        { children }
-                    }
-                } else {
-                    { children }
-                }
+            if let Some(body_band) = body_band {
+                { body_band }
             }
             }
         }
