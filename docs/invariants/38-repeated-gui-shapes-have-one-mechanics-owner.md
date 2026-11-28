@@ -48,12 +48,12 @@ resolved, or reported a second time.
 
 ## Why it matters
 
-One rule reaches only the surfaces that were wired by hand. The GUI grew one
-copy per destination and per surface, so a list fix or a look change goes into
-each copy, and the copies drift when one surface receives a fix and the other
-does not. Issue #1074 records the latest proof: the row parts were shared
-(`gui-unified-list-rows`), yet every list still composed them in its own
-painter.
+One rule once reached only the surfaces that were wired by hand. The GUI grew
+one copy per destination and per surface, so a list fix or a look change went
+into each copy, and the copies drifted when one surface received a fix and the
+other did not. Issue #1074 recorded the latest proof: the row parts were
+shared (`gui-unified-list-rows`), yet every list still composed them in its
+own painter.
 
 Invariant 38 previously did not stop this. Its consumer-composition rule let a
 surface rebuild a shape from shared parts, its different-semantics rule let
@@ -70,43 +70,33 @@ own rsx to a shared part. Every earlier partial migration passed through an
   holds the neutral intents (`GuiListIntent`, `GuiHeroIntent`,
   `GuiPointerAct`), and the `gui_core` projections mint the frames and
   resolve the intents per destination.
+- The level tree of rule 2 exists in full, one module per level under
+  `window/components/`. Each level keeps its parts visible only inside the
+  level (`pub(super)`, or `pub(in crate::window::components)` where a
+  neighbour may reuse a part): CONTROL BASE (`control.rs`, `control/`),
+  FIELD BASE (`field.rs`, `field/`), POPUP BASE (`popup.rs`, `popup/`) with
+  MENU (`popup/menu.rs`) and DIALOG (`popup/dialog.rs`), BAR BASE
+  (`bar.rs`, `bar/`), SETTINGS ROW (`settings_row.rs`), PANEL BASE
+  (`panel.rs`, `panel/`), LIST BASE (`list.rs`, `list/`) with its one
+  viewport in `list/viewport.rs`, LIBRARY LIST (`list/library.rs`,
+  `list/library/`) with FLAT (`LibraryListView`, in `list/library.rs`) and
+  TREE (`list/library/tree.rs`), QUEUE (`list/queue.rs`, `list/queue/`),
+  WORKSPACE (`list/workspace.rs`, `list/workspace/`), HERO BASE
+  (`hero.rs`, `hero/`), the LIBRARY composite (`library.rs`, `library/`),
+  and TOAST (`toast.rs`, `toast_stack.rs`). A child level paints through
+  its parent's viewport and parts and adds only its own; nothing outside a
+  level composes its parts.
+- The destinations paint through the levels: the Library destinations and
+  Search paint FLAT or TREE over LIST BASE's viewport, the Queue panel
+  paints QUEUE, and the Hero bands and the Music artist page paint
+  WORKSPACE bodies inside HERO BASE, and the LIBRARY composite puts the
+  bar, list, hero, and bar levels together.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
-  mark), `RowHoverActions`, `TreeGuide`, and `toast_stack`. The level
-  modules own the rest: CONTROL BASE (`control/`), FIELD BASE (`field/`),
-  POPUP BASE's MENU and DIALOG (`popup/`), BAR BASE (`bar/`), SETTINGS ROW
-  (`settings_row.rs`), PANEL BASE (`panel/`), LIST BASE (`list.rs`,
-  `list/`), and LIBRARY LIST (`list/library/`), whose FLAT view the mounted
-  destinations paint.
-- The level tree of rule 2 exists for the levels the change has built:
-  CONTROL BASE, FIELD BASE, POPUP BASE (→ MENU, DIALOG), BAR BASE,
-  SETTINGS ROW, PANEL BASE, LIST BASE, LIBRARY LIST (→ FLAT, TREE),
-  WORKSPACE, and HERO BASE. The QUEUE level does not exist yet. The
-  failure list below records every surface that still paints its own copy;
-  each task of the change that moves a surface removes its line.
+  mark), `RowHoverActions`, `TreeGuide`, and `toast_stack`.
 
 ## Where it currently fails
 
-- The Library lists: the Queue list in `queue_panel` still composes the shared
-  row parts into its own list mechanics. The Library destinations (Music, the
-  Shows All view, Playlists, and the flat ones — Home, the plain Emby library
-  and its Favourites view, Audiobooks, Podcasts, Feeds, the Shows New,
-  Upcoming, and Favourites views, and the Search results) paint through LIST
-  BASE, TREE, or LIBRARY LIST.
-- The viewports: LIST BASE owns one (`list/viewport.rs`), and two copies
-  remain — the core-owned Queue viewport, and the full-render Workspace
-  lists.
-- The Queue: `queue_panel` (with `row`, `row_cells`, `geometry`) and
-  `folded_queue` paint their own rows, fills, and reports, and the core owns
-  the viewport, hover, and drag state that D11 gives the window.
-- The controls: the button-shaped controls (button, icon button, text button, tab, pill,
-  switch, checkbox, pick button, hover action) paint CONTROL BASE, and their moved sites no
-  longer build a second copy. What still fails: raw
-  `button {` paint remains where its owning level has not taken it yet — the
-  row and Queue composites their own bullets name.
-- The panels: the `queue_playback_panel` frame still owns its own panel mechanics.
-- The destinations in the window: per-destination bridge frames
-  (`bridge/frame/library/`, `bridge/frame/playlists.rs`), per-destination
-  window state and key files (`window/library/`, about 11,700 lines), and 45
-  `GuiLibraryCommand` variants plus 9 `GuiPlaylistsCommand` variants that
-  name destination acts the neutral intents should carry.
+The list is empty. No surface paints a shape's mechanics a second time, and
+no level re-implements its parent. A review that finds a second copy adds its
+line back here, with the surface and the copy it names.
