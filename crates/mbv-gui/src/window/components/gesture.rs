@@ -247,3 +247,6 @@ impl Default for DragGesture {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests;
