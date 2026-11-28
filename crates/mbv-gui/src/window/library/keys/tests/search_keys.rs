@@ -69,6 +69,7 @@ fn route_key(
         None,
         &lists,
         &link,
+        MenuAnchor::new(),
         GuiArrangement::Wide,
         &PointerTarget {
             zone: Some(PointerZone::Library),

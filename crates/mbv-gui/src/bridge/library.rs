@@ -88,6 +88,9 @@ pub enum GuiLibraryCommand {
     RowMenu {
         row: crate::gui_core::GuiLibraryMenuRow,
     },
+    /// Close the row menu: the window's Esc close clears the row the frame
+    /// carried, so the next right-press opens clean.
+    RowMenuClose,
     /// Shuffle the row: the row's hover Shuffle control runs the row menu's
     /// own shuffle entry, so the two cannot disagree.
     Shuffle {
@@ -271,6 +274,7 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
             },
             G::MenuEntry { row, index } => Self::MenuEntry { row, index },
             G::RowMenu { row } => Self::RowMenu { row },
+            G::RowMenuClose => Self::RowMenuClose,
             G::Shuffle { row } => Self::Shuffle { row },
             G::HomeSelect { row } => Self::HomeSelect { row: row.into() },
             G::HomePlay { row } => Self::HomePlay { row: row.into() },

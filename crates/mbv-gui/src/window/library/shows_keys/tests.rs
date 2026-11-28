@@ -29,6 +29,7 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 
@@ -133,6 +134,7 @@ fn route_on(
         None,
         &lists,
         &link,
+        MenuAnchor::new(),
         GuiArrangement::Wide,
         &library_pointer(),
     );
@@ -168,6 +170,7 @@ fn route_on_row(state: &LibraryState, facts: &Facts, name: &str, value: &str, ro
         None,
         &lists,
         &link,
+        MenuAnchor::new(),
         GuiArrangement::Wide,
         &pointer,
     );
@@ -193,6 +196,7 @@ fn route_on_workspace(state: &LibraryState, facts: &Facts, name: &str, value: &s
         None,
         &lists,
         &link,
+        MenuAnchor::new(),
         GuiArrangement::Wide,
         &pointer,
     );

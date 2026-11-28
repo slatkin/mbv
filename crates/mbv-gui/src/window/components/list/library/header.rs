@@ -233,12 +233,18 @@ fn choice_dropdown(
     let select_states = states.clone();
     let select_id = id.clone();
     let select_choice = choice.id.clone();
+    let select_mark = choice.mark;
     let on_select = Callback::new(move |key: String| {
         send.call(GuiListAct::Choose(
             select_choice.clone(),
             GuiChoiceKey::new(key),
         ));
-        select_states.set_choice(&select_id, None);
+        // A radio closes the popover on its pick: one entry is marked and the
+        // pick is done. A checkbox keeps it open, so the selection checks and
+        // unchecks several collections in one pass (design D6).
+        if select_mark == GuiChoiceMarkFrame::Radio {
+            select_states.set_choice(&select_id, None);
+        }
     });
     let filter_states = states.clone();
     let filter_id = id.clone();

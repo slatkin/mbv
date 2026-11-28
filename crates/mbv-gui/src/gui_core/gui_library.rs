@@ -258,6 +258,9 @@ pub enum GuiLibraryCommand {
     /// TUI menu builder's entries for it, and a chosen entry runs through the
     /// same `MenuEntry` command as the Hero's menu carries.
     RowMenu { row: GuiLibraryMenuRow },
+    /// Close the row menu: the window's Esc close clears the row the frame
+    /// carried, so the next right-press opens clean.
+    RowMenuClose,
     /// Shuffle the row (gui-row-hover-actions design D4): the row's hover
     /// Shuffle control runs the row menu's own shuffle entry, so the two
     /// cannot disagree. A row whose menu carries no shuffle entry changes
@@ -490,6 +493,9 @@ impl GuiCore {
             }
             GuiLibraryCommand::RowMenu { row } => {
                 self.gui.library_row_menu_target = Some(row);
+            }
+            GuiLibraryCommand::RowMenuClose => {
+                self.gui.library_row_menu_target = None;
             }
             GuiLibraryCommand::Shuffle { row } => {
                 self.shuffle_gui_library_row(&row);

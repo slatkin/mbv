@@ -28,6 +28,7 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 
@@ -185,6 +186,7 @@ fn route_with(
         None,
         &lists,
         &link,
+        MenuAnchor::new(),
         arrangement,
         pointer,
     );

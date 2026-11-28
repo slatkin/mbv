@@ -20,7 +20,7 @@ use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
-use crate::bridge::intent::{GuiHeroIntent, GuiListIntent};
+use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
 use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiSettingsCommand;
 use crate::sections::{DrainHook, marks_for_hook};
@@ -166,11 +166,23 @@ impl CoreThread {
             Some(ResolvedCommand::Playlists(command)) => {
                 self.core.apply_gui_playlists_command(command);
             }
-            None => tracing::debug!(
-                target: "gui_commands",
-                intent = ?intent,
-                "the list act runs no core command"
-            ),
+            None => {
+                // A right-press whose Menu act resolves to no menu closes the
+                // row menu the core still held (task 6.4 correction): the rows
+                // that offer none — a display-only row, a Search row — must
+                // not repaint the previous row's entries at the anchor point
+                // the press opened.
+                if matches!(intent.act, GuiListAct::Menu(_)) {
+                    self.core.apply_gui_library_command(
+                        crate::gui_core::GuiLibraryCommand::RowMenuClose,
+                    );
+                }
+                tracing::debug!(
+                    target: "gui_commands",
+                    intent = ?intent,
+                    "the list act runs no core command"
+                );
+            }
         }
     }
 
@@ -184,6 +196,13 @@ impl CoreThread {
             self.apply_panel_focus(PanelFocus::Library);
             self.core.apply_gui_library_command(command);
         } else {
+            // A Hero body's right-press whose Menu act resolves to no menu
+            // closes the row menu the core still held, exactly as the list
+            // level's does.
+            if matches!(intent.act, GuiHeroAct::Body(GuiListAct::Menu(_))) {
+                self.core
+                    .apply_gui_library_command(crate::gui_core::GuiLibraryCommand::RowMenuClose);
+            }
             tracing::debug!(
                 target: "gui_commands",
                 intent = ?intent,

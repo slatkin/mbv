@@ -7,11 +7,15 @@
 //! open a destination, and the Library keys run while the pointer rests over
 //! the Library column. Every other key goes to the core.
 
-use crate::bridge::frame::library::{GuiDestinationList, GuiSearchFrame};
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::library::{GuiDestinationList, GuiLibrarySection, GuiSearchFrame};
+use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
+use crate::bridge::library::GuiLibraryCommand;
 use crate::window::channel::CoreLink;
 use crate::window::input::KeyOutcome;
 use crate::window::list_states::ListStates;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
@@ -136,6 +140,53 @@ fn route_seasons_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutco
     types_into_filter(key).then_some(KeyOutcome::Text)
 }
 
+/// The painted lists whose header dropdowns route their keys (design D6):
+/// the shown list, and a Hero's Workspace body when one paints.
+fn painted_dropdown_lists(section: &GuiLibrarySection) -> impl Iterator<Item = &GuiListFrame> {
+    let hero_body = section
+        .hero
+        .as_ref()
+        .map(|hero| &hero.body)
+        .and_then(|body| match body {
+            GuiHeroBodyFrame::Workspace(body) => Some(body),
+            GuiHeroBodyFrame::None => None,
+        });
+    [&section.list].into_iter().chain(hero_body)
+}
+
+/// Route a key while a neutral header dropdown's popover is open (design D6,
+/// D7): Esc closes it and clears its filter text, and the filter row the open
+/// menu paints takes the typed keys and Backspace wherever the pointer is.
+/// The open fact is the one list map's `choice`, and the painted list's header
+/// still naming the choice decides it — a stale open fact a list that left the
+/// panel held routes nothing, so no key the core owns is lost.
+fn route_neutral_choice_key(
+    state: &LibraryState,
+    lists: &ListStates,
+    key: &DomKey,
+) -> Option<KeyOutcome> {
+    let section = state.sections.library.peek();
+    let section = section.as_deref()?;
+    let frame =
+        painted_dropdown_lists(section).find(|frame| lists.state(&frame.id).choice.is_some())?;
+    let held = lists.state(&frame.id);
+    let choice_id = held.choice.as_ref()?;
+    let choice_frame = frame
+        .header
+        .choices
+        .iter()
+        .find(|choice| &choice.id == choice_id)?;
+    if key.key == "Escape" && bare(key) {
+        lists.set_choice(&frame.id, None);
+        return Some(KeyOutcome::Handled);
+    }
+    // The dropdown mounts its filter row exactly when the frame carries one:
+    // a selector that narrows nothing takes no typed key, so the rest of the
+    // routing answers it.
+    choice_frame.filter.as_ref()?;
+    types_into_filter(key).then_some(KeyOutcome::Text)
+}
+
 /// Route a key while an open text field of the panel holds the keyboard (design
 /// D3, step 2; gui-collection-dropdown design D7, D8): the list's `/` filter
 /// takes every key, the collection dropdown's own filter takes the typed keys,
@@ -154,6 +205,11 @@ fn route_open_field_key(
     // the event before this route runs.
     if lists.any_filter_open() {
         return Some(KeyOutcome::Text);
+    }
+    // A neutral header dropdown's popover (task 6.4): its open fact is the one
+    // list map's, so its filter types wherever the pointer is and Esc closes it.
+    if let Some(outcome) = route_neutral_choice_key(state, lists, key) {
+        return Some(outcome);
     }
     // The facts are copied out of the store: a route may write it, and a held
     // read would meet that write.
@@ -269,14 +325,27 @@ fn route_escape_key(
     ui: &super::state::LibraryUiState,
     search: Option<&GuiSearchFrame>,
     arrangement: GuiArrangement,
+    anchor: MenuAnchor,
+    link: &CoreLink,
     target: KeyTarget,
 ) -> KeyOutcome {
     if ui.row_menu.is_some() {
         state.close_library_row_menu();
+        // The core's row-menu target goes with the menu: the right-press's
+        // row is gone, so a stale row must not name the next right-press's
+        // menu.
+        link.library(GuiLibraryCommand::RowMenuClose);
         return KeyOutcome::Handled;
     }
     if ui.item_menu_open {
         state.close_library_item_menu();
+        return KeyOutcome::Handled;
+    }
+    // A level's pointer-anchored menu (design D7, D8): the point and the core's
+    // row-menu target close together, so the next right-press opens clean.
+    if anchor.point().is_some() {
+        anchor.close();
+        link.library(GuiLibraryCommand::RowMenuClose);
         return KeyOutcome::Handled;
     }
     if state.hero_overlay_open(ui, arrangement) {
@@ -578,6 +647,7 @@ pub fn route_library_key(
     settings: Option<&SettingsState>,
     lists: &ListStates,
     link: &CoreLink,
+    menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
     pointer: &PointerTarget,
 ) -> KeyOutcome {
@@ -602,6 +672,8 @@ pub fn route_library_key(
             &ui,
             sections.search.peek().as_deref(),
             arrangement,
+            menu_anchor,
+            link,
             target,
         );
     }

@@ -70,6 +70,7 @@ impl GuiCore {
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
+            | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),
@@ -145,6 +146,7 @@ impl GuiCore {
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
+            | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no Home or Shows command of the second pass"),
@@ -230,6 +232,7 @@ impl GuiCore {
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
+            | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no provider command of the second pass"),
@@ -294,6 +297,7 @@ impl GuiCore {
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
+            | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no panel command of the second pass"),

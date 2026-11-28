@@ -212,6 +212,7 @@ fn window_key_router(
     sections: Sections,
     lists: ListStates,
     link: CoreLink,
+    menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
@@ -223,6 +224,7 @@ fn window_key_router(
             Some(&settings),
             &lists,
             &link,
+            menu_anchor,
             arrangement,
             &pointer_target.peek(),
         )
@@ -625,6 +627,7 @@ pub fn App() -> Element {
                     sections.clone(),
                     list_states.clone(),
                     key_link.clone(),
+                    menu_anchor,
                     arrangement,
                     pointer_target,
                 );
