@@ -373,8 +373,8 @@ fn subtree_kept(frame: &GuiListFrame, matches: &[bool]) -> Vec<bool> {
             .get(depth + 1..)
             .is_some_and(|below| below.iter().any(|&below| below));
         let row_kept = matches[index] || kept[index];
-        if kept_below.len() < depth {
-            kept_below.resize(depth, false);
+        if kept_below.len() < depth + 1 {
+            kept_below.resize(depth + 1, false);
         }
         kept_below[depth] = kept_below.get(depth).is_some_and(|&held| held) || row_kept;
         kept_below.truncate(depth + 1);

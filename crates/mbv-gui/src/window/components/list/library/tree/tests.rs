@@ -10,9 +10,11 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -20,7 +22,7 @@ use crate::window::channel::CoreLink;
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::{ListStates, RenameDraft};
 
-use super::{TreeExtra, intent_sink, rename_cells, write_act};
+use super::{TreeExtra, intent_sink, rename_cells, subtree_kept, write_act};
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -77,6 +79,55 @@ fn field_row() -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+    }
+}
+
+/// One leaf row at `depth`, titled with its paint position.
+fn depth_row(index: usize, depth: usize) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: key(&format!("row-{index}")),
+        role: GuiRowRole::Leaf,
+        depth,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: format!("row {index}"),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
+/// A tree frame whose rows sit at `depths`, in paint order.
+fn depth_frame(depths: &[usize]) -> GuiListFrame {
+    GuiListFrame {
+        id: list_id(),
+        shape: GuiListShape::Tree,
+        header: Box::new(GuiListHeaderFrame {
+            heading: GuiListHeadingFrame::Title("Shows".to_owned()),
+            sort: None,
+            choices: Vec::new(),
+            filter: None,
+            refresh: GuiListRefreshFrame::None,
+            expand_all: true,
+            collapse_all: true,
+        }),
+        rows: depths
+            .iter()
+            .enumerate()
+            .map(|(index, &depth)| depth_row(index, depth))
+            .collect(),
+        letters: None,
+        notice: None,
     }
 }
 
@@ -153,6 +204,28 @@ fn collapse_all_closes_every_open_level() {
     );
     vdom.rebuild_in_place();
     assert!(open.borrow().is_empty(), "collapse all left a level open");
+}
+
+/// Contract (design D6): the subtree scan keeps a parent whose descendant
+/// matches, whatever depth order the frame arrives in. The reverse walk starts
+/// at the last row's depth, which is a slot the scan must have grown to.
+#[rstest]
+#[case::one_child(&[0, 1])]
+#[case::two_children(&[0, 1, 1])]
+#[case::a_grandchild_before_a_child(&[0, 1, 2, 1])]
+fn the_subtree_scan_keeps_a_parent_whose_descendant_matches(#[case] depths: &[usize]) {
+    let frame = depth_frame(depths);
+    let last = depths.len() - 1;
+    let matches: Vec<bool> = (0..depths.len()).map(|index| index == last).collect();
+    let kept = subtree_kept(&frame, &matches);
+    assert!(
+        kept[0],
+        "the scan lost the top-level parent of a matching row"
+    );
+    assert!(
+        !kept[last],
+        "the scan folded the matching row's own match into its subtree fact"
+    );
 }
 
 /// Contract (design D11): the draft's `Field` row commits the `Rename` act for
