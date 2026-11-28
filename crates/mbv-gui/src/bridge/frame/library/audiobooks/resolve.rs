@@ -24,7 +24,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
@@ -45,14 +45,29 @@ pub fn resolve(list: &GuiAudiobooksList, act: &GuiListAct) -> Option<GuiLibraryC
         GuiListAct::Menu(key) => menu(list, key),
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(list, *act),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
         // The list is flat, so it carries no open control and no rename draft,
-        // it paints no dropdown, its rows never reorder, and the rows-in-view
-        // report belongs to LIST BASE (design D3).
+        // it paints no dropdown, and its rows never reorder.
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the Audiobooks scope's report,
+/// with each painted book's own id — the book's stable `library_item_id`, which
+/// the row-art fetch matches and which is also the row key. A letter heading,
+/// and a book a repaint no longer carries, name no row, so they carry no fetch.
+fn rows_in_view(list: &GuiAudiobooksList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| item_row(list, key))
+        .map(|row| row.id.clone())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Audiobooks,
+        ids,
     }
 }
 

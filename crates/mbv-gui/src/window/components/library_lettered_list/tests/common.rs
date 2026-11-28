@@ -14,45 +14,6 @@ fn thumb_attr<D: Host>() -> String {
     format!("data-library-{}-thumb", D::ATTR)
 }
 
-/// The lettered destinations paint their letter headings, their rows, and the
-/// rail beside them; a rail letter a row carries is enabled.
-fn paints_lettered_list<D: Host>() {
-    let mut fixture = built::<D>(
-        D::frame(D::rows(), false, false),
-        D::detail_of(Some(D::IDS[0])),
-    );
-    fixture.measure(300.0);
-
-    let letter = letter_attr::<D>();
-    assert_eq!(
-        fixture.all_attrs(&format!("[{letter}]"), &letter),
-        ["A".to_owned(), "B".to_owned()],
-        "the headings paint"
-    );
-    assert_eq!(
-        fixture.painted_rows(),
-        D::IDS.map(str::to_owned),
-        "the rows paint in order"
-    );
-    assert_eq!(
-        fixture.attr_of("[data-library-rail-letter=\"B\"]", "disabled"),
-        None,
-        "the rail's B is enabled by the row under it"
-    );
-
-    let thumb = thumb_attr::<D>();
-    assert_eq!(
-        fixture.all_attrs(&part_selector::<D>(D::IDS[0], "thumb"), &thumb),
-        ["loading".to_owned()],
-        "the row paints the shared part's thumb with its art state"
-    );
-    assert_eq!(
-        fixture.all_attrs(&part_selector::<D>(D::IDS[1], "thumb"), &thumb),
-        ["none".to_owned()],
-        "a row with no art source paints the no-source thumb"
-    );
-}
-
 /// The flat destinations paint their date gutter, their rows, and no letter
 /// heading and no rail.
 fn paints_flat_list<D: Host>() {
@@ -180,16 +141,6 @@ fn selected_fill_and_no_cursor<D: Host>() {
     );
 }
 
-/// A list that has not landed paints the loading line.
-fn loading_line_paints<D: Host>() {
-    let fixture = built::<D>(D::frame(Vec::new(), true, false), D::detail_of(None));
-
-    assert!(
-        fixture.presents(&format!("[{}]", D::NOTICES.loading_attr)),
-        "the loading line paints"
-    );
-}
-
 /// A loading tab paints its line and no row.
 fn loading_tab_paints_no_row<D: Host>() {
     let fixture = built::<D>(D::frame(Vec::new(), true, false), D::detail_of(None));
@@ -223,27 +174,6 @@ fn empty_line_paints<D: Host>() {
             .text_of(&format!("[{}]", D::NOTICES.empty_attr))
             .contains(D::NOTICES.empty_text),
         "the empty line says so"
-    );
-}
-
-/// The header marks the destination's Service and paints no selection label:
-/// the plain list is the whole library, and the UI is not verbose (design
-/// D15).
-fn header_without_selection_label<D: Host>() {
-    let mut fixture = built::<D>(
-        D::frame(D::rows(), false, false),
-        D::detail_of(Some(D::IDS[0])),
-    );
-    fixture.measure(300.0);
-
-    assert_eq!(
-        fixture.attr_of("[data-library-list-mark]", "data-library-list-mark"),
-        Some(D::MARK.to_owned()),
-        "the header marks the destination's Service"
-    );
-    assert!(
-        !fixture.presents("[data-library-selection-label]"),
-        "a whole library paints no selection label"
     );
 }
 
@@ -282,14 +212,6 @@ fn played_and_active_rows<D: Host>() {
     );
 }
 
-/// Contract (`LibraryEmbyList.test.ts`, `LibraryAudiobooksList.test.ts`): the
-/// name-sorted lists paint their letter headings, their rows, and the rail
-/// beside them.
-#[test]
-fn the_list_paints_its_letter_headings_its_rows_and_the_rail_beside_them() {
-    paints_lettered_list::<AudiobooksList>();
-}
-
 /// Contract (`LibraryPodcastsList.test.ts`, `LibraryFeedsList.test.ts`): the
 /// date-ordered lists paint their date gutter with no heading and no rail.
 #[test]
@@ -302,7 +224,6 @@ fn the_flat_list_paints_its_date_gutter_with_no_heading_and_no_rail() {
 /// paints under its own scope.
 #[test]
 fn the_list_reports_the_rows_in_view_under_its_scope() {
-    reports_rows_in_view::<AudiobooksList>();
     reports_rows_in_view::<PodcastsList>();
     reports_rows_in_view::<FeedsList>();
 }
@@ -312,7 +233,6 @@ fn the_list_reports_the_rows_in_view_under_its_scope() {
 /// the select command with the row id.
 #[test]
 fn a_press_sends_the_select_command_with_the_row_id() {
-    press_sends_select::<AudiobooksList>();
     press_sends_select::<PodcastsList>();
     press_sends_select::<FeedsList>();
 }
@@ -322,7 +242,6 @@ fn a_press_sends_the_select_command_with_the_row_id() {
 /// plays the row.
 #[test]
 fn a_double_click_plays_the_row() {
-    double_click_plays::<AudiobooksList>();
     double_click_plays::<PodcastsList>();
     double_click_plays::<FeedsList>();
 }
@@ -332,16 +251,8 @@ fn a_double_click_plays_the_row() {
 /// no row paints a cursor.
 #[test]
 fn the_cores_selected_row_carries_its_fill_and_no_row_paints_a_cursor() {
-    selected_fill_and_no_cursor::<AudiobooksList>();
     selected_fill_and_no_cursor::<PodcastsList>();
     selected_fill_and_no_cursor::<FeedsList>();
-}
-
-/// Contract (`LibraryEmbyList.test.ts`, `LibraryAudiobooksList.test.ts`): the
-/// load fact paints the loading line.
-#[test]
-fn the_loading_line_paints() {
-    loading_line_paints::<AudiobooksList>();
 }
 
 /// Contract (`LibraryPodcastsList.test.ts`, `LibraryFeedsList.test.ts`): a
@@ -356,7 +267,6 @@ fn a_loading_tab_paints_its_line_and_no_row() {
 /// `LibraryPodcastsList.test.ts`): a failed fetch paints the failure line.
 #[test]
 fn the_failed_line_paints() {
-    failed_line_paints::<AudiobooksList>();
     failed_line_paints::<PodcastsList>();
 }
 
@@ -367,14 +277,6 @@ fn the_failed_line_paints() {
 fn the_empty_line_paints() {
     empty_line_paints::<PodcastsList>();
     empty_line_paints::<FeedsList>();
-}
-
-/// Contract (`LibraryEmbyList.test.ts`, `LibraryAudiobooksList.test.ts`,
-/// design D15): the list column carries the Music list's header without a
-/// selection label.
-#[test]
-fn the_list_paints_its_header_without_the_selection_label() {
-    header_without_selection_label::<AudiobooksList>();
 }
 
 /// Contract (`LibraryPodcastsList.test.ts`, `LibraryFeedsList.test.ts`, design
@@ -416,7 +318,6 @@ fn offers_play_and_add<D: Host>() {
 /// queue paths.
 #[test]
 fn every_row_offers_play_and_add() {
-    offers_play_and_add::<AudiobooksList>();
     offers_play_and_add::<PodcastsList>();
     offers_play_and_add::<FeedsList>();
 }

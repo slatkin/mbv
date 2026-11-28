@@ -5,54 +5,6 @@
 
 use super::*;
 
-impl Host for AudiobooksList {
-    const WHICH: Which = Which::Audiobooks;
-    const TAB: usize = 4;
-    const MARK: &'static str = "audiobookshelf";
-    const IDS: [&'static str; 3] = ["b1", "b2", "b3"];
-    const SELECTED: &'static str = "b3";
-    const FIRST_SUBTITLE: &'static str = "Bill Wyman";
-    const SECOND_DATE: &'static str = "9 May";
-
-    fn wrap_list(list: Self::List) -> GuiDestinationList {
-        GuiDestinationList::Audiobooks(list)
-    }
-
-    fn wrap_detail(detail: Self::Detail) -> GuiLibraryDetail {
-        GuiLibraryDetail::Audiobooks(detail)
-    }
-
-    fn rows() -> Vec<Self::Row> {
-        audiobooks_catalog()
-    }
-
-    fn frame(rows: Vec<Self::Row>, loading: bool, failed: bool) -> Self::List {
-        GuiAudiobooksList {
-            loading,
-            failed,
-            ..audiobooks_frame(rows)
-        }
-    }
-
-    fn detail_of(selected: Option<&str>) -> Self::Detail {
-        audiobooks_detail(selected)
-    }
-
-    fn select_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::AbsSelect {
-            lib_idx: 4,
-            row: id.to_owned(),
-        }
-    }
-
-    fn play_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::AbsPlay {
-            lib_idx: 4,
-            item_id: id.to_owned(),
-        }
-    }
-}
-
 impl Host for PodcastsList {
     const WHICH: Which = Which::Podcasts;
     const TAB: usize = 2;

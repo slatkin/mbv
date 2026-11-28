@@ -11,8 +11,8 @@
 //! and no Workspace; Shows paints its series list with the letter rail and
 //! the series Hero with its Workspace; a plain Emby library paints its list and
 //! its Favourites view through LIBRARY LIST (task 6.4b) and its Hero with no
-//! Workspace; Audiobooks paints the book list with
-//! its letter rail and the book Hero with its chapters Workspace (row 9.1). The
+//! Workspace; Audiobooks paints the book list through LIBRARY LIST (task 6.4b)
+//! and the book Hero with its chapters Workspace (row 9.1). The
 //! Status bar closes the column under both.
 //!
 //! The collection dropdown is not a panel region (gui-collection-dropdown design
@@ -71,7 +71,7 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::favourites::favourites_part;
-use crate::window::library::lettered::{AudiobooksList, FeedsList, PodcastsList};
+use crate::window::library::lettered::{FeedsList, PodcastsList};
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
@@ -165,14 +165,13 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
         LibraryPair::Music(..) => rsx! {
             LibraryList {}
         },
-        // Home and the plain Emby library paint through LIBRARY LIST (tasks
-        // 6.4a, 6.4b).
-        LibraryPair::Home(..) | LibraryPair::Emby(..) => neutral_list(neutral),
+        // Home, the plain Emby library, and Audiobooks paint through LIBRARY
+        // LIST (tasks 6.4a, 6.4b).
+        LibraryPair::Home(..) | LibraryPair::Emby(..) | LibraryPair::Audiobooks(..) => {
+            neutral_list(neutral)
+        }
         LibraryPair::Shows(..) => rsx! {
             LibraryShowsList {}
-        },
-        LibraryPair::Audiobooks(..) => rsx! {
-            LibraryLetteredList::<AudiobooksList> {}
         },
         LibraryPair::Podcasts(..) => rsx! {
             LibraryLetteredList::<PodcastsList> {}

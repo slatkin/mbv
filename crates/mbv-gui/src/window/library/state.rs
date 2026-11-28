@@ -16,8 +16,7 @@ use crate::gui_core::GuiCollections;
 use crate::gui_core::{GuiCollectionTarget, GuiLibraryView, GuiListSort, GuiSortTarget};
 
 use crate::bridge::frame::library::{
-    GuiAudiobooksRowFrame, GuiCollectionsFrame as _, GuiEntryRowFrame, GuiLibraryDetail,
-    GuiLibraryList,
+    GuiCollectionsFrame as _, GuiEntryRowFrame, GuiLibraryDetail, GuiLibraryList,
 };
 use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::window::arrangement::GuiArrangement;
@@ -155,9 +154,6 @@ pub struct LibraryState {
     pub favourites_views: Signal<super::favourites::FavouritesViews>,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
     pub shows_ui: Signal<super::shows::ShowsUiState>,
-    /// The Audiobooks list's interaction state (`audiobooks.ts`'s
-    /// `audiobooksUi`).
-    pub audiobooks_ui: Signal<super::audiobooks::AudiobooksUiState>,
     /// The Podcasts list's interaction state (`podcasts.ts`'s
     /// `podcastsUi`).
     pub podcasts_ui: Signal<super::podcasts::PodcastsUiState>,
@@ -169,9 +165,6 @@ pub struct LibraryState {
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
     /// The Shows list's row memo (`shows-list.ts`'s `showsRowsOf`).
     pub shows_rows_memo: RowsMemo<ShowsListRow, ShowsRowsFacts>,
-    /// The Audiobooks list's row memo (`audiobooks-list.ts`'s
-    /// `audiobooksRowsOf`), keyed on the filter text.
-    pub audiobooks_rows_memo: RowsMemo<LetteredRow<LetteredItemRow<GuiAudiobooksRowFrame>>, String>,
     /// The Podcasts list's row memo (`podcasts-list.ts`'s
     /// `podcastsRowsOf`), keyed on the filter text.
     pub podcasts_rows_memo: RowsMemo<LetteredRow<LetteredItemRow<GuiEntryRowFrame>>, String>,
@@ -231,13 +224,11 @@ impl LibraryState {
             scrolls: super::scroll::LibraryScrolls::new(),
             favourites_views: Signal::new(super::favourites::FavouritesViews::new()),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
-            audiobooks_ui: Signal::new(super::audiobooks::AudiobooksUiState::initial()),
             podcasts_ui: Signal::new(super::podcasts::initial_podcasts_ui()),
             feeds_ui: Signal::new(super::feeds::initial_feeds_ui()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
             shows_rows_memo: RowsMemo::default(),
-            audiobooks_rows_memo: RowsMemo::default(),
             podcasts_rows_memo: RowsMemo::default(),
             feeds_rows_memo: RowsMemo::default(),
             playhead_position,

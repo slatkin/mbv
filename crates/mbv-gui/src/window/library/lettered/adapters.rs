@@ -25,9 +25,8 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::{
-    GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame, GuiCollectionsFrame as _,
-    GuiEmbyDetail, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail,
-    GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList,
+    GuiAudiobooksDetail, GuiCollectionsFrame as _, GuiEmbyDetail, GuiEntryRowFrame, GuiFeedsDetail,
+    GuiFeedsList, GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList,
 };
 use crate::bridge::library::GuiRowArtScopeFrame;
 use crate::window::components::library_letter_heading::paint_letter_heading;
@@ -35,8 +34,8 @@ use crate::window::components::list_row::{FlatRow, LibraryRowThumb, LibraryTrail
 use crate::window::library::list::LetteredRow;
 use crate::window::library::list_state::ListUiState;
 use crate::window::library::parts::{
-    library_audiobooks_detail, library_audiobooks_list, library_emby_detail, library_feeds_detail,
-    library_feeds_list, library_podcasts_detail, library_podcasts_list,
+    library_audiobooks_detail, library_emby_detail, library_feeds_detail, library_feeds_list,
+    library_podcasts_detail, library_podcasts_list,
 };
 use crate::window::library::scroll::ListScroll;
 use crate::window::library::state::LibraryState;
@@ -78,15 +77,13 @@ impl LetteredItem for EmbyList {
     }
 }
 
-/// The Audiobooks destination's adapter (design D4): its carried rows are the
-/// book row frames, and its list, detail, ui, and scroll are the Audiobooks
-/// ones.
+/// The Audiobooks destination's item adapter (design D4; task 6.4b): its list
+/// paints through LIBRARY LIST and this commit deletes its painter; its Hero
+/// (task 8.3) still reads the detail and the destination's play and queue
+/// commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudiobooksList;
 
-/// The Audiobooks destination's item adapter (task 6.4b): its list paints
-/// through LIBRARY LIST and its own commit deletes it; its Hero (task 8.3)
-/// still reads the detail and the destination's play and queue commands.
 impl LetteredItem for AudiobooksList {
     type Detail = GuiAudiobooksDetail;
 
@@ -108,131 +105,6 @@ impl LetteredItem for AudiobooksList {
 
     fn queue(state: &LibraryState, item_id: &str) {
         state.queue_audiobooks_row(item_id);
-    }
-}
-
-impl LetteredDestination for AudiobooksList {
-    type Row = GuiAudiobooksRowFrame;
-    type List = GuiAudiobooksList;
-
-    const ATTR: &'static str = "abs";
-    const PADDING: &'static str = "8px 0 8px 8px";
-    const ART_SCOPE: GuiRowArtScopeFrame = GuiRowArtScopeFrame::Audiobooks;
-    const POINTER_LIST: PointerList = PointerList::Audiobooks;
-    const NOTICES: LetteredNotices = LetteredNotices {
-        loading_attr: "data-library-abs-loading",
-        failed_attr: "data-library-abs-failed",
-        empty_attr: "data-library-abs-empty",
-        failed_text: "Couldn’t load this catalog.",
-        empty_text: "No audiobooks",
-    };
-    const HEADING_KEY: &'static str = "abs-letter";
-
-    fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
-        library_audiobooks_list(list)
-    }
-
-    fn load_facts(list: &Self::List) -> LetteredLoadFacts {
-        LetteredLoadFacts::of(list.loading, list.failed, list.rows.is_empty())
-    }
-
-    fn header(list: Option<&Self::List>) -> LetteredHeader {
-        LetteredHeader {
-            mark: ServiceMark::Audiobookshelf,
-            label: String::new(),
-            label_attr: None,
-            collections: None,
-            // Audiobookshelf paints no view dropdown (emby-favourites design
-            // D5).
-            view: None,
-            sort: list.and_then(|list| list.sort.clone()),
-            placeholder: "Filter books".to_owned(),
-            aria_label: "Filter books",
-        }
-    }
-
-    fn ui(state: &LibraryState) -> Signal<ListUiState> {
-        state.audiobooks_ui
-    }
-
-    fn scroll(state: &LibraryState) -> Signal<ListScroll> {
-        state.scrolls.audiobooks
-    }
-
-    fn painted_rows(state: &LibraryState) -> Arc<[LetteredRow<LetteredItemRow<Self::Row>>]> {
-        let filter = state.audiobooks_ui.peek().filter.clone();
-        state.audiobooks_rows(&filter)
-    }
-
-    fn paint_row(
-        row: &LetteredRow<LetteredItemRow<Self::Row>>,
-        library: &LibraryState,
-        selected: Option<&str>,
-    ) -> Element {
-        paint_audiobooks_row(row, library, selected)
-    }
-
-    fn select(state: &LibraryState, row: &LetteredRow<LetteredItemRow<Self::Row>>) {
-        state.select_audiobooks_row(row);
-    }
-}
-
-/// One painted row of the book list: the letter heading or the book row. A
-/// book is no collection, so its hover offers Play and Add and no Shuffle
-/// (`gui-row-hover-actions` design D3).
-fn paint_audiobooks_row(
-    row: &LetteredRow<LetteredItemRow<GuiAudiobooksRowFrame>>,
-    library: &LibraryState,
-    selected: Option<&str>,
-) -> Element {
-    match row {
-        LetteredRow::Heading(heading) => paint_letter_heading("abs", heading),
-        LetteredRow::Item(item) => {
-            let selected_row = selected == Some(item.id.as_str());
-            let press_row = row.clone();
-            let press_library = library.clone();
-            let play_id = item.row.id.clone();
-            let play_library = library.clone();
-            let hover = library.item_hover_presses(
-                item.row.id.clone(),
-                AudiobooksList::play,
-                AudiobooksList::queue,
-                false,
-            );
-            let menu_id = item.row.id.clone();
-            let menu_library = library.clone();
-            rsx! {
-                FlatRow {
-                    attr: "abs",
-                    kind: "book".to_owned(),
-                    id: item.id.clone(),
-                    title: item.row.title.clone(),
-                    subtitle: item.row.subtitle.clone(),
-                    trail: Some(item.row.duration.clone()),
-                    trail_part: LibraryTrailPart::Duration,
-                    selected: selected_row,
-                    thumb: Some(LibraryRowThumb {
-                        art: item.row.art.clone(),
-                        media: item.row.media,
-                    }),
-                    on_press: Callback::new(move |()| {
-                        AudiobooksList::select(&press_library, &press_row);
-                    }),
-                    on_play: Callback::new(move |()| {
-                        AudiobooksList::play(&play_library, &play_id);
-                    }),
-                    on_hover_play: hover.play,
-                    on_hover_queue: hover.queue,
-                    on_context: Some(Callback::new(
-                        move |(x, y): (f32, f32)| menu_library.open_row_menu_at(
-                            Some(LibraryState::row_menu_item(menu_id.clone())),
-                            x,
-                            y,
-                        ),
-                    )),
-                }
-            }
-        }
     }
 }
 

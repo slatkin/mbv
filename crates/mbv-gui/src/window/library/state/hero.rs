@@ -13,7 +13,7 @@ use dioxus_native::prelude::ReadableExt;
 use crate::bridge::frame::library::GuiHomeRowIdFrame;
 use crate::bridge::library::GuiLibraryCommand;
 
-use super::super::parts::library_emby_list;
+use super::super::parts::{library_audiobooks_list, library_emby_list};
 use super::LibraryState;
 
 impl LibraryState {
@@ -64,6 +64,42 @@ impl LibraryState {
         self.link.library(GuiLibraryCommand::EmbyQueue {
             lib_idx,
             item_id: row_id.to_owned(),
+        });
+    }
+}
+
+impl LibraryState {
+    /// The Audiobooks library the destination's commands name, or `None` while
+    /// another destination holds the window. The list paints through LIBRARY
+    /// LIST (task 6.4b), whose resolver names the index itself, so only the
+    /// surviving Hero's controls read this (task 8.3).
+    fn audiobooks_lib_idx(&self) -> Option<usize> {
+        let list = self.sections.library_list.peek();
+        library_audiobooks_list(list.as_deref()).map(|audiobooks| audiobooks.lib_idx)
+    }
+
+    /// Play a book: the surviving Audiobooks Hero's Play control (task 8.3).
+    /// The Owner replaces the queue with the book at its saved position, through
+    /// the shared play path's admission.
+    pub fn play_audiobooks_row(&self, book_id: &str) {
+        let Some(lib_idx) = self.audiobooks_lib_idx() else {
+            return;
+        };
+        self.link.library(GuiLibraryCommand::AbsPlay {
+            lib_idx,
+            item_id: book_id.to_owned(),
+        });
+    }
+
+    /// Add a book to the queue's tail: the surviving Audiobooks Hero's Add to
+    /// queue (task 8.3).
+    pub fn queue_audiobooks_row(&self, book_id: &str) {
+        let Some(lib_idx) = self.audiobooks_lib_idx() else {
+            return;
+        };
+        self.link.library(GuiLibraryCommand::AbsQueue {
+            lib_idx,
+            item_id: book_id.to_owned(),
         });
     }
 }

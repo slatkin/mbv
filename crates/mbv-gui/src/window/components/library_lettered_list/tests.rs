@@ -1,9 +1,7 @@
 //! Headless tests of the lettered list (D16), one suite over the destinations
-//! that still paint it (`gui-tech-debt-simplification` design D10): Audiobooks,
-//! Podcasts, and Feeds paint the same body. Each common contract runs once over
-//! the destinations that carry it, and the facts a destination alone owns
-//! (Audiobooks' disabled rail letters and pointer markers) stay beside it in
-//! their own modules. The plain Emby library, Audiobooks, and Podcasts paint
+//! that still paint it (`gui-tech-debt-simplification` design D10): Podcasts and
+//! Feeds paint the same body. Each common contract runs once over the
+//! destinations that carry it. The plain Emby library and Audiobooks paint
 //! through LIBRARY LIST (`gui-component-architecture` task 6.4b), whose suite is
 //! section 13's.
 //!
@@ -24,9 +22,9 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::library::{
-    GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame, GuiCollections,
-    GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail,
-    GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiCollections, GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList,
+    GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame,
+    GuiRowMediaKindFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
@@ -35,14 +33,13 @@ use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::library_lettered_list::LibraryLetteredList;
 use crate::window::layout::LayoutEpoch;
 use crate::window::library::lettered::{
-    AudiobooksList, FeedsList, LetteredDestination, LetteredItemRow, PodcastsList,
+    FeedsList, LetteredDestination, LetteredItemRow, PodcastsList,
 };
 use crate::window::library::list::LetteredRow;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::SectionRef;
 use crate::window::sections::Sections;
 
-mod audiobooks;
 mod hosts;
 
 /// The context handles the root hands the test: the Library store and the
@@ -68,7 +65,6 @@ const FIXTURE_CSS: &str = concat!(
     ".absolute { position: absolute; }",
     ".overflow-hidden { overflow: hidden; }",
     ".truncate { width: 100%; }",
-    "[data-library-abs-list] { height: 120px; }",
     "[data-library-podcasts-list] { height: 120px; }",
     "[data-library-feeds-list] { height: 120px; }",
 );
@@ -76,7 +72,6 @@ const FIXTURE_CSS: &str = concat!(
 /// The destination the root paints, because each list is a typed component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Which {
-    Audiobooks,
     Podcasts,
     Feeds,
 }
@@ -115,9 +110,6 @@ fn list_app(props: FixtureProps) -> Element {
     provide_context(epoch);
     handle.borrow_mut().replace((state, epoch));
     match which {
-        Which::Audiobooks => rsx! {
-            LibraryLetteredList::<AudiobooksList> {}
-        },
         Which::Podcasts => rsx! {
             LibraryLetteredList::<PodcastsList> {}
         },
@@ -210,12 +202,6 @@ impl<D: Host> Fixture<D> {
     fn measure(&mut self, viewport_height: f32) {
         let state = self.state.clone();
         self.in_runtime(move || state.measure_lettered_list::<D>(viewport_height));
-    }
-
-    /// Jump to a rail letter, as the rail's press handler does.
-    fn jump(&mut self, letter: char) {
-        let state = self.state.clone();
-        self.in_runtime(move || state.jump_lettered_to_letter::<D>(letter));
     }
 
     /// Whether the selector names a node in the painted tree.
@@ -416,60 +402,6 @@ fn built<D: Host>(list: D::List, detail: D::Detail) -> Fixture<D> {
     fixture.poll_until_idle();
     fixture.carry(list, detail);
     fixture
-}
-
-/// The book catalog's rows: two books under `A` and one under `B`.
-fn audiobooks_catalog() -> Vec<GuiAudiobooksRowFrame> {
-    vec![
-        GuiAudiobooksRowFrame {
-            art: GuiRowArtFrame::Loading,
-            media: GuiRowMediaKindFrame::Audio,
-            id: "b1".to_owned(),
-            title: "Aftermath".to_owned(),
-            subtitle: Some("Bill Wyman".to_owned()),
-            duration: "4:32".to_owned(),
-            sort_letter: Some('A'),
-        },
-        GuiAudiobooksRowFrame {
-            art: GuiRowArtFrame::NoSource,
-            media: GuiRowMediaKindFrame::Audio,
-            id: "b2".to_owned(),
-            title: "Audition".to_owned(),
-            subtitle: Some("Ryu Murakami".to_owned()),
-            duration: "2:14".to_owned(),
-            sort_letter: Some('A'),
-        },
-        GuiAudiobooksRowFrame {
-            art: GuiRowArtFrame::NoSource,
-            media: GuiRowMediaKindFrame::Audio,
-            id: "b3".to_owned(),
-            title: "Blindsight".to_owned(),
-            subtitle: Some("Peter Watts".to_owned()),
-            duration: "10:02".to_owned(),
-            sort_letter: Some('B'),
-        },
-    ]
-}
-
-/// The Audiobooks list part over `rows` (row 9.1).
-fn audiobooks_frame(rows: Vec<GuiAudiobooksRowFrame>) -> GuiAudiobooksList {
-    GuiAudiobooksList {
-        sort: None,
-        lib_idx: 4,
-        loading: false,
-        failed: false,
-        rows,
-    }
-}
-
-/// The Audiobooks detail part with `selected` picked and no Hero (row 9.1).
-fn audiobooks_detail(selected: Option<&str>) -> GuiAudiobooksDetail {
-    GuiAudiobooksDetail {
-        workspace_loading: false,
-        selected: selected.map(str::to_owned),
-        playing_book_id: None,
-        hero: None,
-    }
 }
 
 /// The flat destinations' sample rows: two dated entries, one played, and one

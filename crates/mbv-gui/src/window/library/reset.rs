@@ -8,7 +8,6 @@
 
 use dioxus_native::prelude::*;
 
-use super::audiobooks::AudiobooksUiState;
 use super::feeds::FeedsUiState;
 use super::podcasts::PodcastsUiState;
 use super::scroll::initial_list_scroll;
@@ -33,16 +32,12 @@ pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     music_scroll.set(initial_list_scroll());
     let mut shows_ui = state.shows_ui;
     shows_ui.set(ShowsUiState::initial());
-    let mut audiobooks_ui = state.audiobooks_ui;
-    audiobooks_ui.set(AudiobooksUiState::initial());
     let mut podcasts_ui = state.podcasts_ui;
     podcasts_ui.set(PodcastsUiState::initial());
     let mut feeds_ui = state.feeds_ui;
     feeds_ui.set(FeedsUiState::initial());
     let mut shows_scroll = state.scrolls.shows;
     shows_scroll.set(initial_list_scroll());
-    let mut audiobooks_scroll = state.scrolls.audiobooks;
-    audiobooks_scroll.set(initial_list_scroll());
     let mut podcasts_scroll = state.scrolls.podcasts;
     podcasts_scroll.set(initial_list_scroll());
     let mut feeds_scroll = state.scrolls.feeds;

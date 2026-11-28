@@ -17,7 +17,7 @@ use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
 
 use super::keys_shared::{bare, core_target, cursor_move};
-use super::lettered::{AudiobooksList, FeedsList, PodcastsList};
+use super::lettered::{FeedsList, PodcastsList};
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::keys::route_settings_key;
@@ -52,12 +52,15 @@ fn close_active_filter(state: &LibraryState) {
     }
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
-        // Home and the plain Emby library paint through LIBRARY LIST (tasks
-        // 6.4a, 6.4b), whose field closes itself: no destination filter of the
-        // old store is open for them.
-        Some(GuiDestinationList::Home(_) | GuiDestinationList::Emby(_)) => {}
+        // Home, the plain Emby library, and Audiobooks paint through LIBRARY
+        // LIST (tasks 6.4a, 6.4b), whose field closes itself: no destination
+        // filter of the old store is open for them.
+        Some(
+            GuiDestinationList::Home(_)
+            | GuiDestinationList::Emby(_)
+            | GuiDestinationList::Audiobooks(_),
+        ) => {}
         Some(GuiDestinationList::Shows(_)) => state.close_shows_filter(),
-        Some(GuiDestinationList::Audiobooks(_)) => state.close_lettered_filter::<AudiobooksList>(),
         Some(GuiDestinationList::Podcasts(_)) => state.close_lettered_filter::<PodcastsList>(),
         Some(GuiDestinationList::Feeds(_)) => state.close_lettered_filter::<FeedsList>(),
         _ => state.close_library_filter(),
@@ -71,7 +74,6 @@ fn accept_active_filter(state: &LibraryState) {
     match list.as_ref().map(|list| &list.destination) {
         Some(
             GuiDestinationList::Shows(_)
-            | GuiDestinationList::Audiobooks(_)
             | GuiDestinationList::Podcasts(_)
             | GuiDestinationList::Feeds(_),
         ) => state.accept_destination_filter(),

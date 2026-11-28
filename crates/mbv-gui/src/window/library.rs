@@ -3,7 +3,6 @@
 //! state, the scroll stores, and the key routing. One Rust module per
 //! TypeScript module (D15).
 
-pub mod audiobooks;
 pub mod audiobooks_keys;
 pub mod audiobooks_workspace;
 pub mod episode;
