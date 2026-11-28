@@ -377,7 +377,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   Play control replaces the duration (task 10.1).
 - [x] 13.35 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
   more, a leave ends the drag (task 10.3).
-- [ ] 13.36 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
+- [x] 13.36 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
   mismatch-prompt target maps to Restart or Quit (task 10.4).
 - [ ] 13.37 Scroll bars: every scrolling element of the GUI (each Library list, the Queue, the
   Settings pages, the menus) paints a scroll bar. Test location: `crates/mbv-gui/tests/`; asserts the
