@@ -158,6 +158,13 @@ section writes a test; the resolve contracts it names are deferred to section 13
   keyboard reveal (`cursor_reveal`), and the notices (`list_frame_notices`,
   `library_list_notice`) into LIST BASE. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 5.5 Add the `reorder` and `active_row` capabilities over the gesture of task 4.3. Verify: `make checks PKG=mbv-gui` passes.
+- [ ] 5.6 Give LIST BASE a visible scroll bar on its scrolling viewport, and ensure every
+  Library list (FLAT, TREE, Workspace) paints it. Library lists have none today. The bar uses the
+  stylesheet's filled scrollbar rules (`assets/app.css`, the `*::-webkit-scrollbar` block);
+  no list sets `overflow: hidden` or a scrollbar-hiding rule on its viewport. Scroll bars are
+  mandatory on every scrolling element. Verify: `make checks PKG=mbv-gui` passes and
+  `rg -n 'scrollbar-width: *none|::-webkit-scrollbar *\{[^}]*display: *none' crates/mbv-gui/assets/app.css`
+  prints nothing.
 
 ## 6. LIBRARY LIST and FLAT
 
@@ -286,7 +293,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 12. Integration
 
-- [ ] 12.1 Run the structural checks of tasks 4.7, 4.8, 7.4, 9.4, and 10.5 again, and run
+- [ ] 12.1 Run the structural checks of tasks 4.7, 4.8, 7.4, 9.4, 10.5, and 5.6 again, and run
   `rg -n 'Element' src/window/components --glob '!**/tests*'` and confirm that no base's props
   struct holds an `Element` field. Verify: each check prints nothing to fix.
 - [ ] 12.2 Run `make format-check`, `make checks`, `make test`, and `make check-code-file-lines`
@@ -369,6 +376,9 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   more, a leave ends the drag (task 10.3).
 - [ ] 13.35 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
   mismatch-prompt target maps to Restart or Quit (task 10.4).
+- [ ] 13.36 Scroll bars: every scrolling element of the GUI (each Library list, the Queue, the
+  Settings pages, the menus) paints a scroll bar. Test location: `crates/mbv-gui/tests/`; asserts the
+  painted structure, never a pixel position.
 
 ## Workflow follow-up
 
