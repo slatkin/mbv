@@ -514,15 +514,16 @@ impl BarGroup {
 
 /// The Queue header's filter control: the magnifier at rest, and the entry with
 /// its text and block caret while the filter holds the keyboard or narrows the
-/// rows.
+/// rows. Both forms send the control's act (design D8, task 10.4), so neither
+/// reports a region.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarFilter {
     /// The filter's text.
     pub text: String,
     /// Whether the entry holds the keyboard.
     pub active: bool,
-    /// The control's mounted hook: the region a surface reports for it.
-    pub mark: MarkHandler,
+    /// A press on the control, whichever form it paints.
+    pub press: Option<Callback<()>>,
     /// The control's own attributes: its markers.
     pub attrs: Vec<Attribute>,
 }
@@ -530,17 +531,17 @@ pub struct BarFilter {
 impl BarFilter {
     /// The filter at `text`.
     #[must_use]
-    pub fn new(text: impl Into<String>, active: bool, mark: MarkHandler) -> Self {
+    pub fn new(text: impl Into<String>, active: bool, press: Option<Callback<()>>) -> Self {
         Self {
             text: text.into(),
             active,
-            mark,
+            press,
             attrs: Vec::new(),
         }
     }
 
     fn paint(self) -> Element {
-        let mark = self.mark;
+        let press = self.press;
         let mut attrs = vec![Attribute::new("data-filter", "", None, false)];
         attrs.extend(self.attrs);
         if self.active || !self.text.is_empty() {
@@ -561,7 +562,11 @@ impl BarFilter {
                 span {
                     "data-bar-filter": "",
                     title: "Filter (/)",
-                    onmounted: move |event: Event<MountedData>| mark.call(event),
+                    onclick: move |_| {
+                        if let Some(press) = press {
+                            press.call(());
+                        }
+                    },
                     ..attrs,
                     span {
                         "data-control-glyph": "",
@@ -587,8 +592,8 @@ impl BarFilter {
                 tone: IconButtonTone::Look,
                 disabled: false,
                 spin: false,
-                onmount: Some(mark),
-                onpress: None,
+                onmount: None,
+                onpress: press,
                 attrs,
             };
             control.paint()

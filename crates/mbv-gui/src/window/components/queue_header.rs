@@ -29,22 +29,37 @@
 //! facts of its own. The title keeps its own clipping, so a long name still
 //! cannot push the controls.
 //!
-//! Each control carries a pointer target: it reports its own region through
-//! `QueuePanel`'s region set — the switcher `queueChooser`, the filter
-//! `filter`, the new-queue control `newQueue`, and the close control
-//! `closeQueue` — so a press resolves in the core to the request the matching
-//! GUI-only chord dispatches, and the control and the chord run one path. The
-//! panel marks each control in its own render and hands the closures down as
-//! this component's props, so the marks record in the panel's report order.
-//! The close control reports no region while it is disabled (the only local
-//! queue has no close): an absent or disabled control claims no pointer, so
-//! the panel passes no close mark then and this control is disabled and
-//! attaches none.
+//! Each control carries a pointer target, and the control and the matching
+//! GUI-only chord run one path. The filter, the new-queue control, the close
+//! control, and the rename control send their own act (design D8, task 10.4)
+//! naming the target they painted — `filter`, `newQueue`, `closeQueue`,
+//! `renameQueue` — so the core runs the per-target handling without resolving
+//! a point. They report no region: the core has no dedupe, so a region beside
+//! the act would let the hit map dispatch the same press twice.
+//!
+//! The switcher keeps its `queueChooser` region report, and the panel keeps
+//! marking it: the switcher owns the Queue chooser's overlay, and the point
+//! path's outside-press dismissal reads that region to keep an open chooser
+//! open. Its act would arrive on the click, after the press, so a switcher that
+//! sent one would reopen what the press had just dismissed. The chooser's rows
+//! keep their marks for the same reason.
+//!
+//! The close and rename controls paint disabled while they act on nothing (the
+//! only local queue has no close, and the peer has no name to edit), and a
+//! disabled control answers no pointer.
+//!
+//! The four mark props stay in the props until `QueuePanel`'s own lane hands
+//! the acts down: this component no longer attaches them, so their regions
+//! retract.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::queue::GuiQueueSummary;
-use crate::window::components::bar::{Bar, BarFilter, BarIcon, BarLook, BarSlot, BarSwitcher};
+use crate::bridge::layout::{QueueTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
+use crate::window::components::bar::{
+    Bar, BarFilter, BarIcon, BarLook, BarSlot, BarSwitcher, press_act,
+};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
@@ -70,18 +85,22 @@ pub struct QueueHeaderProps {
     /// the `queueChooser` region reads.
     pub chooser: MarkHandler,
     /// The filter control's mark — the closure that records the handle the
-    /// `filter` region reads.
+    /// `filter` region reads. The header sends the control's act instead
+    /// (design D8), so it no longer attaches this mark.
     pub filter: MarkHandler,
     /// The new-queue control's mark — the closure that records the handle the
-    /// `newQueue` region reads.
+    /// `newQueue` region reads. The header sends the control's act instead
+    /// (design D8), so it no longer attaches this mark.
     pub new_queue: MarkHandler,
     /// The close control's mark — the closure that records the handle the
     /// `closeQueue` region reads. The panel passes none while the control is
-    /// disabled, so the control attaches no `onmounted` and reports nothing.
+    /// disabled, which is what disables it here; the header sends the control's
+    /// act instead (design D8), so it attaches no mark.
     pub close: Option<MarkHandler>,
     /// The rename control's mark — the closure that records the handle the
     /// `renameQueue` region reads. The panel passes none while the shown entry
-    /// is no local queue, so the control reports nothing then.
+    /// is no local queue, which is what disables it here; the header sends the
+    /// control's act instead (design D8), so it attaches no mark.
     pub rename: Option<MarkHandler>,
     /// The open Queue chooser's facts, built by `QueuePanel`
     /// (`queue_chooser_menu.rs`), and the marks of its painted rows, in row
@@ -96,6 +115,9 @@ pub struct QueueHeaderProps {
 /// trailing edge.
 #[component]
 pub fn QueueHeader(props: QueueHeaderProps) -> Element {
+    // The window's link, the edge a control's press leaves through (design
+    // D8). A tree without one sends no act.
+    let link = try_consume_context::<CoreLink>();
     let summary = &props.summary;
     let title = if summary.header.shown_name.is_empty() {
         DEFAULT_TITLE.to_owned()
@@ -136,8 +158,8 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: false,
         spin: false,
-        onmount: Some(props.new_queue),
-        onpress: None,
+        onmount: None,
+        onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::NewQueue)),
         attrs: vec![Attribute::new("data-new-queue", "", None, false)],
     });
     // The close control: a press closes the shown entry, the same request
@@ -152,8 +174,8 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: props.close.is_none(),
         spin: false,
-        onmount: props.close,
-        onpress: None,
+        onmount: None,
+        onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
         attrs: vec![Attribute::new("data-close-queue", "", None, false)],
     });
     // The rename control: a press opens the shown local queue's name for edit,
@@ -168,16 +190,19 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         tone: IconButtonTone::Look,
         disabled: props.rename.is_none(),
         spin: false,
-        onmount: props.rename,
-        onpress: None,
+        onmount: None,
+        onpress: press_act(
+            link.clone(),
+            RegionTarget::Queue(QueueTargetId::RenameQueue),
+        ),
         attrs: vec![Attribute::new("data-rename-queue", "", None, false)],
     });
-    // A press on the filter runs the `/` chord's text entry in the core through
-    // the `filter` region the mark reports.
+    // A press on the filter sends the `filter` act, and the core runs the `/`
+    // chord's text entry with it.
     let filter = BarSlot::Filter(BarFilter::new(
         summary.filter.clone(),
         summary.filter_active,
-        props.filter,
+        press_act(link.clone(), RegionTarget::Queue(QueueTargetId::Filter)),
     ));
 
     rsx! {

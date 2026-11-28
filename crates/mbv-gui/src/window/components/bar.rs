@@ -48,7 +48,26 @@ pub use paint::{
 pub use popup::{BarMenu, BarMenuKind, BarSwitcher};
 pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
 
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::RegionTarget;
+use crate::window::channel::CoreLink;
 use crate::window::layout::region_set::MarkHandler;
+
+/// The press a bar control sends (design D8, task 10.4): the control names the
+/// target it painted, and the core runs the per-target handling the hit map
+/// reaches today, so no point is resolved for it. A control that sends its act
+/// reports no region: the core has no dedupe, and a region beside the act would
+/// let the hit map dispatch the same press a second time. A tree with no link —
+/// a headless test paints none — sends nothing.
+pub(crate) fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
+}
 
 /// One bar's look: the band values the stylesheet sets at the bar's `data-bar`
 /// root.

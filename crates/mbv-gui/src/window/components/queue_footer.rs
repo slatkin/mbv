@@ -51,19 +51,22 @@
 //! canvas's time token for the totals (design D14: the colour carries the data
 //! type). The slice's `GuiStatusBar` carries no volume,
 //! mute, or visual-mode content, so the line paints no interactive status pill.
-//! It reports the collapse control's region through the shared layout reporter,
-//! so the merged report accounts for the mounted surface.
+//! The collapse control sends its own act (design D8, task 10.4): the control
+//! names the `collapse` target it painted and the core runs the same toggle the
+//! `z` chord dispatches, so no point is resolved for it. It reports no region —
+//! the core has no dedupe, so a region beside the act would fire the toggle
+//! twice — and the band reports nothing else, so the footer owns no region set.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
 use crate::window::components::bar::{
-    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText,
+    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText, press_act,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::control::pill::{PillKind, PillTone};
-use crate::window::layout::region_set::use_region_set;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
 use crate::window::time::format_duration_short;
@@ -91,24 +94,14 @@ fn footer_time(secs: i64, partial: bool) -> String {
 }
 
 /// The Queue footer: the canvas footer band, painted from the `footer`,
-/// `status`, and `summary` sections. Every paint that moved a region reports —
-/// the band's contribution carries the collapse control's region.
+/// `status`, and `summary` sections. The band reports no region: its one
+/// control sends its own act (design D8).
 #[component]
 pub fn QueueFooter(props: QueueFooterProps) -> Element {
     let sections = consume_context::<Sections>();
-
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the footer, the summary, the Status bar, and the layout
-    // epoch. The band's one mark is the collapse control, painted in this
-    // render.
-    let watch_footer = sections.footer;
-    let watch_summary = sections.summary;
-    let watch_status = sections.status;
-    let region_set = use_region_set(0, move || {
-        let _footer = watch_footer.cloned();
-        let _summary = watch_summary.cloned();
-        let _status = watch_status.cloned();
-    });
+    // The window's link, the edge the collapse control's press leaves through
+    // (design D8). A tree without one sends no act.
+    let link = try_consume_context::<CoreLink>();
 
     let footer = sections.footer.cloned();
     let summary = sections.summary.cloned();
@@ -137,10 +130,11 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
             tone: IconButtonTone::Muted,
             disabled: false,
             spin: false,
-            onmount: Some(
-                region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse)),
+            onmount: None,
+            onpress: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
             ),
-            onpress: None,
             attrs: vec![Attribute::new("data-target", "collapse", None, false)],
         }));
     }
