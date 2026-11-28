@@ -16,11 +16,12 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::components::art_image::ArtImage;
-use crate::window::icons::{Pause, Play, SkipForward};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
-use crate::window::theme::{glyph_color, role_var};
+use crate::window::theme::role_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The still's canvas size (the spec's 96×54).
@@ -78,7 +79,19 @@ pub fn CompactStrip(props: CompactStripProps) -> Element {
     .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join(" · ");
-    let next_glyph = glyph_color(playback.availability.next, GuiRole::TextStrong);
+    // The next control's glyph paints strong while it acts, and muted while it
+    // does not; the play circle's glyph takes the accent while paused and the
+    // focus accent while it plays.
+    let next_tone = if playback.availability.next {
+        IconButtonTone::Strong
+    } else {
+        IconButtonTone::Muted
+    };
+    let play_tone = if paused {
+        IconButtonTone::Accent
+    } else {
+        IconButtonTone::Focus
+    };
 
     rsx! {
         // The strip: one row across the column's top, the still at the
@@ -135,44 +148,31 @@ pub fn CompactStrip(props: CompactStripProps) -> Element {
                     }
                 }
             }
-            button {
-                "type": "button",
-                class: "flex shrink-0 items-center justify-center rounded-full p-1",
-                "aria-label": if paused { "Play" } else { "Pause" },
-                title: if paused { "Play" } else { "Pause" },
-                style: "background: var(--mbv-secondary);",
-                "data-target": "playPause",
-                onmounted: region_set.mark(RegionTarget::QueuePlayback(
-                    QueuePlaybackTargetId::PlayPause,
-                )),
-                if paused {
-                    Play {
-                        size: 16,
-                        fill: role_var(GuiRole::Accent),
-                        color: role_var(GuiRole::Accent),
-                    }
+            IconButton {
+                glyph: if paused {
+                    ControlGlyph::Play
                 } else {
-                    Pause {
-                        size: 16,
-                        fill: role_var(GuiRole::TextFocusAccent),
-                        color: role_var(GuiRole::TextFocusAccent),
-                    }
-                }
+                    ControlGlyph::Pause
+                },
+                label: (if paused { "Play" } else { "Pause" }).to_owned(),
+                title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
+                look: IconButtonLook::Rail,
+                tone: play_tone,
+                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
+                    QueuePlaybackTargetId::PlayPause,
+                ))),
+                attrs: vec![Attribute::new("data-target", "playPause", None, false)],
             }
-            button {
-                "type": "button",
-                class: "flex shrink-0 items-center justify-center",
-                "data-target": "next",
-                "aria-label": "Next",
-                title: "Next",
-                onmounted: region_set.mark(RegionTarget::QueuePlayback(
+            IconButton {
+                glyph: ControlGlyph::SkipForward,
+                label: "Next".to_owned(),
+                title: Some("Next".to_owned()),
+                look: IconButtonLook::RailNext,
+                tone: next_tone,
+                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
                     QueuePlaybackTargetId::Next,
-                )),
-                SkipForward {
-                    size: 18,
-                    fill: "{next_glyph}",
-                    color: "{next_glyph}",
-                }
+                ))),
+                attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
         }
     }

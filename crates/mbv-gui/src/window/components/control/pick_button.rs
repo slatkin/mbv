@@ -7,7 +7,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press};
 use crate::window::truncate::{TextStyle, Truncate};
 
@@ -56,7 +56,7 @@ pub fn PickButton(props: PickButtonProps) -> Element {
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
     let disabled = props.disabled;
-    let chevron = ControlGlyph::ChevronDown.paint(CHEVRON_GLYPH, "");
+    let chevron = glyph_box(ControlGlyph::ChevronDown.paint(CHEVRON_GLYPH, ""));
     rsx! {
         button {
             "type": "button",

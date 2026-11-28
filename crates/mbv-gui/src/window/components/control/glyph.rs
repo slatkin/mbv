@@ -8,12 +8,19 @@
 //! resolve before usvg sees the subtree; no stylesheet token can carry them.
 //! Each look names its own [`GlyphPaint`], so the numbers live with the look
 //! that paints them and the stylesheet carries every other value.
+//!
+//! A glyph paints in the control's ink, and a look that paints its glyph apart
+//! from its label names the glyph's own token (`--control-glyph-ink`): the
+//! glyph rides in [`glyph_box`], which reads that token with the ink as its
+//! fallback.
 
 use dioxus_native::prelude::*;
 
+use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
-    Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, Play, Plus, RefreshCcw, Shuffle,
-    X,
+    AudioLines, Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsLeft, ChevronsRight,
+    ChevronsUpDown, ClosedCaption, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw, Shuffle,
+    SkipBack, SkipForward, X,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
@@ -48,6 +55,26 @@ pub enum ControlGlyph {
     ChevronDown,
     /// An open node's toggle.
     ChevronUp,
+    /// A fold control's left chevron.
+    ChevronLeft,
+    /// A fold control's right chevron.
+    ChevronsRight,
+    /// The player's Pause.
+    Pause,
+    /// The player's previous track.
+    SkipBack,
+    /// The player's next track.
+    SkipForward,
+    /// A stream chip's audio mark.
+    AudioLines,
+    /// A stream chip's video mark.
+    MonitorPlay,
+    /// A stream chip's subtitle mark.
+    ClosedCaption,
+    /// The local playback target's monitor.
+    Monitor,
+    /// A playback target's brand mark.
+    Brand(TargetBrand),
 }
 
 impl ControlGlyph {
@@ -70,6 +97,33 @@ impl ControlGlyph {
             Self::Check => rsx! { Check { size, stroke_width: stroke, class } },
             Self::ChevronDown => rsx! { ChevronDown { size, stroke_width: stroke, class } },
             Self::ChevronUp => rsx! { ChevronUp { size, stroke_width: stroke, class } },
+            Self::ChevronLeft => rsx! { ChevronsLeft { size, stroke_width: stroke, class } },
+            Self::ChevronsRight => rsx! { ChevronsRight { size, stroke_width: stroke, class } },
+            // The player's glyphs are filled bodies drawn in the ink: the fill
+            // and the stroke paint the one colour.
+            Self::Pause => rsx! {
+                Pause { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::SkipBack => rsx! {
+                SkipBack { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::SkipForward => rsx! {
+                SkipForward { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::AudioLines => rsx! { AudioLines { size, stroke_width: stroke, class } },
+            Self::MonitorPlay => rsx! { MonitorPlay { size, stroke_width: stroke, class } },
+            Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
+            Self::Monitor => rsx! { Monitor { size, stroke_width: stroke, class } },
+            Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
         }
+    }
+}
+
+/// A glyph as a control paints it: the svg in the box the control gives it.
+/// The box carries the glyph's own ink where the look names one apart from the
+/// label's, and the control's ink otherwise.
+pub(super) fn glyph_box(glyph: Element) -> Element {
+    rsx! {
+        span { "data-control-glyph": "", {glyph} }
     }
 }

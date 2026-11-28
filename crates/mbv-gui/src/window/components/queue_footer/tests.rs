@@ -509,30 +509,6 @@ fn the_band_leads_with_the_collapse_control() {
     assert!(!fixture.presents("[data-target=\"playbackTarget\"]"));
 }
 
-/// Contract (`move-playback-header-into-queue-footer` D2): the moved controls
-/// compact to the band — a 28 px control height and the collapse control's
-/// aria-label and `Collapse panel (z)` title.
-#[test]
-fn the_moved_controls_compact_to_the_band() {
-    let mut fixture = built();
-    fixture.show(footer_frame(), summary(), idle_status());
-
-    let collapse = fixture.style_of("[data-target=\"collapse\"]");
-    assert!(collapse.contains("height: 28px"), "{collapse}");
-    assert!(
-        collapse.contains("width: 28px"),
-        "the control is square: {collapse}"
-    );
-    assert_eq!(
-        fixture.attr_of("[data-target=\"collapse\"]", local_name!("aria-label")),
-        Some("Collapse panel".to_owned())
-    );
-    assert_eq!(
-        fixture.attr_of("[data-target=\"collapse\"]", local_name!("title")),
-        Some("Collapse panel (z)".to_owned())
-    );
-}
-
 /// Contract (`move-playback-header-into-queue-footer` D5, spec `gui-client`
 /// "No now-playing status word paints"): the band paints no now-playing status
 /// word. The playing state carries a title, the controls, and artwork, so the

@@ -43,7 +43,9 @@ use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiTrackChipKind, GuiTrackP
 use crate::bridge::frame::playback::{GuiTrackChip, GuiTrackChips};
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::icons::{AudioLines, Check, ClosedCaption, MonitorPlay};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::icons::Check;
 use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set_for};
 use crate::window::theme::{canvas_var, role_var};
 use crate::window::truncate::{TextStyle, Truncate};
@@ -151,12 +153,12 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
         return rsx! {
             div {
                 class: "flex items-center justify-center font-mono text-xs tabular-nums",
-                span {
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: var(--mbv-border); background: var(--mbv-secondary); color: {role_var(GuiRole::TextPrimary)};",
-                    "data-chip": "codec",
-                    AudioLines { size: 12, color: role_var(GuiRole::IndicatorResolutionFg) }
-                    span { "{codec}" }
+                Pill {
+                    label: codec.clone(),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Resolution,
+                    glyph: Some(ControlGlyph::AudioLines),
+                    attrs: vec![Attribute::new("data-chip", "codec", None, false)],
                 }
             }
         };
@@ -175,20 +177,6 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
     let subtitles_open = popover
         .as_ref()
         .is_some_and(|(chip, _, _)| *chip == GuiTrackChipKind::Subtitles);
-    let chip_border = |open: bool| {
-        if open {
-            canvas_var("open-border")
-        } else {
-            "var(--mbv-border)".to_owned()
-        }
-    };
-    let chip_fill = |open: bool| {
-        if open {
-            canvas_var("action")
-        } else {
-            "var(--mbv-secondary)".to_owned()
-        }
-    };
 
     rsx! {
         div {
@@ -197,25 +185,27 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
             if let Some(video) = chips.video.as_ref() {
                 // The video chip: the resolved stream label only — the D4a
                 // ruling gives it no popover, so it is a label, not a button.
-                span {
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: var(--mbv-border); background: var(--mbv-secondary); color: {role_var(GuiRole::TextPrimary)};",
-                    "data-chip": "video",
-                    MonitorPlay { size: 12, color: role_var(GuiRole::IndicatorResolutionFg) }
-                    span { "{video}" }
+                Pill {
+                    label: video.clone(),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Resolution,
+                    glyph: Some(ControlGlyph::MonitorPlay),
+                    attrs: vec![Attribute::new("data-chip", "video", None, false)],
                 }
             }
             div {
                 class: "relative",
-                button {
-                    "type": "button",
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: {chip_border(audio_open)}; background: {chip_fill(audio_open)}; color: {role_var(GuiRole::TextPrimary)};",
-                    "aria-expanded": "{audio_open}",
-                    "data-chip": "audio",
-                    onmounted: move |event| audio_mark.call(event),
-                    AudioLines { size: 12, color: role_var(GuiRole::IndicatorAudioFg) }
-                    span { "{audio_chip_text(chips)}" }
+                Pill {
+                    label: audio_chip_text(chips),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Audio,
+                    glyph: Some(ControlGlyph::AudioLines),
+                    acts: true,
+                    onmount: Some(audio_mark),
+                    attrs: vec![
+                        Attribute::new("data-chip", "audio", None, false),
+                        Attribute::new("aria-expanded", audio_open.to_string(), None, false),
+                    ],
                 }
                 if audio_open {
                     if let Some((kind, cursor, choices)) = popover.clone() {
@@ -230,15 +220,17 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
             }
             div {
                 class: "relative",
-                button {
-                    "type": "button",
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: {chip_border(subtitles_open)}; background: {chip_fill(subtitles_open)}; color: {role_var(GuiRole::TextPrimary)};",
-                    "aria-expanded": "{subtitles_open}",
-                    "data-chip": "subtitles",
-                    onmounted: move |event| subtitle_mark.call(event),
-                    ClosedCaption { size: 12, color: role_var(GuiRole::TextMuted) }
-                    span { "{chip_label(&chips.subtitles, GuiTrackChipKind::Subtitles)}" }
+                Pill {
+                    label: chip_label(&chips.subtitles, GuiTrackChipKind::Subtitles),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Subtitles,
+                    glyph: Some(ControlGlyph::ClosedCaption),
+                    acts: true,
+                    onmount: Some(subtitle_mark),
+                    attrs: vec![
+                        Attribute::new("data-chip", "subtitles", None, false),
+                        Attribute::new("aria-expanded", subtitles_open.to_string(), None, false),
+                    ],
                 }
                 if subtitles_open {
                     if let Some((kind, cursor, choices)) = popover.clone() {

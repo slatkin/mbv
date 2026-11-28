@@ -1,17 +1,21 @@
 //! The control level's pill (`gui-component-architecture` design D1, D10): a
-//! compact rounded label, in the three kinds the window paints. The action
-//! kind is a pressable pill — the Hero's Play, Shuffle, and Enqueue, and the
-//! player panel's chips — with an optional glyph. The badge kind is a state
-//! badge with a leading dot, and the label kind is the bare word the status
-//! bars paint: both are decoration, and neither takes a press.
+//! compact rounded label, in the kinds the window paints. The action kind is a
+//! pressable pill — the Hero's Play, Shuffle, and Enqueue, and the player
+//! panel's chips — with an optional glyph. The chip kind is the player panel's
+//! stream chip, whose glyph paints in its own role hue. The nav kind is the
+//! Queue header's playback-target control: a bordered dropdown trigger with a
+//! leading mark and a trailing chevron. The badge kind is a state badge with a
+//! leading dot, and the label kind is the bare word the status bars paint: both
+//! are decoration, and neither takes a press.
 //!
 //! A pill with a press paints a `button`; a pill without one paints a `span`,
 //! so a badge never joins the tab order.
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
+use crate::window::layout::region_set::MarkHandler;
 
 /// The pill's kind: its shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -19,6 +23,10 @@ pub enum PillKind {
     /// A pressable action pill.
     #[default]
     Action,
+    /// A player-panel stream chip.
+    Chip,
+    /// A dropdown trigger: a leading mark, a label, and a trailing chevron.
+    Nav,
     /// A state badge with a leading dot.
     Badge,
     /// A bare word with no box.
@@ -30,6 +38,8 @@ impl PillKind {
     fn name(self) -> &'static str {
         match self {
             Self::Action => "action",
+            Self::Chip => "chip",
+            Self::Nav => "nav",
             Self::Badge => "badge",
             Self::Label => "label",
         }
@@ -48,6 +58,22 @@ pub enum PillTone {
     Raised,
     /// The destructive outline and ink.
     Destructive,
+    /// The Settings screen's Ready state: the success fill, in the accent.
+    Success,
+    /// The source hue: a connecting Service.
+    Source,
+    /// The partial hue: a Service that needs authentication.
+    Partial,
+    /// The local playback target's hue.
+    Local,
+    /// A remote playback target's hue.
+    Remote,
+    /// A stream chip's resolution mark.
+    Resolution,
+    /// A stream chip's audio mark.
+    Audio,
+    /// A stream chip's subtitle mark.
+    Subtitles,
 }
 
 impl PillTone {
@@ -58,6 +84,14 @@ impl PillTone {
             Self::Accent => "accent",
             Self::Raised => "raised",
             Self::Destructive => "destructive",
+            Self::Success => "success",
+            Self::Source => "source",
+            Self::Partial => "partial",
+            Self::Local => "local",
+            Self::Remote => "remote",
+            Self::Resolution => "resolution",
+            Self::Audio => "audio",
+            Self::Subtitles => "subtitles",
         }
     }
 }
@@ -67,6 +101,34 @@ const ACTION_GLYPH: GlyphPaint = GlyphPaint {
     size: 14,
     stroke: 2.0,
 };
+
+/// The chip's glyph box and stroke.
+const CHIP_GLYPH: GlyphPaint = GlyphPaint {
+    size: 12,
+    stroke: 2.0,
+};
+
+/// The nav pill's trailing chevron.
+const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
+    size: 12,
+    stroke: 2.0,
+};
+
+/// The paint a kind gives its leading glyph.
+fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
+    match kind {
+        // The Play triangle is its fill alone: the Hero's Play has never
+        // carried a stroke.
+        PillKind::Action | PillKind::Nav => match glyph {
+            ControlGlyph::Play => GlyphPaint {
+                size: 14,
+                stroke: 0.0,
+            },
+            _ => ACTION_GLYPH,
+        },
+        _ => CHIP_GLYPH,
+    }
+}
 
 /// The props of the pill.
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -79,13 +141,24 @@ pub struct PillProps {
     /// The pill's tone; the neutral tone is the default.
     #[props(default)]
     pub tone: PillTone,
-    /// The pill's leading glyph, which only the action kind paints.
+    /// The pill's leading glyph, which the badge and label kinds do not paint.
     #[props(default)]
     pub glyph: Option<ControlGlyph>,
+    /// The pill's trailing glyph: the nav kind's chevron.
+    #[props(default)]
+    pub trail: Option<ControlGlyph>,
     /// Whether the badge kind paints its leading dot.
     #[props(default)]
     pub dot: bool,
-    /// A press on the pill; `None` paints the pill as decoration.
+    /// The control's mounted hook: the region a surface reports for it.
+    #[props(default)]
+    pub onmount: Option<MarkHandler>,
+    /// Whether the pill acts without a Rust press handler: a popup trigger the
+    /// core resolves from the pointer path.
+    #[props(default)]
+    pub acts: bool,
+    /// A press on the pill; `None` paints the pill as decoration unless it
+    /// acts.
     #[props(default)]
     pub press: Option<Callback<()>>,
     /// The consumer's own attributes: its hooks.
@@ -96,39 +169,70 @@ pub struct PillProps {
 /// The pill.
 #[component]
 pub fn Pill(props: PillProps) -> Element {
+    let kind = props.kind;
     let face = ControlFace {
         variant: "pill",
-        kind: Some(props.kind.name()),
+        kind: Some(kind.name()),
         tone: Some(props.tone.name()),
         current: false,
         cursor: false,
     };
     let attrs = face.attrs(props.attrs);
-    let glyph = props.glyph.map(|glyph| glyph.paint(ACTION_GLYPH, ""));
+    let glyph = props
+        .glyph
+        .map(|glyph| glyph_box(glyph.paint(glyph_paint(kind, glyph), "")));
+    let trail = props
+        .trail
+        .map(|trail| glyph_box(trail.paint(CHEVRON_GLYPH, "")));
     let dot = props.dot;
-    let onpress = props.press;
     let label = props.label;
-    match onpress {
-        Some(onpress) => rsx! {
+    // An absent label paints no box, so the pill's gap stays between the glyphs
+    // it does paint.
+    let label_box = (!label.is_empty()).then(|| {
+        rsx! {
+            span { "data-control-label": "", "{label}" }
+        }
+    });
+    let onmount = props.onmount;
+    let mounted = move |event: Event<MountedData>| {
+        if let Some(onmount) = onmount {
+            onmount.call(event);
+        }
+    };
+    let onpress = props.press;
+    // A pill that takes a press paints a button, and so does a trigger the core
+    // resolves from the pointer path alone: the two facts are the pill's one
+    // answer to "does this shape act".
+    if props.acts || onpress.is_some() {
+        rsx! {
             button {
                 "type": "button",
                 style: control_style(),
-                onclick: move |_| onpress.call(()),
+                onmounted: mounted,
+                onclick: move |_| {
+                    if let Some(onpress) = onpress {
+                        onpress.call(());
+                    }
+                },
                 ..attrs,
                 {glyph}
-                "{label}"
+                {label_box}
+                {trail}
             }
-        },
-        None => rsx! {
+        }
+    } else {
+        rsx! {
             span {
                 style: control_style(),
+                onmounted: mounted,
                 ..attrs,
                 if dot {
                     span { "aria-hidden": "true", "data-control-dot": "" }
                 }
                 {glyph}
-                "{label}"
+                {label_box}
+                {trail}
             }
-        },
+        }
     }
 }

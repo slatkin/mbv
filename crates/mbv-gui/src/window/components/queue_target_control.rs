@@ -34,8 +34,9 @@ use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::components::chooser_menu::{ChooserKind, ChooserMenu, ChooserRow};
-use crate::window::components::queue_panel::geometry::CONTROL_PX;
-use crate::window::icons::{Check, ChevronDown, Monitor, RefreshCcwDot};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::icons::{Check, Monitor, RefreshCcwDot};
 use crate::window::layout::region_set::{MarkHandler, use_region_set};
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var, role_var};
@@ -57,6 +58,19 @@ fn target_icon(choice: &GuiTargetChoice, size: u16) -> Element {
         GuiTargetKey::Emby(_) => rsx! {
             TargetBrandIcon { brand: TargetBrand::Emby, size }
         },
+    }
+}
+
+/// The same glyph as CONTROL BASE data, for the control's own button: the
+/// control paints a [`ControlGlyph`], never a consumer's markup.
+fn target_glyph(choice: &GuiTargetChoice) -> ControlGlyph {
+    match &choice.key {
+        GuiTargetKey::Local => ControlGlyph::Monitor,
+        GuiTargetKey::Cast(_) => ControlGlyph::Brand(TargetBrand::Cast),
+        GuiTargetKey::Emby(_) if choice.is_direct_peer => {
+            ControlGlyph::Brand(TargetBrand::DirectPeer)
+        }
+        GuiTargetKey::Emby(_) => ControlGlyph::Brand(TargetBrand::Emby),
     }
 }
 
@@ -90,28 +104,17 @@ pub fn QueueTargetControl() -> Element {
         _ => (None, false),
     };
 
-    // The pill's open state: the Queue switcher's own pair while its chooser
-    // hangs open, so the two controls look alike at rest, hovered, and open.
-    let open_look = if chooser.is_some() {
-        format!(
-            " border-color: {}; background: {};",
-            ef_var(EfToken::Grey0),
-            ef_var(EfToken::Bg3)
-        )
-    } else {
-        String::new()
-    };
-
     let target_mark = region_set.mark(RegionTarget::QueuePlayback(
         QueuePlaybackTargetId::PlaybackTarget,
     ));
 
     let playback = sections.playback.cloned();
-    // The control's colour: the flag picks the local or the remote role.
-    let target_color = if playback.host_is_remote {
-        role_var(GuiRole::PlaybackTargetRemoteFg)
+    // The control's tone: the flag picks the local or the remote role, which
+    // the nav pill paints as its ink and its border.
+    let tone = if playback.host_is_remote {
+        PillTone::Remote
     } else {
-        role_var(GuiRole::PlaybackTargetLocalFg)
+        PillTone::Local
     };
     // The attached output's choice: its glyph is the chooser's glyph for it.
     // The local output is always the list's first choice, so it stands in while
@@ -131,34 +134,25 @@ pub fn QueueTargetControl() -> Element {
             style: "position: relative; min-width: 0; margin-inline-end: 8px;",
             class: "flex items-center",
             "data-queue-target-anchor": "",
-            button {
-                "type": "button",
-                class: "flex min-w-0 items-center",
-                style: "height: {CONTROL_PX}px; padding: 0 8px 0 10px; gap: 6px; border-radius: 6px; border-width: 1px; border-style: solid; font-size: 13px; color: {target_color};{open_look}",
-                "data-target": "playbackTarget",
-                "aria-label": "Playback target",
-                title: "Playback target",
-                onmounted: move |event| target_mark.call(event),
-                if let Some(attached) = attached.as_ref() {
-                    span {
-                        class: "flex shrink-0 items-center",
-                        "data-target-icon": "",
-                        {target_icon(attached, 16)}
-                    }
-                }
-                if !playback.host.is_empty() {
-                    // The name paints as plain clipped text, never through
-                    // `Truncate`: this box is sized by the text it paints, so
-                    // a measured cut would shrink the box and ratchet the name
-                    // down to `…` on the next session switch (b3c8d874b's rule,
-                    // kept on the control's moves).
-                    span {
-                        class: "min-w-0 overflow-hidden whitespace-nowrap",
-                        style: "font-weight: 600;",
-                        "{playback.host}"
-                    }
-                }
-                ChevronDown { size: 12, color: "currentColor" }
+            Pill {
+                label: playback.host.clone(),
+                kind: PillKind::Nav,
+                tone,
+                // The name paints as plain clipped text, never through
+                // `Truncate`: this box is sized by the text it paints, so a
+                // measured cut would shrink the box and ratchet the name down
+                // to `…` on the next session switch (b3c8d874b's rule, kept on
+                // the control's moves).
+                glyph: attached.as_ref().map(target_glyph),
+                trail: Some(ControlGlyph::ChevronDown),
+                acts: true,
+                onmount: Some(target_mark),
+                attrs: vec![
+                    Attribute::new("data-target", "playbackTarget", None, false),
+                    Attribute::new("aria-label", "Playback target", None, false),
+                    Attribute::new("title", "Playback target", None, false),
+                    Attribute::new("aria-expanded", chooser.is_some().to_string(), None, false),
+                ],
             }
             if let Some((cursor, choices)) = chooser {
                 {

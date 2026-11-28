@@ -69,6 +69,7 @@ pub fn LibraryFilterField(props: LibraryFilterFieldProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::Close,
                     label: "Clear filter".to_owned(),
+                    title: Some("Clear filter".to_owned()),
                     look: IconButtonLook::Field,
                     keeps_focus: true,
                     attrs: vec![Attribute::new("data-field-clear", "", None, false)],

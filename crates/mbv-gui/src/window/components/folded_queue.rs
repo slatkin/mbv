@@ -14,7 +14,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::icons::ChevronDown;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::{Playhead, queue_finish_text};
 use crate::window::sections::Sections;
@@ -66,21 +67,18 @@ pub fn FoldedQueue() -> Element {
                     "{finish}"
                 }
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center rounded-sm p-1",
-                "data-target": "queueFold",
-                "aria-label": "Expand queue",
-                title: "Expand queue (q)",
-                // The line's one interactive target: the expand control. The
-                // line itself is informational, so it reports none.
-                onmounted: region_set.mark(RegionTarget::QueuePlayback(
+            // The line's one interactive target: the expand control. The line
+            // itself is informational, so it reports none.
+            IconButton {
+                glyph: ControlGlyph::ChevronDown,
+                label: "Expand queue".to_owned(),
+                title: Some("Expand queue (q)".to_owned()),
+                look: IconButtonLook::Chevron,
+                tone: IconButtonTone::Muted,
+                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
                     QueuePlaybackTargetId::QueueFold,
-                )),
-                ChevronDown {
-                    size: 16,
-                    color: role_var(GuiRole::TextMuted),
-                }
+                ))),
+                attrs: vec![Attribute::new("data-target", "queueFold", None, false)],
             }
         }
     }

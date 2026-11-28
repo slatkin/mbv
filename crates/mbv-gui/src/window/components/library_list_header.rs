@@ -198,6 +198,7 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Refresh,
                         label: "Refresh".to_owned(),
+                        title: Some("Refresh".to_owned()),
                         // The refresh glyph spins while the destination's
                         // refresh is in flight (design D7).
                         spin: refreshing,
@@ -208,6 +209,7 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                         IconButton {
                             glyph: ControlGlyph::ExpandAll,
                             label: "Expand all".to_owned(),
+                            title: Some("Expand all".to_owned()),
                             attrs: vec![Attribute::new(
                                 "data-library-expand-all",
                                 "",
@@ -219,6 +221,7 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
                         IconButton {
                             glyph: ControlGlyph::CollapseAll,
                             label: "Collapse all".to_owned(),
+                            title: Some("Collapse all".to_owned()),
                             attrs: vec![Attribute::new(
                                 "data-library-collapse-all",
                                 "",

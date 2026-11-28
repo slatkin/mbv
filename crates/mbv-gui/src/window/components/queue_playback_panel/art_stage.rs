@@ -32,13 +32,14 @@ use dioxus_native::prelude::*;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{GuiTrackChips, GuiTransportAvailability};
-use crate::bridge::frame::theme::GuiRole;
 use crate::window::components::art_image::ArtImage;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
+use crate::window::components::control::text_button::{TextButton, TextButtonKind};
 use crate::window::components::track_chips::TrackChips;
-use crate::window::icons::{Pause, Play, SkipBack, SkipForward};
 use crate::window::layout::region_set::MarkHandler;
 use crate::window::playhead::Playhead;
-use crate::window::theme::{EfToken, ef_var, glyph_color, role_var};
+use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
@@ -247,6 +248,16 @@ pub fn ChipsAndBadge(props: ChipsAndBadgeProps) -> Element {
     }
 }
 
+/// The glyph tone a transport control's availability gives it: the primary role
+/// while it acts, the muted role while it does not.
+fn availability_tone(available: bool) -> IconButtonTone {
+    if available {
+        IconButtonTone::Primary
+    } else {
+        IconButtonTone::Muted
+    }
+}
+
 /// The control row's props.
 #[derive(Props, Clone, PartialEq)]
 pub struct ControlRowProps {
@@ -279,8 +290,10 @@ impl std::fmt::Debug for ControlRowProps {
 #[component]
 pub fn ControlRow(props: ControlRowProps) -> Element {
     let playhead = consume_context::<Playhead>();
-    let glyph = glyph_color(props.availability.previous, GuiRole::TextPrimary);
-    let next_glyph = glyph_color(props.availability.next, GuiRole::TextPrimary);
+    // The transport's glyphs paint in the primary role while their control
+    // acts, and muted while it does not.
+    let previous_tone = availability_tone(props.availability.previous);
+    let next_tone = availability_tone(props.availability.next);
     // The clocks are the playhead's prediction (design D5 of
     // `gui-art-player-overlay`); the remaining label dims slightly (0.85) to
     // stay secondary, as it did on the scrubber's clock line.
@@ -299,53 +312,41 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
         div {
             class: "flex items-center",
             style: "gap: calc(4px * var(--player-scale));",
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale));",
-                "data-target": "previous",
-                "aria-label": "Previous",
-                onmounted: props.rows.previous,
-                SkipBack {
-                    class: "player-glyph",
-                    size: 20,
-                    fill: "{glyph}",
-                    color: "{glyph}",
-                }
+            IconButton {
+                glyph: ControlGlyph::SkipBack,
+                label: "Previous".to_owned(),
+                look: IconButtonLook::Toolbar,
+                tone: previous_tone,
+                onmount: Some(props.rows.previous),
+                attrs: vec![Attribute::new("data-target", "previous", None, false)],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center font-mono",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale)); font-size: calc(11px * var(--player-scale));",
-                "data-target": "seekBack",
-                "aria-label": "Back 10 seconds",
-                title: "Back 10 s",
-                onmounted: props.rows.seek_back,
-                "−10"
+            TextButton {
+                label: "−10".to_owned(),
+                kind: TextButtonKind::Toolbar,
+                title: Some("Back 10 s".to_owned()),
+                onmount: Some(props.rows.seek_back),
+                attrs: vec![
+                    Attribute::new("data-target", "seekBack", None, false),
+                    Attribute::new("aria-label", "Back 10 seconds", None, false),
+                ],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center font-mono",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale)); font-size: calc(11px * var(--player-scale));",
-                "data-target": "seekForward",
-                "aria-label": "Forward 30 seconds",
-                title: "Forward 30 s",
-                onmounted: props.rows.seek_forward,
-                "+30"
+            TextButton {
+                label: "+30".to_owned(),
+                kind: TextButtonKind::Toolbar,
+                title: Some("Forward 30 s".to_owned()),
+                onmount: Some(props.rows.seek_forward),
+                attrs: vec![
+                    Attribute::new("data-target", "seekForward", None, false),
+                    Attribute::new("aria-label", "Forward 30 seconds", None, false),
+                ],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale));",
-                "data-target": "next",
-                "aria-label": "Next",
-                onmounted: props.rows.next,
-                SkipForward {
-                    class: "player-glyph",
-                    size: 20,
-                    fill: "{next_glyph}",
-                    color: "{next_glyph}",
-                }
+            IconButton {
+                glyph: ControlGlyph::SkipForward,
+                label: "Next".to_owned(),
+                look: IconButtonLook::Toolbar,
+                tone: next_tone,
+                onmount: Some(props.rows.next),
+                attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
         }
     };
@@ -357,31 +358,17 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
             div {
                 class: "flex items-center",
                 style: "{transport_style} gap: calc(8px * var(--player-scale));",
-                button {
-                    "type": "button",
-                    class: "flex flex-none items-center justify-center rounded-full",
-                    style: format!(
-                        "width: calc(44px * var(--player-scale)); height: calc(44px * var(--player-scale)); background: {};",
-                        ef_var(EfToken::Green)
-                    ),
-                    "data-target": "playPause",
-                    "aria-label": if props.paused { "Play" } else { "Pause" },
-                    onmounted: props.rows.play_pause,
-                    if props.paused {
-                        Play {
-                            class: "player-play-glyph",
-                            size: 22,
-                            fill: role_var(GuiRole::TextOnAccent),
-                            color: role_var(GuiRole::TextOnAccent),
-                        }
+                IconButton {
+                    glyph: if props.paused {
+                        ControlGlyph::Play
                     } else {
-                        Pause {
-                            class: "player-play-glyph",
-                            size: 22,
-                            fill: role_var(GuiRole::TextOnAccent),
-                            color: role_var(GuiRole::TextOnAccent),
-                        }
-                    }
+                        ControlGlyph::Pause
+                    },
+                    label: (if props.paused { "Play" } else { "Pause" }).to_owned(),
+                    look: IconButtonLook::Play,
+                    tone: IconButtonTone::OnAccent,
+                    onmount: Some(props.rows.play_pause),
+                    attrs: vec![Attribute::new("data-target", "playPause", None, false)],
                 }
                 {transport}
                 div {

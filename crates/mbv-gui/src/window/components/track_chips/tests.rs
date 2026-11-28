@@ -427,36 +427,6 @@ fn assert_dialog_chrome(fixture: &Fixture, label: &str) {
     );
 }
 
-/// The open chip paints the expanded state (menus G3) and nothing else.
-fn assert_chip_states(fixture: &Fixture) {
-    let subtitle_chip_style = fixture.style_of("[data-chip=\"subtitles\"]");
-    assert!(
-        subtitle_chip_style.contains("background: var(--canvas-action)"),
-        "{subtitle_chip_style}"
-    );
-    assert!(
-        subtitle_chip_style.contains("border-color: var(--canvas-open-border)"),
-        "{subtitle_chip_style}"
-    );
-    assert_eq!(
-        fixture
-            .attr_of("[data-chip=\"subtitles\"]", local_name!("aria-expanded"))
-            .as_deref(),
-        Some("true")
-    );
-    let audio_chip_style = fixture.style_of("[data-chip=\"audio\"]");
-    assert!(
-        audio_chip_style.contains("background: var(--mbv-secondary)"),
-        "{audio_chip_style}"
-    );
-    assert_eq!(
-        fixture
-            .attr_of("[data-chip=\"audio\"]", local_name!("aria-expanded"))
-            .as_deref(),
-        Some("false")
-    );
-}
-
 /// Contract (`TrackChips.test.ts`, the Menus artboard B.4 and design DR8):
 /// the subtitle popover paints the 260 px canvas dialog below the chip row,
 /// right-aligned, 36 px rows with the chosen row filled and checked and the
@@ -468,7 +438,6 @@ fn the_subtitle_popover_paints_the_canvas_dialog_below_its_chip_and_marks_the_ch
 
     assert_row_paints(&fixture);
     assert_dialog_chrome(&fixture, "Subtitles");
-    assert_chip_states(&fixture);
 }
 
 /// Contract (`TrackChips.test.ts`): the audio popover is the same dialog

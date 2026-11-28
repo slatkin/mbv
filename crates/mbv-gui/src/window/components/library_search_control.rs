@@ -201,6 +201,7 @@ fn paint_search_box(
                 IconButton {
                     glyph: ControlGlyph::Close,
                     label: "Clear search".to_owned(),
+                    title: Some("Clear search".to_owned()),
                     look: IconButtonLook::Field,
                     keeps_focus: true,
                     attrs: vec![Attribute::new("data-field-clear", "", None, false)],

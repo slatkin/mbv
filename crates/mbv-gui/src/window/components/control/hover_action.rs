@@ -10,7 +10,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
 
 /// The control's glyph box and stroke.
@@ -48,7 +48,7 @@ pub fn HoverAction(props: HoverActionProps) -> Element {
         None,
         false,
     )]);
-    let glyph = props.glyph.paint(ACTION_GLYPH, "");
+    let glyph = glyph_box(props.glyph.paint(ACTION_GLYPH, ""));
     let onpress = props.onpress;
     rsx! {
         button {

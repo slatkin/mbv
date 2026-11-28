@@ -19,11 +19,12 @@ use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::arrangement::QUEUE_RAIL_WIDTH_PX;
 use crate::window::components::art_image::ArtImage;
-use crate::window::icons::{ChevronsLeft, Pause, Play, SkipForward};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
-use crate::window::theme::{glyph_color, role_var};
+use crate::window::theme::role_var;
 
 /// The rail's width is the Queue panel's collapsed width (`arrangement.ts`),
 /// the same number the window measures the Library column against. The ring
@@ -84,7 +85,20 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
     // the former client `$runtimeTicks > 0`).
     let show_remaining = playhead.runtime.cloned() > 0;
     let remaining = playhead.remaining.cloned();
-    let next_glyph = glyph_color(playback.availability.next, GuiRole::TextStrong);
+    // The next control's glyph paints strong while it acts, and muted while it
+    // does not.
+    let next_tone = if playback.availability.next {
+        IconButtonTone::Strong
+    } else {
+        IconButtonTone::Muted
+    };
+    // The play circle's glyph takes the accent while the transport is paused,
+    // and the focus accent while it plays.
+    let play_tone = if paused {
+        IconButtonTone::Accent
+    } else {
+        IconButtonTone::Focus
+    };
 
     rsx! {
         // The rail: the 72 px rail at the right window edge (design D1 of
@@ -149,40 +163,27 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
             }
             // The transport's play/pause and next, the rail's two controls
             // (the spec's rail list).
-            button {
-                "type": "button",
-                class: "flex items-center justify-center rounded-full p-1",
-                "aria-label": if paused { "Play" } else { "Pause" },
-                title: if paused { "Play" } else { "Pause" },
-                style: "background: var(--mbv-secondary);",
-                "data-target": "playPause",
-                onmounted: play_pause_mark,
-                if paused {
-                    Play {
-                        size: 16,
-                        fill: role_var(GuiRole::Accent),
-                        color: role_var(GuiRole::Accent),
-                    }
+            IconButton {
+                glyph: if paused {
+                    ControlGlyph::Play
                 } else {
-                    Pause {
-                        size: 16,
-                        fill: role_var(GuiRole::TextFocusAccent),
-                        color: role_var(GuiRole::TextFocusAccent),
-                    }
-                }
+                    ControlGlyph::Pause
+                },
+                label: (if paused { "Play" } else { "Pause" }).to_owned(),
+                title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
+                look: IconButtonLook::Rail,
+                tone: play_tone,
+                onmount: Some(play_pause_mark),
+                attrs: vec![Attribute::new("data-target", "playPause", None, false)],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                "data-target": "next",
-                "aria-label": "Next",
-                title: "Next",
-                onmounted: next_mark,
-                SkipForward {
-                    size: 18,
-                    fill: "{next_glyph}",
-                    color: "{next_glyph}",
-                }
+            IconButton {
+                glyph: ControlGlyph::SkipForward,
+                label: "Next".to_owned(),
+                title: Some("Next".to_owned()),
+                look: IconButtonLook::RailNext,
+                tone: next_tone,
+                onmount: Some(next_mark),
+                attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
             if show_remaining {
                 // The remaining time: the same `-M:SS` the expanded
@@ -200,17 +201,14 @@ pub fn CollapsedRail(props: CollapsedRailProps) -> Element {
             span { class: "flex-1" }
             // The expand control: the `z` toggle's second direction, the
             // same `collapse` target the footer band's control reports.
-            button {
-                "type": "button",
-                class: "flex items-center justify-center rounded-sm p-1",
-                "data-target": "collapse",
-                "aria-label": "Expand panel",
-                title: "Expand panel (z)",
-                onmounted: expand_mark,
-                ChevronsLeft {
-                    size: 16,
-                    color: role_var(GuiRole::TextMuted),
-                }
+            IconButton {
+                glyph: ControlGlyph::ChevronLeft,
+                label: "Expand panel".to_owned(),
+                title: Some("Expand panel (z)".to_owned()),
+                look: IconButtonLook::Chevron,
+                tone: IconButtonTone::Muted,
+                onmount: Some(expand_mark),
+                attrs: vec![Attribute::new("data-target", "collapse", None, false)],
             }
         }
     }

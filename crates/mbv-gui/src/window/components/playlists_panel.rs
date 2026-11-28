@@ -439,6 +439,7 @@ fn tree_column(
             IconButton {
                 glyph: ControlGlyph::Refresh,
                 label: "Refresh".to_owned(),
+                title: Some("Refresh".to_owned()),
                 look: IconButtonLook::Header,
                 // The refresh glyph spins while the playlist list's fetch is
                 // out — a press's refresh included, which sets the same

@@ -55,10 +55,11 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
-use crate::window::icons::{ChevronsRight, SaveCheck, SaveOff};
+use crate::window::icons::{SaveCheck, SaveOff};
 use crate::window::layout::region_set::use_region_set;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
@@ -154,17 +155,16 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
                     class: "flex min-w-0 items-center",
                     style: "gap: 12px;",
                     if props.library_visible {
-                        button {
-                            "type": "button",
-                            class: "flex shrink-0 items-center justify-center",
-                            style: "width: 28px; height: 28px;",
-                            "data-target": "collapse",
-                            "aria-label": "Collapse panel",
-                            title: "Collapse panel (z)",
-                            onmounted: region_set.mark(RegionTarget::QueuePlayback(
+                        IconButton {
+                            glyph: ControlGlyph::ChevronsRight,
+                            label: "Collapse panel".to_owned(),
+                            title: Some("Collapse panel (z)".to_owned()),
+                            look: IconButtonLook::Collapse,
+                            tone: IconButtonTone::Muted,
+                            onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
                                 QueuePlaybackTargetId::Collapse,
-                            )),
-                            ChevronsRight { size: 18, stroke_width: 1.8, color: role_var(GuiRole::TextMuted) }
+                            ))),
+                            attrs: vec![Attribute::new("data-target", "collapse", None, false)],
                         }
                     }
                     if let Some(autosave) = footer.autosave.as_ref() {
