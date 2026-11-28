@@ -9,7 +9,7 @@
 use std::fmt::{Debug, Display};
 use std::hash::Hash;
 
-use crate::bridge::frame::list::GuiListId;
+use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame};
 
 use super::{ListCaps, ListRow, ListSink, RowExtra, RowState};
 
@@ -42,5 +42,11 @@ pub trait ListSource: super::private::Sealed + 'static {
     /// base paints them; a level that paints none keeps the empty facts.
     fn row_state(&self, _row: &ListRow<Self::Key, Self::Extra>) -> RowState {
         RowState::default()
+    }
+
+    /// The one notice the list paints above its rows (design D3, D6), `None`
+    /// while the list paints no line.
+    fn notice(&self) -> Option<&GuiListNoticeFrame> {
+        None
     }
 }

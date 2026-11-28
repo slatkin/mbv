@@ -21,14 +21,22 @@
 //! [`RowHeights`](super::viewport::RowHeights)), and the host fills it. The one
 //! height it reads places an open parent's guide start.
 //!
+//! The row's hover is the stylesheet's: the host paints the `row-hover-host`,
+//! `row-hover-row`, `row-hover-face`, and `row-hover-trail` hooks, and the
+//! stylesheet reveals the hover controls on the host's `:hover` (design D3).
+//! The controls paint through the shared `RowHoverActions` part in the frame's
+//! action order. The row that is the list's cursor reveals itself through the
+//! window's one cursor reveal.
 
 mod cells;
 mod guides;
+mod hover_actions;
 mod thumb;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::list::row::{RowFill, RowState};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
@@ -79,15 +87,16 @@ pub(super) fn RowHost<Extra: RowExtra>(
     height: f32,
     sender: RowSender,
 ) -> Element {
+    let reveal = cursor_reveal(state.cursor);
     match row.role {
         GuiRowRole::Spacer => spacer(),
         GuiRowRole::Heading => heading(&row.cells.title),
         GuiRowRole::Field => field(row.depth, subtree, height),
         GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
             if row.depth == 0 {
-                flat(&row, state, subtree, height, &sender)
+                flat(&row, state, subtree, height, reveal, &sender)
             } else {
-                nested(&row, state, subtree, height, &sender)
+                nested(&row, state, subtree, height, reveal, &sender)
             }
         }
     }
@@ -144,6 +153,7 @@ fn flat<Extra: RowExtra>(
     state: RowState,
     subtree: SubtreeFacts,
     height: f32,
+    reveal: Signal<Option<Event<MountedData>>>,
     sender: &RowSender,
 ) -> Element {
     let divider = if subtree.shows_children {
@@ -168,8 +178,13 @@ fn flat<Extra: RowExtra>(
     let mark = play.and_then(RowPlay::mark_of_row);
     let trail = {
         let tone = trail_tone(row_play);
-        let class = trail_class(false);
-        plain_trail(row.cells.trailing.as_ref(), &tone, class)
+        let class = trail_class(paints_actions(&row.hover_actions));
+        let text_class = if row_play.is_some() {
+            trail_class(false)
+        } else {
+            class
+        };
+        plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
             .map(|text| cluster(row_play, mark, class, text))
     };
     let thumb = thumb::row_thumb(
@@ -180,6 +195,14 @@ fn flat<Extra: RowExtra>(
     let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let handlers = RowHandlers::new(row, state, sender);
+    let actions = hover_actions::hover_actions(
+        &row.hover_actions,
+        &row.key,
+        state.open.unwrap_or(false),
+        &row.cells.title,
+        sender,
+    );
+    let mut reveal = reveal;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -190,6 +213,8 @@ fn flat<Extra: RowExtra>(
                 style: "{row_style}",
                 onclick: move |_| handlers.press.call(()),
                 ondoubleclick: move |_| handlers.double.call(()),
+                oncontextmenu: move |event: MouseEvent| handlers.context.call(event),
+                onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 ..row_markers(row, state),
                 {thumb}
                 {title}
@@ -199,6 +224,7 @@ fn flat<Extra: RowExtra>(
                 {extra}
                 {guide}
             }
+            {actions}
         }
     }
 }
@@ -212,6 +238,7 @@ fn nested<Extra: RowExtra>(
     state: RowState,
     subtree: SubtreeFacts,
     height: f32,
+    reveal: Signal<Option<Event<MountedData>>>,
     sender: &RowSender,
 ) -> Element {
     let parent = row.role == GuiRowRole::Branch;
@@ -246,17 +273,22 @@ fn nested<Extra: RowExtra>(
     };
     let level_weight = if parent { 400.0 } else { LEAF_ROW_FONT_WEIGHT };
     let (title_css, title_weight) = cells::title(play, &level_tone, level_weight);
-    let class = trail_class(false);
+    let class = trail_class(paints_actions(&row.hover_actions));
+    let text_class = if row_play.is_some() {
+        trail_class(false)
+    } else {
+        class
+    };
     let trail = if parent {
         parent_trail(
             row.cells.trailing.as_ref(),
             state.is_selected(),
-            class,
+            text_class,
             row_play.and_then(RowPlay::trail_tone),
         )
     } else {
         let tone = trail_tone(row_play);
-        plain_trail(row.cells.trailing.as_ref(), &tone, class)
+        plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
     };
     let trail = trail.map(|text| cluster(row_play, row_play, class, text));
     let body: Element = if parent {
@@ -275,6 +307,14 @@ fn nested<Extra: RowExtra>(
     let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let handlers = RowHandlers::new(row, state, sender);
+    let actions = hover_actions::hover_actions(
+        &row.hover_actions,
+        &row.key,
+        state.open.unwrap_or(false),
+        &row.cells.title,
+        sender,
+    );
+    let mut reveal = reveal;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -285,6 +325,8 @@ fn nested<Extra: RowExtra>(
                 style: "{row_style}",
                 onclick: move |_| handlers.press.call(()),
                 ondoubleclick: move |_| handlers.double.call(()),
+                oncontextmenu: move |event: MouseEvent| handlers.context.call(event),
+                onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 ..row_markers(row, state),
                 {body}
                 if let Some(trail) = trail {
@@ -293,17 +335,20 @@ fn nested<Extra: RowExtra>(
                 {extra}
                 {guide}
             }
+            {actions}
         }
     }
 }
 
-/// The row's acts (design D7): a press and a double-click. A tree parent's
-/// double-click toggles it; every other row's activates it.
+/// The row's acts (design D7): a press, a double-click, and a right-press. A
+/// tree parent's double-click toggles it; every other row's activates it.
 struct RowHandlers {
     /// The row's press: it picks the row.
     press: Callback<()>,
     /// The row's double-click: the toggle of a tree parent, or the activation.
     double: Callback<()>,
+    /// The row's right-press: it opens the row's menu, which the core resolves.
+    context: Callback<MouseEvent>,
 }
 
 impl RowHandlers {
@@ -318,6 +363,8 @@ impl RowHandlers {
         let expandable = row.expandable;
         let double_key = key.clone();
         let double_sender = sender.clone();
+        let context_key = key.clone();
+        let context_sender = sender.clone();
         Self {
             press: press(sender, key),
             double: Callback::new(move |()| {
@@ -327,6 +374,10 @@ impl RowHandlers {
                     crate::bridge::intent::GuiListAct::Activate(double_key.clone())
                 };
                 double_sender.send(act);
+            }),
+            context: Callback::new(move |event: MouseEvent| {
+                event.prevent_default();
+                context_sender.send(crate::bridge::intent::GuiListAct::Menu(context_key.clone()));
             }),
         }
     }
@@ -387,6 +438,11 @@ fn face_class(expandable: bool) -> &'static str {
     } else {
         "row-hover-face relative flex w-full items-center overflow-hidden"
     }
+}
+
+/// Whether the row paints hover controls: any action or the toggle.
+fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
+    !actions.actions.is_empty() || actions.toggle
 }
 
 /// The host box's style: the row's fill as `--row-fill`, which the row button

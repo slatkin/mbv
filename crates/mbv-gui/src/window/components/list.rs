@@ -24,6 +24,7 @@
 
 mod caps;
 mod host;
+mod notice;
 mod row;
 mod sink;
 mod source;

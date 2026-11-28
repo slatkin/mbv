@@ -25,6 +25,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
+use crate::window::components::list::notice::list_notice;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::viewport::window::{
@@ -56,13 +57,14 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub report_rows_in_view: bool,
 }
 
-/// The list's scroll shell over its rows (design D3): the window, the spacers,
-/// the measured height, the native offset, and the rows-in-view report. Every
-/// row paints through the base's [`RowHost`].
+/// The list's scroll shell over its rows (design D3): the list's notice line,
+/// the window, the spacers, the measured height, the native offset, and the
+/// rows-in-view report. Every row paints through the base's [`RowHost`].
 pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows = wiring.source.rows();
     let heights = wiring.heights;
+    let notice = wiring.source.notice().cloned();
     let view = wiring.scroll;
     let padding = wiring.padding;
     let sink = wiring.source.sink();
@@ -99,7 +101,12 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let on_scroll = wiring.on_scroll;
 
     rsx! {
-        ol {
+        div {
+            class: "flex min-h-0 flex-1 flex-col",
+            if let Some(notice) = notice {
+                {list_notice(&notice)}
+            }
+            ol {
                 class: "min-h-0 flex-1",
                 style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
                 onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
@@ -144,6 +151,7 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
                     style: "height: {below}px;",
                     "aria-hidden": "true",
                 }
+            }
         }
     }
 }
