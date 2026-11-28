@@ -48,6 +48,9 @@ use super::rows::{filter_match, rail_entries};
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 
+#[cfg(test)]
+mod tests;
+
 /// The level's own cells (design D2): a row paints none, or the rename draft's
 /// FIELD BASE input the base's `Field`-row box holds. The input's writes come
 /// from the view, which owns the draft's state reads; the cells stay data.
@@ -547,6 +550,22 @@ fn rename_cells(
     }
 }
 
+/// The tree's acts (design D7): every act writes the tree's own half into the
+/// window's list state, then goes to the core, whose resolve owns the
+/// destination's behaviour.
+fn intent_sink(
+    link: CoreLink,
+    id: GuiListId,
+    states: ListStates,
+    expandable: Vec<GuiRowKey>,
+    tops: Vec<GuiRowKey>,
+) -> Callback<GuiListIntent> {
+    Callback::new(move |intent: GuiListIntent| {
+        write_act(&intent.act, &states, &id, &expandable, &tops);
+        link.list(intent);
+    })
+}
+
 /// One tree Library destination's list (design D1, D4): the header band with
 /// its Expand all and Collapse all presses, the rows over native scroll, and
 /// the letter rail where the frame carries one.
@@ -577,23 +596,17 @@ pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
         .map(|row| row.key.clone())
         .collect();
 
-    // The tree's acts (design D7): every act writes the tree's own half into
-    // the window's list state, then goes to the core, whose resolve owns the
-    // destination's behaviour. A press picks; a toggle records the open state
-    // (whose open asks the core for the row's children); Expand all and
+    // The tree's acts (design D7): a press picks; a toggle records the open
+    // state (whose open asks the core for the row's children); Expand all and
     // Collapse all write the machine; a sort returns the list to its first row
     // as the flat list's does.
-    let intent_send = Callback::new({
-        let link = CoreLink::clone(&link);
-        let id = id.clone();
-        let states = states.clone();
-        let expandable = expandable.clone();
-        let tops = tops.clone();
-        move |intent: GuiListIntent| {
-            write_act(&intent.act, &states, &id, &expandable, &tops);
-            link.list(intent);
-        }
-    });
+    let intent_send = intent_sink(
+        CoreLink::clone(&link),
+        id.clone(),
+        states.clone(),
+        expandable.clone(),
+        tops.clone(),
+    );
     let send = Callback::new({
         let id = id.clone();
         move |act: GuiListAct| {
