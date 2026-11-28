@@ -19,16 +19,26 @@ impl CoreThread {
     /// dialog's quit choice asks for.
     pub(super) fn route_pointer_act(&mut self, act: GuiPointerAct) -> bool {
         self.core.app_mut().disarm_prefix_mode();
-        // An open overlay owns the window's presses: a press or right press on
-        // a target the overlay does not own dismisses it and does not reach
-        // what is painted beneath. The overlay's own controls stop the press
-        // before the window root sees it, so a press inside never arrives
-        // here as an outside one.
-        let pressing = matches!(
-            act.gesture,
-            GuiPointerGesture::Press | GuiPointerGesture::Context
-        );
-        if pressing && self.target_outside_open_overlay(act.target) {
+        // A press is the one gesture that runs a control's own execution: a
+        // confirm or daemon-lost button answers the primary press alone, as
+        // the left click did before the window reported acts.
+        let press = matches!(act.gesture, GuiPointerGesture::Press);
+        // An open overlay owns the window's presses: a press, a right press, or
+        // a scrubber seek on a target the overlay does not own dismisses it and
+        // does not reach what is painted beneath. A seek is the scrubber's
+        // press as well as its drag motion, so the gate takes it as a press:
+        // the dismissal consumes the gesture, and nothing seeks under the
+        // overlay. The overlay's own controls stop the press before the window
+        // root sees it, so a press inside never arrives here as an outside one.
+        let dismisses = press
+            || matches!(
+                act.gesture,
+                GuiPointerGesture::Context | GuiPointerGesture::Seek(_)
+            );
+        if dismisses && self.target_outside_open_overlay(act.target) {
+            // A seek marks no section, but the dismissal it runs changes the
+            // overlay's, so a dismissing seek marks them as a press does.
+            self.ledger.mark_all_gated();
             self.core.dismiss_open_gui_overlay();
             return false;
         }
@@ -64,10 +74,10 @@ impl CoreThread {
             // the modal through the same execution the button's key hint
             // applies.
             RegionTarget::Confirm(ConfirmTargetId::Button(index)) => {
-                self.confirm_button_press(pressing, index);
+                self.confirm_button_press(press, index);
             }
             RegionTarget::DaemonLost(DaemonLostTargetId::Button(index)) => {
-                return self.daemon_lost_button_press(pressing, index);
+                return self.daemon_lost_button_press(press, index);
             }
             // The pre-attach buttons belong to the attach campaign, which
             // resolves them itself (design D9); an attached slice answers
