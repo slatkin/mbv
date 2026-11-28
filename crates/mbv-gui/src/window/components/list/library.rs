@@ -26,4 +26,4 @@ mod source;
 mod view;
 
 pub use keys::route_library_list_key;
-pub use view::LibraryListView;
+pub use view::{LibraryListView, library_list_content_height};

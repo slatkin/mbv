@@ -63,6 +63,12 @@ pub(super) fn library_list_header(
     send: Callback<GuiListAct>,
 ) -> Element {
     let header = &frame.header;
+    // A frame that carries no heading and no control paints no band at all: the
+    // Search results' frame is the one such list, and the results dropdown it
+    // rides paints no heading line (task 6.4c).
+    if !paints_band(header) {
+        return rsx! {};
+    }
     let id = &frame.id;
     let title = heading_slot(&header.heading);
     let trail = trail_slots(header, state, id, states, send);
@@ -79,6 +85,24 @@ pub(super) fn library_list_header(
             {filter}
         }
     }
+}
+
+/// Whether the header band paints anything (design D4, D6): a text heading, a
+/// Service mark, or one of its controls. The Search results' frame carries an
+/// empty title and every control off, so its list paints the card's rows alone,
+/// as the results dropdown did before LIBRARY LIST painted it (task 6.4c).
+fn paints_band(header: &GuiListHeaderFrame) -> bool {
+    let titled = match &header.heading {
+        GuiListHeadingFrame::Title(title) => !title.is_empty(),
+        GuiListHeadingFrame::Mark(_) => true,
+    };
+    titled
+        || header.sort.is_some()
+        || !header.choices.is_empty()
+        || header.filter.is_some()
+        || header.refresh.paints()
+        || header.expand_all
+        || header.collapse_all
 }
 
 /// The heading's slot (design D6): a Service mark, or Home's text title.

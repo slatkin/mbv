@@ -10,8 +10,9 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
 
-/// The notice line's height, in logical pixels.
-const NOTICE_HEIGHT_PX: f32 = 36.0;
+/// The notice line's height, in logical pixels. The level that sizes a card to
+/// a list's content reads it (the Search results dropdown, task 6.4c).
+pub(super) const NOTICE_HEIGHT_PX: f32 = 36.0;
 
 /// The notice line's inline padding, in logical pixels.
 const NOTICE_PADDING_PX: f32 = 16.0;

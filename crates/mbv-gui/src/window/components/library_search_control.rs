@@ -15,16 +15,22 @@
 //!
 //! The field itself is FIELD BASE's (`gui-component-architecture` task 4.8): this
 //! control names the Search look, hands the field the store's writes and its
-//! focus-while-open fact, and paints the results dropdown beside it.
+//! focus-while-open fact, and paints the results dropdown beside it. The
+//! results paint through LIBRARY LIST (task 6.4c), so the control carries the
+//! frame the card mounts and writes the field's highlight into the window's list
+//! state, which is the pick the list paints.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiSearchFrame;
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
+use crate::window::components::list::LibraryListView;
+use crate::window::components::list::library::library_list_content_height;
 use crate::window::icons::Search;
 use crate::window::library::state::LibraryState;
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::list_states::ListStates;
 
 #[cfg(test)]
 mod tests;
@@ -98,11 +104,36 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     let search = library.sections.search.cloned();
     let search_state = library.search.cloned();
     let query = search_state.query;
-    let highlight = search_state.highlight;
+
+    // The results' neutral frame (design D6, task 6.4c): the core minted the
+    // Search frame, and the list level paints one list for it. The window mints
+    // the list frame from that section, as the results dropdown did with the
+    // rows themselves, so a repaint copies only the handles it read.
+    let list: Option<GuiListFrame> = search.as_deref().map(GuiSearchFrame::list_frame);
+
+    // The pick the list paints is the window's list state (design D11), and the
+    // field's highlight is the search state's, because the arrows and Enter move
+    // it while the field holds the keyboard (design D3). The one write follows
+    // the highlight, so the row the field walks is the row the list fills, and
+    // nothing holds a second copy of the pick. The read subscribes to the search
+    // store, and the write marks the list only when the pick changed.
+    let lists = consume_context::<ListStates>();
+    let pick_library = library.clone();
+    let pick_lists = lists.clone();
+    let pick_frame = list.clone();
+    use_effect(move || {
+        // The read comes first, so the effect subscribes to the search store
+        // even while no results frame is carried yet.
+        let held = pick_library.search.read().highlight.clone();
+        let Some(frame) = pick_frame.as_ref() else {
+            return;
+        };
+        pick_lists.select(&frame.id, held.map(GuiRowKey::new));
+    });
 
     let toggle_library = library.clone();
 
-    let field = paint_search_box(search.as_deref(), &library, &query, highlight.as_deref());
+    let field = paint_search_box(list.as_ref(), &library, &query);
 
     // The collapsed panel's open fact: the render reads it through a
     // subscribed read (`peek` would arm no re-render).
@@ -152,24 +183,21 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     }
 }
 
+/// The results card's height cap, in logical pixels: the height the results
+/// dropdown capped its scroller at before LIBRARY LIST painted the rows (task
+/// 6.4c). A longer list scrolls inside the card.
+const RESULTS_MAX_HEIGHT_PX: f32 = 320.0;
+
 /// The card the Search dropdowns paint in: the Library panel card look the
 /// collapsed panel and the results list share.
 const SEARCH_CARD_STYLE: &str = "background: var(--canvas-library-panel); border: 1px solid var(--canvas-border); border-radius: 6px;";
-
-/// The loading, failed, and empty notices' one-line look.
-const NOTICE_STYLE: &str = "padding: 8px 10px; font-size: 12px; color: var(--canvas-muted);";
 
 /// The field, its results dropdown the frame carries (design D9): the markup
 /// both forms paint. The field is FIELD BASE's Search look; the results sit
 /// beside it and anchor to the consumer's own positioned box, which is the
 /// control's wrapper inline and the collapsed panel's card. The handlers clone
 /// their own state handles (D4), as every call site does.
-fn paint_search_box(
-    search: Option<&GuiSearchFrame>,
-    library: &LibraryState,
-    query: &str,
-    highlight: Option<&str>,
-) -> Element {
+fn paint_search_box(list: Option<&GuiListFrame>, library: &LibraryState, query: &str) -> Element {
     let focus_library = library.clone();
     let blur_library = library.clone();
     let input_library = library.clone();
@@ -193,106 +221,31 @@ fn paint_search_box(
             on_blur: move |()| blur_library.blur_search_field(),
             input_attrs: vec![Attribute::new("data-library-search-input", "", None, false)],
         }
-        if let Some(search) = search {
-            { paint_search_results(search, library, highlight) }
+        if let Some(list) = list {
+            { paint_search_results(list) }
         }
     }
 }
 
-/// The results dropdown the frame carries, in the list-row look (design D9):
-/// the rows under the field while the frame carries them, and the loading and
-/// failed states while the query lands. The bar sits at the window's top
-/// edge, so the results open downward.
-fn paint_search_results(
-    search: &GuiSearchFrame,
-    library: &LibraryState,
-    highlight: Option<&str>,
-) -> Element {
+/// The results dropdown the frame carries (design D9): LIBRARY LIST over the
+/// results' neutral frame (`gui-component-architecture` task 6.4c), inside the
+/// card the field anchors. The card keeps the dropdown's position beside the
+/// field and the `data-library-search-results` hook that names it; the rows,
+/// their pick fill, their hover, and the loading, failed, and empty lines are
+/// the list level's, so no results painter of the control's own exists.
+///
+/// The bar sits at the window's top edge, so the results open downward. The card
+/// takes the list's painted content height up to the dropdown's cap, so the card
+/// holds the rows it painted and the list's own scroller holds the rest.
+fn paint_search_results(list: &GuiListFrame) -> Element {
+    let height = library_list_content_height(list).min(RESULTS_MAX_HEIGHT_PX);
     rsx! {
         div {
-            class: "absolute",
-            style: "left: 0; right: 0; top: calc(100% + 4px); max-height: 320px; overflow-y: auto; {SEARCH_CARD_STYLE} padding: 2px 0; z-index: 30;",
+            class: "absolute flex flex-col",
+            style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
-            if search.loading {
-                div {
-                    class: "font-mono",
-                    style: NOTICE_STYLE,
-                    "data-library-search-loading": "",
-                    "Searching…"
-                }
-            } else if search.failed {
-                div {
-                    class: "font-mono",
-                    style: NOTICE_STYLE,
-                    "data-library-search-failed": "",
-                    "Search failed"
-                }
-            } else if search.results.is_empty() {
-                div {
-                    class: "font-mono",
-                    style: NOTICE_STYLE,
-                    "data-library-search-empty": "",
-                    "No results"
-                }
-            } else {
-                for row in &search.results {
-                    {
-                        let activate_library = library.clone();
-                        let is_highlighted = highlight == Some(row.id.as_str());
-                        let background = if is_highlighted {
-                            "var(--canvas-selected)"
-                        } else {
-                            "none"
-                        };
-                        let row_style = format!(
-                            "height: 36px; padding: 0 10px; gap: 8px; border: 0; text-align: left; font-size: 14px; cursor: pointer; background: {background};"
-                        );
-                        // The painted labels move into their `Truncate`
-                        // boxes, and the activate identity — the id and
-                        // item type the command sends — is all the press
-                        // handler carries: the row itself is never cloned.
-                        let title = row.title.clone();
-                        let subtitle = row.subtitle.clone();
-                        let id = row.id.clone();
-                        let item_type = row.item_type.clone();
-                        rsx! {
-                            button {
-                                key: "{id}",
-                                "type": "button",
-                                class: "flex w-full items-center overflow-hidden",
-                                style: "{row_style}",
-                                "data-library-search-row": "{id}",
-                                "data-library-search-highlight": is_highlighted.then_some(""),
-                                onclick: move |_| {
-                                    activate_library.activate_search_row(&id, &item_type);
-                                },
-                                Truncate {
-                                    text: title,
-                                    class: "min-w-0 flex-1".to_owned(),
-                                    // the former client row's 14 px title face:
-                                    // the measure cuts for 14 px, so
-                                    // the box must paint 14 px.
-                                    css: "font-size: 14px; color: var(--canvas-text);"
-                                        .to_owned(),
-                                    style: TextStyle::sans(14.0, 400.0),
-                                }
-                                // The subtitle's own ellipsis (D9): the
-                                // the former client box clipped its 12 px mono
-                                // text with `text-overflow`, which
-                                // Blitz does not paint.
-                                Truncate {
-                                    text: subtitle,
-                                    class: "font-mono".to_owned(),
-                                    css: "font-size: 12px; color: var(--canvas-muted); max-width: 45%; flex: 0 1 auto;"
-                                        .to_owned(),
-                                    style: TextStyle::mono(12.0, 400.0),
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            LibraryListView { frame: list.clone() }
         }
     }
 }
