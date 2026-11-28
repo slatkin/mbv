@@ -154,6 +154,9 @@ fn run_control(
     }
     if control == Control::Refresh {
         if let Pick::Playlist(id) = pick {
+            // The core opens the playlist a per-row Refresh names, so the
+            // window's tree records the open the core is about to hold.
+            states.set_open(list_id, &GuiRowKey::new(id.clone()), true);
             link.playlists(GuiPlaylistsCommand::Refresh {
                 id: Some(id.clone()),
             });
@@ -220,26 +223,6 @@ fn root_row<'a>(frame: &'a GuiListFrame, id: &str) -> Option<&'a GuiListRowFrame
         .find(|row| row.role == GuiRowRole::Root && row.key.as_str() == id)
 }
 
-/// The root rows the tree holds open: each one whose items the frame carries.
-fn open_keys(frame: &GuiListFrame) -> Vec<GuiRowKey> {
-    let mut open: Vec<GuiRowKey> = Vec::new();
-    let mut root: Option<GuiRowKey> = None;
-    for row in frame.rows.iter() {
-        match row.role {
-            GuiRowRole::Root => root = Some(row.key.clone()),
-            GuiRowRole::Leaf => {
-                if let Some(root) = root.as_ref()
-                    && open.last() != Some(root)
-                {
-                    open.push(root.clone());
-                }
-            }
-            _ => {}
-        }
-    }
-    open
-}
-
 /// The props of the screen.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct PlaylistsScreenProps {
@@ -264,32 +247,51 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
     let mut reset_widths = widths_store;
     let link = library.link.clone();
 
+    // The screen's tree identity: the core mints one list for the screen, and
+    // the one-open rule and the close clear below need it after the frame that
+    // carries it is gone.
+    let tree_id = sections
+        .playlists
+        .peek()
+        .as_ref()
+        .map(|frame| frame.id.clone());
+
     // A mount closes any pointer-anchored menu an earlier screen opened: the
     // point belonged to the surface that left.
     let mount_anchor = anchor;
     use_effect(move || mount_anchor.close());
 
-    // The window's list state follows the frame where the core owns the fact
-    // (design D11): the tree's one open node is the core's — the frame carries
-    // the open playlist's items under its row — so the open set mirrors it,
-    // and a press the toggle wrote before the frame lands repaints when it
-    // does. The mirror follows the frame alone (`ListStates::mirror`), so the
-    // store write a toggle makes between the act and the frame that answers it
-    // never re-runs this effect to read the stale frame back over it. The pick
-    // repair reads the store through the same unfollowed read, for the same
-    // reason. The pick falls back to the first playlist while it names no row.
+    // The core holds one playlist open at a time — its open fact is a single
+    // playlist — while the window's tree writes the node the user opens
+    // (design D11). Keep only the node the last toggle opened, so a second
+    // open closes the first in the window too, also while neither playlist's
+    // items are in the frame.
+    let rule_states = states.clone();
+    let rule_id = tree_id.clone();
+    use_effect(move || {
+        let Some(id) = rule_id.clone() else {
+            return;
+        };
+        rule_states.update(&id, |state| {
+            if let Some(last) = state.open.last().cloned() {
+                state.open.retain(|key| *key == last);
+            }
+        });
+    });
+
+    // The window's list state owns the tree's open set (design D11): the tree
+    // writes the node the user opens and the core's one open playlist follows
+    // that act, so the frame mirrors no open fact back. The pick falls back to
+    // the first playlist while it names no row. The mirror follows the frame
+    // alone (`ListStates::mirror`), so a store write the frame has not
+    // answered yet never re-runs this effect to read the stale frame back over
+    // it; the repair reads the store through the same unfollowed read.
     let sync_states = states.clone();
     use_effect(move || {
         let Some(frame) = sections.playlists.cloned() else {
             return;
         };
         let id = frame.id.clone();
-        let open = open_keys(&frame);
-        sync_states.mirror(&id, |state| {
-            if state.open != open {
-                state.open = open;
-            }
-        });
         let picked = sync_states.peek_state(&id);
         let held = picked
             .selected
@@ -299,6 +301,17 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
         if !held && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root) {
             let key = first.key.clone();
             sync_states.mirror(&id, move |state| state.selected = Some(key));
+        }
+    });
+
+    // The screen's close clears the core's open playlist
+    // (`close_gui_playlists`), so the window's open set clears with it: the
+    // frame carries no open fact, and a reopen must start with nothing open,
+    // as the core does.
+    let close_states = states.clone();
+    use_drop(move || {
+        if let Some(id) = tree_id {
+            close_states.mirror(&id, |state| state.open.clear());
         }
     });
 

@@ -258,10 +258,11 @@ impl ListStates {
 
     /// Change one list's facts the way [`ListStates::update`] does, without
     /// following the store's readers (design D11): a frame mirror's write —
-    /// the Playlists screen's open set, whose open fact the core owns and the
-    /// frame carries — must not subscribe its effect to the store, or a store
-    /// write the frame has not answered yet (the user's own toggle) re-runs
-    /// the mirror and reads the stale frame back over it.
+    /// the Playlists screen's pick repair, whose pick falls back to the first
+    /// playlist while it names no row the frame carries — must not subscribe
+    /// its effect to the store, or a store write the frame has not answered
+    /// yet re-runs the mirror and reads the stale frame back over it. The
+    /// screen's close clear writes through the same unfollowed path.
     pub fn mirror(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
         let held = self.peek_state(id);
         let mut next = held.clone();
