@@ -150,3 +150,6 @@ fn list_notice(projection: &GuiFavouritesProjection) -> Option<GuiListNoticeFram
         text: text.to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;

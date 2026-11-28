@@ -449,3 +449,6 @@ fn hero_favourite(heart: &GuiHeroHeart) -> GuiHeroFavouriteFrame {
         favourite: heart.favourite,
     }
 }
+
+#[cfg(test)]
+mod tests;
