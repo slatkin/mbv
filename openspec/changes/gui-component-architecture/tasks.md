@@ -216,7 +216,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   `library_hero_frame`, `library_hero_art`, `library_hero_cast`, `library_hero_detail`,
   `library_hero_fact_rows`, `library_hero_section`, and `library_hero_pills`, with actions on
   CONTROL BASE and the body on WORKSPACE. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 8.3 Mount HERO BASE for every destination. Delete `library_hero`, `library_home_hero`,
+- [x] 8.3 Mount HERO BASE for every destination. Delete `library_hero`, `library_home_hero`,
   `library_shows_hero`, `library_hero_heart`, `library_emby_hero`, `library_favourites_hero`, `library_audiobooks_hero`,
   `library_podcasts_hero`, `library_feeds_hero`, `library_workspace_table`,
   `library_tracklist`, `library_artist_tracklist`, and `window/library/*_workspace.rs` and
