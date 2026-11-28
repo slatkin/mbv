@@ -34,7 +34,7 @@ use mbv_ui_msg::{Msg, QueueRequest, ShellRequest};
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
-use crate::bridge::frame::queue::{is_queue_list, queue_row_slot};
+use crate::bridge::frame::queue::{queue_list_id, queue_row_slot};
 use crate::bridge::intent::{GuiHeroIntent, GuiListAct, GuiListIntent, GuiRowAnchor};
 use crate::gui_core::{GuiCore, GuiLibraryCommand};
 use crate::sections::PaintedFrames;
@@ -60,7 +60,7 @@ pub(super) fn resolve_list(
     painted: PaintedFrames<'_>,
     intent: &GuiListIntent,
 ) -> Option<ResolvedCommand> {
-    if is_queue_list(&intent.list) {
+    if intent.list == queue_list_id() {
         return resolve_queue(queue, &intent.act).map(ResolvedCommand::Queue);
     }
     if core.gui_playlists_is_open() && intent.list == GuiCore::gui_playlists_list_id() {

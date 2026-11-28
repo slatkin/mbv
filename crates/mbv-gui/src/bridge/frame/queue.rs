@@ -45,29 +45,11 @@ pub struct GuiQueue {
 /// QUEUE level with and the id a Queue list act names.
 const PANEL_LIST_ID: &str = "queue";
 
-/// The folded queue's list identity (design D6): the panel's folded state
-/// paints its own list instance, so it keys its window state separately.
-const FOLDED_LIST_ID: &str = "queue-folded";
-
 /// The Queue panel's list identity (design D6): the window sends every Queue
 /// list act by this id.
 #[must_use]
 pub fn queue_list_id() -> GuiListId {
     GuiListId::new(PANEL_LIST_ID)
-}
-
-/// The folded queue's list identity (design D6): the window sends every Queue
-/// list act of the folded queue by this id.
-#[must_use]
-pub fn queue_folded_list_id() -> GuiListId {
-    GuiListId::new(FOLDED_LIST_ID)
-}
-
-/// Whether `id` names the Queue's rows, whichever mount sent the act (design
-/// D6): the panel and the folded queue act on one list's rows.
-#[must_use]
-pub fn is_queue_list(id: &GuiListId) -> bool {
-    *id == queue_list_id() || *id == queue_folded_list_id()
 }
 
 /// The key of the Queue row of `slot` (design D6): the slot id's raw number,

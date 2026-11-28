@@ -56,6 +56,7 @@ use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
 use crate::window::layout::region_set::{MarkHandler, use_region_set};
+use crate::window::list_states::ListStates;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
 
@@ -86,13 +87,21 @@ fn slot_index(queue: &GuiQueue, slot: u64) -> Option<usize> {
 /// of the row the menu opened on — the overlay's `anchorSlot`, which the core
 /// names (hover and cursor can move while the menu is up) — less the canvas's
 /// 6 px overlap into that row (`Menus.dc.html` sits the 230 px menu over its
-/// anchor row's bottom edge, not under it). A `0` fallback holds the menu at
-/// the header while the anchor is not a painted row.
-fn menu_top(queue: &GuiQueue, anchor_slot: u64) -> String {
+/// anchor row's bottom edge, not under it) and less the QUEUE list's native
+/// scroll offset (`gui-component-architecture` task 10.2): the rows scroll
+/// under the panel, so the anchor row's bottom edge moves with the list's
+/// `scroll_top` and the menu follows it. The edge stops at the list box's top,
+/// so a menu whose anchor scrolled out of the box holds at the first row's top.
+/// A `0` fallback holds the menu at the header while the anchor is not a
+/// painted row.
+fn menu_top(queue: &GuiQueue, anchor_slot: u64, scroll_top: f32) -> String {
     let stride = usize::from(ROW_HEIGHT_PX);
     let overlap = usize::from(MENU_OVERLAP_PX);
+    let offset = mbv_emby_model::saturating_i64_from_f64(f64::from(scroll_top));
+    let scroll = usize::try_from(offset).unwrap_or(0);
     let below = slot_index(queue, anchor_slot).map_or(0, |index| {
-        usize::from(LIST_TOP_GAP_PX) + (index + 1) * stride - overlap
+        let bottom = usize::from(LIST_TOP_GAP_PX) + (index + 1) * stride - overlap;
+        bottom.saturating_sub(scroll)
     });
     format!("calc(var(--canvas-queue-header-height) + {below}px)")
 }
@@ -118,6 +127,7 @@ mod tests;
 pub fn QueuePanel() -> Element {
     let sections = consume_context::<Sections>();
     let link = consume_context::<CoreLink>();
+    let lists = consume_context::<ListStates>();
 
     // Each paint that moved a region reports (design D1): the panel's one region
     // set watches the `queue`, `summary`, and `overlay` sections, and the
@@ -166,8 +176,17 @@ pub fn QueuePanel() -> Element {
         )),
         _ => None,
     });
+    // The open row menu follows the QUEUE list's native scroll (task 10.2): the
+    // rows scroll under the panel, so the anchor row moves with the list. The
+    // offset is read only while a menu is up, so a scroll marks this panel only
+    // then.
+    let menu_scroll = menu
+        .is_some()
+        .then(|| lists.scroll(&queue_list_id()).scroll_top);
     let menu_top = menu.as_ref().map(|frame| match frame {
-        GuiOverlayFrame::RowMenu { anchor_slot, .. } => menu_top(&queue, *anchor_slot),
+        GuiOverlayFrame::RowMenu { anchor_slot, .. } => {
+            menu_top(&queue, *anchor_slot, menu_scroll.unwrap_or(0.0))
+        }
         _ => String::new(),
     });
     // The open Queue chooser, or `None` while another overlay (or none) is up:
