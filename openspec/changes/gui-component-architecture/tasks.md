@@ -270,13 +270,13 @@ section writes a test; the resolve contracts it names are deferred to section 13
   `RegionTarget` (and the scrubber's `Seek(f32)`) instead of a point, and rewrite
   `attach.rs`'s `mismatch_pointer` to map the `Attach(Restart | Quit)` target to its
   `PromptOutcome` (D8). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 10.5 Delete `window/layout/region_set.rs`, every region-set report, the hit-map path in
+- [x] 10.5 Delete `window/layout/region_set.rs`, every region-set report, the hit-map path in
   `core_thread/pointer.rs`, `bridge/layout.rs`'s `hit_map`, the `HitMap` and
   `PointerGestureState` fields of `attach.rs`, and the GUI's use of `HitMap`,
   `PointerGestureState`, and the `QueueSurface` viewport. Remove `hover`, `drag`, and `scroll` from `GuiQueue`. Remove the input
   lines from invariant 38's failure list. Verify: `make checks PKG=mbv-gui` passes and
   `rg -n 'region_set|RegionSet|HitMap|PointerGestureState' src` prints nothing.
-- [ ] 10.6 Verify that `mbv-surfaces` and the TUI did not change: `git diff --stat origin/main --
+- [x] 10.6 Verify that `mbv-surfaces` and the TUI did not change: `git diff --stat origin/main --
   crates/mbv-surfaces crates/mbv-tui crates/mbv-client-core` (repository root) prints nothing.
 
 ## 11. Docs
