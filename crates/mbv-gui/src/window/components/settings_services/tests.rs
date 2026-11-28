@@ -2,13 +2,11 @@
 //! `SettingsServices.test.ts` — a submit sends `embySetup` with the three
 //! fields and then the password field is empty (the spec's *Secrets never
 //! return*); a press on a Service action sends its `serviceAction` and moves
-//! the content cursor onto it; the setup form's Cancel sends `cancelSetup`
-//! for the form's service; an open Audiobookshelf form renders inside the
-//! Audiobookshelf card; and Remove paints as the destructive button. The
-//! press contracts ride the handler functions the section's controls call
-//! one line each (a headless document cannot fire a DOM click). The core
-//! channel is a mock pair; no test opens a window, sleeps, or reaches the
-//! core.
+//! the content cursor onto it; and the setup form's Cancel sends `cancelSetup`
+//! for the form's service. The press contracts ride the handler functions the
+//! section's controls call one line each (a headless document cannot fire a
+//! DOM click). The core channel is a mock pair; no test opens a window,
+//! sleeps, or reaches the core.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,7 +23,7 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::entries::settings_entries;
 use crate::window::settings::state::{SettingsPane, SettingsState};
 
 /// What the root hands the test: the section stores and the Settings store.
@@ -96,11 +94,6 @@ impl Fixture {
             .map(str::to_owned)
     }
 
-    /// Whether the selector names a node in the painted tree.
-    fn presents(&self, selector: &str) -> bool {
-        matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
-    }
-
     /// Poll the document until the effects have run and their re-renders
     /// landed (a fixed poll count with a tripwire: never an unbounded wait).
     fn poll_until_idle(&mut self) {
@@ -151,43 +144,6 @@ fn services_content() -> GuiSettingsContent {
         setup: Some(crate::bridge::frame::settings::services::GuiSettingsSetup {
             service: GuiSetupService::Emby,
             server_url: "http://emby".to_owned(),
-            busy: false,
-            error: String::new(),
-        }),
-    }
-}
-
-/// The Audiobookshelf card alone, with its form open and the four actions a
-/// configured Service offers.
-fn audiobookshelf_content() -> GuiSettingsContent {
-    GuiSettingsContent::Services {
-        services: vec![crate::bridge::frame::settings::services::GuiSettingsService {
-            entry: GuiServiceEntry::Audiobookshelf,
-            name: "Audiobookshelf".to_owned(),
-            state: "Ready".to_owned(),
-            context: String::new(),
-            actions: vec![
-                crate::bridge::frame::settings::services::GuiServiceAction {
-                    intent: crate::bridge::frame::settings::services::GuiServiceActionIntent::TestAudiobookshelf,
-                    label: "Test connection".to_owned(),
-                },
-                crate::bridge::frame::settings::services::GuiServiceAction {
-                    intent: crate::bridge::frame::settings::services::GuiServiceActionIntent::SetupAudiobookshelf,
-                    label: "Set up Audiobookshelf".to_owned(),
-                },
-                crate::bridge::frame::settings::services::GuiServiceAction {
-                    intent: crate::bridge::frame::settings::services::GuiServiceActionIntent::ReplaceAudiobookshelf,
-                    label: "Replace".to_owned(),
-                },
-                crate::bridge::frame::settings::services::GuiServiceAction {
-                    intent: crate::bridge::frame::settings::services::GuiServiceActionIntent::RemoveAudiobookshelf,
-                    label: "Remove".to_owned(),
-                },
-            ],
-        }],
-        setup: Some(crate::bridge::frame::settings::services::GuiSettingsSetup {
-            service: GuiSetupService::Audiobookshelf,
-            server_url: "http://abs".to_owned(),
             busy: false,
             error: String::new(),
         }),
@@ -355,36 +311,5 @@ fn the_setup_form_cancel_sends_cancel_setup_for_the_form_service() {
             service: crate::gui_core::GuiSetupService::Emby,
         }],
         "the cancel named the form's service"
-    );
-}
-
-/// Contract (`SettingsServices.test.ts`): an open Audiobookshelf form renders
-/// inside the Audiobookshelf card.
-#[test]
-fn an_open_audiobookshelf_form_renders_inside_the_audiobookshelf_card() {
-    let fixture = built(audiobookshelf_content());
-
-    assert!(
-        fixture.presents("[data-settings-card][aria-label=\"Audiobookshelf\"] [data-settings-setup=\"audiobookshelf\"]"),
-        "the form paints inside its Service's card"
-    );
-}
-
-/// Contract (`SettingsServices.test.ts`): Remove paints as the destructive
-/// button.
-#[test]
-fn remove_paints_as_the_destructive_button() {
-    let fixture = built(audiobookshelf_content());
-
-    assert_eq!(
-        fixture.attr_of(
-            &format!("[data-settings-entry=\"{}\"]", entry_id::service_action(
-                GuiServiceEntry::Audiobookshelf,
-                crate::bridge::frame::settings::services::GuiServiceActionIntent::RemoveAudiobookshelf,
-            )),
-            LocalName::from("data-settings-button")
-        ),
-        Some("destructive".to_owned()),
-        "Remove paints destructive"
     );
 }

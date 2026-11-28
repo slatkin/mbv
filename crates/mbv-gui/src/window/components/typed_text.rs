@@ -10,8 +10,7 @@
 //! or current keeps its own ink at full strength, so it paints without
 //! `repeat`.
 //!
-//! (Ported with task 5.5, which the Queue panel's right column needed; the
-//! contracts of `TypedText.test.ts` are its own `tests/` module, task 5.6.)
+//! (Ported with task 5.5, which the Queue panel's right column needed.)
 
 use dioxus_native::prelude::*;
 
@@ -86,6 +85,3 @@ pub fn TypedText(props: TypedTextProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

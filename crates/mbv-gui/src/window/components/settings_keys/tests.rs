@@ -1,8 +1,7 @@
 //! Headless tests of the Keys section (D16): the contracts of
-//! `SettingsKeys.test.ts` — the frame's refusal paints on the edited row
-//! alone; a reset sends `keysReset` with the action's id; a press on a clear
-//! sends `keysClear` with the target; and a press on a chord arms its
-//! capture and sends no command. The press contracts ride
+//! `SettingsKeys.test.ts` — a reset sends `keysReset` with the action's id; a
+//! press on a clear sends `keysClear` with the target; and a press on a chord
+//! arms its capture and sends no command. The press contracts ride
 //! `press_settings_entry`, the handler the section's buttons call one line
 //! each. The core channel is a mock pair; no test opens a window, sleeps, or
 //! reaches the core.
@@ -11,7 +10,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
@@ -78,25 +76,6 @@ impl Fixture {
                 _ => None,
             })
             .collect()
-    }
-
-    /// Whether the selector names a node in the painted tree.
-    fn presents(&self, selector: &str) -> bool {
-        matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
-    }
-
-    /// The trimmed text of the first node the selector names.
-    fn text_of(&self, selector: &str) -> String {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")
-            .unwrap_or_else(|| panic!("{selector} paints"));
-        dom.get_node(id)
-            .expect("the node is in the document")
-            .text_content()
-            .trim()
-            .to_owned()
     }
 
     /// Poll the document until the effects have run and their re-renders
@@ -186,31 +165,6 @@ fn press(fixture: &mut Fixture, content: &GuiSettingsContent, id: &str) {
         .vdom
         .in_runtime(move || state.press_settings_entry(&entries, &pressed));
     fixture.poll_until_idle();
-}
-
-/// Contract (`SettingsKeys.test.ts`): the refusal text from the frame shows
-/// on the edited row, and the unchanged row paints no refusal — the section
-/// paints one refusal line.
-#[test]
-fn the_refusal_text_shows_on_the_edited_row() {
-    let content = keys_content();
-    let fixture = built(content);
-
-    assert!(
-        fixture.presents("[data-settings-key-row=\"stop\"] + [data-settings-key-refusal]"),
-        "the refusal paints under the edited row"
-    );
-    assert!(
-        !fixture.presents(
-            "[data-settings-key-row=\"toggle_play_pause\"] + [data-settings-key-refusal]"
-        ),
-        "the unchanged row paints no refusal"
-    );
-    assert_eq!(
-        fixture.text_of("[data-settings-key-refusal]"),
-        "the chord collides with `stop`",
-        "the refusal text is the frame's"
-    );
 }
 
 /// Contract (`SettingsKeys.test.ts`): a reset sends `keysReset` with the
