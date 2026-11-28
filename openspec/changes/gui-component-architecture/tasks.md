@@ -168,17 +168,17 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 6. LIBRARY LIST and FLAT
 
-- [ ] 6.1 Add LIBRARY LIST (`list/library.rs`): `LibraryListSource` over `GuiListFrame`, the art
+- [x] 6.1 Add LIBRARY LIST (`list/library.rs`): `LibraryListSource` over `GuiListFrame`, the art
   scope, the filter and sort hookup, the list header BAR, and the `letters` capability (letter
   headings and A-Z rail from `library_letter_heading` and `library_letter_rail`). Verify: `make checks PKG=mbv-gui`
   passes.
-- [ ] 6.2 Add one `ListStates` map keyed by `GuiListId` (scroll, hover, open nodes, filter text,
+- [x] 6.2 Add one `ListStates` map keyed by `GuiListId` (scroll, hover, open nodes, filter text,
   rename draft) beside the old per-destination state (D11). Delete nothing: the old Music, Shows,
   Playlists, and Hero painters of tasks 7 and 8 still read the old state, so the build stays
   green. Each mounting task below deletes the old state files of its destinations, and task 8.3
   deletes `window/library/state.rs`, `list_state.rs`, and `search*` leftovers. Verify:
   `make checks PKG=mbv-gui` passes.
-- [ ] 6.3 Add one LIBRARY LIST key map beside the old key files. It emits `GuiListAct` for the
+- [x] 6.3 Add one LIBRARY LIST key map beside the old key files. It emits `GuiListAct` for the
   pointer row (D7). Add `PointerList::Neutral(GuiListId)` to `window/pointer_target.rs`, which
   the new components write. The old key files (`keys.rs`, `keys_shared.rs`, the five
   `*_keys.rs`) keep serving the old `PointerList` destination variants, which stay until task
