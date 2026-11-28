@@ -110,6 +110,11 @@ impl SettingsEntryData {
     }
 }
 
+/// The row's press: the consumer's act, at the row's own id.
+fn entry_press(id: String, onpress: Callback<String>) -> Callback<()> {
+    Callback::new(move |()| onpress.call(id.clone()))
+}
+
 /// The props of the entry row.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct SettingsEntryRowProps {
@@ -121,8 +126,7 @@ pub struct SettingsEntryRowProps {
 #[component]
 pub fn SettingsEntryRow(props: SettingsEntryRowProps) -> Element {
     let data = props.data;
-    let press_id = data.id.clone();
-    let onpress = Callback::new(move |()| data.onpress.call(press_id.clone()));
+    let onpress = entry_press(data.id.clone(), data.onpress);
     let lead = match (data.marked, data.leading) {
         (Some(checked), _) => Some(RowLead::Mark { checked }),
         (None, Some(leading)) => Some(RowLead::Glyph {
@@ -152,3 +156,6 @@ pub fn SettingsEntryRow(props: SettingsEntryRowProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
