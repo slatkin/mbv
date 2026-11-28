@@ -5,7 +5,7 @@
 use super::{PaintedChoices, PlaybackLeaf, QueueLeaf, TransportAvailability};
 use crate::bridge::intent::GuiPointerGesture;
 use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
-use mbv_queue::QueueSlotId;
+use mbv_queue::{NamedQueueId, QueueSlotId};
 use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::context_menu::ContextMenuTargets;
 use mbv_ui_model::media_list::{MediaKind, MediaListRow, MediaSemanticState};
@@ -32,6 +32,77 @@ fn queue_of(slots: &[u64]) -> QueueSurface {
         .list_mut()
         .set_content(slots.iter().copied().map(item_row).collect());
     surface
+}
+
+/// Which surface leaf a case routes through.
+#[derive(Clone, Copy, Debug)]
+enum Leaf {
+    Queue,
+    Playback,
+}
+
+/// The `Msg` `leaf` emits for `gesture` on `target`, over a stub surface: the
+/// Queue holds two rows, every transport control is available, and the choice
+/// lists hold nothing.
+fn emitted(leaf: Leaf, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+    let painted = PaintedChoices::default();
+    match leaf {
+        Leaf::Queue => {
+            let mut surface = queue_of(&[1, 2]);
+            QueueLeaf::new(&mut surface).act(target, gesture)
+        }
+        Leaf::Playback => {
+            let availability = TransportAvailability {
+                stop: true,
+                previous: true,
+                next: true,
+            };
+            PlaybackLeaf::new(availability, &painted).act(target, gesture)
+        }
+    }
+}
+
+/// Contract (design D8): the leaf that owns a painted target emits the `Msg`
+/// the matching TUI pointer path emits — the target the component painted
+/// selects the arm, and the leaf keeps no hit map.
+#[rstest]
+#[case::queue_filter(
+    Leaf::Queue,
+    RegionTarget::Queue(QueueTargetId::Filter),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ActivateQueueFilter)
+)]
+#[case::queue_chooser_entry(
+    Leaf::Queue,
+    RegionTarget::Queue(QueueTargetId::QueueChooserEntry(7)),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::QueueChooserEntry(Some(NamedQueueId::from_raw(7))))
+)]
+#[case::queue_menu_entry(
+    Leaf::Queue,
+    RegionTarget::Queue(QueueTargetId::RowMenuEntry(2)),
+    GuiPointerGesture::Press,
+    Msg::Shell(Box::new(ShellRequest::ContextMenuSelect(2)))
+)]
+#[case::playback_play_pause(
+    Leaf::Playback,
+    RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::TogglePlayPause)
+)]
+#[case::playback_seekbar(
+    Leaf::Playback,
+    RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
+    GuiPointerGesture::Seek(0.25),
+    Msg::Playback(PlaybackRequest::SeekTo(0.25))
+)]
+fn a_painted_target_emits_its_leafs_msg(
+    #[case] leaf: Leaf,
+    #[case] target: RegionTarget,
+    #[case] gesture: GuiPointerGesture,
+    #[case] expected: Msg,
+) {
+    assert_eq!(emitted(leaf, target, gesture), Some(expected));
 }
 
 /// A left press on the player menu's auto-hide entry runs the entry
