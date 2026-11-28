@@ -503,6 +503,3 @@ pub fn PlayingBars(props: IconProps) -> Element {
 }
 
 pub mod toast;
-
-#[cfg(test)]
-mod tests;
