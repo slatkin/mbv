@@ -52,6 +52,7 @@ use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
@@ -74,14 +75,16 @@ pub struct LibraryPanelProps {
 /// A press inside the panel (design D8, D15; gui-collection-dropdown design
 /// D7): the press closes the right-click item menu — the outside-press rule —
 /// the open collection dropdown, whose next open starts with an empty filter,
-/// and the view and season dropdowns. The menu's and the dropdowns' own
-/// handlers stop this one from running, so a press on either surface acts on
-/// it instead of closing it.
-fn press_in_panel(library: &LibraryState) {
+/// and the view and season dropdowns; and the neutral header dropdowns, whose
+/// open fact lives in the list map (design D6). The menu's and the dropdowns'
+/// own handlers stop this one from running, so a press on either surface acts
+/// on it instead of closing it.
+fn press_in_panel(library: &LibraryState, lists: &ListStates) {
     if library.ui.peek().row_menu.is_some() {
         library.close_library_row_menu();
     }
     library.close_dropdowns();
+    lists.close_choices();
 }
 
 /// The list the neutral section carries (tasks 6.4, 7.2, and 7.3): one list
@@ -117,6 +120,7 @@ fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
 #[component]
 pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let library = consume_context::<LibraryState>();
+    let lists = consume_context::<ListStates>();
     let widths_store = consume_context::<PanelWidthsStore>();
 
     // The sections the composite reads (design D8): the destination tabs and
@@ -177,6 +181,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // The per-press handlers' own state handles (D4): every handler holds
     // its own clone.
     let press_library = library.clone();
+    let press_lists = lists.clone();
     let backdrop_library = library.clone();
     // The Hero pane's width, for the backdrop's bake (design D4): the Library
     // column less the list column while Wide paints both.
@@ -207,7 +212,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
             // and the row and list markers under it name what the key acts
             // on.
             "data-pointer-zone": PointerZone::Library.token(),
-            onpointerdown: move |_| press_in_panel(&press_library),
+            onpointerdown: move |_| press_in_panel(&press_library, &press_lists),
             div {
                 class: "relative flex min-h-0 flex-1",
                 // The list column: the canvas's index in Wide, the whole

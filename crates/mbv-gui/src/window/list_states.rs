@@ -442,6 +442,19 @@ impl ListStates {
         self.write(id, |state| state.choice_filter = text);
     }
 
+    /// Close every list's open header dropdown, and its filter text with it
+    /// (design D6): the window's every-press close, so a press outside the
+    /// dropdown leaves no popover open. The dropdown's own surface stops the
+    /// root press, so a press on its trigger or inside its popover keeps it
+    /// open, as the legacy dropdowns' close does. A list with no open dropdown
+    /// writes nothing.
+    pub fn close_choices(&self) {
+        let ids: Vec<GuiListId> = self.lists.peek().keys().cloned().collect();
+        for id in ids {
+            self.set_choice(&id, None);
+        }
+    }
+
     /// Open or clear the rename draft.
     pub fn set_rename(&self, id: &GuiListId, draft: Option<RenameDraft>) {
         self.write(id, |state| state.rename = draft);

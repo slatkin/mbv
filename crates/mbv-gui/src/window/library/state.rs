@@ -296,7 +296,9 @@ impl LibraryState {
 
     /// Close every popover the window's every-press path closes: the three
     /// dropdowns and the collapsed Search panel. A new popover joins here, and
-    /// the root press and a destination change pick it up.
+    /// the root press and a destination change pick it up. The neutral header
+    /// dropdowns hold their open fact in the list map, not here, so their close
+    /// rides beside this call (`ListStates::close_choices`).
     pub fn close_popovers(&self) {
         self.close_dropdowns();
         self.close_search_panel();

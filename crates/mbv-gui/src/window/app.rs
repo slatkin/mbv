@@ -589,6 +589,9 @@ pub fn App() -> Element {
     // press anywhere in the window outside the collection dropdown closes it,
     // and the dropdown's own region stops the presses that land on it.
     let press_library = library.clone();
+    // The press path's list map: the neutral header dropdowns hold their open
+    // fact in `ListStates`, so the same press closes them (design D6).
+    let press_lists = list_states.clone();
     let press_anchor = menu_anchor;
     let release_link = CoreLink::clone(&link);
     let move_link = CoreLink::clone(&link);
@@ -656,6 +659,11 @@ pub fn App() -> Element {
                 // the control. The close changes no pointer fact, so the press
                 // still reaches the core.
                 press_library.close_popovers();
+                // The neutral header dropdowns keep their open fact in the
+                // list map, so the same press closes the one that is open and
+                // clears its filter text. The dropdown's own surface stops
+                // this handler, so a press on it acts on it.
+                press_lists.close_choices();
                 // A press anywhere closes the pointer-anchored menu: the
                 // press that opens one is its row's own context press, which
                 // runs after this handler.
