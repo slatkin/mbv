@@ -14,9 +14,10 @@
 //!
 //! Each of the rail's three controls sends its own act (design D8, task 10.4):
 //! the control names the target it painted and the core runs the per-target
-//! handling, so no point is resolved for it. The artwork keeps its region
-//! report, because a press on it would act on nothing (the visual slot's chrome
-//! menu is a surface the window does not present).
+//! handling, so no point is resolved for it. The artwork reports no region
+//! either: a press on it acts on nothing (the visual slot's chrome menu is a
+//! surface the window does not present), so the rail reports nothing (task
+//! 10.5).
 
 use dioxus_native::prelude::*;
 
@@ -30,7 +31,6 @@ use crate::window::channel::CoreLink;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
-use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
@@ -64,18 +64,6 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     // The window's link, the edge a control's press leaves through (design
     // D8). A tree without one sends no act.
     let link = try_consume_context::<CoreLink>();
-
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the playback band and the layout epoch. The rail's three
-    // controls report no region — their press sends its own act (design D8) —
-    // so the artwork slot is the rail's one region.
-    let watch_playback = sections.playback;
-    let region_set = use_region_set(0, move || {
-        let _playback = watch_playback.cloned();
-    });
-    let art_mark = region_set.mark(RegionTarget::QueuePlayback(
-        QueuePlaybackTargetId::VisualSlot,
-    ));
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the anchor's fact (design D5). `true`
@@ -126,7 +114,6 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 class: "relative flex shrink-0 items-center justify-center",
                 style: "width: {RING_SIZE_PX}px; height: {RING_SIZE_PX}px;",
                 "data-target": "visualSlot",
-                onmounted: art_mark,
                 svg {
                     class: "absolute inset-0 -rotate-90",
                     view_box: "0 0 {RING_SIZE_PX} {RING_SIZE_PX}",

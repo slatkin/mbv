@@ -3,14 +3,13 @@
 //! the clipped media box, the top layer with the track chips and the episode
 //! badge, and the bottom layer with its scrim and the control rows.
 //!
-//! The stage is the visual slot: a `relative` wrapper with no clip that
-//! carries the `visualSlot` region, so the panel reports one region for the
-//! whole box. The media box is the stage's clipped sibling, so a chip popover
-//! that hangs past the artwork is never cut. The top and bottom layers are
-//! absolute siblings over the media box; a press on a control lands on the
-//! control's own region, which the panel's region set marks after the stage's
-//! (design D1, D4). The panel owns every mark and hands the closures down as
-//! props: a child never marks (design D1).
+//! The stage is the visual slot: a `relative` wrapper with no clip. The media
+//! box is the stage's clipped sibling, so a chip popover that hangs past the
+//! artwork is never cut. The top and bottom layers are absolute siblings over
+//! the media box; a press on a control reaches that control's own handler, so
+//! it never reaches the stage beneath (design D8). The stage reports no region:
+//! the panel keeps its mounted event for the control row's scale alone, and
+//! hands every handler down as a prop.
 //!
 //! The control rows are one component ([`ControlRow`]) because two
 //! arrangements paint them: the stage's bottom layer, and the no-image column
@@ -37,7 +36,6 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::components::control::text_button::{TextButton, TextButtonKind};
 use crate::window::components::track_chips::TrackChips;
-use crate::window::layout::region_set::MarkHandler;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
@@ -89,11 +87,9 @@ pub(super) fn player_scale(stage_height: f32) -> f32 {
 /// paints no control row passes the default set, whose handlers send and
 /// record nothing.
 ///
-/// The transport controls report no region: their press sends a
-/// `GuiPointerAct` naming the target they painted (design D8, task 10.4), and
-/// the core's hit map would dispatch the same press a second time if they did.
-/// The scrubber keeps its region report until the hit map goes (task 10.5):
-/// the core reads the painted bar for the hover preview and the press's seek.
+/// Every control reports no region: its press sends a `GuiPointerAct` naming
+/// the target it painted (design D8, task 10.5), so the core resolves no point
+/// for it and the hit map would dispatch the same press a second time.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct ControlRowHandles {
     /// A press on the play/pause button.
@@ -106,8 +102,6 @@ pub struct ControlRowHandles {
     pub seek_forward: Option<Callback<()>>,
     /// A press on the next button.
     pub next: Option<Callback<()>>,
-    /// The scrubber's slider box's mark.
-    pub seekbar: MarkHandler,
 }
 
 /// The stage's props: the artwork, the two overlay layers' facts, and the
@@ -135,10 +129,10 @@ pub struct ArtStageProps {
     /// The control row's scale (design D3): the measured stage height's
     /// one-third share of the rows' full height, never above 1.0.
     pub scale: f32,
-    /// The stage's mark: the handler that records its mounted event as the
-    /// `visualSlot` region.
-    pub stage_mounted: MarkHandler,
-    /// The control row's marks.
+    /// The stage's mounted event: the panel measures its height for the
+    /// control row's scale from it. The stage reports no region.
+    pub stage_mounted: EventHandler<Event<MountedData>>,
+    /// The control row's handlers.
     pub rows: ControlRowHandles,
 }
 
@@ -272,7 +266,7 @@ pub struct ControlRowProps {
     pub paused: bool,
     /// Which transport controls are actionable.
     pub availability: GuiTransportAvailability,
-    /// The row's region handles.
+    /// The row's handlers.
     pub rows: ControlRowHandles,
 }
 
@@ -361,7 +355,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
         div {
             class: "flex flex-col",
             style: "{column_style}",
-            Scrubber { seekbar_mounted: props.rows.seekbar }
+            Scrubber {}
             div {
                 class: "flex items-center",
                 style: "{transport_style} gap: calc(8px * var(--player-scale));",

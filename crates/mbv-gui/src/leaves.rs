@@ -484,16 +484,25 @@ impl<'a> PlaybackLeaf<'a> {
     /// The act the window reports for one painted target (design D8): the
     /// per-target handling below, keyed by the target the component painted
     /// instead of a resolved point. A seek carries the fraction the window's
-    /// scrubber derived from its bar; the wheel scrolls nothing on the
-    /// transport band, and a right press resolves to nothing here — the player
-    /// menu anchors at the press point, which an act carries none of.
+    /// scrubber derived from its bar, and a right press opens the player menu
+    /// as the point path's right-click arm does; the wheel scrolls nothing on
+    /// the transport band.
     pub(crate) fn act(&mut self, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
         match gesture {
             GuiPointerGesture::Press | GuiPointerGesture::DoubleClick => self.press(&target, None),
             // The act carries the fraction as an `f32`; the Surface state's
             // seek takes an `f64`, and the widening is exact.
             GuiPointerGesture::Seek(fraction) => self.press(&target, Some(f64::from(fraction))),
-            GuiPointerGesture::Context | GuiPointerGesture::Wheel(_) => None,
+            // A right press anywhere on the transport band opens the player
+            // menu at the pointer (gui-player-overlay-menu). The act carries no
+            // point: the window keeps the press point in its menu anchor
+            // (`MenuAnchor`) and paints the card there, so the request's
+            // coordinates are the zero point.
+            GuiPointerGesture::Context => Some(Msg::Playback(PlaybackRequest::OpenPlayerMenu {
+                x: 0.0,
+                y: 0.0,
+            })),
+            GuiPointerGesture::Wheel(_) => None,
         }
     }
 

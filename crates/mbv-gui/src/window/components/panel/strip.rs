@@ -11,9 +11,10 @@
 //!
 //! A press on one of the strip's two transport controls sends its own act
 //! (design D8, task 10.4): the control names the target it painted and the core
-//! runs the per-target handling, so no point is resolved for it. The still keeps
-//! its region report, because a press on the artwork would act on nothing (the
-//! visual slot's chrome menu is a surface the window does not present).
+//! runs the per-target handling, so no point is resolved for it. The still
+//! reports no region either: a press on the artwork acts on nothing (the visual
+//! slot's chrome menu is a surface the window does not present), so the strip
+//! reports nothing (task 10.5).
 
 use dioxus_native::prelude::*;
 
@@ -27,7 +28,6 @@ use crate::window::channel::CoreLink;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
-use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
@@ -69,15 +69,6 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
     // The window's link, the edge a transport press leaves through (design
     // D8). A tree without one sends no act.
     let link = try_consume_context::<CoreLink>();
-
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the playback band and the layout epoch. The transport
-    // controls report no region — their press sends its own act (design D8) —
-    // so the still's slot is the strip's one region.
-    let watch_playback = sections.playback;
-    let region_set = use_region_set(0, move || {
-        let _playback = watch_playback.cloned();
-    });
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the anchor's fact (design D5). `true`
@@ -123,9 +114,6 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
             div {
                 style: style::still_style(),
                 "data-target": "visualSlot",
-                onmounted: region_set.mark(RegionTarget::QueuePlayback(
-                    QueuePlaybackTargetId::VisualSlot,
-                )),
                 ArtImage {
                     art: props.art.clone(),
                     alt: String::new(),
