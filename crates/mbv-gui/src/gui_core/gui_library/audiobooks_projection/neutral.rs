@@ -96,6 +96,7 @@ use crate::bridge::frame::list::{
     GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, lettered_list_rows,
@@ -130,6 +131,12 @@ const FAILED_TEXT: &str = "Couldn’t load this catalog.";
 
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "No audiobooks";
+
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: FAILED_TEXT,
+    empty: EMPTY_TEXT,
+};
 
 /// The word the Hero's body paints while the book's detail has not landed.
 const CHAPTERS_LOADING_TEXT: &str = "Loading chapters…";
@@ -241,19 +248,7 @@ fn list_header(list: &GuiAudiobooksProjection) -> GuiListHeaderFrame {
 /// has not landed, else the failure line, else the empty line over a landed
 /// list holding no row.
 fn list_notice(list: &GuiAudiobooksProjection) -> Option<GuiListNoticeFrame> {
-    let (kind, text) = if list.loading {
-        (GuiListNoticeKind::Loading, LOADING_TEXT)
-    } else if list.failed {
-        (GuiListNoticeKind::Failed, FAILED_TEXT)
-    } else if list.rows.is_empty() {
-        (GuiListNoticeKind::Empty, EMPTY_TEXT)
-    } else {
-        return None;
-    };
-    Some(GuiListNoticeFrame {
-        kind,
-        text: text.to_owned(),
-    })
+    notice(list.loading, list.failed, list.rows.is_empty(), &TEXTS)
 }
 
 /// One book row (design D6): a flat leaf that carries the author credit as its

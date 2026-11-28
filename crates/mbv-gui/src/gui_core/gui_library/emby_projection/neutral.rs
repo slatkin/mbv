@@ -83,10 +83,11 @@ use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiChoiceMarkFrame, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame,
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiServiceMarkFrame,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
     GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView,
@@ -122,6 +123,12 @@ const FAILED_TEXT: &str = "Couldn’t load this library.";
 
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "No items";
+
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: FAILED_TEXT,
+    empty: EMPTY_TEXT,
+};
 
 /// The plain Emby destination's section frames (design D6, D5): the active
 /// list, the selected row's Hero, and the Status bar's location segments. The
@@ -286,19 +293,12 @@ pub(in crate::gui_core::gui_library) fn view_choice(
 /// has not landed, else the failure line, else the empty line over a landed
 /// list holding no row.
 fn list_notice(projection: &GuiEmbyProjection) -> Option<GuiListNoticeFrame> {
-    let (kind, text) = if projection.loading {
-        (GuiListNoticeKind::Loading, LOADING_TEXT)
-    } else if projection.failed {
-        (GuiListNoticeKind::Failed, FAILED_TEXT)
-    } else if projection.rows.is_empty() {
-        (GuiListNoticeKind::Empty, EMPTY_TEXT)
-    } else {
-        return None;
-    };
-    Some(GuiListNoticeFrame {
-        kind,
-        text: text.to_owned(),
-    })
+    notice(
+        projection.loading,
+        projection.failed,
+        projection.rows.is_empty(),
+        &TEXTS,
+    )
 }
 
 /// The list's rows in paint order (design D6): one letter heading per run of

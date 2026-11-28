@@ -74,9 +74,9 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
 use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsHero, GuiFeedsProjection};
@@ -114,6 +114,12 @@ const FAILED_TEXT: &str = "Couldn’t load this destination.";
 
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "No entries";
+
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: FAILED_TEXT,
+    empty: EMPTY_TEXT,
+};
 
 /// The Feeds destination's section frames (design D6, D5): the selection's
 /// entry list, the selected entry's Hero with its entries body, and the Status
@@ -247,19 +253,12 @@ fn mark(list: &GuiFeedsProjection) -> GuiServiceMarkFrame {
 /// has not landed, else the failure line, else the empty line over a landed
 /// list holding no row.
 fn list_notice(list: &GuiFeedsProjection) -> Option<GuiListNoticeFrame> {
-    let (kind, text) = if list.list.loading {
-        (GuiListNoticeKind::Loading, LOADING_TEXT)
-    } else if list.list.failed {
-        (GuiListNoticeKind::Failed, FAILED_TEXT)
-    } else if list.list.rows.is_empty() {
-        (GuiListNoticeKind::Empty, EMPTY_TEXT)
-    } else {
-        return None;
-    };
-    Some(GuiListNoticeFrame {
-        kind,
-        text: text.to_owned(),
-    })
+    notice(
+        list.list.loading,
+        list.list.failed,
+        list.list.rows.is_empty(),
+        &TEXTS,
+    )
 }
 
 /// The Hero's header title: the subscription's name when the entry belongs to

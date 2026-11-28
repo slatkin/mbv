@@ -376,11 +376,6 @@ impl ListStates {
         self.write(id, |state| state.selected = key);
     }
 
-    /// Mark one row as hovered, or clear the mark with `None`.
-    pub fn set_hover(&self, id: &GuiListId, key: Option<GuiRowKey>) {
-        self.write(id, |state| state.hover = key);
-    }
-
     /// Open or close one tree node.
     pub fn set_open(&self, id: &GuiListId, key: &GuiRowKey, open: bool) {
         self.write(id, |state| {

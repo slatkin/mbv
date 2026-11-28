@@ -31,9 +31,10 @@ use std::sync::Arc;
 
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::{GuiSearchProjection, GuiSearchRow};
 
 /// The list's identity (design D6): the window paints one results list, and its
@@ -48,6 +49,12 @@ const FAILED_TEXT: &str = "Search failed";
 
 /// The word the list paints while the query landed holding no row.
 const EMPTY_TEXT: &str = "No results";
+
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: FAILED_TEXT,
+    empty: EMPTY_TEXT,
+};
 
 /// The results' list identity (design D6): the window paints one results list,
 /// and the act it sends names that list.
@@ -113,19 +120,7 @@ fn result_row(row: &GuiSearchRow) -> GuiListRowFrame {
 /// out, else the failure line, else the empty line over a landed result holding
 /// no row. The painter draws these in place of the rows, in this order.
 fn list_notice(frame: &GuiSearchProjection) -> Option<GuiListNoticeFrame> {
-    let (kind, text) = if frame.loading {
-        (GuiListNoticeKind::Loading, LOADING_TEXT)
-    } else if frame.failed {
-        (GuiListNoticeKind::Failed, FAILED_TEXT)
-    } else if frame.rows.is_empty() {
-        (GuiListNoticeKind::Empty, EMPTY_TEXT)
-    } else {
-        return None;
-    };
-    Some(GuiListNoticeFrame {
-        kind,
-        text: text.to_owned(),
-    })
+    notice(frame.loading, frame.failed, frame.rows.is_empty(), &TEXTS)
 }
 
 #[cfg(test)]

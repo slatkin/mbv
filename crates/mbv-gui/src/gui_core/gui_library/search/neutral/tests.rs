@@ -5,6 +5,7 @@
 //! runs.
 
 use super::*;
+use crate::bridge::frame::list::GuiListNoticeKind;
 use rstest::rstest;
 
 /// One result the projection holds: an Emby item of `item_type`.

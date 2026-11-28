@@ -26,6 +26,7 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod library_view;
+mod list_notice;
 mod list_sort;
 pub(crate) mod marks;
 mod music;

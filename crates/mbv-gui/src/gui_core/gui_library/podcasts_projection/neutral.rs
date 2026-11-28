@@ -65,8 +65,9 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
 use crate::gui_core::{GuiCore, GuiPodcastsHero, GuiPodcastsProjection};
@@ -100,6 +101,12 @@ const FAILED_TEXT: &str = "Couldn’t load this library.";
 
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "No episodes";
+
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: FAILED_TEXT,
+    empty: EMPTY_TEXT,
+};
 
 /// The Podcasts destination's section frames (design D6, D5): the selection's
 /// episode list, the selected episode's Hero, and the Status bar's location
@@ -186,19 +193,7 @@ fn list_header(
 /// has not landed, else the failure line, else the empty line over a landed
 /// list holding no row.
 fn list_notice(list: &GuiPodcastsProjection) -> Option<GuiListNoticeFrame> {
-    let (kind, text) = if list.loading {
-        (GuiListNoticeKind::Loading, LOADING_TEXT)
-    } else if list.failed {
-        (GuiListNoticeKind::Failed, FAILED_TEXT)
-    } else if list.rows.is_empty() {
-        (GuiListNoticeKind::Empty, EMPTY_TEXT)
-    } else {
-        return None;
-    };
-    Some(GuiListNoticeFrame {
-        kind,
-        text: text.to_owned(),
-    })
+    notice(list.loading, list.failed, list.rows.is_empty(), &TEXTS)
 }
 
 /// The episode Hero's bands (design D5): the parent show titles the header and
