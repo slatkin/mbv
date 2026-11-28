@@ -3,6 +3,7 @@
 //! chords, and how a chosen entry executes.
 
 use mbv_queue::{NamedQueueId, QueueSlotId};
+use mbv_ui_model::confirm::ConfirmAction;
 use mbv_ui_model::confirm::ConfirmModal;
 use mbv_ui_model::context_menu::ContextMenuEntry;
 use mbv_ui_model::daemon_lost::DaemonLostModal;
@@ -130,18 +131,35 @@ pub(crate) enum GuiOverlay {
 }
 
 /// One key's outcome over the open overlay: consumed with nothing to run,
-/// dismissed, executing the entry at an index, or confirming the rename the
-/// Queue chooser held.
+/// dismissed, executing the entry at an index, answering the confirmation
+/// modal, or confirming the rename the Queue chooser held.
 enum OverlayKeyOutcome {
     Consumed,
     Dismiss,
     Execute(usize),
+    /// The confirmation modal's answer: the action it guards and the chord
+    /// that answered it, sent through the shared confirm dispatcher. The
+    /// modal is not restored, because its answer replaces it.
+    AnswerConfirm {
+        action: ConfirmAction,
+        key: KeyEvent,
+    },
     /// The Queue chooser's confirmed name: the queue it renames and the text
     /// the user typed, sent as one `NamedQueueRename`.
     RenameQueue {
         queue: NamedQueueId,
         name: String,
     },
+}
+
+/// What the open overlay's key rules read from the `App` and the GUI state
+/// before the overlay borrow: the live choice count the cursor clamps
+/// against, the Queue chooser's live entry list, and the daemon-lost dialog's
+/// chord entry.
+struct OverlayKeyFacts {
+    choices: usize,
+    queue_entries: Vec<QueueChooserEntryProjection>,
+    daemon_lost_entry: Option<usize>,
 }
 
 impl GuiRowMenu {
@@ -359,97 +377,106 @@ impl GuiCore {
     /// and no surface sees a chord. Returns whether the Client's run should
     /// end, which only the daemon-lost dialog's quit choice asks for.
     pub(crate) fn apply_gui_overlay_key(&mut self, key: KeyEvent) -> bool {
-        // The confirmation modal answers before the overlay borrow, because
-        // its answer replaces the overlay it reads.
-        if matches!(self.gui.overlay, Some(GuiOverlay::Confirm(_))) {
-            return self.apply_gui_confirm_key(key);
-        }
-        // The popover's cursor clamps against its live choice list, read
-        // before the overlay borrow so the two reads cannot interleave.
-        let popover_chip = match &self.gui.overlay {
-            Some(GuiOverlay::TrackPopover(popover)) => Some(popover.chip),
-            _ => None,
+        // The overlay is taken out of the state, so every arm below reads the
+        // `App` and the GUI state freely and the facts it needs are read once,
+        // exhaustively, before the key rules run.
+        let Some(mut overlay) = self.gui.overlay.take() else {
+            return false;
         };
-        let popover_choices = popover_chip
-            .and_then(|chip| self.track_chip_popover_choices(chip))
-            .map_or(0, |choices| choices.len());
-        // The chooser's cursor clamps against the same live list the frame
-        // projects, read before the overlay borrow as the popover's is.
-        let chooser_choices = if matches!(self.gui.overlay, Some(GuiOverlay::TargetChooser(_))) {
-            self.app.playback_target_choices().len()
-        } else {
-            0
-        };
-        // The Queue chooser's cursor clamps against its live entry list — the
-        // same list the frame projects — read before the overlay borrow too.
-        let queue_choices = if matches!(self.gui.overlay, Some(GuiOverlay::QueueChooser(_))) {
-            self.queue_chooser_entries()
-        } else {
-            Vec::new()
-        };
-        // The daemon-lost dialog's chords name its painted choices; read
-        // before the overlay borrow, as the two cursors above are.
-        let daemon_lost_entry = match &self.gui.overlay {
-            Some(GuiOverlay::DaemonLost(_)) => daemon_lost_entry_index(key.code),
-            _ => None,
-        };
-        let outcome = match &mut self.gui.overlay {
-            Some(GuiOverlay::RowMenu(menu)) => menu.apply_key(key),
-            Some(GuiOverlay::PlayerMenu(menu)) => apply_overlay_list_key(&mut menu.cursor, key, 1),
-            Some(GuiOverlay::TrackPopover(popover)) => {
-                apply_overlay_list_key(&mut popover.cursor, key, popover_choices)
+        let facts = self.gui_overlay_key_facts(&overlay, key);
+        let outcome = match &mut overlay {
+            GuiOverlay::RowMenu(menu) => menu.apply_key(key),
+            GuiOverlay::PlayerMenu(menu) => apply_overlay_list_key(&mut menu.cursor, key, 1),
+            GuiOverlay::TrackPopover(popover) => {
+                apply_overlay_list_key(&mut popover.cursor, key, facts.choices)
             }
-            Some(GuiOverlay::TargetChooser(chooser)) => {
-                apply_overlay_list_key(&mut chooser.cursor, key, chooser_choices)
+            GuiOverlay::TargetChooser(chooser) => {
+                apply_overlay_list_key(&mut chooser.cursor, key, facts.choices)
             }
-            Some(GuiOverlay::QueueChooser(chooser)) => chooser.apply_key(key, &queue_choices),
-            // The confirmation modal answered above, before the overlay
-            // borrow; this arm keeps the match exhaustive.
-            Some(GuiOverlay::Confirm(_)) => OverlayKeyOutcome::Consumed,
+            GuiOverlay::QueueChooser(chooser) => chooser.apply_key(key, &facts.queue_entries),
+            // The shared confirmation modal's key rules: Enter accepts and
+            // Esc cancels — the TUI's Confirm component (`confirm_intent_for_key`)
+            // rule for rule. Every other chord is consumed and the modal
+            // stays up.
+            GuiOverlay::Confirm(modal) => match key.code {
+                Key::Enter => OverlayKeyOutcome::AnswerConfirm {
+                    action: modal.on_confirm.clone(),
+                    key: KeyEvent::new(Key::Enter, KeyModifiers::NONE),
+                },
+                Key::Esc => OverlayKeyOutcome::AnswerConfirm {
+                    action: modal.on_confirm.clone(),
+                    key: KeyEvent::new(Key::Esc, KeyModifiers::NONE),
+                },
+                _ => OverlayKeyOutcome::Consumed,
+            },
             // The daemon-lost dialog binds its three recovery choices and
             // nothing else: the TUI's component binds no default answer, and
             // the dialog blocks every other key until a choice runs
             // (`daemon-disconnect-handling`: "SHALL NOT act on other key
             // presses while the dialog is open"). Esc included — there is no
             // dismissing it back to a dead Owner.
-            Some(GuiOverlay::DaemonLost(_)) => match daemon_lost_entry {
+            GuiOverlay::DaemonLost(_) => match facts.daemon_lost_entry {
                 Some(index) => OverlayKeyOutcome::Execute(index),
                 None => OverlayKeyOutcome::Consumed,
             },
-            None => return false,
         };
         match outcome {
-            OverlayKeyOutcome::Consumed => false,
-            OverlayKeyOutcome::Dismiss => {
-                self.gui.overlay = None;
+            OverlayKeyOutcome::Consumed => {
+                self.gui.overlay = Some(overlay);
                 false
             }
-            OverlayKeyOutcome::Execute(index) => self.execute_gui_overlay_entry(index),
+            OverlayKeyOutcome::Dismiss => false,
+            // The execution takes the overlay back out of the state itself, as
+            // it did when the key rules borrowed it in place.
+            OverlayKeyOutcome::Execute(index) => {
+                self.gui.overlay = Some(overlay);
+                self.execute_gui_overlay_entry(index)
+            }
+            OverlayKeyOutcome::AnswerConfirm { action, key } => {
+                self.app.apply_confirm_action(action, key);
+                false
+            }
             OverlayKeyOutcome::RenameQueue { queue, name } => {
+                self.gui.overlay = Some(overlay);
                 self.rename_named_queue(queue, &name);
                 false
             }
         }
     }
 
-    /// The shared confirmation modal's key rules: Enter accepts and Esc
-    /// cancels — the TUI's Confirm component (`confirm_intent_for_key`) rule
-    /// for rule. Every other chord is consumed and the modal stays up.
-    fn apply_gui_confirm_key(&mut self, key: KeyEvent) -> bool {
-        let Some(GuiOverlay::Confirm(modal)) = &self.gui.overlay else {
-            return false;
+    /// The facts the open overlay's key rules read from the `App` and the GUI
+    /// state: the live choice count its cursor clamps against (the same list
+    /// the frame projects), the Queue chooser's live entry list, and the
+    /// daemon-lost dialog's chord entry. One exhaustive match, so a new
+    /// overlay variant states what it needs instead of inheriting a fallback.
+    fn gui_overlay_key_facts(&self, overlay: &GuiOverlay, key: KeyEvent) -> OverlayKeyFacts {
+        let mut facts = OverlayKeyFacts {
+            choices: 0,
+            queue_entries: Vec::new(),
+            daemon_lost_entry: None,
         };
-        let action = modal.on_confirm.clone();
-        let answering = match key.code {
-            Key::Enter => Some(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-            Key::Esc => Some(KeyEvent::new(Key::Esc, KeyModifiers::NONE)),
-            _ => None,
-        };
-        if let Some(key) = answering {
-            self.gui.overlay = None;
-            self.app.apply_confirm_action(action, key);
+        match overlay {
+            // The row menu clamps against its own entries, the player menu has
+            // one, and the modal binds only its own answer chords, so none of
+            // the three reads a choice list here.
+            GuiOverlay::RowMenu(_) | GuiOverlay::PlayerMenu(_) | GuiOverlay::Confirm(_) => {}
+            GuiOverlay::TrackPopover(popover) => {
+                facts.choices = self
+                    .track_chip_popover_choices(popover.chip)
+                    .map_or(0, |choices| choices.len());
+            }
+            GuiOverlay::TargetChooser(_) => {
+                facts.choices = self.app.playback_target_choices().len();
+            }
+            GuiOverlay::QueueChooser(_) => {
+                facts.queue_entries = self.queue_chooser_entries();
+                facts.choices = facts.queue_entries.len();
+            }
+            GuiOverlay::DaemonLost(_) => {
+                facts.daemon_lost_entry = daemon_lost_entry_index(key.code);
+            }
         }
-        false
+        facts
     }
 
     /// Execute the open overlay's entry at `index`, then close the overlay —
