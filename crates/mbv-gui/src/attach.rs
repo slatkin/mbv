@@ -28,6 +28,7 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, PointerEvent, Position};
 
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::theme::GuiTheme;
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{AttachTargetId, RegionTarget, hit_map};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use crate::core_thread::{CoreInput, QuitSink, SectionSink};
@@ -331,6 +332,13 @@ impl<'a> AttachCampaign<'a> {
                         return self.prompt_outcome(outcome, restart_requested);
                     }
                 }
+                // The window's own pointer act names the button it painted
+                // (design D8), so the campaign resolves no point for it.
+                Ok(CoreInput::PointerAct(act)) => {
+                    if let Some(outcome) = mismatch_pointer_act(act) {
+                        return self.prompt_outcome(outcome, restart_requested);
+                    }
+                }
                 // No App exists before the attach, so no Library or Settings
                 // command can act; a wake serves the tick as it does after the
                 // attach. An art request answers `Missing` (design D7), so no
@@ -342,8 +350,7 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Settings(_)
                     | CoreInput::Playlists(_)
                     | CoreInput::List(_)
-                    | CoreInput::Hero(_)
-                    | CoreInput::PointerAct(_),
+                    | CoreInput::Hero(_),
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
@@ -488,6 +495,24 @@ impl std::fmt::Debug for AttachCampaign<'_> {
             .field("regions", &self.regions.len())
             .field("sent", &self.sent)
             .finish_non_exhaustive()
+    }
+}
+
+/// The prompt choice a pointer act makes (design D8): the component named the
+/// Restart or Quit button it painted, so no point is resolved. A left press
+/// acts, the second press of a double-click pair included, exactly as the point
+/// path's click does; a right press, a wheel, and a seek resolve to nothing.
+fn mismatch_pointer_act(act: GuiPointerAct) -> Option<PromptOutcome> {
+    if !matches!(
+        act.gesture,
+        GuiPointerGesture::Press | GuiPointerGesture::DoubleClick
+    ) {
+        return None;
+    }
+    match act.target {
+        RegionTarget::Attach(AttachTargetId::Restart) => Some(PromptOutcome::Restart),
+        RegionTarget::Attach(AttachTargetId::Quit) => Some(PromptOutcome::Quit),
+        _ => None,
     }
 }
 

@@ -30,6 +30,7 @@ use mbv_ui_msg::{
     ShellRequest, TrackChipKind,
 };
 
+use crate::bridge::intent::GuiPointerGesture;
 use crate::bridge::layout::{
     QueuePlaybackTargetId, QueueTargetId, RegionTarget, StatusBarTargetId,
 };
@@ -46,6 +47,19 @@ pub(crate) fn gesture_point(gesture: &PointerGesture<Position>) -> Option<Positi
         | PointerGesture::Scroll { at, .. }
         | PointerGesture::Drag { to: at, .. } => Some(at),
         PointerGesture::DragEnd => None,
+    }
+}
+
+/// The wheel act's one notch as the Surface state's whole step (design D8):
+/// the act carries one notch's signed amount, and the surfaces step one row —
+/// or one volume step — per notch.
+fn wheel_step(delta: f32) -> i64 {
+    if delta > 0.0 {
+        1
+    } else if delta < 0.0 {
+        -1
+    } else {
+        0
     }
 }
 
@@ -91,9 +105,15 @@ pub(crate) fn row_slot_at(regions: &HitMap<RegionTarget>, at: Position) -> Optio
 /// wheel, right-click, drag) keeps [`row_slot_at`], so the control stays no row
 /// for them.
 pub(crate) fn row_hover_at(regions: &HitMap<RegionTarget>, at: Position) -> Option<QueueSlotId> {
-    match regions.resolve(at) {
-        Some(RegionTarget::Queue(QueueTargetId::RowPlay(raw))) => Some(QueueSlotId::from_raw(*raw)),
-        target => target.and_then(row_region_target),
+    regions.resolve(at).and_then(row_hover_target)
+}
+
+/// The queue row a target hovers, the target-side rule of [`row_hover_at`]:
+/// the row's own region, or the row whose hover Play control the target is.
+pub(crate) fn row_hover_target(target: &RegionTarget) -> Option<QueueSlotId> {
+    match target {
+        RegionTarget::Queue(QueueTargetId::RowPlay(raw)) => Some(QueueSlotId::from_raw(*raw)),
+        target => row_region_target(target),
     }
 }
 
@@ -134,9 +154,20 @@ impl<'a> QueueLeaf<'a> {
         Self { surface, regions }
     }
 
-    /// The row a queue region resolves to, if one does.
-    fn row_at(&self, at: Position) -> Option<QueueSlotId> {
-        row_slot_at(self.regions, at)
+    /// The act the window reports for one painted target (design D8): the
+    /// per-target handling below, keyed by the target the component painted
+    /// instead of a resolved point. A press the window reports takes the plain
+    /// selection: the list act is what carries the toggle and range modes
+    /// (`GuiListIntent::press`).
+    pub(crate) fn act(&mut self, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+        match gesture {
+            GuiPointerGesture::Press => self.press(&target, ClickSelection::Plain),
+            GuiPointerGesture::DoubleClick => self.activate(&target),
+            GuiPointerGesture::Context => self.menu(&target),
+            GuiPointerGesture::Wheel(delta) => self.scroll(&target, wheel_step(delta)),
+            // The Queue paints no scrubber, so a seek names no queue region.
+            GuiPointerGesture::Seek(_) => None,
+        }
     }
 
     /// The row region under `at`, with its slot: the last painted row region
@@ -181,14 +212,14 @@ impl<'a> QueueLeaf<'a> {
         }))
     }
 
-    fn click(&mut self, at: Position, selection: ClickSelection) -> Option<Msg> {
-        // The playlist pill's click opens the TUI's playlists overlay, which
-        // the first slice does not present, so it resolves to nothing here —
-        // the same documented absence the GUI dispatch records for the
-        // surfaces it has not ported. A point in no queue region resolves to
-        // nothing too.
-        let region_target = self.regions.resolve(at)?;
-        match region_target {
+    /// The press a queue target takes: the row's selection, the hover Play
+    /// control's activation, a header control's request, or the open row
+    /// menu's entry. The playlist pill's press opens the TUI's playlists
+    /// overlay, which the first slice does not present, so it resolves to
+    /// nothing here — the same documented absence the GUI dispatch records for
+    /// the surfaces it has not ported.
+    fn press(&mut self, target: &RegionTarget, selection: ClickSelection) -> Option<Msg> {
+        match target {
             RegionTarget::Queue(QueueTargetId::Slot(raw)) => {
                 Some(self.select_row(QueueSlotId::from_raw(*raw), selection))
             }
@@ -264,44 +295,45 @@ impl<'a> QueueLeaf<'a> {
         }
     }
 
-    fn double_click(&mut self, at: Position) -> Option<Msg> {
-        // The TUI's double click re-selects the row (the first press already
-        // did) and lets the dispatched activation play it. Only the row's own
-        // region plays: a point in no queue row region resolves to nothing.
-        let Some(RegionTarget::Queue(QueueTargetId::Slot(raw))) = self.regions.resolve(at) else {
+    /// The activation a queue target takes: the TUI's double click re-selects
+    /// the row (the first press already did) and lets the dispatched activation
+    /// play it. Only the row's own region plays.
+    fn activate(&mut self, target: &RegionTarget) -> Option<Msg> {
+        let RegionTarget::Queue(QueueTargetId::Slot(raw)) = target else {
             return None;
         };
         Some(self.activate_row(QueueSlotId::from_raw(*raw)))
     }
 
-    fn right_click(&mut self, at: Position) -> Option<Msg> {
-        // Legacy parity with the TUI: a right-click on blank queue space
-        // opens no menu, so only a resolved row produces one. A right-click on
-        // the row's hover Play control is a right-click on its row, so the
-        // control opens the same menu as the rest of the row (design D6 of
-        // `gui-row-hover-actions`). The context menu is a surface the first
-        // slice does not present, so the dispatched request stays undelivered
-        // (the GUI dispatch's documented no-op).
-        let target = row_hover_at(self.regions, at)?;
+    /// The row menu a right press on a queue target opens. Legacy parity with
+    /// the TUI: a right-click on blank queue space opens no menu, so only a
+    /// row's target produces one. A right press on the row's hover Play
+    /// control is a right press on its row, so the control opens the same menu
+    /// as the rest of the row (design D6 of `gui-row-hover-actions`). The
+    /// context menu is a surface the first slice does not present, so the
+    /// dispatched request stays undelivered (the GUI dispatch's documented
+    /// no-op).
+    fn menu(&mut self, target: &RegionTarget) -> Option<Msg> {
+        let slot = row_hover_target(target)?;
         let outcome = self.surface.delegate_operation_with_viewport_len(
-            MediaListOperation::Context(target),
+            MediaListOperation::Context(slot),
             self.viewport_len(),
         );
         let targets = match outcome.external_intent {
             Some(RowIntent::Context(target)) => vec![target],
             Some(RowIntent::ContextSelection(targets)) => targets,
-            _ => vec![target],
+            _ => vec![slot],
         };
         Some(Msg::Shell(Box::new(ShellRequest::RowContextMenu(
             ContextMenuTargets::Queue(targets),
         ))))
     }
 
-    fn scroll(&mut self, at: Position, delta: i64) -> Option<Msg> {
-        // The uniform wheel step moves the viewport only over a painted row:
-        // the TUI's claim covers its whole painted list rect, and the GUI's
-        // reported regions stand in for it row by row.
-        self.row_at(at)?;
+    /// The wheel's viewport move over a painted row: the TUI's claim covers its
+    /// whole painted list rect, and the GUI's reported regions stand in for it
+    /// row by row.
+    fn scroll(&mut self, target: &RegionTarget, delta: i64) -> Option<Msg> {
+        row_region_target(target)?;
         self.surface.delegate_operation_with_viewport_len(
             MediaListOperation::Scroll(delta),
             self.viewport_len(),
@@ -362,10 +394,28 @@ impl GuiSurfaceLeaf for QueueLeaf<'_> {
 
     fn pointer(&mut self, gesture: PointerGesture<Position>) -> Option<Msg> {
         match gesture {
-            PointerGesture::Click { at, selection } => self.click(at, selection),
-            PointerGesture::DoubleClick(at) => self.double_click(at),
-            PointerGesture::RightClick(at) => self.right_click(at),
-            PointerGesture::Scroll { at, delta } => self.scroll(at, delta),
+            // The point path resolves the gesture's point to the target it
+            // lands on and runs the per-target handling the act path reaches
+            // (design D8). A point in no queue region resolves to nothing.
+            PointerGesture::Click { at, selection } => {
+                let target = self.regions.resolve(at)?;
+                self.press(target, selection)
+            }
+            PointerGesture::DoubleClick(at) => {
+                let target = self.regions.resolve(at)?;
+                self.activate(target)
+            }
+            PointerGesture::RightClick(at) => {
+                let target = self.regions.resolve(at)?;
+                self.menu(target)
+            }
+            PointerGesture::Scroll { at, delta } => {
+                let target = self.regions.resolve(at)?;
+                self.scroll(target, delta)
+            }
+            // A drag's insertion side reads the painted row's height at the
+            // pointer's place, which an act carries none of: the row drag
+            // stays on the point path.
             PointerGesture::Drag { to, .. } => self.drag(to),
             // The release finalizes the row drag: one move request, or none.
             PointerGesture::DragEnd => self.finish_drag(),
@@ -431,6 +481,22 @@ impl<'a> PlaybackLeaf<'a> {
         }
     }
 
+    /// The act the window reports for one painted target (design D8): the
+    /// per-target handling below, keyed by the target the component painted
+    /// instead of a resolved point. A seek carries the fraction the window's
+    /// scrubber derived from its bar; the wheel scrolls nothing on the
+    /// transport band, and a right press resolves to nothing here — the player
+    /// menu anchors at the press point, which an act carries none of.
+    pub(crate) fn act(&mut self, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+        match gesture {
+            GuiPointerGesture::Press | GuiPointerGesture::DoubleClick => self.press(&target, None),
+            // The act carries the fraction as an `f32`; the Surface state's
+            // seek takes an `f64`, and the widening is exact.
+            GuiPointerGesture::Seek(fraction) => self.press(&target, Some(f64::from(fraction))),
+            GuiPointerGesture::Context | GuiPointerGesture::Wheel(_) => None,
+        }
+    }
+
     /// The seekbar's painted region holding `at`, the core thread's hover
     /// resolution's shared rule.
     fn seekbar_at(&self, at: Position) -> Option<HitRegion> {
@@ -439,27 +505,23 @@ impl<'a> PlaybackLeaf<'a> {
 
     /// The action a press over the transport band takes. The glyph arms run
     /// on every left press, exactly as the TUI's `Down` arms do, and the
-    /// seekbar seeks to the pressed position (the `gui-client` spec's "a
-    /// press on the bar SHALL seek"), through the same fraction rule the
-    /// double-click seek used.
-    fn press(&self, at: Position) -> Option<Msg> {
-        match self.regions.resolve(at) {
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause)) => {
+    /// seekbar seeks to the fraction the press or the seek names (the
+    /// `gui-client` spec's "a press on the bar SHALL seek"), through the same
+    /// fraction rule the double-click seek used.
+    fn press(&self, target: &RegionTarget, seek: Option<f64>) -> Option<Msg> {
+        match target {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause) => {
                 Some(Msg::Playback(PlaybackRequest::TogglePlayPause))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop))
-                if self.availability.stop =>
-            {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop) if self.availability.stop => {
                 Some(Msg::Playback(PlaybackRequest::Stop))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous))
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous)
                 if self.availability.previous =>
             {
                 Some(Msg::Playback(PlaybackRequest::Previous))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next))
-                if self.availability.next =>
-            {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next) if self.availability.next => {
                 Some(Msg::Playback(PlaybackRequest::Next))
             }
             // The back and forward controls press the canvas transport's
@@ -467,74 +529,76 @@ impl<'a> PlaybackLeaf<'a> {
             // forward 30 s" spec): the same commands the `seek_back_10` and
             // `seek_forward_30` chords dispatch, never the TUI's ±5 s
             // `seek_back`/`seek_forward`.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack) => {
                 Some(Msg::Playback(PlaybackRequest::SeekRelative(-10.0)))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward) => {
                 Some(Msg::Playback(PlaybackRequest::SeekRelative(30.0)))
             }
             // The footer's playback-target control emits the same opener the
             // TUI's indicator sends the Sessions sidebar; the GUI's
             // counterpart is the Client-core chooser overlay.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget) => {
                 Some(Msg::Shell(Box::new(ShellRequest::OpenSessions)))
             }
             // A chooser row resolves its painted index to the choice's stable
             // key and selects that output: the local output, or a remote target.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(index))) => self
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(index)) => self
                 .painted
                 .target_key(*index)
                 .map(|key| Msg::Shell(Box::new(ShellRequest::SelectChooserTarget(key.clone())))),
             // The chooser's Refresh row starts the discovery the TUI's F3
             // refresh starts. The Client core keeps the chooser open.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::RefreshTargets)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::RefreshTargets) => {
                 Some(Msg::Shell(Box::new(ShellRequest::RefreshSessions)))
             }
             // The audio and subtitle chips emit the popover's opener: the
             // press toggles the open popover as the target press toggles
             // the chooser. The video chip is label-only (design D4a's
             // ruling), so it reports no region.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::AudioChip)) => Some(
-                Msg::Playback(PlaybackRequest::OpenTrackPopover(TrackChipKind::Audio)),
-            ),
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::SubtitleChip)) => Some(
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::AudioChip) => Some(Msg::Playback(
+                PlaybackRequest::OpenTrackPopover(TrackChipKind::Audio),
+            )),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::SubtitleChip) => Some(
                 Msg::Playback(PlaybackRequest::OpenTrackPopover(TrackChipKind::Subtitles)),
             ),
             // A track popover row resolves its painted index to the track id
             // the window painted, so a list change between paint and press
             // switches that track or none, never the neighbour; the App runs
             // the same execution the popover's Enter applies.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(index))) => {
-                self.painted
-                    .popover_track_id(*index)
-                    .map(|track_id| Msg::Playback(PlaybackRequest::TrackPopoverSelect(track_id)))
-            }
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(index)) => self
+                .painted
+                .popover_track_id(*index)
+                .map(|track_id| Msg::Playback(PlaybackRequest::TrackPopoverSelect(track_id))),
             // The footer's collapse control and the folded queue line's
             // queue-fold control run the `z`/`q` toggles' own dispatch.
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse) => {
                 Some(Msg::Playback(PlaybackRequest::TogglePanelCollapse))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::QueueFold)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::QueueFold) => {
                 Some(Msg::Playback(PlaybackRequest::ToggleQueueFold))
             }
             // The player menu's auto-hide entry runs the entry through the
             // same execution the menu's Enter applies, and the menu closes
             // with it (gui-player-overlay-menu).
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry)) => {
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry) => {
                 Some(Msg::Playback(PlaybackRequest::PlayerMenuSelect))
             }
-            Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar)) => self.seek(at),
+            // The seekbar seeks to the fraction the press or the seek names: a
+            // press that resolved to the bar carries the fraction its column
+            // spans, and a target that is no bar carries none.
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar) => {
+                seek.map(|fraction| Msg::Playback(PlaybackRequest::SeekTo(fraction)))
+            }
             _ => None,
         }
     }
 
     /// The seek a press on the bar seeks to: the press column's fraction
     /// of the painted bar span.
-    fn seek(&self, at: Position) -> Option<Msg> {
+    fn seek_fraction(&self, at: Position) -> Option<f64> {
         let bar = self.seekbar_at(at)?;
-        self.surface
-            .seek_target(bar, at.x)
-            .map(|fraction| Msg::Playback(PlaybackRequest::SeekTo(fraction)))
+        self.surface.seek_target(bar, at.x)
     }
 }
 
@@ -556,14 +620,17 @@ impl GuiSurfaceLeaf for PlaybackLeaf<'_> {
 
     fn pointer(&mut self, gesture: PointerGesture<Position>) -> Option<Msg> {
         match gesture {
-            // A press seeks or activates what it lands on: the seekbar
-            // seeks to the pressed position (the `gui-client` spec), the
-            // transport and playback-panel targets act. The second press of
-            // a pair
-            // resolves through the same arms, so a double-click on the bar
-            // seeks twice to the same position — the kept double-click
-            // behaviour.
-            PointerGesture::Click { at, .. } | PointerGesture::DoubleClick(at) => self.press(at),
+            // A press seeks or activates what it lands on: the point resolves
+            // to the target, the seekbar seeks to the pressed column's
+            // fraction (the `gui-client` spec), and the transport and
+            // playback-panel targets act through the act path's per-target
+            // handling. The second press of a pair resolves through the same
+            // arms, so a double-click on the bar seeks twice to the same
+            // position — the kept double-click behaviour.
+            PointerGesture::Click { at, .. } | PointerGesture::DoubleClick(at) => {
+                let target = self.regions.resolve(at)?;
+                self.press(target, self.seek_fraction(at))
+            }
             // A right-click anywhere on the panel opens the player menu at
             // the pointer (gui-player-overlay-menu): the menu's auto-hide
             // entry replaces the checkbox the bottom overlay's second row
@@ -614,6 +681,43 @@ impl<'a> StatusBarLeaf<'a> {
     pub(crate) fn new(regions: &'a HitMap<RegionTarget>) -> Self {
         Self { regions }
     }
+
+    /// The act the window reports for one painted pill (design D8): the volume
+    /// pill takes the wheel, the mute pill takes a press, and every other
+    /// gesture and target resolves to nothing, exactly as the point path's
+    /// arms do.
+    pub(crate) fn act(target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+        match gesture {
+            GuiPointerGesture::Wheel(delta) => Self::scroll(&target, wheel_step(delta)),
+            GuiPointerGesture::Press => Self::press(&target),
+            GuiPointerGesture::DoubleClick
+            | GuiPointerGesture::Context
+            | GuiPointerGesture::Seek(_) => None,
+        }
+    }
+
+    /// The volume step a wheel over the volume pill takes: scroll up raises the
+    /// volume, scroll down lowers it, one shared step per notch. A zero amount
+    /// moves nothing.
+    fn scroll(target: &RegionTarget, delta: i64) -> Option<Msg> {
+        if !matches!(
+            target,
+            RegionTarget::StatusBar(StatusBarTargetId::VolumePill)
+        ) || delta == 0
+        {
+            return None;
+        }
+        let step = if delta < 0 { VOLUME_STEP } else { -VOLUME_STEP };
+        Some(Msg::Playback(PlaybackRequest::VolumeDelta(step)))
+    }
+
+    /// The mute pill's press: the same `ToggleMute` the `m` key dispatches. The
+    /// visual-mode indicator's clear action is a shell-level projection the GUI
+    /// sections do not carry, so no other pill acts.
+    fn press(target: &RegionTarget) -> Option<Msg> {
+        matches!(target, RegionTarget::StatusBar(StatusBarTargetId::MutePill))
+            .then_some(Msg::Playback(PlaybackRequest::ToggleMute))
+    }
 }
 
 impl GuiSurfaceLeaf for StatusBarLeaf<'_> {
@@ -630,27 +734,17 @@ impl GuiSurfaceLeaf for StatusBarLeaf<'_> {
     }
 
     fn pointer(&mut self, gesture: PointerGesture<Position>) -> Option<Msg> {
+        // The point resolves to the pill it lands on, and the pill's own
+        // handling runs as the act path runs it (design D8). A point in no
+        // pill region resolves to nothing.
         match gesture {
             PointerGesture::Scroll { at, delta } => {
-                if !matches!(
-                    self.regions.resolve(at),
-                    Some(RegionTarget::StatusBar(StatusBarTargetId::VolumePill))
-                ) {
-                    return None;
-                }
-                // Scroll up raises the volume, scroll down lowers it, one
-                // shared step per notch.
-                let step = if delta < 0 { VOLUME_STEP } else { -VOLUME_STEP };
-                Some(Msg::Playback(PlaybackRequest::VolumeDelta(step)))
+                let target = self.regions.resolve(at)?;
+                Self::scroll(target, delta)
             }
-            // Same `ToggleMute` the `m` key dispatches.
-            PointerGesture::Click { at, .. }
-                if matches!(
-                    self.regions.resolve(at),
-                    Some(RegionTarget::StatusBar(StatusBarTargetId::MutePill))
-                ) =>
-            {
-                Some(Msg::Playback(PlaybackRequest::ToggleMute))
+            PointerGesture::Click { at, .. } => {
+                let target = self.regions.resolve(at)?;
+                Self::press(target)
             }
             _ => None,
         }

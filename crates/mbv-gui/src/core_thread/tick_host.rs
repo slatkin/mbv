@@ -20,7 +20,9 @@ use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
-use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
+use crate::bridge::intent::{
+    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent, GuiPointerGesture,
+};
 use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiSettingsCommand;
 use crate::sections::{DrainHook, marks_for_hook};
@@ -40,6 +42,17 @@ fn pointer_marks_gated(kind: PointerKind) -> bool {
         | PointerKind::ScrollUp
         | PointerKind::Cancel => false,
     }
+}
+
+/// Whether a pointer act marks the gated sections (design D3 rule 1): a press
+/// or a right press, the two kinds [`pointer_marks_gated`] marks. A wheel and a
+/// seek change only the value the surface paints, exactly as a scroll or a
+/// scrub's motion marks none.
+fn pointer_act_marks_gated(gesture: GuiPointerGesture) -> bool {
+    matches!(
+        gesture,
+        GuiPointerGesture::Press | GuiPointerGesture::Context
+    )
 }
 
 impl CoreThread {
@@ -501,17 +514,19 @@ impl ClientTickHost for CoreThread {
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
                 CoreInput::PointerAct(act) => {
-                    // The pointer act (design D8): the component names the
-                    // semantic target it painted. The per-target handling the
-                    // hit map reaches today moves here with the input-system
-                    // retirement, so the act is a documented no-op until then.
+                    // The pointer act (design D8, row 10.4): the component names
+                    // the semantic target it painted and the gesture that
+                    // landed on it, so the core resolves no point. The act
+                    // marks the sections a press's point marks, and the
+                    // daemon-lost dialog's quit choice ends the run as its key
+                    // does.
                     outcome.input_received = true;
-                    self.ledger.mark_all_gated();
-                    tracing::debug!(
-                        target: "gui_commands",
-                        act = ?act,
-                        "the pointer act has no handler yet"
-                    );
+                    if pointer_act_marks_gated(act.gesture) {
+                        self.ledger.mark_all_gated();
+                    }
+                    if self.route_pointer_act(act) {
+                        outcome.quit_requested = true;
+                    }
                 }
                 CoreInput::Layout(report) => {
                     // A `report_layout` applies the layout and marks no

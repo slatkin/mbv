@@ -81,7 +81,7 @@ fn a_press_on_the_player_menu_entry_selects_it() {
         QueuePlaybackTargetId::PlayerMenuEntry,
     ));
     let painted = PaintedChoices::default();
-    let leaf = PlaybackLeaf::new(
+    let mut leaf = PlaybackLeaf::new(
         &mut surface,
         &regions,
         TransportAvailability {
@@ -92,7 +92,10 @@ fn a_press_on_the_player_menu_entry_selects_it() {
         &painted,
     );
     assert_eq!(
-        leaf.press(Position { x: 10.0, y: 10.0 }),
+        leaf.pointer(PointerGesture::Click {
+            at: Position { x: 10.0, y: 10.0 },
+            selection: ClickSelection::Plain,
+        }),
         Some(Msg::Playback(PlaybackRequest::PlayerMenuSelect))
     );
 }
