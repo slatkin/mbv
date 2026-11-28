@@ -9,6 +9,9 @@
 //! `book_content::chapter_rows`, `hero_content_abs_book`), so the two
 //! Clients cannot drift.
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use mbv_emby_model::saturating_i64_from_f64;
 use mbv_emby_model::seconds_to_ticks;
 use mbv_ui_model::audiobookshelf_browse::BookRow;

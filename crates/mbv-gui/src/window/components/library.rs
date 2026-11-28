@@ -52,7 +52,7 @@ use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::state::LibraryState;
-use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
 
@@ -123,8 +123,6 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // the Status bar's facts; and the neutral Library section, whose list and
     // Hero frames drive the mounts (design D6); and the right-click item menu
     // the window last opened.
-    let list_section = library.sections.library_list.cloned();
-    let detail_section = library.sections.library_detail.cloned();
     let status = library.sections.status.cloned();
     let menu = library.sections.row_menu.cloned();
     // The neutral Library section (design D6): the shown list and Hero frames.
@@ -141,27 +139,18 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // tab, a window digit, a router tab step, and the launch restore's open
     // all change `current_tab`, so one check covers them all. The first value
     // seen only sets the baseline.
-    let watched_list = library.sections.library_list;
+    let watched_section = library.sections.library;
     let destination_reset = library.clone();
     let reset_anchor = anchor;
     use_effect(move || {
-        let list = watched_list.cloned();
-        let current_tab = list.as_deref().and_then(|list| list.current_tab);
+        let section = watched_section.cloned();
+        let current_tab = section.as_ref().and_then(|section| section.current_tab);
         // Another destination opens no pointer-anchored menu: the point a
         // level wrote belonged to the list that left the panel.
         if destination_reset.settle_destination_tab(current_tab) {
             reset_anchor.close();
         }
     });
-
-    // The presented destination tabs and the active one (design D2): the
-    // top bar paints them. The tabs are small and bounded by the tab count,
-    // so they stay cloned (`share-gui-sections-by-rc` non-goal).
-    let tabs = list_section
-        .as_ref()
-        .map(|list| list.tabs.clone())
-        .unwrap_or_default();
-    let current_tab = list_section.as_ref().and_then(|list| list.current_tab);
 
     // Whether the Hero sits beside the list rather than over it.
     let arrangement = props.arrangement;
@@ -179,12 +168,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // content carries the named item's entries. It belongs to the Library,
     // not to one destination, so a row of any destination opens it. A press
     // runs the entry the core built, resolved by that item's stable id.
-    let menu_point = anchor.point().or_else(|| {
-        ui.row_menu.as_ref().map(|menu| MenuPoint {
-            x: menu.x,
-            y: menu.y,
-        })
-    });
+    let menu_point = anchor.point();
     let menu_open = match (menu.as_ref(), menu_point) {
         (Some(menu), Some(point)) if !menu.entries.is_empty() => Some((menu, point)),
         _ => None,
@@ -320,10 +304,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
             // region, closing the column with the Search field and the
             // location while the panel paints.
             LibraryStatusBar {
-                tabs,
-                current_tab,
-                list: list_section,
-                detail: detail_section,
+                section: neutral,
                 status,
             }
             if let Some((menu, point)) = menu_open {

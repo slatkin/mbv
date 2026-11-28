@@ -154,11 +154,7 @@ impl CoreThread {
     fn accept_list(&mut self, intent: &GuiListIntent, outcome: &mut TickOutcome) {
         outcome.input_received = true;
         self.ledger.mark_all_gated();
-        // The Music tree's last open-albums-in-view report (`gui-component-
-        // `architecture`): the set the header's Refresh act names, copied out
-        // of the store so a route that writes it never meets the read.
-        let open_albums = self.core.gui.music_open_albums_in_view.clone();
-        match intents::resolve_list(&self.ledger.painted_frames(), intent, &open_albums) {
+        match intents::resolve_list(&mut self.core, self.ledger.painted_frames(), intent) {
             Some(ResolvedCommand::Library(command)) => {
                 // The Library panel's command path (add-gui-library-panel
                 // design D2): the Panel-focus adapter sets the Library focus
@@ -196,7 +192,9 @@ impl CoreThread {
     fn accept_hero(&mut self, intent: &GuiHeroIntent, outcome: &mut TickOutcome) {
         outcome.input_received = true;
         self.ledger.mark_all_gated();
-        if let Some(command) = intents::resolve_hero(&self.ledger.painted_frames(), intent) {
+        if let Some(command) =
+            intents::resolve_hero(&mut self.core, self.ledger.painted_frames(), intent)
+        {
             self.apply_panel_focus(PanelFocus::Library);
             self.core.apply_gui_library_command(command);
         } else {

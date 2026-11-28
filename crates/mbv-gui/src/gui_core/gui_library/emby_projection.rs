@@ -14,6 +14,9 @@
 //! collections included, and music ordinary through the derivation's music
 //! exception.
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use std::collections::HashMap;
 use std::collections::HashSet;
 

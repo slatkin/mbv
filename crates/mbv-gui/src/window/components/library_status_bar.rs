@@ -32,37 +32,24 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::chrome::GuiStatusBar;
-use crate::bridge::frame::library::{GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame};
+use crate::bridge::frame::library::GuiLibrarySection;
 use crate::window::components::bar::{
     Bar, BarGap, BarGroup, BarInk, BarLook, BarPill, BarSlot, BarText,
 };
 use crate::window::components::control::pill::{PillKind, PillTone};
-use crate::window::library::status::library_location;
 use crate::window::sections::SectionRef;
 
 /// The props of the Library Status bar (the `LibraryStatusBar` props,
 /// in order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryStatusBarProps {
-    /// The presented destination tabs and the active one (design D2): the
-    /// location's first segment. While the Home content is present the
-    /// location's segments come from it.
-    pub tabs: Vec<GuiLibraryTabFrame>,
-    /// The active tab's position, or `None` while the active destination is
-    /// not one of the tabs.
-    pub current_tab: Option<usize>,
-    /// The Library list section (gui-change-driven-sections design D8): the
-    /// location's destination, the selected collections, and the selected
-    /// row's title. `None` while no destination is active. The handle is the
-    /// one the panel paints from (`share-gui-sections-by-rc` design D3), so
-    /// a bar repaint clones no list's rows.
+    /// The Library section: its location segments, which the core mints from
+    /// the active destination, so the bar names no destination itself. `None`
+    /// while no destination is active. The handle is the one the panel paints
+    /// from (`share-gui-sections-by-rc` design D3), so a bar repaint clones no
+    /// list's rows.
     #[props(default)]
-    pub list: Option<SectionRef<GuiLibraryList>>,
-    /// The active destination's detail part: the picked item's Hero title,
-    /// and the selected row the location names. `None` while no destination
-    /// is active, as the same one handle.
-    #[props(default)]
-    pub detail: Option<SectionRef<GuiLibraryDetail>>,
+    pub section: Option<SectionRef<GuiLibrarySection>>,
     /// The armed prefix (design D10): it paints at the bar's left edge while
     /// armed.
     pub status: GuiStatusBar,
@@ -74,12 +61,13 @@ pub struct LibraryStatusBarProps {
 /// 2026-11-19).
 #[component]
 pub fn LibraryStatusBar(props: LibraryStatusBarProps) -> Element {
-    let location = library_location(
-        &props.tabs,
-        props.current_tab,
-        props.list.as_deref(),
-        props.detail.as_deref(),
-    );
+    // The location line the canvas paints: the core's segments, joined by the
+    // canvas's separator.
+    let location = props
+        .section
+        .as_deref()
+        .map(|section| section.location.join(" › "))
+        .unwrap_or_default();
     let prefix = if props.status.prefix_armed {
         vec![BarSlot::Pill(
             BarPill::new("PREFIX", PillKind::Label)

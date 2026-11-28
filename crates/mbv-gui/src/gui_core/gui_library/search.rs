@@ -14,6 +14,9 @@
 //! neither can starve the other. The TUI's component state and its drain are
 //! unchanged, and the TUI never reads this store.
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use mbv_emby::EmbyError;
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::search_sidebar::is_navigable_type;
@@ -132,6 +135,30 @@ impl GuiCore {
     #[must_use]
     pub fn gui_search_projection(&self) -> Option<GuiSearchProjection> {
         search_projection(&self.gui)
+    }
+
+    /// The Search results' neutral list frame, `None` while the field is
+    /// closed: the one section the window's results paint.
+    #[must_use]
+    pub fn gui_search_list_frame(&self) -> Option<crate::bridge::frame::list::GuiListFrame> {
+        self.gui_search_projection()
+            .map(|projection| self::neutral::list_frame(&projection))
+    }
+
+    /// The Search results' list identity: the id a result's `GuiListAct` names.
+    #[must_use]
+    pub(crate) fn gui_search_list_id() -> crate::bridge::frame::list::GuiListId {
+        self::neutral::list_id()
+    }
+
+    /// The command one Search results act runs: the press and the double-click
+    /// open the item the row names.
+    pub(crate) fn resolve_search_list(
+        &self,
+        act: &crate::bridge::intent::GuiListAct,
+    ) -> Option<super::GuiLibraryCommand> {
+        let projection = self.gui_search_projection()?;
+        self::resolve::resolve(&projection, act)
     }
 }
 

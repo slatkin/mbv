@@ -18,6 +18,9 @@
 //! `GuiCore` entry as a one-line call (design D4), so the steps other GUI
 //! modules read stay reachable through the `App` they hold.
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use mbv_feed::FeedPlatform;
 use mbv_queue::FeedEntry;
 use mbv_ui_model::library_hero::producers::hero_content_feed;

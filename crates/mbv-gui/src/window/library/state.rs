@@ -12,11 +12,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::gui_core::GuiCollections;
-use crate::gui_core::{GuiCollectionTarget, GuiLibraryView, GuiListSort, GuiSortTarget};
-
-use crate::bridge::frame::library::{GuiCollectionsFrame as _, GuiLibraryDetail, GuiLibraryList};
-use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
+use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::library::GuiLibraryCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::Clock;
@@ -185,13 +182,13 @@ impl LibraryState {
         }
     }
 
-    /// Whether the Library panel shows (design D2, D10, D12): the
-    /// `libraryList` section's value names an active destination to paint. The
-    /// window mounts the panel on this one fact and the key router gates on
-    /// it, so no Library key acts while the panel paints nothing.
+    /// Whether the Library panel shows (design D2, D10, D12): the Library
+    /// section's value names an active destination to paint. The window mounts
+    /// the panel on this one fact and the key router gates on it, so no Library
+    /// key acts while the panel paints nothing.
     #[must_use]
-    pub fn library_shown(list: Option<&GuiLibraryList>) -> bool {
-        list.is_some()
+    pub fn library_shown(section: Option<&GuiLibrarySection>) -> bool {
+        section.is_some()
     }
 
     /// Whether the active destination paints a Hero (design D4, D12;
@@ -202,25 +199,11 @@ impl LibraryState {
     /// paints.
     #[must_use]
     fn library_paints_hero(&self) -> bool {
-        let favourites_hero = {
-            let list = self.sections.library_list.peek();
-            super::favourites::favourites_part(list.as_deref())
-                .is_some_and(|part| part.hero.is_some())
-        };
-        if favourites_hero {
-            return true;
-        }
-        let detail = self.sections.library_detail.peek();
-        match detail.as_deref() {
-            Some(GuiLibraryDetail::Music(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Home(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Shows(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Emby(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Audiobooks(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Podcasts(detail)) => detail.hero.is_some(),
-            Some(GuiLibraryDetail::Feeds(detail)) => detail.hero.is_some(),
-            None => false,
-        }
+        self.sections
+            .library
+            .peek()
+            .as_deref()
+            .is_some_and(|section| section.hero.is_some())
     }
 
     /// Open the list's filter: `/` while the pointer rests over the Library
@@ -246,68 +229,6 @@ impl LibraryState {
     pub fn accept_library_filter(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| ui.filter_open = false);
-    }
-
-    /// Ask for a collection row to be pressed (gui-collection-dropdown design
-    /// D5, D6): the All row and the Clear control send All, and every other key
-    /// toggles its collection. The frame names the destination, so every
-    /// collection destination shares this one press path.
-    pub fn press_collection(&self, collections: &GuiCollections, key: &str) {
-        self.press_collection_target(&collections.target, key);
-    }
-
-    /// Report the stable ids of the rows a destination paints, plus the
-    /// shell's overscan (gui-delineated-rows design D7): the core resolves each
-    /// id's row art source and queues its fetch once navigation is idle. The
-    /// scope names the list whose rows these are, so a set of a list that is
-    /// not the active destination queues nothing.
-    pub fn report_rows_in_view(&self, scope: GuiRowArtScopeFrame, ids: Vec<String>) {
-        self.link
-            .library(GuiLibraryCommand::RowsInView { scope, ids });
-    }
-
-    /// Refresh the active destination (gui-list-header-buttons design D7): the
-    /// flat lettered lists and Shows name no album id, so the core's
-    /// per-destination dispatcher resolves the scope itself — Shows reloads the
-    /// children of the open rows its in-view report holds — and reloads the
-    /// destination's content in place. Music's tree refresh names the open
-    /// album rows in view through its own resolver (task 7.2) once the window
-    /// reports them. The window keeps its pick, filter, scroll, and open state
-    /// (spec "A refresh of an open album in view").
-    pub fn refresh_library_list(&self) {
-        self.link.library(GuiLibraryCommand::Refresh {
-            album_ids: Vec::new(),
-        });
-    }
-
-    /// Ask for a collection row of one destination `target` to be pressed
-    /// (gui-collection-dropdown design D5): the dropdown's All row and
-    /// checkbox rows capture the target alone, so a repaint clones no whole
-    /// frame into a kept-alive handler.
-    pub fn press_collection_target(&self, target: &GuiCollectionTarget, key: &str) {
-        self.link
-            .library(GuiCollections::pressed_target(target, key));
-    }
-
-    /// Set one flat list's sort (gui-flat-list-sort design D7): the command
-    /// names the target and the chosen sort. The filter text stays: it
-    /// narrows the reordered rows. Every Library list paints through the
-    /// levels now (tasks 6.4, 7.2, 7.3), so each keeps its offset in the
-    /// window's list map (design D11), whose level resets it when its own
-    /// sort control sends the act.
-    pub fn select_list_sort(&self, target: GuiSortTarget, sort: GuiListSort) {
-        self.link
-            .library(GuiLibraryCommand::ListSort { target, sort });
-    }
-
-    /// Select the destination's one view (gui-collection-dropdown design D8;
-    /// emby-favourites design D5): the command names the library and the
-    /// view. The dropdown's own press handler closes the popover; this method
-    /// sends only the selection, so a caller that reuses the open state
-    /// cannot send it twice.
-    pub fn select_library_view(&self, lib_idx: usize, view: GuiLibraryView) {
-        self.link
-            .library(GuiLibraryCommand::LibrarySetView { lib_idx, view });
     }
 
     /// Open or close the collection dropdown (design D7): a press on the trigger opens it when it is
@@ -600,44 +521,6 @@ impl LibraryState {
         ui.with_mut(|ui| ui.item_menu_open = false);
     }
 
-    /// The row-menu identity of a Library destination row: the row's stable
-    /// Service id, which the core resolves against its destination's stores.
-    #[must_use]
-    pub fn row_menu_item(item_id: String) -> crate::gui_core::GuiLibraryMenuRow {
-        crate::gui_core::GuiLibraryMenuRow::Item(item_id)
-    }
-
-    /// Open the right-click item menu for `row` (the row-menu command): the
-    /// next frame carries the row's full entries for the menu to paint at the
-    /// pointer position, and a chosen entry sends its index for that row. The
-    /// Hero's own menu closes with it — one menu is up at a time.
-    pub fn open_library_row_menu(&self, row: crate::gui_core::GuiLibraryMenuRow, x: f32, y: f32) {
-        self.link
-            .library(GuiLibraryCommand::RowMenu { row: row.clone() });
-        let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            ui.item_menu_open = false;
-            ui.row_menu = Some(RowMenu { row, x, y });
-        });
-    }
-
-    /// Open a row's item menu from its right-click (design D8, D15): the row's own
-    /// stable identity, or nothing when the row names no item — a letter heading, a spacer,
-    /// or a node the Service does not resolve. Every destination's list opens its
-    /// menu through this one call, so the pointer rule cannot drift between tabs.
-    /// The Dioxus handler calls `prevent_default` itself and reads the event's
-    /// client coordinates; the open-or-drop decision lives here.
-    pub fn open_row_menu_at(
-        &self,
-        row: Option<crate::gui_core::GuiLibraryMenuRow>,
-        x: f32,
-        y: f32,
-    ) {
-        if let Some(row) = row {
-            self.open_library_row_menu(row, x, y);
-        }
-    }
-
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu
     /// closes and the Narrow Hero overlay paints for the row the right-click
     /// selected. It is the only way the overlay opens.
@@ -659,9 +542,7 @@ impl LibraryState {
 
     /// Run the right-click menu's entry at `index` for the row the core's own
     /// menu frame names: the same menu-entry command the Hero's menu sends,
-    /// resolved by that row's stable id in the core. The panel passes the row it
-    /// painted, so a list level's menu and an old painter's menu run the same
-    /// command.
+    /// resolved by that row's stable id in the core.
     pub fn run_library_row_menu_entry(
         &self,
         row: crate::gui_core::GuiLibraryMenuRow,
@@ -673,11 +554,8 @@ impl LibraryState {
 }
 
 mod dropdown;
-mod hero;
-mod hover;
 
 pub use dropdown::DropdownState;
-pub use hover::RowHoverPresses;
 
 #[cfg(test)]
 mod tests;

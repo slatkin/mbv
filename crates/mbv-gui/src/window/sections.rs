@@ -18,14 +18,12 @@ use dioxus_native::prelude::*;
 use mbv_client_core::NowPlayingMediaKind;
 
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
-use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiSearchFrame,
-};
+use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
+use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiScrubberHover, GuiTransportAvailability,
 };
-use crate::bridge::frame::playlists::GuiPlaylistsFrame;
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::theme::{GuiRole, GuiTheme};
@@ -74,28 +72,21 @@ pub struct Sections {
     /// The live toasts the toast stack paints as floating cards, oldest
     /// first (design D6 of `gui-floating-toasts`).
     pub toasts: Signal<GuiToasts>,
-    /// The neutral Library section: the shown list and Hero, `None` while no
-    /// destination presents one, as the one handle every reader clones.
+    /// The Library section: the shown list and Hero, the destination tabs, and
+    /// the Status bar's location, `None` while no destination presents one, as
+    /// the one handle every reader clones.
     pub library: Signal<Option<SectionRef<GuiLibrarySection>>>,
-    /// The Library list: the destination tabs and the active destination's
-    /// list part, `None` while no presented destination is active, as the one
-    /// handle every reader clones.
-    pub library_list: Signal<Option<SectionRef<GuiLibraryList>>>,
-    /// The Library detail: the active destination's selection, Hero,
-    /// Workspace, and playing marks, `None` while no presented destination
-    /// is active, as the one handle every reader clones.
-    pub library_detail: Signal<Option<SectionRef<GuiLibraryDetail>>>,
     /// The right-click item menu the window last opened, `None` while none
     /// is open.
     pub row_menu: Signal<Option<GuiLibraryRowMenuFrame>>,
-    /// The Search section's results, `None` while the field is closed, as the
+    /// The Search results' list frame, `None` while the field is closed, as the
     /// one handle every reader clones.
-    pub search: Signal<Option<SectionRef<GuiSearchFrame>>>,
+    pub search: Signal<Option<SectionRef<GuiListFrame>>>,
     /// The Settings screen, `None` while the screen is closed, as the one
     /// handle every reader clones.
     pub settings: Signal<Option<SectionRef<GuiSettingsFrame>>>,
-    /// The Playlists screen, `None` while the screen is closed.
-    pub playlists: Signal<Option<GuiPlaylistsFrame>>,
+    /// The Playlists screen's list frame, `None` while the screen is closed.
+    pub playlists: Signal<Option<GuiListFrame>>,
     /// Whether a section batch has arrived: the window paints the main
     /// content while this holds and the `attach` section is `None`, and the
     /// attach screen before that — the wait before the first batch is not
@@ -131,8 +122,6 @@ struct Held {
     status: Option<u64>,
     toasts: Option<u64>,
     library: Option<u64>,
-    library_list: Option<u64>,
-    library_detail: Option<u64>,
     row_menu: Option<u64>,
     search: Option<u64>,
     settings: Option<u64>,
@@ -167,8 +156,6 @@ impl Sections {
             status: Signal::new(fresh_status()),
             toasts: Signal::new(fresh_toasts()),
             library: Signal::new(None),
-            library_list: Signal::new(None),
-            library_detail: Signal::new(None),
             row_menu: Signal::new(None),
             search: Signal::new(None),
             settings: Signal::new(None),
@@ -176,16 +163,6 @@ impl Sections {
             connected: Signal::new(false),
             held: Signal::new(Held::default()),
         }
-    }
-
-    /// The revision of the `libraryList` section the window holds (D6),
-    /// `None` before the first batch carries one. The row memo keys the
-    /// carried artists on it: a section's value at one revision is immutable,
-    /// so equal revisions carry equal content and the memo's hit test stays
-    /// cheap in the content's size.
-    #[must_use]
-    pub fn library_list_revision(&self) -> Option<u64> {
-        self.held.peek().library_list
     }
 
     /// Write a batch into the section signals (D6): each present section
@@ -217,8 +194,6 @@ impl Sections {
             status,
             toasts,
             library,
-            library_list,
-            library_detail,
             row_menu,
             search,
             settings,
@@ -244,18 +219,6 @@ impl Sections {
             library.as_ref(),
             &mut held.library,
             self.library,
-            shared_option,
-        );
-        write_shared(
-            library_list.as_ref(),
-            &mut held.library_list,
-            self.library_list,
-            shared_option,
-        );
-        write_shared(
-            library_detail.as_ref(),
-            &mut held.library_detail,
-            self.library_detail,
             shared_option,
         );
         write(row_menu.as_ref(), &mut held.row_menu, self.row_menu);

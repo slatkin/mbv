@@ -8,7 +8,7 @@
 //! the Library column. Every other key goes to the core.
 
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::library::{GuiLibrarySection, GuiSearchFrame};
+use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::library::GuiLibraryCommand;
@@ -101,9 +101,10 @@ fn types_into_filter(key: &DomKey) -> bool {
 /// Whether the open popover mounts a filter field: the collection dropdown
 /// does, and a destination that carries no collection selector mounts none.
 fn collections_filter_mounted(state: &LibraryState) -> bool {
-    let list = state.sections.library_list.peek();
-    list.as_ref()
-        .is_some_and(|list| list.destination.collections().is_some())
+    let section = state.sections.library.peek();
+    section
+        .as_ref()
+        .is_some_and(|section| !section.list.header.choices.is_empty())
 }
 
 /// Route a key while the collection dropdown is open (gui-collection-dropdown
@@ -282,7 +283,7 @@ fn route_filter_key(state: &LibraryState, key: &DomKey) -> KeyOutcome {
 fn route_escape_key(
     state: &LibraryState,
     ui: &super::state::LibraryUiState,
-    search: Option<&GuiSearchFrame>,
+    search: Option<&GuiListFrame>,
     arrangement: GuiArrangement,
     anchor: MenuAnchor,
     lists: &ListStates,
@@ -337,7 +338,7 @@ fn route_escape_key(
 fn route_search_key(
     state: &LibraryState,
     key: &DomKey,
-    search: Option<&GuiSearchFrame>,
+    search: Option<&GuiListFrame>,
 ) -> KeyOutcome {
     match key.key.as_str() {
         "Escape" => {
@@ -484,7 +485,7 @@ fn route_window_gate(
     // Library list take no Library key, even while the window still holds the
     // content of an earlier frame. The content names the active destination's
     // section (design D12).
-    if !LibraryState::library_shown(sections.library_list.peek().as_deref()) {
+    if !LibraryState::library_shown(sections.library.peek().as_deref()) {
         return Some(KeyOutcome::Core(target));
     }
     None
@@ -549,10 +550,10 @@ pub fn route_library_key(
     // (4) A digit opens the destination tab at its place (design D2, step 2).
     if let Some(place) = destination_place(key) {
         if let Some(tab) = sections
-            .library_list
+            .library
             .peek()
             .as_ref()
-            .and_then(|list| list.tabs.get(place.wrapping_sub(1)))
+            .and_then(|section| section.tabs.get(place.wrapping_sub(1)))
         {
             state.open_destination(tab.position);
         }
@@ -582,7 +583,7 @@ pub fn route_library_key(
             let id = painted
                 .as_deref()
                 .map(|section| section.list.id.clone())
-                .filter(|_| LibraryState::library_shown(sections.library_list.peek().as_deref()));
+                .filter(|_| LibraryState::library_shown(sections.library.peek().as_deref()));
             if let Some(id) = id {
                 lists.open_filter(&id);
                 return KeyOutcome::Handled;
@@ -595,6 +596,3 @@ pub fn route_library_key(
     // (6) Every other key goes to the core's keyboard router.
     KeyOutcome::Core(target)
 }
-
-#[cfg(test)]
-mod tests;

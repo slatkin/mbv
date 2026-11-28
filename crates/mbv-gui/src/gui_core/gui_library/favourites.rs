@@ -14,6 +14,9 @@
 //! function over the `App` the GUI core owns and the GUI Client's state beside
 //! it, with the `GuiCore` entries as one-line calls (design D4).
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use mbv_client_core::dispatch::notify::ToastSeverity;
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::sort_filter::effective_sort_str;

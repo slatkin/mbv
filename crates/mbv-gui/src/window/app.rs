@@ -38,7 +38,6 @@ use crate::window::layout::{
     use_layout_reporter,
 };
 use crate::window::library::keys::route_library_key;
-use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -327,16 +326,14 @@ pub(crate) struct HeaderFacts {
 /// Read the header's facts from the sections the frame carries.
 #[must_use]
 pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
-    let list = sections.library_list.cloned();
-    let detail = sections.library_detail.cloned();
+    let section = sections.library.cloned();
     HeaderFacts {
-        tabs: list
+        tabs: section
             .as_ref()
-            .map(|list| list.tabs.clone())
+            .map(|section| section.tabs.clone())
             .unwrap_or_default(),
-        current_tab: list.as_ref().and_then(|list| list.current_tab),
-        home_active: library_pair(list.as_deref(), detail.as_deref())
-            .is_some_and(|pair| matches!(pair, LibraryPair::Home(..))),
+        current_tab: section.as_ref().and_then(|section| section.current_tab),
+        home_active: section.as_ref().is_some_and(|section| section.home_active),
     }
 }
 
@@ -531,7 +528,7 @@ pub fn App() -> Element {
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
-    let has_library_list = sections.library_list.read().is_some();
+    let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());
     let arrangement = library_arrangement(container_size, widths.queue);
@@ -542,7 +539,7 @@ pub fn App() -> Element {
     // window holds the active destination's content, whose painters the
     // panel mounts. The key router gates on the same fact. (`libraryShown`
     // of `lib/library/state.ts`; its port lands with task 6.1.)
-    let panel_shows = has_library_list || playlists_open;
+    let panel_shows = has_library_section || playlists_open;
     // The panel row's two columns (design D8): both in every arrangement but
     // Mini, which shows the Mini view's pick. The header's destination press
     // flips that pick while Mini holds; the Playlists screen is the Library
@@ -742,7 +739,7 @@ pub fn App() -> Element {
                             {library_column(
                                 library_visible,
                                 playlists_open,
-                                has_library_list,
+                                has_library_section,
                                 arrangement,
                                 widths,
                             )}

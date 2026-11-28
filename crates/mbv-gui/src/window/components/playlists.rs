@@ -22,8 +22,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListId, GuiRowKey};
-use crate::bridge::frame::playlists::{GuiPlaylistsFrame, rename_field_key};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::playlists::rename_field_key;
 use crate::bridge::playlists::{GuiPlaylistAction, GuiPlaylistsCommand};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -136,7 +136,7 @@ fn run_control(
     link: &CoreLink,
     states: &ListStates,
     list_id: &GuiListId,
-    frame: &GuiPlaylistsFrame,
+    frame: &GuiListFrame,
     pick: &Pick,
     control: Control,
 ) {
@@ -161,44 +161,74 @@ fn run_control(
 
 /// The pick the row `key` names, `None` for a key the frame no longer holds:
 /// a playlist row first, then an item of the open playlist.
-fn pick_for_key(frame: &GuiPlaylistsFrame, key: &GuiRowKey) -> Option<Pick> {
-    if frame
-        .playlists
-        .iter()
-        .any(|playlist| playlist.id == key.as_str())
-    {
-        return Some(Pick::Playlist(key.as_str().to_owned()));
+fn pick_for_key(frame: &GuiListFrame, key: &GuiRowKey) -> Option<Pick> {
+    let mut parent: Option<&GuiRowKey> = None;
+    for row in frame.rows.iter() {
+        match row.role {
+            GuiRowRole::Root => {
+                if row.key == *key {
+                    return Some(Pick::Playlist(key.as_str().to_owned()));
+                }
+                parent = Some(&row.key);
+            }
+            GuiRowRole::Leaf if row.key == *key => {
+                return parent.map(|playlist| Pick::Item {
+                    playlist: playlist.as_str().to_owned(),
+                    item: key.as_str().to_owned(),
+                });
+            }
+            _ => {}
+        }
     }
-    let open = frame.open.as_ref()?;
-    open.items
-        .iter()
-        .any(|item| item.id == key.as_str())
-        .then(|| Pick::Item {
-            playlist: open.id.clone(),
-            item: key.as_str().to_owned(),
-        })
+    None
 }
 
 /// The name and detail line the hero titles itself with, `None` when the
 /// pick names a row the frame no longer holds.
-fn pick_title(frame: &GuiPlaylistsFrame, pick: &Pick) -> Option<(String, String)> {
+fn pick_title(frame: &GuiListFrame, pick: &Pick) -> Option<(String, String)> {
     match pick {
-        Pick::Playlist(id) => frame
-            .playlists
-            .iter()
-            .find(|playlist| &playlist.id == id)
-            .map(|playlist| {
-                (
-                    playlist.name.clone(),
-                    format!("{} items", playlist.item_count),
-                )
-            }),
+        Pick::Playlist(id) => {
+            let row = root_row(frame, id)?;
+            let count = row.cells.trailing.as_ref()?;
+            Some((row.cells.title.clone(), format!("{} items", count.text)))
+        }
         Pick::Item { playlist, item } => {
-            let open = frame.open.as_ref().filter(|open| &open.id == playlist)?;
-            let row = open.items.iter().find(|row| &row.id == item)?;
-            Some((row.name.clone(), format!("In {}", open.name)))
+            let open = root_row(frame, playlist)?;
+            let row = frame
+                .rows
+                .iter()
+                .find(|row| row.role == GuiRowRole::Leaf && row.key.as_str() == item)?;
+            Some((row.cells.title.clone(), format!("In {}", open.cells.title)))
         }
     }
+}
+
+/// The tree's root row keyed `id`: one saved playlist.
+fn root_row<'a>(frame: &'a GuiListFrame, id: &str) -> Option<&'a GuiListRowFrame> {
+    frame
+        .rows
+        .iter()
+        .find(|row| row.role == GuiRowRole::Root && row.key.as_str() == id)
+}
+
+/// The root rows the tree holds open: each one whose items the frame carries.
+fn open_keys(frame: &GuiListFrame) -> Vec<GuiRowKey> {
+    let mut open: Vec<GuiRowKey> = Vec::new();
+    let mut root: Option<GuiRowKey> = None;
+    for row in frame.rows.iter() {
+        match row.role {
+            GuiRowRole::Root => root = Some(row.key.clone()),
+            GuiRowRole::Leaf => {
+                if let Some(root) = root.as_ref()
+                    && open.last() != Some(root)
+                {
+                    open.push(root.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    open
 }
 
 /// The props of the screen.
@@ -244,12 +274,8 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
         let Some(frame) = sections.playlists.cloned() else {
             return;
         };
-        let id = frame.list_id();
-        let open: Vec<GuiRowKey> = frame
-            .open
-            .iter()
-            .map(|open| GuiRowKey::new(open.id.clone()))
-            .collect();
+        let id = frame.id.clone();
+        let open = open_keys(&frame);
         sync_states.mirror(&id, |state| {
             if state.open != open {
                 state.open = open;
@@ -261,8 +287,8 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
             .as_ref()
             .and_then(|key| pick_for_key(&frame, key))
             .is_some();
-        if !held && let Some(first) = frame.playlists.first() {
-            let key = GuiRowKey::new(first.id.clone());
+        if !held && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root) {
+            let key = first.key.clone();
             sync_states.mirror(&id, move |state| state.selected = Some(key));
         }
     });
@@ -270,7 +296,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
     let Some(frame) = sections.playlists.cloned() else {
         return rsx! {};
     };
-    let list_id = frame.list_id();
+    let list_id = frame.id.clone();
     let wide = props.arrangement == GuiArrangement::Wide;
     let state = states.state(&list_id);
     // The first playlist is picked until the user picks a row.
@@ -280,9 +306,10 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
         .and_then(|key| pick_for_key(&frame, key))
         .or_else(|| {
             frame
-                .playlists
-                .first()
-                .map(|playlist| Pick::Playlist(playlist.id.clone()))
+                .rows
+                .iter()
+                .find(|row| row.role == GuiRowRole::Root)
+                .map(|row| Pick::Playlist(row.key.as_str().to_owned()))
         });
     // The right-click menu names the row the tree's right-press picked: the
     // level's context press picks first and the act opens at the pointer, so
@@ -308,7 +335,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
             } else {
                 "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
             },
-            LibraryTreeView { frame: frame.list_frame() }
+            LibraryTreeView { frame: frame.clone() }
         }
     };
     let hero = rsx! {
@@ -423,7 +450,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
 /// The hero: the picked row's title and its control set, or a hint while no
 /// row is picked.
 fn hero_pane(
-    frame: &GuiPlaylistsFrame,
+    frame: &GuiListFrame,
     link: &CoreLink,
     states: &ListStates,
     list_id: &GuiListId,

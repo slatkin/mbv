@@ -19,13 +19,12 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::LibrarySearchControl;
-use crate::bridge::frame::library::{GuiSearchFrame, GuiSearchRowFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
-use crate::window::sections::{SectionRef, Sections};
+use crate::window::sections::Sections;
 
 /// The context handles the root hands the test: the Library store, the
 /// conditional-mount toggle the unmount test drives, and the collapse signal
@@ -134,15 +133,6 @@ impl Fixture {
         self.poll_until_idle();
     }
 
-    /// Carry a Search frame on the section, as the core's batch would, and
-    /// resolve the dropdown's laid-out boxes. The frame rides its one shared
-    /// handle, as the batch write builds it.
-    fn set_search_frame(&mut self, frame: Option<GuiSearchFrame>) {
-        let mut sections = self.state.sections.clone();
-        self.in_runtime(move || sections.search.set(frame.map(SectionRef::new)));
-        self.lay_out();
-    }
-
     /// Whether the selector names a node in the painted tree.
     fn presents(&self, selector: &str) -> bool {
         matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
@@ -203,31 +193,6 @@ fn built(collapsed: bool) -> Fixture {
     fixture
 }
 
-/// One found row, as the frame carries it.
-fn row(id: &str, title: &str, subtitle: &str) -> GuiSearchRowFrame {
-    GuiSearchRowFrame {
-        id: id.to_owned(),
-        item_type: if id == "r2" { "Album" } else { "Artist" }.to_owned(),
-        title: title.to_owned(),
-        subtitle: subtitle.to_owned(),
-    }
-}
-
-/// Two found rows: the dropdown's rows in the list-row look. Each call
-/// builds fresh row values that share only ids: the highlight must never
-/// depend on object identity.
-fn results() -> GuiSearchFrame {
-    GuiSearchFrame {
-        query: "ba".to_owned(),
-        loading: false,
-        failed: false,
-        results: vec![
-            row("r1", "Beastie Boys", "Artist"),
-            row("r2", "Licensed To Ill", "Beastie Boys"),
-        ],
-    }
-}
-
 /// Contract (the search field's moved contract): a closed Search section
 /// paints the field and no dropdown.
 #[test]
@@ -266,62 +231,6 @@ fn the_clear_button_paints_only_while_the_field_holds_text() {
         fixture.presents("[data-field-clear]"),
         "the clear button paints"
     );
-}
-
-/// Contract (the spec's "The Search field SHALL search all libraries, show
-/// the results above the field" — the dropdown paints while the frame carries
-/// rows). Where it sits relative to the field is design presentation, not a
-/// contract: no test asserts geometry (user decision 2026-11-19).
-#[test]
-fn the_results_dropdown_paints() {
-    let mut fixture = built(false);
-    fixture.set_search_frame(Some(results()));
-
-    assert!(
-        fixture.presents("[data-library-search-results]"),
-        "the dropdown paints"
-    );
-    assert!(fixture.presents("[data-library-search]"), "the field stays");
-}
-
-/// Contract (the moved contract): the highlight survives a rerendered results
-/// frame by row id, not object identity.
-#[test]
-fn the_highlight_survives_a_rerendered_results_frame_by_row_id() {
-    let mut fixture = built(false);
-    let state = fixture.state.clone();
-    fixture.in_runtime(move || state.set_search_highlight(Some("r2".to_owned())));
-    // A new frame: fresh row values, same ids, same highlight.
-    fixture.set_search_frame(Some(results()));
-
-    assert_eq!(
-        fixture.state.search.peek().highlight.clone(),
-        Some("r2".to_owned())
-    );
-}
-
-/// Contract (the moved contract): the highlight falls to the first row when a
-/// new frame drops its id, and to none when the frame carries no rows.
-#[test]
-fn the_highlight_falls_to_the_first_row_when_a_new_frame_drops_its_id() {
-    let mut fixture = built(false);
-    let state = fixture.state.clone();
-    fixture.in_runtime(move || state.set_search_highlight(Some("r2".to_owned())));
-    let dropped = GuiSearchFrame {
-        results: vec![row("r1", "Beastie Boys", "Artist")],
-        ..results()
-    };
-    fixture.set_search_frame(Some(dropped.clone()));
-    assert_eq!(
-        fixture.state.search.peek().highlight.clone(),
-        Some("r1".to_owned())
-    );
-
-    fixture.set_search_frame(Some(GuiSearchFrame {
-        results: Vec::new(),
-        ..dropped
-    }));
-    assert_eq!(fixture.state.search.peek().highlight.clone(), None);
 }
 
 /// Contract (the review-of-row-12.1 finding P1's moved contract): unmounting

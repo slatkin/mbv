@@ -28,6 +28,7 @@ mod launch;
 mod library_view;
 mod list_sort;
 pub(crate) mod marks;
+mod music;
 pub(crate) mod podcasts;
 mod podcasts_projection;
 mod projection;
@@ -35,6 +36,7 @@ pub(crate) mod refresh;
 mod request;
 mod rows_in_view;
 mod search;
+pub(crate) mod section;
 mod shows;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
@@ -51,7 +53,7 @@ pub use self::audiobooks_projection::{
     GuiAudiobooksWorkspace,
 };
 pub use self::collection::{
-    GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
+    ALL_KEY, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
     GuiCollectionTarget, GuiCollections, GuiDateOrder, compare_gui_date_order,
 };
 use self::collection_command::CollectionOp;

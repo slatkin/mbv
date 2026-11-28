@@ -29,6 +29,9 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 /// One Home row's stable identity (design D12): the identity
 /// `App::home_stable_target` resolves, addressed by Service ids and never by
 /// a row position. `Recent` wraps the queue item's content id, whose own
@@ -60,6 +63,21 @@ impl GuiHomeRowId {
         matches!(self, Self::Continue(_))
     }
 
+    /// The row's stable key (design D6): the identity a `GuiListAct` names,
+    /// and the key the neutral frame mints for the row. The row-art report's
+    /// encoding differs (`rows_in_view_id`), so the two are not the same
+    /// string.
+    #[must_use]
+    pub fn row_key(&self) -> String {
+        match self {
+            Self::Continue(item_id) => format!("home-continue:{item_id}"),
+            Self::Recent(content_id) => {
+                let (provider, value) = content_id_parts(content_id);
+                format!("home-recent:{provider}:{value}")
+            }
+        }
+    }
+
     /// The id this row takes in `RowsInView` (gui-delineated-rows design D7):
     /// one opaque string the window sends and the core matches its own Home
     /// rows by, so the row art set never names a position. A `Continue`
@@ -71,6 +89,24 @@ impl GuiHomeRowId {
             Self::Continue(item_id) => format!("continue:{item_id}"),
             Self::Recent(content_id) => format!("recent:{}", content_id_text(content_id)),
         }
+    }
+}
+
+/// The content id's provider and value parts as the row key carries them (the
+/// wire form's `provider` and `value`): a scalar value as itself, and a struct
+/// value as its field list.
+fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
+    match id {
+        QueueItemContentId::Emby(value) => ("Emby", value.clone()),
+        QueueItemContentId::Feed(value) => ("Feed", value.clone()),
+        QueueItemContentId::Audiobookshelf {
+            library_item_id,
+            episode_id,
+        } => ("Audiobookshelf", format!("{library_item_id}:{episode_id}")),
+        QueueItemContentId::AudiobookshelfBook { library_item_id } => {
+            ("AudiobookshelfBook", library_item_id.clone())
+        }
+        QueueItemContentId::Twitch(value) => ("Twitch", value.clone()),
     }
 }
 

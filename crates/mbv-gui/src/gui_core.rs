@@ -29,10 +29,10 @@ pub use self::gui_client_state::{
 };
 pub use self::gui_library::client_events::{ClientEventLanding, install_client_event};
 pub use self::gui_library::{
-    GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
-    GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection, GuiEntryRow,
-    GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId, GuiHomeRowKind,
-    compare_gui_date_order,
+    ALL_KEY, GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection,
+    GuiCollectionSet, GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection,
+    GuiEntryRow, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId,
+    GuiHomeRowKind, compare_gui_date_order,
 };
 pub use self::gui_library::{
     GuiAudiobooksChapterRow, GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow,
@@ -62,7 +62,7 @@ pub use self::gui_library::{
 pub(crate) use self::gui_library::{gui_active_destination, gui_library_tabs};
 pub use self::gui_playlists::{
     GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
-    GuiPlaylistsCommand, GuiPlaylistsProjection,
+    GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,
 };
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,

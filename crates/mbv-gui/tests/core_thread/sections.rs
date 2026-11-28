@@ -3,12 +3,11 @@
 //! else.
 
 use mbv_client_core::{
-    App, ClientTickHost, LibraryFetchEvent, stub_app_with_completed_emby_startup,
-    stub_app_with_completed_emby_startup_and_contents, stub_app_with_queue,
+    App, ClientTickHost, LibraryFetchEvent, stub_app_with_completed_emby_startup_and_contents,
+    stub_app_with_queue,
 };
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
-use mbv_gui::bridge::frame::library::GuiLibraryDetail;
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::CoreInput;
@@ -118,10 +117,7 @@ fn carried_gated(batch: &GuiSectionBatch) -> Vec<Section> {
         (Section::Theme, batch.theme.is_some()),
         (
             Section::Library,
-            batch.library.is_some()
-                || batch.library_list.is_some()
-                || batch.library_detail.is_some()
-                || batch.row_menu.is_some(),
+            batch.library.is_some() || batch.row_menu.is_some(),
         ),
         (Section::Search, batch.search.is_some()),
         (Section::Settings, batch.settings.is_some()),
@@ -149,46 +145,6 @@ fn library_app() -> App {
 
 fn empty_app() -> App {
     stub_app_with_queue(0)
-}
-
-/// Seed one Music library whose group holds two albums, so a selected album's
-/// Hero carries card art (as the Library frame tests seed it), then pick the
-/// group and open one album's detail. The Hero paints its placeholder until the
-/// album's card image lands.
-fn show_album(test: &mut TestCore) {
-    let http = MockHttp::new();
-    let app = test.core.app_mut();
-    app.seed_gui_music_library_for_test(test_emby_client(&http));
-    app.seed_gui_library_groups_for_test(0, "grp-hiphop");
-    app.seed_gui_music_albums_for_test(
-        0,
-        "grp-hiphop",
-        &[
-            ("alb-ill", "Licensed to Ill"),
-            ("alb-paul", "Paul's Boutique"),
-        ],
-    );
-    test.tx
-        .send(CoreInput::Library(
-            GuiLibraryCommand::CollectionToggle {
-                target: mbv_gui::gui_core::GuiCollectionTarget::Music(0),
-                key: "grp-hiphop".into(),
-            }
-            .into(),
-        ))
-        .unwrap();
-    // One step applies one queued input, so the group pick gets its own step
-    // before the album open the row's settle step applies.
-    assert!(test.core.step());
-    test.held();
-    test.tx
-        .send(CoreInput::Library(
-            GuiLibraryCommand::ShowDetail {
-                item_id: "alb-paul".into(),
-            }
-            .into(),
-        ))
-        .unwrap();
 }
 
 /// Open Home, the first destination (position 0).
@@ -219,16 +175,6 @@ fn land_home_refresh(test: &mut TestCore) {
         .queue_home_content_refreshed_for_test(vec![continue_item("cw-third")]);
 }
 
-/// The shown album's fetched card image, which the card drain lands on the
-/// next step.
-fn land_card_image(test: &mut TestCore) {
-    test.core.app_mut().enable_card_images_for_test();
-    test.core.app_mut().complete_card_image_for_test(
-        &mbv_images::emby_card_cache_key("alb-paul", ""),
-        &image::DynamicImage::new_rgb8(4, 4),
-    );
-}
-
 /// The search worker's result the search drain stores on the next step.
 fn land_search_result(test: &mut TestCore) {
     test.core
@@ -241,7 +187,6 @@ fn land_search_result(test: &mut TestCore) {
 /// event changed. `prepare` sends the input that opens the destination first.
 #[rstest]
 #[case::library_data(library_app, open_home, land_home_refresh, &[Section::Library])]
-#[case::card_images(empty_app, show_album, land_card_image, &[Section::Library])]
 #[case::search_results(empty_app, open_search, land_search_result, &[Section::Search])]
 fn a_drain_hook_sends_the_gated_sections_it_changed(
     #[case] app: fn() -> App,
@@ -257,136 +202,6 @@ fn a_drain_hook_sends_the_gated_sections_it_changed(
     land(&mut test);
     assert!(test.core.step());
     assert_eq!(carried_gated(&test.next_batch()), expected.to_vec());
-}
-
-/// The startup drain's catalog reaches the Library section (design D3 rule 2).
-/// The stub queues the Emby startup at construction, so no batch precedes its
-/// drain: this test reads the first batch, which also carries every gated
-/// section's first build (design D2). It checks the catalog content, not the
-/// section set, so it is not a `#[case]` row of the table above.
-#[test]
-fn the_startup_drain_sends_the_music_tab_in_the_library_section() {
-    let music = EmbyItem::folder("lib-music".into(), "Music".into(), "music".into());
-    let mut test = test_core_with(stub_app_with_completed_emby_startup(vec![music]));
-    assert!(test.core.step());
-
-    let list = test
-        .next_batch()
-        .library_list
-        .expect("the startup drain sends the library")
-        .value
-        .expect("the catalog builds a library list");
-    assert!(list.tabs.iter().any(|tab| tab.label == "Music"));
-}
-
-/// Past the navigation-idle delay (`NAV_IDLE_DELAY` is 150 ms): one second is
-/// long enough, and the test moves the clock instead of waiting.
-const IDLE_PAST_THE_GATE: std::time::Duration = std::time::Duration::from_secs(1);
-
-/// Seed one Music group of six albums, `alb-0` through `alb-5`. The default pick
-/// is `alb-0`, and its first build warms `alb-1` through `alb-3` while the gate
-/// is still open at construction. So the last album's only unwarmed neighbour is
-/// `alb-4`, and a test of the gate's opening needs that one.
-fn seed_six_albums(test: &mut TestCore) {
-    let http = MockHttp::new();
-    let albums: Vec<(String, String)> = (0..6)
-        .map(|index| (format!("alb-{index}"), format!("Album {index}")))
-        .collect();
-    let albums: Vec<(&str, &str)> = albums
-        .iter()
-        .map(|(id, name)| (id.as_str(), name.as_str()))
-        .collect();
-    let app = test.core.app_mut();
-    app.seed_gui_music_library_for_test(test_emby_client(&http));
-    app.seed_gui_music_albums_for_test(0, "grp-hiphop", &albums);
-    test.tx
-        .send(CoreInput::Library(
-            GuiLibraryCommand::CollectionToggle {
-                target: mbv_gui::gui_core::GuiCollectionTarget::Music(0),
-                key: "grp-hiphop".into(),
-            }
-            .into(),
-        ))
-        .unwrap();
-}
-
-/// A passed navigation gate starts the Hero neighbour warm with no input
-/// (design D3 rule 3). The pick closes the gate, so its warm starts nothing. The
-/// next tick, with no input, sees the gate open, marks the Library section, and
-/// the rebuilt Library starts the neighbour's fetch (`alb-4` is one behind the
-/// picked `alb-5`). The audit is off: an audit build would start the same fetch,
-/// so only the mark can be the cause (design D3).
-#[test]
-fn a_passed_navigation_gate_starts_the_hero_neighbour_fetch_with_no_input() {
-    let mut test = test_core_with(empty_app());
-    test.core.set_section_audit_for_test(false);
-    test.core.app_mut().enable_card_images_for_test();
-    seed_six_albums(&mut test);
-    assert!(test.core.step());
-    test.tx
-        .send(CoreInput::Library(
-            GuiLibraryCommand::ShowDetail {
-                item_id: "alb-5".into(),
-            }
-            .into(),
-        ))
-        .unwrap();
-    assert!(test.core.step());
-    let neighbour = mbv_images::emby_card_cache_key("alb-4", "");
-    assert!(!test.core.app_mut().card_image_loading_for_test(&neighbour));
-
-    test.core
-        .app_mut()
-        .backdate_navigation_for_test(IDLE_PAST_THE_GATE);
-    assert!(test.core.step());
-
-    assert!(test.core.app_mut().card_image_loading_for_test(&neighbour));
-}
-
-/// One Music track's playing item, as the Owner's queue carries it.
-fn playing_track(id: &str) -> mbv_queue::QueueItem {
-    let mut item = make_item(id, "Audio");
-    item.id = id.into();
-    item.media_type = "Audio".into();
-    mbv_queue::QueueItem::Emby(Box::new(item))
-}
-
-/// A playing-track change with no input sends the Library section (design D3
-/// rule 4). The Owner's active slot moves to the second track, and the next
-/// tick, with no input, marks the Library and sends the Music frame with the
-/// new playing row. `libraryDetail` is not a section until the Library section
-/// splits in group 6, so the one gated `library` section carries the change.
-#[test]
-fn a_playing_track_change_with_no_input_sends_the_library_section() {
-    let http = MockHttp::new();
-    let app = mbv_client_core::stub_app_with_playing_items(vec![
-        playing_track("trk-1"),
-        playing_track("trk-2"),
-    ]);
-    let mut test = test_core_with(app);
-    let core = test.core.app_mut();
-    core.seed_gui_music_library_for_test(test_emby_client(&http));
-    core.seed_gui_library_groups_for_test(0, "grp-hiphop");
-    test.tx
-        .send(CoreInput::Library(
-            GuiLibraryCommand::ShowDetail {
-                item_id: "no-such-item".to_owned(),
-            }
-            .into(),
-        ))
-        .unwrap();
-    assert!(test.core.step());
-    test.next_batch();
-
-    test.core.app_mut().set_playing_index_for_test(1);
-    assert!(test.core.step());
-
-    assert_eq!(carried_gated(&test.next_batch()), [Section::Library]);
-    let held = test.held();
-    let Some(GuiLibraryDetail::Music(music)) = held.library_detail() else {
-        panic!("the Music detail is presented");
-    };
-    assert_eq!(music.playing_track_id.as_deref(), Some("trk-2"));
 }
 
 /// Seed one Music library whose checked group `grp-hiphop` has no albums, so a

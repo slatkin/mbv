@@ -22,7 +22,6 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiSearchFrame;
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
@@ -91,10 +90,11 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
             return;
         };
         let held = highlight_library.search.peek().highlight.clone();
-        if held.is_some_and(|held| frame.results.iter().any(|row| row.id == held)) {
+        if held.is_some_and(|held| frame.rows.iter().any(|row| row.key.as_str() == held)) {
             return;
         }
-        highlight_library.set_search_highlight(frame.results.first().map(|row| row.id.clone()));
+        highlight_library
+            .set_search_highlight(frame.rows.first().map(|row| row.key.as_str().to_owned()));
     });
 
     // The field's text and the held highlight, read once per render. The
@@ -109,7 +109,7 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     // Search frame, and the list level paints one list for it. The window mints
     // the list frame from that section, as the results dropdown did with the
     // rows themselves, so a repaint copies only the handles it read.
-    let list: Option<GuiListFrame> = search.as_deref().map(GuiSearchFrame::list_frame);
+    let list: Option<GuiListFrame> = search.as_deref().cloned();
 
     // The pick the list paints is the window's list state (design D11), and the
     // field's highlight is the search state's, because the arrows and Enter move

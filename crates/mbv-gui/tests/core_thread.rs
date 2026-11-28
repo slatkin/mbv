@@ -25,9 +25,6 @@ use mbv_config::{
 use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToast, GuiToasts};
-use mbv_gui::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
-};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
 use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
@@ -199,8 +196,6 @@ impl Held {
         held.status = batch.status.or(held.status.take());
         held.toasts = batch.toasts.or(held.toasts.take());
         held.library = batch.library.or(held.library.take());
-        held.library_list = batch.library_list.or(held.library_list.take());
-        held.library_detail = batch.library_detail.or(held.library_detail.take());
         held.row_menu = batch.row_menu.or(held.row_menu.take());
         held.search = batch.search.or(held.search.take());
         held.settings = batch.settings.or(held.settings.take());
@@ -252,28 +247,6 @@ impl Held {
     /// arrival, read off the list's tail.
     pub(crate) fn newest_toast(&self) -> Option<&GuiToast> {
         self.toasts().0.last()
-    }
-
-    /// The Library list section (design D8), `None` while no presented
-    /// destination is active.
-    pub(crate) fn library_list(&self) -> Option<&GuiLibraryList> {
-        optional_value(self.batch.library_list.as_ref())
-    }
-
-    /// The Library detail section (design D8), `None` while no presented
-    /// destination is active.
-    pub(crate) fn library_detail(&self) -> Option<&GuiLibraryDetail> {
-        optional_value(self.batch.library_detail.as_ref())
-    }
-
-    /// The right-click item menu section, `None` while no menu is open.
-    pub(crate) fn row_menu(&self) -> Option<&GuiLibraryRowMenuFrame> {
-        optional_value(self.batch.row_menu.as_ref())
-    }
-
-    /// The Search section, `None` while the field is closed.
-    pub(crate) fn search(&self) -> Option<&GuiSearchFrame> {
-        optional_value(self.batch.search.as_ref())
     }
 
     /// The Settings screen, `None` while the screen is closed.

@@ -33,15 +33,12 @@ use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
-use crate::bridge::frame::library::{
-    GuiDestinationList, GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame,
-    GuiLibrarySection, GuiSearchFrame,
-};
+use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
+use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiScrubberHover, card_artwork_ref,
 };
-use crate::bridge::frame::playlists::GuiPlaylistsFrame;
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
 use crate::bridge::frame::scrubber_hover;
 use crate::bridge::frame::settings::GuiSettingsFrame;
@@ -208,20 +205,17 @@ pub struct SectionLedger {
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
     toasts: Slot<GuiToasts>,
-    /// The neutral Library section (design D6): the shown list and Hero. One
-    /// gated Library pass builds it with the old per-destination sections
-    /// while their projections land.
+    /// The Library section (design D6): the shown list and Hero, the
+    /// destination tabs, and the Status bar's location. One gated Library pass
+    /// builds it with `row_menu`.
     library: Slot<Option<GuiLibrarySection>>,
-    /// The `libraryList` section (design D8): the tabs and the list part. One
-    /// gated Library pass builds it with `library_detail` and `row_menu`.
-    library_list: Slot<Option<GuiLibraryList>>,
-    /// The `libraryDetail` section (design D8): the detail part.
-    library_detail: Slot<Option<GuiLibraryDetail>>,
     /// The `rowMenu` section: the right-click item menu.
     row_menu: Slot<Option<GuiLibraryRowMenuFrame>>,
-    search: Slot<Option<GuiSearchFrame>>,
+    /// The Search results' list frame, `None` while the field is closed.
+    search: Slot<Option<GuiListFrame>>,
     settings: Slot<Option<GuiSettingsFrame>>,
-    playlists: Slot<Option<GuiPlaylistsFrame>>,
+    /// The Playlists screen's list frame, `None` while the screen is closed.
+    playlists: Slot<Option<GuiListFrame>>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
     /// carries, and whether the window holds it. A trigger adopts a new
     /// anchor; the window predicts the position between anchors.
@@ -258,8 +252,6 @@ impl Default for SectionLedger {
             status: Slot::default(),
             toasts: Slot::default(),
             library: Slot::default(),
-            library_list: Slot::default(),
-            library_detail: Slot::default(),
             row_menu: Slot::default(),
             search: Slot::default(),
             settings: Slot::default(),
@@ -276,22 +268,13 @@ impl Default for SectionLedger {
 }
 
 /// The frames the window holds (design D7 of `gui-component-architecture`):
-/// the neutral Library section, the destination parts one Library pass minted
-/// with it, and the Search and Playlists sections. A neutral intent resolves
-/// against these, so it names the list and the rows the window painted.
+/// the Library section, whose list and Hero ids name the lists a neutral intent
+/// may address. A neutral intent resolves against this, so an act that names a
+/// list no section carries runs nothing.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PaintedFrames<'a> {
-    /// The neutral Library section: the shown list's frame and its Hero.
+    /// The Library section: the shown list's frame and its Hero.
     pub(crate) library: Option<&'a GuiLibrarySection>,
-    /// The shown destination's old list part, which carries the frames its
-    /// resolver reads.
-    pub(crate) list: Option<&'a GuiDestinationList>,
-    /// The shown destination's old detail part.
-    pub(crate) detail: Option<&'a GuiLibraryDetail>,
-    /// The Search results, `None` while the field is closed.
-    pub(crate) search: Option<&'a GuiSearchFrame>,
-    /// The Playlists screen, `None` while the screen is closed.
-    pub(crate) playlists: Option<&'a GuiPlaylistsFrame>,
 }
 
 impl SectionLedger {
@@ -302,15 +285,6 @@ impl SectionLedger {
     pub(crate) fn painted_frames(&self) -> PaintedFrames<'_> {
         PaintedFrames {
             library: self.library.value.as_ref().and_then(Option::as_ref),
-            list: self
-                .library_list
-                .value
-                .as_ref()
-                .and_then(Option::as_ref)
-                .map(|list| &list.destination),
-            detail: self.library_detail.value.as_ref().and_then(Option::as_ref),
-            search: self.search.value.as_ref().and_then(Option::as_ref),
-            playlists: self.playlists.value.as_ref().and_then(Option::as_ref),
         }
     }
 
@@ -370,8 +344,6 @@ impl SectionLedger {
         self.status.release();
         self.toasts.release();
         self.library.release();
-        self.library_list.release();
-        self.library_detail.release();
         self.row_menu.release();
         self.search.release();
         self.settings.release();
@@ -478,14 +450,10 @@ impl SectionLedger {
         if !marked.contains(&Section::Library) {
             let pass = library::build(core);
             audit_clean(Section::Library, &self.library, &pass.neutral);
-            audit_clean(Section::Library, &self.library_list, &pass.list);
-            audit_clean(Section::Library, &self.library_detail, &pass.detail);
             audit_clean(Section::Library, &self.row_menu, &pass.row_menu);
         }
         if !marked.contains(&Section::Search) {
-            let search = core
-                .gui_search_projection()
-                .map(GuiSearchFrame::from_projection);
+            let search = core.gui_search_list_frame();
             audit_clean(Section::Search, &self.search, &search);
         }
         if !marked.contains(&Section::Settings) {
@@ -493,7 +461,7 @@ impl SectionLedger {
             audit_clean(Section::Settings, &self.settings, &settings);
         }
         if !marked.contains(&Section::Playlists) {
-            let playlists = GuiPlaylistsFrame::build(core);
+            let playlists = core.gui_playlists_list_frame();
             audit_clean(Section::Playlists, &self.playlists, &playlists);
         }
     }
@@ -510,33 +478,25 @@ impl SectionLedger {
             self.theme.adopt(GuiTheme::current());
         }
         if marked.contains(&Section::Library) {
-            let before = (self.library_list.revision, self.library_detail.revision);
+            let before = self.library.revision;
             let pass = library::build(core);
             self.library.adopt(pass.neutral);
-            self.library_list.adopt(pass.list);
-            self.library_detail.adopt(pass.detail);
             self.row_menu.adopt(pass.row_menu);
-            let after = (self.library_list.revision, self.library_detail.revision);
-            if after != before {
+            if self.library.revision != before {
                 library::log_built(
-                    after.0,
-                    after.1,
-                    self.library_list.value.as_ref().and_then(Option::as_ref),
-                    self.library_detail.value.as_ref().and_then(Option::as_ref),
+                    self.library.revision,
+                    self.library.value.as_ref().and_then(Option::as_ref),
                 );
             }
         }
         if marked.contains(&Section::Search) {
-            self.search.adopt(
-                core.gui_search_projection()
-                    .map(GuiSearchFrame::from_projection),
-            );
+            self.search.adopt(core.gui_search_list_frame());
         }
         if marked.contains(&Section::Settings) {
             self.settings.adopt(GuiSettingsFrame::build(core, playback));
         }
         if marked.contains(&Section::Playlists) {
-            self.playlists.adopt(GuiPlaylistsFrame::build(core));
+            self.playlists.adopt(core.gui_playlists_list_frame());
         }
     }
 
@@ -556,8 +516,6 @@ impl SectionLedger {
             status: self.status.take(),
             toasts: self.toasts.take(),
             library: self.library.take(),
-            library_list: self.library_list.take(),
-            library_detail: self.library_detail.take(),
             row_menu: self.row_menu.take(),
             search: self.search.take(),
             settings: self.settings.take(),

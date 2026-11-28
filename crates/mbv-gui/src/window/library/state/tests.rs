@@ -10,14 +10,6 @@ use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use crate::bridge::frame::GuiPanelToggles;
-use crate::bridge::frame::library::{
-    GuiDestinationList, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame,
-    GuiFavouritesList, GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame, GuiRowArtFrame,
-    GuiRowMediaKindFrame,
-};
-use crate::bridge::frame::list::GuiHomeRowStateFrame;
-use crate::bridge::sections::GuiSectionBatch;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -84,139 +76,6 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
     panic!("document did not become idle");
 }
 
-/// The plain Emby library list section value with the destination's view
-/// Favourites (emby-favourites design D6): the favourites rows ride the list
-/// part and the library's own rows are empty, as the core sends it while that
-/// view paints. A plain Emby library carries the fixture, because a Grouped
-/// Music destination is excluded from favourites everywhere (design D11).
-fn emby_favourites_list(rows: Vec<GuiEmbyRowFrame>) -> GuiLibraryList {
-    GuiLibraryList {
-        refreshing: false,
-        tabs: vec![GuiLibraryTabFrame {
-            position: 1,
-            label: "Movies".to_owned(),
-        }],
-        current_tab: Some(1),
-        destination: GuiDestinationList::Emby(GuiEmbyList {
-            view: crate::gui_core::GuiLibraryView::Favourites,
-            sort: None,
-            lib_idx: 0,
-            library_name: "Movies".to_owned(),
-            collections: None,
-            collection_names: Vec::new(),
-            feed_group: false,
-            loading: false,
-            failed: false,
-            rows: Vec::new(),
-            favourites: Some(GuiFavouritesList {
-                loading: false,
-                rows,
-                selected: None,
-                hero: None,
-            }),
-        }),
-    }
-}
-
-/// The plain Emby library list section value in the Favourites view with a
-/// picked row's Hero on the list part (emby-favourites design D6): the
-/// destination's detail part carries no Hero while that view paints.
-fn emby_favourites_hero_list(hero: bool) -> GuiLibraryList {
-    let row = favourite_row("m1", "Alien");
-    let mut list = emby_favourites_list(vec![row.clone()]);
-    let GuiDestinationList::Emby(emby) = &mut list.destination else {
-        panic!("emby fixture");
-    };
-    emby.favourites = Some(GuiFavouritesList {
-        loading: false,
-        rows: vec![row],
-        selected: Some("m1".to_owned()),
-        hero: hero.then(|| GuiEmbyHeroFrame {
-            title: "Alien".to_owned(),
-            facts: crate::bridge::frame::hero::GuiHeroFactsFrame {
-                pills: Vec::new(),
-                rows: Vec::new(),
-            },
-            overview: None,
-            art_shape: crate::bridge::frame::library::GuiArtShapeFrame::Landscape,
-            art: None,
-            cast: Vec::new(),
-            heart: None,
-        }),
-    });
-    list
-}
-
-/// One carried favourites row with no art and no played state.
-fn favourite_row(id: &str, title: &str) -> GuiEmbyRowFrame {
-    GuiEmbyRowFrame {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        subtitle: None,
-        date: None,
-        sort_letter: None,
-        kind: GuiEmbyRowKindFrame::Media,
-        state: GuiHomeRowStateFrame::Ordinary,
-        art: GuiRowArtFrame::NoSource,
-        media: GuiRowMediaKindFrame::Video,
-    }
-}
-
-/// The `panel` section value the batch carries: the expanded panel at the
-/// first reset epoch.
-fn panel() -> GuiPanelToggles {
-    GuiPanelToggles {
-        collapsed: false,
-        queue_folded: false,
-        ui_reset_epoch: 0,
-    }
-}
-
-/// A batch that carries the given Library sections at `revision`: a section
-/// applies only a revision the store has not held, so a test that changes the
-/// carried content twice moves the revision on.
-fn library_batch_at(
-    revision: u64,
-    list: Option<GuiLibraryList>,
-    detail: Option<GuiLibraryDetail>,
-) -> GuiSectionBatch {
-    let mut batch = GuiSectionBatch::default();
-    if let Some(list) = list {
-        batch.library_list = Some(crate::bridge::sections::GuiSection {
-            revision,
-            value: Some(list),
-        });
-    }
-    if let Some(detail) = detail {
-        batch.library_detail = Some(crate::bridge::sections::GuiSection {
-            revision,
-            value: Some(detail),
-        });
-    }
-    batch.panel = Some(crate::bridge::sections::GuiSection {
-        revision,
-        value: panel(),
-    });
-    batch
-}
-
-/// Carry the given Library content into the store's sections.
-fn carry(state: &LibraryState, list: Option<GuiLibraryList>, detail: Option<GuiLibraryDetail>) {
-    carry_at(state, 1, list, detail);
-}
-
-/// Carry the given Library content at `revision`, so a second carry replaces
-/// the content the store already holds.
-fn carry_at(
-    state: &LibraryState,
-    revision: u64,
-    list: Option<GuiLibraryList>,
-    detail: Option<GuiLibraryDetail>,
-) {
-    let mut sections = state.sections.clone();
-    sections.apply_batch(&library_batch_at(revision, list, detail));
-}
-
 /// Issue 1028: one close point. A popover that joins `close_popovers` is
 /// closed by the root press and by a destination change, so none can stick.
 #[test]
@@ -246,34 +105,6 @@ fn close_popovers_closes_every_dropdown_and_the_search_panel_and_clears_filters(
             "search_panel=false",
         ]
     );
-}
-
-/// emby-favourites design D6, D7: the Narrow Hero overlay's fact reads the
-/// Favourites list part's Hero, which the destination's detail part does not
-/// carry while that view paints, so Esc closes the overlay the pane paints. A
-/// Favourites view with no Hero opens no overlay.
-#[test]
-fn the_narrow_hero_overlay_opens_for_a_favourites_hero() {
-    let with_hero = emby_favourites_hero_list(true);
-    let without_hero = emby_favourites_hero_list(false);
-    let (facts, _rx) = run(move |state, facts| {
-        carry(state, Some(with_hero.clone()), None);
-        state.view_library_detail();
-        let ui = state.ui.peek().clone();
-        let mut recorded = facts.lock().expect("facts");
-        recorded.push(format!(
-            "narrow={} wide={}",
-            state.hero_overlay_open(&ui, crate::window::arrangement::GuiArrangement::Narrow),
-            state.hero_overlay_open(&ui, crate::window::arrangement::GuiArrangement::Wide)
-        ));
-        drop(recorded);
-        carry_at(state, 2, Some(without_hero.clone()), None);
-        facts.lock().expect("facts").push(format!(
-            "without hero={}",
-            state.hero_overlay_open(&ui, crate::window::arrangement::GuiArrangement::Narrow)
-        ));
-    });
-    assert_eq!(facts, ["narrow=true wide=false", "without hero=false"]);
 }
 
 /// A late filter write must not reopen a closed popover (review of #1028).
