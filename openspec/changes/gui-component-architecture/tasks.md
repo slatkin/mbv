@@ -368,7 +368,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.32 WORKSPACE: the playing row paints the bars in place of its number, a press on the
   header row does nothing, a press on a data row sends `Press`, a double-click activates, a
   heading takes no press (task 8.1).
-- [ ] 13.33 HERO BASE: no body paints no list band, a titled body paints its section header, an
+- [x] 13.33 HERO BASE: no body paints no list band, a titled body paints its section header, an
   action press sends its `GuiHeroAct` (task 8.2).
 
 ### QUEUE and the single input system (`crates/mbv-gui` contract tests)
