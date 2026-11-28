@@ -128,7 +128,13 @@ pub fn clamp_scroll_top<Key, Extra>(
     scroll_top: f32,
     viewport_height: f32,
 ) -> f32 {
-    let max = (rows_height(rows, heights) - viewport_height.max(0.0)).max(0.0);
+    clamp_offset(rows_height(rows, heights), scroll_top, viewport_height)
+}
+
+/// A scroll offset held inside a list's scrollable range, from its painted
+/// height (design D3): the clamp a caller that holds no rows shares.
+fn clamp_offset(total: f32, scroll_top: f32, viewport_height: f32) -> f32 {
+    let max = (total - viewport_height.max(0.0)).max(0.0);
     scroll_top.max(0.0).min(max)
 }
 
@@ -193,26 +199,60 @@ pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra>(
     scroll_top: f32,
     viewport_height: f32,
 ) -> f32 {
-    let index = selected.and_then(|selected| rows.iter().position(|row| &row.key == selected));
+    let span = selected
+        .and_then(|selected| rows.iter().position(|row| &row.key == selected))
+        .and_then(|index| row_span(rows, heights, index));
+    scroll_top_to_show_span(
+        span,
+        rows_height(rows, heights),
+        scroll_top,
+        viewport_height,
+    )
+}
+
+/// The scroll offset that keeps the row at `span` fully visible (design D3):
+/// the row's top when it sits above the viewport, its bottom edge when it sits
+/// below, and an unchanged, clamped offset while it already shows. `total` is
+/// the list's painted height, so a caller that holds the span and the height
+/// rather than the rows applies the same rule. A span that names no row moves
+/// nothing, and an unmeasured viewport scrolls nothing.
+#[must_use]
+pub fn scroll_top_to_show_span(
+    span: Option<(f32, f32)>,
+    total: f32,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> f32 {
     let top = scroll_top.max(0.0);
-    let Some((edge, height)) = index
-        .filter(|_| viewport_height > 0.0)
-        .and_then(|index| row_span(rows, heights, index))
-    else {
-        return clamp_scroll_top(rows, heights, top, viewport_height);
+    let Some((edge, height)) = span.filter(|_| viewport_height > 0.0) else {
+        return clamp_offset(total, top, viewport_height);
     };
     if edge < top {
-        clamp_scroll_top(rows, heights, edge, viewport_height)
+        clamp_offset(total, edge, viewport_height)
     } else if edge + height > top + viewport_height {
-        clamp_scroll_top(
-            rows,
-            heights,
-            edge + height - viewport_height,
-            viewport_height,
-        )
+        clamp_offset(total, edge + height - viewport_height, viewport_height)
     } else {
-        clamp_scroll_top(rows, heights, top, viewport_height)
+        clamp_offset(total, top, viewport_height)
     }
+}
+
+/// Reveal the row at `span` in a list's store (design D3; task 10 correction):
+/// the offset [`scroll_top_to_show_span`] leaves, written into the list's
+/// scroll store so the window paints the row and the shell scrolls to it. The
+/// row-mounted DOM reveal only fires on a row the window mounts, so the base
+/// makes this write itself when a key jumps past the window's overscan. An
+/// unchanged offset marks no subscriber.
+pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
+    let held = *store.peek();
+    let scroll_top =
+        scroll_top_to_show_span(Some(span), total, held.scroll_top, held.viewport_height);
+    write(
+        store,
+        ListScroll {
+            scroll_top,
+            viewport_height: held.viewport_height,
+        },
+    );
 }
 
 /// The scroll offset a measured viewport leaves (design D3): the held offset

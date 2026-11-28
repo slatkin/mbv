@@ -37,7 +37,7 @@ use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
     ReorderCapability, ReorderMarker, RowDrag, row_boxes,
 };
-use crate::window::components::list::viewport::scroll::ListScroll;
+use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
 use crate::window::components::list::viewport::window::{
     ListWindow, list_window, row_top, rows_height, rows_in_view_keys,
 };
@@ -120,6 +120,12 @@ where
 
     use_measured_height(mounted, viewport_top, wiring.on_measure);
     use_scroll_mirror(mounted, view.scroll_top);
+    use_cursor_reveal(
+        wiring.store,
+        total,
+        cursor_span(rows, heights, wiring.source),
+        view.viewport_height > 0.0,
+    );
 
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
     // structure tests read, and the list marker, whose token is the list
@@ -225,6 +231,53 @@ fn use_measured_height(
             }
         });
     });
+}
+
+/// The list's keyboard cursor row and its span (task 10 correction): the row the
+/// source marks as the cursor, with its top edge and its height, so the base
+/// reveals it from the heights whether or not the window paints it. No list but
+/// the Queue marks a cursor row, and a list that marks none names no row.
+fn cursor_span<S: ListSource>(
+    rows: &[ListRow<S::Key, S::Extra>],
+    heights: RowHeights,
+    source: &S,
+) -> Option<(S::Key, (f32, f32))> {
+    let mut edge = 0.0;
+    for row in rows {
+        let height = heights.height(row.role);
+        if source.row_state(row).cursor {
+            return Some((row.key.clone(), (edge, height)));
+        }
+        edge += height;
+    }
+    None
+}
+
+/// Keep the cursor row whole in the viewport, from the base (task 10
+/// correction): the row-mounted reveal fires only on the row that paints
+/// `cursor: true`, and the window paints only its rows plus its overscan rows
+/// either side, so a key that jumps farther — First
+/// or Last, or any jump across a queue longer than twice the overscan — lands on
+/// a row that never mounts, and nothing scrolls. The base therefore writes the
+/// offset the cursor's span needs into the list's scroll store, which moves the
+/// window onto the row. The effect follows the cursor row and the arrival of the
+/// first measurement (the moment the offset can be computed at all), and not a
+/// later measurement, so a cursor the user scrolled away from stays away.
+fn use_cursor_reveal<Key: Clone + PartialEq + 'static>(
+    store: Signal<ListScroll>,
+    total: f32,
+    cursor: Option<(Key, (f32, f32))>,
+    measured: bool,
+) {
+    use_effect(use_reactive(
+        &(cursor, measured),
+        move |(cursor, _measured)| {
+            let Some((_key, span)) = cursor else {
+                return;
+            };
+            reveal_span(store, total, span);
+        },
+    ));
 }
 
 /// Mirror the list's scroll store onto the element (design D3): a key that moved
