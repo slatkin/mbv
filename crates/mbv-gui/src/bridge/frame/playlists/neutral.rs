@@ -97,13 +97,20 @@ const PLAYLIST_HOVER: [GuiRowActionId; 3] = [
 const ITEM_HOVER: [GuiRowActionId; 2] = [GuiRowActionId::Play, GuiRowActionId::Enqueue];
 
 impl GuiPlaylistsFrame {
+    /// The screen's list identity (design D6): the screen paints one tree, and
+    /// the act it sends names that tree.
+    #[must_use]
+    pub fn list_id(&self) -> GuiListId {
+        GuiListId::new(LIST_ID)
+    }
+
     /// The Playlists screen's neutral list frame (design D6): the saved
     /// playlists as a tree, the open playlist's items under it, the rename
     /// field's row under each playlist, the header facts, and the one notice.
     #[must_use]
     pub fn list_frame(&self) -> GuiListFrame {
         GuiListFrame {
-            id: GuiListId::new(LIST_ID),
+            id: self.list_id(),
             shape: GuiListShape::Tree,
             header: Box::new(list_header()),
             rows: Arc::from(list_rows(self)),

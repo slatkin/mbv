@@ -16,9 +16,11 @@ use mbv_images::QUEUE_CARD_PLACEHOLDER_BYTES;
 use mbv_ui_model::settings::PanelFocus;
 use mbv_ui_msg::{KeyEvent, Msg, PointerKind, ServiceRequest};
 
+use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
+use crate::bridge::intent::{GuiHeroIntent, GuiListIntent};
 use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiSettingsCommand;
 use crate::sections::{DrainHook, marks_for_hook};
@@ -141,6 +143,52 @@ impl CoreThread {
         }
         if self.route_pointer(event) {
             outcome.quit_requested = true;
+        }
+    }
+
+    /// Apply one neutral list act (design D7 of `gui-component-architecture`):
+    /// the core resolves it against the frames the window painted and runs the
+    /// resulting command exactly as the window's own `library` or `playlists`
+    /// command runs today. An act the window owns (a pick, an open node, a menu
+    /// position) resolves to nothing and changes no state.
+    fn accept_list(&mut self, intent: &GuiListIntent, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        self.ledger.mark_all_gated();
+        match intents::resolve_list(&self.ledger.painted_frames(), intent) {
+            Some(ResolvedCommand::Library(command)) => {
+                // The Library panel's command path (add-gui-library-panel
+                // design D2): the Panel-focus adapter sets the Library focus
+                // first, exactly as it does for the window's own `library`
+                // command.
+                self.apply_panel_focus(PanelFocus::Library);
+                self.core.apply_gui_library_command(command);
+            }
+            Some(ResolvedCommand::Playlists(command)) => {
+                self.core.apply_gui_playlists_command(command);
+            }
+            None => tracing::debug!(
+                target: "gui_commands",
+                intent = ?intent,
+                "the list act runs no core command"
+            ),
+        }
+    }
+
+    /// Apply one neutral Hero act (design D7): the core resolves it against the
+    /// Hero the window painted and runs the resulting command through the
+    /// Library panel's own path, as the Hero's press handlers do today.
+    fn accept_hero(&mut self, intent: &GuiHeroIntent, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        self.ledger.mark_all_gated();
+        if let Some(command) = intents::resolve_hero(&self.ledger.painted_frames(), intent) {
+            self.apply_panel_focus(PanelFocus::Library);
+            self.core.apply_gui_library_command(command);
+        } else {
+            tracing::debug!(
+                target: "gui_commands",
+                intent = ?intent,
+                "the hero act runs no core command"
+            );
         }
     }
 
@@ -416,33 +464,8 @@ impl ClientTickHost for CoreThread {
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_playlists_command(command);
                 }
-                CoreInput::List(intent) => {
-                    // The neutral list act (design D7 of
-                    // `gui-component-architecture`): the core resolves it to
-                    // the destination's own command. The resolver lands with
-                    // the projections, so every act is a documented no-op
-                    // until then.
-                    outcome.input_received = true;
-                    self.ledger.mark_all_gated();
-                    tracing::debug!(
-                        target: "gui_commands",
-                        intent = ?intent,
-                        "the list intent has no resolver yet"
-                    );
-                }
-                CoreInput::Hero(intent) => {
-                    // The neutral Hero act (design D7): the core resolves it to
-                    // the destination's own command. The resolver lands with
-                    // the projections, so every act is a documented no-op
-                    // until then.
-                    outcome.input_received = true;
-                    self.ledger.mark_all_gated();
-                    tracing::debug!(
-                        target: "gui_commands",
-                        intent = ?intent,
-                        "the hero intent has no resolver yet"
-                    );
-                }
+                CoreInput::List(intent) => self.accept_list(&intent, outcome),
+                CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
                 CoreInput::PointerAct(act) => {
                     // The pointer act (design D8): the component names the
                     // semantic target it painted. The per-target handling the

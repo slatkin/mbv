@@ -51,12 +51,19 @@ const FAILED_TEXT: &str = "Search failed";
 const EMPTY_TEXT: &str = "No results";
 
 impl GuiSearchFrame {
+    /// The results' list identity (design D6): the window paints one results
+    /// list, and the act it sends names that list.
+    #[must_use]
+    pub fn list_id(&self) -> GuiListId {
+        GuiListId::new(LIST_ID)
+    }
+
     /// The results' neutral list frame (design D6): the found rows as one flat
     /// list, the header facts, and the one notice.
     #[must_use]
     pub fn list_frame(&self) -> GuiListFrame {
         GuiListFrame {
-            id: GuiListId::new(LIST_ID),
+            id: self.list_id(),
             shape: GuiListShape::Flat,
             header: Box::new(list_header()),
             rows: Arc::from(self.results.iter().map(result_row).collect::<Vec<_>>()),

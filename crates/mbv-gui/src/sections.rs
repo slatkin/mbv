@@ -34,7 +34,8 @@ use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiLibrarySection, GuiSearchFrame,
+    GuiDestinationList, GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame,
+    GuiLibrarySection, GuiSearchFrame,
 };
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
@@ -274,7 +275,45 @@ impl Default for SectionLedger {
     }
 }
 
+/// The frames the window holds (design D7 of `gui-component-architecture`):
+/// the neutral Library section, the destination parts one Library pass minted
+/// with it, and the Search and Playlists sections. A neutral intent resolves
+/// against these, so it names the list and the rows the window painted.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PaintedFrames<'a> {
+    /// The neutral Library section: the shown list's frame and its Hero.
+    pub(crate) library: Option<&'a GuiLibrarySection>,
+    /// The shown destination's old list part, which carries the frames its
+    /// resolver reads.
+    pub(crate) list: Option<&'a GuiDestinationList>,
+    /// The shown destination's old detail part.
+    pub(crate) detail: Option<&'a GuiLibraryDetail>,
+    /// The Search results, `None` while the field is closed.
+    pub(crate) search: Option<&'a GuiSearchFrame>,
+    /// The Playlists screen, `None` while the screen is closed.
+    pub(crate) playlists: Option<&'a GuiPlaylistsFrame>,
+}
+
 impl SectionLedger {
+    /// The frames the window holds (design D7 of `gui-component-architecture`),
+    /// for a neutral intent to resolve against. A section the ledger never
+    /// built, or built as `None`, reads as absent: an intent it would name
+    /// runs nothing.
+    pub(crate) fn painted_frames(&self) -> PaintedFrames<'_> {
+        PaintedFrames {
+            library: self.library.value.as_ref().and_then(Option::as_ref),
+            list: self
+                .library_list
+                .value
+                .as_ref()
+                .and_then(Option::as_ref)
+                .map(|list| &list.destination),
+            detail: self.library_detail.value.as_ref().and_then(Option::as_ref),
+            search: self.search.value.as_ref().and_then(Option::as_ref),
+            playlists: self.playlists.value.as_ref().and_then(Option::as_ref),
+        }
+    }
+
     /// Mark one section for the next collect. A gated section builds then; a
     /// compared section builds on every collect anyway.
     pub fn mark(&mut self, section: Section) {

@@ -38,6 +38,7 @@ use crate::leaves::QueueLeaf;
 use crate::painted_choices::PaintedChoices;
 use crate::sections::{SectionLedger, SectionSources, SentRevisions};
 
+mod intents;
 mod launch_restore;
 mod overlays;
 mod pointer;
@@ -83,12 +84,12 @@ pub enum CoreInput {
     /// command, applied through [`GuiCore::apply_gui_playlists_command`].
     Playlists(crate::gui_core::GuiPlaylistsCommand),
     /// One neutral list act (design D7 of `gui-component-architecture`): the
-    /// core resolves it to the destination's own command. Until the
-    /// resolvers land, every act is a documented no-op.
+    /// core resolves it against the frames the window painted and runs the
+    /// destination's own command. An act the window owns resolves to nothing.
     List(crate::bridge::intent::GuiListIntent),
-    /// One neutral Hero act (design D7): the core resolves it to the
-    /// destination's own command. Until the resolvers land, every act is a
-    /// documented no-op.
+    /// One neutral Hero act (design D7): the core resolves it against the Hero
+    /// the window painted and runs the destination's own command. An act the
+    /// window owns resolves to nothing.
     Hero(crate::bridge::intent::GuiHeroIntent),
     /// One pointer act (design D8): the component names the semantic target
     /// it painted and the gesture, so the core runs the per-target handling
