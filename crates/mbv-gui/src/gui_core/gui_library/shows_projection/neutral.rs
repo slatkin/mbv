@@ -130,6 +130,7 @@ use crate::bridge::frame::list::{
     GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::duration_segment;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::letter_heading;
@@ -167,6 +168,15 @@ const WORKSPACE_HEADING: &str = "Episodes";
 
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
+
+/// The words the list paints: the load line alone. The projection carries no
+/// failure and no empty fact, so the shared notice's other two words never
+/// paint.
+const TEXTS: NoticeTexts = NoticeTexts {
+    loading: LOADING_TEXT,
+    failed: "",
+    empty: "",
+};
 
 /// The word the Hero's body paints while the series detail or the selected
 /// season's episodes have not landed.
@@ -331,15 +341,11 @@ fn view_choice(lib_idx: usize, projection: &GuiShowsProjection) -> GuiChoiceFram
 }
 
 /// The one notice the list paints (design D6): the load line while the list
-/// has not landed, else the Upcoming failure line while one holds. The empty
-/// state paints no line, as today.
+/// has not landed. The empty state paints no line, as today, and the
+/// projection carries no failure fact, so the load line is the only one this
+/// list can paint.
 fn list_notice(projection: &GuiShowsProjection) -> Option<GuiListNoticeFrame> {
-    // The projection holds no Upcoming failure fact: the core clears it, so the
-    // line the frame can paint is the load line alone.
-    projection.loading.then(|| GuiListNoticeFrame {
-        kind: GuiListNoticeKind::Loading,
-        text: LOADING_TEXT.to_owned(),
-    })
+    notice(projection.loading, false, false, &TEXTS)
 }
 
 /// The All tree's rows in paint order (design D6): the letter heading above the
