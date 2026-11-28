@@ -210,6 +210,44 @@ impl ListStates {
         });
     }
 
+    /// One list's facts without following the store: the read a frame mirror
+    /// makes, so an effect that mirrors a frame into the store follows the
+    /// frame it reads, not the store it writes.
+    #[must_use]
+    pub fn peek_state(&self, id: &GuiListId) -> ListState {
+        self.lists
+            .peek()
+            .get(id)
+            .map(|slot| slot.facts.clone())
+            .unwrap_or_default()
+    }
+
+    /// Change one list's facts the way [`ListStates::update`] does, without
+    /// following the store's readers (design D11): a frame mirror's write —
+    /// the Playlists screen's open set, whose open fact the core owns and the
+    /// frame carries — must not subscribe its effect to the store, or a store
+    /// write the frame has not answered yet (the user's own toggle) re-runs
+    /// the mirror and reads the stale frame back over it.
+    pub fn mirror(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
+        let held = self.peek_state(id);
+        let mut next = held.clone();
+        change(&mut next);
+        if next == held {
+            return;
+        }
+        let scroll = self.store(id);
+        let mut lists = self.lists;
+        lists.with_mut(|lists| {
+            lists
+                .entry(id.clone())
+                .or_insert_with(|| ListSlot {
+                    scroll,
+                    facts: ListState::default(),
+                })
+                .facts = next;
+        });
+    }
+
     /// Write a scroll position into a list's store, marking its readers only
     /// when a value changed.
     fn write_scroll(&self, id: &GuiListId, next: ListScroll) {

@@ -234,7 +234,11 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
     // (design D11): the tree's one open node is the core's — the frame carries
     // the open playlist's items under its row — so the open set mirrors it,
     // and a press the toggle wrote before the frame lands repaints when it
-    // does. The pick falls back to the first playlist while it names no row.
+    // does. The mirror follows the frame alone (`ListStates::mirror`), so the
+    // store write a toggle makes between the act and the frame that answers it
+    // never re-runs this effect to read the stale frame back over it. The pick
+    // repair reads the store through the same unfollowed read, for the same
+    // reason. The pick falls back to the first playlist while it names no row.
     let sync_states = states.clone();
     use_effect(move || {
         let Some(frame) = sections.playlists.cloned() else {
@@ -246,19 +250,20 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
             .iter()
             .map(|open| GuiRowKey::new(open.id.clone()))
             .collect();
-        sync_states.update(&id, |state| {
+        sync_states.mirror(&id, |state| {
             if state.open != open {
                 state.open = open;
             }
         });
-        let picked = sync_states.state(&id);
+        let picked = sync_states.peek_state(&id);
         let held = picked
             .selected
             .as_ref()
             .and_then(|key| pick_for_key(&frame, key))
             .is_some();
         if !held && let Some(first) = frame.playlists.first() {
-            sync_states.select(&id, Some(GuiRowKey::new(first.id.clone())));
+            let key = GuiRowKey::new(first.id.clone());
+            sync_states.mirror(&id, move |state| state.selected = Some(key));
         }
     });
 

@@ -272,6 +272,35 @@ pub(super) fn key_toggle(
     write_toggle(states, id, key, open);
 }
 
+/// The toggle Enter records (design D4, D7): Enter over an expandable painted
+/// row flips it, the way the row's double-click does — the flip is the row's
+/// painted open fact inverted, the same fact the chevron's press inverts. Only
+/// an expandable row the frame still holds flips, and the `Activate` act the
+/// map sends still goes to the core, whose resolve owns the destination's
+/// behaviour (a parent's resolve runs none, so the flip is the whole answer;
+/// a Playlists playlist's resolve opens or collapses the core's one open
+/// node, whose frame lands and the screen's mirror follows).
+pub(super) fn key_activate(
+    frame: &GuiListFrame,
+    states: &ListStates,
+    id: &GuiListId,
+    key: &GuiRowKey,
+) {
+    if !frame
+        .rows
+        .iter()
+        .any(|row| &row.key == key && row.expandable)
+    {
+        return;
+    }
+    let state = states.state(id);
+    let open = painted(frame, &state)
+        .open
+        .get(key)
+        .is_some_and(|&open| open);
+    write_toggle(states, id, key, !open);
+}
+
 /// The rows the shared key map measures its movement keys against (design D4):
 /// the tree's painted rows, as the base's rows without the level's own cells.
 pub(super) fn key_rows(frame: &GuiListFrame, state: &ListState) -> Vec<ListRow<GuiRowKey, ()>> {

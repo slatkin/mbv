@@ -9,8 +9,10 @@
 //! key here knows what a row's Enter means on any one Service.
 //!
 //! The acts it raises are the ones a list row offers a key today: Enter
-//! activates the row, `a` queues it, Right opens it, Left closes it, and `/`
-//! arms the list's filter field. A row key the pointer does not mark raises
+//! activates the row — and over a tree's expandable row it is the row's
+//! double-click, whose flip the level records through [`tree::key_activate`] —
+//! `a` queues it, Right opens it, Left closes it, and `/` arms the list's
+//! filter field. A row key the pointer does not mark raises
 //! nothing, and a key while the filter field holds the keyboard is the field's
 //! own (its DOM handlers run first), so the map stays out of the way.
 //!
@@ -124,7 +126,18 @@ pub fn route_library_list_key(
     }
     let row = pointer.row.as_deref().map(GuiRowKey::new);
     let act = match key.key.as_str() {
-        "Enter" => row.map(GuiListAct::Activate),
+        // Enter on a tree row acts the row's double-click (design D4, D7): an
+        // expandable row flips its open node, which the level records here the
+        // way Right and Left record theirs, and the `Activate` act still goes
+        // to the core, whose resolve owns the destination's behaviour — a leaf
+        // plays, and a parent's resolve runs none where the flip is the whole
+        // answer.
+        "Enter" => row.map(|row| {
+            if frame.shape == GuiListShape::Tree {
+                tree::key_activate(frame, states, id, &row);
+            }
+            GuiListAct::Activate(row)
+        }),
         "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
         // A tree's Right and Left open and close the node they name: the level
         // records the write (task 7.1), and the act goes to the core, whose
