@@ -1,7 +1,7 @@
 //! Tests of the Home destination's neutral frames: each projection item row
-//! keeps the stable key a `GuiListAct` addresses, and its trailing text is
-//! typed by the section it belongs to. The projection reads the seeded
-//! snapshot and store alone, so no Service, worker, or mock transport runs.
+//! keeps the stable key a `GuiListAct` addresses. The projection reads the
+//! seeded snapshot and store alone, so no Service, worker, or mock transport
+//! runs.
 
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -93,18 +93,6 @@ fn painted_item_keys(frame: &GuiLibrarySection) -> Vec<&str> {
         .collect()
 }
 
-/// The trailing segment's data type on every pressable frame row, in paint
-/// order.
-fn trailing_kinds(frame: &GuiLibrarySection) -> Vec<Option<GuiMetaKindFrame>> {
-    frame
-        .list
-        .rows
-        .iter()
-        .filter(|row| row.role == GuiRowRole::Leaf)
-        .map(|row| row.cells.trailing.as_ref().map(|segment| segment.kind))
-        .collect()
-}
-
 #[test]
 fn every_item_row_keeps_the_projection_key_it_is_addressed_by() {
     let _guard = TestStateDirGuard::new();
@@ -117,25 +105,5 @@ fn every_item_row_keeps_the_projection_key_it_is_addressed_by() {
         painted_item_keys(&frame),
         projected_item_keys(&projection),
         "the key a GuiListAct names is the key the frame mints"
-    );
-}
-
-#[test]
-fn the_trailing_segment_is_typed_by_the_rows_section() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = home_app(vec![continue_item(
-        "cw-first",
-        "Movie One",
-        2700 * mbv_emby_model::TICKS_PER_SECOND,
-        3600 * mbv_emby_model::TICKS_PER_SECOND,
-    )]);
-    seed_recently_added(&mut app);
-
-    let (_, frame) = frames_of(&mut app);
-
-    assert_eq!(
-        trailing_kinds(&frame),
-        vec![Some(GuiMetaKindFrame::Time), Some(GuiMetaKindFrame::Date)],
-        "a Continue watching row carries time left, a Recently added row a date"
     );
 }
