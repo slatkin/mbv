@@ -126,7 +126,12 @@ impl GuiFeedsList {
                 .map(|row| (row.sort_letter, row.neutral_row())),
         );
         GuiListFrame {
-            id: GuiListId::new("feeds"),
+            // The id carries the `library:` prefix because the list marker's
+            // value is the id itself: a bare `feeds` is also the old
+            // per-destination list token, which the pointer walk reads first
+            // (design D8), so the two would collide until task 9.1 retires
+            // those tokens.
+            id: GuiListId::new("library:feeds"),
             shape: GuiListShape::Flat,
             header: Box::new(list_header(self)),
             rows: Arc::from(rows),

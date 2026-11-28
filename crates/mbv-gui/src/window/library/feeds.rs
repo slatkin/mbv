@@ -1,76 +1,24 @@
-//! The Feeds destination's interaction state (`add-gui-library-panel` design
-//! D12, row 11.1, the port of `lib/library/feeds.ts`): what the window content
-//! owns and the core never reads — the `/` filter's text. The scroll offset and
-//! the measured viewport live in the Feeds list's scroll store
-//! ([`super::scroll`], design D9). The core owns the collection selection and the
-//! selected entry (the frame's `collections` and `selected`), so nothing here
-//! mirrors them: a press sends the select command, and the frame carries the
-//! choice back. The row model is [`super::lettered`]'s; the Hero overlay stays
-//! in [`super::state`]'s shared store. `n` is not a Library key, so it goes to
-//! the core's router. A Client holds one feed tab, so no library index rides
-//! the commands.
+//! The Feeds destination's window commands (`add-gui-library-panel` design
+//! D12, row 11.1): the entry the Hero shows, and the play and queue commands
+//! the Hero's controls and its entries Workspace run.
 //!
-//! The list keeps no cursor: the keys act on the row the pointer marks
-//! (`gui-pointer-target-interaction` D2), and their movement keys scroll the
-//! list (design D6).
-//!
-//! The state, the filter, and the scroll store are the filtered-list
-//! controller's ([`super::list_state`], row 7C.1); this module keeps the Feeds
-//! frame, the Feeds rows, the Feeds command shapes, and the Feeds names.
-
-use std::sync::Arc;
+//! The list paints through LIBRARY LIST (`gui-component-architecture` task
+//! 6.4c), so its filter, scroll, hover, and rows are the window's list state
+//! keyed by the list's own id (design D11), and its acts resolve in the core
+//! (design D7). Nothing here mirrors a frame: a press sends the select command,
+//! and the frame carries the choice back. A Client holds one feed tab, so no
+//! library index rides the commands.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiEntryRowFrame;
 use crate::bridge::library::GuiLibraryCommand;
-use crate::window::library::lettered::{FeedsList, LetteredItemRow, build_rows};
-use crate::window::library::list::LetteredRow;
 use crate::window::library::parts::library_feeds_list;
 
-use super::list_state::ListUiState;
 use super::parts::library_feeds_detail;
 use super::state::LibraryState;
 
-/// The Feeds list's interaction state: the shared filtered-list state over the
-/// Feeds collection selector (design D12).
-pub type FeedsUiState = ListUiState;
-
-/// The state a freshly mounted Feeds list starts with.
-#[must_use]
-pub fn initial_feeds_ui() -> FeedsUiState {
-    ListUiState::initial()
-}
-
 impl LibraryState {
-    /// The painted rows of the carried Feeds content (design D12), narrowed by
-    /// the state's filter text. No carried Feeds content paints no rows. The
-    /// rows borrow the section's carried frame through the memo's revision
-    /// key — a keydown copies none of it.
-    #[must_use]
-    pub fn feeds_rows(&self) -> Arc<[LetteredRow<LetteredItemRow<GuiEntryRowFrame>>]> {
-        let list = self.sections.library_list.peek();
-        let Some(feeds) = library_feeds_list(list.as_deref()) else {
-            return Arc::from([]);
-        };
-        let revision = self.sections.library_list_revision();
-        let filter = self.feeds_ui.peek().filter.clone();
-        self.feeds_rows_memo.rows(revision, filter, |filter| {
-            build_rows::<FeedsList>(&feeds.rows, filter)
-        })
-    }
-
-    /// The row the pointer's marker names (design D1, D2): the marker carries
-    /// the row's own id, so the painted rows resolve it and a stale or foreign
-    /// id names no entry. `None` while no painted row carries the id.
-    #[must_use]
-    pub fn feeds_row_at(&self, row_id: &str) -> Option<LetteredItemRow<GuiEntryRowFrame>> {
-        self.feeds_rows().iter().find_map(|row| match row {
-            LetteredRow::Item(item) if item.id == row_id => Some(item.clone()),
-            _ => None,
-        })
-    }
-
     /// The Hero's feed entry the pointer's marker names (design D1, D2): the
     /// Hero's list band paints the carried rows whose subscription is the
     /// selected feed's, and the marker carries the entry's id, so a stale or
@@ -91,18 +39,9 @@ impl LibraryState {
             .cloned()
     }
 
-    /// Select the row (design D12): the select command the core stores, whose
-    /// frame paints the Hero. A select never opens the Narrow arrangement's
-    /// Hero overlay (only View Detail does) and closes an open menu, because
-    /// the facts they paint belong to the previous entry, as a Music pick's
-    /// do.
-    pub fn select_feeds_row(&self, row: &LetteredItemRow<GuiEntryRowFrame>) {
-        self.select_feeds_row_id(&row.row.id);
-    }
-
-    /// Select the row the id names (design D12): the same select by the row
-    /// id alone, which the Hero Workspace table's press carries — its rows
-    /// name the stable identity, never a `LetteredItemRow<GuiEntryRowFrame>`.
+    /// Select the row the id names (design D12): the Hero's Workspace table
+    /// press and the list's select act name the entry's stable identity, so
+    /// the command names a row, never a position.
     pub fn select_feeds_row_id(&self, row_id: &str) {
         self.link.library(GuiLibraryCommand::FeedsSelect {
             row: row_id.to_owned(),
@@ -114,14 +53,8 @@ impl LibraryState {
         });
     }
 
-    /// Press an entry row (design D12): the press selects the entry the Hero
-    /// shows.
-    pub fn press_feeds_row(&self, row: &LetteredItemRow<GuiEntryRowFrame>) {
-        self.select_feeds_row(row);
-    }
-
-    /// Play an entry (design D12): Enter on the hovered entry, and a
-    /// double-click's play. The queue is replaced, as the TUI's feeds play
+    /// Play an entry (design D12): the Hero's Play control, and Enter on the
+    /// hovered Workspace row. The queue is replaced, as the TUI's feeds play
     /// replaces it. The row id is the entry's stable identity the frame
     /// carried.
     pub fn play_feeds_row(&self, item_id: &str) {
@@ -130,7 +63,8 @@ impl LibraryState {
         });
     }
 
-    /// Add an entry to the queue's tail (design D12): `a` on the hovered row.
+    /// Add an entry to the queue's tail (design D12): the Hero's Add to queue,
+    /// and `a` on the hovered Workspace row.
     pub fn queue_feeds_row(&self, item_id: &str) {
         self.link.library(GuiLibraryCommand::FeedsQueue {
             item_id: item_id.to_owned(),

@@ -17,7 +17,6 @@ use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
 
 use super::keys_shared::{bare, core_target, cursor_move};
-use super::lettered::FeedsList;
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::keys::route_settings_key;
@@ -52,17 +51,17 @@ fn close_active_filter(state: &LibraryState) {
     }
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
-        // Home, the plain Emby library, Audiobooks, and Podcasts paint through
-        // LIBRARY LIST (tasks 6.4a, 6.4b), whose field closes itself: no
-        // destination filter of the old store is open for them.
+        // Home, the plain Emby library, Audiobooks, Podcasts, and Feeds paint
+        // through LIBRARY LIST (tasks 6.4a, 6.4b, 6.4c), whose field closes
+        // itself: no destination filter of the old store is open for them.
         Some(
             GuiDestinationList::Home(_)
             | GuiDestinationList::Emby(_)
             | GuiDestinationList::Audiobooks(_)
-            | GuiDestinationList::Podcasts(_),
+            | GuiDestinationList::Podcasts(_)
+            | GuiDestinationList::Feeds(_),
         ) => {}
         Some(GuiDestinationList::Shows(_)) => state.close_shows_filter(),
-        Some(GuiDestinationList::Feeds(_)) => state.close_lettered_filter::<FeedsList>(),
         _ => state.close_library_filter(),
     }
 }
@@ -72,7 +71,7 @@ fn close_active_filter(state: &LibraryState) {
 fn accept_active_filter(state: &LibraryState) {
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
-        Some(GuiDestinationList::Shows(_) | GuiDestinationList::Feeds(_)) => {
+        Some(GuiDestinationList::Shows(_)) => {
             state.accept_destination_filter();
         }
         _ => state.accept_library_filter(),
@@ -225,9 +224,9 @@ fn hovered_item_id(state: &LibraryState, pointer: &PointerTarget) -> Option<Stri
     match pointer.list.as_ref()? {
         PointerList::Music => state.music_row_item_id(row),
         PointerList::Tracklist => Some(row.to_owned()),
-        // Every other list's rows are answered by its own router: the Shows,
-        // Favourites, Emby, Audiobooks, Podcasts, and Feeds key files, the
-        // Hero's controls, and a list level's own key map (task 6.3).
+        // Every other list's rows are answered by its own router: the Shows
+        // and Favourites key files, the Hero's controls, and a list level's own
+        // key map (task 6.3).
         PointerList::Home
         | PointerList::Shows
         | PointerList::Favourites
@@ -379,11 +378,12 @@ fn route_favourites_row_key(
 }
 
 /// Route a key to the active destination's keys (design D2, step 3): the
-/// control the pointer marks acts on it. On Home the Home keys route (design
-/// D12), on a plain Emby library the Emby keys (row 8.1), and the Shows,
-/// Audiobooks, Podcasts, and Feeds keys route with their ports (rows 6.5 to
-/// 6.7). The Settings placeholder remains (row 8.1); a key under that
-/// destination goes to the core's router.
+/// control the pointer marks acts on it. Home, the plain Emby library,
+/// Podcasts, and Feeds paint through LIBRARY LIST, so their lists take the one
+/// list map's keys; the Shows keys route their list and Hero (row 6.5), and the
+/// Audiobooks and Feeds keys route their Hero's Workspace (rows 9.1, 11.1). The
+/// Settings placeholder remains (row 8.1); a key under that destination goes to
+/// the core's router.
 fn route_panel_key(
     state: &LibraryState,
     key: &DomKey,

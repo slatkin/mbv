@@ -12,10 +12,12 @@
 //! entry, so every row act on them runs nothing.
 //!
 //! The acts the window runs itself resolve to `None`: the list is flat, so it
-//! carries no open control, no rename draft, and no tree control, and the
-//! rows-in-view report belongs to LIST BASE (design D3). An entry is no
-//! collection, so its row offers Play and Enqueue alone and a Shuffle act runs
-//! nothing.
+//! carries no open control, no rename draft, and no tree control. An entry is
+//! no collection, so its row offers Play and Enqueue alone and a Shuffle act
+//! runs nothing. The rows-in-view report resolves here (design D3): LIST BASE
+//! reports the painted rows' neutral keys, and the core's row-art fetch matches
+//! the destination's own entry identity, so this module translates them and
+//! names the Feeds art scope, as the old list painter reported it.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6). The Hero's Entries body
 //! list paints the same entry rows under the same keys, so its acts resolve
@@ -24,7 +26,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::super::collections::GuiCollectionsFrame as _;
@@ -38,8 +40,8 @@ use super::{GuiFeedsDetail, GuiFeedsList};
 /// letter heading, or a key a repaint no longer holds), the row offers no such
 /// control (Shuffle on an entry), the header carries no control the act names
 /// (Expand all and Collapse all on a flat list), or the act names a choice id
-/// the destination paints no dropdown for. Feeds does not accept `Toggle`,
-/// `Rename`, or `RowsInView` at all.
+/// the destination paints no dropdown for. Feeds does not accept `Toggle` or
+/// `Rename` at all.
 #[must_use]
 pub fn resolve(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     match act {
@@ -49,13 +51,26 @@ pub fn resolve(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryComman
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
         // The list is flat, so it carries no open control and no rename draft,
-        // its rows never reorder, and the rows-in-view report belongs to LIST
-        // BASE (design D3).
-        GuiListAct::Toggle(..)
-        | GuiListAct::Rename(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        // and its rows never reorder.
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the Feeds scope's report, with
+/// each painted entry's own identity — the encoding the row-art fetch matches,
+/// which is also the row key. A letter heading, and an entry a repaint no longer
+/// carries, name no row, so they carry no fetch.
+fn rows_in_view(list: &GuiFeedsList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| item_row(list, key))
+        .map(|row| row.id.clone())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Feeds,
+        ids,
     }
 }
 

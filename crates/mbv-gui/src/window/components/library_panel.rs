@@ -59,7 +59,6 @@ use crate::window::components::library_feeds_hero::LibraryFeedsHero;
 use crate::window::components::library_hero::LibraryHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_home_hero::LibraryHomeHero;
-use crate::window::components::library_lettered_list::LibraryLetteredList;
 use crate::window::components::library_list::LibraryList;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_shows_hero::LibraryShowsHero;
@@ -71,7 +70,6 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::favourites::favourites_part;
-use crate::window::library::lettered::FeedsList;
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
@@ -165,17 +163,15 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
         LibraryPair::Music(..) => rsx! {
             LibraryList {}
         },
-        // Home, the plain Emby library, Audiobooks, and Podcasts paint through
-        // LIBRARY LIST (tasks 6.4a, 6.4b).
+        // Home, the plain Emby library, Audiobooks, Podcasts, and Feeds paint
+        // through LIBRARY LIST (tasks 6.4a, 6.4b, 6.4c).
         LibraryPair::Home(..)
         | LibraryPair::Emby(..)
         | LibraryPair::Audiobooks(..)
-        | LibraryPair::Podcasts(..) => neutral_list(neutral),
+        | LibraryPair::Podcasts(..)
+        | LibraryPair::Feeds(..) => neutral_list(neutral),
         LibraryPair::Shows(..) => rsx! {
             LibraryShowsList {}
-        },
-        LibraryPair::Feeds(..) => rsx! {
-            LibraryLetteredList::<FeedsList> {}
         },
     }
 }

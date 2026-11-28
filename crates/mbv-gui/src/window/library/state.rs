@@ -15,9 +15,7 @@ use dioxus_native::prelude::*;
 use crate::gui_core::GuiCollections;
 use crate::gui_core::{GuiCollectionTarget, GuiLibraryView, GuiListSort, GuiSortTarget};
 
-use crate::bridge::frame::library::{
-    GuiCollectionsFrame as _, GuiEntryRowFrame, GuiLibraryDetail, GuiLibraryList,
-};
+use crate::bridge::frame::library::{GuiCollectionsFrame as _, GuiLibraryDetail, GuiLibraryList};
 use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -26,8 +24,7 @@ use crate::window::sections::Sections;
 
 use std::sync::Arc;
 
-use super::lettered::LetteredItemRow;
-use super::list::{LetteredRow, LibraryRow, MusicRowsFacts};
+use super::list::{LibraryRow, MusicRowsFacts};
 use super::row_memo::RowsMemo;
 use super::scroll::{ListScroll, initial_list_scroll, reset_scroll_top};
 use super::shows_list::{ShowsListRow, ShowsRowsFacts};
@@ -154,17 +151,12 @@ pub struct LibraryState {
     pub favourites_views: Signal<super::favourites::FavouritesViews>,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
     pub shows_ui: Signal<super::shows::ShowsUiState>,
-    /// The Feeds list's interaction state (`feeds.ts`'s `feedsUi`).
-    pub feeds_ui: Signal<super::feeds::FeedsUiState>,
     /// The Search field's state (`search.ts`'s `librarySearch`).
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
     /// The Shows list's row memo (`shows-list.ts`'s `showsRowsOf`).
     pub shows_rows_memo: RowsMemo<ShowsListRow, ShowsRowsFacts>,
-    /// The Feeds list's row memo (`feeds-list.ts`'s `feedsRowsOf`), keyed on
-    /// the filter text.
-    pub feeds_rows_memo: RowsMemo<LetteredRow<LetteredItemRow<GuiEntryRowFrame>>, String>,
     /// The playhead's predicted position, in ticks (design D5): the
     /// Audiobooks chapter Workspace reads it to mark the playing chapter row.
     /// The playhead's own memo, shared — never a second prediction.
@@ -218,11 +210,9 @@ impl LibraryState {
             scrolls: super::scroll::LibraryScrolls::new(),
             favourites_views: Signal::new(super::favourites::FavouritesViews::new()),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
-            feeds_ui: Signal::new(super::feeds::initial_feeds_ui()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
             shows_rows_memo: RowsMemo::default(),
-            feeds_rows_memo: RowsMemo::default(),
             playhead_position,
             sections,
             link,
@@ -354,14 +344,15 @@ impl LibraryState {
 
     /// The scroll store of the old painter's list `target` sorts
     /// (gui-flat-list-sort design D7): the Shows New list shares the Shows
-    /// destination's store. The plain Emby library, Audiobooks, and Podcasts
-    /// paint through LIBRARY LIST (task 6.4b), so they own no store here.
+    /// destination's store. The plain Emby library, Audiobooks, Podcasts, and
+    /// Feeds paint through LIBRARY LIST (tasks 6.4b, 6.4c), so they own no
+    /// store here.
     fn sort_target_scroll(&self, target: GuiSortTarget) -> Option<Signal<ListScroll>> {
         match target {
             GuiSortTarget::Library(_)
             | GuiSortTarget::Audiobooks(_)
-            | GuiSortTarget::Podcasts(_) => None,
-            GuiSortTarget::Feeds => Some(self.scrolls.feeds),
+            | GuiSortTarget::Podcasts(_)
+            | GuiSortTarget::Feeds => None,
             GuiSortTarget::ShowsNew(_) => Some(self.scrolls.shows),
         }
     }
