@@ -81,8 +81,9 @@ pub struct Sections {
     /// The Settings screen, `None` while the screen is closed, as the one
     /// handle every reader clones.
     pub settings: Signal<Option<SectionRef<GuiSettingsFrame>>>,
-    /// The Playlists screen's list frame, `None` while the screen is closed.
-    pub playlists: Signal<Option<GuiListFrame>>,
+    /// The Playlists screen's list frame, `None` while the screen is closed,
+    /// as the one handle every reader clones.
+    pub playlists: Signal<Option<SectionRef<GuiListFrame>>>,
     /// Whether a section batch has arrived: the window paints the main
     /// content while this holds and the `attach` section is `None`, and the
     /// attach screen before that — the wait before the first batch is not
@@ -226,7 +227,12 @@ impl Sections {
             self.settings,
             shared_option,
         );
-        write(playlists.as_ref(), &mut held.playlists, self.playlists);
+        write_shared(
+            playlists.as_ref(),
+            &mut held.playlists,
+            self.playlists,
+            shared_option,
+        );
     }
 }
 

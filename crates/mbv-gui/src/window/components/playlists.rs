@@ -399,7 +399,7 @@ fn screen_hooks(
 
 /// The tree column: the neutral frame's rows, in the column the divider drags
 /// in Wide.
-fn tree_pane(frame: &GuiListFrame, wide: bool, list_width: f32) -> Element {
+fn tree_pane(frame: &SectionRef<GuiListFrame>, wide: bool, list_width: f32) -> Element {
     let class = if wide {
         "flex min-h-0 flex-col flex-none border-r"
     } else {
@@ -417,7 +417,7 @@ fn tree_pane(frame: &GuiListFrame, wide: bool, list_width: f32) -> Element {
             "data-playlists-region": "tree",
             class,
             style,
-            LibraryTreeView { section: SectionRef::new(frame.clone()) }
+            LibraryTreeView { section: frame.clone() }
         }
     }
 }
@@ -425,7 +425,7 @@ fn tree_pane(frame: &GuiListFrame, wide: bool, list_width: f32) -> Element {
 /// The hero column: the picked row's control set, beside the tree in Wide and
 /// above it otherwise.
 fn hero_column(
-    frame: &GuiListFrame,
+    frame: &SectionRef<GuiListFrame>,
     link: &CoreLink,
     states: &ListStates,
     list_id: &GuiListId,
@@ -452,7 +452,7 @@ fn hero_column(
 fn menu_view(
     anchor: MenuAnchor,
     pick: Option<Pick>,
-    frame: &GuiListFrame,
+    frame: &SectionRef<GuiListFrame>,
     link: &CoreLink,
     states: &ListStates,
     list_id: &GuiListId,
@@ -512,7 +512,7 @@ fn menu_view(
 /// The hero: the picked row's title and its control set, or a hint while no
 /// row is picked.
 fn hero_pane(
-    frame: &GuiListFrame,
+    frame: &SectionRef<GuiListFrame>,
     link: &CoreLink,
     states: &ListStates,
     list_id: &GuiListId,
