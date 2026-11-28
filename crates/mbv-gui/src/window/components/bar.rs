@@ -29,9 +29,10 @@
 //!
 //! The band's arrangement is the same at every look: the leading group, the
 //! title, and the trailing group, with the trailing group pushed to the band's
-//! far edge. A look that needs a gap between two runs of leading content sets it
-//! in its own tokens; a slot that paints a box of several parts carries them as
-//! a [`BarGroup`].
+//! far edge. A group with no slots paints no box at all: the band's flex gap
+//! never spaces an absent group as a member. A look that needs a gap between two
+//! runs of leading content sets it in its own tokens; a slot that paints a box
+//! of several parts carries them as a [`BarGroup`].
 
 use dioxus_native::prelude::*;
 
@@ -171,10 +172,15 @@ pub fn Bar(props: BarProps) -> Element {
                 }
             },
             ..attrs,
-            div {
-                "data-bar-lead": "",
-                for slot in lead {
-                    {slot.paint()}
+            // A group with no slots paints no box: the band's flex gap would
+            // otherwise space the empty box as a member, shifting the slots
+            // that follow it.
+            if !lead.is_empty() {
+                div {
+                    "data-bar-lead": "",
+                    for slot in lead {
+                        {slot.paint()}
+                    }
                 }
             }
             if let Some(title) = title {
@@ -186,10 +192,12 @@ pub fn Bar(props: BarProps) -> Element {
             if spacer {
                 div { class: "min-w-0 flex-1", "data-bar-spacer": "" }
             }
-            div {
-                "data-bar-trail": "",
-                for slot in trail {
-                    {slot.paint()}
+            if !trail.is_empty() {
+                div {
+                    "data-bar-trail": "",
+                    for slot in trail {
+                        {slot.paint()}
+                    }
                 }
             }
         }

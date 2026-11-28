@@ -1212,6 +1212,10 @@ button[data-control] {
    the canvas's mono detail line. */
 [data-bar="list-header"] {
 	--bar-height: 28px;
+	/* The heading's container (`library_list_header.rs`) owns the line's 16 px
+	   inset: the band itself keeps no padding, as the line it replaces had
+	   none. */
+	--bar-padding: 0;
 	--bar-gap: 12px;
 	--bar-trail-gap: 6px;
 	--bar-fill: none;
