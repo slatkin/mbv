@@ -6,6 +6,9 @@ use crate::gui_core::{
 };
 
 mod neutral;
+mod resolve;
+
+pub use self::resolve::resolve;
 
 /// The Playlists section value the Client core's open screen projects, `None`
 /// while the screen is closed.

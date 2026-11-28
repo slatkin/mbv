@@ -68,6 +68,21 @@ const EMPTY_TEXT: &str = "No saved playlists";
 /// position.
 const FIELD_KEY_PREFIX: &str = "playlist-rename";
 
+/// The key of the rename field row under the playlist `id` (design D6): the
+/// frame mints it and the resolver reads it back, so the two cannot disagree
+/// about the encoding.
+pub(super) fn rename_field_key(id: &str) -> GuiRowKey {
+    GuiRowKey::new(format!("{FIELD_KEY_PREFIX}:{id}"))
+}
+
+/// The playlist a rename field row's key names, `None` for a key of any other
+/// shape: the resolver's half of the encoding above.
+pub(super) fn rename_field_playlist(key: &GuiRowKey) -> Option<&str> {
+    key.as_str()
+        .strip_prefix(FIELD_KEY_PREFIX)
+        .and_then(|rest| rest.strip_prefix(':'))
+}
+
 /// The controls a playlist row offers on hover, in paint order (design D3,
 /// D7): the three whole-row actions, as the screen orders them today.
 const PLAYLIST_HOVER: [GuiRowActionId; 3] = [
@@ -188,7 +203,7 @@ fn item_row(item: &GuiPlaylistItem) -> GuiListRowFrame {
 /// text is that state's (design D11).
 fn rename_field_row(id: &str) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(format!("{FIELD_KEY_PREFIX}:{id}")),
+        key: rename_field_key(id),
         role: GuiRowRole::Field,
         depth: 1,
         cells: GuiRowCellsFrame {

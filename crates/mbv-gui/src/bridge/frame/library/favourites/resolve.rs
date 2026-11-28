@@ -108,6 +108,8 @@ fn row_action(
                 row: GuiLibraryMenuRow::Item(row.id.clone()),
             })
         }
+        // The Favourites list offers no delete control on a row.
+        GuiRowActionId::Delete => None,
     }
 }
 

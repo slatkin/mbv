@@ -144,6 +144,8 @@ fn row_action(
             }),
             ShowsListRow::Episode(_) | ShowsListRow::Flat(_) => None,
         },
+        // Shows offers no delete control on a row.
+        GuiRowActionId::Delete => None,
     }
 }
 

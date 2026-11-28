@@ -85,6 +85,8 @@ fn row_action(
                 row: GuiLibraryMenuRow::Home(menu_row_id(item)),
             })
         }
+        // Home offers no delete control on a row.
+        GuiRowActionId::Delete => None,
     }
 }
 

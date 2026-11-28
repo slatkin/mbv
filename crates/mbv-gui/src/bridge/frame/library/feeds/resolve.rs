@@ -95,7 +95,7 @@ fn row_action(
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::FeedsQueue {
             item_id: row.id.clone(),
         }),
-        GuiRowActionId::Shuffle => None,
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
 

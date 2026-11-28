@@ -176,6 +176,8 @@ fn row_action(
             }),
             MusicListRow::Track { .. } => None,
         },
+        // Music offers no delete control on a row.
+        GuiRowActionId::Delete => None,
     }
 }
 

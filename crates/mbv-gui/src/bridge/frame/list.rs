@@ -198,6 +198,11 @@ pub enum GuiRowActionId {
     Enqueue,
     /// Shuffle the row's items.
     Shuffle,
+    /// Delete the row's item through the destination's confirmation
+    /// (`gui-component-architecture` design D7, task 3.5). Only a Playlists
+    /// playlist row offers it today; every other destination's row resolves it
+    /// to no command.
+    Delete,
 }
 
 /// The hover controls one row offers (design D3, D7): the actions in paint

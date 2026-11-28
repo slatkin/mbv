@@ -97,7 +97,7 @@ fn row_action(
             lib_idx: list.lib_idx,
             item_id: row.id.clone(),
         }),
-        GuiRowActionId::Shuffle => None,
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
 
