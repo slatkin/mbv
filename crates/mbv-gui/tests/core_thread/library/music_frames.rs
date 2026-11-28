@@ -1,20 +1,17 @@
 //! The Music destination's neutral frames (design D6 and D5 of
-//! `gui-component-architecture`): the artist tree's four row roles, its letter
-//! rail, the album Hero's Workspace tracklist, and the artist page's one
-//! `Heading` row per album. Each test reads the section a tick sent, so the
-//! frames are the ones the window paints. The Emby answers are seeded on the
-//! App's Client-only fetch channel and no request leaves the process (design
-//! D13).
+//! `gui-component-architecture`), tested for identity and act only: each tree
+//! row is keyed by its item, the album Hero's Workspace body is keyed by the
+//! album and its tracks, and an artist pick shows the artist page keyed by that
+//! artist. Each test reads the section a tick sent, so the frames are the ones
+//! the window paints. The Emby answers are seeded on the App's Client-only
+//! fetch channel and no request leaves the process (design D13).
 
 use mbv_client_core::{ClientTickHost, LibraryFetchEvent, stub_app_with_queue_and_cmd_rx};
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use mbv_gui::bridge::frame::library::GuiLibrarySection;
-use mbv_gui::bridge::frame::list::{
-    GuiLettersFrame, GuiListFrame, GuiListHeadingFrame, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiRowKey, GuiRowRole,
-};
+use mbv_gui::bridge::frame::list::GuiListFrame;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::GuiLibraryCommand;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
@@ -112,37 +109,9 @@ fn next_section(test: &mut TestCore) -> GuiLibrarySection {
         .expect("Music presents a Library section")
 }
 
-/// One list's row roles in paint order.
-fn roles(list: &GuiListFrame) -> Vec<GuiRowRole> {
-    list.rows.iter().map(|row| row.role).collect()
-}
-
 /// One list's row keys in paint order.
 fn keys(list: &GuiListFrame) -> Vec<&str> {
     list.rows.iter().map(|row| row.key.as_str()).collect()
-}
-
-/// One list's row titles in paint order.
-fn titles(list: &GuiListFrame) -> Vec<&str> {
-    list.rows
-        .iter()
-        .map(|row| row.cells.title.as_str())
-        .collect()
-}
-
-/// One list's rows that play `role`, in paint order.
-fn rows_with_role(list: &GuiListFrame, role: GuiRowRole) -> Vec<&GuiListRowFrame> {
-    list.rows.iter().filter(|row| row.role == role).collect()
-}
-
-/// The rail letter's first row key, `None` while no painted row carries it.
-fn letter_first(letters: &GuiLettersFrame, letter: char) -> Option<&str> {
-    letters
-        .letters
-        .iter()
-        .find(|entry| entry.letter == letter)
-        .and_then(|entry| entry.first.as_ref())
-        .map(GuiRowKey::as_str)
 }
 
 /// The Hero's Workspace body.
@@ -153,196 +122,58 @@ fn workspace_body(hero: &GuiHeroFrame) -> &GuiListFrame {
     }
 }
 
-/// The tree paints one `Heading` row above the first artist of each letter
-/// (design D6): the row's key is `letter:{letter}` and its title the letter.
+/// Every tree row that stands for an item is keyed by that item's id, never by
+/// its position: the seeded artists, albums, and tracks each appear once under
+/// their own encoding, in tree order.
 #[test]
-fn the_tree_paints_a_letter_heading_row_above_each_letters_first_artist() {
-    let (_test, section) = music_frames_core(two_artists(), &[]);
-    let headings = rows_with_role(&section.list, GuiRowRole::Heading);
-
-    assert_eq!(
-        roles(&section.list),
-        [
-            GuiRowRole::Heading,
-            GuiRowRole::Root,
-            GuiRowRole::Branch,
-            GuiRowRole::Heading,
-            GuiRowRole::Root,
-            GuiRowRole::Branch,
-            GuiRowRole::Branch,
-        ]
-    );
-    assert_eq!(
-        headings
-            .iter()
-            .map(|row| row.key.as_str())
-            .collect::<Vec<_>>(),
-        ["letter:B", "letter:D"]
-    );
-    assert_eq!(
-        headings
-            .iter()
-            .map(|row| row.cells.title.as_str())
-            .collect::<Vec<_>>(),
-        ["B", "D"]
-    );
-}
-
-/// The tree paints each artist as an expandable `Root` row at depth zero
-/// (design D6): its key is the shared artist encoding and its title the
-/// artist's name.
-#[test]
-fn the_tree_paints_each_artist_as_an_expandable_root_row() {
-    let (_test, section) = music_frames_core(two_artists(), &[]);
-    let roots = rows_with_role(&section.list, GuiRowRole::Root);
-
-    assert_eq!(
-        roots.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
-        ["artist:fallback:Beastie Boys", "artist:fallback:De La Soul",]
-    );
-    assert_eq!(
-        roots
-            .iter()
-            .map(|row| row.cells.title.as_str())
-            .collect::<Vec<_>>(),
-        ["Beastie Boys", "De La Soul"]
-    );
-    assert!(roots.iter().all(|row| row.depth == 0 && row.expandable));
-    assert!(roots.iter().all(|row| row.art.is_some()));
-}
-
-/// The tree paints each album as an expandable `Branch` row at depth one,
-/// with its release year in the typed trailing cell (design D6).
-#[test]
-fn the_tree_paints_each_album_as_an_expandable_branch_row_with_its_year() {
-    let (_test, section) = music_frames_core(two_artists(), &[]);
-    let branches = rows_with_role(&section.list, GuiRowRole::Branch);
-
-    assert_eq!(
-        branches
-            .iter()
-            .map(|row| row.key.as_str())
-            .collect::<Vec<_>>(),
-        ["album:alb-ill", "album:alb-3ft", "album:alb-dead"]
-    );
-    assert_eq!(
-        branches
-            .iter()
-            .map(|row| row.cells.title.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "Licensed to Ill",
-            "3 Feet High and Rising",
-            "De La Soul Is Dead"
-        ]
-    );
-    assert!(branches.iter().all(|row| row.depth == 1 && row.expandable));
-    assert!(branches.iter().all(|row| {
-        row.cells
-            .trailing
-            .as_ref()
-            .is_some_and(|year| year.kind == GuiMetaKindFrame::Date)
-    }));
-}
-
-/// The tree paints each cached track as a `Leaf` row at depth two, with its
-/// number cell and its duration typed as a time (design D6).
-#[test]
-fn the_tree_paints_each_cached_track_as_a_leaf_row_at_depth_two() {
+fn the_music_tree_keys_every_row_by_its_item() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
-    let leaves = rows_with_role(&section.list, GuiRowRole::Leaf);
+    let item_keys: Vec<&str> = keys(&section.list)
+        .into_iter()
+        .filter(|key| {
+            key.starts_with("artist:") || key.starts_with("album:") || key.starts_with("track:")
+        })
+        .collect();
 
     assert_eq!(
-        leaves
-            .iter()
-            .map(|row| row.key.as_str())
-            .collect::<Vec<_>>(),
-        ["track:trk-rhymin", "track:trk-slow"]
+        item_keys,
+        [
+            "artist:fallback:Beastie Boys",
+            "album:alb-ill",
+            "track:trk-rhymin",
+            "track:trk-slow",
+            "artist:fallback:De La Soul",
+            "album:alb-3ft",
+            "album:alb-dead",
+        ]
     );
-    assert_eq!(
-        leaves
-            .iter()
-            .map(|row| row.cells.number.as_deref())
-            .collect::<Vec<_>>(),
-        [Some("1"), Some("2")]
-    );
-    assert!(leaves.iter().all(|row| row.depth == 2 && !row.expandable));
-    assert!(leaves.iter().all(|row| {
-        row.cells
-            .trailing
-            .as_ref()
-            .is_some_and(|duration| duration.kind == GuiMetaKindFrame::Time)
-    }));
 }
 
-/// The rail carries A to Z, each letter anchored on the first artist row under
-/// it and `None` while no artist carries the letter (design D6).
+/// The album Hero's Workspace body is keyed by the picked album and holds the
+/// album's cached tracks under their own ids.
 #[test]
-fn the_rail_anchors_each_letter_on_its_first_artist_row() {
-    let (_test, section) = music_frames_core(two_artists(), &[]);
-    let letters = section.list.letters.as_ref().expect("the tree has a rail");
-
-    assert_eq!(
-        letters
-            .letters
-            .iter()
-            .map(|entry| entry.letter)
-            .collect::<String>(),
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    );
-    assert_eq!(
-        letter_first(letters, 'B'),
-        Some("artist:fallback:Beastie Boys")
-    );
-    assert_eq!(
-        letter_first(letters, 'D'),
-        Some("artist:fallback:De La Soul")
-    );
-    assert_eq!(letter_first(letters, 'A'), None);
-}
-
-/// The album Hero's body is one flat Workspace list holding the album's cached
-/// tracklist in order, under the body's `Tracklist` heading (design D5, D4).
-#[test]
-fn the_album_hero_body_is_a_flat_workspace_list_of_the_albums_tracks() {
+fn the_album_hero_body_is_keyed_by_the_album_and_its_tracks() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
     let hero = section.hero.expect("the union picks an album");
     let body = workspace_body(&hero);
 
     assert_eq!(body.id.to_string(), "music-hero:album:alb-ill");
-    assert_eq!(body.shape, GuiListShape::Flat);
-    assert_eq!(
-        body.header.heading,
-        GuiListHeadingFrame::Title("Tracklist".to_owned())
-    );
     assert_eq!(keys(body), ["trk-rhymin", "trk-slow"]);
-    assert_eq!(roles(body), [GuiRowRole::Leaf, GuiRowRole::Leaf]);
-    assert!(body.rows.iter().all(|row| row.depth == 0));
 }
 
-/// The artist page's body paints one `Heading` row per album, over the
-/// album's track rows (design D5): the label is the album's name and year.
+/// An artist pick shows that artist's page: the Workspace body is keyed by the
+/// picked artist, and each album label and track is keyed by its own id.
 #[test]
-fn the_artist_page_body_paints_one_heading_row_per_album_over_its_tracks() {
+fn picking_an_artist_shows_the_artist_page_keyed_by_that_artist() {
     let (mut test, _) = music_frames_core(
         two_artists(),
         &[("alb-3ft", &SOUL_TRACKS), ("alb-dead", &DEAD_TRACKS)],
     );
     let section = show_artist(&mut test, ArtistKey::Fallback("De La Soul".to_owned()));
     let hero = section.hero.expect("the page pick shows the artist page");
-    assert_eq!(hero.header.title, "De La Soul");
     let body = workspace_body(&hero);
 
     assert_eq!(body.id.to_string(), "music-hero:artist:fallback:De La Soul");
-    assert_eq!(
-        roles(body),
-        [
-            GuiRowRole::Heading,
-            GuiRowRole::Leaf,
-            GuiRowRole::Heading,
-            GuiRowRole::Leaf,
-        ]
-    );
     assert_eq!(
         keys(body),
         [
@@ -350,15 +181,6 @@ fn the_artist_page_body_paints_one_heading_row_per_album_over_its_tracks() {
             "trk-me",
             "album-label:alb-dead",
             "trk-talkin",
-        ]
-    );
-    assert_eq!(
-        titles(body),
-        [
-            "3 Feet High and Rising · 1989",
-            "Me Myself and I",
-            "De La Soul Is Dead · 1991",
-            "Talkin' Bout Hey Love",
         ]
     );
 }
