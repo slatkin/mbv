@@ -285,7 +285,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   root) to name the bases of D1 and the data-only rule. Verify: the file names each base.
 - [x] 11.2 Finish invariant 38: its failure list is empty, and "How the code upholds it today"
   names each level and its module. Verify: the file names every D1 module and lists no failure.
-- [ ] 11.3 Update `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md` (repository
+- [x] 11.3 Update `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md` (repository
   root) for the level tree, the neutral frames and intents, the single input system, and the
   list state map. Verify: neither file names a removed component, region set, or
   per-destination frame (`rg -n 'region set|LibraryShowsList|LibraryHeroFrame' docs/architecture/gui-client.md crates/mbv-gui/AGENTS.md`
