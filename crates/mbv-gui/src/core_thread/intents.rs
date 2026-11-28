@@ -163,7 +163,8 @@ fn queue_row_menu(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
     let targets = match outcome.external_intent {
         Some(RowIntent::Context(target)) => vec![target],
         Some(RowIntent::ContextSelection(targets)) => targets,
-        _ => vec![target],
+        // No context intent (or an activation): the menu opens over the pressed row.
+        Some(RowIntent::Activate(_)) | None => vec![target],
     };
     Some(Msg::Shell(Box::new(ShellRequest::RowContextMenu(
         ContextMenuTargets::Queue(targets),
