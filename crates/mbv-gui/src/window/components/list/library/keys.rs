@@ -44,6 +44,9 @@ use super::heights::library_heights;
 use super::rows::painted_rows;
 use super::tree;
 
+#[cfg(test)]
+mod tests;
+
 /// Whether a key carries no modifier.
 fn bare(key: &DomKey) -> bool {
     !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
