@@ -88,7 +88,7 @@ the destination accepts that asserts the resulting command.
 - [x] 3.2 Shows (All, New, Upcoming; an Upcoming row resolves no act). Verify: the new tests
   pass.
 - [x] 3.3 Home and Emby (Favourites included). Verify: the new tests pass.
-- [ ] 3.4 Audiobooks, Podcasts, and Feeds. Verify: the new tests pass.
+- [x] 3.4 Audiobooks, Podcasts, and Feeds. Verify: the new tests pass.
 - [ ] 3.5 Playlists (open, toggle, rename, delete, row actions, item actions). Verify: the new
   tests pass.
 - [ ] 3.6 Search, and the Hero acts of every destination. Verify: the new tests pass.
