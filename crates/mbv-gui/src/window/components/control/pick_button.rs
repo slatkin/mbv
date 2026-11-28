@@ -1,0 +1,78 @@
+//! The control level's pick button (`gui-component-architecture` design D1,
+//! D10): the control that shows a row's value and opens the row's values — the
+//! value and a chevron, in the raised fill and the control border. A press
+//! runs the row's activation, the same one the keyboard's Enter runs, so the
+//! pointer and the keyboard open one menu. The menu is POPUP BASE's; this
+//! control paints the button alone.
+
+use dioxus_native::prelude::*;
+
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::control::style::{ControlFace, control_style, press};
+use crate::window::truncate::{TextStyle, Truncate};
+
+/// The chevron's box and stroke.
+const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
+    size: 12,
+    stroke: 2.2,
+};
+
+/// The value's measure style. Blitz measures text through `Truncate`, which
+/// takes numbers rather than CSS, so the box's type is named here as well as
+/// in `--control-font-size` and `--control-font-weight`; the two must agree.
+fn value_text() -> TextStyle {
+    TextStyle::sans(13.0, 400.0)
+}
+
+/// The props of the pick button.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct PickButtonProps {
+    /// The value the row shows now, already formatted by the consumer.
+    pub value: String,
+    /// The control's accessible name, already formatted by the consumer.
+    pub label: String,
+    /// Whether the row's menu is open.
+    pub expanded: bool,
+    /// Whether the pick cannot be operated.
+    #[props(default)]
+    pub disabled: bool,
+    /// A press on the button: the row's activation.
+    pub onpress: Callback<()>,
+    /// The consumer's own attributes: its hooks.
+    #[props(default)]
+    pub attrs: Vec<Attribute>,
+}
+
+/// The pick button.
+#[component]
+pub fn PickButton(props: PickButtonProps) -> Element {
+    let face = ControlFace {
+        variant: "pick",
+        kind: None,
+        tone: None,
+        current: false,
+        cursor: false,
+    };
+    let attrs = face.attrs(props.attrs);
+    let onpress = props.onpress;
+    let disabled = props.disabled;
+    let chevron = ControlGlyph::ChevronDown.paint(CHEVRON_GLYPH, "");
+    rsx! {
+        button {
+            "type": "button",
+            style: control_style(),
+            "aria-label": "{props.label}",
+            "aria-haspopup": "menu",
+            "aria-expanded": "{props.expanded}",
+            disabled: props.disabled,
+            onclick: move |_| press(disabled, Some(onpress)),
+            ..attrs,
+            Truncate {
+                text: props.value.clone(),
+                class: "min-w-0".to_owned(),
+                style: value_text(),
+            }
+            {chevron}
+        }
+    }
+}

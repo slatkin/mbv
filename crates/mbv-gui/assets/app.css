@@ -267,6 +267,327 @@
 	--list-row-fill-striped: var(--canvas-list-stripe);
 }
 
+/* The control's look tokens (gui-component-architecture design D10): one name
+   per repeated control mechanic, so CONTROL BASE paints one press, one hover,
+   one focus, and one disabled look, and each variant, kind, look, and state
+   sets only these values at its own root. The defaults are the block button's
+   secondary kind; the variant rules below override them. The control's inline
+   style (`control/style.rs`) names no colour, size, or radius of its own: it
+   reads these tokens. A glyph's box and stroke are not tokens: an icon paints
+   them as svg attributes, so `control/glyph.rs` carries the two numbers. */
+:root {
+	--control-width: auto; /* the box's width */
+	--control-min-width: 0; /* the box's least width */
+	--control-height: 36px; /* the box's height */
+	--control-padding: 0 14px; /* the label's inline padding */
+	--control-gap: 6px; /* the glyph-to-label space */
+	--control-justify: flex-start; /* the content's alignment */
+	--control-flex: 0 1 auto; /* the box in its flex row */
+	--control-radius: 6px; /* the corner */
+	--control-fill: var(--canvas-library-raise); /* the rest fill */
+	--control-border: 1px solid var(--canvas-library-control); /* the rest border */
+	--control-ink: var(--canvas-text); /* the label's colour */
+	--control-font-family: var(--font-sans); /* the label's face */
+	--control-font-size: 13px; /* the label's size */
+	--control-font-weight: 400; /* the label's weight */
+	--control-tracking: normal; /* the label's letter spacing */
+	--control-transform: none; /* the label's case */
+}
+
+/* The one control: an inline box that centres its content, so it shrinks to
+   its label where it sits and blockifies to a flex item where a flex row
+   holds it. A pressable control answers the pointer; a disabled one is
+   unavailable and takes no press. The hover look is the shared pointer veil
+   (`button:not(:disabled):hover`), and a control that paints its own pointer
+   look sets `--hover-veil: transparent` at its root. */
+[data-control] {
+	display: inline-flex;
+	align-items: center;
+}
+
+button[data-control] {
+	cursor: pointer;
+}
+
+[data-control]:disabled {
+	--control-ink: var(--canvas-ordinal);
+	opacity: 0.7;
+	cursor: default;
+}
+
+/* The keyboard cursor's ring: the control the Settings screen's cursor rests
+   on while its pane holds the keyboard. */
+[data-control][data-control-cursor] {
+	outline: 2px solid var(--canvas-accent);
+	outline-offset: -2px;
+}
+
+/* The block button: the Settings screen's labelled control. The secondary kind
+   is the base's default; the primary kind takes the accent fill and the ink
+   text, the destructive kind the destructive outline and text. */
+[data-control="button"] {
+	--control-height: 36px;
+	--control-padding: 0 14px;
+	--control-radius: 6px;
+	--control-font-size: 13px;
+	--control-flex: none;
+	white-space: nowrap;
+}
+
+[data-control="button"][data-control-kind="primary"] {
+	--control-padding: 0 16px;
+	--control-fill: var(--canvas-accent);
+	--control-border: 0;
+	--control-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="button"][data-control-kind="destructive"] {
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-destructive-border);
+	--control-ink: var(--canvas-destructive);
+}
+
+/* The text button: the Settings screen's ghost kind, an action that reads as a
+   word rather than as a box. */
+[data-control="text"] {
+	--control-height: 36px;
+	--control-padding: 0 14px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-flex: none;
+	white-space: nowrap;
+}
+
+/* The icon button: a glyph alone in a square box. The header look is the list
+   headers' bordered control; the field look is the small clear control a text
+   field carries while it holds text. */
+[data-control="icon"] {
+	--control-width: 28px;
+	--control-height: 28px;
+	--control-padding: 0;
+	--control-justify: center;
+	--control-border: 1px solid var(--canvas-border);
+	--control-ink: var(--canvas-muted);
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="field"] {
+	--control-width: 20px;
+	--control-height: 20px;
+	--control-radius: 4px;
+	--control-border: 0;
+}
+
+/* The tab: a destination tab on the top bar, and a segment of a segmented
+   control. The current bar tab carries the canvas's two underline strokes
+   around its label; the current segment takes the selected fill and the
+   heading tone, and every segment after the first draws the divider its
+   neighbour needs. */
+[data-control="tab"][data-control-kind="bar"] {
+	--control-height: 56px;
+	--control-padding: 0 12px;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 14px;
+	--control-font-weight: 600;
+	--control-tracking: 0.08em;
+	--control-transform: uppercase;
+}
+
+[data-control="tab"][data-control-kind="bar"][data-control-current] {
+	--control-ink: var(--canvas-heading);
+}
+
+[data-control="tab"][data-control-kind="bar"][data-control-current] [data-control-run] {
+	display: block;
+	padding: 3px 1px 2px;
+	line-height: 1;
+	border-top: 2px solid var(--mbv-tabSelectedUnderline);
+	border-bottom: 2px solid var(--mbv-tabSelectedUnderline);
+}
+
+[data-control="tab"][data-control-kind="segment"] {
+	--control-height: 100%;
+	--control-padding: 0 10px;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 12px;
+}
+
+[data-control="tab"][data-control-kind="segment"][data-control-current] {
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-font-weight: 600;
+}
+
+[data-control="tab"][data-control-kind="segment"] + [data-control="tab"][data-control-kind="segment"] {
+	border-left: 1px solid var(--canvas-border);
+}
+
+/* The segmented control's box: the tab strip a consumer composes from segment
+   tabs. It is one consumer's own box, so its look lives here rather than in a
+   token. */
+[data-control-group="segmented"] {
+	display: flex;
+	align-items: center;
+	flex: none;
+	height: 28px;
+	border: 1px solid var(--canvas-border);
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+/* The pill: the Hero's and the player panel's action pills, a status bar's
+   state badge, and the bare word a status bar paints. */
+[data-control="pill"][data-control-kind="action"] {
+	--control-height: 34px;
+	--control-padding: 0 12px;
+	--control-radius: 17px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="accent"] {
+	--control-padding: 0 14px 0 11px;
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="raised"] {
+	--control-fill: var(--canvas-library-raise);
+	--control-border: 1px solid var(--canvas-library-control);
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="destructive"] {
+	--control-border: 1px solid var(--canvas-destructive-border);
+	--control-ink: var(--canvas-destructive);
+}
+
+[data-control="pill"][data-control-kind="badge"] {
+	--control-height: 24px;
+	--control-padding: 0 10px;
+	--control-radius: 12px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 12px;
+	--control-font-weight: 500;
+	--control-flex: none;
+}
+
+[data-control-dot] {
+	width: 7px;
+	height: 7px;
+	border-radius: 4px;
+	background: currentColor;
+}
+
+[data-control="pill"][data-control-kind="label"] {
+	--control-height: auto;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-family: var(--font-mono);
+	--control-font-weight: 700;
+	--control-flex: none;
+}
+
+[data-control="pill"][data-control-kind="label"][data-control-tone="accent"] {
+	--control-ink: var(--mbv-accent);
+}
+
+/* The switch: a 44 by 24 track with an 18 px knob, the accent fill while it is
+   on. */
+[data-control="switch"] {
+	--control-width: 44px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 12px;
+	--control-fill: var(--canvas-segment-active);
+	--control-border: 0;
+	--control-flex: none;
+	position: relative;
+	transition: background 120ms;
+}
+
+[data-control="switch"][aria-checked="true"] {
+	--control-fill: var(--canvas-accent);
+}
+
+[data-control-knob] {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 18px;
+	height: 18px;
+	border-radius: 9px;
+	background: var(--canvas-text);
+	transition: left 120ms;
+}
+
+[data-control="switch"][aria-checked="true"] [data-control-knob] {
+	left: 23px;
+	background: var(--canvas-ink);
+}
+
+/* The checkbox: the square that leads a checkbox row, the accent fill with the
+   check mark while it is checked. */
+[data-control="checkbox"] {
+	--control-width: 16px;
+	--control-height: 16px;
+	--control-padding: 0;
+	--control-radius: 4px;
+	--control-fill: transparent;
+	--control-border: 1.5px solid var(--canvas-ordinal);
+	--control-justify: center;
+	--control-flex: none;
+	box-sizing: border-box;
+}
+
+[data-control="checkbox"][data-control-current] {
+	--control-fill: var(--canvas-accent);
+	--control-border: 1.5px solid var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+}
+
+/* The pick button: the row's value and the chevron that opens its values. */
+[data-control="pick"] {
+	--control-height: 34px;
+	--control-min-width: 140px;
+	--control-padding: 0 10px 0 12px;
+	--control-gap: 10px;
+	--control-justify: space-between;
+	--control-fill: var(--canvas-library-raise);
+	--control-border: 1px solid var(--canvas-library-control);
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+}
+
+/* The hover action: the small ghost control a row paints at its trailing end
+   while the pointer is over it. */
+[data-control="hover-action"] {
+	--control-width: 24px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 4px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-heading);
+	--control-justify: center;
+}
+
 @theme inline {
 	--font-sans: 'IBM Plex Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', monospace;

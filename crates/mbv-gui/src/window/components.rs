@@ -9,6 +9,7 @@ pub mod clear_field_button;
 pub mod collapsed_rail;
 pub mod compact_strip;
 pub mod confirm_overlay;
+pub mod control;
 pub mod cursor_reveal;
 pub mod daemon_lost_overlay;
 pub mod dialog_frame;
