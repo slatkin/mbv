@@ -85,15 +85,12 @@ fn close_popovers_closes_every_dropdown_and_the_search_panel_and_clears_filters(
         state.toggle_collections_dropdown();
         state.set_collections_filter("rock".to_owned());
         state.toggle_library_view_dropdown();
-        state.toggle_shows_seasons_dropdown();
-        state.set_shows_seasons_filter("s1".to_owned());
         state.open_search_panel();
         state.close_popovers();
         let ui = state.ui.peek();
         let mut facts = facts.lock().expect("facts");
         facts.push(format!("collections={:?}", ui.collections));
         facts.push(format!("view={:?}", ui.library_view));
-        facts.push(format!("seasons={:?}", ui.shows_seasons));
         facts.push(format!("search_panel={}", ui.search_control.panel_open));
     });
     assert_eq!(
@@ -101,7 +98,6 @@ fn close_popovers_closes_every_dropdown_and_the_search_panel_and_clears_filters(
         [
             "collections=DropdownState(None)",
             "view=DropdownState(None)",
-            "seasons=DropdownState(None)",
             "search_panel=false",
         ]
     );

@@ -56,39 +56,3 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
         viewport_height: held.viewport_height,
     });
 }
-
-/// The remaining old painter's list's scroll store (`scroll.ts`'s module-
-/// level store): one signal for the Feeds list, whose painter still reads
-/// one. The Shows tree paints through TREE (task 7.3), which keys its scroll
-/// by the list's own id in the window's list map (design D11). The root
-/// builds it with the interaction state ([`super::state::LibraryState`]) and
-/// provides it as context.
-#[derive(Clone)]
-pub struct LibraryScrolls {
-    /// The Feeds list's scroll store.
-    pub feeds: Signal<ListScroll>,
-}
-
-impl Default for LibraryScrolls {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl LibraryScrolls {
-    /// The scroll store a window start builds: unscrolled and unmeasured.
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            feeds: Signal::new(initial_list_scroll()),
-        }
-    }
-}
-
-impl std::fmt::Debug for LibraryScrolls {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LibraryScrolls")
-            .field("feeds", &self.feeds.peek().clone())
-            .finish()
-    }
-}

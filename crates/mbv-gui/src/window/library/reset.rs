@@ -8,7 +8,6 @@
 
 use dioxus_native::prelude::*;
 
-use super::scroll::initial_list_scroll;
 use super::state::{LibraryState, LibraryUiState};
 use crate::window::list_states::ListStates;
 
@@ -25,8 +24,6 @@ pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     lists.reset();
     let mut ui = state.ui;
     ui.set(LibraryUiState::initial());
-    let mut feeds_scroll = state.scrolls.feeds;
-    feeds_scroll.set(initial_list_scroll());
     let mut search = state.search;
     search.set(super::search::initial_library_search());
 }

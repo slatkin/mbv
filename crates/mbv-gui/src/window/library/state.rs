@@ -48,11 +48,6 @@ pub struct LibraryUiState {
     /// design D7): closed, or open with the filter text the popover narrows
     /// its entries by. A close clears the filter by construction.
     pub collections: DropdownState,
-    /// The Shows Hero's season dropdown's interaction state (user request
-    /// 2026-11-19, the season pills' replacement): closed, or open with the
-    /// filter text the popover narrows its season rows by — the same
-    /// `DropdownState` as the collection dropdown.
-    pub shows_seasons: DropdownState,
     /// The view dropdown's open fact (gui-collection-dropdown design D8,
     /// gtds design D15): open while the All, New, and Upcoming rows paint
     /// under the trigger. The popover mounts no filter field, so its filter
@@ -87,7 +82,6 @@ impl LibraryUiState {
             filter_open: false,
             filter: String::new(),
             collections: DropdownState::default(),
-            shows_seasons: DropdownState::default(),
             library_view: DropdownState::default(),
             destinations: DropdownState::default(),
             search_control: SearchControlState::default(),
@@ -123,8 +117,6 @@ pub struct SearchControlState {
 pub struct LibraryState {
     /// The panel's interaction state (`state.ts`'s `libraryUi`).
     pub ui: Signal<LibraryUiState>,
-    /// The other destinations' scroll stores (`scroll.ts`'s module stores).
-    pub scrolls: super::scroll::LibraryScrolls,
     /// The Search field's state (`search.ts`'s `librarySearch`).
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
@@ -171,7 +163,6 @@ impl LibraryState {
     ) -> Self {
         Self {
             ui: Signal::new(LibraryUiState::initial()),
-            scrolls: super::scroll::LibraryScrolls::new(),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
             playhead_position,
@@ -303,37 +294,7 @@ impl LibraryState {
         }
     }
 
-    /// Open or close the Shows Hero's season dropdown: a press on the trigger opens it when it is
-    /// closed and closes it when it is open. A close drops the filter text.
-    pub fn toggle_shows_seasons_dropdown(&self) {
-        self.write_dropdown(
-            |ui| &mut ui.shows_seasons,
-            |d| if d.is_open() { d.close() } else { d.open() },
-        );
-    }
-
-    /// Close the Shows Hero's season dropdown and clear its filter text. A close while closed writes
-    /// nothing: the every-press path calls this on each press, and a write
-    /// would repaint the panel for no change.
-    pub fn close_shows_seasons_dropdown(&self) {
-        if self.shows_seasons_open() {
-            self.write_dropdown(|ui| &mut ui.shows_seasons, DropdownState::close);
-        }
-    }
-
-    /// Whether the Shows Hero's season dropdown is open.
-    #[must_use]
-    pub fn shows_seasons_open(&self) -> bool {
-        self.ui.peek().shows_seasons.is_open()
-    }
-
-    /// Type into the Shows Hero's season dropdown's filter: the season rows
-    /// narrow by the Library filter's match rule.
-    pub fn set_shows_seasons_filter(&self, filter: String) {
-        self.write_dropdown(|ui| &mut ui.shows_seasons, |d| d.set_filter(filter));
-    }
-
-    /// Close every popover the window's every-press path closes: the four
+    /// Close every popover the window's every-press path closes: the three
     /// dropdowns and the collapsed Search panel. A new popover joins here, and
     /// the root press and a destination change pick it up.
     pub fn close_popovers(&self) {
@@ -341,13 +302,12 @@ impl LibraryState {
         self.close_search_panel();
     }
 
-    /// Close the four dropdowns. A press inside the Library panel closes
+    /// Close the three dropdowns. A press inside the Library panel closes
     /// these and leaves the Search panel to the window's root press, which the
     /// panel press bubbles to.
     pub fn close_dropdowns(&self) {
         self.close_collections_dropdown();
         self.close_library_view_dropdown();
-        self.close_shows_seasons_dropdown();
         self.close_destinations_dropdown();
     }
 
@@ -457,7 +417,7 @@ impl LibraryState {
     /// `gui-pointer-target-interaction`): the core's default row is not a
     /// pick, so the Narrow arrangement shows the new destination's list and
     /// paints no overlay Hero, and an open row menu, item menu, collection
-    /// dropdown, view dropdown, season dropdown, or collapsed Search
+    /// dropdown, view dropdown, or collapsed Search
     /// panel closes (gui-collection-dropdown design D7, D8: a destination
     /// change closes the dropdown and clears its filter).
     pub fn reset_for_destination(&self) {

@@ -145,17 +145,6 @@ fn route_destinations_open_key(state: &LibraryState, key: &DomKey) -> Option<Key
     None
 }
 
-/// Route a key while the Shows Hero's season dropdown is open: Esc closes it
-/// and clears its filter text, and its filter field, which always mounts with
-/// the popover, takes the typed keys and Backspace wherever the pointer is.
-fn route_seasons_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
-    if key.key == "Escape" && bare(key) {
-        state.close_shows_seasons_dropdown();
-        return Some(KeyOutcome::Handled);
-    }
-    types_into_filter(key).then_some(KeyOutcome::Text)
-}
-
 /// The painted lists whose header dropdowns route their keys (design D6):
 /// the shown list, and a Hero's Workspace body when one paints.
 fn painted_dropdown_lists(section: &GuiLibrarySection) -> impl Iterator<Item = &GuiListFrame> {
@@ -229,13 +218,12 @@ fn route_open_field_key(
     }
     // The facts are copied out of the store: a route may write it, and a held
     // read would meet that write.
-    let (filter_open, collections_open, library_view_open, seasons_open, destinations_open) = {
+    let (filter_open, collections_open, library_view_open, destinations_open) = {
         let ui = state.ui.peek();
         (
             ui.filter_open,
             ui.collections.is_open(),
             ui.library_view.is_open(),
-            ui.shows_seasons.is_open(),
             ui.destinations.is_open(),
         )
     };
@@ -247,9 +235,6 @@ fn route_open_field_key(
     }
     if library_view_open {
         return route_library_view_open_key(state, key);
-    }
-    if seasons_open {
-        return route_seasons_open_key(state, key);
     }
     if destinations_open {
         return route_destinations_open_key(state, key);
