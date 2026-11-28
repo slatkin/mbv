@@ -24,6 +24,7 @@ mod launch;
 mod music_resolve;
 mod projection;
 mod row_shuffle;
+mod shows_resolve;
 
 const LIB_ID: &str = "lib-music";
 const HIPHOP: &str = "grp-hiphop";
