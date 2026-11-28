@@ -7,13 +7,27 @@
 //! The scrubber paints the canvas geometry. Its hover state paints from the
 //! `hover` section (the core resolves the pointer move against the painted
 //! row), so the component holds no hover state and the track grows with the
-//! tip. A press on the row forwards like every other pointer event: the
-//! component interprets no gesture, it reports its region and the core
-//! resolves the press against the hit map (design D4).
+//! tip. A press on the row still reports its region, and the core resolves the
+//! press against the hit map (design D4). A drag is the window's one gesture
+//! (`gui-component-architecture` design D9): a press on the row arms it,
+//! motion past the threshold starts it, and every admitted motion sends the
+//! seek act. The bar's scrub rule is `admit_scrub`'s, moved here with the
+//! gesture.
+
+use std::time::Instant;
 
 use dioxus_native::prelude::*;
+use mbv_surfaces::HitRegion;
+use mbv_surfaces::seekbar::{SEEKBAR_SCRUB_INTERVAL, seek_fraction};
+use mbv_ui_msg::Position;
 
 use crate::bridge::frame::playback::GuiScrubberHover;
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
+use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
+use crate::window::input::f32_from_f64;
+use crate::window::layout::LayoutEpoch;
 use crate::window::layout::region_set::MarkHandler;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
@@ -47,6 +61,36 @@ const THUMB_RING_PX: f32 = 2.0;
 /// pixels: a tip is not a row size (design D4).
 const HOVER_TIP_OFFSET_PX: f64 = -22.0;
 
+/// Admit one scrub of the painted `bar` for a drag from `origin` to `at`
+/// (`mbv_surfaces::seekbar::scrub_fraction`'s rule, moved into the scrubber by
+/// `gui-component-architecture` design D9): the bar must hold both the press
+/// and the pointer, and one admitted scrub per [`SEEKBAR_SCRUB_INTERVAL`]
+/// keeps a sweep from sending a seek per motion. `None` when the drag is not a
+/// scrub of this bar or the interval is still running.
+fn admit_scrub(
+    bar: HitRegion,
+    origin: DragPoint,
+    at: DragPoint,
+    last_scrub: Option<Instant>,
+    now: Instant,
+) -> Option<f64> {
+    if !bar.contains(position(origin)) || !bar.contains(position(at)) {
+        return None;
+    }
+    if last_scrub.is_some_and(|last| now.duration_since(last) < SEEKBAR_SCRUB_INTERVAL) {
+        return None;
+    }
+    seek_fraction(bar, at.x)
+}
+
+/// The drag's logical point as the neutral position the bar's rules read.
+fn position(point: DragPoint) -> Position {
+    Position {
+        x: point.x,
+        y: point.y,
+    }
+}
+
 /// The seekbar region's mark (design D1, D4): the seek row is the `seekbar`
 /// region of the panel's one report, so the panel's region set marks it and
 /// hands the closure to this component.
@@ -72,6 +116,18 @@ pub struct ScrubberProps {
 pub fn Scrubber(props: ScrubberProps) -> Element {
     let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
+    // The window's one drag gesture (design D9) and the link its seek act
+    // leaves through. A tree without them — a headless test paints no drag —
+    // arms nothing and keeps the row's press path alone.
+    let gesture = try_consume_context::<DragGesture>();
+    let link = try_consume_context::<CoreLink>();
+    // The row's painted region, measured on every layout change, and the clock
+    // of the last admitted scrub: the drag resolves the pointer against both.
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    let bar: Signal<Option<HitRegion>> = use_signal(|| None);
+    let last_scrub: Signal<Option<Instant>> = use_signal(|| None);
+    use_bar_region(mounted, bar);
+    let seekbar_mounted = props.seekbar_mounted;
 
     // The played fraction of the row, clamped to `[0, 1]`: the playhead's
     // prediction (design D5 of `gui-art-player-overlay`).
@@ -102,6 +158,45 @@ pub fn Scrubber(props: ScrubberProps) -> Element {
     let row_style = format!(
         "height: calc({SEEK_ROW_HEIGHT_PX}px * var(--player-scale)); --hover-veil: transparent;"
     );
+    // The row's press arms the window's drag (design D9): only the primary
+    // button drags, as the Queue row's press rules. Motion past the threshold
+    // starts the drag, so a press that does not move stays a click and the
+    // press's own seek runs.
+    let on_pointerdown = move |event: PointerEvent| {
+        let (Some(mut gesture), Some(link)) = (gesture, link.clone()) else {
+            return;
+        };
+        if !matches!(
+            event.data.trigger_button(),
+            Some(dioxus_html::input_data::MouseButton::Primary)
+        ) {
+            return;
+        }
+        let point = event.data.client_coordinates();
+        let origin = DragPoint::from_client(point.x, point.y);
+        let on_move = Callback::new(move |at: DragPoint| {
+            let Some(bar) = bar.cloned() else {
+                return;
+            };
+            let mut last_scrub = last_scrub;
+            let now = Instant::now();
+            let admitted = admit_scrub(bar, origin, at, *last_scrub.peek(), now);
+            let Some(fraction) = admitted else {
+                return;
+            };
+            last_scrub.set(Some(now));
+            link.pointer_act(GuiPointerAct {
+                target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
+                gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
+            });
+        });
+        // The release ends the drag and a cancel leaves it with no effect:
+        // every admitted motion has already sent its seek, as the canvas
+        // drag's motions did.
+        let on_drop = Callback::new(|_: DragPoint| {});
+        let on_cancel = Callback::new(|()| {});
+        gesture.arm(origin, DragHandlers::new(on_move, on_drop, on_cancel));
+    };
     let track_style = format!(
         "top: calc({track_top_px}px * var(--player-scale)); height: calc({track_px}px * var(--player-scale)); background: {}; opacity: {TRACK_OPACITY}; border-radius: calc({track_radius_px}px * var(--player-scale));",
         ef_var(EfToken::Grey2)
@@ -126,7 +221,12 @@ pub fn Scrubber(props: ScrubberProps) -> Element {
             "aria-valuenow": "{progress_pct.round()}",
             style: "{row_style}",
             "data-target": "seekbar",
-            onmounted: props.seekbar_mounted,
+            onmounted: move |event: Event<MountedData>| {
+                seekbar_mounted.call(event.clone());
+                let mut mounted = mounted;
+                mounted.set(Some(event));
+            },
+            onpointerdown: on_pointerdown,
             if let Some(hover) = hover_preview.clone() {
                 // The time tip at the pointer's position. No frame and no
                 // chapter name ride it (design D4).
@@ -149,6 +249,36 @@ pub fn Scrubber(props: ScrubberProps) -> Element {
             }
         }
     }
+}
+
+/// Measure the row's painted region (design D9): a drag resolves the pointer
+/// against the bar it anchored on, so the scrubber reads its own client rect on
+/// every layout change — the `ResizeObserver` the region set's report replaces.
+/// Without a layout epoch the row is measured once, at mount.
+fn use_bar_region(mounted: Signal<Option<Event<MountedData>>>, mut bar: Signal<Option<HitRegion>>) {
+    let epoch = try_consume_context::<LayoutEpoch>().map(|epoch| epoch.0);
+    use_effect(move || {
+        // Reading the epoch re-measures the row on every layout change.
+        let _epoch = epoch.as_ref().map(Signal::cloned);
+        let mounted = mounted.cloned();
+        spawn(async move {
+            let Some(event) = mounted else {
+                return;
+            };
+            let Ok(rect) = event.get_client_rect().await else {
+                return;
+            };
+            let measured = HitRegion::new(
+                f32_from_f64(rect.origin.x),
+                f32_from_f64(rect.origin.y),
+                f32_from_f64(rect.width()),
+                f32_from_f64(rect.height()),
+            );
+            if bar.cloned() != Some(measured) {
+                bar.set(Some(measured));
+            }
+        });
+    });
 }
 
 /// The hover preview's props: the hovered position's facts.
