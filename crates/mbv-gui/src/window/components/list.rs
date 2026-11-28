@@ -23,6 +23,7 @@
 //! places every row from it.
 
 mod caps;
+mod host;
 mod row;
 mod sink;
 mod source;
@@ -36,6 +37,6 @@ mod private {
 }
 
 pub use caps::{ListCap, ListCaps};
-pub use row::{ListRow, RowExtra, role_takes_press};
+pub use row::{ListRow, RowExtra, RowFill, RowState, role_takes_press};
 pub use sink::ListSink;
 pub use source::ListSource;

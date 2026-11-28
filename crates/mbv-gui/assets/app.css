@@ -240,17 +240,20 @@
 /* The list's look tokens (gui-component-architecture design D10): one name
    per repeated row mechanic, so LIST BASE paints a mechanic once and a level
    changes only its value at the level root. The defaults are the Library's
-   values: the selection fill `RowLevel::selection_fill` paints today, no
-   active, hover, or striped fill of its own (a hovered Library row takes the
-   shared hover veil instead), and the `--canvas-border` divider the flat row
-   paints. The base's own viewport rule is `--list-frame-divider`, the 1 px line
-   over the list's first row. The Queue's marked, now-playing, and hovered fills
+   values: the Library column's and the expanded subtree's rest fills, the
+   selection fill `RowLevel::selection_fill` paints today, no active, hover, or
+   striped fill of its own (a hovered Library row takes the shared hover veil
+   instead), and the `--canvas-border` divider the flat row paints. The base's
+   own viewport rule is `--list-frame-divider`, the 1 px line over the list's
+   first row. The Queue's marked, now-playing, and hovered fills
    become its overrides at `[data-queue-list]`; a Workspace table's playing row
    and zebra stripe become its overrides at `[data-workspace-list]`. The
    divider's width is not a token: the base owns `ROW_DIVIDER_PX`, and a
    Workspace table passes it as 0 because it paints no divider. */
 :root {
 	--list-frame-divider: 1px solid var(--canvas-border); /* the rule over the list's first row */
+	--list-row-fill: var(--canvas-library-column); /* the rest fill of a top-level row */
+	--list-row-fill-nested: var(--canvas-tree-subtree); /* the rest fill of a nested tree row */
 	--list-row-fill-selected: var(--canvas-library-raise); /* the selection's fill: a selected Library row, a marked Queue row */
 	--list-row-fill-active: transparent; /* the row the playhead is on */
 	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */

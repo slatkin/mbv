@@ -86,10 +86,80 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
     }
 }
 
-/// Whether a key acts on a row of `role` (design D3): a heading and a spacer
-/// paint no press, so their pointer marker names no row and a key over them
-/// acts on nothing.
+impl<Key, Extra> ListRow<Key, Extra> {
+    /// The same row under the core's key: the level maps its own key to a
+    /// [`GuiRowKey`] once, and the row host paints the mapped row without
+    /// knowing the level's key type.
+    #[must_use]
+    pub fn into_key<K2>(self, key: K2) -> ListRow<K2, Extra> {
+        ListRow {
+            key,
+            role: self.role,
+            depth: self.depth,
+            cells: self.cells,
+            play: self.play,
+            playing: self.playing,
+            span: self.span,
+            art: self.art,
+            expandable: self.expandable,
+            hover_actions: self.hover_actions,
+            extra: self.extra,
+        }
+    }
+}
+
+/// The one fill a row paints (design D3, D10): the state the row's level names,
+/// which picks one of the list's fill tokens. A row paints exactly one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowFill {
+    /// The row's level rest fill: the top-level or the nested one.
+    #[default]
+    Rest,
+    /// The window's selection marks the row: it paints the selection fill and,
+    /// on a nested row, the selection's corner radius and full-strength trail.
+    Selected,
+    /// The core's marks name the row: it paints the marked fill, which is the
+    /// same token as the selection's.
+    Marked,
+    /// The row is the active row the playhead is on: it paints the active fill
+    /// (the `ActiveRow` capability).
+    Active,
+    /// The row is an odd row of a striped list: it paints the striped fill.
+    Striped,
+}
+
+/// The window's own facts about one row (design D11): what the row's level
+/// state says about it, which the base paints as a fill and reveals as a
+/// cursor. The core's data selection, the Queue's marks, and the active row
+/// arrive as these facts; the base never reads a destination's state itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RowState {
+    /// The fill the row paints.
+    pub fill: RowFill,
+    /// The row is the list's keyboard cursor: it reveals itself when the
+    /// cursor lands on it.
+    pub cursor: bool,
+    /// The row's open state as a tree parent: `None` on a row that opens
+    /// nothing.
+    pub open: Option<bool>,
+}
+
+impl RowState {
+    /// Whether the window's selection marks the row: the nested selection's
+    /// corner radius and the parent trail's full-strength tone follow it.
+    #[must_use]
+    pub fn is_selected(self) -> bool {
+        self.fill == RowFill::Selected
+    }
+}
+
+/// Whether a key acts on a row of `role` (design D3): a heading, a spacer, and
+/// a draft field paint no press, so their pointer marker names no row and a key
+/// over them acts on nothing.
 #[must_use]
 pub fn role_takes_press(role: GuiRowRole) -> bool {
-    !matches!(role, GuiRowRole::Heading | GuiRowRole::Spacer)
+    !matches!(
+        role,
+        GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field
+    )
 }

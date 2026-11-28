@@ -11,7 +11,7 @@ use std::hash::Hash;
 
 use crate::bridge::frame::list::GuiListId;
 
-use super::{ListCaps, ListRow, ListSink, RowExtra};
+use super::{ListCaps, ListRow, ListSink, RowExtra, RowState};
 
 /// One list level's data (design D2): the list instance, its rows, the
 /// mechanics it paints, and its intent sink.
@@ -36,4 +36,11 @@ pub trait ListSource: super::private::Sealed + 'static {
 
     /// Where the level's acts go (design D2, D7).
     fn sink(&self) -> ListSink<Self::Key>;
+
+    /// The window's own facts about `row` (design D11): the selection, the
+    /// marks, the active row, the stripe, the cursor, and the open state. The
+    /// base paints them; a level that paints none keeps the empty facts.
+    fn row_state(&self, _row: &ListRow<Self::Key, Self::Extra>) -> RowState {
+        RowState::default()
+    }
 }

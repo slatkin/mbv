@@ -65,4 +65,36 @@ impl<Key: 'static> ListSink<Key> {
     pub fn row_key(&self, key: Key) -> GuiRowKey {
         self.key.call(key)
     }
+
+    /// The sink with the level's key mapping already applied: the row host
+    /// names a core row, so it sends acts through this sender and never sees
+    /// the level's key type.
+    #[must_use]
+    pub(super) fn sender(&self) -> RowSender {
+        RowSender {
+            list: self.list.clone(),
+            send: self.send,
+        }
+    }
+}
+
+/// The list's intent sink without its key mapping (design D2, D7): what the
+/// row host sends through, because the shell maps the level's key to a
+/// [`GuiRowKey`] before the row paints.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct RowSender {
+    /// The list instance every act belongs to.
+    list: GuiListId,
+    /// Send one act for this list to the core.
+    send: Callback<GuiListIntent>,
+}
+
+impl RowSender {
+    /// Send one act for this row's list to the core.
+    pub(super) fn send(&self, act: GuiListAct) {
+        self.send.call(GuiListIntent {
+            list: self.list.clone(),
+            act,
+        });
+    }
 }

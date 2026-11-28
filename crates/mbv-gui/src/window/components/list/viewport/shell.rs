@@ -14,23 +14,23 @@
 //! ([`RowHeights`], keyed by role), so the shell paints each row's box at the
 //! height the window measured it at.
 //!
-//! The row painter is the caller's until task 5.3 folds the row host in: LIST
-//! BASE's row host owns the row's shape, its cells, its fills, and its hover
-//! actions, and its arrival removes this slot. A row's `li` box, its height, and
-//! its pointer marker are the viewport's own, so the marker and the window
-//! always agree.
+//! Every row paints through the base's [`RowHost`], which owns the row's shape,
+//! its cells, its fills, its play mark, its guides, and its hover actions. A
+//! row's `li` box, its height, and its pointer marker are the viewport's own, so
+//! the marker and the window always agree, and the host paints no second height.
 
 use dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
+use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::viewport::window::{
     ListWindow, list_window, row_top, rows_height, rows_in_view_keys,
 };
-use crate::window::components::list::{ListRow, ListSink, ListSource, role_takes_press};
+use crate::window::components::list::{ListSink, ListSource, role_takes_press};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
@@ -57,13 +57,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
 }
 
 /// The list's scroll shell over its rows (design D3): the window, the spacers,
-/// the measured height, the native offset, and the rows-in-view report.
-/// `paint_row` paints one row's content under the shell's own `li`; it goes when
-/// the base's row host arrives (task 5.3).
-pub fn list_viewport<S: ListSource>(
-    wiring: &ViewportWiring<'_, S>,
-    paint_row: impl Fn(&ListRow<S::Key, S::Extra>) -> Element,
-) -> Element {
+/// the measured height, the native offset, and the rows-in-view report. Every
+/// row paints through the base's [`RowHost`].
+pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows = wiring.source.rows();
     let heights = wiring.heights;
@@ -104,46 +100,50 @@ pub fn list_viewport<S: ListSource>(
 
     rsx! {
         ol {
-            class: "min-h-0 flex-1",
-            style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
-            onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
-            onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
-            ..list_attrs,
-            li {
-                style: "height: {above}px;",
-                "aria-hidden": "true",
-            }
-            for row in painted.iter() {
-                {
-                    let painted_row = paint_row(row);
-                    let height = heights.height(row.role);
-                    // A heading and a spacer take no press, so they carry no row
-                    // marker (design D3); every other row names the core's key.
-                    let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
-                        vec![Attribute::new(
-                            ROW_ATTRIBUTE,
-                            sink.row_key(row.key.clone()).to_string(),
-                            None,
-                            false,
-                        )]
-                    } else {
-                        Vec::new()
-                    };
-                    let id = row.key.to_string();
-                    rsx! {
-                        li {
-                            key: "{id}",
-                            style: "height: {height}px;",
-                            ..row_attrs,
-                            {painted_row}
+                class: "min-h-0 flex-1",
+                style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
+                onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
+                onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
+                ..list_attrs,
+                li {
+                    style: "height: {above}px;",
+                    "aria-hidden": "true",
+                }
+                for (offset, row) in painted.iter().enumerate() {
+                    {
+                        let index = scrolled.start + offset;
+                        let state = wiring.source.row_state(row);
+                        let subtree = subtree_facts(rows, index, state.open);
+                        let height = heights.height(row.role);
+                        let key = sink.row_key(row.key.clone());
+                        let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
+                            vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
+                        } else {
+                            Vec::new()
+                        };
+                        let id = key.to_string();
+                        let host_row = row.clone().into_key(key);
+                        let sender = sink.sender();
+                        rsx! {
+                            li {
+                                key: "{id}",
+                                style: "height: {height}px;",
+                                ..row_attrs,
+                                RowHost::<S::Extra> {
+                                    row: host_row,
+                                    state,
+                                    subtree,
+                                    height,
+                                    sender,
+                                }
+                            }
                         }
                     }
                 }
-            }
-            li {
-                style: "height: {below}px;",
-                "aria-hidden": "true",
-            }
+                li {
+                    style: "height: {below}px;",
+                    "aria-hidden": "true",
+                }
         }
     }
 }
