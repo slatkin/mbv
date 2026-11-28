@@ -105,13 +105,7 @@ own rsx to a shared part. Every earlier partial migration passed through an
   `button {` paint remains where its owning level has not taken it yet — the top bar's Home,
   Playlists, and Settings icons and the Queue header's switcher, new/close/rename (BAR BASE,
   task 4.12), the Settings sidebar, entry rows, feeds, and checkbox grid (task 4.13), and the
-  menu, dialog, row, and hero composites their own bullets name.
-- The menus: `queue_row_menu`, `chooser_menu`, `queue_chooser_menu`,
-  `menu_card`, `library_dropdown`, `library_collection_dropdown`,
-  `library_view_dropdown`, and the `track_chips` popover each own card and
-  entry mechanics.
-- The dialogs: `dialog_frame`, `confirm_overlay`, `daemon_lost_overlay`, and
-  `attach_screen` each own frame and button-row mechanics.
+  row and hero composites their own bullets name.
 - The bars: six separate headers, status bars, and footers
   (`library_top_bar`, `library_list_header`, `queue_header`,
   `library_status_bar`, `settings_status_bar`, `queue_footer`).
