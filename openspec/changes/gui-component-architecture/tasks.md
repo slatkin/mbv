@@ -124,13 +124,13 @@ section writes a test; the resolve contracts it names are deferred to section 13
   Verify: `make checks PKG=mbv-gui`
   passes and `rg -l '^\s*input \{' src/window --glob '!**/field/**' --glob '!**/tests*'` prints
   nothing except `playlists_panel.rs`, which task 7.4 moves.
-- [ ] 4.9 Add POPUP BASE with MENU and DIALOG (`popup.rs`, `popup/`). Verify:
+- [x] 4.9 Add POPUP BASE with MENU and DIALOG (`popup.rs`, `popup/`). Verify:
   `make checks PKG=mbv-gui` passes.
-- [ ] 4.10 Move `queue_row_menu`, `chooser_menu`, `queue_chooser_menu`, `menu_card`,
+- [x] 4.10 Move `queue_row_menu`, `chooser_menu`, `queue_chooser_menu`, `menu_card`,
   `library_dropdown`, `library_collection_dropdown`, `library_view_dropdown`, and the
   `track_chips` popover onto MENU. Delete the old components. Verify: `make checks PKG=mbv-gui`
   passes.
-- [ ] 4.11 Move `dialog_frame`, `confirm_overlay`, `daemon_lost_overlay`, and `attach_screen`
+- [x] 4.11 Move `dialog_frame`, `confirm_overlay`, `daemon_lost_overlay`, and `attach_screen`
   onto DIALOG. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 4.12 Add BAR BASE (`bar.rs`, `bar/`) (lead, title, trail slots as
   data), and move `library_top_bar`, `library_list_header`, `queue_header`,
