@@ -9,7 +9,8 @@
 //! (`gui-component-architecture` task 7.2) and the album Hero (the Home Hero
 //! mounts with row 7.5); Home paints its flat list through LIBRARY LIST
 //! (task 6.4) and its Hero, with no letter rail
-//! and no Workspace; Shows paints its series list with the letter rail and
+//! and no Workspace; Shows paints its All series tree through TREE (task 7.3)
+//! and its flat New and Upcoming views through LIBRARY LIST (task 6.4c), and
 //! the series Hero with its Workspace; a plain Emby library paints its list and
 //! its Favourites view through LIBRARY LIST (task 6.4b) and its Hero with no
 //! Workspace; Audiobooks paints the book list through LIBRARY LIST (task 6.4b)
@@ -61,7 +62,6 @@ use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_home_hero::LibraryHomeHero;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_shows_hero::LibraryShowsHero;
-use crate::window::components::library_shows_list::LibraryShowsList;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
@@ -172,12 +172,11 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
         | LibraryPair::Podcasts(..)
         | LibraryPair::Feeds(..) => neutral_list(neutral),
         // The New and Upcoming views paint through LIBRARY LIST (task 6.4c);
-        // the All view's series tree is TREE's to paint (task 7.3).
+        // the All view's series tree paints through TREE (task 7.3), whose
+        // expansion machine opens and closes the frame's nodes.
         LibraryPair::Shows(list_part, _) => {
             if list_part.view == GuiLibraryView::All {
-                rsx! {
-                    LibraryShowsList {}
-                }
+                neutral_tree_list(neutral)
             } else {
                 neutral_list(neutral)
             }
