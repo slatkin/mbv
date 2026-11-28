@@ -1,150 +1,131 @@
 //! The Queue panel (`replace-tauri-with-blitz` task 5.5, the port of
 //! `QueuePanel`): the canvas header (`QueueHeader`), the delineated fixed
-//! 40 px rows, flush against one another, with no native DOM scroll — the core
-//! owns scroll and sends the viewport rows to paint — and the canvas footer
-//! line is `QueueFooter`'s. The component measures the list and reports the
-//! whole rows it fits plus the painted regions through its one region set
-//! (design D1 of `gui-tech-debt-simplification`).
-//!
-//! The rows paint the canvas's states from the frame's per-row
-//! `GuiSemanticState` (design D9 of `gui-queue-panel-redesign`, restyled by
-//! design D3 of `gui-delineated-rows`): a watched (`played`) row strikes its
-//! grey title through, the now-playing row fills green and paints its title in
-//! green at weight 600, and a row with progress — a partial row, and the
-//! playing row, which follows the playhead — carries the progress ring after
-//! its title. The ring is the row's only progress mark and adds no height. A
-//! 1 px `--canvas-border` divider runs under every row, so the flush rows read
-//! apart without a gap. Every row leads with its padded queue ordinal, carries
-//! one title line, and paints the item's duration in its right column in every
-//! state but the hovered one, whose Play control takes the duration's place
-//! (design D6 of `gui-row-hover-actions`) — no second line, no date gutter, no
-//! time left, and no state glyph.
-//! The rows are square-cornered, the now-playing row included (user request
-//! 2026-11-20). The rows paint three fills: the now-playing row's green fill, a
-//! marked row's raised fill, and the hovered row's own fill; every other row
-//! paints none. The cursor slot paints nothing: only a multi-selection shows as
-//! selected. A marked row's look needs no focus fact: the window holds no focus,
-//! and the pointer resting on a marked row leaves its fill in place.
-//!
-//! The row hover and the drag paint from the frame too — the window holds
-//! neither (the `gui-client` spec): `queue.hover` names the row that paints
-//! the hover fill and the hover Play control (the row's context menu opens on a
-//! right-click, and a drag
-//! starts on motion after a press anywhere in the row — user request
-//! 2026-11-23; no other hover chrome), and `queue.drag`
-//! carries the drag ghost's content and the insertion
-//! line's stable-slot anchor. The ghost floats at the line the drop would
-//! insert at, with no ordinal, no right column, and the dragged row's ring and
-//! percent when it has progress; the dragged row no longer dims in place (the
-//! canvas keeps it lit). Every
-//! pointer press, move, and release forwards through the shared input
-//! installer — the core owns the gesture, the drop index, and the move
-//! request.
+//! 40 px rows of the QUEUE list level, and the canvas footer line, which is
+//! `QueueFooter`'s. The rows are the level's now (`gui-component-architecture`
+//! task 10.2): the panel mounts [`QueueView`] over the frame's whole row list,
+//! and the level's viewport owns the native scroll, the virtual window, the
+//! hover, the pointer markers, the play marks, and the drag's ghost and
+//! insertion line. The panel measures the list box and reports the whole rows
+//! it fits through its one region set (design D1 of
+//! `gui-tech-debt-simplification`).
 //!
 //! The regions report in paint order: the header's controls resolve to their
-//! `queueChooser`, `newQueue`, `closeQueue`, and `filter` targets, then the
-//! rows resolve to their stable slots, and the hovered row's Play control
-//! resolves to its `rowPlay` target right after its row's slot. The switcher
-//! always paints and
-//! so always claims a pointer; the close control claims one only while it acts,
-//! so the panel marks it only then. The open row menu's entries (MENU's
-//! canvas look, presentation-only) report their `rowMenuEntry` indices
-//! through this panel's region set's overlay 0, and the open Queue chooser's
-//! entries (`QueueChooserMenu`, presentation-only) report through overlay 1 —
-//! the same technique `TrackChips` uses for its popover rows — so they land
-//! after every region the panel reports and win the hit map where the menu or
-//! the dropdown paints over a row beneath it. Each chooser entry names the
-//! identity the window painted: the local queue's own, or the peer entry.
+//! `queueChooser`, `newQueue`, `closeQueue`, `renameQueue`, and `filter`
+//! targets, and the footer band's playback target follows (the player block's
+//! regions). The rows report none: the level's rows carry the pointer markers
+//! and their own acts, so a row's press, double click, menu, and drag reach the
+//! core as one [`GuiListIntent`]. The switcher always paints and so always
+//! claims a pointer; the close and rename controls claim one only while they
+//! act, so the panel marks them only then.
+//!
+//! The open row menu's entries (MENU's canvas look, presentation-only) report
+//! their `rowMenuEntry` indices through this panel's region set's overlay 0, and
+//! the open Queue chooser's entries (`QueueChooserMenu`, presentation-only)
+//! report through overlay 1 — the same technique `TrackChips` uses for its
+//! popover rows — so they land after every region the panel reports and win the
+//! hit map where the menu or the dropdown paints over a row beneath it. Each
+//! chooser entry names the identity the window painted: the local queue's own,
+//! or the peer entry.
 //!
 //! The open Queue chooser's dropdown (task 8.3) is `QueueChooserMenu`'s: the
 //! panel builds it from the overlay and mounts it in the header's switcher
 //! anchor (the header carries no chooser facts). The footer totals are the
 //! Queue footer line's (task 8.5).
 //!
-//! The row paint is the redesign's (design D9): the row states come through
-//! the queue column's `--ef-*` tokens (design D1), so no theme slot or TUI
-//! palette value moves (U13). Three fills still name role values because the
-//! frame carries roles and the chrome fills, not surface fills (design D7):
-//! the recessed box names the chrome's `queuePanel` resting fill —
-//! `Surface::QueuePanel` — and the drag's insertion line and ghost name the
-//! `insertion` and `ghost` canvas tokens. None of the box's follows any focus
-//! fact: the GUI holds one fill for the queue at every state (user decision
-//! 2026-11-15), unlike the TUI's focus-reactive `queue_row_background(focused)`.
-//! The box's name is not part of the window's `--mbv-*` token set, so its
-//! `var()` is invalid at computed-value time and the fill stays transparent,
-//! as it painted in the reference build (`window/theme.rs::write_chrome` holds
-//! the rule and the reason); the queue column's own backdrop shows through.
+//! The rows' look is the redesign's (design D9 of `gui-queue-panel-redesign`,
+//! design D3 of `gui-delineated-rows`), and it lives in the level
+//! (`list/queue/`): the row states come through the queue column's `--ef-*`
+//! tokens (design D1), so no theme slot or TUI palette value moves (U13). The
+//! recessed box names the chrome's `queuePanel` resting fill —
+//! `Surface::QueuePanel` — whose property the theme leaves undefined on purpose
+//! (`window/theme.rs::write_chrome`), so the box paints no fill of its own and
+//! the queue column's backdrop shows through, as it painted in the reference
+//! build.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::GuiOverlayFrame;
-use crate::bridge::frame::queue::GuiQueue;
-use crate::bridge::frame::theme::GuiRole;
+use crate::bridge::frame::queue::{GuiQueue, GuiQueueRow, queue_list_id};
+use crate::bridge::intent::GuiListIntent;
 use crate::bridge::layout::{ListId, QueueTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
+use crate::window::components::list::QueueView;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
-use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set};
+use crate::window::layout::region_set::{MarkHandler, use_region_set};
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
-use crate::window::theme::role_var;
 
-pub(super) mod geometry;
-mod row;
-mod row_cells;
+/// The space between the queue header and the list box's first row. It is the
+/// list wrapper's top margin, not the scroller's padding: the measured box (the
+/// capacity the core's page keys read) then starts at the first row, and the
+/// open row menu's offset counts the same gap.
+const LIST_TOP_GAP_PX: u16 = 8;
 
-use geometry::{
-    GHOST_LEFT_PX, GHOST_RIGHT_OVERHANG_PX, LIST_TOP_GAP_PX, ROW_GAP_PX, ROW_HEIGHT_PX, ghost_top,
-    insertion, menu_top, whole_rows,
-};
-use row::queue_rows;
-use row_cells::{ItemRow, RowCells, RowChrome, row_look};
+/// The canvas's fixed queue row height in logical pixels (design D3 of
+/// `gui-delineated-rows`), as the level's own `queue_heights` names it: the
+/// list box's capacity and the open row menu's anchor edge count one stride.
+const ROW_HEIGHT_PX: u16 = 40;
 
-/// The painted rows' marks, in paint order, and the hovered row's Play control
-/// mark: every item row marks its slot, and the hovered row marks its Play
-/// control right after its own slot, so the control wins the hit map where it
-/// paints over the row (design D6 of `gui-row-hover-actions`). `None` for every
-/// row that is not hovered, and while no row is.
-fn row_marks(
-    region_set: &RegionSet,
-    queue: &GuiQueue,
-) -> (Vec<(u64, MarkHandler)>, Option<MarkHandler>) {
-    let mut slot_marks: Vec<(u64, MarkHandler)> = Vec::new();
-    let mut play_mark: Option<MarkHandler> = None;
-    for item in queue.rows.iter().filter_map(ItemRow::of) {
-        let slot = item.slot;
-        slot_marks.push((
-            slot,
-            region_set.mark(RegionTarget::Queue(QueueTargetId::Slot(slot))),
-        ));
-        if queue.hover == Some(slot) {
-            play_mark = Some(region_set.mark(RegionTarget::Queue(QueueTargetId::RowPlay(slot))));
-        }
-    }
-    (slot_marks, play_mark)
+/// The canvas's row-menu overlap into its anchor row, in logical pixels (the
+/// `Menus.dc.html` menu sits over the row's bottom edge, not under it).
+const MENU_OVERLAP_PX: u16 = 6;
+
+/// The painted index of the item row holding `slot`, if it is a painted row.
+fn slot_index(queue: &GuiQueue, slot: u64) -> Option<usize> {
+    queue
+        .rows
+        .iter()
+        .position(|row| matches!(row, GuiQueueRow::Item { slot: held, .. } if *held == slot))
+}
+
+/// The open row menu's top edge: the header row's height plus the bottom edge
+/// of the row the menu opened on — the overlay's `anchorSlot`, which the core
+/// names (hover and cursor can move while the menu is up) — less the canvas's
+/// 6 px overlap into that row (`Menus.dc.html` sits the 230 px menu over its
+/// anchor row's bottom edge, not under it). A `0` fallback holds the menu at
+/// the header while the anchor is not a painted row.
+fn menu_top(queue: &GuiQueue, anchor_slot: u64) -> String {
+    let stride = usize::from(ROW_HEIGHT_PX);
+    let overlap = usize::from(MENU_OVERLAP_PX);
+    let below = slot_index(queue, anchor_slot).map_or(0, |index| {
+        usize::from(LIST_TOP_GAP_PX) + (index + 1) * stride - overlap
+    });
+    format!("calc(var(--canvas-queue-header-height) + {below}px)")
+}
+
+/// The whole rows a list box of `height` CSS pixels fits (the former client
+/// report's `wholeRows`): the capacity the core's queue viewport reads. The
+/// rows sit flush, so a box fits `floor(height / row height)` of them, and only
+/// a box shorter than a row fits none.
+fn whole_rows(height: f32) -> usize {
+    let stride = f32::from(ROW_HEIGHT_PX);
+    let rows = mbv_emby_model::saturating_i64_from_f64(f64::from((height / stride).floor()));
+    usize::try_from(rows).unwrap_or(0)
 }
 
 #[cfg(test)]
 mod tests;
 
 /// The Queue panel (task 5.5). The panel reads the `queue`, `summary`,
-/// and `overlay` sections and the playhead's prediction; its one region set
-/// reports each paint that moved a region, and the layout epoch — the
-/// `ResizeObserver` the former effect watched (D9) — re-reports on every layout
-/// change.
+/// and `overlay` sections; its one region set reports each paint that moved a
+/// region, and the layout epoch — the `ResizeObserver` the former effect
+/// watched (D9) — re-reports on every layout change.
 #[component]
 pub fn QueuePanel() -> Element {
     let sections = consume_context::<Sections>();
+    let link = consume_context::<CoreLink>();
 
     // Each paint that moved a region reports (design D1): the panel's one region
     // set watches the `queue`, `summary`, and `overlay` sections, and the
     // layout epoch through the set's own read. Reading the overlay registers
     // the menu's entries, which appear and disappear with that frame section,
-    // so a closed menu's overlay retracts. The header's controls and the rows
-    // are the base contribution, the open row menu's entries overlay 0, and the
-    // open Queue chooser's entries overlay 1, in that order.
+    // so a closed menu's overlay retracts. The header's controls are the base
+    // contribution, the open row menu's entries overlay 0, and the open Queue
+    // chooser's entries overlay 1, in that order.
     let watch_queue = sections.queue;
     let watch_summary = sections.summary;
     let watch_overlay = sections.overlay;
@@ -165,14 +146,6 @@ pub fn QueuePanel() -> Element {
         Some(frame @ GuiOverlayFrame::RowMenu { .. }) => Some(frame.clone()),
         _ => None,
     };
-    let insertion = insertion(&queue);
-    // The drag ghost's content, `None` while no drag runs or the ghost row is
-    // structural (the core builds it from an item row).
-    let ghost = queue
-        .drag
-        .as_ref()
-        .and_then(|drag| ItemRow::of(&drag.ghost));
-    let ghost_top = insertion.as_ref().map(ghost_top);
     let menu_open = menu.clone().and_then(|frame| match frame {
         GuiOverlayFrame::RowMenu {
             cursor, entries, ..
@@ -208,12 +181,17 @@ pub fn QueuePanel() -> Element {
     // of its own and the backdrops behind it show.
     let box_background = "var(--mbv-queuePanel)";
 
-    // The marks, in the report's order (design D1): the header's four controls
-    // first — the Queue switcher, the new-queue control, the close control, and
-    // the filter (design D7 of `gui-queue-panel-redesign`) — then the rows.
-    // The switcher and the filter always paint, so they always report; a
-    // control that does not act claims no pointer, so the close control is
-    // marked only while it acts, and the header attaches its mark only then.
+    // The Queue list's acts (design D7): the level's rows send their neutral
+    // acts by the panel's list id, and the core resolves them.
+    let send = Callback::new(move |intent: GuiListIntent| link.list(intent));
+
+    // The marks, in the report's order (design D1): the header's controls first
+    // — the Queue switcher, the new-queue control, the close control, the
+    // rename control, and the filter (design D7 of `gui-queue-panel-redesign`)
+    // — then the footer band's playback target. The switcher and the filter
+    // always paint, so they always report; a control that does not act claims
+    // no pointer, so the close and rename controls are marked only while they
+    // act, and the header attaches their marks only then.
     let chooser_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::QueueChooser));
     let new_queue_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::NewQueue));
     let close_mark = (!summary.header.close_disabled)
@@ -221,14 +199,11 @@ pub fn QueuePanel() -> Element {
     let rename_mark = (!summary.header.rename_disabled)
         .then(|| region_set.mark(RegionTarget::Queue(QueueTargetId::RenameQueue)));
     let filter_mark = region_set.mark(RegionTarget::Queue(QueueTargetId::Filter));
-    // The painted rows' slot marks, in paint order, with the hovered row's
-    // Play control mark (design D6 of `gui-row-hover-actions`).
-    let (slot_marks, play_mark) = row_marks(&region_set, &queue);
     // The open row menu's entries mark overlay 0, one per painted row in row
     // order, and the open Queue chooser's entries mark overlay 1 the same way,
     // each naming the identity the window paints — a local queue's own, or the
     // peer entry. A closed menu marks none, so its overlay retracts.
-    let menu_marks = menu_open.as_ref().map_or_else(Vec::new, |(_, entries)| {
+    let menu_marks: Vec<MarkHandler> = menu_open.as_ref().map_or_else(Vec::new, |(_, entries)| {
         (0..entries.len())
             .map(|index| {
                 region_set.mark_over(0, RegionTarget::Queue(QueueTargetId::RowMenuEntry(index)))
@@ -280,62 +255,18 @@ pub fn QueuePanel() -> Element {
                     chooser_state: chooser_menu,
                     chooser_marks,
                 }
+                // The list box: the QUEUE level's viewport under the header's
+                // gap. The box is the element the core's capacity reads, so its
+                // measured height is the rows' own box — the scroller fills it
+                // and carries no vertical padding.
                 div {
-                    class: "relative min-h-0 flex-1 overflow-hidden",
-                    style: "margin-top: {LIST_TOP_GAP_PX}px; padding-inline: 8px; display: flex; flex-direction: column; gap: {ROW_GAP_PX}px;",
-                    "data-queue-list": "",
+                    class: "relative flex min-h-0 flex-1 flex-col",
+                    style: "margin-top: {LIST_TOP_GAP_PX}px;",
                     onmounted: region_set.mark_list(ListId::Queue, whole_rows),
-                    {queue_rows(&queue, insertion.as_ref(), &slot_marks, play_mark)}
-                }
-                if let Some(scroll) = queue.scroll {
-                    // The scroll bar: a readout of the core's scroll, set
-                    // halfway between the rows' end and the queue panel's
-                    // edge (the box's two-column inset, half of it outside
-                    // the box), so it never crowds a row. It spans the
-                    // list's rows, under the header and over the spacer.
-                    // The thumb is the viewport's share of the list; the
-                    // pointer passes through it.
-                    {
-                        let (thumb_top, thumb_length) = scroll.thumb_percent();
-                        rsx! {
-                            div {
-                                class: "pointer-events-none absolute",
-                                style: "top: calc(var(--canvas-queue-header-height) + 6px); bottom: calc(var(--mbv-cell-row) + 6px); right: calc(var(--mbv-cell-col) * -1 + 0.5px); width: 6px;",
-                                "data-scrollbar": "",
-                                div {
-                                    class: "absolute",
-                                    style: "left: 0; right: 0; top: {thumb_top}%; height: {thumb_length}%; min-height: 16px; background: {role_var(GuiRole::Scrollbar)}; border-radius: 3px;",
-                                    "data-scrollbar-thumb": "",
-                                }
-                            }
-                        }
-                    }
-                }
-                if let (Some(top), Some(ghost_row)) = (ghost_top, ghost.as_ref()) {
-                    // The drag ghost (the Menus artboard): the dragged row's
-                    // title and its percent in a floating card at the
-                    // insertion line, `pointer-events-none` so the pointer
-                    // keeps resolving the regions beneath it. It sits outside
-                    // the clipped list so its canvas overhang past the row's
-                    // right edge paints, keeps the row's own insets so its
-                    // cells line up with the row beneath, and paints no
-                    // ordinal. The core owns the drag; the release's move
-                    // request is its.
-                    div {
-                        class: "pointer-events-none absolute z-20",
-                        style: format!(
-                            "top: calc(var(--canvas-queue-header-height) + {top}px); left: {GHOST_LEFT_PX}px; right: {GHOST_RIGHT_OVERHANG_PX}px;"
-                        ),
-                        "data-ghost": "",
-                        div {
-                            class: "flex items-center overflow-hidden whitespace-nowrap",
-                            style: "height: {ROW_HEIGHT_PX}px; padding-inline: 8px; gap: 10px; background: var(--canvas-ghost); border-radius: 6px; box-shadow: var(--canvas-ghost-shadow); transform: rotate(-1deg);",
-                            RowCells {
-                                row: ghost_row.clone(),
-                                look: row_look(ghost_row, &queue),
-                                chrome: RowChrome::Ghost,
-                            }
-                        }
+                    QueueView {
+                        queue: queue.clone(),
+                        id: queue_list_id(),
+                        send,
                     }
                 }
                 // The recessed box's one-row bottom spacer: its own fill, so

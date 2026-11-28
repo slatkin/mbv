@@ -5,18 +5,21 @@
 use super::harness::*;
 use crate::bridge::layout::{ListId, ListRows, QueuePlaybackTargetId, QueueTargetId, RegionTarget};
 
-/// Contract (`QueuePanel.test.ts`): the regions carry the header, slot,
-/// and menu-entry ids, menu last — the header's controls lead in
-/// paint order (the switcher, the new-queue control, and the filter, with one
-/// local queue so no acting close control), the rows follow, with the hovered
-/// row's Play control right after its slot (design D6 of
-/// `gui-row-hover-actions`), and the menu's entries report last.
+/// Contract (`QueuePanel.test.ts`): the regions carry the header and
+/// menu-entry ids, menu last — the header's controls lead in paint order (the
+/// switcher, the new-queue control, and the filter, with one local queue so no
+/// acting close control), the footer band's playback target follows, and the
+/// menu's entries report last. The rows report no region: the QUEUE level's
+/// rows carry the pointer markers and their own acts (`gui-component-
+/// architecture` task 10.2).
 #[test]
-fn the_regions_carry_the_header_slot_and_menu_entry_ids_menu_last() {
-    let rows = vec![item(1), item(2)];
-    let mut rows_frame = queue(rows);
-    rows_frame.hover = Some(2);
-    let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), Some(row_menu()));
+fn the_regions_carry_the_header_and_menu_entry_ids_menu_last() {
+    let fixture = built_with_frame(
+        queue_panel_app,
+        queue(vec![item(1), item(2)]),
+        summary(),
+        Some(row_menu()),
+    );
 
     assert_eq!(
         fixture.last_reported_targets(),
@@ -24,9 +27,6 @@ fn the_regions_carry_the_header_slot_and_menu_entry_ids_menu_last() {
             RegionTarget::Queue(QueueTargetId::QueueChooser),
             RegionTarget::Queue(QueueTargetId::NewQueue),
             RegionTarget::Queue(QueueTargetId::Filter),
-            RegionTarget::Queue(QueueTargetId::Slot(1)),
-            RegionTarget::Queue(QueueTargetId::Slot(2)),
-            RegionTarget::Queue(QueueTargetId::RowPlay(2)),
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
             RegionTarget::Queue(QueueTargetId::RowMenuEntry(0)),
             RegionTarget::Queue(QueueTargetId::RowMenuEntry(1)),
@@ -77,7 +77,6 @@ fn the_report_carries_the_queue_lists_capacity_shape() {
             RegionTarget::Queue(QueueTargetId::QueueChooser),
             RegionTarget::Queue(QueueTargetId::NewQueue),
             RegionTarget::Queue(QueueTargetId::Filter),
-            RegionTarget::Queue(QueueTargetId::Slot(7)),
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
         ]
     );

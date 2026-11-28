@@ -140,7 +140,6 @@ fn queue() -> GuiQueue {
         active: Some(2),
         hover: Some(2),
         drag: None,
-        scroll: None,
     }
 }
 

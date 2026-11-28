@@ -19,14 +19,16 @@
 //! and no played mark.
 //!
 //! The row's fill is the base's ([`row_fill`]): the active, marked, or rest fill
-//! the level's root token values name, and the frame's row hover paints the
-//! Queue's hovered fill on a resting row. The hover therefore keeps the
-//! now-playing row's active fill and a marked row's raised fill, as the old
-//! queue's one look did. A hovered row releases its right column and grows its
-//! trailing pad to hold the shared Play control, so its ring sits just before
-//! the control. The drag ghost paints the title, the ring, and the percent
-//! only, as the old queue's ghost did. No colour, size, or radius is named
-//! outside a token or a part constant.
+//! the level's root token values name. The hover is the stylesheet's
+//! (`gui-component-architecture` task 10.2): a resting row paints no inline
+//! `--row-fill`, so the level root's rest fill holds until the pointer rests on
+//! the row, and `assets/app.css` then paints the Queue's hovered fill, releases
+//! the right column, and grows the trailing pad for the shared Play control — so
+//! the ring sits just before the control. A now-playing row's active fill and a
+//! marked row's raised fill are inline, so they win over the hover, as the old
+//! queue's one look did. The drag ghost paints the title, the ring, and the
+//! percent only, as the old queue's ghost did. No colour, size, or radius is
+//! named outside a token or a part constant.
 
 use dioxus_native::prelude::*;
 
@@ -47,21 +49,23 @@ use super::source::QueueCells;
 const ORDINAL_COL_PX: u16 = 28;
 
 /// The row's right column width in logical pixels (design D3): the item's
-/// duration, right-aligned, which every row state paints.
-const RIGHT_COL_PX: u16 = 96;
+/// duration, right-aligned, which every row state paints. The level root's
+/// `--queue-right-col` value, which the stylesheet's hover releases.
+pub(super) const RIGHT_COL_PX: u16 = 96;
 
 /// The gap between a row's cells, in logical pixels (design D3): the ordinal,
 /// the title, and the right column.
 const CELL_GAP_PX: u16 = 10;
 
 /// The row's inset from its leading and trailing edges, in logical pixels
-/// (design D3).
-const ROW_INSET_PX: u16 = 10;
+/// (design D3): the level root's `--queue-row-pad-end` value.
+pub(super) const ROW_INSET_PX: u16 = 10;
 
 /// The trailing pad a hovered row takes, in logical pixels: its own inset, the
 /// Play control's square, and the cell gap before the control, so the row's
-/// cells stop before the control in place of the duration.
-const HOVERED_TRAILING_PAD_PX: u16 = ROW_INSET_PX + ROW_HOVER_ACTION_PX + CELL_GAP_PX;
+/// cells stop before the control in place of the duration. The level root's
+/// `--queue-row-hover-pad-end` value, which the stylesheet's hover takes.
+pub(super) const HOVERED_TRAILING_PAD_PX: u16 = ROW_INSET_PX + ROW_HOVER_ACTION_PX + CELL_GAP_PX;
 
 /// The row's title font size, in CSS pixels (design D3).
 const TITLE_FONT_PX: f32 = 13.5;
@@ -102,8 +106,9 @@ struct RowLook {
 
 /// The row's one look, so the title and the ring read one state: the
 /// now-playing row's look is the playback fact, and every other row derives
-/// through [`RowPlay`] (design D4 of `gui-played-row-marks`). A hovered row
-/// paints the primary text: the pointer outranks the watched row's grey.
+/// through [`RowPlay`] (design D4 of `gui-played-row-marks`). The stylesheet's
+/// hover repaints a hovered row's title in the primary text, so the pointer
+/// outranks the watched row's grey.
 fn row_look(cells: &QueueCells) -> RowLook {
     if matches!(cells.state, GuiSemanticState::NowPlaying { .. }) {
         return RowLook {
@@ -117,11 +122,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
     // The now-playing branch returns above, so every row here carries a play
     // state (design D4 of `gui-played-row-marks`).
     let play = RowPlay::of_queue(&cells.state).filter(|_| !cells.music);
-    let title = if cells.hovered {
-        ef_var(EfToken::Fg)
-    } else {
-        play.map_or(ef_var(EfToken::Fg), RowPlay::title_tone)
-    };
+    let title = play.map_or(ef_var(EfToken::Fg), RowPlay::title_tone);
     RowLook {
         title,
         weight: play.map_or(400.0, RowPlay::title_weight),
@@ -230,27 +231,26 @@ fn row_attrs(paint: &LevelRow<'_, QueueCells>) -> Vec<Attribute> {
     attrs
 }
 
-/// The row's fill: the base's fill, with the Queue's hovered fill on a resting
-/// row while the pointer rests on it. A now-playing or marked row keeps its
-/// own fill under the pointer, so the hover never displaces a stronger fact.
-fn queue_fill(state: RowState, hovered: bool) -> String {
-    if hovered && state.fill == RowFill::Rest {
-        "var(--list-row-fill-hover)".to_owned()
+/// The row host's style: the row's fill as `--row-fill` unless the row rests,
+/// its divider's width, and the title's tone as `--queue-title-tone` (the
+/// stylesheet's hover repaints it). A resting row names no fill, so the level
+/// root's rest fill holds and the stylesheet's hover can replace it; a
+/// now-playing or marked row's fill is inline and wins over the hover.
+fn queue_host_style(state: RowState, tone: &str) -> String {
+    let fill = if state.fill == RowFill::Rest {
+        String::new()
     } else {
-        row_fill(state, false)
-    }
+        format!("--row-fill: {};", row_fill(state, false))
+    };
+    format!("height: 100%; {fill} --row-divider: 1px; --queue-title-tone: {tone};")
 }
 
-/// The row button's style: the row's own inset, and the hovered row's trailing
-/// pad in place of the duration's column.
-fn queue_button_style(hovered: bool) -> String {
-    let padding = if hovered {
-        format!("0 {HOVERED_TRAILING_PAD_PX}px 0 {ROW_INSET_PX}px")
-    } else {
-        format!("0 {ROW_INSET_PX}px")
-    };
+/// The row button's style: the row's own insets, whose trailing pad the
+/// stylesheet's hover grows for the Play control, and the right column's
+/// width, which the hover releases.
+fn queue_button_style() -> String {
     format!(
-        "height: 100%; box-sizing: border-box; padding: {padding}; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 var(--queue-row-pad-end) 0 {ROW_INSET_PX}px; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     )
 }
 
@@ -267,10 +267,8 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
     if paint.ghost {
         return queue_ghost(paint, &look, progress);
     }
-    let hovered = row.extra.hovered;
-    let fill = queue_fill(paint.state, hovered);
-    let host_style = row_host_style(&fill, 1.0);
-    let button_style = queue_button_style(hovered);
+    let host_style = queue_host_style(paint.state, look.title);
+    let button_style = queue_button_style();
     let ordinal = cells.number.clone().unwrap_or_default();
     let duration = cells
         .trailing
@@ -278,24 +276,20 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
         .map(|trailing| trailing.text.clone())
         .unwrap_or_default();
     let mark = RowPlay::mark_of_queue(&row.extra.state).filter(|_| !row.extra.music);
+    // The title's tone is the host's `--queue-title-tone`, so the stylesheet's
+    // hover can repaint a played row's grey in the primary text.
     let title_css = format!(
-        "font-size: {TITLE_FONT_PX}px; font-weight: {}; color: {};",
-        look.weight, look.title
+        "font-size: {TITLE_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
+        look.weight
     );
-    // The hovered row releases the right column's width, so its ring sits just
-    // before the Play control, and paints only the ring that remains.
-    let column_style = if hovered {
-        format!(
-            "gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
-            look.ordinal
-        )
-    } else {
-        format!(
-            "width: {RIGHT_COL_PX}px; gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
-            look.ordinal
-        )
-    };
-    let paints_column = !hovered || progress.is_some();
+    // The right column: the duration and its mark, and the ring before them.
+    // The stylesheet's hover releases the column's width and hides the trail,
+    // so the ring sits just before the Play control, and the column paints
+    // only the ring that remains.
+    let column_style = format!(
+        "width: var(--queue-right-col); gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
+        look.ordinal
+    );
     let press = paint.handlers.press;
     let double = paint.handlers.double;
     let context = paint.handlers.context;
@@ -327,22 +321,18 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     style: TextStyle::sans(TITLE_FONT_PX, look.weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
-                if paints_column {
-                    span {
-                        class: "shrink-0 flex items-center justify-end",
-                        style: "{column_style}",
-                        if let Some(percent) = progress {
-                            // The row's only progress mark (design D3).
-                            {progress_ring(&look, percent)}
-                        }
-                        if !hovered {
-                            PlayCluster { class: "row-hover-trail", play: mark,
-                                span {
-                                    class: "text-right font-mono tabular-nums",
-                                    "data-duration": "",
-                                    {duration}
-                                }
-                            }
+                span {
+                    class: "shrink-0 flex items-center justify-end",
+                    style: "{column_style}",
+                    if let Some(percent) = progress {
+                        // The row's only progress mark (design D3).
+                        {progress_ring(&look, percent)}
+                    }
+                    PlayCluster { class: "row-hover-trail", play: mark,
+                        span {
+                            class: "text-right font-mono tabular-nums",
+                            "data-duration": "",
+                            {duration}
                         }
                     }
                 }
@@ -359,7 +349,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
 fn queue_ghost(paint: &LevelRow<'_, QueueCells>, look: &RowLook, progress: Option<i64>) -> Element {
     let cells = &paint.row.cells;
     let host_style = row_host_style(&row_fill(paint.state, false), 1.0);
-    let button_style = queue_button_style(false);
+    let button_style = queue_button_style();
     let title_css = format!(
         "font-size: {TITLE_FONT_PX}px; font-weight: {}; color: {};",
         look.weight,

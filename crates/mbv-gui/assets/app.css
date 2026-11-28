@@ -2512,6 +2512,26 @@ button:disabled {
 	) !important;
 }
 
+/* The Queue rows' hover (gui-component-architecture task 10.2): the level root
+   names the resting fill (`--row-fill`), and a resting row names none of its
+   own, so the pointer's `:hover` here replaces it with the Queue's hovered
+   fill — the part's cover reads the same property and stays flush. A
+   now-playing or marked row's inline `--row-fill` outranks this rule, so the
+   stronger fact stays under the pointer, as the old queue's one look did. The
+   hover also releases the right column's width and grows the trailing pad for
+   the Play control (the level's `--queue-row-pad-end`), and repaints a played
+   row's grey title in the primary text: the pointer outranks the watched row. */
+[data-queue-list] .row-hover-host:hover {
+	--row-fill: var(--list-row-fill-hover);
+}
+[data-queue-list] .row-hover-host:hover .row-hover-face {
+	--queue-row-pad-end: var(--queue-row-hover-pad-end);
+	--queue-right-col: auto;
+}
+[data-queue-list] .row-hover-host:hover [data-list-title] {
+	--queue-title-tone: var(--ef-fg);
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

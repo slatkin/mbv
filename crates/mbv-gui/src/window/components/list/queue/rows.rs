@@ -31,17 +31,13 @@ pub(super) fn painted_rows(queue: &GuiQueue) -> Vec<ListRow<QueueSlotId, QueueCe
         .rows
         .iter()
         .enumerate()
-        .map(|(index, row)| painted_row(row, index, queue))
+        .map(|(index, row)| painted_row(row, index))
         .collect()
 }
 
 /// One display row as the base's row: an item row names its slot, and a
 /// structural row takes the key [`structural_key`] mints.
-fn painted_row(
-    row: &GuiQueueRow,
-    index: usize,
-    queue: &GuiQueue,
-) -> ListRow<QueueSlotId, QueueCells> {
+fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCells> {
     match row {
         GuiQueueRow::Item {
             slot,
@@ -81,7 +77,6 @@ fn painted_row(
                 slot: QueueSlotId::from_raw(*slot),
                 state: state.clone(),
                 music: *kind == GuiMediaKind::Music,
-                hovered: queue.hover == Some(*slot),
             },
         },
         GuiQueueRow::Heading { text } => ListRow {
@@ -108,7 +103,6 @@ fn painted_row(
                 slot: structural_key(index),
                 state: GuiSemanticState::Ordinary,
                 music: false,
-                hovered: false,
             },
         },
         GuiQueueRow::Spacer => ListRow {
@@ -135,7 +129,6 @@ fn painted_row(
                 slot: structural_key(index),
                 state: GuiSemanticState::Ordinary,
                 music: false,
-                hovered: false,
             },
         },
     }

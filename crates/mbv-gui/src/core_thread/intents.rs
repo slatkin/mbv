@@ -85,9 +85,11 @@ pub(super) fn resolve_list(
 /// window act and a core pointer gesture run one path.
 ///
 /// The window owns the Queue's viewport (design D11), so its `RowsInView`
-/// report is the viewport fact the page keys and the wheel's follow rule read:
-/// the Surface state takes the reported row count, and its own clamp keeps the
-/// cursor's row in the reported rows.
+/// report names the rows the core keeps loaded and its page keys and wheel's
+/// follow rule act on. The page stride is the visible rows, which the layout
+/// report's whole rows already give (`CoreThread::apply_layout`): the report's
+/// row set carries `ROWS_IN_VIEW_OVERSCAN` rows either side of the window, so
+/// it never sets the viewport height.
 fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct) -> Option<Msg> {
     match act {
         GuiListAct::Press(key) => queue_row_click(queue, key),
@@ -98,15 +100,14 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct) -> Option<Msg> {
         }
         GuiListAct::Menu(key) => queue_row_menu(queue, key),
         GuiListAct::Reorder(key, anchor) => queue_reorder(queue, key, anchor),
-        GuiListAct::RowsInView(keys) => {
-            queue.set_viewport_height(keys.len());
-            None
-        }
         // A queue row's hover offers Play alone, so every other row action
         // names no control it paints. The open control, the rename draft, the
         // header controls, and the dropdowns are the window's own state or no
-        // control the Queue paints (design D11), and its rows are no tree.
-        GuiListAct::RowAction(
+        // control the Queue paints (design D11), its rows are no tree, and a
+        // `RowsInView` report names the rows the window keeps loaded with no
+        // height of its own.
+        GuiListAct::RowsInView(_)
+        | GuiListAct::RowAction(
             _,
             GuiRowActionId::Enqueue | GuiRowActionId::Shuffle | GuiRowActionId::Delete,
         )

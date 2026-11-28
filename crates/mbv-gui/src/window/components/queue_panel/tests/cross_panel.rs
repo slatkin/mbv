@@ -45,8 +45,8 @@ fn a_chooser_row_paints_the_brand_mark_of_its_target_kind() {
 /// Contract (`QueuePlaybackPanel.test.ts`, `move-playback-header-into-queue-
 /// footer` D4): an open chooser reports its rows after the queue and footer
 /// regions — the hit map's last push wins where a chooser row paints over a
-/// queue row beneath it. The footer band's control regions lead the queue's
-/// rows; the band's own second key carries the chooser's rows last.
+/// queue row beneath it. The footer band's control regions lead the queue
+/// header's; the band's own second key carries the chooser's rows last.
 #[test]
 fn an_open_chooser_reports_its_rows_after_the_queue_and_footer_regions() {
     let mut fixture = built_sized(panel_tree_app);
@@ -76,7 +76,6 @@ fn an_open_chooser_reports_its_rows_after_the_queue_and_footer_regions() {
     for wanted in [
         RegionTarget::Queue(QueueTargetId::QueueChooser),
         RegionTarget::Queue(QueueTargetId::Filter),
-        RegionTarget::Queue(QueueTargetId::Slot(1)),
         RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
         RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
     ] {
@@ -145,12 +144,13 @@ fn the_stage_carries_the_auto_hide_and_playing_attributes_only_while_they_hold()
 /// Contract (`QueuePlaybackPanel.test.ts`, `move-playback-header-into-queue-
 /// footer` D4; `gui-art-player-overlay` D4, task 3.4a): a paint reports the
 /// stage's `VisualSlot` region first, then the player panel's play/pause,
-/// seek, and seekbar regions, then the queue header's and rows' regions,
-/// then the footer band's playback-target and collapse regions — the three
-/// panels mount in that order under the expanded artboard, and the stage
-/// leads its own block so a control over the artwork wins the press.
+/// seek, and seekbar regions, then the queue header's regions, then the footer
+/// band's playback-target and collapse regions — the three panels mount in
+/// that order under the expanded artboard, and the stage leads its own block so
+/// a control over the artwork wins the press. The queue rows report no region
+/// (`gui-component-architecture` task 10.2).
 #[test]
-fn a_paint_reports_the_player_panels_regions_then_the_queue_rows() {
+fn a_paint_reports_the_player_panels_regions_then_the_queue_header() {
     let mut fixture = built_sized(panel_tree_app);
     let mut sections = fixture.sections.clone();
     let anchor = anchor();
@@ -176,7 +176,6 @@ fn a_paint_reports_the_player_panels_regions_then_the_queue_rows() {
             RegionTarget::Queue(QueueTargetId::QueueChooser),
             RegionTarget::Queue(QueueTargetId::NewQueue),
             RegionTarget::Queue(QueueTargetId::Filter),
-            RegionTarget::Queue(QueueTargetId::Slot(1)),
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
         ]

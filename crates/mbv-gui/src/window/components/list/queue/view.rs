@@ -26,23 +26,34 @@ use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::queue::heights::queue_heights;
+use crate::window::components::list::queue::row::{
+    HOVERED_TRAILING_PAD_PX, RIGHT_COL_PX, ROW_INSET_PX,
+};
 use crate::window::components::list::queue::rows::painted_rows;
 use crate::window::components::list::queue::source::{QueueCells, QueueSource, queue_row_key};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
+use crate::window::sections::SectionRef;
 use crate::window::theme::role_var;
 use mbv_queue::QueueSlotId;
 
 /// The level's look tokens (design D10): no frame rule over the list's first
 /// row, the Queue's transparent resting fill, the canvas's group-heading look
-/// for a structural heading, and the shared hover controls at the row's own
-/// inset.
-const TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --list-row-hover-inset: 10px;";
+/// for a structural heading, the shared hover controls at the row's own inset,
+/// and the row's own insets — the resting trailing pad and the wider one the
+/// stylesheet's hover takes for the Play control (`assets/app.css`).
+#[must_use]
+fn tokens() -> String {
+    format!(
+        "--list-frame-divider: 0; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --list-row-hover-inset: {ROW_INSET_PX}px; --queue-row-pad-end: {ROW_INSET_PX}px; --queue-row-hover-pad-end: {HOVERED_TRAILING_PAD_PX}px; --queue-right-col: {RIGHT_COL_PX}px; --row-fill: var(--list-row-fill);"
+    )
+}
 
-/// The scroller's padding: the queue column's inline inset, and the gap the
-/// list keeps under its header.
-const PADDING: &str = "8px 8px 0";
+/// The scroller's padding: the queue column's inline inset. The gap the list
+/// keeps under its header is the panel's own top margin, outside the box the
+/// core's capacity measures.
+const PADDING: &str = "0 8px";
 
 /// The empty-queue text, as the TUI's local queue shows it. The frame carries
 /// no queue link, so the remote-queue text cannot be selected; the first slice
@@ -50,11 +61,18 @@ const PADDING: &str = "8px 8px 0";
 const EMPTY_QUEUE_TEXT: &str = "¯\\_(ツ)_/¯";
 
 /// One Queue list (design D1, D4): the queue's rows over the base's viewport, or
-/// the empty-queue placeholder while the frame carries no row.
+/// the empty-queue placeholder while the frame carries no row. The frame
+/// travels as its section's one handle (`share-gui-sections-by-rc` design D1),
+/// so a render clones the handle, never the rows.
 #[component]
-pub fn QueueView(queue: GuiQueue, id: GuiListId, send: Callback<GuiListIntent>) -> Element {
+pub fn QueueView(
+    queue: SectionRef<GuiQueue>,
+    id: GuiListId,
+    send: Callback<GuiListIntent>,
+) -> Element {
     let states = consume_context::<ListStates>();
     let heights = queue_heights();
+    let tokens = tokens();
 
     // The list's acts (design D7): the sink stamps the list instance into every
     // act and names the core's row by the slot's raw number.
@@ -94,7 +112,7 @@ pub fn QueueView(queue: GuiQueue, id: GuiListId, send: Callback<GuiListIntent>) 
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            style: "{TOKENS}",
+            style: "{tokens}",
             "data-queue-list": "",
             if queue.rows.is_empty() {
                 {empty_queue()}

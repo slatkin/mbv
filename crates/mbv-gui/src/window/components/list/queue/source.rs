@@ -13,7 +13,8 @@
 //! the cursor reveals itself. The now-playing row is the base's `ActiveRow`
 //! mechanic, so the level states the fact (the row plays) and the base owns the
 //! fill; the Queue's cursor row and its now-playing row cannot paint two
-//! different mechanics.
+//! different mechanics. The row hover is the stylesheet's (`gui-component-
+//! architecture` task 10.2), so the level's cells carry no hover fact.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -47,10 +48,6 @@ pub(super) struct QueueCells {
     pub(super) state: GuiSemanticState,
     /// Music is exempt from played state: no mark and no played look.
     pub(super) music: bool,
-    /// The pointer rests on this row (the frame's row hover): the row paints
-    /// the Queue's hovered fill and releases its right column for the Play
-    /// control.
-    pub(super) hovered: bool,
 }
 
 impl private::Sealed for QueueCells {}

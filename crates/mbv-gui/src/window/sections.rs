@@ -279,7 +279,6 @@ fn fresh_queue() -> GuiQueue {
         active: None,
         hover: None,
         drag: None,
-        scroll: None,
     }
 }
 

@@ -1,16 +1,13 @@
-//! The Queue panel's menu and drag contracts (`QueuePanel.test.ts`, the
-//! Menus artboard): the open row menu's canvas chrome, hints, and
-//! destructive entry, the drag's ghost and inset insertion line, and the
-//! menu's anchor-row overlap.
+//! The Queue panel's menu contracts (`QueuePanel.test.ts`, the Menus
+//! artboard): the open row menu's canvas chrome, hints, and destructive entry,
+//! and the menu's anchor-row overlap. The drag's ghost and insertion line are
+//! the QUEUE level's now (`gui-component-architecture` task 10.2), so they
+//! paint inside the level's viewport and report no panel contract here.
 
 use blitz_dom::local_name;
 
 use super::harness::*;
-use crate::bridge::frame::queue::{GuiQueueInsertion, GuiSemanticState};
-use crate::window::components::queue_panel::geometry::{
-    LIST_TOP_GAP_PX, MENU_OVERLAP_PX, ROW_GAP_PX, ROW_HEIGHT_PX,
-};
-use crate::window::theme::{EfToken, ef_var};
+use crate::window::components::queue_panel::{LIST_TOP_GAP_PX, MENU_OVERLAP_PX, ROW_HEIGHT_PX};
 
 /// Contract (`QueuePanel.test.ts`, the Menus artboard B.2): the open row
 /// menu paints the canvas chrome — a 230 px card in the menu fill, border,
@@ -87,80 +84,6 @@ fn the_open_row_menu_paints_the_canvas_chrome_hints_and_destructive_entry() {
     );
 }
 
-/// Contract (`QueuePanel.test.ts`, the Menus artboard B.5): a drag paints
-/// the ghost without an ordinal — its title in the heading tone and its
-/// percent in the partial tone at the ghost's offset and overhang, in the
-/// canvas's fill, radius, tilt, and lift — and the inset insertion line at
-/// the row the anchor names, while the dragged row stays lit.
-#[test]
-fn a_drag_paints_the_ghost_its_percent_and_the_inset_insertion_line() {
-    let ghost = in_state(
-        renamed(item(1), "Dragged track"),
-        GuiSemanticState::Active { progress: Some(5) },
-    );
-    let mut rows_frame = queue(vec![item(1), item(2), item(3)]);
-    rows_frame.drag = Some(drag(ghost, GuiQueueInsertion::After { slot: 2 }));
-    let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), None);
-
-    let ghost_style = fixture.style_of("[data-ghost]");
-    assert!(fixture.text().contains("Dragged track"));
-    assert!(!fixture.presents("[data-ghost] [data-ordinal]"));
-    assert_eq!(fixture.text_of("[data-ghost-percent]"), "5%");
-    assert!(ghost_style.contains("left: 38px"), "{ghost_style}");
-    assert!(ghost_style.contains("right: -6px"), "{ghost_style}");
-    let card = fixture.style_of("[data-ghost] div");
-    assert!(card.contains("background: var(--canvas-ghost)"), "{card}");
-    assert!(card.contains("border-radius: 6px"), "{card}");
-    assert!(card.contains("transform: rotate(-1deg)"), "{card}");
-    assert!(
-        card.contains("box-shadow: var(--canvas-ghost-shadow)"),
-        "{card}"
-    );
-    let ghost_title = fixture.style_of("[data-ghost] .truncate");
-    assert!(
-        ghost_title.contains(&format!("color: {}", ef_var(EfToken::Fg))),
-        "{ghost_title}"
-    );
-    assert!(
-        fixture.presents("[data-ghost] [data-progress]"),
-        "the ghost paints the ring"
-    );
-    assert!(
-        !fixture.presents("[data-ghost] [data-duration]"),
-        "the ghost paints no right column"
-    );
-
-    let line = fixture.style_of("[data-insertion]");
-    // The `after` anchor: the line pins to the row's bottom edge — on the
-    // divider under it, where the drop lands — not to its top.
-    assert!(line.contains("top: 40px;"), "{line}");
-    assert!(!line.contains("top: 0;"), "{line}");
-    assert!(line.contains("margin: 0 8px"), "{line}");
-    assert!(line.contains("border-radius: 1px"), "{line}");
-    assert!(
-        line.contains("background: var(--canvas-insertion)"),
-        "{line}"
-    );
-    assert!(fixture.presents("[data-row=\"2\"] [data-insertion]"));
-
-    let dragged = fixture.style_of("[data-slot=\"1\"]");
-    assert!(!dragged.contains("opacity"), "{dragged}");
-}
-
-/// Contract (`QueuePanel.test.ts`): the drag ghost paints no percent when
-/// the dragged row has no progress.
-#[test]
-fn the_drag_ghost_paints_no_percent_when_the_dragged_row_has_no_progress() {
-    let ghost = renamed(item(1), "Dragged track");
-    let mut rows_frame = queue(vec![item(1), item(2)]);
-    rows_frame.drag = Some(drag(ghost, GuiQueueInsertion::Before { slot: 2 }));
-    let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), None);
-
-    assert!(fixture.presents("[data-ghost]"));
-    assert!(!fixture.presents("[data-ghost-percent]"));
-    assert!(!fixture.presents("[data-ghost] [data-progress]"));
-}
-
 /// Contract (`QueuePanel.test.ts`): the open menu overlaps the bottom edge
 /// of the row its anchorSlot names — the second painted row — not the
 /// hovered row's and not the cursor row's. The top counts the list box's gap
@@ -174,7 +97,7 @@ fn the_open_menu_overlaps_the_bottom_edge_of_the_row_its_anchor_slot_names() {
     rows_frame.cursor = Some(1);
     let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), Some(row_menu()));
 
-    let below = LIST_TOP_GAP_PX + 2 * (ROW_HEIGHT_PX + ROW_GAP_PX) - MENU_OVERLAP_PX;
+    let below = LIST_TOP_GAP_PX + 2 * ROW_HEIGHT_PX - MENU_OVERLAP_PX;
     let menu_style = fixture.style_of("[data-row-menu]");
     assert!(
         menu_style.contains(&format!(

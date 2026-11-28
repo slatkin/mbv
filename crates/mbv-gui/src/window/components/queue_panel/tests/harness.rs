@@ -28,8 +28,8 @@ use crate::bridge::frame::playback::{
     GuiTransportAvailability,
 };
 use crate::bridge::frame::queue::{
-    GuiMediaKind, GuiQueue, GuiQueueDrag, GuiQueueHeaderFacts, GuiQueueInsertion, GuiQueueRow,
-    GuiQueueSummary, GuiSemanticState, GuiTrailing,
+    GuiMediaKind, GuiQueue, GuiQueueHeaderFacts, GuiQueueRow, GuiQueueSummary, GuiSemanticState,
+    GuiTrailing,
 };
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::layout::{LayoutReport, RegionTarget};
@@ -40,6 +40,7 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
 use crate::window::layout::{LayoutEpoch, use_layout_reporter};
+use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::theme::theme_style_rule;
@@ -61,7 +62,6 @@ pub(super) fn queue(rows: Vec<GuiQueueRow>) -> GuiQueue {
         active: None,
         hover: None,
         drag: None,
-        scroll: None,
     }
 }
 
@@ -238,17 +238,6 @@ pub(super) fn row_menu() -> GuiOverlayFrame {
     }
 }
 
-/// The row drag the fixture paints: slot 1 dragged, its ghost rebuilt by the
-/// caller, the insertion line anchored to slot 2.
-pub(super) fn drag(ghost: GuiQueueRow, insertion: GuiQueueInsertion) -> GuiQueueDrag {
-    GuiQueueDrag {
-        slot: 1,
-        ghost,
-        drop_index: 2,
-        insertion,
-    }
-}
-
 /// The times the tests drive: a frozen monotonic clock (the prediction stays
 /// at its anchor) and the fixed wall clock (D10).
 pub(super) struct FakeTimes {
@@ -308,6 +297,9 @@ pub(super) fn provide_fixture_contexts(
     let epoch = use_hook(LayoutEpoch::new);
     provide_context(epoch);
     let handle_epoch = epoch;
+    // The window's list interaction state (design D11): the mounted QUEUE
+    // level reads and writes its scroll there.
+    provide_context(use_hook(ListStates::new));
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -510,18 +502,6 @@ impl Fixture {
         crate::window::layout::region_set::last_report(&self.receiver)
     }
 
-    /// Lay the document out again at a new viewport size, as a window resize
-    /// does, and let the epoch's re-measures land.
-    pub(super) fn resize(&mut self, width: u32, height: u32) {
-        self.doc.inner.borrow_mut().set_viewport(Viewport::new(
-            width,
-            height,
-            1.0,
-            ColorScheme::Light,
-        ));
-        self.lay_out();
-    }
-
     /// Resolve the document's style and layout, as the renderer's frame
     /// would, so the mounted rects are the laid-out ones, and let the
     /// re-measures the epoch bump drives land.
@@ -652,16 +632,6 @@ fn built_at_with_css(
 /// titles fit their boxes and the `Truncate` measure paints them whole.
 pub(super) fn built_sized(app: fn(FixtureProps) -> Element) -> Fixture {
     built_at(app, 640, 900)
-}
-
-/// A fixture whose title measures the width its flex item really gets, with
-/// no fixture-only `.truncate { width: 100% }` crutch.
-pub(super) fn built_at_with_real_title_width(
-    app: fn(FixtureProps) -> Element,
-    width: u32,
-    height: u32,
-) -> Fixture {
-    built_at_with_css(app, width, height, BASE_FIXTURE_CSS)
 }
 
 /// A fixture whose document lays out into a zero viewport: every rect is
