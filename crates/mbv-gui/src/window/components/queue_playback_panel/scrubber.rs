@@ -4,12 +4,12 @@
 //! the pointer is on the row. The clocks are the transport row's
 //! (`art_stage.rs`), so the row is the whole of this component.
 //!
-//! The scrubber paints the canvas geometry. Its hover state paints from the
-//! `hover` section (the core resolves the pointer move against the painted
-//! row), so the component holds no hover state and the track grows with the
-//! tip. A press on the row sends its own seek act (design D8, task 10.5): the
-//! component derives the fraction from the bar it measured, so the press no
-//! longer needs a region report. A drag is the window's one gesture
+//! The scrubber paints the canvas geometry. Its hover state is its own (design
+//! D8: "Every component takes pointer input through Dioxus handlers on its own
+//! nodes"): a move over the row resolves the pointer against the bar the row
+//! measured, and the track grows with the tip. A press on the row sends its
+//! own seek act (design D8, task 10.5): the component derives the fraction from
+//! the bar it measured, so the press no longer needs a region report. A drag is the window's one gesture
 //! (`gui-component-architecture` design D9): a press on the row arms it,
 //! motion past the threshold starts it, and every admitted motion sends the
 //! seek act. The bar's scrub rule is `admit_scrub`'s, moved here with the
@@ -22,7 +22,6 @@ use mbv_surfaces::HitRegion;
 use mbv_surfaces::seekbar::{SEEKBAR_SCRUB_INTERVAL, seek_fraction};
 use mbv_ui_msg::Position;
 
-use crate::bridge::frame::playback::GuiScrubberHover;
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::channel::CoreLink;
@@ -30,8 +29,8 @@ use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
 use crate::window::playhead::Playhead;
-use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
+use crate::window::time::format_duration_short;
 
 #[cfg(test)]
 mod tests;
@@ -91,6 +90,16 @@ fn position(point: DragPoint) -> Position {
     }
 }
 
+/// The time the pointer's `fraction` along the bar names, from the track
+/// runtime the playhead holds: the same conversion the frame's hover section
+/// ran (`bridge::frame::scrubber_hover`), so the tip's text is unchanged.
+fn hover_time_label(runtime_ticks: i64, fraction: f64) -> String {
+    let ticks = mbv_emby_model::seconds_to_ticks(
+        fraction * mbv_emby_model::ticks_to_seconds(runtime_ticks),
+    );
+    format_duration_short(ticks / mbv_emby_model::TICKS_PER_SECOND)
+}
+
 /// The scrubber (`main` audits 9–12; `gui-queue-panel-redesign` design D4):
 /// one full-width row, 14 px tall at scale 1.0, holding the track, the played
 /// fill, and the thumb. A press on the row sends its own seek act, and the
@@ -101,10 +110,9 @@ fn position(point: DragPoint) -> Position {
 /// track, the thumb, and the tip keep their places inside the row at any
 /// scale. The time tip above the row is not a row size and keeps its pixels.
 ///
-/// The played fraction is the playhead's; the hover facts are the frame's.
+/// The played fraction is the playhead's; the hover facts are the row's own.
 #[component]
 pub fn Scrubber() -> Element {
-    let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
     // The window's one drag gesture (design D9) and the link its seek act
     // leaves through. A tree without them — a headless test paints no drag —
@@ -116,17 +124,20 @@ pub fn Scrubber() -> Element {
     let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let bar: Signal<Option<HitRegion>> = use_signal(|| None);
     let last_scrub: Signal<Option<Instant>> = use_signal(|| None);
+    // The row's own hover fraction (design D8): the pointer's place along the
+    // bar the row measured. `None` while the pointer is away from the row.
+    let hover: Signal<Option<f64>> = use_signal(|| None);
     use_bar_region(mounted, bar);
 
     // The played fraction of the row, clamped to `[0, 1]`: the playhead's
     // prediction (design D5 of `gui-art-player-overlay`).
     let progress_pct = playhead.fraction.cloned() * 100.0;
-    // The row's hover facts, painted from the hover section: the pointer's
-    // fraction and the time it names. `None` while the pointer is away from
-    // the row. The section drives the bar's hover chrome too, so the track
-    // grows with the tip and the state survives a drag (design D4).
-    let hover_preview = sections.hover.cloned();
-    let hovered = hover_preview.is_some();
+    let runtime_ticks = playhead.runtime.cloned();
+    // The row's hover facts: the pointer's fraction and the time it names.
+    // They drive the bar's hover chrome, so the track grows with the tip and
+    // the state survives a drag (design D4).
+    let hover_fraction = hover.cloned();
+    let hovered = hover_fraction.is_some();
     let track_px = if hovered {
         TRACK_HOVER_PX
     } else {
@@ -147,6 +158,28 @@ pub fn Scrubber() -> Element {
     let row_style = format!(
         "height: calc({SEEK_ROW_HEIGHT_PX}px * var(--player-scale)); --hover-veil: transparent;"
     );
+    // A move over the row resolves the pointer against the row's measured
+    // bar: the tip follows the pointer and the track grows while it is on the
+    // bar. A move the bar does not hold, and the pointer's leave, clear the
+    // preview.
+    let on_pointermove = move |event: PointerEvent| {
+        let mut hover = hover;
+        let point = event.data.client_coordinates();
+        let at = DragPoint::from_client(point.x, point.y);
+        let fraction = bar
+            .cloned()
+            .filter(|bar| bar.contains(position(at)))
+            .and_then(|bar| seek_fraction(bar, at.x));
+        if hover.cloned() != fraction {
+            hover.set(fraction);
+        }
+    };
+    let on_pointerleave = move |_: PointerEvent| {
+        let mut hover = hover;
+        if hover.cloned().is_some() {
+            hover.set(None);
+        }
+    };
     // The row's press seeks to its column (the `gui-client` spec's "a press on
     // the bar SHALL seek", task 10.5): the component derives the fraction from
     // the bar it measured, so the press needs no region report. The same press
@@ -233,10 +266,12 @@ pub fn Scrubber() -> Element {
                 mounted.set(Some(event));
             },
             onpointerdown: on_pointerdown,
-            if let Some(hover) = hover_preview.clone() {
+            onpointermove: on_pointermove,
+            onpointerleave: on_pointerleave,
+            if let Some(fraction) = hover_fraction {
                 // The time tip at the pointer's position. No frame and no
                 // chapter name ride it (design D4).
-                HoverPreview { hover }
+                HoverPreview { fraction, time_label: hover_time_label(runtime_ticks, fraction) }
             }
             div {
                 class: "absolute inset-x-0",
@@ -290,14 +325,18 @@ fn use_bar_region(mounted: Signal<Option<Event<MountedData>>>, mut bar: Signal<O
 /// The hover preview's props: the hovered position's facts.
 #[derive(Props, Clone, PartialEq)]
 struct HoverPreviewProps {
-    /// The hovered position the `hover` section carries.
-    hover: GuiScrubberHover,
+    /// The pointer's fraction along the painted bar.
+    fraction: f64,
+    /// The time at the pointer's position, formatted by the TUI's shared
+    /// duration formatter. The window paints the text verbatim.
+    time_label: String,
 }
 
 impl std::fmt::Debug for HoverPreviewProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HoverPreviewProps")
-            .field("hover", &self.hover)
+            .field("fraction", &self.fraction)
+            .field("time_label", &self.time_label)
             .finish()
     }
 }
@@ -306,7 +345,7 @@ impl std::fmt::Debug for HoverPreviewProps {
 /// (design D4), on the menu fill.
 #[component]
 fn HoverPreview(props: HoverPreviewProps) -> Element {
-    let hover_pct = props.hover.fraction * 100.0;
+    let hover_pct = props.fraction * 100.0;
     let offset = HOVER_TIP_OFFSET_PX;
     rsx! {
         div {
@@ -319,7 +358,7 @@ fn HoverPreview(props: HoverPreviewProps) -> Element {
                     ef_var(EfToken::Bg2),
                     ef_var(EfToken::Fg)
                 ),
-                "{props.hover.time_label}"
+                "{props.time_label}"
             }
         }
     }
