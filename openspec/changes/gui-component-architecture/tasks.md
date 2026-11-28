@@ -232,7 +232,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   remove the destination variants of `PointerList` in `window/pointer_target.rs`, so that
   `Neutral(GuiListId)` (task 6.3) is its only list form (D8). Verify: `rg -n 'PointerList::(Music|Home|Shows|Emby|Favourites|Audiobooks|Podcasts|Feeds|Tracklist|Workspace)' src` and `rg -n 'Music|Shows|Emby|Favourites|Audiobooks|Podcasts|Feeds' src/window/pointer_target.rs` print nothing, and `rg -n 'GuiLibraryView::|Destination'
   src/window/components/library.rs src/window/components/library` prints no destination match.
-- [ ] 9.2 Delete the per-destination frames in `src/bridge/frame/library/` and
+- [x] 9.2 Delete the per-destination frames in `src/bridge/frame/library/` and
   `src/bridge/frame/playlists.rs` that the neutral frames replace, and their sections
   (`window/sections.rs` `playlists` included, and the matching `src/sections.rs`,
   `src/sections/library.rs`, and `src/bridge/sections.rs` entries). Keep `GuiArtistKey` only if a
