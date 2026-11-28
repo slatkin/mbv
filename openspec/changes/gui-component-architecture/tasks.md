@@ -185,7 +185,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   9.1 because the old painters of tasks 7 and 8.3 still write them. Each mounting task deletes
   the old key file of its destination, and task 8.3 deletes `keys.rs` and `keys_shared.rs`.
   Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 6.4 Add FLAT (`list/library/flat.rs`) and mount it for Home, Emby (Favourites included),
+- [x] 6.4 Add FLAT (`list/library/flat.rs`) and mount it for Home, Emby (Favourites included),
   Audiobooks, Podcasts, Feeds, Search, and Shows New and Upcoming from the neutral section.
   Delete `library_lettered_list`, `library_home_list`, `library_favourites_list`,
   `window/library/lettered*`, `window/library/home*`, the `*_keys.rs`, `*_list*`, and state
