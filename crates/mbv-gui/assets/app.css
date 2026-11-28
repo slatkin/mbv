@@ -646,16 +646,17 @@ button[data-control] {
 
 /* The Queue header's playback-target control: a bordered dropdown trigger with
    the output's mark, the host's name, and a chevron, in the local or the
-   remote role. Its border paints the ink, and the open trigger takes the
-   canvas's open border and raised fill. The name clips where the box ends, so
-   the trigger shrinks with the bar and never moves its own edge. */
+   remote role. Its rest fill and border, its pointer pair, and its open pair
+   are the Queue header's `--ef-*` values, in the 26 px box the header's
+   controls keep beside it. The name clips where the box ends, so the trigger
+   shrinks with the bar and never moves its own edge. */
 [data-control="pill"][data-control-kind="nav"] {
-	--control-height: 28px;
+	--control-height: 26px;
 	--control-padding: 0 8px 0 10px;
 	--control-gap: 6px;
 	--control-radius: 6px;
-	--control-fill: none;
-	--control-border: 1px solid currentColor;
+	--control-fill: var(--ef-bg2);
+	--control-border: 1px solid var(--ef-bg4);
 	--control-ink: var(--mbv-playbackTargetLocalFg);
 	--control-font-size: 13px;
 	--control-font-weight: 600;
@@ -673,6 +674,14 @@ button[data-control] {
 
 [data-control="pill"][data-control-kind="nav"][data-control-tone="remote"] {
 	--control-ink: var(--mbv-playbackTargetRemoteFg);
+}
+
+/* The trigger answers the pointer with the raised fill and the brighter
+   border. The open pair follows this rule, so an open trigger keeps its own
+   fill and border while the pointer crosses it. */
+[data-control="pill"][data-control-kind="nav"]:hover {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-bg5);
 }
 
 [data-control="pill"][data-control-kind="nav"][aria-expanded="true"] {
@@ -964,9 +973,10 @@ button:not(:disabled):hover,
 }
 
 /* The Queue header's controls and the Queue chooser's items paint their own
-   hover (gui-queue-panel-redesign design D7, D8): the switcher and the
-   playback target control (one pill look) take a raised fill and a brighter
-   border, each icon button a raised fill and a brighter
+   hover (gui-queue-panel-redesign design D7, D8): the switcher takes a raised
+   fill and a brighter border (the playback target control paints the same
+   pair from its own control tokens), each icon button a raised fill and a
+   brighter
    glyph, the enabled close the destructive pair, and each chooser item the
    raised fill its cursor row paints. The colours read the `--ef-*` palette
    through `window/theme.rs::ef_var`, so the rules live here rather than in
@@ -978,13 +988,11 @@ button:not(:disabled):hover,
 	background-color: var(--ef-bg3);
 	color: var(--ef-fg);
 }
-[data-queue-header] [data-queue-chooser],
-[data-queue-header] [data-target='playbackTarget'] {
+[data-queue-header] [data-queue-chooser] {
 	background-color: var(--ef-bg2);
 	border-color: var(--ef-bg4);
 }
-[data-queue-header] [data-queue-chooser]:hover,
-[data-queue-header] [data-target='playbackTarget']:hover {
+[data-queue-header] [data-queue-chooser]:hover {
 	background-color: var(--ef-bg3);
 	border-color: var(--ef-bg5);
 }

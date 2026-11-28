@@ -108,6 +108,12 @@ const CHIP_GLYPH: GlyphPaint = GlyphPaint {
     stroke: 2.0,
 };
 
+/// The nav pill's leading mark.
+const NAV_GLYPH: GlyphPaint = GlyphPaint {
+    size: 16,
+    stroke: 2.0,
+};
+
 /// The nav pill's trailing chevron.
 const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
     size: 12,
@@ -117,9 +123,12 @@ const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
 /// The paint a kind gives its leading glyph.
 fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
     match kind {
+        // The nav pill's mark leads the Queue header's trigger in the box the
+        // control carried before the pill painted it.
+        PillKind::Nav => NAV_GLYPH,
         // The Play triangle is its fill alone: the Hero's Play has never
         // carried a stroke.
-        PillKind::Action | PillKind::Nav => match glyph {
+        PillKind::Action => match glyph {
             ControlGlyph::Play => GlyphPaint {
                 size: 14,
                 stroke: 0.0,
