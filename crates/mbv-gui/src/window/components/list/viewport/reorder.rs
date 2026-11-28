@@ -85,6 +85,12 @@ impl RowDrop {
             RowSide::After => GuiRowAnchor::After(self.key.clone()),
         }
     }
+
+    /// The act a drop of `dragged` sends (design D9): the dragged row's key and
+    /// this drop's anchor, so a reorder names rows and never positions.
+    fn act(&self, dragged: &GuiRowKey) -> GuiListAct {
+        GuiListAct::Reorder(dragged.clone(), self.anchor())
+    }
 }
 
 /// The drag a reorderable list paints (design D9): the row the drag carries and
@@ -215,7 +221,7 @@ impl<Extra: RowExtra> ReorderPress<Extra> {
         let on_drop = Callback::new(move |at: DragPoint| {
             dropped.set(None);
             if let Some(drop) = resolve(&boxes, viewport_top, store, at) {
-                sender.send(GuiListAct::Reorder(dragged.clone(), drop.anchor()));
+                sender.send(drop.act(&dragged));
             }
         });
         let mut cancelled = self.marker;
@@ -367,3 +373,6 @@ pub(super) fn reorder_art<Extra: RowExtra + RowPainter>(
         }
     })
 }
+
+#[cfg(test)]
+mod tests;
