@@ -106,9 +106,9 @@ section writes a test; the resolve contracts it names are deferred to section 13
   Run `make gui-css`. Verify: `make checks PKG=mbv-gui` passes.
 - [x] 4.3 Add `src/window/components/gesture.rs` (D9) and the root `onpointermove`,
   `onpointerup`, and `onpointerleave` handlers in the app root. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.4 Add CONTROL BASE (`control.rs`, `control/`) with button, icon button, text button,
+- [x] 4.4 Add CONTROL BASE (`control.rs`, `control/`) with button, icon button, text button,
   tab, pill, switch, checkbox, pick button, and hover action variants. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.5 Move the Library and Hero buttons onto CONTROL BASE (`header_icon_button`,
+- [x] 4.5 Move the Library and Hero buttons onto CONTROL BASE (`header_icon_button`,
   `library_hero_actions`, `library_sort_control`, `library_top_bar/tabs`, `prefix_badge`,
   `clear_field_button`). Delete the old components. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 4.6 Move the Queue and player buttons onto CONTROL BASE (`queue_target_control`,
