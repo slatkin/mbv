@@ -5,8 +5,8 @@
 //! the card's inner width.
 //!
 //! The card takes its body as data (design D2): a setting row, an entry row
-//! with an optional action beside it, a run of action buttons, a notice line, a
-//! form well, or a choice grid. It takes no children and no `Element`, so a
+//! with an optional action beside it, a packed run of entry rows, a run of
+//! action buttons, a notice line, a form well, or a choice grid. It takes no children and no `Element`, so a
 //! section hands the card the facts it paints and keeps the state and the acts
 //! (design D11).
 //!
@@ -121,6 +121,9 @@ pub enum SettingsCardBlock {
     Row(SettingsRowData),
     /// One entry row, with an optional action beside it.
     Entry(SettingsEntryAction),
+    /// A run of entry rows painted as one block, packed with no space between
+    /// the rows — the block is what the card spaces, not each row.
+    Entries(Vec<SettingsEntryAction>),
     /// A run of action buttons in one wrapping row.
     Actions(Vec<SettingsActionData>),
     /// A line of text at one ink.
@@ -423,6 +426,17 @@ impl SettingsCardBlock {
         match self {
             Self::Row(row) => rsx! { SettingsRow { data: row } },
             Self::Entry(entry) => entry.paint(),
+            Self::Entries(entries) => {
+                let style = style::entries_style();
+                rsx! {
+                    div {
+                        style: "{style}",
+                        for entry in entries {
+                            {entry.paint()}
+                        }
+                    }
+                }
+            }
             Self::Actions(actions) => {
                 let style = style::actions_style(ActionJustify::Start);
                 rsx! {

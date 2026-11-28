@@ -118,6 +118,11 @@ pub(super) fn entry_host_style() -> &'static str {
     "display: flex; align-items: center; gap: var(--settings-entry-gap);"
 }
 
+/// A run of entry rows: one block of rows packed with no space between them.
+pub(super) fn entries_style() -> &'static str {
+    "display: flex; flex-direction: column;"
+}
+
 /// The choice grid: three equal columns at the level's grid gap.
 pub(super) fn choice_grid_style() -> &'static str {
     "display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--settings-grid-gap);"

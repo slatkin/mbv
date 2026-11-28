@@ -10,9 +10,10 @@
 //! [`SettingsRowSlot`] values — a text run, a switch, a block button, a text
 //! button, or a pick button with its values menu — and the row paints each
 //! through CONTROL BASE and POPUP BASE. A card takes its body as data too: rows,
-//! entry rows, a run of action buttons, a notice line, a choice grid, or a form
-//! well. No base takes an `Element`, children, or a closure that returns one
-//! (design D2), so no consumer hands this level its own markup.
+//! entry rows, a packed run of entry rows, a run of action buttons, a notice
+//! line, a choice grid, or a form well. No base takes an `Element`, children, or
+//! a closure that returns one (design D2), so no consumer hands this level its
+//! own markup.
 //!
 //! The entry row is the level's activatable row: a pressable row with a choice
 //! mark, a leading glyph, and a trailing value, painted through CONTROL BASE's

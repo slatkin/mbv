@@ -100,6 +100,9 @@ pub fn SettingsFeeds() -> Element {
     )]);
 
     let mut body = vec![SettingsCardBlock::Actions(vec![add])];
+    // The subscription rows are one packed block: the card spaces the block,
+    // never the single rows.
+    let mut entries: Vec<SettingsEntryAction> = Vec::new();
     if adding {
         body.push(SettingsCardBlock::Notice(
             SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
@@ -131,10 +134,13 @@ pub fn SettingsFeeds() -> Element {
         let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), onpress)
             .trailing(feed.kind.as_str())
             .cursor(cursor_id.as_deref() == Some(feed_id.as_str()));
-        body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+        entries.push(SettingsEntryAction {
             entry,
             action: Some(remove),
-        }));
+        });
+    }
+    if !entries.is_empty() {
+        body.push(SettingsCardBlock::Entries(entries));
     }
 
     rsx! {
