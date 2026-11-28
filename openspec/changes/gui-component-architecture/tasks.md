@@ -203,7 +203,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 7.3 Mount TREE for the Shows All view. Delete `library_shows_list.rs`,
   `window/library/shows*` except `shows_workspace*` (task 8.3), and `window/library/episode.rs`; delete `shows_keys.rs` and the Shows state. Verify: `make checks PKG=mbv-gui`
   passes.
-- [ ] 7.4 Mount TREE for Playlists inside a Playlists screen composite (PANEL + BAR + TREE).
+- [x] 7.4 Mount TREE for Playlists inside a Playlists screen composite (PANEL + BAR + TREE).
   Delete `playlists_panel.rs` and its directory. Remove the three tree lines from invariant 38's
   failure list. Verify: `make checks PKG=mbv-gui` passes and `rg -n 'TreeRow|FlatRow'
   src/window --glob '!**/list/**' --glob '!**/tests*'` prints nothing.
