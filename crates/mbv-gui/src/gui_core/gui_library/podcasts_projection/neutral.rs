@@ -242,3 +242,6 @@ fn hero_actions() -> Vec<GuiHeroActionFrame> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
