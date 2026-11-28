@@ -39,7 +39,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
-use crate::bridge::frame::list::GuiListShape;
+use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::hero::HeroView;
 use crate::window::components::library::row_menu::{
@@ -87,17 +87,41 @@ fn press_in_panel(library: &LibraryState, lists: &ListStates) {
     lists.close_choices();
 }
 
+/// The shown list's frame handle (design D1 of `share-gui-sections-by-rc`): the
+/// section's handle changes only when the core mints a new section, so the list
+/// frame's handle is rebuilt from it only then. A panel re-render that leaves
+/// the section alone — a divider drag's width — hands the list the same handle,
+/// so the list's props compare equal and it paints nothing.
+fn use_list_frame(
+    section: Option<&SectionRef<GuiLibrarySection>>,
+) -> Option<SectionRef<GuiListFrame>> {
+    let mut cache: CopyValue<Option<(SectionRef<GuiLibrarySection>, SectionRef<GuiListFrame>)>> =
+        use_hook(|| CopyValue::new(None));
+    let section = section?;
+    let stale = cache
+        .peek()
+        .as_ref()
+        .is_none_or(|(held, _)| held != section);
+    if stale {
+        cache.set(Some((
+            section.clone(),
+            SectionRef::new(section.list.clone()),
+        )));
+    }
+    cache.peek().as_ref().map(|(_, frame)| frame.clone())
+}
+
 /// The list the neutral section carries (tasks 6.4, 7.2, and 7.3): one list
 /// level paints the frame the core minted, by the frame's own shape. The
-/// list reads its carried frames from the section store itself, so a
+/// list reads its carried frame through the panel's one handle for it, so a
 /// repaint never deep-clones a list's rows for it.
-fn list_painter(section: &GuiLibrarySection) -> Element {
-    match section.list.shape {
+fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
+    match section.shape {
         GuiListShape::Flat => rsx! {
-            LibraryListView { section: SectionRef::new(section.list.clone()) }
+            LibraryListView { section: section.clone() }
         },
         GuiListShape::Tree => rsx! {
-            LibraryTreeView { frame: section.list.clone() }
+            LibraryTreeView { frame: (**section).clone() }
         },
     }
 }
@@ -131,6 +155,9 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let menu = library.sections.row_menu.cloned();
     // The neutral Library section (design D6): the shown list and Hero frames.
     let neutral = library.sections.library.cloned();
+    // The list's frame through the panel's one handle for it, so a re-render the
+    // section did not change paints no list.
+    let list_frame = use_list_frame(neutral.as_ref());
     let ui = library.ui.cloned();
     // The pointer point a row's right-press opened its menu at (design D7,
     // D8): a level's rows write the window's anchor, and the destinations whose
@@ -238,7 +265,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     },
                     // The list region: the neutral section's one list (design
                     // D6), painted by the level its frame's shape names.
-                    if let Some(section) = neutral.as_deref() {
+                    if let Some(section) = list_frame.as_ref() {
                         { list_painter(section) }
                     }
                 }

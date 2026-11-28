@@ -108,10 +108,9 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     let query = search_state.query;
 
     // The results' neutral frame (design D6, task 6.4c): the core minted the
-    // Search frame, and the list level paints one list for it. The window mints
-    // the list frame from that section, as the results dropdown did with the
-    // rows themselves, so a repaint copies only the handles it read.
-    let list: Option<GuiListFrame> = search.as_deref().cloned();
+    // Search frame, and the list level paints one list for it. The list takes
+    // the section's own handle, so a repaint copies only the handles it read.
+    let list: Option<&SectionRef<GuiListFrame>> = search.as_ref();
 
     // The pick the list paints is the window's list state (design D11), and the
     // field's highlight is the search state's, because the arrows and Enter move
@@ -122,12 +121,12 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     let lists = consume_context::<ListStates>();
     let pick_library = library.clone();
     let pick_lists = lists.clone();
-    let pick_frame = list.clone();
+    let pick_frame = list.cloned();
     use_effect(move || {
         // The read comes first, so the effect subscribes to the search store
         // even while no results frame is carried yet.
         let held = pick_library.search.read().highlight.clone();
-        let Some(frame) = pick_frame.as_ref() else {
+        let Some(frame) = pick_frame.as_deref() else {
             return;
         };
         pick_lists.select(&frame.id, held.map(GuiRowKey::new));
@@ -135,7 +134,7 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
 
     let toggle_library = library.clone();
 
-    let field = paint_search_box(list.as_ref(), &library, &query);
+    let field = paint_search_box(list, &library, &query);
 
     // The collapsed panel's open fact: the render reads it through a
     // subscribed read (`peek` would arm no re-render).
@@ -204,7 +203,11 @@ const SEARCH_CARD_STYLE: &str = "background: var(--canvas-library-panel); border
 /// beside it and anchor to the consumer's own positioned box, which is the
 /// control's wrapper inline and the collapsed panel's card. The handlers clone
 /// their own state handles (D4), as every call site does.
-fn paint_search_box(list: Option<&GuiListFrame>, library: &LibraryState, query: &str) -> Element {
+fn paint_search_box(
+    list: Option<&SectionRef<GuiListFrame>>,
+    library: &LibraryState,
+    query: &str,
+) -> Element {
     let focus_library = library.clone();
     let blur_library = library.clone();
     let input_library = library.clone();
@@ -244,7 +247,7 @@ fn paint_search_box(list: Option<&GuiListFrame>, library: &LibraryState, query: 
 /// The bar sits at the window's top edge, so the results open downward. The card
 /// takes the list's painted content height up to the dropdown's cap, so the card
 /// holds the rows it painted and the list's own scroller holds the rest.
-fn paint_search_results(list: &GuiListFrame) -> Element {
+fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
     let height = library_list_content_height(list).min(RESULTS_MAX_HEIGHT_PX);
     rsx! {
         div {
@@ -252,7 +255,7 @@ fn paint_search_results(list: &GuiListFrame) -> Element {
             style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
-            LibraryListView { section: SectionRef::new(list.clone()) }
+            LibraryListView { section: list.clone() }
         }
     }
 }
