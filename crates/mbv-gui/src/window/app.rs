@@ -41,6 +41,7 @@ use crate::window::library::keys::route_library_key;
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::reset::reset_library_interaction;
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -407,6 +408,11 @@ pub fn App() -> Element {
     provide_context(fired);
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
+    // The window's list interaction state (gui-component-architecture design
+    // D11): one map keyed by a list instance's id, beside the per-destination
+    // stores the old painters still read.
+    let list_states = use_hook(ListStates::new);
+    provide_context(list_states);
     let clock = consume_context::<Arc<dyn Clock>>();
     // The playhead's clock and the Search debounce's clock (D10) are one
     // context value: the clone the playhead's hook moves keeps the original
