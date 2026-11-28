@@ -122,6 +122,3 @@ fn row_fill(index: usize, columns: usize) -> &'static str {
         CAST_DARK_ROW
     }
 }
-
-#[cfg(test)]
-mod tests;

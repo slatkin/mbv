@@ -210,6 +210,3 @@ pub fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

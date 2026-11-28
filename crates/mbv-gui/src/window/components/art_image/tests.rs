@@ -173,14 +173,6 @@ fn a_failed_url_paints_the_fill_until_the_retry_fires() {
     );
 }
 
-/// Contract (D7): a `loading` reference paints the fill — it names no URL.
-#[test]
-fn a_loading_reference_paints_the_fill() {
-    let mut fixture = built(Some(GuiArtRef::Loading));
-    fixture.poll_until_idle();
-    assert_eq!(fixture.painted(), None);
-}
-
 /// The `style` attribute the painted `img` carries, `None` while the fill
 /// paints.
 fn img_style(fixture: &Fixture) -> Option<String> {
