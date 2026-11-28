@@ -102,18 +102,9 @@ own rsx to a shared part. Every earlier partial migration passed through an
   longer build a second copy. What still fails: five files build their own `input`
   (`library_filter_field`, `library_search_control`, `settings_field`, the `library_dropdown`
   filter, `playlists_panel`) until tasks 4.8 and 7.4 move them onto FIELD BASE, and raw
-  `button {` paint remains where its owning level has not taken it yet — the top bar's Home,
-  Playlists, and Settings icons and the Queue header's switcher, new/close/rename (BAR BASE,
-  task 4.12), the Settings sidebar, entry rows, feeds, and checkbox grid (task 4.13), and the
-  row and hero composites their own bullets name.
-- The bars: six separate headers, status bars, and footers
-  (`library_top_bar`, `library_list_header`, `queue_header`,
-  `library_status_bar`, `settings_status_bar`, `queue_footer`).
-- The Settings rows: `settings_row`, `settings_rows`, `settings_entry_row`,
-  `settings_card`, and `settings_checkbox_grid` each paint their own row
-  mechanics.
-- The panels: `panel`, `panel_divider`, `collapsed_rail`, `compact_strip`,
-  and the `queue_playback_panel` frame each own panel mechanics.
+  `button {` paint remains where its owning level has not taken it yet — the row and hero
+  composites their own bullets name.
+- The panels: the `queue_playback_panel` frame still owns its own panel mechanics.
 - The input: two systems — the Library's Dioxus handlers, Blitz hover, and
   pointer markers, versus the region sets (`window/layout/region_set.rs`)
   that `core_thread/pointer.rs` hit-tests against `HitMap`.
