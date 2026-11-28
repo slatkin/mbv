@@ -6,9 +6,14 @@
 //!
 //! The strip is size-driven, so it paints no collapse or fold control: the `z`
 //! key still collapses it to the rail through the core, and the rail's own
-//! control brings the panel back. Both controls report the `QueuePlayback`
-//! target ids, so a press resolves through the same core arms as the expanded
-//! header's controls.
+//! control brings the panel back. Both controls send the `QueuePlayback` target
+//! ids, so a press runs the same core arms as the expanded header's controls.
+//!
+//! A press on one of the strip's two transport controls sends its own act
+//! (design D8, task 10.4): the control names the target it painted and the core
+//! runs the per-target handling, so no point is resolved for it. The still keeps
+//! its region report, because a press on the artwork would act on nothing (the
+//! visual slot's chrome menu is a surface the window does not present).
 
 use dioxus_native::prelude::*;
 
@@ -16,7 +21,9 @@ use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
@@ -38,17 +45,35 @@ pub(super) struct CompactStripProps {
     pub art: Option<GuiArtRef>,
 }
 
+/// The press one strip control sends (design D8, task 10.4): the control names
+/// the target it painted and the core runs the per-target handling the hit map
+/// reaches today. A tree with no link — a headless test paints none — sends
+/// nothing. The rail shares this helper, because the two compact states paint
+/// the same transport controls.
+pub(super) fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
+}
+
 /// The compact strip: the still at the leading edge, the title and meta
 /// lines in the middle, and the transport at the trailing edge.
 #[component]
 pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
     let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
+    // The window's link, the edge a transport press leaves through (design
+    // D8). A tree without one sends no act.
+    let link = try_consume_context::<CoreLink>();
 
     // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the playback band and the layout epoch. The marks run in
-    // this render, in paint order — the still's slot, then the transport's two
-    // controls — so the report keeps today's region order.
+    // effect watches the playback band and the layout epoch. The transport
+    // controls report no region — their press sends its own act (design D8) —
+    // so the still's slot is the strip's one region.
     let watch_playback = sections.playback;
     let region_set = use_region_set(0, move || {
         let _playback = watch_playback.cloned();
@@ -149,9 +174,10 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
                 title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
                 look: IconButtonLook::Rail,
                 tone: play_tone,
-                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
-                    QueuePlaybackTargetId::PlayPause,
-                ))),
+                onpress: press_act(
+                    link.clone(),
+                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+                ),
                 attrs: vec![Attribute::new("data-target", "playPause", None, false)],
             }
             IconButton {
@@ -160,9 +186,10 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
                 title: Some("Next".to_owned()),
                 look: IconButtonLook::RailNext,
                 tone: next_tone,
-                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
-                    QueuePlaybackTargetId::Next,
-                ))),
+                onpress: press_act(
+                    link,
+                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
+                ),
                 attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
         }

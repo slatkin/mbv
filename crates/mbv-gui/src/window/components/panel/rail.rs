@@ -4,21 +4,29 @@
 //! the played fraction as a ring around it, the transport's play/pause and next,
 //! the remaining time, and the control that expands the panel again.
 //!
-//! The expand control reports the `collapse` target, so its press runs the same
+//! The expand control sends the `collapse` target, so its press runs the same
 //! `z` toggle the expanded header's control runs — one core path for both
 //! directions, as the toggle's own rule ("pressing `z` again restores the
 //! previous state") requires. The rail paints nothing else: the queue and the
 //! footer belong to the expanded artboard, and the core keeps their state while
 //! the rail is up (the `gui-client` spec: the window holds no interaction
 //! state).
+//!
+//! Each of the rail's three controls sends its own act (design D8, task 10.4):
+//! the control names the target it painted and the core runs the per-target
+//! handling, so no point is resolved for it. The artwork keeps its region
+//! report, because a press on it would act on nothing (the visual slot's chrome
+//! menu is a surface the window does not present).
 
 use dioxus_native::prelude::*;
 
+use super::strip::press_act;
 use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
@@ -53,24 +61,21 @@ pub(super) struct CollapsedRailProps {
 pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
+    // The window's link, the edge a control's press leaves through (design
+    // D8). A tree without one sends no act.
+    let link = try_consume_context::<CoreLink>();
 
     // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the playback band and the layout epoch. The marks run in
-    // this render, in today's report order — the transport's two controls, the
-    // artwork slot, then the expand control — which is not the paint order:
-    // the ring paints first but was the third region reported.
+    // effect watches the playback band and the layout epoch. The rail's three
+    // controls report no region — their press sends its own act (design D8) —
+    // so the artwork slot is the rail's one region.
     let watch_playback = sections.playback;
     let region_set = use_region_set(0, move || {
         let _playback = watch_playback.cloned();
     });
-    let play_pause_mark = region_set.mark(RegionTarget::QueuePlayback(
-        QueuePlaybackTargetId::PlayPause,
-    ));
-    let next_mark = region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next));
     let art_mark = region_set.mark(RegionTarget::QueuePlayback(
         QueuePlaybackTargetId::VisualSlot,
     ));
-    let expand_mark = region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse));
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the anchor's fact (design D5). `true`
@@ -174,7 +179,10 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
                 look: IconButtonLook::Rail,
                 tone: play_tone,
-                onmount: Some(play_pause_mark),
+                onpress: press_act(
+                    link.clone(),
+                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+                ),
                 attrs: vec![Attribute::new("data-target", "playPause", None, false)],
             }
             IconButton {
@@ -183,7 +191,10 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 title: Some("Next".to_owned()),
                 look: IconButtonLook::RailNext,
                 tone: next_tone,
-                onmount: Some(next_mark),
+                onpress: press_act(
+                    link.clone(),
+                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
+                ),
                 attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
             if show_remaining {
@@ -208,7 +219,10 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 title: Some("Expand panel (z)".to_owned()),
                 look: IconButtonLook::Chevron,
                 tone: IconButtonTone::Muted,
-                onmount: Some(expand_mark),
+                onpress: press_act(
+                    link,
+                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
+                ),
                 attrs: vec![Attribute::new("data-target", "collapse", None, false)],
             }
         }
