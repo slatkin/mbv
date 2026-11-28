@@ -26,7 +26,7 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
-use crate::window::components::gesture::{DragGesture, DragPoint};
+use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
 use crate::window::components::panel::DividerDrag;
 use crate::window::components::settings_screen::SettingsScreen;
@@ -644,63 +644,21 @@ pub fn App() -> Element {
                 input::on_keydown(&event, &router, &key_link);
             },
             onpointerdown: move |_event: PointerEvent| {
-                // A press begins a new gesture: the release the last drag took
-                // can no longer claim a click (design D9).
-                gesture_press.pointer_down();
-                // A press outside the collection dropdown closes it and clears
-                // its filter text, a press outside the view popover or
-                // the season dropdown closes it, and a press outside the
-                // collapsed Search control's panel closes it, wherever in the
-                // window the press lands (gui-collection-dropdown design D7,
-                // D8; gtds design D15; user request 2026-11-19). The control's
-                // own surface stops this handler, so a press inside acts on
-                // the control. The close changes no pointer fact, so the press
-                // still reaches the core.
-                press_library.close_popovers();
-                // The neutral header dropdowns keep their open fact in the
-                // list map, so the same press closes the one that is open and
-                // clears its filter text. The dropdown's own surface stops
-                // this handler, so a press on it acts on it.
-                press_lists.close_choices();
-                // A press anywhere closes the pointer-anchored menu: the
-                // press that opens one is its row's own context press, which
-                // runs after this handler.
-                press_anchor.close();
-                // A press no control claimed lands outside every painted
-                // target: the core disarms prefix mode and closes an open
-                // overlay, as the point path's outside press did. A control's
-                // own press stops this handler, so a press inside reaches the
-                // core as that control's act instead.
-                press_link.outside_press();
+                pointer::press(
+                    &mut gesture_press,
+                    &press_library,
+                    &press_lists,
+                    press_anchor,
+                    &press_link,
+                );
             },
             onpointerup: move |event: PointerEvent| {
-                // A divider drag ends on the same release the core receives,
-                // as the window's `window` listener did. The one drag gesture
-                // drops on the release too, wherever in the window the
-                // pointer is (design D9).
-                drag_release.end();
-                let coordinates = event.data.client_coordinates();
-                gesture_up.pointer_up(DragPoint::from_client(coordinates.x, coordinates.y));
-                release_link.pointer_activity();
+                pointer::up(&mut drag_release, &mut gesture_up, &release_link, &event);
             },
             onpointermove: move |event: PointerEvent| {
-                // A divider drag's moves report through the drag's callback
-                // before the move forwards to the core, as the former client
-                // `window` listener and the root's forwarder both did. The
-                // drag gesture reads the same motion: Blitz has no pointer
-                // capture, so a drag that leaves its row still reaches the
-                // root by bubbling (design D9).
-                let coordinates = event.data.client_coordinates();
-                gesture_move.pointer_move(DragPoint::from_client(coordinates.x, coordinates.y));
-                drag_move.pointer_move(coordinates.x);
-                move_link.pointer_activity();
+                pointer::moved(&mut gesture_move, &drag_move, &move_link, &event);
             },
-            onwheel: move |_event: WheelEvent| {
-                // The wheel scrolls natively: the panels scroll their own
-                // boxes in CSS pixels, so the window reports only the pointer
-                // activity the core's prefix disarm reads.
-                wheel_link.pointer_activity();
-            },
+            onwheel: move |_event: WheelEvent| { pointer::wheel(&wheel_link); },
             oncontextmenu: move |event: MouseEvent| {
                 // The window's own context menu is turned off
                 // (add-tauri-gui-client D11); blitz already emits the right
@@ -708,17 +666,10 @@ pub fn App() -> Element {
                 input::on_contextmenu(&event);
             },
             onpointercancel: move |_event: PointerEvent| {
-                // The cancelled gesture drops the divider's drag and the drag
-                // gesture's too.
-                drag_cancel.end();
-                gesture_cancel.cancel();
-                cancel_link.pointer_activity();
+                pointer::cancel(&mut drag_cancel, &mut gesture_cancel, &cancel_link);
             },
             onpointerleave: move |_event: PointerEvent| {
-                // The pointer left the window: the drag gesture ends with no
-                // effect, as it does today (design D9).
-                gesture_leave.pointer_leave();
-                leave_link.pointer_activity();
+                pointer::leave(&mut gesture_leave, &leave_link);
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur
@@ -797,6 +748,7 @@ pub fn App() -> Element {
     }
 }
 
+mod pointer;
 mod render;
 mod reset;
 
