@@ -96,43 +96,6 @@ fn types_into_filter(key: &DomKey) -> bool {
             && key.key.chars().count() == 1)
 }
 
-/// Whether the open popover mounts a filter field: the collection dropdown
-/// does, and a destination that carries no collection selector mounts none.
-fn collections_filter_mounted(state: &LibraryState) -> bool {
-    let section = state.sections.library.peek();
-    section
-        .as_ref()
-        .is_some_and(|section| !section.list.header.choices.is_empty())
-}
-
-/// Route a key while the collection dropdown is open (gui-collection-dropdown
-/// design D7): Esc closes it and clears its filter text, and the filter takes
-/// the typed keys and Backspace wherever the pointer is. Every other key
-/// passes to the rest of the routing, so the dropdown binds nothing else. A
-/// destination that mounts no filter field takes no typed key.
-fn route_collections_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
-    if key.key == "Escape" && bare(key) {
-        state.close_collections_dropdown();
-        return Some(KeyOutcome::Handled);
-    }
-    if !collections_filter_mounted(state) {
-        return None;
-    }
-    types_into_filter(key).then_some(KeyOutcome::Text)
-}
-
-/// Route a key while the view dropdown is open (gui-collection-dropdown
-/// design D8, gtds design D15): Esc closes it. The popover mounts no filter
-/// field, so every other key passes to the rest of the routing and stays the
-/// panel's and the core's.
-fn route_library_view_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
-    if key.key == "Escape" && bare(key) {
-        state.close_library_view_dropdown();
-        return Some(KeyOutcome::Handled);
-    }
-    None
-}
-
 /// Route a key while the top bar's destination dropdown is open: Esc closes
 /// it. The popover mounts no filter field, so every other key passes on.
 fn route_destinations_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
@@ -192,8 +155,8 @@ fn route_neutral_choice_key(
 
 /// Route a key while an open text field of the panel holds the keyboard (design
 /// D3, step 2; gui-collection-dropdown design D7, D8): the list's `/` filter
-/// takes every key, the collection dropdown's own filter takes the typed keys,
-/// Backspace, and Esc, and the view popover takes Esc — everywhere the
+/// takes every key, a neutral header dropdown's filter takes the typed keys,
+/// Backspace, and Esc, and the destination popover takes Esc — everywhere the
 /// pointer is. `None` while no field or popover of the panel is open, so the
 /// rest of the routing answers the key.
 fn route_open_field_key(
@@ -216,23 +179,12 @@ fn route_open_field_key(
     }
     // The facts are copied out of the store: a route may write it, and a held
     // read would meet that write.
-    let (filter_open, collections_open, library_view_open, destinations_open) = {
+    let (filter_open, destinations_open) = {
         let ui = state.ui.peek();
-        (
-            ui.filter_open,
-            ui.collections.is_open(),
-            ui.library_view.is_open(),
-            ui.destinations.is_open(),
-        )
+        (ui.filter_open, ui.destinations.is_open())
     };
     if filter_open {
         return Some(route_filter_key(state, key));
-    }
-    if collections_open {
-        return route_collections_open_key(state, key);
-    }
-    if library_view_open {
-        return route_library_view_open_key(state, key);
     }
     if destinations_open {
         return route_destinations_open_key(state, key);

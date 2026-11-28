@@ -79,39 +79,19 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 /// Issue 1028: one close point. A popover that joins `close_popovers` is
 /// closed by the root press and by a destination change, so none can stick.
 #[test]
-fn close_popovers_closes_every_dropdown_and_the_search_panel_and_clears_filters() {
+fn close_popovers_closes_the_destination_dropdown_and_the_search_panel() {
     let (facts, _rx) = run(|state, facts| {
         state.set_search_collapsed(true);
-        state.toggle_collections_dropdown();
-        state.set_collections_filter("rock".to_owned());
-        state.toggle_library_view_dropdown();
+        state.toggle_destinations_dropdown();
         state.open_search_panel();
         state.close_popovers();
         let ui = state.ui.peek();
         let mut facts = facts.lock().expect("facts");
-        facts.push(format!("collections={:?}", ui.collections));
-        facts.push(format!("view={:?}", ui.library_view));
+        facts.push(format!("destinations={:?}", ui.destinations));
         facts.push(format!("search_panel={}", ui.search_control.panel_open));
     });
     assert_eq!(
         facts,
-        [
-            "collections=DropdownState(None)",
-            "view=DropdownState(None)",
-            "search_panel=false",
-        ]
+        ["destinations=DropdownState(None)", "search_panel=false"]
     );
-}
-
-/// A late filter write must not reopen a closed popover (review of #1028).
-#[test]
-fn a_filter_write_leaves_a_closed_dropdown_closed() {
-    let (facts, _rx) = run(|state, facts| {
-        state.set_collections_filter("late".to_owned());
-        facts
-            .lock()
-            .expect("facts")
-            .push(format!("open={}", state.collections_open()));
-    });
-    assert_eq!(facts, ["open=false"]);
 }

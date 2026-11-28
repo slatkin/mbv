@@ -5,10 +5,11 @@
 //! move.
 //!
 //! The core owns the data selection (which collections are selected, the picked
-//! item), so nothing here mirrors it: a press on the collection dropdown sends
-//! the collection command the frame names, and the frame carries the choice
-//! back. The dropdown's open fact and its filter text are interaction state, so
-//! they live here (gui-collection-dropdown design D7).
+//! item), so nothing here mirrors it: a press on a neutral header dropdown's
+//! entry sends the command the frame names, and the frame carries the choice
+//! back. A neutral dropdown's open fact and filter text live in the window's
+//! list map (`ListStates::choice`); only the Mini arrangement's destination
+//! dropdown keeps its open fact here.
 
 use dioxus_native::prelude::*;
 
@@ -17,6 +18,7 @@ use crate::bridge::library::GuiLibraryCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::Clock;
+use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
 
 use std::sync::Arc;
@@ -44,15 +46,6 @@ pub struct LibraryUiState {
     /// The filter's text: the `/` field types it, and it narrows the list
     /// without case (design D7).
     pub filter: String,
-    /// The collection dropdown's interaction state (gui-collection-dropdown
-    /// design D7): closed, or open with the filter text the popover narrows
-    /// its entries by. A close clears the filter by construction.
-    pub collections: DropdownState,
-    /// The view dropdown's open fact (gui-collection-dropdown design D8,
-    /// gtds design D15): open while the All, New, and Upcoming rows paint
-    /// under the trigger. The popover mounts no filter field, so its filter
-    /// text is never read.
-    pub library_view: DropdownState,
     /// The top bar's destination dropdown's open fact (user request
     /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
     /// dropdown. The popover mounts no filter field.
@@ -81,8 +74,6 @@ impl LibraryUiState {
         Self {
             filter_open: false,
             filter: String::new(),
-            collections: DropdownState::default(),
-            library_view: DropdownState::default(),
             destinations: DropdownState::default(),
             search_control: SearchControlState::default(),
             // No View Detail has happened yet: the Narrow arrangement shows
@@ -222,60 +213,6 @@ impl LibraryState {
         ui.with_mut(|ui| ui.filter_open = false);
     }
 
-    /// Open or close the collection dropdown (design D7): a press on the trigger opens it when it is
-    /// closed and closes it when it is open. A close drops the filter text.
-    pub fn toggle_collections_dropdown(&self) {
-        self.write_dropdown(
-            |ui| &mut ui.collections,
-            |d| if d.is_open() { d.close() } else { d.open() },
-        );
-    }
-
-    /// Close the collection dropdown (design D7) and clear its filter text. A close while closed writes
-    /// nothing: the every-press path calls this on each press, and a write
-    /// would repaint the panel for no change.
-    pub fn close_collections_dropdown(&self) {
-        if self.collections_open() {
-            self.write_dropdown(|ui| &mut ui.collections, DropdownState::close);
-        }
-    }
-
-    /// Whether the collection dropdown (design D7) is open.
-    #[must_use]
-    pub fn collections_open(&self) -> bool {
-        self.ui.peek().collections.is_open()
-    }
-
-    /// Type into the collection dropdown's filter (design D7): the entries
-    /// narrow by the Library filter's match rule, and checks change nothing.
-    pub fn set_collections_filter(&self, filter: String) {
-        self.write_dropdown(|ui| &mut ui.collections, |d| d.set_filter(filter));
-    }
-
-    /// Open or close the view dropdown (design D8, D15): a press on the trigger opens it when it is
-    /// closed and closes it when it is open.
-    pub fn toggle_library_view_dropdown(&self) {
-        self.write_dropdown(
-            |ui| &mut ui.library_view,
-            |d| if d.is_open() { d.close() } else { d.open() },
-        );
-    }
-
-    /// Close the view dropdown (design D8, D15). A close while closed writes
-    /// nothing: the every-press path calls this on each press, and a write
-    /// would repaint the panel for no change.
-    pub fn close_library_view_dropdown(&self) {
-        if self.library_view_open() {
-            self.write_dropdown(|ui| &mut ui.library_view, DropdownState::close);
-        }
-    }
-
-    /// Whether the view dropdown (design D8, D15) is open.
-    #[must_use]
-    pub fn library_view_open(&self) -> bool {
-        self.ui.peek().library_view.is_open()
-    }
-
     /// Open or close the top bar's destination dropdown (the Mini
     /// arrangement's tabs): a press on the trigger opens it when it is closed
     /// and closes it when it is open.
@@ -294,23 +231,14 @@ impl LibraryState {
         }
     }
 
-    /// Close every popover the window's every-press path closes: the three
-    /// dropdowns and the collapsed Search panel. A new popover joins here, and
-    /// the root press and a destination change pick it up. The neutral header
-    /// dropdowns hold their open fact in the list map, not here, so their close
-    /// rides beside this call (`ListStates::close_choices`).
+    /// Close every popover the window's every-press path closes: the
+    /// destination dropdown and the collapsed Search panel. A new popover joins
+    /// here, and the root press and a destination change pick it up. The
+    /// neutral header dropdowns hold their open fact in the list map, not here,
+    /// so their close rides beside this call (`ListStates::close_choices`).
     pub fn close_popovers(&self) {
-        self.close_dropdowns();
-        self.close_search_panel();
-    }
-
-    /// Close the three dropdowns. A press inside the Library panel closes
-    /// these and leaves the Search panel to the window's root press, which the
-    /// panel press bubbles to.
-    pub fn close_dropdowns(&self) {
-        self.close_collections_dropdown();
-        self.close_library_view_dropdown();
         self.close_destinations_dropdown();
+        self.close_search_panel();
     }
 
     fn write_dropdown(
@@ -418,11 +346,12 @@ impl LibraryState {
     /// Reset the state an open leaves behind (design D2 of
     /// `gui-pointer-target-interaction`): the core's default row is not a
     /// pick, so the Narrow arrangement shows the new destination's list and
-    /// paints no overlay Hero, and an open row menu, item menu, collection
-    /// dropdown, view dropdown, or collapsed Search
-    /// panel closes (gui-collection-dropdown design D7, D8: a destination
-    /// change closes the dropdown and clears its filter).
-    pub fn reset_for_destination(&self) {
+    /// paints no overlay Hero, and an open row menu, item menu, destination
+    /// dropdown, collapsed Search panel, or neutral header dropdown closes
+    /// (gui-collection-dropdown design D7, D8: a destination change closes the
+    /// dropdown and clears its filter). The neutral dropdowns' open fact is the
+    /// window list map's, so `lists` closes those.
+    pub fn reset_for_destination(&self, lists: &ListStates) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.hero_dismissed = true;
@@ -430,6 +359,7 @@ impl LibraryState {
             ui.row_menu = None;
         });
         self.close_popovers();
+        lists.close_choices();
     }
 
     /// Run the destination reset when the carried active tab changes from the
@@ -438,9 +368,10 @@ impl LibraryState {
     /// router tab step, and the launch restore's open all change
     /// `current_tab`, so they share this one reset. The first value seen only
     /// sets the baseline, so a window start paints the restored destination as
-    /// the launch left it.
+    /// the launch left it. `lists` is the window's list map, which holds the
+    /// neutral header dropdowns' open fact.
     #[must_use]
-    pub fn settle_destination_tab(&self, current_tab: Option<usize>) -> bool {
+    pub fn settle_destination_tab(&self, current_tab: Option<usize>, lists: &ListStates) -> bool {
         let mut last = self.last_destination_tab;
         let previous = *last.peek();
         if previous == Some(current_tab) {
@@ -448,7 +379,7 @@ impl LibraryState {
         }
         last.set(Some(current_tab));
         if previous.is_some() {
-            self.reset_for_destination();
+            self.reset_for_destination(lists);
             return true;
         }
         false

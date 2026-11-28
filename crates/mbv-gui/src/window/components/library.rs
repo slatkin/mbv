@@ -74,16 +74,15 @@ pub struct LibraryPanelProps {
 
 /// A press inside the panel (design D8, D15; gui-collection-dropdown design
 /// D7): the press closes the right-click item menu — the outside-press rule —
-/// the open collection dropdown, whose next open starts with an empty filter,
-/// and the view and season dropdowns; and the neutral header dropdowns, whose
-/// open fact lives in the list map (design D6). The menu's and the dropdowns'
-/// own handlers stop this one from running, so a press on either surface acts
-/// on it instead of closing it.
+/// the destination dropdown, and the neutral header dropdowns, whose open fact
+/// lives in the list map (design D6), so their next open starts with an empty
+/// filter. The menu's and the dropdowns' own handlers stop this one from
+/// running, so a press on either surface acts on it instead of closing it.
 fn press_in_panel(library: &LibraryState, lists: &ListStates) {
     if library.ui.peek().row_menu.is_some() {
         library.close_library_row_menu();
     }
-    library.close_dropdowns();
+    library.close_destinations_dropdown();
     lists.close_choices();
 }
 
@@ -145,13 +144,14 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // seen only sets the baseline.
     let watched_section = library.sections.library;
     let destination_reset = library.clone();
+    let reset_lists = lists.clone();
     let reset_anchor = anchor;
     use_effect(move || {
         let section = watched_section.cloned();
         let current_tab = section.as_ref().and_then(|section| section.current_tab);
         // Another destination opens no pointer-anchored menu: the point a
         // level wrote belonged to the list that left the panel.
-        if destination_reset.settle_destination_tab(current_tab) {
+        if destination_reset.settle_destination_tab(current_tab, &reset_lists) {
             reset_anchor.close();
         }
     });
