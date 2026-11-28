@@ -19,6 +19,7 @@ use mbv_net::mock_http::MockHttp;
 use crate::{TestCore, test_core_with, test_emby_client};
 
 mod destination;
+mod music_frames;
 
 /// A core thread over an App with an empty queue and a player whose command
 /// channel records what an action sends, with the grouped Music library seeded
