@@ -375,7 +375,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 
 - [ ] 13.34 QUEUE: a drop sends the move act with the slot and the insertion point, the hover
   Play control replaces the duration (task 10.1).
-- [ ] 13.35 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
+- [x] 13.35 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
   more, a leave ends the drag (task 10.3).
 - [ ] 13.36 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
   mismatch-prompt target maps to Restart or Quit (task 10.4).
