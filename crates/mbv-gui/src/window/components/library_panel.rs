@@ -54,7 +54,6 @@ use crate::bridge::frame::library::{
 use crate::gui_core::GuiLibraryView;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::hero::HeroView;
-use crate::window::components::library_audiobooks_hero::LibraryAudiobooksHero;
 use crate::window::components::library_emby_hero::LibraryEmbyHero;
 use crate::window::components::library_favourites_hero::LibraryFavouritesHero;
 use crate::window::components::library_feeds_hero::LibraryFeedsHero;
@@ -234,12 +233,15 @@ fn hero_painter(
                 detail: detail.clone(),
             }
         },
-        LibraryPair::Audiobooks(list_part, _) => rsx! {
-            LibraryAudiobooksHero {
-                lib_idx: list_part.lib_idx,
-                detail: detail.clone(),
+        // Audiobooks' Hero paints through HERO BASE (task 8.3), the same one
+        // level Music paints.
+        LibraryPair::Audiobooks(..) => {
+            let section = neutral?;
+            let frame = section.hero.clone()?;
+            rsx! {
+                HeroView { frame, list: section.list.id.clone() }
             }
-        },
+        }
         LibraryPair::Podcasts(..) => rsx! {
             LibraryPodcastsHero {
                 detail: detail.clone(),

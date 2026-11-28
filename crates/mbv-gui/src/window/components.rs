@@ -13,7 +13,6 @@ pub mod folded_queue;
 pub mod gesture;
 pub mod hero;
 pub mod library_attr;
-pub mod library_audiobooks_hero;
 pub mod library_collection_dropdown;
 pub mod library_dropdown;
 pub mod library_emby_hero;
