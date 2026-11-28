@@ -28,6 +28,8 @@ use dioxus_native::prelude::*;
 
 use crate::art::GuiArtRef;
 use crate::art::backdrop::BACKDROP_HEIGHT;
+use crate::art::backdrop::{BackdropStyle, baked_width};
+use crate::art::backdrop_from_art;
 use crate::bridge::frame::hero::{GuiHeroCastMemberFrame, GuiHeroFactRowFrame, GuiHeroPillFrame};
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
@@ -41,6 +43,18 @@ use crate::window::components::library_hero_pills::LibraryHeroPills;
 use crate::window::components::library_hero_section::LibraryHeroSection;
 use crate::window::components::typed_text::TypedText;
 use crate::window::library::hero::Segments;
+
+/// The header band's backdrop (design D4): the shared art-to-backdrop mapping
+/// over the Hero's own art, `None` while the art is absent, still loading, or
+/// the bundled placeholder. The frame cannot carry it: the bake's width is the
+/// pane's, which only the window knows.
+pub(crate) fn hero_backdrop(art: Option<&GuiArtRef>, style: BackdropStyle) -> Option<GuiArtRef> {
+    let pane =
+        try_consume_context::<HeroPaneWidth>().map_or(FALLBACK_PANE_WIDTH, |pane| *pane.0.read());
+    let width = baked_width(pane);
+    art.and_then(|art| backdrop_from_art(art, width, style))
+        .map(|src| GuiArtRef::Image { src })
+}
 
 /// The props of the frame (the `LibraryHeroFrame` props, in order).
 #[derive(Props, Clone, PartialEq)]

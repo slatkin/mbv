@@ -17,7 +17,7 @@
 
 use dioxus_native::prelude::*;
 
-use super::library_hero::hero_backdrop;
+use super::library_hero_frame::hero_backdrop;
 use crate::art::backdrop::BackdropStyle;
 use crate::bridge::frame::library::GuiLibraryDetail;
 use crate::window::components::library_hero_frame::hero_actions;

@@ -27,8 +27,7 @@ mod heart;
 
 use dioxus_native::prelude::*;
 
-use crate::art::backdrop::{BackdropStyle, baked_width};
-use crate::art::{GuiArtRef, backdrop_from_art};
+use crate::art::backdrop::BackdropStyle;
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame,
 };
@@ -39,7 +38,7 @@ use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::library_hero_frame::{
-    FALLBACK_PANE_WIDTH, HeroBlock, HeroHeader, HeroPaneWidth, LibraryHeroFrame,
+    HeroBlock, HeroHeader, LibraryHeroFrame, hero_backdrop,
 };
 use crate::window::components::list::WorkspaceView;
 use crate::window::components::popup::PopupPlacement;
@@ -49,18 +48,6 @@ use crate::window::icons::Ellipsis;
 use crate::window::list_states::ListStates;
 
 use heart::HeroHeart;
-
-/// The header band's backdrop (design D5): the shared art-to-backdrop mapping
-/// over the Hero's own art, `None` while the art is absent, still loading, or
-/// the bundled placeholder. The frame cannot carry it: the bake's width is the
-/// pane's, which only the window knows.
-fn hero_backdrop(art: Option<&GuiArtRef>, style: BackdropStyle) -> Option<GuiArtRef> {
-    let pane =
-        try_consume_context::<HeroPaneWidth>().map_or(FALLBACK_PANE_WIDTH, |pane| *pane.0.read());
-    let width = baked_width(pane);
-    art.and_then(|art| backdrop_from_art(art, width, style))
-        .map(|src| GuiArtRef::Image { src })
-}
 
 /// The backdrop's style from the artwork box the frame reserves: a square item
 /// — an album, an artist — takes the music mapping, and every other shape the

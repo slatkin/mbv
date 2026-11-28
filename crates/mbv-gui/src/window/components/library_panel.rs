@@ -53,11 +53,11 @@ use crate::bridge::frame::library::{
 };
 use crate::gui_core::GuiLibraryView;
 use crate::window::arrangement::GuiArrangement;
+use crate::window::components::hero::HeroView;
 use crate::window::components::library_audiobooks_hero::LibraryAudiobooksHero;
 use crate::window::components::library_emby_hero::LibraryEmbyHero;
 use crate::window::components::library_favourites_hero::LibraryFavouritesHero;
 use crate::window::components::library_feeds_hero::LibraryFeedsHero;
-use crate::window::components::library_hero::LibraryHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_home_hero::LibraryHomeHero;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
@@ -192,13 +192,14 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
 /// the carried handle and narrows its own part in its body, so a panel repaint
 /// clones no section's content (`share-gui-sections-by-rc` design D3).
 fn hero_painter(
+    neutral: Option<&GuiLibrarySection>,
     list: Option<&SectionRef<GuiLibraryList>>,
     detail: Option<&SectionRef<GuiLibraryDetail>>,
 ) -> Option<Element> {
-    let list = list?;
     // The Favourites view's Hero rides the list part (emby-favourites design
     // D6), so it paints in place of the destination's own Hero, which carries
     // none while that view is active.
+    let list = list?;
     if favourites_part(Some(&**list)).is_some_and(|part| part.hero.is_some()) {
         return Some(rsx! {
             LibraryFavouritesHero { list: list.clone() }
@@ -207,9 +208,16 @@ fn hero_painter(
     let detail = detail?;
     let pair = library_pair(Some(&**list), Some(&**detail))?;
     Some(match pair {
-        LibraryPair::Music(..) => rsx! {
-            LibraryHero { detail: detail.clone() }
-        },
+        // Music's Hero paints through HERO BASE (task 8.3): the core minted
+        // the frame, so the window paints one Hero level and no destination
+        // painter, and the frame's acts ride the Hero's own identity.
+        LibraryPair::Music(..) => {
+            let section = neutral?;
+            let frame = section.hero.clone()?;
+            rsx! {
+                HeroView { frame, list: section.list.id.clone() }
+            }
+        }
         LibraryPair::Home(..) => rsx! {
             LibraryHomeHero { detail: detail.clone() }
         },
@@ -445,7 +453,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         style: "background: var(--canvas-library-column); overflow-y: auto;",
                         if pair_paints_hero {
                             if let Some(hero) =
-                                hero_painter(list_section.as_ref(), detail_section.as_ref())
+                                hero_painter(neutral.as_deref(), list_section.as_ref(), detail_section.as_ref())
                             {
                                 { hero }
                             }
@@ -481,7 +489,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                             "data-library-hero-card": "",
                             if pair_paints_hero {
                                 if let Some(hero) =
-                                    hero_painter(list_section.as_ref(), detail_section.as_ref())
+                                    hero_painter(neutral.as_deref(), list_section.as_ref(), detail_section.as_ref())
                                 {
                                     { hero }
                                 }
