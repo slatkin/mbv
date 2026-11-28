@@ -54,7 +54,6 @@ use crate::bridge::frame::library::{
 use crate::gui_core::GuiLibraryView;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::hero::HeroView;
-use crate::window::components::library_favourites_hero::LibraryFavouritesHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_status_bar::LibraryStatusBar;
@@ -193,11 +192,14 @@ fn hero_painter(
 ) -> Option<Element> {
     // The Favourites view's Hero rides the list part (emby-favourites design
     // D6), so it paints in place of the destination's own Hero, which carries
-    // none while that view is active.
+    // none while that view is active — through HERO BASE (task 8.3), the same
+    // one level Music paints.
     let list = list?;
     if favourites_part(Some(&**list)).is_some_and(|part| part.hero.is_some()) {
+        let section = neutral?;
+        let frame = section.hero.clone()?;
         return Some(rsx! {
-            LibraryFavouritesHero { list: list.clone() }
+            HeroView { frame, list: section.list.id.clone() }
         });
     }
     let detail = detail?;
