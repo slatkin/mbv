@@ -64,11 +64,11 @@ use crate::bridge::frame::hero::{
     GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
 };
 
-use super::super::collections::collections_choice;
+use super::super::collections::{GuiCollectionsFrame as _, collections_choice};
 use super::super::lettered_list_rows;
 use super::{GuiPodcastsDetail, GuiPodcastsHeroFrame, GuiPodcastsList};
 
@@ -132,13 +132,18 @@ impl GuiPodcastsDetail {
 }
 
 /// The list header's facts (design D6): the Audiobookshelf mark, the show
-/// selector, the sort control, and the refresh control. Podcasts paints no
-/// view dropdown and no tree, so it carries no tree control.
+/// selector, the sort control, the refresh control, and the `/` filter field,
+/// whose placeholder names the selected show. Podcasts paints no view dropdown
+/// and no tree, so it carries no tree control.
 fn list_header(list: &GuiPodcastsList) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: list.sort.clone(),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, &list.collections)],
+        filter: Some(GuiListFilterFrame {
+            placeholder: format!("Filter {}", list.collections.label()),
+            label: "Filter episodes".to_owned(),
+        }),
         refresh: true,
         expand_all: false,
         collapse_all: false,

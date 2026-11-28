@@ -13,7 +13,10 @@
 
 use crate::gui_core::GuiCollectionTarget;
 
-use crate::bridge::frame::list::{GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey};
+use crate::bridge::frame::list::{
+    GuiChoiceEntryFrame, GuiChoiceFilterFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
+    GuiChoiceMarkFrame,
+};
 use crate::bridge::library::GuiLibraryCommand;
 
 pub use crate::gui_core::{GuiCollectionEntry, GuiCollections};
@@ -24,10 +27,10 @@ pub use crate::gui_core::{GuiCollectionEntry, GuiCollections};
 pub const ALL_KEY: &str = "";
 
 /// The collection selector's choice data (design D6, D7): the All row, then
-/// every collection in catalog order with its checked flag, and the
-/// selector's own label as the trigger. `id` is the choice identity the
-/// `Choose` act names, which the core resolves to the destination's own
-/// selector.
+/// every collection in catalog order with its checked flag, the selector's own
+/// label as the trigger, the checkbox every entry paints, and the filter row
+/// that narrows the entries by name. `id` is the choice identity the `Choose`
+/// act names, which the core resolves to the destination's own selector.
 #[must_use]
 pub fn collections_choice(id: &str, collections: &GuiCollections) -> GuiChoiceFrame {
     let mut entries = vec![GuiChoiceEntryFrame {
@@ -43,7 +46,18 @@ pub fn collections_choice(id: &str, collections: &GuiCollections) -> GuiChoiceFr
     GuiChoiceFrame {
         id: GuiChoiceId::new(id),
         label: collections.label(),
+        mark: GuiChoiceMarkFrame::Checkbox,
+        filter: Some(collections_filter(collections.noun)),
         entries,
+    }
+}
+
+/// The filter row the collection selector's open menu paints (design D6): the
+/// destination's noun in the singular.
+#[must_use]
+pub fn collections_filter(noun: crate::gui_core::GuiCollectionNoun) -> GuiChoiceFilterFrame {
+    GuiChoiceFilterFrame {
+        placeholder: noun.find_placeholder().to_owned(),
     }
 }
 

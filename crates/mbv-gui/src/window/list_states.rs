@@ -65,6 +65,9 @@ pub struct ListState {
     pub filter_open: bool,
     /// The header dropdown whose popover paints, `None` while none does.
     pub choice: Option<GuiChoiceId>,
+    /// The open header dropdown's filter text: the collection selector narrows
+    /// its entries by it, and a close clears it by construction.
+    pub choice_filter: String,
     /// The rename draft, `None` while no row is being renamed.
     pub rename: Option<RenameDraft>,
 }
@@ -287,16 +290,31 @@ impl ListStates {
     }
 
     /// Open one header dropdown's popover, or close the open one with `None`.
+    /// Opening or closing drops the filter text, so a popover always opens
+    /// empty and a close leaves nothing behind.
     pub fn set_choice(&self, id: &GuiListId, choice: Option<GuiChoiceId>) {
-        self.write(id, |state| state.choice = choice);
+        self.write(id, |state| {
+            if state.choice != choice {
+                state.choice_filter.clear();
+            }
+            state.choice = choice;
+        });
     }
 
     /// Open `choice`'s popover when it is closed, and close it when it is the
     /// open one.
     pub fn toggle_choice(&self, id: &GuiListId, choice: &GuiChoiceId) {
         self.write(id, |state| {
-            state.choice = (state.choice.as_ref() != Some(choice)).then(|| choice.clone());
+            let opening = state.choice.as_ref() != Some(choice);
+            state.choice_filter.clear();
+            state.choice = opening.then(|| choice.clone());
         });
+    }
+
+    /// Replace the open dropdown's filter text: the popover paints the entries
+    /// the text keeps.
+    pub fn set_choice_filter(&self, id: &GuiListId, text: String) {
+        self.write(id, |state| state.choice_filter = text);
     }
 
     /// Open or clear the rename draft.

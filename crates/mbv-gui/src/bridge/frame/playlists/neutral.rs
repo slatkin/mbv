@@ -127,6 +127,7 @@ fn list_header() -> GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(HEADING.to_owned()),
         sort: None,
         choices: Vec::new(),
+        filter: None,
         refresh: true,
         expand_all: false,
         collapse_all: false,

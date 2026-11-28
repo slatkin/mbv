@@ -314,12 +314,26 @@ pub struct GuiListHeaderFrame {
     /// The dropdowns the heading line paints, in paint order (the collection
     /// selector and the view selector, when the destination has them).
     pub choices: Vec<GuiChoiceFrame>,
+    /// The `/` filter field the band paints under the heading line, `None` on a
+    /// list that paints no field (the Search results and a Hero body list).
+    pub filter: Option<GuiListFilterFrame>,
     /// Whether the header paints its refresh control.
     pub refresh: bool,
     /// Whether the header paints its Expand all control: a tree list only.
     pub expand_all: bool,
     /// Whether the header paints its Collapse all control: a tree list only.
     pub collapse_all: bool,
+}
+
+/// The `/` filter field a list header paints (design D6, D4): the placeholder
+/// that names what the field narrows, which every destination words for
+/// itself, and the field's accessible name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListFilterFrame {
+    /// The field's placeholder, such as `Filter home`.
+    pub placeholder: String,
+    /// The field's accessible name, such as `Filter items`.
+    pub label: String,
 }
 
 /// What a list header paints at the left end of its heading line (design D6):
@@ -396,15 +410,41 @@ impl fmt::Display for GuiChoiceKey {
     }
 }
 
+/// The mark one dropdown entry paints on its leading edge (design D6): the
+/// multi-choice checkbox of a collection selector, or the single-choice radio
+/// of a view or season selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiChoiceMarkFrame {
+    /// A checkbox: every collection the selection holds is checked.
+    Checkbox,
+    /// A radio: exactly the chosen entry is marked.
+    Radio,
+}
+
+/// The filter row one dropdown's open menu paints above its entries (design
+/// D6): the collection selector narrows its collections by the typed text, and
+/// the phrase says what the field finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceFilterFrame {
+    /// The filter field's placeholder, such as `Find a show`.
+    pub placeholder: String,
+}
+
 /// One dropdown's data (design D6): the control's identity, its trigger
-/// label, and the entries its open menu paints. The window paints the menu
-/// through MENU and sends a press back as `Choose` (design D7).
+/// label, the mark its entries paint, the filter row its open menu paints, and
+/// the entries themselves. The window paints the menu through MENU and sends a
+/// press back as `Choose` (design D7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiChoiceFrame {
     /// The control's identity.
     pub id: GuiChoiceId,
     /// The trigger's label.
     pub label: String,
+    /// The mark each entry paints.
+    pub mark: GuiChoiceMarkFrame,
+    /// The filter row the open menu paints above its entries, `None` on a
+    /// dropdown that narrows nothing.
+    pub filter: Option<GuiChoiceFilterFrame>,
     /// The entries the open menu paints, in order.
     pub entries: Vec<GuiChoiceEntryFrame>,
 }

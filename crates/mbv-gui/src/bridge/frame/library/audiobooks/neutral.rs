@@ -91,10 +91,10 @@ use crate::bridge::frame::hero::{
     GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame,
-    GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
 };
 
 use super::super::{lettered_list_rows, row_thumb_frame};
@@ -185,14 +185,18 @@ impl GuiAudiobooksDetail {
 }
 
 /// The list header's facts (design D6): the Audiobookshelf mark, the book
-/// library's sort control, and the refresh control. Audiobooks has no
-/// collection selector, no view dropdown, and no tree, so it carries no choice
-/// and no tree control.
+/// library's sort control, the refresh control, and the `/` filter field, which
+/// names the books it narrows. Audiobooks has no collection selector, no view
+/// dropdown, and no tree, so it carries no choice and no tree control.
 fn list_header(list: &GuiAudiobooksList) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: list.sort.clone(),
         choices: Vec::new(),
+        filter: Some(GuiListFilterFrame {
+            placeholder: "Filter books".to_owned(),
+            label: "Filter books".to_owned(),
+        }),
         refresh: true,
         expand_all: false,
         collapse_all: false,
@@ -290,6 +294,7 @@ fn hero_body(detail: &GuiAudiobooksDetail, hero: &GuiAudiobooksHeroFrame) -> Gui
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
             choices: Vec::new(),
+            filter: None,
             refresh: false,
             expand_all: false,
             collapse_all: false,

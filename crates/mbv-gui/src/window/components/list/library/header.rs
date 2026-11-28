@@ -23,8 +23,8 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{
-    GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceKey, GuiListFrame, GuiListHeaderFrame,
-    GuiListHeadingFrame, GuiListId, GuiServiceMarkFrame,
+    GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceKey, GuiChoiceMarkFrame, GuiListFilterFrame,
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiServiceMarkFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiListSortFrame;
@@ -36,17 +36,16 @@ use crate::window::components::control::icon_button::{IconButtonLook, IconButton
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::library_dropdown::LibraryDropdownProps;
+use crate::window::components::popup::menu::MenuFilter;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::list_states::{ListState, ListStates};
 use crate::window::service_mark::ServiceMark;
 
+use super::rows::filter_match;
+
 /// The heading band's wrapper: the band and the filter field under it, at the
 /// list column's own padding and gap.
 const BAND_STYLE: &str = "padding: 14px 16px 10px; gap: 10px;";
-
-/// The filter field's placeholder and accessible name: the neutral header
-/// carries no text fact of its own, so one name serves every list.
-const FILTER_LABEL: &str = "Filter";
 
 /// The filter field's hooks: the frame's hover hook and the input's own hook.
 fn filter_attrs() -> Vec<Attribute> {
@@ -54,7 +53,9 @@ fn filter_attrs() -> Vec<Attribute> {
 }
 
 /// The heading band and its filter field (design D4, D6): the frame's header
-/// facts, over the list's own state and acts.
+/// facts, over the list's own state and acts. A frame that carries no filter
+/// fact paints no field, so the Search results and a Hero body list keep the
+/// band they paint today.
 pub(super) fn library_list_header(
     frame: &GuiListFrame,
     state: &ListState,
@@ -65,7 +66,10 @@ pub(super) fn library_list_header(
     let id = &frame.id;
     let title = heading_slot(&header.heading);
     let trail = trail_slots(header, state, id, states, send);
-    let filter = filter_field(state, states, id);
+    let filter = header
+        .filter
+        .as_ref()
+        .map(|filter| filter_field(filter, state, states, id));
     rsx! {
         div {
             class: "flex flex-none flex-col",
@@ -182,7 +186,9 @@ fn tree_control(
 }
 
 /// One dropdown (design D6, D7): the frame's entries as MENU data, with the
-/// list's own open fact, and a press that sends the chosen entry's key.
+/// list's own open fact and filter text, and a press that sends the chosen
+/// entry's key. The frame carries the mark its entries paint and, on a selector
+/// that narrows, the filter row above them.
 fn choice_dropdown(
     choice: &GuiChoiceFrame,
     state: &ListState,
@@ -207,14 +213,31 @@ fn choice_dropdown(
         ));
         select_states.set_choice(&select_id, None);
     });
+    let filter_states = states.clone();
+    let filter_id = id.clone();
+    let filter = open.then(|| {
+        choice.filter.as_ref().map(|row| MenuFilter {
+            value: state.choice_filter.clone(),
+            placeholder: Some(row.placeholder.clone()),
+            on_input: Callback::new(move |text: String| {
+                filter_states.set_choice_filter(&filter_id, text);
+            }),
+            attrs: vec![Attribute::new(
+                "data-library-choice-filter",
+                "",
+                None,
+                false,
+            )],
+        })
+    });
     LibraryDropdownProps {
         label: choice.label.clone(),
         open,
-        entries: choice_entries(choice),
+        entries: choice_entries(choice, &state.choice_filter),
         aria_label: "List filter",
         trigger_attr: "data-library-choice-trigger",
         menu_attr: "data-library-choice-menu",
-        filter: None,
+        filter: filter.flatten(),
         on_toggle,
         on_select,
         on_inside_press: Callback::new(|()| {}),
@@ -222,12 +245,14 @@ fn choice_dropdown(
     }
 }
 
-/// The rows an open dropdown paints (design D6): one entry per choice, marked
-/// as the frame's checked fact says.
-fn choice_entries(choice: &GuiChoiceFrame) -> Vec<MenuEntry> {
+/// The rows an open dropdown paints (design D6): one entry per choice whose
+/// label the filter row's text keeps, marked as the frame's checked fact and
+/// mark kind say.
+fn choice_entries(choice: &GuiChoiceFrame, filter: &str) -> Vec<MenuEntry> {
     choice
         .entries
         .iter()
+        .filter(|entry| filter_match(&entry.label, filter))
         .map(
             |GuiChoiceEntryFrame {
                  key,
@@ -236,7 +261,10 @@ fn choice_entries(choice: &GuiChoiceFrame) -> Vec<MenuEntry> {
              }| MenuEntry {
                 label: label.clone(),
                 key: Some(key.as_str().to_owned()),
-                mark: Some(MenuMark::Checkbox(*checked)),
+                mark: Some(match choice.mark {
+                    GuiChoiceMarkFrame::Checkbox => MenuMark::Checkbox(*checked),
+                    GuiChoiceMarkFrame::Radio => MenuMark::Radio(*checked),
+                }),
                 mark_attrs: Vec::new(),
                 flags: chosen_flags(*checked),
                 attrs: vec![Attribute::new(
@@ -283,9 +311,14 @@ fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot 
     })
 }
 
-/// The `/` filter field (design D4, D11): the list's own text, its open fact,
-/// and its writes.
-fn filter_field(state: &ListState, states: &ListStates, id: &GuiListId) -> Element {
+/// The `/` filter field (design D4, D11): the frame's own placeholder and
+/// accessible name, the list's own text, its open fact, and its writes.
+fn filter_field(
+    filter: &GuiListFilterFrame,
+    state: &ListState,
+    states: &ListStates,
+    id: &GuiListId,
+) -> Element {
     let input_states = states.clone();
     let input_id = id.clone();
     let on_input = Callback::new(move |value: String| {
@@ -301,8 +334,8 @@ fn filter_field(state: &ListState, states: &ListStates, id: &GuiListId) -> Eleme
         Field {
             value: state.filter.clone(),
             look: FieldLook::Filter,
-            aria_label: FILTER_LABEL.to_owned(),
-            placeholder: Some(FILTER_LABEL.to_owned()),
+            aria_label: filter.label.clone(),
+            placeholder: Some(filter.placeholder.clone()),
             open: Some(state.filter_open),
             clear: Some("Clear filter".to_owned()),
             on_input,

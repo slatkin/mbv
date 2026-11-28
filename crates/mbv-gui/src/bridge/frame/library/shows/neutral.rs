@@ -22,7 +22,7 @@
 //! | old fact | neutral field |
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `shows:{lib_idx}:{view}`; the index itself is the core's |
-//! | `view` | the id's view segment, the list's `shape` (All is `Tree`, New and Upcoming are `Flat`), the header's one view `GuiChoiceFrame` (id `view`, the view's own label, and every choice the destination offers with its checked flag), and the header's Expand all and Collapse all controls (All only) |
+//! | `view` | the id's view segment, the list's `shape` (All is `Tree`, New and Upcoming are `Flat`), the header's one view `GuiChoiceFrame` (id `view`, the view's own label, the radio its entries paint, and every choice the destination offers with its checked flag), and the header's Expand all and Collapse all controls (All only) |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `upcoming_failed` | the notice, `Failed`, with `Upcoming fetch failed`; the core clears the fact today, so the line never paints |
 //! | `sort` | the header's `sort`, present on the New view alone |
@@ -121,10 +121,10 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
+    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
@@ -227,14 +227,19 @@ impl GuiShowsDetail {
 }
 
 /// The list header's facts (design D6): the Emby mark, the view dropdown, the
-/// New view's sort control, the refresh control, and the All tree's Expand all
-/// and Collapse all controls.
+/// New view's sort control, the refresh control, the All tree's Expand all and
+/// Collapse all controls, and the `/` filter field, which names the whole
+/// library because the list paints no collection selector.
 fn list_header(list: &GuiShowsList) -> GuiListHeaderFrame {
     let tree = list.view == GuiLibraryView::All;
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: list.sort.clone(),
         choices: vec![view_choice(list)],
+        filter: Some(GuiListFilterFrame {
+            placeholder: "Filter shows".to_owned(),
+            label: "Filter series".to_owned(),
+        }),
         refresh: true,
         expand_all: tree,
         collapse_all: tree,
@@ -242,7 +247,8 @@ fn list_header(list: &GuiShowsList) -> GuiListHeaderFrame {
 }
 
 /// The view dropdown's data (design D6, D7): the active view's own label as
-/// the trigger, and every choice the destination offers with its checked flag.
+/// the trigger, every choice the destination offers with its checked flag, the
+/// radio mark its single choice paints, and no filter row.
 fn view_choice(list: &GuiShowsList) -> GuiChoiceFrame {
     let destination = GuiDestinationKind::Shows {
         lib_idx: list.lib_idx,
@@ -250,6 +256,8 @@ fn view_choice(list: &GuiShowsList) -> GuiChoiceFrame {
     GuiChoiceFrame {
         id: GuiChoiceId::new(VIEW_CHOICE_ID),
         label: list.view.label().to_owned(),
+        mark: GuiChoiceMarkFrame::Radio,
+        filter: None,
         entries: GuiLibraryView::choices(destination)
             .iter()
             .map(|view| GuiChoiceEntryFrame {
@@ -668,12 +676,13 @@ fn body_id(detail: &GuiShowsDetail) -> GuiListId {
 }
 
 /// A Workspace list's header (design D4): the table's name, the season
-/// dropdown, and no sort, refresh, or tree control.
+/// dropdown, and no sort, filter, refresh, or tree control.
 fn body_header(workspace: &GuiShowsWorkspaceFrame) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
         sort: None,
         choices: vec![seasons_choice(workspace)],
+        filter: None,
         refresh: false,
         expand_all: false,
         collapse_all: false,
@@ -681,10 +690,13 @@ fn body_header(workspace: &GuiShowsWorkspaceFrame) -> GuiListHeaderFrame {
 }
 
 /// The season dropdown's data (design D6, D7): the selected season's name as
-/// the trigger, and one entry per season with its checked flag.
+/// the trigger, one entry per season with its checked flag, and the radio mark
+/// that single choice paints.
 fn seasons_choice(workspace: &GuiShowsWorkspaceFrame) -> GuiChoiceFrame {
     GuiChoiceFrame {
         id: GuiChoiceId::new(SEASONS_CHOICE_ID),
+        mark: GuiChoiceMarkFrame::Radio,
+        filter: None,
         label: workspace
             .seasons
             .iter()

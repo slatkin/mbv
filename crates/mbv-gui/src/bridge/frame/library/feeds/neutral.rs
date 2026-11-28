@@ -73,11 +73,11 @@ use crate::bridge::frame::hero::{
     GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiServiceMarkFrame,
 };
 
-use super::super::collections::collections_choice;
+use super::super::collections::{GuiCollectionsFrame as _, collections_choice};
 use super::super::entry_list::GuiEntryRowFrame;
 use super::super::lettered_list_rows;
 use super::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
@@ -173,13 +173,18 @@ impl GuiFeedsDetail {
 }
 
 /// The list header's facts (design D6): the Feed mark the checked set decides,
-/// the subscription selector, the sort control, and the refresh control. Feeds
+/// the subscription selector, the sort control, the refresh control, and the
+/// `/` filter field, whose placeholder names the selected subscription. Feeds
 /// paints no view dropdown and no tree, so it carries no tree control.
 fn list_header(list: &GuiFeedsList) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(mark(list)),
         sort: list.sort.clone(),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, &list.collections)],
+        filter: Some(GuiListFilterFrame {
+            placeholder: format!("Filter {}", list.collections.label()),
+            label: "Filter entries".to_owned(),
+        }),
         refresh: true,
         expand_all: false,
         collapse_all: false,
@@ -263,6 +268,7 @@ fn hero_body(
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
             choices: Vec::new(),
+            filter: None,
             refresh: false,
             expand_all: false,
             collapse_all: false,

@@ -70,9 +70,10 @@ use crate::bridge::frame::hero::{
     GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
 };
 use crate::gui_core::GuiHeroHeart;
 
@@ -114,6 +115,10 @@ impl GuiHomeList {
                 heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
                 sort: None,
                 choices: Vec::new(),
+                filter: Some(GuiListFilterFrame {
+                    placeholder: "Filter home".to_owned(),
+                    label: "Filter home".to_owned(),
+                }),
                 refresh: true,
                 expand_all: false,
                 collapse_all: false,

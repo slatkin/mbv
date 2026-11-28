@@ -19,7 +19,7 @@
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}:{view}`; the index itself is the core's |
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, and the All entry plus every root folder with its checked flag), present exactly in the feed-group mode |
+//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, and the All entry plus every root folder with its checked flag), present exactly in the feed-group mode |
 //! | `collection_names` | no neutral field: the Library Status bar's location reads it, not the list |
 //! | `feed_group` | no neutral field: the rows' own subtitles, gutter dates, and letters carry the mode's difference |
 //! | `view` | the id's view segment and the header's one view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
@@ -74,13 +74,13 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame,
     GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
 };
-use crate::bridge::frame::library::collections::{ALL_KEY, GuiCollectionsFrame as _};
+use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
+    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
@@ -94,9 +94,6 @@ pub(in crate::bridge::frame::library) const VIEW_CHOICE_ID: &str = "view";
 /// The choice id the header's collection selector carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the folder selection.
 pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
-
-/// The label the collection selector's All entry paints.
-const ALL_LABEL: &str = "All";
 
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the plain library's headings keep today.
@@ -153,8 +150,9 @@ impl GuiEmbyDetail {
 }
 
 /// The list header's facts (design D6): the Emby mark, the collection
-/// selector, the view dropdown, the All view's sort control, and the refresh
-/// control.
+/// selector, the view dropdown, the All view's sort control, the refresh
+/// control, and the `/` filter field, whose placeholder names the selected
+/// collections.
 fn list_header(list: &GuiEmbyList) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
@@ -166,7 +164,7 @@ fn list_header(list: &GuiEmbyList) -> GuiListHeaderFrame {
         choices: list
             .collections
             .as_ref()
-            .map(collections_choice)
+            .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
             .into_iter()
             .chain(std::iter::once(view_choice(
                 GuiDestinationKind::Library {
@@ -175,36 +173,31 @@ fn list_header(list: &GuiEmbyList) -> GuiListHeaderFrame {
                 list.view,
             )))
             .collect(),
+        filter: Some(GuiListFilterFrame {
+            placeholder: filter_placeholder(&list.collection_names),
+            label: "Filter items".to_owned(),
+        }),
         refresh: true,
         expand_all: false,
         collapse_all: false,
     }
 }
 
-/// The collection selector's data (design D6, D7): the selector's own label as
-/// the trigger, the All entry, and every root folder with its checked flag.
-fn collections_choice(collections: &crate::gui_core::GuiCollections) -> GuiChoiceFrame {
-    let mut entries = vec![GuiChoiceEntryFrame {
-        key: GuiChoiceKey::new(ALL_KEY),
-        label: ALL_LABEL.to_owned(),
-        checked: collections.all,
-    }];
-    entries.extend(collections.entries.iter().map(|entry| GuiChoiceEntryFrame {
-        key: GuiChoiceKey::new(entry.key.clone()),
-        label: entry.name.clone(),
-        checked: entry.checked,
-    }));
-    GuiChoiceFrame {
-        id: GuiChoiceId::new(COLLECTIONS_CHOICE_ID),
-        label: collections.label(),
-        entries,
+/// The filter field's placeholder (design D6): the selected collections' names,
+/// and the bare field while the list is the whole library.
+fn filter_placeholder(names: &[String]) -> String {
+    if names.is_empty() {
+        "Filter".to_owned()
+    } else {
+        format!("Filter {}", names.join(" + "))
     }
 }
 
 /// The view dropdown's data (design D6, D7): the active view's own label as
-/// the trigger, and every choice the destination offers with its checked flag.
-/// The favourites list paints the same control over the same destination, so
-/// this is the one builder both lists read.
+/// the trigger, every choice the destination offers with its checked flag, the
+/// radio mark its single choice paints, and no filter row. The favourites list
+/// paints the same control over the same destination, so this is the one
+/// builder both lists read.
 pub(in crate::bridge::frame::library) fn view_choice(
     destination: GuiDestinationKind,
     active: GuiLibraryView,
@@ -212,6 +205,8 @@ pub(in crate::bridge::frame::library) fn view_choice(
     GuiChoiceFrame {
         id: GuiChoiceId::new(VIEW_CHOICE_ID),
         label: active.label().to_owned(),
+        mark: GuiChoiceMarkFrame::Radio,
+        filter: None,
         entries: GuiLibraryView::choices(destination)
             .iter()
             .map(|view| GuiChoiceEntryFrame {

@@ -42,8 +42,8 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::GuiHeroFrame;
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiLibraryView};
 
@@ -83,13 +83,18 @@ impl GuiFavouritesList {
 }
 
 /// The list header's facts (design D6): the Emby mark, the view dropdown with
-/// Favourites checked, and the refresh control. The list paints no collection
-/// selector, no sort control, and no tree control.
+/// Favourites checked, the refresh control, and the `/` filter field, which
+/// names the favourites it narrows. The list paints no collection selector, no
+/// sort control, and no tree control.
 fn list_header(destination: GuiDestinationKind) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: None,
         choices: vec![view_choice(destination, GuiLibraryView::Favourites)],
+        filter: Some(GuiListFilterFrame {
+            placeholder: "Filter favourites".to_owned(),
+            label: "Filter favourites".to_owned(),
+        }),
         refresh: true,
         expand_all: false,
         collapse_all: false,

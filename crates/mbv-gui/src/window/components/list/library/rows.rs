@@ -32,8 +32,9 @@ pub(super) struct RailEntry {
 
 /// Whether `name` survives the `/` filter: it contains the filter's text,
 /// without case, and an empty filter keeps every name. The rule every Library
-/// list narrows its rows by.
-fn filter_match(name: &str, filter: &str) -> bool {
+/// list narrows its rows by, and the one the collection dropdown's filter row
+/// narrows its entries by.
+pub(super) fn filter_match(name: &str, filter: &str) -> bool {
     let needle = filter.trim().to_lowercase();
     needle.is_empty() || name.to_lowercase().contains(&needle)
 }

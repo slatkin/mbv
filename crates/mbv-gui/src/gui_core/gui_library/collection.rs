@@ -187,6 +187,18 @@ impl GuiCollectionNoun {
             Self::Folders => "folders",
         }
     }
+
+    /// The phrase the selector's filter row reads (design D6): the one noun in
+    /// the singular, after the field's verb.
+    #[must_use]
+    pub fn find_placeholder(self) -> &'static str {
+        match self {
+            Self::Groups => "Find a group",
+            Self::Shows => "Find a show",
+            Self::Subscriptions => "Find a subscription",
+            Self::Folders => "Find a folder",
+        }
+    }
 }
 
 /// One collection entry of a destination's dropdown (design D6): its stable

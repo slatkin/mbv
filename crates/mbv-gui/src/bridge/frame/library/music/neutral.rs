@@ -16,7 +16,7 @@
 //! | old fact | neutral field |
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `music:{lib_idx}`; the index itself is the core's |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the All row and every collection with its checked flag) |
+//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the checkbox its entries paint, the filter row that narrows them, the All row, and every collection with its checked flag) |
 //! | `loading` | the list's one notice, `Loading`, while no failure line outranks it |
 //! | `failure` | the notice, `Failed`, with the line's own text: the highest priority |
 //! | an empty `artists` | the notice, `Empty`, with `No artists` |
@@ -61,16 +61,15 @@ use crate::bridge::frame::hero::{
     GuiHeroHeaderFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
+    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiCollections;
 
 use super::super::GuiArtShapeFrame;
-use super::super::collections::{ALL_KEY, GuiCollectionsFrame as _};
+use super::super::collections::collections_choice;
 use super::super::row_thumb_frame;
 use super::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
@@ -143,36 +142,30 @@ impl GuiMusicDetail {
 }
 
 /// The list header's facts (design D6): the Emby mark, the collection
-/// dropdown, the refresh control, and a tree list's Expand all and Collapse
-/// all controls. Music sorts by name, so it carries no sort control.
+/// dropdown, the refresh control, a tree list's Expand all and Collapse all
+/// controls, and the `/` filter field, whose placeholder names the selection
+/// the filter narrows. Music sorts by name, so it carries no sort control.
 fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: None,
-        choices: vec![collections_choice(collections)],
+        choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
+        filter: Some(GuiListFilterFrame {
+            placeholder: filter_placeholder(collections),
+            label: "Filter artists".to_owned(),
+        }),
         refresh: true,
         expand_all: true,
         collapse_all: true,
     }
 }
 
-/// The collection dropdown's data (design D6, D7): the All row, then every
-/// collection in catalog order with its checked flag.
-fn collections_choice(collections: &GuiCollections) -> GuiChoiceFrame {
-    let mut entries = vec![GuiChoiceEntryFrame {
-        key: GuiChoiceKey::new(ALL_KEY),
-        label: "All".to_owned(),
-        checked: collections.all,
-    }];
-    entries.extend(collections.entries.iter().map(|entry| GuiChoiceEntryFrame {
-        key: GuiChoiceKey::new(entry.key.clone()),
-        label: entry.name.clone(),
-        checked: entry.checked,
-    }));
-    GuiChoiceFrame {
-        id: GuiChoiceId::new(COLLECTIONS_CHOICE_ID),
-        label: collections.label(),
-        entries,
+/// The filter field's placeholder (design D6): the selection's names, as the
+/// canvas words it, and `All` while the selection is the whole library.
+fn filter_placeholder(collections: &GuiCollections) -> String {
+    match collections.selected_names().as_slice() {
+        [] => "Filter All".to_owned(),
+        names => format!("Filter {}", names.join(" + ")),
     }
 }
 
@@ -470,12 +463,13 @@ fn hero_body(hero: &GuiMusicHeroFrame, playing: Option<&str>) -> GuiListFrame {
 }
 
 /// A Workspace list's header (design D4): the table's name, and no sort,
-/// choice, refresh, or tree control.
+/// choice, filter, refresh, or tree control.
 fn workspace_header() -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
         sort: None,
         choices: Vec::new(),
+        filter: None,
         refresh: false,
         expand_all: false,
         collapse_all: false,

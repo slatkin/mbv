@@ -80,6 +80,7 @@ fn list_header() -> GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
         choices: Vec::new(),
+        filter: None,
         refresh: false,
         expand_all: false,
         collapse_all: false,
