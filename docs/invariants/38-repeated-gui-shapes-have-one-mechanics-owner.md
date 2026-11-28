@@ -97,8 +97,15 @@ own rsx to a shared part. Every earlier partial migration passed through an
   `library_podcasts_hero`, `library_feeds_hero`), each composing
   `LibraryHeroFrame` with its own action row and list band through `Element`
   slots.
-- The controls: 38 component files build their own `button` and five build
-  their own `input`.
+- The controls: the button-shaped controls (button, icon button, text button, tab, pill,
+  switch, checkbox, pick button, hover action) paint CONTROL BASE, and their moved sites no
+  longer build a second copy. What still fails: five files build their own `input`
+  (`library_filter_field`, `library_search_control`, `settings_field`, the `library_dropdown`
+  filter, `playlists_panel`) until tasks 4.8 and 7.4 move them onto FIELD BASE, and raw
+  `button {` paint remains where its owning level has not taken it yet — the top bar's Home,
+  Playlists, and Settings icons and the Queue header's switcher, new/close/rename (BAR BASE,
+  task 4.12), the Settings sidebar, entry rows, feeds, and checkbox grid (task 4.13), and the
+  menu, dialog, row, and hero composites their own bullets name.
 - The menus: `queue_row_menu`, `chooser_menu`, `queue_chooser_menu`,
   `menu_card`, `library_dropdown`, `library_collection_dropdown`,
   `library_view_dropdown`, and the `track_chips` popover each own card and
