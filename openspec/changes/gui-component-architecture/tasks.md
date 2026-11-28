@@ -262,7 +262,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   build may stay red until task 10.4. Delete `queue_panel/row.rs`, `row_cells.rs`, and
   `geometry.rs`. Verify: `make checks PKG=mbv-gui` shows only errors at the region-set sites.
 - [x] 10.3 Move the scrubber seek onto the gesture of task 4.3. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 10.4 Give every component that reports a region set a Dioxus handler that sends
+- [x] 10.4 Give every component that reports a region set a Dioxus handler that sends
   `GuiPointerAct` with its painted `RegionTarget` (D8): the player panel, the Status bar, the
   dialogs, the attach screen, the compact strip, the collapsed rail, and the track chips. In the
   core, route `GuiPointerAct` to the per-target handling the hit map reaches today: rewrite
