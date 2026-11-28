@@ -173,6 +173,7 @@ fn paint_search_box(
     let focus_library = library.clone();
     let blur_library = library.clone();
     let input_library = library.clone();
+    let clear_library = library.clone();
     let open = library.search.cloned().focused;
     rsx! {
         Field {
@@ -182,6 +183,11 @@ fn paint_search_box(
             placeholder: Some("Search".to_owned()),
             open: Some(open),
             clear: Some("Clear search".to_owned()),
+            // The clear empties the query and puts the keyboard back into the
+            // field, as the control did before FIELD BASE owned the clear: the
+            // press's focus-keeping cannot re-arm a field that was not focused
+            // when it was cleared.
+            on_cleared: Some(Callback::new(move |()| clear_library.focus_search_field())),
             on_input: move |query: String| input_library.set_search_query(query),
             on_focus: move |()| focus_library.focus_search_field(),
             on_blur: move |()| blur_library.blur_search_field(),

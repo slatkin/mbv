@@ -47,6 +47,10 @@ pub struct FieldProps {
     /// while the draft holds text and the consumer names one.
     #[props(default)]
     pub clear: Option<String>,
+    /// The clear control ran; the consumer that must put the keyboard back into
+    /// the cleared field names this, as the Library's Search does.
+    #[props(default)]
+    pub on_cleared: Option<Callback<()>>,
     /// A bare Enter while the field holds the keyboard; `None` leaves the key
     /// to the window's key router.
     #[props(default)]
@@ -85,6 +89,7 @@ pub fn Field(props: FieldProps) -> Element {
         open,
         secret,
         clear,
+        on_cleared,
         on_commit,
         on_cancel,
         on_focus,
@@ -141,7 +146,7 @@ pub fn Field(props: FieldProps) -> Element {
             }
             if holds_text {
                 if let Some(clear) = clear {
-                    { paint_clear(clear, on_input) }
+                    { paint_clear(clear, on_input, on_cleared) }
                 }
             }
         }
