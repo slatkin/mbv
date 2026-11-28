@@ -17,11 +17,16 @@
 //! capabilities, and its sink, and a level's look is a value at the level root
 //! (design D10). No base prop holds an `Element`, a child, or a closure that
 //! returns one (design D2), so no consumer can hand this level its own markup.
+//!
+//! The level's rows are painted at the level's own heights, keyed by row role
+//! (design D3): [`viewport::RowHeights`] is a level constant, and the viewport
+//! places every row from it.
 
 mod caps;
 mod row;
 mod sink;
 mod source;
+pub mod viewport;
 
 /// The seal (design D2): only the modules inside `list` can implement the
 /// level traits, so no consumer can name itself a list or a list's cells.

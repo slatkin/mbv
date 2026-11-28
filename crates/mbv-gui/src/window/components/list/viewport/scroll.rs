@@ -1,0 +1,174 @@
+//! A list's scroll store and the offset rules every list shares (design D3,
+//! D11): the native offset and the measured viewport height, the clamp that
+//! keeps an offset inside the list's range, the offset that keeps a selected row
+//! fully visible, and the offset a viewport measurement leaves.
+//!
+//! The store belongs to the window (design D11): a list's state holds one
+//! [`ListScroll`], the shell reads it and reports the DOM's measured height and
+//! native offset back into it, and [`set_scroll_top`] and [`measure_viewport`]
+//! are the writes a scroll key, a native scroll, and a measurement share. A
+//! write that changes nothing marks no subscriber, so a measurement and the
+//! element's own scroll mirror never chase each other.
+
+use dioxus_native::prelude::{ReadableExt, Signal, WritableExt};
+
+use super::heights::RowHeights;
+use super::window::{row_span, rows_height};
+use crate::window::components::list::ListRow;
+
+/// One list's scroll position: the native offset in pixels, and the viewport
+/// height the list measured (`0` until it measures).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ListScroll {
+    /// The list's native scroll offset, in pixels.
+    pub scroll_top: f32,
+    /// The viewport height the list measured, in pixels.
+    pub viewport_height: f32,
+}
+
+/// The state a list's scroll store starts with: unscrolled and unmeasured.
+#[must_use]
+pub fn initial_list_scroll() -> ListScroll {
+    ListScroll::default()
+}
+
+/// Write one value into a list's scroll store; an unchanged value writes
+/// nothing, so it marks no subscriber.
+fn write(store: Signal<ListScroll>, next: ListScroll) {
+    let mut store = store;
+    if *store.peek() != next {
+        store.set(next);
+    }
+}
+
+/// Write a scroll offset into a list's store, held inside the list's range
+/// (design D6 of `gui-pointer-target-interaction`): the one settle a scroll key,
+/// its native scroll, and its measurement share, so the store never holds an
+/// offset its rows cannot paint.
+pub fn set_scroll_top<Key, Extra>(
+    store: Signal<ListScroll>,
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    scroll_top: f32,
+) {
+    let held = *store.peek();
+    write(
+        store,
+        ListScroll {
+            scroll_top: clamp_scroll_top(rows, heights, scroll_top, held.viewport_height),
+            viewport_height: held.viewport_height,
+        },
+    );
+}
+
+/// Report a list's measured viewport height (design D3, D12 of
+/// `add-gui-library-panel`): the rows in view follow it, the scroll offset stays
+/// inside the narrower range, and a measurement that moves the viewport keeps
+/// the selected row in view.
+pub fn measure_viewport<Key: PartialEq, Extra>(
+    store: Signal<ListScroll>,
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    selected: Option<&Key>,
+    viewport_height: f32,
+) {
+    let held = *store.peek();
+    write(
+        store,
+        ListScroll {
+            scroll_top: measure_scroll_top(rows, heights, selected, held, viewport_height),
+            viewport_height,
+        },
+    );
+}
+
+/// A scroll offset held inside the list's scrollable range (design D3).
+#[must_use]
+pub fn clamp_scroll_top<Key, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> f32 {
+    let max = (rows_height(rows, heights) - viewport_height.max(0.0)).max(0.0);
+    scroll_top.max(0.0).min(max)
+}
+
+/// The scroll offset that keeps the selected row fully visible (design D3): the
+/// row's top when it sits above the viewport, its bottom edge when it sits
+/// below, and an unchanged, clamped offset while it already shows. A selection
+/// that names no row moves nothing, and an unmeasured viewport scrolls nothing.
+#[must_use]
+pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    selected: Option<&Key>,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> f32 {
+    let index = selected.and_then(|selected| rows.iter().position(|row| &row.key == selected));
+    let top = scroll_top.max(0.0);
+    let Some((edge, height)) = index
+        .filter(|_| viewport_height > 0.0)
+        .and_then(|index| row_span(rows, heights, index))
+    else {
+        return clamp_scroll_top(rows, heights, top, viewport_height);
+    };
+    if edge < top {
+        clamp_scroll_top(rows, heights, edge, viewport_height)
+    } else if edge + height > top + viewport_height {
+        clamp_scroll_top(
+            rows,
+            heights,
+            edge + height - viewport_height,
+            viewport_height,
+        )
+    } else {
+        clamp_scroll_top(rows, heights, top, viewport_height)
+    }
+}
+
+/// The scroll offset a measured viewport leaves (design D3): the held offset
+/// inside the new range, and the selected row scrolled fully back into view when
+/// the measurement moved the viewport and the row showed in the old one. A
+/// selection the user had already scrolled out of view stays out of view, so a
+/// resize never pulls the list back to a row the user left. A first measurement
+/// — no viewport before it — scrolls nothing.
+#[must_use]
+pub fn measure_scroll_top<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    selected: Option<&Key>,
+    held: ListScroll,
+    viewport_height: f32,
+) -> f32 {
+    let clamped = clamp_scroll_top(rows, heights, held.scroll_top, viewport_height);
+    if !viewport_moved(held.viewport_height, viewport_height)
+        || !selected_shows(rows, heights, selected, held)
+    {
+        return clamped;
+    }
+    scroll_top_to_show_cursor(rows, heights, selected, clamped, viewport_height)
+}
+
+/// Whether a measurement moves the viewport: a difference under one pixel is
+/// the same height, so a repaint of an unchanged box scrolls nothing.
+fn viewport_moved(before: f32, after: f32) -> bool {
+    (after - before).abs() >= 1.0
+}
+
+/// Whether the selected row showed, at least in part, in the viewport `held`
+/// names: the row a resize's reveal starts from.
+fn selected_shows<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    selected: Option<&Key>,
+    held: ListScroll,
+) -> bool {
+    let top = held.scroll_top.max(0.0);
+    let bottom = top + held.viewport_height;
+    rows.iter()
+        .position(|row| Some(&row.key) == selected)
+        .and_then(|index| row_span(rows, heights, index))
+        .is_some_and(|(edge, height)| edge < bottom && edge + height > top)
+}

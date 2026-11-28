@@ -14,7 +14,7 @@ use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 
 /// Where a list level's acts go (design D2, D7).
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ListSink<Key> {
     /// The list instance every act belongs to.
     list: GuiListId,
@@ -22,6 +22,16 @@ pub struct ListSink<Key> {
     send: Callback<GuiListIntent>,
     /// The core's row key for one of the level's keys.
     key: Callback<Key, GuiRowKey>,
+}
+
+impl<Key> Clone for ListSink<Key> {
+    fn clone(&self) -> Self {
+        Self {
+            list: self.list.clone(),
+            send: self.send,
+            key: self.key,
+        }
+    }
 }
 
 impl<Key: 'static> ListSink<Key> {

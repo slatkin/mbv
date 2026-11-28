@@ -243,12 +243,14 @@
    values: the selection fill `RowLevel::selection_fill` paints today, no
    active, hover, or striped fill of its own (a hovered Library row takes the
    shared hover veil instead), and the `--canvas-border` divider the flat row
-   paints. The Queue's marked, now-playing, and hovered fills become its
-   overrides at `[data-queue-list]`; a Workspace table's playing row and zebra
-   stripe become its overrides at `[data-workspace-list]`. The divider's width
-   is not a token: the base owns `ROW_DIVIDER_PX`, and a Workspace table passes
-   it as 0 because it paints no divider. */
+   paints. The base's own viewport rule is `--list-frame-divider`, the 1 px line
+   over the list's first row. The Queue's marked, now-playing, and hovered fills
+   become its overrides at `[data-queue-list]`; a Workspace table's playing row
+   and zebra stripe become its overrides at `[data-workspace-list]`. The
+   divider's width is not a token: the base owns `ROW_DIVIDER_PX`, and a
+   Workspace table passes it as 0 because it paints no divider. */
 :root {
+	--list-frame-divider: 1px solid var(--canvas-border); /* the rule over the list's first row */
 	--list-row-fill-selected: var(--canvas-library-raise); /* the selection's fill: a selected Library row, a marked Queue row */
 	--list-row-fill-active: transparent; /* the row the playhead is on */
 	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */
