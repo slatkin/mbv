@@ -116,7 +116,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame,
     GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::library::{
@@ -130,6 +130,9 @@ use crate::bridge::frame::list::{
     GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::neutral_common::duration_segment;
+use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCore, GuiDestinationKind, GuiHeroHeart, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero,
     GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries, GuiShowsWorkspace,
@@ -363,27 +366,7 @@ fn series_rows(series: &[GuiShowsSeries]) -> Vec<GuiListRowFrame> {
 
 /// One letter heading of the tree: a `Heading` row that paints no press.
 fn heading_row(letter: char) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(format!("shows-letter:{letter}")),
-        role: GuiRowRole::Heading,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: letter.to_string(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-    }
+    letter_heading(format!("shows-letter:{letter}"), letter)
 }
 
 /// One series row: the tree's top-level row, which opens to show its seasons
@@ -511,15 +494,6 @@ fn episode_row(
             toggle: false,
         },
     }
-}
-
-/// The runtime's trailing cell, typed as a time: `None` while the Service holds
-/// no runtime, so the row paints no gutter value.
-fn duration_segment(duration: &str) -> Option<GuiMetaSegmentFrame> {
-    (!duration.is_empty()).then(|| GuiMetaSegmentFrame {
-        text: duration.to_owned(),
-        kind: GuiMetaKindFrame::Time,
-    })
 }
 
 /// One flat New or Upcoming row: a leaf at depth zero, whose date paints the
@@ -679,13 +653,7 @@ fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> 
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    HERO_ACTIONS
-        .iter()
-        .map(|(id, label)| GuiHeroActionFrame {
-            id: GuiHeroActionId::new(*id),
-            label: (*label).to_owned(),
-        })
-        .collect()
+    actions_of(&HERO_ACTIONS)
 }
 
 /// The Hero's favourite heart (design D5): the item the toggle addresses and

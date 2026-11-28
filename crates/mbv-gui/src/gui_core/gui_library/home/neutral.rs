@@ -56,8 +56,8 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroCastMemberFrame,
-    GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroCastMemberFrame, GuiHeroDetailFrame,
+    GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -68,6 +68,7 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
+use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::{
     GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowKind,
 };
@@ -331,13 +332,7 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    HERO_ACTIONS
-        .iter()
-        .map(|(id, label)| GuiHeroActionFrame {
-            id: GuiHeroActionId::new(*id),
-            label: (*label).to_owned(),
-        })
-        .collect()
+    actions_of(&HERO_ACTIONS)
 }
 
 /// The Hero's favourite heart (design D5): the item the toggle addresses and

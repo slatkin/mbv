@@ -72,8 +72,8 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame,
-    GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
+    GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::library::{
@@ -88,6 +88,8 @@ use crate::bridge::frame::list::{
     GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
     GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView,
@@ -322,24 +324,7 @@ fn lettered_rows(rows: &[GuiEmbyRow]) -> (Vec<GuiListRowFrame>, Option<GuiLetter
 
 /// One letter heading: a `Heading` row that paints no press.
 fn heading_row(letter: char) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(format!("{HEADING_KEY}:{letter}")),
-        role: GuiRowRole::Heading,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: letter.to_string(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: no_actions(),
-    }
+    letter_heading(format!("{HEADING_KEY}:{letter}"), letter)
 }
 
 /// Whether any row carries a rail letter: a name sort paints the rail, and a
@@ -410,14 +395,6 @@ fn item_actions(kind: GuiEmbyRowKind) -> Vec<GuiRowActionId> {
     actions
 }
 
-/// The hover controls of a structural row: none, and no open control.
-fn no_actions() -> GuiRowActionsFrame {
-    GuiRowActionsFrame {
-        actions: Vec::new(),
-        toggle: false,
-    }
-}
-
 /// The plain Emby Hero's bands (design D5): the item is its own largest unit,
 /// so it titles the header and the detail's label, and no name line paints.
 /// The Favourites Hero paints the same bands over the same frame.
@@ -453,13 +430,7 @@ pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> G
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    HERO_ACTIONS
-        .iter()
-        .map(|(id, label)| GuiHeroActionFrame {
-            id: GuiHeroActionId::new(*id),
-            label: (*label).to_owned(),
-        })
-        .collect()
+    actions_of(&HERO_ACTIONS)
 }
 
 /// The Hero's favourite heart (design D5): the item the toggle addresses and

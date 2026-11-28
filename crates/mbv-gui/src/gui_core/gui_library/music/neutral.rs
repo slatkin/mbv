@@ -60,8 +60,8 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame, GuiHeroMenuEntryFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroMenuEntryFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -73,6 +73,8 @@ use crate::bridge::frame::list::{
     GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
@@ -288,27 +290,7 @@ fn list_rows(artists: &[GuiMusicArtist]) -> Vec<GuiListRowFrame> {
 
 /// One letter heading of the tree: a `Heading` row that paints no press.
 fn heading_row(letter: char) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(format!("letter:{letter}")),
-        role: GuiRowRole::Heading,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: letter.to_string(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-    }
+    letter_heading(format!("letter:{letter}"), letter)
 }
 
 /// One artist row: the tree's top-level row, which opens to show its albums
@@ -497,13 +479,7 @@ fn hero_detail(hero: &GuiMusicHero) -> GuiHeroDetailFrame {
 /// The Hero's action row (design D5): the album's or the artist page's Play,
 /// Shuffle, and Enqueue, in paint order.
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    HERO_ACTIONS
-        .iter()
-        .map(|(id, label)| GuiHeroActionFrame {
-            id: GuiHeroActionId::new(*id),
-            label: (*label).to_owned(),
-        })
-        .collect()
+    actions_of(&HERO_ACTIONS)
 }
 
 /// The Hero's More-actions menu (design D8): the shared builder's entries in

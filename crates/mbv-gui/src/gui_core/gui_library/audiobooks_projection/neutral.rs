@@ -87,16 +87,18 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame,
-    GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFrame,
+    GuiHeroHeaderFrame,
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
     GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::neutral_common::duration_segment;
+use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, lettered_list_rows,
@@ -282,24 +284,9 @@ fn item_row(row: &GuiAudiobooksRow) -> GuiListRowFrame {
     }
 }
 
-/// The duration's trailing cell, typed as a time: `None` while the catalog
-/// holds no duration, so the row paints no gutter value.
-fn duration_segment(duration: &str) -> Option<GuiMetaSegmentFrame> {
-    (!duration.is_empty()).then(|| GuiMetaSegmentFrame {
-        text: duration.to_owned(),
-        kind: GuiMetaKindFrame::Time,
-    })
-}
-
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    HERO_ACTIONS
-        .iter()
-        .map(|(id, label)| GuiHeroActionFrame {
-            id: GuiHeroActionId::new(*id),
-            label: (*label).to_owned(),
-        })
-        .collect()
+    actions_of(&HERO_ACTIONS)
 }
 
 /// The Hero's body band (design D5): the book's chapter rows as one Workspace
