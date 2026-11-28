@@ -111,9 +111,9 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 4.5 Move the Library and Hero buttons onto CONTROL BASE (`header_icon_button`,
   `library_hero_actions`, `library_sort_control`, `library_top_bar/tabs`, `prefix_badge`,
   `clear_field_button`). Delete the old components. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.6 Move the Queue and player buttons onto CONTROL BASE (`queue_target_control`,
+- [x] 4.6 Move the Queue and player buttons onto CONTROL BASE (`queue_target_control`,
   `track_chips` chips, the transport and fold controls). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.7 Move the Settings controls onto CONTROL BASE (`settings_button`, `settings_switch`,
+- [x] 4.7 Move the Settings controls onto CONTROL BASE (`settings_button`, `settings_switch`,
   `checkbox_box`, `settings_state_pill`, `settings_pick_button`). Verify: `make checks
   PKG=mbv-gui` passes. The crate-wide `button {` check holds only after task 4.14 and runs as
   task 12.1's gate; here, `rg -l '^\s*button \{' src/window/components --glob 'settings*'
