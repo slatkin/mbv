@@ -29,6 +29,7 @@ pub use divider::{DividerDrag, DividerName, DividerSide, PanelDivider, PanelDivi
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
 use crate::window::components::folded_queue::FoldedQueue;
 use crate::window::components::queue_footer::QueueFooter;
@@ -36,6 +37,9 @@ use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
 use crate::window::panel::{self, GuiPanelState};
 use crate::window::sections::Sections;
+
+#[cfg(test)]
+mod tests;
 
 /// The props of the player panel (the `Panel` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -50,6 +54,17 @@ pub struct PanelProps {
     pub library_visible: bool,
 }
 
+/// The toggles the panel paints: the collapse applies only while the Library
+/// panel shows beside this one (design D10). A queue-only window has nothing to
+/// give the freed width to, so a rail there would leave the rest of the window
+/// blank; the queue fold is the panel's own and passes through.
+fn painted_toggles(toggles: GuiPanelToggles, library_visible: bool) -> GuiPanelToggles {
+    GuiPanelToggles {
+        collapsed: toggles.collapsed && library_visible,
+        ..toggles
+    }
+}
+
 /// The player panel (task 5.1). The panel reads the `panel`, `summary`, and
 /// `playback` sections; the state the panel paints follows the container size
 /// prop and the `panel` section's toggles.
@@ -58,11 +73,8 @@ pub fn Panel(props: PanelProps) -> Element {
     let sections = consume_context::<Sections>();
 
     // The state the panel paints: the toggles and the container size (design
-    // D10). The collapse toggle applies only while the Library panel shows
-    // beside this one: a queue-only window has nothing to give the freed
-    // width to, so a rail there would leave the rest of the window blank.
-    let mut toggles = sections.panel.cloned();
-    toggles.collapsed &= props.library_visible;
+    // D10).
+    let toggles = painted_toggles(sections.panel.cloned(), props.library_visible);
     let layout = panel::panel_state(props.container, &toggles);
 
     // The compact strip's next-item title: the core's summary names the
