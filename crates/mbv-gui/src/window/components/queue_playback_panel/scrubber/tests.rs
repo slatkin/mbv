@@ -10,6 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use blitz_dom::Document as _;
 use blitz_dom::local_name;
@@ -17,8 +18,11 @@ use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::NowPlayingMediaKind;
+use mbv_surfaces::HitRegion;
+use rstest::rstest;
 
 use super::super::art_stage::{ControlRow, ControlRowHandles};
+use super::{DragPoint, admit_scrub, press_answer};
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
@@ -239,4 +243,53 @@ fn the_transport_row_paints_the_elapsed_and_remaining_clocks() {
     assert!(text.contains("1:00"), "{text}");
     assert!(text.contains("\u{2212}2:20"), "{text}");
     assert!(!text.contains("ends"), "{text}");
+}
+
+/// The bar the presses land on: 200 wide, the seek row's height, at the
+/// origin.
+fn bar() -> HitRegion {
+    HitRegion::new(0.0, 0.0, 200.0, super::SEEK_ROW_HEIGHT_PX)
+}
+
+/// A pointer at `x` on the bar's middle line.
+fn point(x: f32) -> DragPoint {
+    DragPoint { x, y: 7.0 }
+}
+
+/// Contract (task 13.35, `gui-client`: "a press on the bar SHALL seek"): a
+/// press on the bar sends the fraction its column names, a press outside the
+/// bar's span sends nothing, and an open overlay takes the press's drag — the
+/// core's gate dismisses the overlay and consumes the seek — so nothing seeks
+/// under the overlay and no drag follows the dismissal.
+#[rstest]
+#[case::on_the_bar(100.0, false, Some(0.5), true)]
+#[case::off_the_bar(260.0, false, None, true)]
+#[case::overlay_open(100.0, true, Some(0.5), false)]
+fn a_press_seeks_its_column_and_arms_a_drag(
+    #[case] x: f32,
+    #[case] overlay_open: bool,
+    #[case] seek: Option<f64>,
+    #[case] arms_drag: bool,
+) {
+    let answer = press_answer(Some(bar()), point(x), overlay_open);
+
+    assert_eq!(answer.seek, seek);
+    assert_eq!(answer.arms_drag, arms_drag);
+}
+
+/// Contract (task 13.35): a drag seeks each admitted motion over the bar and
+/// stops seeking once it leaves the bar; a drag that anchored off the bar is
+/// not a scrub of this bar at all.
+#[rstest]
+#[case::over_the_bar(0.0, 150.0, Some(0.75))]
+#[case::off_the_bar(0.0, 260.0, None)]
+#[case::anchored_off_the_bar(260.0, 150.0, None)]
+fn a_drag_seeks_only_while_it_is_on_the_bar(
+    #[case] origin_x: f32,
+    #[case] at_x: f32,
+    #[case] expected: Option<f64>,
+) {
+    let admitted = admit_scrub(bar(), point(origin_x), point(at_x), None, Instant::now());
+
+    assert_eq!(admitted, expected);
 }

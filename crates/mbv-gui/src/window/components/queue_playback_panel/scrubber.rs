@@ -83,6 +83,32 @@ fn admit_scrub(
     seek_fraction(bar, at.x)
 }
 
+/// The press's answer (task 13.35): the seek act it sends and whether it arms
+/// the window's drag.
+struct PressAnswer {
+    /// The fraction along the bar the press names, or `None` when the bar does
+    /// not hold the press: a press outside the bar's span seeks nothing, as a
+    /// drag that anchored there is not a scrub of this bar.
+    seek: Option<f64>,
+    /// Whether the press arms the window's drag. An open overlay owns the press
+    /// (the core dismisses it and consumes the seek), so that press arms no
+    /// drag: a drag armed here would send its motions as seeks once the
+    /// dismissal closed the overlay.
+    arms_drag: bool,
+}
+
+/// Answer one press on the row (task 13.35): its column on the bar the row
+/// measured is the seek it sends, and an open overlay leaves it no drag.
+fn press_answer(bar: Option<HitRegion>, origin: DragPoint, overlay_open: bool) -> PressAnswer {
+    let seek = bar
+        .filter(|bar| bar.contains(position(origin)))
+        .and_then(|bar| seek_fraction(bar, origin.x));
+    PressAnswer {
+        seek,
+        arms_drag: !overlay_open,
+    }
+}
+
 /// The drag's logical point as the neutral position the bar's rules read.
 fn position(point: DragPoint) -> Position {
     Position {
@@ -205,25 +231,17 @@ pub fn Scrubber() -> Element {
         };
         let point = event.data.client_coordinates();
         let origin = DragPoint::from_client(point.x, point.y);
-        // A press outside the bar's span seeks nothing, as a drag that anchored
-        // there is not a scrub of this bar.
-        let press_seek = bar
-            .cloned()
-            .filter(|bar| bar.contains(position(origin)))
-            .and_then(|bar| seek_fraction(bar, origin.x));
-        if let Some(fraction) = press_seek {
+        let overlay_open = sections
+            .as_ref()
+            .is_some_and(|sections| sections.overlay.peek().is_some());
+        let answer = press_answer(bar.cloned(), origin, overlay_open);
+        if let Some(fraction) = answer.seek {
             link.pointer_act(GuiPointerAct {
                 target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
                 gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
             });
         }
-        // An open overlay owns this press (the core dismisses it and consumes
-        // the seek), so the press arms no drag: a drag armed here would send
-        // its motions as seeks once the dismissal closed the overlay.
-        if sections
-            .as_ref()
-            .is_some_and(|sections| sections.overlay.peek().is_some())
-        {
+        if !answer.arms_drag {
             return;
         }
         let Some(mut gesture) = gesture else {
