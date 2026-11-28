@@ -25,15 +25,15 @@ fn the_chooser_lists_the_local_queues_then_the_peer() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"1\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"1\"] [data-menu-label-text]"),
         "Default"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         "Kids"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"peer\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"peer\"] [data-menu-label-text]"),
         "living-room"
     );
 }
@@ -51,15 +51,15 @@ fn the_chooser_marks_the_queue_that_plays_in_place_of_the_current_dot() {
     );
 
     assert!(
-        fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-playing]"),
+        fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"playing\"]"),
         "the playing queue carries the playing mark"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-current]"),
+        !fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"]"),
         "the playing mark replaces the current dot"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"2\"] [data-chooser-playing]"),
+        !fixture.presents("[data-chooser-entry=\"2\"] [data-menu-trail=\"playing\"]"),
         "a resting queue is not marked as playing"
     );
 }
@@ -85,11 +85,11 @@ fn the_chooser_marks_the_shown_and_current_queues_and_the_peer() {
         "the shown queue carries the check"
     );
     assert!(
-        fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-current]"),
+        fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"]"),
         "the queue that holds the playhead carries the current mark"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"2\"] [data-chooser-current]"),
+        !fixture.presents("[data-chooser-entry=\"2\"] [data-menu-trail=\"current\"]"),
         "the shown resting queue is not current"
     );
     assert!(
@@ -112,20 +112,21 @@ fn the_chooser_paints_each_entrys_slot_count_after_its_mark() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"1\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"1\"] [data-menu-shortcut]"),
         "26"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-shortcut]"),
         "4"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"peer\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"peer\"] [data-menu-shortcut]"),
         "9"
     );
     assert!(
-        fixture
-            .presents("[data-chooser-entry=\"1\"] [data-chooser-current] + [data-chooser-count]"),
+        fixture.presents(
+            "[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"] + [data-menu-shortcut]"
+        ),
         "the count follows the current queue's mark"
     );
 }
@@ -147,14 +148,14 @@ fn the_chooser_paints_the_rename_draft_with_a_caret() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         "Kid"
     );
     assert!(
-        fixture.presents("[data-chooser-entry=\"2\"] [data-caret]"),
+        fixture.presents("[data-chooser-entry=\"2\"] [data-menu-caret]"),
         "the draft carries the block caret"
     );
-    assert!(!fixture.presents("[data-chooser-entry=\"peer\"] [data-caret]"));
+    assert!(!fixture.presents("[data-chooser-entry=\"peer\"] [data-menu-caret]"));
 }
 
 /// Contract (user request 2026-11-17): a draft whose whole name is selected
@@ -175,14 +176,12 @@ fn a_selected_draft_paints_highlighted_and_is_never_cut() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         name
     );
     assert!(
-        fixture
-            .style_of("[data-chooser-entry=\"2\"] [data-chooser-label]")
-            .contains("background"),
-        "the selected name paints highlighted"
+        fixture.presents("[data-chooser-entry=\"2\"] [data-menu-draft]"),
+        "the selected name paints the draft's highlight"
     );
-    assert!(!fixture.presents("[data-chooser-entry=\"2\"] [data-caret]"));
+    assert!(!fixture.presents("[data-chooser-entry=\"2\"] [data-menu-caret]"));
 }

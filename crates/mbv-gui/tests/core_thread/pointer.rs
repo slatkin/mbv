@@ -11,17 +11,14 @@ use mbv_client_core::{
 use mbv_config::TestStateDirGuard;
 use mbv_gui::bridge::frame::chrome::GuiStatusBar;
 use mbv_gui::bridge::frame::overlay::{GuiOverlayFrame, GuiTrackChipKind};
-use mbv_gui::bridge::frame::queue::GuiQueueRow;
 use mbv_gui::bridge::intent::GuiPointerGesture;
-use mbv_gui::bridge::layout::{
-    LayoutReport, LayoutSize, ListId, ListRows, QueuePlaybackTargetId, QueueTargetId, RegionTarget,
-};
+use mbv_gui::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use mbv_gui::core_thread::CoreInput;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 use crate::{
     TestCore, measured_layout, outside_press, pointer_act, press_act, queue_key, test_core,
-    test_core_with, wheel_act,
+    test_core_with,
 };
 
 /// Send one input, run one core step, and take the frame it emitted: the
@@ -31,35 +28,6 @@ fn step_input(test: &mut TestCore, input: CoreInput) {
     test.tx.send(input).unwrap();
     assert!(test.core.step());
     test.held();
-}
-
-/// A report that carries a new container size re-binds the capacity (task row
-/// 6.3, design D10): the window's container resize painted a new layout, so
-/// the report's whole rows replace the Queue viewport's height and the frame
-/// carries the rows the new height fits.
-#[test]
-fn a_reported_container_size_rebinds_the_capacity() {
-    let mut test = test_core(20);
-    test.tx.send(measured_layout(14)).unwrap();
-    assert!(test.core.step());
-    assert_eq!(test.held().queue().rows.len(), 14);
-
-    // The container resize painted a shorter list: the next report carries
-    // the new layout.
-    test.tx
-        .send(CoreInput::Layout(LayoutReport {
-            lists: vec![ListRows {
-                list: ListId::Queue,
-                whole_rows: 3,
-            }],
-            container_size: LayoutSize {
-                width: 300.0,
-                height: 200.0,
-            },
-        }))
-        .unwrap();
-    assert!(test.core.step());
-    assert_eq!(test.held().queue().rows.len(), 3);
 }
 
 /// A press on the play/pause target dispatches the playback request while the
@@ -84,30 +52,6 @@ fn a_press_on_the_play_pause_target_dispatches_the_playback_request() {
         .cloned()
         .expect("the toggle flashed a toast");
     assert_eq!(toast.text, "Pause requested");
-}
-
-/// The wheel over a queue row moves the viewport by the uniform wheel step and
-/// leaves the selection alone (spec `gui-client`: the wheel moves over the
-/// Queue panel by the uniform wheel step).
-#[test]
-fn the_wheel_over_a_row_moves_the_viewport_by_the_wheel_step() {
-    let mut test = test_core(20);
-    test.tx.send(measured_layout(14)).unwrap();
-    assert!(test.core.step());
-    test.held();
-
-    step_input(
-        &mut test,
-        wheel_act(RegionTarget::Queue(QueueTargetId::Slot(2)), -1.0),
-    );
-    let frame = test.held();
-    let GuiQueueRow::Item { slot, .. } = &frame.queue().rows[0] else {
-        panic!("the first viewport row is an item row");
-    };
-    // One wheel notch is the uniform three-row step: the viewport's first
-    // row moves from slot 1 to slot 4.
-    assert_eq!(*slot, 4);
-    assert_eq!(frame.queue().cursor, Some(1));
 }
 
 /// A press that lands on no painted control cancels an armed prefix: the

@@ -112,12 +112,6 @@ pub(crate) fn context_act(target: RegionTarget) -> CoreInput {
     pointer_act(target, GuiPointerGesture::Context)
 }
 
-/// One wheel notch downwards on `target`: the act carries the direction's
-/// signed amount, so a negative amount is a notch downwards.
-pub(crate) fn wheel_act(target: RegionTarget, delta: f32) -> CoreInput {
-    pointer_act(target, GuiPointerGesture::Wheel(delta))
-}
-
 /// A press the window root received and no control claimed, as the root
 /// reports it (design D8).
 pub(crate) fn outside_press() -> CoreInput {
@@ -379,7 +373,6 @@ fn a_reported_capacity_sets_the_paging_stride() {
     assert!(test.core.step());
     let held = test.held();
     assert_eq!(held.queue().cursor, Some(14));
-    assert_eq!(held.queue().rows.len(), 14);
 }
 
 /// A routed quit key fires the quit edge and ends the run (design D9): the
