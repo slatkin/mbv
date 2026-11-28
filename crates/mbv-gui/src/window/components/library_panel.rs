@@ -6,8 +6,9 @@
 //! bar is the window's global header above both columns, so the panel mounts
 //! none (design D7 of `move-playback-header-into-queue-footer`). The active destination decides which painters mount
 //! (design D12): Music paints the union list and the album Hero (the Home Hero
-//! mounts with row 7.5); Home paints the flat list and its Hero, with no letter
-//! rail and no Workspace; Shows paints its series list with the letter rail and
+//! mounts with row 7.5); Home paints its flat list through LIBRARY LIST
+//! (`gui-component-architecture` task 6.4) and its Hero, with no letter rail
+//! and no Workspace; Shows paints its series list with the letter rail and
 //! the series Hero with its Workspace; a plain Emby library paints its list with
 //! the plain mode's rail and its Hero with no Workspace, and a feed-group
 //! library paints the date-ordered list; Audiobooks paints the book list with
@@ -19,9 +20,13 @@
 //! above the list, and the list's own component carries the destination's
 //! collections frame to its header.
 //!
-//! The panel's interaction state lives in [`crate::window::library::state`]
-//! and its keys in [`crate::window::library::keys`], so this shell holds no
-//! state of its own. The Heroes mount for real (rows 7.5–7.6) and the
+//! The panel's interaction state lives in
+//! [`crate::window::library::state`] and its keys in
+//! [`crate::window::library::keys`], the state of a list the levels paint in the
+//! window's list map ([`crate::window::list_states::ListStates`]), and the
+//! position a right-press opens a menu at in
+//! [`crate::window::menu_anchor::MenuAnchor`], so this shell holds no state of
+//! its own. The Heroes mount for real (rows 7.5–7.6) and the
 //! destination lists mount for real (row 7.7); the destination lists read
 //! their carried frames from the section store themselves, so a panel
 //! repaint never deep-clones a list's rows for them.
@@ -42,7 +47,9 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiLibraryDetail, GuiLibraryList, GuiMusicMenuEntryFrame};
+use crate::bridge::frame::library::{
+    GuiLibraryDetail, GuiLibraryList, GuiLibrarySection, GuiMusicMenuEntryFrame,
+};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_audiobooks_hero::LibraryAudiobooksHero;
 use crate::window::components::library_emby_hero::LibraryEmbyHero;
@@ -52,13 +59,13 @@ use crate::window::components::library_feeds_hero::LibraryFeedsHero;
 use crate::window::components::library_hero::LibraryHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_home_hero::LibraryHomeHero;
-use crate::window::components::library_home_list::LibraryHomeList;
 use crate::window::components::library_lettered_list::LibraryLetteredList;
 use crate::window::components::library_list::LibraryList;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_shows_hero::LibraryShowsHero;
 use crate::window::components::library_shows_list::LibraryShowsList;
 use crate::window::components::library_status_bar::LibraryStatusBar;
+use crate::window::components::list::LibraryListView;
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
@@ -67,6 +74,7 @@ use crate::window::library::favourites::favourites_part;
 use crate::window::library::lettered::{AudiobooksList, EmbyList, FeedsList, PodcastsList};
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
+use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::SectionRef;
@@ -122,7 +130,7 @@ fn pair_has_hero(pair: &LibraryPair) -> bool {
 /// panel mounts for the pair's destination. Every list reads its carried
 /// frames from the section store itself, so a panel repaint never
 /// deep-clones a list's rows for it.
-fn list_painter(pair: LibraryPair) -> Element {
+fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Element {
     // The Favourites view paints the favourites list in place of the
     // destination's own list (emby-favourites design D6): the All list's stores
     // are untouched, so pressing All paints it as it was.
@@ -135,8 +143,14 @@ fn list_painter(pair: LibraryPair) -> Element {
         LibraryPair::Music(..) => rsx! {
             LibraryList {}
         },
-        LibraryPair::Home(..) => rsx! {
-            LibraryHomeList {}
+        // Home paints through LIBRARY LIST (gui-component-architecture task
+        // 6.4): the neutral section carries the list the core minted, so the
+        // window paints one list level for it and no destination painter.
+        LibraryPair::Home(..) => match neutral {
+            Some(section) => rsx! {
+                LibraryListView { frame: section.list.clone() }
+            },
+            None => rsx! {},
         },
         LibraryPair::Shows(..) => rsx! {
             LibraryShowsList {}
@@ -264,7 +278,14 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let detail_section = library.sections.library_detail.cloned();
     let status = library.sections.status.cloned();
     let menu = library.sections.row_menu.cloned();
+    // The neutral Library section (design D6): the shown list and Hero frames.
+    // A destination whose list a level paints reads its frame from here.
+    let neutral = library.sections.library.cloned();
     let ui = library.ui.cloned();
+    // The pointer point a row's right-press opened its menu at (design D7,
+    // D8): a level's rows write the window's anchor, and the destinations whose
+    // rows still paint themselves write the window's menu state.
+    let anchor = consume_context::<MenuAnchor>();
 
     // The destination reset (design D2 of `gui-pointer-target-interaction`):
     // the core cannot reach the window state an open clears, so the panel
@@ -274,10 +295,15 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // seen only sets the baseline.
     let watched_list = library.sections.library_list;
     let destination_reset = library.clone();
+    let reset_anchor = anchor;
     use_effect(move || {
         let list = watched_list.cloned();
         let current_tab = list.as_deref().and_then(|list| list.current_tab);
-        destination_reset.settle_destination_tab(current_tab);
+        // Another destination opens no pointer-anchored menu: the point a
+        // level wrote belonged to the list that left the panel.
+        if destination_reset.settle_destination_tab(current_tab) {
+            reset_anchor.close();
+        }
     });
 
     // The presented destination tabs and the active one (design D2): the
@@ -309,10 +335,14 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // content carries the named item's entries. It belongs to the Library,
     // not to one destination, so a row of any destination opens it. A press
     // runs the entry the core built, resolved by that item's stable id.
-    let menu_open = match (menu.as_ref(), ui.row_menu.as_ref()) {
-        (Some(menu), Some(row_menu)) if menu.row == row_menu.row && !menu.entries.is_empty() => {
-            Some((menu, row_menu))
-        }
+    let menu_point = anchor.point().or_else(|| {
+        ui.row_menu.as_ref().map(|menu| MenuPoint {
+            x: menu.x,
+            y: menu.y,
+        })
+    });
+    let menu_open = match (menu.as_ref(), menu_point) {
+        (Some(menu), Some(point)) if !menu.entries.is_empty() => Some((menu, point)),
         _ => None,
     };
     // The Wide Hero pane's and the Narrow overlay's Hero fact, resolved once
@@ -376,7 +406,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
                     },
                     if let Some(pair) = pair {
-                        { list_painter(pair) }
+                        { list_painter(pair, neutral.as_deref()) }
                     }
                 }
                 if wide {
@@ -457,17 +487,21 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 detail: detail_section,
                 status,
             }
-            if let Some((menu, row_menu)) = menu_open {
+            if let Some((menu, point)) = menu_open {
                 {
                     let menu_library = library.clone();
+                    let menu_anchor = anchor;
                     // The menu reports the entry's own index (the core's
                     // shared-builder order), so the press names the entry it
-                    // painted.
+                    // painted, for the row the core's own frame names.
+                    let row = menu.row.clone();
                     let on_select = Callback::new(move |index: usize| {
+                        menu_anchor.close();
+                        menu_library.close_library_row_menu();
                         if index == VIEW_DETAIL_INDEX {
                             menu_library.view_library_detail();
                         } else {
-                            menu_library.run_library_row_menu_entry(index);
+                            menu_library.run_library_row_menu_entry(row.clone(), index);
                         }
                     });
                     let mut entries = row_menu_entries(&menu.entries);
@@ -475,8 +509,8 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         entries.insert(0, view_detail_entry());
                     }
                     let placement = PopupPlacement {
-                        top: Some(format!("{}px", row_menu.y)),
-                        left: Some(format!("{}px", row_menu.x)),
+                        top: Some(format!("{}px", point.y)),
+                        left: Some(format!("{}px", point.x)),
                         ..PopupPlacement::default()
                     };
                     rsx! {

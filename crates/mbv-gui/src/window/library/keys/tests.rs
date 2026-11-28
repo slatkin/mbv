@@ -508,7 +508,6 @@ fn carry_list(state: &LibraryState, open: &[&str]) {
 
 mod collections;
 mod gating;
-mod home;
 mod list;
 mod search_keys;
 mod window_keys;

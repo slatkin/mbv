@@ -109,7 +109,12 @@ impl GuiHomeList {
     #[must_use]
     pub fn list_frame(&self) -> GuiListFrame {
         GuiListFrame {
-            id: GuiListId::new("home"),
+            // The id carries the `library:` prefix because the list marker's
+            // value is the id itself: a bare `home` is also the old
+            // per-destination list token, which the pointer walk reads first
+            // (design D8), so the two would collide until task 9.1 retires
+            // those tokens.
+            id: GuiListId::new("library:home"),
             shape: GuiListShape::Flat,
             header: Box::new(GuiListHeaderFrame {
                 heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),

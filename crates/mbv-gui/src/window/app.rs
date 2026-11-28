@@ -39,9 +39,9 @@ use crate::window::layout::{
 };
 use crate::window::library::keys::route_library_key;
 use crate::window::library::parts::{LibraryPair, library_pair};
-use crate::window::library::reset::reset_library_interaction;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -192,17 +192,6 @@ fn drain_queued(
             Err(TryRecvError::Closed) => return true,
         }
     }
-}
-
-/// Fold one frame's `uiResetEpoch` into the width store (D14): the effect
-/// body the root runs, shared with the headless test that proves it
-/// settles. Reads the `panel` section only — a read of the width store's
-/// own `uiResetEpoch` signal here would re-queue the effect forever, since
-/// every signal write marks its subscribers (an equal value included).
-#[must_use]
-fn note_panel_ui_reset(store: &mut PanelWidthsStore, sections: &Sections) -> bool {
-    let panel = sections.panel.cloned();
-    store.note_ui_reset_epoch(panel.ui_reset_epoch)
 }
 
 /// The window content's key router (D8, tasks 6.2 and 8.1): the Settings
@@ -369,22 +358,6 @@ fn queue_column_class(two_columns: bool) -> &'static str {
     }
 }
 
-/// Fold one frame's `uiResetEpoch` into the window's presentation (D14, the
-/// port of `reset.ts`): a changed value resets the panel widths, the Library
-/// interaction stores, and the Settings interaction state on the same fact.
-fn note_ui_reset(
-    store: &mut PanelWidthsStore,
-    sections: &Sections,
-    library: &LibraryState,
-    settings: &SettingsState,
-) {
-    let reset = note_panel_ui_reset(store, sections);
-    if reset {
-        reset_library_interaction(library);
-        settings.reset_settings_ui();
-    }
-}
-
 /// The window's root (D6).
 /// The id the window's root element carries (`main`, D8).
 ///
@@ -417,6 +390,11 @@ pub fn App() -> Element {
     // stores the old painters still read.
     let list_states = use_hook(ListStates::new);
     provide_context(list_states.clone());
+    // The pointer point a right-press opens a menu at (design D7, D8): the
+    // window's own fact, because the core never sees a coordinate. A list row
+    // writes it, and the surface that paints the pointer-anchored menu reads it.
+    let menu_anchor = use_hook(MenuAnchor::new);
+    provide_context(menu_anchor);
     let clock = consume_context::<Arc<dyn Clock>>();
     // The playhead's clock and the Search debounce's clock (D10) are one
     // context value: the clone the playhead's hook moves keeps the original
@@ -497,12 +475,14 @@ pub fn App() -> Element {
     let mut reset_store = widths_store.clone();
     let reset_sections = sections.clone();
     let reset_library = library.clone();
+    let reset_lists = list_states.clone();
     let reset_settings = settings_state.clone();
     use_effect(move || {
-        note_ui_reset(
+        reset::note_ui_reset(
             &mut reset_store,
             &reset_sections,
             &reset_library,
+            &reset_lists,
             &reset_settings,
         );
         let frame = reset_sections.settings.cloned();
@@ -598,6 +578,7 @@ pub fn App() -> Element {
     // press anywhere in the window outside the collection dropdown closes it,
     // and the dropdown's own region stops the presses that land on it.
     let press_library = library.clone();
+    let press_anchor = menu_anchor;
     let release_link = CoreLink::clone(&link);
     let move_link = CoreLink::clone(&link);
     let wheel_link = CoreLink::clone(&link);
@@ -663,6 +644,10 @@ pub fn App() -> Element {
                 // the control. The close changes no pointer fact, so the press
                 // still reaches the core.
                 press_library.close_popovers();
+                // A press anywhere closes the pointer-anchored menu: the
+                // press that opens one is its row's own context press, which
+                // runs after this handler.
+                press_anchor.close();
                 input::on_pointer(DomPointerKind::Press, &event.data, &press_link);
             },
             onpointerup: move |event: PointerEvent| {
@@ -789,6 +774,7 @@ pub fn App() -> Element {
 }
 
 mod render;
+mod reset;
 
 #[cfg(test)]
 mod tests;

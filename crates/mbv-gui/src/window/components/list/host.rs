@@ -45,8 +45,10 @@ use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::tree_row::{
     LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT, TREE_ROW_FONT_PX,
 };
+use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::library::episode::episode_progress;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::canvas_var;
 
 pub(super) use guides::{SubtreeFacts, subtree_facts};
@@ -342,7 +344,10 @@ fn nested<Extra: RowExtra>(
 }
 
 /// The row's acts (design D7): a press, a double-click, and a right-press. A
-/// tree parent's double-click toggles it; every other row's activates it.
+/// tree parent's double-click toggles it; every other row's activates it. A
+/// right-press picks the row as a press does and opens its menu, which the core
+/// resolves — the window keeps the pointer point the popover paints at, because
+/// the core never sees a coordinate.
 struct RowHandlers {
     /// The row's press: it picks the row.
     press: Callback<()>,
@@ -364,10 +369,10 @@ impl RowHandlers {
         let expandable = row.expandable;
         let double_key = key.clone();
         let double_sender = sender.clone();
-        let context_key = key.clone();
         let context_sender = sender.clone();
+        let anchor = try_consume_context::<MenuAnchor>();
         Self {
-            press: press(sender, key),
+            press: press(sender, key.clone()),
             double: Callback::new(move |()| {
                 let act = if expandable {
                     crate::bridge::intent::GuiListAct::Toggle(double_key.clone(), !open)
@@ -378,7 +383,14 @@ impl RowHandlers {
             }),
             context: Callback::new(move |event: MouseEvent| {
                 event.prevent_default();
-                context_sender.send(crate::bridge::intent::GuiListAct::Menu(context_key.clone()));
+                // A right-press picks the row first, as the row part's
+                // context press does, so the Hero follows the pressed row.
+                context_sender.send(crate::bridge::intent::GuiListAct::Press(key.clone()));
+                let coordinates = event.client_coordinates();
+                if let Some(anchor) = anchor {
+                    anchor.open(f32_from_f64(coordinates.x), f32_from_f64(coordinates.y));
+                }
+                context_sender.send(crate::bridge::intent::GuiListAct::Menu(key.clone()));
             }),
         }
     }

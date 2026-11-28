@@ -116,6 +116,14 @@ impl ListStates {
         }
     }
 
+    /// Drop every list's entry: the Reset UI State's write, so every list
+    /// starts unscrolled, unfiltered, with no pick, no open node, and no open
+    /// dropdown — the value a freshly mounted window holds.
+    pub fn reset(&self) {
+        let mut lists = self.lists;
+        lists.with_mut(HashMap::clear);
+    }
+
     /// One list's facts: its entry, or the empty state while the list has not
     /// painted.
     #[must_use]

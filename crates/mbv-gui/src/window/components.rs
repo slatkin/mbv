@@ -31,7 +31,6 @@ pub mod library_hero_heart;
 pub mod library_hero_pills;
 pub mod library_hero_section;
 pub mod library_home_hero;
-pub mod library_home_list;
 pub mod library_letter_heading;
 pub mod library_letter_rail;
 pub mod library_lettered_list;

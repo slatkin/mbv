@@ -32,16 +32,6 @@ pub fn library_music_detail(detail: Option<&GuiLibraryDetail>) -> Option<&GuiMus
     }
 }
 
-/// The active destination's list part: the Home list part, or `None` while
-/// another destination is active.
-#[must_use]
-pub fn library_home_list(list: Option<&GuiLibraryList>) -> Option<&GuiHomeList> {
-    match list.map(|list| &list.destination) {
-        Some(GuiDestinationList::Home(destination)) => Some(destination),
-        _ => None,
-    }
-}
-
 /// The active destination's detail part: the Home detail part, or `None`
 /// while another destination is active.
 #[must_use]

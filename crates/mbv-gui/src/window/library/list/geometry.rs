@@ -35,7 +35,7 @@ pub trait GeometryRow {
     /// design D7), or `None` for a row whose kind has no art source. The core
     /// resolves the id with no coordinates, and a nested row names none — its
     /// kind paints no thumb. A row overrides this where the core's own
-    /// encoding differs from its id (`HomeListRow`, `LibraryRow::Artist`).
+    /// encoding differs from its id (`LibraryRow::Artist`).
     fn rows_in_view_id(&self) -> Option<String> {
         self.pointer_row().map(str::to_owned)
     }

@@ -16,6 +16,7 @@ pub mod launch;
 pub mod layout;
 pub mod library;
 pub mod list_states;
+pub mod menu_anchor;
 pub mod natural_size;
 pub mod net;
 pub mod panel;

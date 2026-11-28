@@ -13,8 +13,6 @@ pub mod favourites;
 pub mod feeds;
 pub mod feeds_keys;
 pub mod hero;
-pub mod home;
-pub mod home_list;
 pub mod keys;
 pub mod keys_shared;
 pub mod lettered;

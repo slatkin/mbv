@@ -64,11 +64,21 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
             });
         }
     });
+    // The window writes the row its own press picked (design D11): the picked
+    // row paints the selection fill, which is the row the Hero shows. The core
+    // owns the data selection, so the act still goes to it.
     let sink = ListSink::new(
         id.clone(),
         Callback::new({
             let link = CoreLink::clone(&link);
-            move |intent: GuiListIntent| link.list(intent)
+            let pick_states = states.clone();
+            let pick_id = id.clone();
+            move |intent: GuiListIntent| {
+                if let GuiListAct::Press(key) = &intent.act {
+                    pick_states.select(&pick_id, Some(key.clone()));
+                }
+                link.list(intent);
+            }
         }),
         Callback::new(|key: GuiRowKey| key),
     );

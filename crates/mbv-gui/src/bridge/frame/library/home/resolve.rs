@@ -11,8 +11,10 @@
 //! carries name no item row, so every row act on them runs nothing.
 //!
 //! The acts the window runs itself resolve to `None`: Home carries no open
-//! control, no rename draft, and no dropdown, and the rows-in-view report
-//! belongs to LIST BASE (design D3).
+//! control, no rename draft, and no dropdown. The rows-in-view report is LIST
+//! BASE's (design D3) — the base reports the painted rows' neutral keys, and
+//! this module translates them to the ids the core's row-art fetch matches, in
+//! Home's own encoding, so one act carries both.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play and Enqueue run
 //! the selected row's commands, its heart flips the item's favourite, and it
@@ -21,7 +23,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::{GuiHomeRowId, GuiLibraryCommand};
+use crate::bridge::library::{GuiHomeRowId, GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
@@ -35,7 +37,7 @@ use super::{
 /// `None` while the act runs no core command: the act names no item row (a
 /// section heading, the spacer, or a key a repaint no longer holds), the row
 /// offers no such control (Shuffle outside a collection row), or Home does not
-/// accept the act at all (`Toggle`, `Rename`, `Choose`, and `RowsInView`).
+/// accept the act at all (`Toggle`, `Rename`, `Choose`, and `Reorder`).
 #[must_use]
 pub fn resolve(list: &GuiHomeList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     match act {
@@ -44,14 +46,30 @@ pub fn resolve(list: &GuiHomeList, act: &GuiListAct) -> Option<GuiLibraryCommand
         GuiListAct::Menu(key) => menu(list, key),
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(*act),
-        // Home carries no open control, no rename draft, and no dropdown, its
-        // rows never reorder, and the rows-in-view report belongs to LIST BASE
-        // (design D3).
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // Home carries no open control, no rename draft, no dropdown, and no
+        // reorder.
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the core's row-art scope for
+/// Home, with each painted item row's own rows-in-view id — the encoding the
+/// row-art fetch matches, which differs from the row key the act carries. A
+/// heading, the spacer, and a row a repaint no longer holds name no item row, so
+/// they carry no fetch.
+fn rows_in_view(list: &GuiHomeList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| item_row(list, key))
+        .map(|item| item.id.rows_in_view_id())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Home,
+        ids,
     }
 }
 

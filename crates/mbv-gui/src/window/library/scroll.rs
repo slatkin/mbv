@@ -57,8 +57,10 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
     });
 }
 
-/// The six lists' scroll stores (`scroll.ts`'s module-level stores): one
-/// signal per destination's list. The root builds them with the interaction
+/// The five remaining destination lists' scroll stores (`scroll.ts`'s
+/// module-level stores): one signal per destination's list whose painter still
+/// reads one. Home's list paints through LIBRARY LIST, which keys its scroll by
+/// the list's own id in the window's list map (design D11). The root builds them with the interaction
 /// state ([`super::state::LibraryState`]) and provides them as context.
 #[derive(Clone)]
 pub struct LibraryScrolls {
@@ -66,8 +68,6 @@ pub struct LibraryScrolls {
     pub shows: Signal<ListScroll>,
     /// The Audiobooks list's scroll store.
     pub audiobooks: Signal<ListScroll>,
-    /// The Home list's scroll store.
-    pub home: Signal<ListScroll>,
     /// The Emby library list's scroll store.
     pub emby: Signal<ListScroll>,
     /// The Feeds list's scroll store.
@@ -89,7 +89,6 @@ impl LibraryScrolls {
         Self {
             shows: Signal::new(initial_list_scroll()),
             audiobooks: Signal::new(initial_list_scroll()),
-            home: Signal::new(initial_list_scroll()),
             emby: Signal::new(initial_list_scroll()),
             feeds: Signal::new(initial_list_scroll()),
             podcasts: Signal::new(initial_list_scroll()),
@@ -102,7 +101,6 @@ impl std::fmt::Debug for LibraryScrolls {
         f.debug_struct("LibraryScrolls")
             .field("shows", &self.shows.peek().clone())
             .field("audiobooks", &self.audiobooks.peek().clone())
-            .field("home", &self.home.peek().clone())
             .field("emby", &self.emby.peek().clone())
             .field("feeds", &self.feeds.peek().clone())
             .field("podcasts", &self.podcasts.peek().clone())

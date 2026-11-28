@@ -7,9 +7,7 @@
 //! open a destination, and the Library keys run while the pointer rests over
 //! the Library column. Every other key goes to the core.
 
-use crate::bridge::frame::library::{
-    GuiDestinationList, GuiHomeRowIdFrame, GuiLibraryList, GuiSearchFrame,
-};
+use crate::bridge::frame::library::{GuiDestinationList, GuiLibraryList, GuiSearchFrame};
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::window::channel::CoreLink;
 use crate::window::input::KeyOutcome;
@@ -54,7 +52,9 @@ fn close_active_filter(state: &LibraryState) {
     }
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
-        Some(GuiDestinationList::Home(_)) => state.close_home_filter(),
+        // Home paints through LIBRARY LIST (task 6.4), whose field closes
+        // itself: no destination filter of the old store is open for it.
+        Some(GuiDestinationList::Home(_)) => {}
         Some(GuiDestinationList::Emby(_)) => state.close_lettered_filter::<EmbyList>(),
         Some(GuiDestinationList::Shows(_)) => state.close_shows_filter(),
         Some(GuiDestinationList::Audiobooks(_)) => state.close_lettered_filter::<AudiobooksList>(),
@@ -70,8 +70,7 @@ fn accept_active_filter(state: &LibraryState) {
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
         Some(
-            GuiDestinationList::Home(_)
-            | GuiDestinationList::Emby(_)
+            GuiDestinationList::Emby(_)
             | GuiDestinationList::Shows(_)
             | GuiDestinationList::Audiobooks(_)
             | GuiDestinationList::Podcasts(_)
@@ -185,63 +184,6 @@ fn route_open_field_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome
         return route_destinations_open_key(state, key);
     }
     None
-}
-
-/// Route a key to the Home keys (design D12, D2 of
-/// `gui-pointer-target-interaction`): `/` opens the list filter, the movement
-/// keys scroll the list under the pointer, and Enter and `a` act on the hovered
-/// row. With no hovered row they are consumed and do nothing. There is no
-/// destination filter and no collection dropdown on Home, so Space passes to
-/// the core's router.
-fn route_home_panel_key(state: &LibraryState, key: &DomKey, pointer: &PointerTarget) -> KeyOutcome {
-    let target = core_target(pointer);
-    if key.key == "/" && bare(key) {
-        state.open_library_filter();
-        return KeyOutcome::Handled;
-    }
-    if key.key == " " {
-        // No collection dropdown on Home (row 6.2): Space keeps its core
-        // effect, as it does under the Queue.
-        return KeyOutcome::Core(target);
-    }
-    if !bare(key) {
-        return KeyOutcome::Core(target);
-    }
-    if let Some(mv) = cursor_move(&key.key) {
-        // The scroll keys scroll the destination's list under the pointer
-        // (design D2, step 3, D6). Anywhere else they are the core's keys.
-        if pointer.list != Some(PointerList::Home) {
-            return KeyOutcome::Core(target);
-        }
-        state.step_home_scroll(mv);
-        return KeyOutcome::Handled;
-    }
-    match key.key.as_str() {
-        "Enter" => {
-            if let Some(row) = hovered_home_row(state, pointer) {
-                state.play_home_row(row);
-            }
-            KeyOutcome::Handled
-        }
-        "a" => {
-            if let Some(row) = hovered_home_row(state, pointer) {
-                state.queue_home_row(row);
-            }
-            KeyOutcome::Handled
-        }
-        _ => KeyOutcome::Core(target),
-    }
-}
-
-/// The Home row the pointer rests on (design D1, D2): the row its marker names,
-/// resolved against the painted rows. `None` while the pointer is over no Home
-/// row — over another list, over a heading, or over no row at all.
-#[must_use]
-fn hovered_home_row(state: &LibraryState, pointer: &PointerTarget) -> Option<GuiHomeRowIdFrame> {
-    if pointer.list != Some(PointerList::Home) {
-        return None;
-    }
-    state.home_row_id(pointer.row.as_deref()?)
 }
 
 /// Route a key while the filter field holds the keyboard (design D3, step 2).
@@ -450,7 +392,11 @@ fn route_panel_key(
         return outcome;
     }
     match list.as_ref().map(|list| &list.destination) {
-        Some(GuiDestinationList::Home(_)) => route_home_panel_key(state, key, pointer),
+        // Home paints through LIBRARY LIST (task 6.4): its keys are the one
+        // list map's, which ran before this route, so nothing here answers a
+        // key for it. No carried Library list paints no Library keys either:
+        // the core takes every one of them (design D2, D10).
+        Some(GuiDestinationList::Home(_)) | None => KeyOutcome::Core(core_target(pointer)),
         Some(GuiDestinationList::Emby(_)) => {
             super::emby_keys::route_emby_panel_key(state, key, pointer)
         }
@@ -467,9 +413,6 @@ fn route_panel_key(
             super::feeds_keys::route_feeds_panel_key(state, key, pointer)
         }
         Some(GuiDestinationList::Music(_)) => route_music_panel_key(state, key, pointer),
-        // No carried Library list paints no Library keys: the core takes
-        // every one of them (design D2, D10).
-        None => KeyOutcome::Core(core_target(pointer)),
     }
 }
 

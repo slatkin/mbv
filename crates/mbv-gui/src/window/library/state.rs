@@ -27,7 +27,6 @@ use crate::window::sections::Sections;
 
 use std::sync::Arc;
 
-use super::home_list::HomeListRow;
 use super::lettered::LetteredItemRow;
 use super::list::{LetteredRow, LibraryRow, MusicRowsFacts};
 use super::row_memo::RowsMemo;
@@ -154,8 +153,6 @@ pub struct LibraryState {
     /// (emby-favourites design D6): the list keeps them apart from the
     /// destination's All stores, so pressing All finds the All list as it was.
     pub favourites_views: Signal<super::favourites::FavouritesViews>,
-    /// The Home list's interaction state (`home.ts`'s `homeUi`).
-    pub home_ui: Signal<super::home::HomeUiState>,
     /// The Emby list's interaction state (`emby.ts`'s `embyUi`).
     pub emby_ui: Signal<super::emby::EmbyUiState>,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
@@ -172,9 +169,6 @@ pub struct LibraryState {
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
-    /// The Home list's row memo (`home-list.ts`'s `homeRowsOf`), keyed on the
-    /// filter text.
-    pub home_rows_memo: RowsMemo<HomeListRow, String>,
     /// The Emby list's row memo (`emby-list.ts`'s `embyRowsOf`), keyed on the
     /// filter text.
     pub emby_rows_memo: RowsMemo<LetteredRow<LetteredItemRow<GuiEmbyRowFrame>>, String>,
@@ -241,7 +235,6 @@ impl LibraryState {
             music_scroll: Signal::new(initial_list_scroll()),
             scrolls: super::scroll::LibraryScrolls::new(),
             favourites_views: Signal::new(super::favourites::FavouritesViews::new()),
-            home_ui: Signal::new(super::home::HomeUiState::initial()),
             emby_ui: Signal::new(super::emby::initial_emby_ui()),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
             audiobooks_ui: Signal::new(super::audiobooks::AudiobooksUiState::initial()),
@@ -249,7 +242,6 @@ impl LibraryState {
             feeds_ui: Signal::new(super::feeds::initial_feeds_ui()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
-            home_rows_memo: RowsMemo::default(),
             emby_rows_memo: RowsMemo::default(),
             shows_rows_memo: RowsMemo::default(),
             audiobooks_rows_memo: RowsMemo::default(),
@@ -649,16 +641,19 @@ impl LibraryState {
     /// `current_tab`, so they share this one reset. The first value seen only
     /// sets the baseline, so a window start paints the restored destination as
     /// the launch left it.
-    pub fn settle_destination_tab(&self, current_tab: Option<usize>) {
+    #[must_use]
+    pub fn settle_destination_tab(&self, current_tab: Option<usize>) -> bool {
         let mut last = self.last_destination_tab;
         let previous = *last.peek();
         if previous == Some(current_tab) {
-            return;
+            return false;
         }
         last.set(Some(current_tab));
         if previous.is_some() {
             self.reset_for_destination();
+            return true;
         }
+        false
     }
 
     /// Close the Narrow Hero overlay (design D3): Esc while it paints, and a press
@@ -728,6 +723,21 @@ impl LibraryState {
         }
     }
 
+    /// Play a Home row (design D12): Enter's play, and a double-click's. The
+    /// Home Hero's own Play control sends the same command, so the two cannot
+    /// drift.
+    pub fn play_home_row(&self, row_id: crate::bridge::frame::library::GuiHomeRowIdFrame) {
+        self.link
+            .library(GuiLibraryCommand::HomePlay { row: row_id.into() });
+    }
+
+    /// Add a Home row to the queue's tail (design D12): `a` and the Hero's Add
+    /// to queue.
+    pub fn queue_home_row(&self, row_id: crate::bridge::frame::library::GuiHomeRowIdFrame) {
+        self.link
+            .library(GuiLibraryCommand::HomeQueue { row: row_id.into() });
+    }
+
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu
     /// closes and the Narrow Hero overlay paints for the row the right-click
     /// selected. It is the only way the overlay opens.
@@ -747,18 +757,18 @@ impl LibraryState {
         ui.with_mut(|ui| ui.row_menu = None);
     }
 
-    /// Run the right-click menu's entry at `index` for the item it opened on: the
-    /// same menu-entry command the Hero's menu sends, resolved by that item's
-    /// stable id in the core. The menu closes behind the press.
-    pub fn run_library_row_menu_entry(&self, index: usize) {
-        let row_menu = self.ui.peek().row_menu.clone();
-        self.close_library_row_menu();
-        if let Some(row_menu) = row_menu {
-            self.link.library(GuiLibraryCommand::MenuEntry {
-                row: row_menu.row,
-                index,
-            });
-        }
+    /// Run the right-click menu's entry at `index` for the row the core's own
+    /// menu frame names: the same menu-entry command the Hero's menu sends,
+    /// resolved by that row's stable id in the core. The panel passes the row it
+    /// painted, so a list level's menu and an old painter's menu run the same
+    /// command.
+    pub fn run_library_row_menu_entry(
+        &self,
+        row: crate::gui_core::GuiLibraryMenuRow,
+        index: usize,
+    ) {
+        self.link
+            .library(GuiLibraryCommand::MenuEntry { row, index });
     }
 }
 
