@@ -25,6 +25,9 @@
 
 mod heart;
 
+#[cfg(test)]
+mod tests;
+
 use dioxus_native::prelude::*;
 
 use crate::art::backdrop::BackdropStyle;
@@ -167,20 +170,25 @@ fn menu_entries(menu: &[GuiHeroMenuEntryFrame]) -> Vec<MenuEntry> {
         .collect()
 }
 
+/// One action's press (design D7): the action's own id goes back as
+/// `GuiHeroAct::Action`, so the core resolves the action the user pressed.
+fn action_press(action: &GuiHeroActionFrame, send: Callback<GuiHeroAct>) -> Callback<()> {
+    let id = action.id.clone();
+    Callback::new(move |()| {
+        send.call(GuiHeroAct::Action(id.clone()));
+    })
+}
+
 /// One action's pill (design D5, D7): the label the frame carries, in the
 /// look the id's mechanic takes, whose press sends the action's own id.
 fn action_pill(action: &GuiHeroActionFrame, send: Callback<GuiHeroAct>) -> Element {
     let (tone, glyph) = action_look(&action.id);
-    let press = send;
-    let id = action.id.clone();
     rsx! {
         Pill {
             label: action.label.clone(),
             tone,
             glyph,
-            press: Some(Callback::new(move |()| {
-                press.call(GuiHeroAct::Action(id.clone()));
-            })),
+            press: Some(action_press(action, send)),
         }
     }
 }
