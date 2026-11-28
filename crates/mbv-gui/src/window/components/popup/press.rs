@@ -17,3 +17,6 @@ pub(in crate::window::components::popup) fn inside_press(
         on_press.call(());
     }
 }
+
+#[cfg(test)]
+mod tests;
