@@ -1,0 +1,112 @@
+//! Tests of the Audiobooks, Podcasts, and Feeds destinations' neutral list acts
+//! (gui-component-architecture design D7, task 13.14): the core resolves an act
+//! keyed by a row's stable identity to the command the destination's own press
+//! path sends, so the identity the frame carries is the one the play addresses.
+//! The projections read the seeded `App` data alone, so no Service, worker, or
+//! mock transport runs.
+
+use super::*;
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::GuiListAct;
+
+/// The command the active destination resolves `act` to over `app`.
+fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    with_stub_gui(app, |core| core.resolve_library_list(act))
+}
+
+/// A stub `App` whose book library 0 is the active destination and holds one
+/// book.
+fn audiobooks_app() -> App {
+    let mut app = make_app_stub();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_abs_books_for_test(
+        0,
+        &[("book-a", "A Book", Some("An Author"), "Author", 60.0, None)],
+    );
+    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(0));
+    app
+}
+
+/// A stub `App` whose podcast library 1 is the active destination and holds one
+/// show with one episode.
+fn podcasts_app() -> App {
+    let mut app = make_app_stub();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_podcast_shows_for_test(1, &[("show-a", "Show A")]);
+    app.seed_gui_podcast_episodes_for_test(
+        1,
+        "show-a",
+        None,
+        &[("a-old", "A Old", None, Some(1_700_000_000), Some(600.0))],
+    );
+    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app
+}
+
+/// A stub `App` whose Feeds tab is the active destination and holds one
+/// subscription whose fetch landed one entry.
+fn feeds_app() -> App {
+    let mut app = make_app_stub();
+    app.seed_gui_feeds_for_test(&[("Feed A", "https://example.test/a")]);
+    app.seed_active_tab_for_test(TabSelection::Feeds);
+    app.send_gui_feed_fetch_result_for_test(0, &[("a-old", Some(100))]);
+    assert!(
+        app.drain_feed_tab_results_for_test(),
+        "the fetch's result drained"
+    );
+    app
+}
+
+/// Contract (design D7): a double-click on a book row plays the book the row
+/// names, addressed by the book's stable id.
+#[test]
+fn an_audiobooks_book_row_activate_plays_the_book() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = audiobooks_app();
+    let key = gui_audiobooks_projection(&mut app, 0).rows[0].id.clone();
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
+        Some(GuiLibraryCommand::AbsPlay {
+            lib_idx: 0,
+            item_id: "book-a".to_string(),
+        })
+    );
+}
+
+/// Contract (design D7): a double-click on an episode row plays the episode the
+/// row names, addressed by its `(show, episode)` identity — an episode id alone
+/// names no row across shows.
+#[test]
+fn a_podcasts_episode_row_activate_plays_the_episode_by_its_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcasts_app();
+    let key = gui_podcasts_projection(&mut app, 1).rows[0].id.clone();
+    let identity = GuiPodcastEpisodeId::new("show-a".to_string(), "a-old".to_string());
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
+        Some(GuiLibraryCommand::PodcastsPlay {
+            lib_idx: 1,
+            item_id: identity.encode(),
+        })
+    );
+}
+
+/// Contract (design D7): a double-click on an entry row plays the entry the row
+/// names, addressed by its `(subscription url, guid)` identity — two
+/// subscriptions can publish the same guid.
+#[test]
+fn a_feeds_entry_row_activate_plays_the_entry_by_its_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = feeds_app();
+    let key = gui_feeds_projection_seeded(&app).list.rows[0].id.clone();
+    let identity = GuiFeedEntryId::new("https://example.test/a".to_string(), "a-old".to_string());
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
+        Some(GuiLibraryCommand::FeedsPlay {
+            item_id: identity.encode(),
+        })
+    );
+}
