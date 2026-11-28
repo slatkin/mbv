@@ -343,7 +343,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   `assets/app.css` (task 4.2).
 - [x] 13.19 CONTROL BASE: press intent, disabled, hover look hook (task 4.4).
 - [x] 13.20 FIELD BASE: draft, clear, commit, cancel, focus while open (task 4.8).
-- [ ] 13.21 POPUP BASE (MENU and DIALOG): anchor, outside press closes, the topmost entry takes
+- [x] 13.21 POPUP BASE (MENU and DIALOG): anchor, outside press closes, the topmost entry takes
   the press, entry intent (task 4.9).
 - [x] 13.22 BAR BASE: lead, title, and trail slots as data (task 4.12).
 - [ ] 13.23 SETTINGS ROW: its contract test (task 4.13).
