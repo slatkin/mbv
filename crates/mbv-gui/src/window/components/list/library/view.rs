@@ -1,0 +1,165 @@
+//! LIBRARY LIST's view (design D1, D2, D4, D6, D7, D10, D11): the level's one
+//! entry, over one neutral frame.
+//!
+//! The view builds the list's data — its filtered rows, its heights, its rail,
+//! its notice, its sink — and paints the base's viewport with it, the rail
+//! beside the scroller, and the header band above both. The scroll position,
+//! the filter text, the pick, and the open nodes come from the window's list
+//! map, and the three DOM reports go back into it: the measured viewport, the
+//! native offset, and the rows in view (which the base sends to the core as the
+//! row art scope's report, design D6).
+//!
+//! The level's look is a value at this root (design D10): a lettered list keeps
+//! the base's letter-heading tokens, and a list whose headings are section names
+//! paints the section tokens, which is the look Home's headings paint today. The
+//! rail's tokens are the level's own. No colour, size, or radius is named
+//! outside a token.
+
+use std::sync::Arc;
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::window::channel::CoreLink;
+use crate::window::components::list::library::header::library_list_header;
+use crate::window::components::list::library::heights::library_heights;
+use crate::window::components::list::library::rail::LibraryLetterRail;
+use crate::window::components::list::library::rows::{painted_rows, rail_entries};
+use crate::window::components::list::library::source::LibraryListSource;
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
+use crate::window::components::list::{ListRow, ListSink};
+use crate::window::list_states::ListStates;
+
+/// The scroller's padding inside a list that paints a rail, and inside one that
+/// paints none: a rail list keeps its rows off the rail's edge alone, and a list
+/// with no rail keeps them off both.
+const RAIL_PADDING: &str = "8px 0 8px 8px";
+const SHELL_PADDING: &str = "8px 8px 8px 8px";
+
+/// The section-heading look a list whose frame carries no rail paints: the
+/// heading cells' type values, which the base's heading reads (design D10).
+const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
+
+/// One Library destination's list (design D1, D4): the header band, the rows
+/// over native scroll, and the letter rail where the frame carries one.
+#[component]
+pub fn LibraryListView(frame: GuiListFrame) -> Element {
+    let states = consume_context::<ListStates>();
+    let link = consume_context::<CoreLink>();
+    let id = frame.id.clone();
+    let state = states.state(&id);
+    let heights = library_heights(&frame);
+    let lettered = frame.letters.is_some();
+
+    // The list's acts (design D7): every row and control sends one act for this
+    // list, so no painter names a destination.
+    let send = Callback::new({
+        let link = CoreLink::clone(&link);
+        let id = id.clone();
+        move |act: GuiListAct| {
+            link.list(GuiListIntent {
+                list: id.clone(),
+                act,
+            });
+        }
+    });
+    let sink = ListSink::new(
+        id.clone(),
+        Callback::new({
+            let link = CoreLink::clone(&link);
+            move |intent: GuiListIntent| link.list(intent)
+        }),
+        Callback::new(|key: GuiRowKey| key),
+    );
+
+    // The painted rows and the rail over them (design D6, D11): the frame's
+    // rows, narrowed by the list's filter text.
+    let rows: Arc<[ListRow<GuiRowKey, ()>]> = painted_rows(&frame, &state.filter).into();
+    let source = LibraryListSource::new(
+        id.clone(),
+        Arc::clone(&rows),
+        frame.notice.clone(),
+        state.clone(),
+        lettered,
+        sink,
+    );
+
+    // The three DOM reports (design D11): the measured viewport, the native
+    // offset, and the rows in view.
+    let measure_states = states.clone();
+    let measure_id = id.clone();
+    let measure_rows = Arc::clone(&rows);
+    let selected = state.selected.clone();
+    let on_measure = Callback::new(move |height: f32| {
+        measure_states.measure(
+            &measure_id,
+            &measure_rows,
+            heights,
+            selected.as_ref(),
+            height,
+        );
+    });
+    let scroll_states = states.clone();
+    let scroll_id = id.clone();
+    let scroll_rows = Arc::clone(&rows);
+    let on_scroll = Callback::new(move |top: f32| {
+        scroll_states.set_scroll(&scroll_id, &scroll_rows, heights, top);
+    });
+    let wiring = ViewportWiring {
+        source: &source,
+        heights,
+        scroll: states.scroll(&id),
+        store: states.store(&id),
+        padding: if lettered {
+            RAIL_PADDING
+        } else {
+            SHELL_PADDING
+        },
+        on_measure,
+        on_scroll,
+        report_rows_in_view: true,
+    };
+
+    // The rail (design D6): a name-sorted list's letters, each anchored on its
+    // first painted row; a press scrolls that row into view.
+    let rail = frame.letters.as_ref().map(|letters| {
+        let entries = rail_entries(&rows, letters);
+        let jump_states = states.clone();
+        let jump_id = id.clone();
+        let jump_rows = Arc::clone(&rows);
+        let jump = Callback::new(move |key: GuiRowKey| {
+            jump_states.reveal(&jump_id, &jump_rows, heights, &key);
+        });
+        (!entries.is_empty()).then(|| {
+            rsx! {
+                LibraryLetterRail {
+                    letters: entries,
+                    jump,
+                }
+            }
+        })
+    });
+    let rail = rail.flatten();
+
+    // The base or the rail, inside the row that holds both.
+    let shell = rsx! {
+        div {
+            class: "flex min-h-0 flex-1",
+            style: "overflow: hidden;",
+            {list_viewport(&wiring)}
+            {rail}
+        }
+    };
+
+    let tokens = if lettered { "" } else { SECTION_HEADING_TOKENS };
+    rsx! {
+        div {
+            class: "flex min-h-0 min-w-0 flex-1 flex-col",
+            style: "{tokens}",
+            "data-library-list": "",
+            {library_list_header(&frame, &state, &states, send)}
+            {shell}
+        }
+    }
+}

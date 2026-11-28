@@ -72,9 +72,6 @@ const NESTED_GAP_PX: f32 = 8.0;
 /// D3): a top-level row keeps square corners.
 const SELECTED_RADIUS_PX: f32 = 4.0;
 
-/// The heading line's font size, in CSS pixels.
-const HEADING_FONT_PX: f32 = 12.0;
-
 /// One row's host: the row's neutral facts, the window's state, the two subtree
 /// facts, the row's height, and the level's sender.
 ///
@@ -116,12 +113,15 @@ fn spacer() -> Element {
 }
 
 /// A letter or section heading: the muted line the list paints between letter
-/// groups. It paints no press (design D3).
+/// groups or between the sections of a grouped body. It paints no press (design
+/// D3). Its type look is the level's `--list-heading-*` token values (design
+/// D10): the default is the letter heading's mono line, and a level whose
+/// headings name sections sets the section values at its root.
 fn heading(text: &str) -> Element {
     rsx! {
         div {
-            class: "flex items-end font-mono",
-            style: "height: 100%; padding: 0 {ROW_PADDING_PX}px 2px; font-size: {HEADING_FONT_PX}px; color: var(--canvas-type-label);",
+            class: "flex items-end",
+            style: "height: 100%; padding: var(--list-heading-padding); font-family: var(--list-heading-family); font-size: var(--list-heading-size); font-weight: var(--list-heading-weight); letter-spacing: var(--list-heading-spacing); text-transform: var(--list-heading-transform); color: var(--list-heading-tone);",
             "data-list-row": "heading",
             "data-list-heading": "{text}",
             "{text}"

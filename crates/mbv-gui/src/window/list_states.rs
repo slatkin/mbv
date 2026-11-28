@@ -14,14 +14,16 @@
 //! dropdown's *open* facts are the interaction state of the FIELD and MENU the
 //! list paints (the old Library store keeps them the same way).
 //!
-//! The core owns the data selection it derives from: a press sends a
-//! [`GuiListAct`](crate::bridge::intent::GuiListAct) naming the row, and the
-//! window writes the picked row it painted. Nothing here mirrors a section
-//! value.
+//! The scroll position lives in a [`Signal`] of its own per list, so LIST
+//! BASE's drag reads the offset live while a wheel moves it, and a write that
+//! changes nothing marks no subscriber. The signal belongs to the app's root
+//! scope, so it outlives the list component that paints it and keeps a
+//! destination's scroll across a tab switch.
 //!
-//! A write that changes nothing marks no subscriber, so a measurement and the
-//! element's own scroll mirror never chase each other, and the map stays quiet
-//! while a list repaints. The scroll and offset rules themselves are the base's
+//! The core owns the data selection the window writes here from: a press sends
+//! a [`GuiListAct`](crate::bridge::intent::GuiListAct) naming the row, and the
+//! window writes the picked row it painted. Nothing here mirrors a section
+//! value. The scroll and offset rules themselves are the base's
 //! ([`LIST BASE`](crate::window::components::list)): this module holds the
 //! values and calls them.
 
@@ -32,7 +34,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
-    ListScroll, RowHeights, clamp_scroll_top, measure_scroll_top, scroll_top_to_show_cursor,
+    ListScroll, RowHeights, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
+    scroll_top_to_show_cursor,
 };
 
 /// One list's rename draft (design D11): the row whose name is being edited,
@@ -45,12 +48,10 @@ pub struct RenameDraft {
     pub draft: String,
 }
 
-/// One list instance's interaction state (design D11): the facts the window
-/// owns for one [`GuiListId`].
+/// One list instance's interaction state (design D11), the scroll position
+/// aside: the facts the window owns for one [`GuiListId`].
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ListState {
-    /// The list's native scroll offset and the viewport it measured.
-    pub scroll: ListScroll,
     /// The row under the pointer, `None` while it is over no row.
     pub hover: Option<GuiRowKey>,
     /// The row the window picked, `None` while it picked none.
@@ -68,6 +69,16 @@ pub struct ListState {
     pub rename: Option<RenameDraft>,
 }
 
+/// One list's entry in the map: its live scroll store and its other facts.
+#[derive(Clone)]
+struct ListSlot {
+    /// The list's native scroll offset and the measured viewport, in a signal
+    /// of its own so a drag reads it live.
+    scroll: Signal<ListScroll>,
+    /// The list's other facts.
+    facts: ListState,
+}
+
 /// The window's list state store (design D11): every list instance's
 /// interaction state, keyed by its [`GuiListId`]. The root creates it once and
 /// provides it as context; a list level reads its own entry and writes it
@@ -75,13 +86,13 @@ pub struct ListState {
 #[derive(Clone)]
 pub struct ListStates {
     /// The per-list entries.
-    lists: Signal<HashMap<GuiListId, ListState>>,
+    lists: Signal<HashMap<GuiListId, ListSlot>>,
 }
 
 impl std::fmt::Debug for ListStates {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ListStates")
-            .field("lists", &self.lists.peek().len())
+            .field("lists", &self.lists.read().len())
             .finish()
     }
 }
@@ -94,7 +105,7 @@ impl Default for ListStates {
 
 impl ListStates {
     /// The store a window start builds: no list has painted yet, so every
-    /// entry is the empty one.
+    /// entry starts empty.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -102,14 +113,46 @@ impl ListStates {
         }
     }
 
-    /// One list's interaction state: its entry, or the empty state while the
-    /// list has not painted.
+    /// One list's facts: its entry, or the empty state while the list has not
+    /// painted.
     #[must_use]
     pub fn state(&self, id: &GuiListId) -> ListState {
-        self.lists.peek().get(id).cloned().unwrap_or_default()
+        self.lists
+            .read()
+            .get(id)
+            .map(|slot| slot.facts.clone())
+            .unwrap_or_default()
     }
 
-    /// Change one list's entry, marking its readers only when a value changed.
+    /// One list's live scroll store: the entry's own signal, created on the
+    /// first read so the drag, the keys, and the measurement share one value.
+    /// The signal belongs to the app's root scope, so it outlives this paint.
+    #[must_use]
+    pub fn store(&self, id: &GuiListId) -> Signal<ListScroll> {
+        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
+        if let Some(scroll) = held {
+            return scroll;
+        }
+        let scroll = Signal::new_in_scope(initial_list_scroll(), ScopeId::APP);
+        let mut lists = self.lists;
+        lists.with_mut(|lists| {
+            lists.entry(id.clone()).or_insert(ListSlot {
+                scroll,
+                facts: ListState::default(),
+            });
+        });
+        // A slot another paint created first owns its own store.
+        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
+        held.unwrap_or(scroll)
+    }
+
+    /// One list's current scroll position and measured viewport.
+    #[must_use]
+    pub fn scroll(&self, id: &GuiListId) -> ListScroll {
+        *self.store(id).read()
+    }
+
+    /// Change one list's facts, marking its readers only when a value changed.
     fn write(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
         let held = self.state(id);
         let mut next = held.clone();
@@ -117,11 +160,26 @@ impl ListStates {
         if next == held {
             return;
         }
-        let id = id.clone();
+        let scroll = self.store(id);
         let mut lists = self.lists;
         lists.with_mut(|lists| {
-            lists.insert(id, next);
+            lists
+                .entry(id.clone())
+                .or_insert_with(|| ListSlot {
+                    scroll,
+                    facts: ListState::default(),
+                })
+                .facts = next;
         });
+    }
+
+    /// Write a scroll position into a list's store, marking its readers only
+    /// when a value changed.
+    fn write_scroll(&self, id: &GuiListId, next: ListScroll) {
+        let mut store = self.store(id);
+        if *store.peek() != next {
+            store.set(next);
+        }
     }
 
     /// Write a scroll offset into a list's store, held inside the list's range:
@@ -134,12 +192,12 @@ impl ListStates {
         heights: RowHeights,
         scroll_top: f32,
     ) {
-        let held = self.state(id).scroll;
+        let held = self.scroll(id);
         let settled = ListScroll {
             scroll_top: clamp_scroll_top(rows, heights, scroll_top, held.viewport_height),
             viewport_height: held.viewport_height,
         };
-        self.write(id, |state| state.scroll = settled);
+        self.write_scroll(id, settled);
     }
 
     /// Report a list's measured viewport height: the rows in view follow it,
@@ -153,12 +211,12 @@ impl ListStates {
         selected: Option<&Key>,
         viewport_height: f32,
     ) {
-        let held = self.state(id);
+        let held = self.scroll(id);
         let settled = ListScroll {
-            scroll_top: measure_scroll_top(rows, heights, selected, held.scroll, viewport_height),
+            scroll_top: measure_scroll_top(rows, heights, selected, held, viewport_height),
             viewport_height,
         };
-        self.write(id, |state| state.scroll = settled);
+        self.write_scroll(id, settled);
     }
 
     /// Scroll a list so `key` shows whole: the offset a rail press, a reveal,
@@ -170,7 +228,7 @@ impl ListStates {
         heights: RowHeights,
         key: &Key,
     ) {
-        let held = self.state(id).scroll;
+        let held = self.scroll(id);
         let settled = ListScroll {
             scroll_top: scroll_top_to_show_cursor(
                 rows,
@@ -181,7 +239,7 @@ impl ListStates {
             ),
             viewport_height: held.viewport_height,
         };
-        self.write(id, |state| state.scroll = settled);
+        self.write_scroll(id, settled);
     }
 
     /// Pick one row, or clear the pick with `None`.

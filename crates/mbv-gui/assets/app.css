@@ -263,6 +263,17 @@
 	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
 	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
+	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
+	--list-heading-family: var(--font-mono); /* a heading's face */
+	--list-heading-size: 12px; /* a heading's size */
+	--list-heading-weight: 400; /* a heading's weight */
+	--list-heading-spacing: normal; /* a heading's letter spacing */
+	--list-heading-transform: none; /* a heading's text case */
+	--list-heading-tone: var(--canvas-type-label); /* a heading's ink */
+	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
+	--list-rail-letter-size: 11px; /* the rail letter's size */
+	--list-rail-letter-tone: var(--canvas-muted); /* an enabled rail letter's ink */
+	--list-rail-letter-tone-disabled: #4f5b58; /* a rail letter no row carries */
 }
 
 [data-queue-list] {
