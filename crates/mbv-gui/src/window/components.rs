@@ -50,6 +50,7 @@ pub mod library_tracklist;
 pub mod library_view_dropdown;
 pub mod library_virtual_list;
 pub mod library_workspace_table;
+pub mod list;
 pub mod list_frame_notices;
 pub mod list_row;
 pub mod panel;

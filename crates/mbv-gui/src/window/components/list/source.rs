@@ -1,0 +1,39 @@
+//! The sealed list-source trait (design D2): what a list level hands the base.
+//!
+//! A source is the level's whole data — its list identity, its rows in paint
+//! order, the capabilities it turns on, and where its acts go. The base reads
+//! it as data and paints it; it never asks the level for markup. The trait is
+//! sealed ([`super::private::Sealed`]), so only the levels inside `list` can be
+//! a list.
+
+use std::fmt::{Debug, Display};
+use std::hash::Hash;
+
+use crate::bridge::frame::list::GuiListId;
+
+use super::{ListCaps, ListRow, ListSink, RowExtra};
+
+/// One list level's data (design D2): the list instance, its rows, the
+/// mechanics it paints, and its intent sink.
+pub trait ListSource: super::private::Sealed + 'static {
+    /// The level's stable row identity: `GuiRowKey` for a Library list,
+    /// `QueueSlotId` for the Queue. `Display` gives the pointer marker's row
+    /// token.
+    type Key: Clone + Eq + Hash + Display + Debug + 'static;
+
+    /// The level's own row cells.
+    type Extra: RowExtra;
+
+    /// The list instance's identity: the state key and the pointer marker's
+    /// list token.
+    fn id(&self) -> &GuiListId;
+
+    /// The list's rows, in paint order.
+    fn rows(&self) -> &[ListRow<Self::Key, Self::Extra>];
+
+    /// The mechanics the level turns on (design D2, D3).
+    fn caps(&self) -> ListCaps;
+
+    /// Where the level's acts go (design D2, D7).
+    fn sink(&self) -> ListSink<Self::Key>;
+}
