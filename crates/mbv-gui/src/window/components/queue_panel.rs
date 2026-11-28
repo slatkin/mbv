@@ -47,8 +47,8 @@
 //! resolves to its `rowPlay` target right after its row's slot. The switcher
 //! always paints and
 //! so always claims a pointer; the close control claims one only while it acts,
-//! so the panel marks it only then. The open row menu's entries
-//! (`QueueRowMenu`, presentation-only) report their `rowMenuEntry` indices
+//! so the panel marks it only then. The open row menu's entries (MENU's
+//! canvas look, presentation-only) report their `rowMenuEntry` indices
 //! through this panel's region set's overlay 0, and the open Queue chooser's
 //! entries (`QueueChooserMenu`, presentation-only) report through overlay 1 —
 //! the same technique `TrackChips` uses for its popover rows — so they land

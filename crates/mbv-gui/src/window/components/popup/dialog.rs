@@ -159,14 +159,17 @@ pub fn Dialog(props: DialogProps) -> Element {
         Attribute::new("data-popup", look.popup().name(), None, false),
         Attribute::new("data-dialog", look.name(), None, false),
     ];
+    // A raised dialog is a modal: it names itself and blocks the rest. The
+    // attach screen paints in place of the panels, so it is no dialog at all.
+    if look.modal() {
+        attrs.push(Attribute::new("role", "dialog", None, false));
+        attrs.push(Attribute::new("aria-modal", "true", None, false));
+        attrs.push(Attribute::new("aria-label", props.label, None, false));
+    }
     attrs.extend(props.attrs.iter().cloned());
     let style = card_style(&PopupPlacement::default());
-    let modal = if look.modal() { "true" } else { "false" };
     rsx! {
         div {
-            role: "dialog",
-            "aria-modal": modal,
-            "aria-label": "{props.label}",
             style: "{style}",
             ..attrs,
             div {

@@ -10,8 +10,7 @@
 //! or remote role.
 //!
 //! The popover hangs under the button (`top`), as the Queue chooser's dropdown
-//! hangs under its switcher, in the shared `ChooserMenu` card over shared
-//! `ChooserRow`s (change `gui-shared-chooser-menu`, D1–D3). Each row reports its
+//! hangs under its switcher, in MENU's chooser look. Each row reports its
 //! `targetChoice` index as its `data-chooser-entry` — the
 //! core resolves a row press against the same live choice list the frame
 //! carries — under the control's one overlay key, first inserted when the

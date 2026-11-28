@@ -9,7 +9,6 @@ pub mod confirm_overlay;
 pub mod control;
 pub mod cursor_reveal;
 pub mod daemon_lost_overlay;
-pub mod dialog_frame;
 pub mod field;
 pub mod folded_queue;
 pub mod gesture;
