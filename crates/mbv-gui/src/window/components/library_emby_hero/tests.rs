@@ -41,7 +41,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::library::hero::hero_command;
-use crate::window::library::lettered::{EmbyList, LetteredDestination};
+use crate::window::library::lettered::{EmbyList, LetteredItem};
 use crate::window::library::state::LibraryState;
 use crate::window::sections::{SectionRef, Sections};
 

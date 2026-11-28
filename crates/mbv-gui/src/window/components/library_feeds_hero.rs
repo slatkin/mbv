@@ -21,7 +21,7 @@ use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_workspace_table::{LibraryWorkspaceTable, WorkspaceRow};
 use crate::window::library::hero::hero_command;
-use crate::window::library::lettered::{FeedsList, LetteredDestination};
+use crate::window::library::lettered::{FeedsList, LetteredItem};
 use crate::window::library::parts::{library_feeds_detail, library_feeds_list};
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerList;

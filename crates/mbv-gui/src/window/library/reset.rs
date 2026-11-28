@@ -9,7 +9,6 @@
 use dioxus_native::prelude::*;
 
 use super::audiobooks::AudiobooksUiState;
-use super::emby::EmbyUiState;
 use super::feeds::FeedsUiState;
 use super::podcasts::PodcastsUiState;
 use super::scroll::initial_list_scroll;
@@ -20,10 +19,11 @@ use crate::window::list_states::ListStates;
 /// Reset every Library interaction store to its mounted value, the list scroll
 /// stores included (`reset.ts`'s `resetLibraryInteraction`). The Search store
 /// resets with its port (row 6.8); the stores this build holds are the Music,
-/// Emby, Shows, Audiobooks, Podcasts, and Feeds interaction states, their
+/// Shows, Audiobooks, Podcasts, and Feeds interaction states, their
 /// lists' scroll stores, and the window's list map, which holds every list's
 /// scroll, filter, pick, open nodes, and open dropdown (`gui-component-
-/// architecture` design D11). The lists and the Workspaces keep no cursor, so
+/// architecture` design D11) — the plain Emby library's list included, which
+/// paints through LIBRARY LIST. The lists and the Workspaces keep no cursor, so
 /// no cursor resets here.
 pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     lists.reset();
@@ -31,8 +31,6 @@ pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     ui.set(LibraryUiState::initial());
     let mut music_scroll = state.music_scroll;
     music_scroll.set(initial_list_scroll());
-    let mut emby_ui = state.emby_ui;
-    emby_ui.set(EmbyUiState::initial());
     let mut shows_ui = state.shows_ui;
     shows_ui.set(ShowsUiState::initial());
     let mut audiobooks_ui = state.audiobooks_ui;
@@ -41,8 +39,6 @@ pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     podcasts_ui.set(PodcastsUiState::initial());
     let mut feeds_ui = state.feeds_ui;
     feeds_ui.set(FeedsUiState::initial());
-    let mut emby_scroll = state.scrolls.emby;
-    emby_scroll.set(initial_list_scroll());
     let mut shows_scroll = state.scrolls.shows;
     shows_scroll.set(initial_list_scroll());
     let mut audiobooks_scroll = state.scrolls.audiobooks;

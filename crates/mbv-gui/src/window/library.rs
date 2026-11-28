@@ -6,8 +6,6 @@
 pub mod audiobooks;
 pub mod audiobooks_keys;
 pub mod audiobooks_workspace;
-pub mod emby;
-pub mod emby_keys;
 pub mod episode;
 pub mod favourites;
 pub mod feeds;

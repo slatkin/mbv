@@ -25,7 +25,7 @@ use crate::window::input::KeyOutcome;
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, is_list_and_hero_key, route_panel_list_key};
-use super::lettered::{FeedsList, LetteredDestination, LetteredItemRow};
+use super::lettered::{FeedsList, LetteredItem, LetteredItemRow};
 use super::parts::{library_feeds_detail, library_feeds_list};
 use super::state::LibraryState;
 use crate::window::components::list::viewport::ListMove;

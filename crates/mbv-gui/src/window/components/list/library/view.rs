@@ -20,14 +20,14 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::{painted_rows, rail_entries};
 use crate::window::components::list::library::source::LibraryListSource;
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 
@@ -53,11 +53,19 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
     let lettered = frame.letters.is_some();
 
     // The list's acts (design D7): every row and control sends one act for this
-    // list, so no painter names a destination.
+    // list, so no painter names a destination. A sort reorders the whole list,
+    // so the list returns to its first row as the old painters did
+    // (gui-flat-list-sort design D7): the offset is the window's own (design
+    // D11), and the rows are the core's.
     let send = Callback::new({
         let link = CoreLink::clone(&link);
         let id = id.clone();
+        let sort_states = states.clone();
+        let sort_id = id.clone();
         move |act: GuiListAct| {
+            if matches!(act, GuiListAct::Header(GuiListHeaderAct::Sort(_))) {
+                reset_scroll_top(sort_states.store(&sort_id));
+            }
             link.list(GuiListIntent {
                 list: id.clone(),
                 act,

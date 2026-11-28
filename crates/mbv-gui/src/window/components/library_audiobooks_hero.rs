@@ -34,7 +34,7 @@ use crate::window::components::library_workspace_table::{
 };
 use crate::window::library::audiobooks_workspace::{marked_chapter_of, workspace_of};
 use crate::window::library::hero::hero_command;
-use crate::window::library::lettered::{AudiobooksList, LetteredDestination};
+use crate::window::library::lettered::{AudiobooksList, LetteredItem};
 use crate::window::library::parts::library_audiobooks_detail;
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerList;

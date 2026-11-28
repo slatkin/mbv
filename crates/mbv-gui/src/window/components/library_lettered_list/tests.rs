@@ -1,10 +1,11 @@
-//! Headless tests of the lettered list (D16), one suite over the four
-//! destinations (`gui-tech-debt-simplification` design D10): the plain Emby
-//! library, Audiobooks, Podcasts, and Feeds paint the same body. Each common
-//! contract runs once over the destinations that carry it, and the facts a
-//! destination alone owns (Emby's feed-group mode and row menu, Audiobooks'
-//! disabled rail letters and pointer markers) stay beside it in their own
-//! modules.
+//! Headless tests of the lettered list (D16), one suite over the destinations
+//! that still paint it (`gui-tech-debt-simplification` design D10): Audiobooks,
+//! Podcasts, and Feeds paint the same body. Each common contract runs once over
+//! the destinations that carry it, and the facts a destination alone owns
+//! (Audiobooks' disabled rail letters and pointer markers) stay beside it in
+//! their own modules. The plain Emby library, Audiobooks, and Podcasts paint
+//! through LIBRARY LIST (`gui-component-architecture` task 6.4b), whose suite is
+//! section 13's.
 //!
 //! The IPC of the earlier tests is the mock core link here; a headless
 //! document cannot fire a DOM click, so the press, play, jump, and menu
@@ -24,9 +25,8 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame, GuiCollections,
-    GuiDestinationList, GuiEmbyDetail, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame,
-    GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail, GuiLibraryList,
-    GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame, GuiRowMediaKindFrame,
+    GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail,
+    GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame, GuiRowMediaKindFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
@@ -35,7 +35,7 @@ use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::library_lettered_list::LibraryLetteredList;
 use crate::window::layout::LayoutEpoch;
 use crate::window::library::lettered::{
-    AudiobooksList, EmbyList, FeedsList, LetteredDestination, LetteredItemRow, PodcastsList,
+    AudiobooksList, FeedsList, LetteredDestination, LetteredItemRow, PodcastsList,
 };
 use crate::window::library::list::LetteredRow;
 use crate::window::library::state::LibraryState;
@@ -43,7 +43,6 @@ use crate::window::sections::SectionRef;
 use crate::window::sections::Sections;
 
 mod audiobooks;
-mod emby;
 mod hosts;
 
 /// The context handles the root hands the test: the Library store and the
@@ -69,7 +68,6 @@ const FIXTURE_CSS: &str = concat!(
     ".absolute { position: absolute; }",
     ".overflow-hidden { overflow: hidden; }",
     ".truncate { width: 100%; }",
-    "[data-library-emby-list] { height: 120px; }",
     "[data-library-abs-list] { height: 120px; }",
     "[data-library-podcasts-list] { height: 120px; }",
     "[data-library-feeds-list] { height: 120px; }",
@@ -78,7 +76,6 @@ const FIXTURE_CSS: &str = concat!(
 /// The destination the root paints, because each list is a typed component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Which {
-    Emby,
     Audiobooks,
     Podcasts,
     Feeds,
@@ -118,9 +115,6 @@ fn list_app(props: FixtureProps) -> Element {
     provide_context(epoch);
     handle.borrow_mut().replace((state, epoch));
     match which {
-        Which::Emby => rsx! {
-            LibraryLetteredList::<EmbyList> {}
-        },
         Which::Audiobooks => rsx! {
             LibraryLetteredList::<AudiobooksList> {}
         },
@@ -422,61 +416,6 @@ fn built<D: Host>(list: D::List, detail: D::Detail) -> Fixture<D> {
     fixture.poll_until_idle();
     fixture.carry(list, detail);
     fixture
-}
-
-/// One Emby plain-mode movie row.
-fn emby_movie(
-    id: &str,
-    title: &str,
-    year: &str,
-    sort_letter: char,
-    art: GuiRowArtFrame,
-) -> GuiEmbyRowFrame {
-    GuiEmbyRowFrame {
-        art,
-        media: GuiRowMediaKindFrame::Video,
-        id: id.to_owned(),
-        title: title.to_owned(),
-        subtitle: Some(year.to_owned()),
-        date: None,
-        sort_letter: Some(sort_letter),
-        kind: GuiEmbyRowKindFrame::Media,
-        state: GuiHomeRowStateFrame::Ordinary,
-    }
-}
-
-/// The Emby plain mode's sample rows: two `A` movies and one `B` movie.
-fn emby_movies() -> Vec<GuiEmbyRowFrame> {
-    vec![
-        emby_movie("m1", "Alien", "1979", 'A', GuiRowArtFrame::Loading),
-        emby_movie("m2", "Amélie", "2001", 'A', GuiRowArtFrame::NoSource),
-        emby_movie("m3", "Brazil", "1985", 'B', GuiRowArtFrame::NoSource),
-    ]
-}
-
-/// The Emby list part in one mode over `rows` (row 8.1).
-fn emby_frame(feed_group: bool, rows: Vec<GuiEmbyRowFrame>) -> GuiEmbyList {
-    GuiEmbyList {
-        view: crate::gui_core::GuiLibraryView::All,
-        sort: None,
-        lib_idx: 3,
-        library_name: "Movies".to_owned(),
-        collections: None,
-        collection_names: Vec::new(),
-        feed_group,
-        loading: false,
-        failed: false,
-        rows,
-        favourites: None,
-    }
-}
-
-/// The Emby detail part: `selected` picked, and no Hero painted here.
-fn emby_detail(selected: Option<&str>) -> GuiEmbyDetail {
-    GuiEmbyDetail {
-        selected: selected.map(str::to_owned),
-        hero: None,
-    }
 }
 
 /// The book catalog's rows: two books under `A` and one under `B`.

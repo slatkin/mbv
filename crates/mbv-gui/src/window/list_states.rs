@@ -124,6 +124,18 @@ impl ListStates {
         lists.with_mut(HashMap::clear);
     }
 
+    /// Whether any list's `/` field holds the keyboard (design D11): the field
+    /// a level paints opens on its own fact, and it types wherever the pointer
+    /// is, so the router asks the map rather than one list. One field is open at
+    /// a time, because a focus move closes the one it left.
+    #[must_use]
+    pub fn any_filter_open(&self) -> bool {
+        self.lists
+            .peek()
+            .values()
+            .any(|slot| slot.facts.filter_open)
+    }
+
     /// One list's facts: its entry, or the empty state while the list has not
     /// painted.
     #[must_use]

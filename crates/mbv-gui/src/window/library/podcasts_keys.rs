@@ -21,7 +21,7 @@ use crate::window::input::KeyOutcome;
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, route_panel_list_key};
-use super::lettered::{LetteredDestination, LetteredItemRow, PodcastsList};
+use super::lettered::{LetteredItem, LetteredItemRow, PodcastsList};
 use super::parts::{library_podcasts_detail, library_podcasts_list};
 use super::state::LibraryState;
 use crate::window::components::list::viewport::ListMove;

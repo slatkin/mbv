@@ -16,8 +16,8 @@ use crate::gui_core::GuiCollections;
 use crate::gui_core::{GuiCollectionTarget, GuiLibraryView, GuiListSort, GuiSortTarget};
 
 use crate::bridge::frame::library::{
-    GuiAudiobooksRowFrame, GuiCollectionsFrame as _, GuiEmbyRowFrame, GuiEntryRowFrame,
-    GuiLibraryDetail, GuiLibraryList,
+    GuiAudiobooksRowFrame, GuiCollectionsFrame as _, GuiEntryRowFrame, GuiLibraryDetail,
+    GuiLibraryList,
 };
 use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::window::arrangement::GuiArrangement;
@@ -153,8 +153,6 @@ pub struct LibraryState {
     /// (emby-favourites design D6): the list keeps them apart from the
     /// destination's All stores, so pressing All finds the All list as it was.
     pub favourites_views: Signal<super::favourites::FavouritesViews>,
-    /// The Emby list's interaction state (`emby.ts`'s `embyUi`).
-    pub emby_ui: Signal<super::emby::EmbyUiState>,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
     pub shows_ui: Signal<super::shows::ShowsUiState>,
     /// The Audiobooks list's interaction state (`audiobooks.ts`'s
@@ -169,9 +167,6 @@ pub struct LibraryState {
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
-    /// The Emby list's row memo (`emby-list.ts`'s `embyRowsOf`), keyed on the
-    /// filter text.
-    pub emby_rows_memo: RowsMemo<LetteredRow<LetteredItemRow<GuiEmbyRowFrame>>, String>,
     /// The Shows list's row memo (`shows-list.ts`'s `showsRowsOf`).
     pub shows_rows_memo: RowsMemo<ShowsListRow, ShowsRowsFacts>,
     /// The Audiobooks list's row memo (`audiobooks-list.ts`'s
@@ -235,14 +230,12 @@ impl LibraryState {
             music_scroll: Signal::new(initial_list_scroll()),
             scrolls: super::scroll::LibraryScrolls::new(),
             favourites_views: Signal::new(super::favourites::FavouritesViews::new()),
-            emby_ui: Signal::new(super::emby::initial_emby_ui()),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
             audiobooks_ui: Signal::new(super::audiobooks::AudiobooksUiState::initial()),
             podcasts_ui: Signal::new(super::podcasts::initial_podcasts_ui()),
             feeds_ui: Signal::new(super::feeds::initial_feeds_ui()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
-            emby_rows_memo: RowsMemo::default(),
             shows_rows_memo: RowsMemo::default(),
             audiobooks_rows_memo: RowsMemo::default(),
             podcasts_rows_memo: RowsMemo::default(),
@@ -363,25 +356,30 @@ impl LibraryState {
     }
 
     /// Set one flat list's sort (gui-flat-list-sort design D7): the command
-    /// names the target and the chosen sort, and the list's scroll returns to
-    /// the top, because the whole list reorders under it. The filter text
-    /// stays: it narrows the reordered rows.
+    /// names the target and the chosen sort, and a list the old painter still
+    /// scrolls returns to the top, because the whole list reorders under it.
+    /// The filter text stays: it narrows the reordered rows. A list LIBRARY LIST
+    /// paints keeps its offset in the window's list map (design D11), whose
+    /// level resets it when its own sort control sends the act.
     pub fn select_list_sort(&self, target: GuiSortTarget, sort: GuiListSort) {
         self.link
             .library(GuiLibraryCommand::ListSort { target, sort });
-        reset_scroll_top(self.sort_target_scroll(target));
+        if let Some(store) = self.sort_target_scroll(target) {
+            reset_scroll_top(store);
+        }
     }
 
-    /// The scroll store of the list `target` sorts (gui-flat-list-sort design
-    /// D7): the plain Emby list's store serves its feed-group mode too, and
-    /// the Shows New list shares the Shows destination's store.
-    fn sort_target_scroll(&self, target: GuiSortTarget) -> Signal<ListScroll> {
+    /// The scroll store of the old painter's list `target` sorts
+    /// (gui-flat-list-sort design D7): the Shows New list shares the Shows
+    /// destination's store. The plain Emby library, Audiobooks, and Podcasts
+    /// paint through LIBRARY LIST (task 6.4b), so they own no store here.
+    fn sort_target_scroll(&self, target: GuiSortTarget) -> Option<Signal<ListScroll>> {
         match target {
-            GuiSortTarget::Library(_) => self.scrolls.emby,
-            GuiSortTarget::Audiobooks(_) => self.scrolls.audiobooks,
-            GuiSortTarget::Podcasts(_) => self.scrolls.podcasts,
-            GuiSortTarget::Feeds => self.scrolls.feeds,
-            GuiSortTarget::ShowsNew(_) => self.scrolls.shows,
+            GuiSortTarget::Library(_)
+            | GuiSortTarget::Audiobooks(_)
+            | GuiSortTarget::Podcasts(_) => None,
+            GuiSortTarget::Feeds => Some(self.scrolls.feeds),
+            GuiSortTarget::ShowsNew(_) => Some(self.scrolls.shows),
         }
     }
 
@@ -723,21 +721,6 @@ impl LibraryState {
         }
     }
 
-    /// Play a Home row (design D12): Enter's play, and a double-click's. The
-    /// Home Hero's own Play control sends the same command, so the two cannot
-    /// drift.
-    pub fn play_home_row(&self, row_id: crate::bridge::frame::library::GuiHomeRowIdFrame) {
-        self.link
-            .library(GuiLibraryCommand::HomePlay { row: row_id.into() });
-    }
-
-    /// Add a Home row to the queue's tail (design D12): `a` and the Hero's Add
-    /// to queue.
-    pub fn queue_home_row(&self, row_id: crate::bridge::frame::library::GuiHomeRowIdFrame) {
-        self.link
-            .library(GuiLibraryCommand::HomeQueue { row: row_id.into() });
-    }
-
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu
     /// closes and the Narrow Hero overlay paints for the row the right-click
     /// selected. It is the only way the overlay opens.
@@ -773,6 +756,7 @@ impl LibraryState {
 }
 
 mod dropdown;
+mod hero;
 mod hover;
 mod rows;
 

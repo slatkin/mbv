@@ -1,9 +1,11 @@
 //! The lettered destinations' one row model (`gui-tech-debt-simplification`
-//! design D4): Emby, Audiobooks, Podcasts, and Feeds paint the same lettered
-//! list over their own carried rows and their own list, detail, and
-//! interaction state. [`LetteredDestination`] names those parts with four
-//! zero-sized adapters, so the row model and the list's state methods are one
-//! generic body and each destination keeps only its data. The headings
+//! design D4): the plain Emby library, Audiobooks, Podcasts, and Feeds painted
+//! the same lettered list over their own carried rows and their own list,
+//! detail, and interaction state. Emby, Audiobooks, and Podcasts paint through
+//! LIBRARY LIST now (`gui-component-architecture` task 6.4b), so Feeds is the
+//! one destination whose list [`LetteredDestination`] still paints; their
+//! items keep the [`LetteredItem`] half for their surviving Hero (task 8.3).
+//! The headings
 //! and the rail stay one fact the core derives (gui-flat-list-sort design D6,
 //! D8): a name sort paints one heading per run of the same letter and a date
 //! sort paints none, as [`build_lettered_rows`] builds them.
@@ -205,22 +207,48 @@ pub struct LetteredHeader {
     pub aria_label: &'static str,
 }
 
-/// One of the Library's lettered destinations (design D4): the plain Emby
-/// library, Audiobooks, Podcasts, or Feeds. A destination is a zero-sized
-/// adapter that names its carried row, its list and detail parts, its
-/// interaction state, its scroll store, and its own painted data, so the row
-/// model, the list's wiring, and the list component are one generic body over
-/// the four. The adapters compare and copy, so the component names one as its
-/// type parameter.
-pub trait LetteredDestination: Sized + Copy + PartialEq + 'static {
+/// The item half of a lettered destination (`gui-component-architecture` task
+/// 6.4b): the carried detail, the item a Hero's controls name, and the two item
+/// commands. A destination whose list LIBRARY LIST paints keeps only this half
+/// until HERO BASE takes its Hero (task 8.3), because the surviving Hero reads
+/// the detail and the destination's play and queue commands, and no list body.
+/// The adapters compare and copy, so a Hero names one as its type parameter.
+pub trait LetteredItem: Sized + Copy + PartialEq + 'static {
+    /// The destination's detail part: the carried selection and its Hero.
+    type Detail;
+
+    /// The active destination's detail part, or `None` while another
+    /// destination holds the window.
+    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail>;
+
+    /// The row the list paints raised: the core's selected row in `detail`, as
+    /// the frame painted it.
+    fn selected(detail: &Self::Detail) -> Option<&str>;
+
+    /// Whether the detail part carries a Hero (design D12): the Hero's actions
+    /// send only while the frame holds both the selection and a Hero.
+    fn hero_present(detail: &Self::Detail) -> bool;
+
+    /// Play the item `item_id` names: the Hero's Play control, and the list's
+    /// Enter while the old painter still routes it.
+    fn play(state: &LibraryState, item_id: &str);
+
+    /// Add the item `item_id` names to the queue's tail: the Hero's Add to
+    /// queue.
+    fn queue(state: &LibraryState, item_id: &str);
+}
+
+/// One of the Library's lettered destinations whose list the lettered list
+/// component paints (design D4): the Feeds list today. A destination is a
+/// zero-sized adapter that names its carried row, its list and detail parts,
+/// its interaction state, its scroll store, and its own painted data, so the
+/// row model, the list's wiring, and the list component are one generic body.
+pub trait LetteredDestination: LetteredItem {
     /// The carried row the destination paints.
     type Row: CarriedRow + Clone;
 
     /// The destination's list part.
     type List;
-
-    /// The destination's detail part.
-    type Detail;
 
     /// The attribute word the destination's DOM hooks carry (design D4): the
     /// list column (`data-library-<word>-list-column`), the scroll shell's
@@ -253,19 +281,6 @@ pub trait LetteredDestination: Sized + Copy + PartialEq + 'static {
     /// The active destination's list part, or `None` while another
     /// destination holds the window.
     fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List>;
-
-    /// The active destination's detail part, or `None` while another
-    /// destination holds the window.
-    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail>;
-
-    /// The row the list paints raised: the core's selected row in `detail`,
-    /// as the frame painted it.
-    fn selected(detail: &Self::Detail) -> Option<&str>;
-
-    /// Whether the detail part carries a Hero (design D12): the Hero's
-    /// actions send only while the frame holds both the selection and a
-    /// Hero.
-    fn hero_present(detail: &Self::Detail) -> bool;
 
     /// The load facts the destination's list part carries (design D4): the
     /// load line, the failure line, and the empty line each paint while their
@@ -304,20 +319,12 @@ pub trait LetteredDestination: Sized + Copy + PartialEq + 'static {
     /// stores, whose frame paints the Hero. A heading names no row, so its
     /// select changes nothing.
     fn select(state: &LibraryState, row: &LetteredRow<LetteredItemRow<Self::Row>>);
-
-    /// Play the item `item_id` names: Enter on the hovered row, and a
-    /// double-click's play.
-    fn play(state: &LibraryState, item_id: &str);
-
-    /// Add the item `item_id` names to the queue's tail: `a` on the hovered
-    /// row.
-    fn queue(state: &LibraryState, item_id: &str);
 }
 
 /// The one set of `LibraryState` methods the lettered destinations share
 /// (design D4): a destination's `/` filter, its scroll step, its rail jump, its
 /// measured viewport, and its native scroll offset all land on the state the
-/// adapter names, so each of the four keeps only its data. The rows each method
+/// adapter names, so the destination keeps only its data. The rows each method
 /// reads are the destination's own [`LetteredDestination::painted_rows`].
 impl LibraryState {
     /// Narrow destination `D`'s list to the titles that contain `filter`,
@@ -424,6 +431,3 @@ pub fn build_rows<D: LetteredDestination>(
         },
     )
 }
-
-#[cfg(test)]
-mod tests;

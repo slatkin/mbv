@@ -17,7 +17,7 @@ use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
 
 use super::keys_shared::{bare, core_target, cursor_move};
-use super::lettered::{AudiobooksList, EmbyList, FeedsList, PodcastsList};
+use super::lettered::{AudiobooksList, FeedsList, PodcastsList};
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::keys::route_settings_key;
@@ -52,10 +52,10 @@ fn close_active_filter(state: &LibraryState) {
     }
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
-        // Home paints through LIBRARY LIST (task 6.4), whose field closes
-        // itself: no destination filter of the old store is open for it.
-        Some(GuiDestinationList::Home(_)) => {}
-        Some(GuiDestinationList::Emby(_)) => state.close_lettered_filter::<EmbyList>(),
+        // Home and the plain Emby library paint through LIBRARY LIST (tasks
+        // 6.4a, 6.4b), whose field closes itself: no destination filter of the
+        // old store is open for them.
+        Some(GuiDestinationList::Home(_) | GuiDestinationList::Emby(_)) => {}
         Some(GuiDestinationList::Shows(_)) => state.close_shows_filter(),
         Some(GuiDestinationList::Audiobooks(_)) => state.close_lettered_filter::<AudiobooksList>(),
         Some(GuiDestinationList::Podcasts(_)) => state.close_lettered_filter::<PodcastsList>(),
@@ -70,8 +70,7 @@ fn accept_active_filter(state: &LibraryState) {
     let list = state.sections.library_list.peek();
     match list.as_ref().map(|list| &list.destination) {
         Some(
-            GuiDestinationList::Emby(_)
-            | GuiDestinationList::Shows(_)
+            GuiDestinationList::Shows(_)
             | GuiDestinationList::Audiobooks(_)
             | GuiDestinationList::Podcasts(_)
             | GuiDestinationList::Feeds(_),
@@ -155,7 +154,19 @@ fn route_seasons_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutco
 /// Backspace, and Esc, and the view popover takes Esc — everywhere the
 /// pointer is. `None` while no field or popover of the panel is open, so the
 /// rest of the routing answers the key.
-fn route_open_field_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
+fn route_open_field_key(
+    state: &LibraryState,
+    lists: &ListStates,
+    key: &DomKey,
+) -> Option<KeyOutcome> {
+    // A list the levels paint owns its `/` field (tasks 6.4a, 6.4b): the
+    // window's list map holds the field's open fact, and while it is open the
+    // field takes the key as text, so no typed character reaches the core's
+    // keybinds. The field's own DOM handlers answer Enter and Esc, which stop
+    // the event before this route runs.
+    if lists.any_filter_open() {
+        return Some(KeyOutcome::Text);
+    }
     // The facts are copied out of the store: a route may write it, and a held
     // read would meet that write.
     let (filter_open, collections_open, library_view_open, seasons_open, destinations_open) = {
@@ -392,13 +403,13 @@ fn route_panel_key(
         return outcome;
     }
     match list.as_ref().map(|list| &list.destination) {
-        // Home paints through LIBRARY LIST (task 6.4): its keys are the one
-        // list map's, which ran before this route, so nothing here answers a
-        // key for it. No carried Library list paints no Library keys either:
-        // the core takes every one of them (design D2, D10).
-        Some(GuiDestinationList::Home(_)) | None => KeyOutcome::Core(core_target(pointer)),
-        Some(GuiDestinationList::Emby(_)) => {
-            super::emby_keys::route_emby_panel_key(state, key, pointer)
+        // Home and the plain Emby library paint through LIBRARY LIST (tasks
+        // 6.4a, 6.4b): their keys are the one list map's, which ran before this
+        // route, so nothing here answers a key for them. No carried Library
+        // list paints no Library keys either: the core takes every one of them
+        // (design D2, D10).
+        Some(GuiDestinationList::Home(_) | GuiDestinationList::Emby(_)) | None => {
+            KeyOutcome::Core(core_target(pointer))
         }
         Some(GuiDestinationList::Shows(_)) => {
             super::shows_keys::route_shows_panel_key(state, key, pointer)
@@ -635,7 +646,7 @@ pub fn route_library_key(
         return outcome;
     }
     // (2) An open text field of the panel takes the keys (design D3, step 2).
-    if let Some(outcome) = route_open_field_key(state, key) {
+    if let Some(outcome) = route_open_field_key(state, lists, key) {
         return outcome;
     }
     // (3) Esc closes what the window opened, wherever the pointer is (design

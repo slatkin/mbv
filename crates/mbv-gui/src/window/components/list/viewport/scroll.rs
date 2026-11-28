@@ -61,6 +61,24 @@ fn write(store: Signal<ListScroll>, next: ListScroll) {
     }
 }
 
+/// Return a list's scroll offset to the top, keeping its measured viewport
+/// (gui-flat-list-sort design D7): a list whose sort changed starts at its
+/// first row, because the whole list reorders under it. An unchanged offset
+/// marks no subscriber.
+pub fn reset_scroll_top(store: Signal<ListScroll>) {
+    let held = *store.peek();
+    if held.scroll_top == 0.0 {
+        return;
+    }
+    write(
+        store,
+        ListScroll {
+            scroll_top: 0.0,
+            viewport_height: held.viewport_height,
+        },
+    );
+}
+
 /// Write a scroll offset into a list's store, held inside the list's range
 /// (design D6 of `gui-pointer-target-interaction`): the one settle a scroll key,
 /// its native scroll, and its measurement share, so the store never holds an

@@ -24,7 +24,7 @@ use crate::window::components::library_hero_frame::hero_actions;
 use crate::window::components::library_hero_frame::{HeroBlock, HeroHeader, LibraryHeroFrame};
 use crate::window::components::library_hero_heart::LibraryHeroHeart;
 use crate::window::library::hero::hero_command;
-use crate::window::library::lettered::{EmbyList, LetteredDestination};
+use crate::window::library::lettered::{EmbyList, LetteredItem};
 use crate::window::library::parts::library_emby_detail;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::SectionRef;

@@ -287,7 +287,6 @@ fn played_and_active_rows<D: Host>() {
 /// beside them.
 #[test]
 fn the_list_paints_its_letter_headings_its_rows_and_the_rail_beside_them() {
-    paints_lettered_list::<EmbyList>();
     paints_lettered_list::<AudiobooksList>();
 }
 
@@ -303,7 +302,6 @@ fn the_flat_list_paints_its_date_gutter_with_no_heading_and_no_rail() {
 /// paints under its own scope.
 #[test]
 fn the_list_reports_the_rows_in_view_under_its_scope() {
-    reports_rows_in_view::<EmbyList>();
     reports_rows_in_view::<AudiobooksList>();
     reports_rows_in_view::<PodcastsList>();
     reports_rows_in_view::<FeedsList>();
@@ -314,7 +312,6 @@ fn the_list_reports_the_rows_in_view_under_its_scope() {
 /// the select command with the row id.
 #[test]
 fn a_press_sends_the_select_command_with_the_row_id() {
-    press_sends_select::<EmbyList>();
     press_sends_select::<AudiobooksList>();
     press_sends_select::<PodcastsList>();
     press_sends_select::<FeedsList>();
@@ -325,7 +322,6 @@ fn a_press_sends_the_select_command_with_the_row_id() {
 /// plays the row.
 #[test]
 fn a_double_click_plays_the_row() {
-    double_click_plays::<EmbyList>();
     double_click_plays::<AudiobooksList>();
     double_click_plays::<PodcastsList>();
     double_click_plays::<FeedsList>();
@@ -345,7 +341,6 @@ fn the_cores_selected_row_carries_its_fill_and_no_row_paints_a_cursor() {
 /// load fact paints the loading line.
 #[test]
 fn the_loading_line_paints() {
-    loading_line_paints::<EmbyList>();
     loading_line_paints::<AudiobooksList>();
 }
 
@@ -361,7 +356,6 @@ fn a_loading_tab_paints_its_line_and_no_row() {
 /// `LibraryPodcastsList.test.ts`): a failed fetch paints the failure line.
 #[test]
 fn the_failed_line_paints() {
-    failed_line_paints::<EmbyList>();
     failed_line_paints::<AudiobooksList>();
     failed_line_paints::<PodcastsList>();
 }
@@ -371,7 +365,6 @@ fn the_failed_line_paints() {
 /// line.
 #[test]
 fn the_empty_line_paints() {
-    empty_line_paints::<EmbyList>();
     empty_line_paints::<PodcastsList>();
     empty_line_paints::<FeedsList>();
 }
@@ -381,7 +374,6 @@ fn the_empty_line_paints() {
 /// selection label.
 #[test]
 fn the_list_paints_its_header_without_the_selection_label() {
-    header_without_selection_label::<EmbyList>();
     header_without_selection_label::<AudiobooksList>();
 }
 
@@ -424,7 +416,6 @@ fn offers_play_and_add<D: Host>() {
 /// queue paths.
 #[test]
 fn every_row_offers_play_and_add() {
-    offers_play_and_add::<EmbyList>();
     offers_play_and_add::<AudiobooksList>();
     offers_play_and_add::<PodcastsList>();
     offers_play_and_add::<FeedsList>();

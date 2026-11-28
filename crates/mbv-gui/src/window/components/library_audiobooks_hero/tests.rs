@@ -35,7 +35,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::library::hero::hero_command;
-use crate::window::library::lettered::{AudiobooksList, LetteredDestination};
+use crate::window::library::lettered::{AudiobooksList, LetteredItem};
 use crate::window::library::state::LibraryState;
 use crate::window::playhead::ticks_f64;
 use crate::window::sections::{SectionRef, Sections};

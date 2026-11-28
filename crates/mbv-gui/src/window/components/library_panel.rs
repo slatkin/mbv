@@ -9,9 +9,9 @@
 //! mounts with row 7.5); Home paints its flat list through LIBRARY LIST
 //! (`gui-component-architecture` task 6.4) and its Hero, with no letter rail
 //! and no Workspace; Shows paints its series list with the letter rail and
-//! the series Hero with its Workspace; a plain Emby library paints its list with
-//! the plain mode's rail and its Hero with no Workspace, and a feed-group
-//! library paints the date-ordered list; Audiobooks paints the book list with
+//! the series Hero with its Workspace; a plain Emby library paints its list and
+//! its Favourites view through LIBRARY LIST (task 6.4b) and its Hero with no
+//! Workspace; Audiobooks paints the book list with
 //! its letter rail and the book Hero with its chapters Workspace (row 9.1). The
 //! Status bar closes the column under both.
 //!
@@ -71,7 +71,7 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::favourites::favourites_part;
-use crate::window::library::lettered::{AudiobooksList, EmbyList, FeedsList, PodcastsList};
+use crate::window::library::lettered::{AudiobooksList, FeedsList, PodcastsList};
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
@@ -126,6 +126,18 @@ fn pair_has_hero(pair: &LibraryPair) -> bool {
     }
 }
 
+/// The list LIBRARY LIST paints for the neutral section (`gui-component-
+/// architecture` tasks 6.4a, 6.4b): the core minted the frame, so the window
+/// paints one list level for it and no destination painter.
+fn neutral_list(neutral: Option<&GuiLibrarySection>) -> Element {
+    match neutral {
+        Some(section) => rsx! {
+            LibraryListView { frame: section.list.clone() }
+        },
+        None => rsx! {},
+    }
+}
+
 /// The active destination's list painter (row 7.7): the list the former client
 /// panel mounts for the pair's destination. Every list reads its carried
 /// frames from the section store itself, so a panel repaint never
@@ -133,30 +145,31 @@ fn pair_has_hero(pair: &LibraryPair) -> bool {
 fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Element {
     // The Favourites view paints the favourites list in place of the
     // destination's own list (emby-favourites design D6): the All list's stores
-    // are untouched, so pressing All paints it as it was.
+    // are untouched, so pressing All paints it as it was. The plain Emby
+    // library's Favourites view paints through LIBRARY LIST now (task 6.4b);
+    // the Shows destination's still paints its own favourites list (task 6.4c).
     if pair.favourites().is_some() {
-        return rsx! {
-            LibraryFavouritesList {}
+        return match pair {
+            LibraryPair::Emby(..) => neutral_list(neutral),
+            LibraryPair::Shows(..) => rsx! {
+                LibraryFavouritesList {}
+            },
+            LibraryPair::Music(..)
+            | LibraryPair::Home(..)
+            | LibraryPair::Audiobooks(..)
+            | LibraryPair::Podcasts(..)
+            | LibraryPair::Feeds(..) => rsx! {},
         };
     }
     match pair {
         LibraryPair::Music(..) => rsx! {
             LibraryList {}
         },
-        // Home paints through LIBRARY LIST (gui-component-architecture task
-        // 6.4): the neutral section carries the list the core minted, so the
-        // window paints one list level for it and no destination painter.
-        LibraryPair::Home(..) => match neutral {
-            Some(section) => rsx! {
-                LibraryListView { frame: section.list.clone() }
-            },
-            None => rsx! {},
-        },
+        // Home and the plain Emby library paint through LIBRARY LIST (tasks
+        // 6.4a, 6.4b).
+        LibraryPair::Home(..) | LibraryPair::Emby(..) => neutral_list(neutral),
         LibraryPair::Shows(..) => rsx! {
             LibraryShowsList {}
-        },
-        LibraryPair::Emby(..) => rsx! {
-            LibraryLetteredList::<EmbyList> {}
         },
         LibraryPair::Audiobooks(..) => rsx! {
             LibraryLetteredList::<AudiobooksList> {}

@@ -1,58 +1,9 @@
-//! The four destinations' harness facts (`gui-tech-debt-simplification` design
-//! D10): the sample rows, ids, texts, and commands each `Host` impl names, so a
+//! The destinations' harness facts (`gui-tech-debt-simplification` design D10):
+//! the sample rows, ids, texts, and commands each `Host` impl names, so a
 //! destination's own facts stay in one place and the shared contracts in
 //! [`super::common`] never restate them.
 
 use super::*;
-
-impl Host for EmbyList {
-    const WHICH: Which = Which::Emby;
-    // The plain Emby library's harness data (design D4).
-    const TAB: usize = 3;
-    const MARK: &'static str = "emby";
-    const IDS: [&'static str; 3] = ["m1", "m2", "m3"];
-    const SELECTED: &'static str = "m1";
-    const FIRST_SUBTITLE: &'static str = "1979";
-    const SECOND_DATE: &'static str = "1998";
-
-    fn wrap_list(list: Self::List) -> GuiDestinationList {
-        GuiDestinationList::Emby(list)
-    }
-
-    fn wrap_detail(detail: Self::Detail) -> GuiLibraryDetail {
-        GuiLibraryDetail::Emby(detail)
-    }
-
-    fn rows() -> Vec<Self::Row> {
-        emby_movies()
-    }
-
-    fn frame(rows: Vec<Self::Row>, loading: bool, failed: bool) -> Self::List {
-        GuiEmbyList {
-            loading,
-            failed,
-            ..emby_frame(false, rows)
-        }
-    }
-
-    fn detail_of(selected: Option<&str>) -> Self::Detail {
-        emby_detail(selected)
-    }
-
-    fn select_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::EmbySelect {
-            lib_idx: 3,
-            row: id.to_owned(),
-        }
-    }
-
-    fn play_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::EmbyPlay {
-            lib_idx: 3,
-            item_id: id.to_owned(),
-        }
-    }
-}
 
 impl Host for AudiobooksList {
     const WHICH: Which = Which::Audiobooks;

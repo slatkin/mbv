@@ -1,9 +1,12 @@
-//! The lettered destinations' four adapters (`gui-tech-debt-simplification`
-//! design D4): the plain Emby library, Audiobooks, Podcasts, and Feeds. Each
-//! adapter names its carried row, its list and detail parts, its DOM hooks,
-//! its header facts, its notice texts, and its row painter, so
-//! [`LetteredDestination`] has one generic body over the four and each
-//! destination keeps only its data and its paint code.
+//! The lettered destinations' adapters (`gui-tech-debt-simplification` design
+//! D4): the plain Emby library, Audiobooks, Podcasts, and Feeds. Each adapter
+//! names its carried row, its list and detail parts, its DOM hooks, its header
+//! facts, its notice texts, and its row painter, so [`LetteredDestination`] has
+//! one generic body and each destination keeps only its data and its paint code.
+//! The plain Emby library, Audiobooks, and Podcasts paint through LIBRARY LIST
+//! now (`gui-component-architecture` task 6.4b), so they keep only the
+//! [`LetteredItem`] half for their surviving Hero (task 8.3) and Feeds is the
+//! one destination [`LetteredDestination`] still paints.
 //!
 //! The row painters paint the shared top-level row part: each destination's
 //! rows keep their attributes, their kinds, and their trail parts, and the
@@ -23,19 +26,17 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame, GuiCollectionsFrame as _,
-    GuiEmbyDetail, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame, GuiEntryRowFrame,
-    GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail,
-    GuiPodcastsList,
+    GuiEmbyDetail, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList, GuiLibraryDetail,
+    GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList,
 };
 use crate::bridge::library::GuiRowArtScopeFrame;
-use crate::gui_core::{GuiDestinationKind, GuiLibraryView};
 use crate::window::components::library_letter_heading::paint_letter_heading;
 use crate::window::components::list_row::{FlatRow, LibraryRowThumb, LibraryTrailPart};
 use crate::window::library::list::LetteredRow;
 use crate::window::library::list_state::ListUiState;
 use crate::window::library::parts::{
-    library_audiobooks_detail, library_audiobooks_list, library_emby_detail, library_emby_list,
-    library_feeds_detail, library_feeds_list, library_podcasts_detail, library_podcasts_list,
+    library_audiobooks_detail, library_audiobooks_list, library_emby_detail, library_feeds_detail,
+    library_feeds_list, library_podcasts_detail, library_podcasts_list,
 };
 use crate::window::library::scroll::ListScroll;
 use crate::window::library::state::LibraryState;
@@ -43,36 +44,18 @@ use crate::window::pointer_target::PointerList;
 use crate::window::service_mark::ServiceMark;
 
 use super::{
-    LetteredDestination, LetteredHeader, LetteredItemRow, LetteredLoadFacts, LetteredNotices,
+    LetteredDestination, LetteredHeader, LetteredItem, LetteredItemRow, LetteredLoadFacts,
+    LetteredNotices,
 };
 
-/// The plain Emby-library destination's adapter (design D4): its carried rows
-/// are the Emby row frames, and its list, detail, ui, and scroll are the Emby
-/// ones.
+/// The plain Emby-library destination's item adapter (design D4; task 6.4b):
+/// its list paints through LIBRARY LIST, and its Hero (task 8.3) still reads the
+/// detail and the destination's own play and queue commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EmbyList;
 
-impl LetteredDestination for EmbyList {
-    type Row = GuiEmbyRowFrame;
-    type List = GuiEmbyList;
+impl LetteredItem for EmbyList {
     type Detail = GuiEmbyDetail;
-
-    const ATTR: &'static str = "emby";
-    const PADDING: &'static str = "8px 0 8px 8px";
-    const ART_SCOPE: GuiRowArtScopeFrame = GuiRowArtScopeFrame::Emby;
-    const POINTER_LIST: PointerList = PointerList::Emby;
-    const NOTICES: LetteredNotices = LetteredNotices {
-        loading_attr: "data-library-emby-loading",
-        failed_attr: "data-library-emby-failed",
-        empty_attr: "data-library-emby-empty",
-        failed_text: "Couldn’t load this library.",
-        empty_text: "No items",
-    };
-    const HEADING_KEY: &'static str = "emby-letter";
-
-    fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
-        library_emby_list(list)
-    }
 
     fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
         library_emby_detail(detail)
@@ -86,68 +69,6 @@ impl LetteredDestination for EmbyList {
         detail.hero.is_some()
     }
 
-    fn load_facts(list: &Self::List) -> LetteredLoadFacts {
-        LetteredLoadFacts::of(list.loading, list.failed, list.rows.is_empty())
-    }
-
-    fn header(list: Option<&Self::List>) -> LetteredHeader {
-        let selection_names = list
-            .map(|list| list.collection_names.clone())
-            .unwrap_or_default();
-        let placeholder = if selection_names.is_empty() {
-            "Filter".to_owned()
-        } else {
-            format!("Filter {}", selection_names.join(" + "))
-        };
-        LetteredHeader {
-            mark: ServiceMark::Emby,
-            label: String::new(),
-            label_attr: None,
-            collections: list.and_then(|list| list.collections.clone()),
-            // Every plain Emby library paints the view dropdown
-            // (emby-favourites design D5), in the feed-group mode too.
-            view: list.map(|list| {
-                (
-                    list.view,
-                    GuiDestinationKind::Library {
-                        lib_idx: list.lib_idx,
-                    },
-                )
-            }),
-            // The Favourites view paints no sort control (emby-favourites
-            // design D5).
-            sort: list
-                .filter(|list| list.view == GuiLibraryView::All)
-                .and_then(|list| list.sort.clone()),
-            placeholder,
-            aria_label: "Filter items",
-        }
-    }
-
-    fn ui(state: &LibraryState) -> Signal<ListUiState> {
-        state.emby_ui
-    }
-
-    fn scroll(state: &LibraryState) -> Signal<ListScroll> {
-        state.scrolls.emby
-    }
-
-    fn painted_rows(state: &LibraryState) -> Arc<[LetteredRow<LetteredItemRow<Self::Row>>]> {
-        state.emby_rows()
-    }
-
-    fn paint_row(
-        row: &LetteredRow<LetteredItemRow<Self::Row>>,
-        library: &LibraryState,
-        selected: Option<&str>,
-    ) -> Element {
-        paint_emby_row(row, library, selected)
-    }
-
-    fn select(state: &LibraryState, row: &LetteredRow<LetteredItemRow<Self::Row>>) {
-        state.select_emby_row(row);
-    }
-
     fn play(state: &LibraryState, item_id: &str) {
         state.play_emby_row(item_id);
     }
@@ -157,75 +78,42 @@ impl LetteredDestination for EmbyList {
     }
 }
 
-/// One painted row of the plain Emby-library list: the letter heading or the
-/// item row. Its hover offers Play and Add on every row, and Shuffle on a
-/// `Collection` row alone (`gui-row-hover-actions` design D3).
-fn paint_emby_row(
-    row: &LetteredRow<LetteredItemRow<GuiEmbyRowFrame>>,
-    library: &LibraryState,
-    selected: Option<&str>,
-) -> Element {
-    match row {
-        LetteredRow::Heading(heading) => paint_letter_heading("emby", heading),
-        LetteredRow::Item(item) => {
-            let selected_row = selected == Some(item.id.as_str());
-            let press_row = row.clone();
-            let press_library = library.clone();
-            let play_id = item.row.id.clone();
-            let play_library = library.clone();
-            let hover = library.item_hover_presses(
-                item.row.id.clone(),
-                EmbyList::play,
-                EmbyList::queue,
-                item.row.kind == GuiEmbyRowKindFrame::Collection,
-            );
-            let menu_id = item.row.id.clone();
-            let menu_library = library.clone();
-            rsx! {
-                FlatRow {
-                    attr: "emby",
-                    kind: item.row.kind.kind_word().to_owned(),
-                    id: item.id.clone(),
-                    title: item.row.title.clone(),
-                    subtitle: item.row.subtitle.clone(),
-                    trail: item.row.date.clone(),
-                    trail_part: LibraryTrailPart::Date,
-                    play: Some(item.row.state.clone()),
-                    selected: selected_row,
-                    thumb: Some(LibraryRowThumb {
-                        art: item.row.art.clone(),
-                        media: item.row.media,
-                    }),
-                    on_press: Callback::new(move |()| {
-                        EmbyList::select(&press_library, &press_row);
-                    }),
-                    on_play: Callback::new(move |()| EmbyList::play(&play_library, &play_id)),
-                    on_hover_play: hover.play,
-                    on_hover_queue: hover.queue,
-                    on_hover_shuffle: hover.shuffle,
-                    on_context: Some(Callback::new(
-                        move |(x, y): (f32, f32)| menu_library.open_row_menu_at(
-                            Some(LibraryState::row_menu_item(menu_id.clone())),
-                            x,
-                            y,
-                        ),
-                    )),
-                }
-            }
-        }
-    }
-}
-
 /// The Audiobooks destination's adapter (design D4): its carried rows are the
 /// book row frames, and its list, detail, ui, and scroll are the Audiobooks
 /// ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudiobooksList;
 
+/// The Audiobooks destination's item adapter (task 6.4b): its list paints
+/// through LIBRARY LIST and its own commit deletes it; its Hero (task 8.3)
+/// still reads the detail and the destination's play and queue commands.
+impl LetteredItem for AudiobooksList {
+    type Detail = GuiAudiobooksDetail;
+
+    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
+        library_audiobooks_detail(detail)
+    }
+
+    fn selected(detail: &Self::Detail) -> Option<&str> {
+        detail.selected.as_deref()
+    }
+
+    fn hero_present(detail: &Self::Detail) -> bool {
+        detail.hero.is_some()
+    }
+
+    fn play(state: &LibraryState, item_id: &str) {
+        state.play_audiobooks_row(item_id);
+    }
+
+    fn queue(state: &LibraryState, item_id: &str) {
+        state.queue_audiobooks_row(item_id);
+    }
+}
+
 impl LetteredDestination for AudiobooksList {
     type Row = GuiAudiobooksRowFrame;
     type List = GuiAudiobooksList;
-    type Detail = GuiAudiobooksDetail;
 
     const ATTR: &'static str = "abs";
     const PADDING: &'static str = "8px 0 8px 8px";
@@ -242,18 +130,6 @@ impl LetteredDestination for AudiobooksList {
 
     fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
         library_audiobooks_list(list)
-    }
-
-    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
-        library_audiobooks_detail(detail)
-    }
-
-    fn selected(detail: &Self::Detail) -> Option<&str> {
-        detail.selected.as_deref()
-    }
-
-    fn hero_present(detail: &Self::Detail) -> bool {
-        detail.hero.is_some()
     }
 
     fn load_facts(list: &Self::List) -> LetteredLoadFacts {
@@ -298,14 +174,6 @@ impl LetteredDestination for AudiobooksList {
 
     fn select(state: &LibraryState, row: &LetteredRow<LetteredItemRow<Self::Row>>) {
         state.select_audiobooks_row(row);
-    }
-
-    fn play(state: &LibraryState, item_id: &str) {
-        state.play_audiobooks_row(item_id);
-    }
-
-    fn queue(state: &LibraryState, item_id: &str) {
-        state.queue_audiobooks_row(item_id);
     }
 }
 
@@ -374,10 +242,36 @@ fn paint_audiobooks_row(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PodcastsList;
 
+/// The Podcasts destination's item adapter (task 6.4b): its list paints through
+/// LIBRARY LIST and its own commit deletes it; its Hero (task 8.3) still reads
+/// the detail and the destination's play and queue commands.
+impl LetteredItem for PodcastsList {
+    type Detail = GuiPodcastsDetail;
+
+    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
+        library_podcasts_detail(detail)
+    }
+
+    fn selected(detail: &Self::Detail) -> Option<&str> {
+        detail.selected.as_deref()
+    }
+
+    fn hero_present(detail: &Self::Detail) -> bool {
+        detail.hero.is_some()
+    }
+
+    fn play(state: &LibraryState, item_id: &str) {
+        state.play_podcasts_row(item_id);
+    }
+
+    fn queue(state: &LibraryState, item_id: &str) {
+        state.queue_podcasts_row(item_id);
+    }
+}
+
 impl LetteredDestination for PodcastsList {
     type Row = GuiEntryRowFrame;
     type List = GuiPodcastsList;
-    type Detail = GuiPodcastsDetail;
 
     const ATTR: &'static str = "podcasts";
     const PADDING: &'static str = "8px 8px 8px 8px";
@@ -394,18 +288,6 @@ impl LetteredDestination for PodcastsList {
 
     fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
         library_podcasts_list(list)
-    }
-
-    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
-        library_podcasts_detail(detail)
-    }
-
-    fn selected(detail: &Self::Detail) -> Option<&str> {
-        detail.selected.as_deref()
-    }
-
-    fn hero_present(detail: &Self::Detail) -> bool {
-        detail.hero.is_some()
     }
 
     fn load_facts(list: &Self::List) -> LetteredLoadFacts {
@@ -452,14 +334,6 @@ impl LetteredDestination for PodcastsList {
         if let LetteredRow::Item(item) = row {
             state.select_podcasts_row(item);
         }
-    }
-
-    fn play(state: &LibraryState, item_id: &str) {
-        state.play_podcasts_row(item_id);
-    }
-
-    fn queue(state: &LibraryState, item_id: &str) {
-        state.queue_podcasts_row(item_id);
     }
 }
 
@@ -529,10 +403,36 @@ fn paint_podcasts_item(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FeedsList;
 
+/// The Feeds destination's item adapter (design D4): its list paints through the
+/// lettered list component until task 6.4c mounts it, and its Hero reads the
+/// detail and the destination's play and queue commands.
+impl LetteredItem for FeedsList {
+    type Detail = GuiFeedsDetail;
+
+    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
+        library_feeds_detail(detail)
+    }
+
+    fn selected(detail: &Self::Detail) -> Option<&str> {
+        detail.selected.as_deref()
+    }
+
+    fn hero_present(detail: &Self::Detail) -> bool {
+        detail.hero.is_some()
+    }
+
+    fn play(state: &LibraryState, item_id: &str) {
+        state.play_feeds_row(item_id);
+    }
+
+    fn queue(state: &LibraryState, item_id: &str) {
+        state.queue_feeds_row(item_id);
+    }
+}
+
 impl LetteredDestination for FeedsList {
     type Row = GuiEntryRowFrame;
     type List = GuiFeedsList;
-    type Detail = GuiFeedsDetail;
 
     const ATTR: &'static str = "feeds";
     const PADDING: &'static str = "8px 8px 8px 8px";
@@ -549,18 +449,6 @@ impl LetteredDestination for FeedsList {
 
     fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
         library_feeds_list(list)
-    }
-
-    fn detail(detail: Option<&GuiLibraryDetail>) -> Option<&Self::Detail> {
-        library_feeds_detail(detail)
-    }
-
-    fn selected(detail: &Self::Detail) -> Option<&str> {
-        detail.selected.as_deref()
-    }
-
-    fn hero_present(detail: &Self::Detail) -> bool {
-        detail.hero.is_some()
     }
 
     fn load_facts(list: &Self::List) -> LetteredLoadFacts {
@@ -606,14 +494,6 @@ impl LetteredDestination for FeedsList {
         if let LetteredRow::Item(item) = row {
             state.select_feeds_row(item);
         }
-    }
-
-    fn play(state: &LibraryState, item_id: &str) {
-        state.play_feeds_row(item_id);
-    }
-
-    fn queue(state: &LibraryState, item_id: &str) {
-        state.queue_feeds_row(item_id);
     }
 }
 

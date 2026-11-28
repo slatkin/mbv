@@ -28,7 +28,7 @@ mod window;
 pub use heights::RowHeights;
 pub use scroll::{
     ListMove, ListScroll, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
-    measure_viewport, scroll_step, scroll_top_to_show_cursor, set_scroll_top,
+    measure_viewport, reset_scroll_top, scroll_step, scroll_top_to_show_cursor, set_scroll_top,
 };
 pub use shell::{ViewportWiring, list_viewport};
 pub use window::{

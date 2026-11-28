@@ -13,7 +13,7 @@ use crate::bridge::frame::library::GuiLibraryDetail;
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::sections::SectionRef;
 
-use super::lettered::LetteredDestination;
+use super::lettered::LetteredItem;
 use super::state::LibraryState;
 
 /// One meta row as the frames carry it: a line of typed segments.
@@ -65,7 +65,7 @@ pub fn selected_with_hero<T: ?Sized>(selected: Option<&T>, hero_present: bool) -
 /// so a Hero names the destination's command and holds no mapping of its own.
 /// The `IMDb` link and the chapter and episode Workspace plays name no
 /// destination command, so they stay in their Heroes.
-pub fn hero_command<D: LetteredDestination>(
+pub fn hero_command<D: LetteredItem>(
     state: &LibraryState,
     detail: &SectionRef<GuiLibraryDetail>,
     command: fn(&LibraryState, &str),

@@ -13,7 +13,9 @@
 //!
 //! The acts the window runs itself resolve to `None`: the list is flat, so it
 //! carries no open control, no rename draft, no collection selector, and no
-//! sort control, and the rows-in-view report belongs to LIST BASE (design D3).
+//! sort control. The rows-in-view report is LIST BASE's (design D3) — the base
+//! reports the painted rows' neutral keys, and this module turns them into the
+//! Favourites scope's report, in the encoding the core's row-art fetch matches.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play and Enqueue run
 //! the shared item commands over the list's own pick, its heart flips the item's
@@ -22,7 +24,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::{GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView};
 
 use super::super::emby::neutral::{HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
@@ -60,13 +62,26 @@ pub fn resolve(
         GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
         GuiListAct::Header(act) => header(*act),
         GuiListAct::Choose(id, key) => choose(context, id, key),
-        // The list is flat, so it carries no open control and no rename draft,
-        // its rows never reorder, and the rows-in-view report belongs to LIST
-        // BASE (design D3).
-        GuiListAct::Toggle(..)
-        | GuiListAct::Rename(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(context.list, keys)),
+        // The list is flat, so it carries no open control, no rename draft, and
+        // no reorder.
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the Favourites scope's report,
+/// with each painted row's own id — the row's stable Service id, which the
+/// row-art fetch matches and which is also the row key. A row a repaint no
+/// longer holds names no item, so it carries no fetch.
+fn rows_in_view(list: &GuiFavouritesList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| item_row(list, key))
+        .map(|row| row.id.clone())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Favourites,
+        ids,
     }
 }
 
