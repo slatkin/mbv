@@ -311,7 +311,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 
 - [ ] 13.1 Music: the Tree rows (one test per row role emitted), the letters, the album Hero
   Workspace body, and the artist page with `Heading` rows per album (tasks 2.1, 2.2).
-- [ ] 13.2 Shows: the All view Tree rows, the New and Upcoming Flat rows, and the series and
+- [x] 13.2 Shows: the All view Tree rows, the New and Upcoming Flat rows, and the series and
   episode Hero with its fact rows, cast, and episodes Workspace body (tasks 2.3, 2.4).
 - [x] 13.3 Home: the Home rows with the Continue-watching time left, and the Home Hero (task 2.5).
 - [ ] 13.4 Emby: the plain-library and Favourites rows with the shared play state, and the Emby
