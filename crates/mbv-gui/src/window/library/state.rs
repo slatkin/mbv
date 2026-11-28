@@ -276,13 +276,14 @@ impl LibraryState {
             .library(GuiLibraryCommand::RowsInView { scope, ids });
     }
 
-    /// Refresh the active destination (gui-list-header-buttons design D7): Home,
-    /// Shows, and the flat lettered lists name no album id, so the core's
+    /// Refresh the active destination (gui-list-header-buttons design D7): the
+    /// flat lettered lists and Shows name no album id, so the core's
     /// per-destination dispatcher resolves the scope itself — Shows reloads the
     /// children of the open rows its in-view report holds — and reloads the
-    /// destination's content in place. Music names them instead
-    /// ([`Self::refresh_music_list`]). The window keeps its pick, filter,
-    /// scroll, and open state (spec "A refresh of an open album in view").
+    /// destination's content in place. Music's tree refresh names the open
+    /// album rows in view through its own resolver (task 7.2) once the window
+    /// reports them. The window keeps its pick, filter, scroll, and open state
+    /// (spec "A refresh of an open album in view").
     pub fn refresh_library_list(&self) {
         self.link.library(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
