@@ -78,7 +78,7 @@ pub struct GuiLibraryRowMenuFrame {
     /// The row's destination identity the command named.
     pub row: crate::gui_core::GuiLibraryMenuRow,
     /// The TUI menu builder's entries for the row.
-    pub entries: Vec<GuiMusicMenuEntryFrame>,
+    pub entries: Vec<GuiMenuEntryFrame>,
 }
 
 /// One entry of the picked item's menu, as the window paints it (design D8):
@@ -87,7 +87,7 @@ pub struct GuiLibraryRowMenuFrame {
 /// sends back, so a window that paints only some entries still executes
 /// the one it painted.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiMusicMenuEntryFrame {
+pub struct GuiMenuEntryFrame {
     pub label: String,
     pub key_hint: Option<String>,
     pub index: usize,
@@ -97,16 +97,12 @@ impl From<&crate::gui_core::GuiLibraryRowMenu> for GuiLibraryRowMenuFrame {
     fn from(menu: &crate::gui_core::GuiLibraryRowMenu) -> Self {
         Self {
             row: menu.row.clone(),
-            entries: menu
-                .entries
-                .iter()
-                .map(GuiMusicMenuEntryFrame::from)
-                .collect(),
+            entries: menu.entries.iter().map(GuiMenuEntryFrame::from).collect(),
         }
     }
 }
 
-impl From<&GuiLibraryMenuItem> for GuiMusicMenuEntryFrame {
+impl From<&GuiLibraryMenuItem> for GuiMenuEntryFrame {
     fn from(entry: &GuiLibraryMenuItem) -> Self {
         Self {
             label: entry.label.clone(),

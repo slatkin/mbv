@@ -2,7 +2,7 @@
 //! entries as the MENU base's data. The core builds a frame's entries; the
 //! composite paints them and names the entry a press picked.
 
-use crate::bridge::frame::library::GuiMusicMenuEntryFrame;
+use crate::bridge::frame::library::GuiMenuEntryFrame;
 use crate::window::components::popup::menu::entry::MenuEntry;
 
 /// The index View Detail reports. The core's entries report their own
@@ -26,7 +26,7 @@ pub(super) fn view_detail_entry() -> MenuEntry {
 /// `index` — the core's shared-builder order — rides in the frame the
 /// conversion keeps, so the menu paints and reports it and a press names the
 /// entry it painted.
-pub(super) fn row_menu_entries(entries: &[GuiMusicMenuEntryFrame]) -> Vec<MenuEntry> {
+pub(super) fn row_menu_entries(entries: &[GuiMenuEntryFrame]) -> Vec<MenuEntry> {
     entries
         .iter()
         .map(|entry| MenuEntry {

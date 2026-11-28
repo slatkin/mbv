@@ -11,7 +11,7 @@ use crate::gui_core::{
     GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
 };
 
-use super::library::{GuiArtShapeFrame, GuiMusicMenuEntryFrame};
+use super::library::{GuiArtShapeFrame, GuiMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
 
 /// One Hero (design D5): the header band, the detail block, the artwork box,
@@ -123,8 +123,8 @@ pub struct GuiHeroMenuEntryFrame {
     pub index: usize,
 }
 
-impl From<&GuiMusicMenuEntryFrame> for GuiHeroMenuEntryFrame {
-    fn from(entry: &GuiMusicMenuEntryFrame) -> Self {
+impl From<&GuiMenuEntryFrame> for GuiHeroMenuEntryFrame {
+    fn from(entry: &GuiMenuEntryFrame) -> Self {
         Self {
             label: entry.label.clone(),
             key_hint: entry.key_hint.clone(),

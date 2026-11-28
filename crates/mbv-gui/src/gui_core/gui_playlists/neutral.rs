@@ -69,6 +69,10 @@ const EMPTY_TEXT: &str = "No saved playlists";
 /// position.
 const FIELD_KEY_PREFIX: &str = "playlist-rename";
 
+/// The rename field row's accessible name (design D6): the level paints it as
+/// the draft input's label, so the level words no destination's field itself.
+const FIELD_LABEL: &str = "New playlist name";
+
 /// The key of the rename field row under the playlist `id` (design D6): the
 /// frame mints it and the resolver reads it back, so the two cannot disagree
 /// about the encoding. The screen composite reads it too, when the Rename
@@ -208,8 +212,9 @@ fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
 
 /// The rename draft's row under the playlist `id` names (design D6): a `Field`
 /// row at the item depth, which paints no cell, no press, and no hover control.
-/// The window paints it while its draft names that playlist, and the draft's
-/// text is that state's (design D11).
+/// Its title is the draft input's accessible name, which the level reads from
+/// the frame. The window paints it while its draft names that playlist, and the
+/// draft's text is that state's (design D11).
 fn rename_field_row(id: &str) -> GuiListRowFrame {
     GuiListRowFrame {
         key: rename_field_key(id),
@@ -217,7 +222,7 @@ fn rename_field_row(id: &str) -> GuiListRowFrame {
         depth: 1,
         cells: GuiRowCellsFrame {
             number: None,
-            title: String::new(),
+            title: FIELD_LABEL.to_owned(),
             subtitle: None,
             facts: Vec::new(),
             trailing: None,

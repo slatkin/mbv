@@ -71,7 +71,7 @@ pub(super) enum TreeExtra {
 }
 
 impl RowExtra for TreeExtra {
-    fn paint(&self, _cells: &GuiRowCellsFrame) -> Option<Element> {
+    fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element> {
         let TreeExtra::Rename {
             draft,
             on_input,
@@ -92,7 +92,9 @@ impl RowExtra for TreeExtra {
                 Field {
                     value: draft.clone(),
                     look: FieldLook::Settings,
-                    aria_label: "New playlist name".to_owned(),
+                    // The row's cells carry the field's accessible name, so
+                    // the base words no destination's field itself.
+                    aria_label: cells.title.clone(),
                     // The draft is open while its row paints, so the input
                     // takes the keyboard on its mount, as the rename field
                     // always did.
@@ -394,10 +396,12 @@ fn row_open(state: &ListState, narrowing: bool, kept: bool, key: &GuiRowKey) -> 
 /// parent or not.
 fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     let filter_narrowing = narrowing(&state.filter);
+    // A field row carries no searchable text: its title is the input's
+    // accessible name, so the filter keeps it whatever the user typed.
     let matches: Vec<bool> = frame
         .rows
         .iter()
-        .map(|row| filter_match(&row.cells.title, &state.filter))
+        .map(|row| row.role == GuiRowRole::Field || filter_match(&row.cells.title, &state.filter))
         .collect();
     let subtree_kept = subtree_kept(frame, &matches);
     let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
