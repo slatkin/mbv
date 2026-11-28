@@ -283,7 +283,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 - [x] 11.1 Update `docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md` (repository
   root) to name the bases of D1 and the data-only rule. Verify: the file names each base.
-- [ ] 11.2 Finish invariant 38: its failure list is empty, and "How the code upholds it today"
+- [x] 11.2 Finish invariant 38: its failure list is empty, and "How the code upholds it today"
   names each level and its module. Verify: the file names every D1 module and lists no failure.
 - [ ] 11.3 Update `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md` (repository
   root) for the level tree, the neutral frames and intents, the single input system, and the
