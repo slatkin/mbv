@@ -17,9 +17,8 @@
 //! own that rule, so no painter restates it. A nested tree row paints no
 //! progress mark, so it keeps its play mark.
 //!
-//! A sibling module of `list_row` and not a part of it, because the queue and
-//! the Workspace table use the same rule and `list_row` is the Library and
-//! Playlists row vocabulary.
+//! A shared leaf part of its own, because the queue and the Workspace table
+//! use the same rule the Library and Playlists rows use.
 
 use dioxus_native::prelude::*;
 

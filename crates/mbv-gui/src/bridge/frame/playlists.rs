@@ -8,6 +8,7 @@ use crate::gui_core::{
 mod neutral;
 mod resolve;
 
+pub(crate) use self::neutral::rename_field_key;
 pub use self::resolve::resolve;
 
 /// The Playlists section value the Client core's open screen projects, `None`

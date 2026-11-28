@@ -29,7 +29,6 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiHomeRowStateFrame, GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::components::library_attr::library_attr;
-use crate::window::components::list_row::row_host_style;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::play_mark::{episode_progress, is_played_episode};
 use crate::window::components::row_hover_actions::RowHoverActions;
@@ -204,6 +203,12 @@ fn row_fill(row: &WorkspaceRow, index: usize) -> String {
     } else {
         canvas_var("list-stripe")
     }
+}
+
+/// The row host's style: the row's fill as `--row-fill`, which the hover
+/// controls' cover reads, and the divider's width as `--row-divider`.
+fn row_host_style(fill: &str, divider_px: f32) -> String {
+    format!("--row-fill: {fill}; --row-divider: {divider_px}px;")
 }
 
 /// The loading line, while the rows have not landed.

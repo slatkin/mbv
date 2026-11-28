@@ -1,0 +1,486 @@
+//! The Playlists screen: its own main-UI screen in the Library panel's slot,
+//! with the Queue to its right. The composite mounts the three levels the
+//! screen is made of (`gui-component-architecture` design D1, D12): PANEL
+//! BASE's divider between the tree column and the hero, the header band BAR
+//! BASE paints inside TREE, and TREE over the neutral [`GuiListFrame`] the
+//! core mints from the `playlists` section.
+//!
+//! The tree's rows paint through [`LibraryTreeView`]: a playlist row is a tree
+//! parent, an item row a leaf at the first depth, and the rename draft's
+//! `Field` row paints under the playlist it names. The level owns the press,
+//! double-click, right-press, hover controls, expansion, notice, and rename
+//! mechanics; the core resolves each act to the command the screen runs today
+//! (`bridge/frame/playlists/resolve`). The screen keeps what design D11 gives
+//! the window: the picked row and the rename draft in the one list state map,
+//! and the right-click menu's pointer point in [`MenuAnchor`].
+//!
+//! The hero beside the tree (above it in a narrow column) is the picked row's
+//! control set, and a right-click opens the same actions as a menu. A playlist
+//! offers Play, Shuffle, Enqueue, Rename, Refresh, and Delete; an item offers
+//! Play, Shuffle, and Enqueue. The Rename control opens the draft the tree's
+//! `Field` row paints; the rest send the commands the screen runs today.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
+use crate::bridge::frame::playlists::{GuiPlaylistsFrame, rename_field_key};
+use crate::bridge::playlists::{GuiPlaylistAction, GuiPlaylistsCommand};
+use crate::window::arrangement::GuiArrangement;
+use crate::window::channel::CoreLink;
+use crate::window::components::control::pill::{Pill, PillTone};
+use crate::window::components::list::LibraryTreeView;
+use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
+use crate::window::components::popup::menu::{Menu, MenuLook};
+use crate::window::library::state::LibraryState;
+use crate::window::list_states::{ListStates, RenameDraft};
+use crate::window::menu_anchor::MenuAnchor;
+use crate::window::resize::PanelWidthsStore;
+use crate::window::sections::Sections;
+
+/// The row the hero shows and a menu addresses: a playlist, or one item of the
+/// open playlist. Stable ids, never positions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Pick {
+    Playlist(String),
+    Item { playlist: String, item: String },
+}
+
+/// One control, in the hero's and the menu's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Control {
+    Play,
+    Shuffle,
+    Add,
+    Rename,
+    Refresh,
+    Delete,
+}
+
+impl Control {
+    /// The playlist's controls.
+    const PLAYLIST: [Self; 6] = [
+        Self::Play,
+        Self::Shuffle,
+        Self::Add,
+        Self::Rename,
+        Self::Refresh,
+        Self::Delete,
+    ];
+
+    /// An item's controls: the three whole-row actions.
+    const ITEM: [Self; 3] = [Self::Play, Self::Shuffle, Self::Add];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Play => "Play",
+            Self::Shuffle => "Shuffle",
+            Self::Add => "Enqueue",
+            Self::Rename => "Rename",
+            Self::Refresh => "Refresh",
+            Self::Delete => "Delete",
+        }
+    }
+}
+
+/// The controls the row `pick` names offers.
+fn controls_for(pick: &Pick) -> &'static [Control] {
+    match pick {
+        Pick::Playlist(_) => &Control::PLAYLIST,
+        Pick::Item { .. } => &Control::ITEM,
+    }
+}
+
+/// The command one control sends for the row `pick` names. `None` for the
+/// Rename control, which opens the window's draft instead of sending.
+fn command_for(pick: &Pick, control: Control) -> Option<GuiPlaylistsCommand> {
+    let action = match control {
+        Control::Play => GuiPlaylistAction::Play,
+        Control::Shuffle => GuiPlaylistAction::Shuffle,
+        Control::Add => GuiPlaylistAction::Enqueue,
+        Control::Rename => return None,
+        Control::Refresh => {
+            let Pick::Playlist(id) = pick else {
+                return None;
+            };
+            return Some(GuiPlaylistsCommand::Refresh {
+                id: Some(id.clone()),
+            });
+        }
+        Control::Delete => {
+            let Pick::Playlist(id) = pick else {
+                return None;
+            };
+            return Some(GuiPlaylistsCommand::Delete { id: id.clone() });
+        }
+    };
+    Some(match pick {
+        Pick::Playlist(id) => GuiPlaylistsCommand::Action {
+            id: id.clone(),
+            action,
+        },
+        Pick::Item { playlist, item } => GuiPlaylistsCommand::ItemAction {
+            id: playlist.clone(),
+            item_id: item.clone(),
+            action,
+        },
+    })
+}
+
+/// Run one control on the row `pick` names. The Rename control opens the
+/// rename draft in the window's list state (design D11): the draft's row is
+/// the `Field` row the frame carries under the playlist, and the draft's text
+/// starts as the playlist's shown name.
+fn run_control(
+    link: &CoreLink,
+    states: &ListStates,
+    list_id: &GuiListId,
+    frame: &GuiPlaylistsFrame,
+    pick: &Pick,
+    control: Control,
+) {
+    if control == Control::Rename {
+        if let Pick::Playlist(id) = pick
+            && let Some((name, _)) = pick_title(frame, pick)
+        {
+            states.set_rename(
+                list_id,
+                Some(RenameDraft {
+                    key: rename_field_key(id),
+                    draft: name,
+                }),
+            );
+        }
+        return;
+    }
+    if let Some(command) = command_for(pick, control) {
+        link.playlists(command);
+    }
+}
+
+/// The pick the row `key` names, `None` for a key the frame no longer holds:
+/// a playlist row first, then an item of the open playlist.
+fn pick_for_key(frame: &GuiPlaylistsFrame, key: &GuiRowKey) -> Option<Pick> {
+    if frame
+        .playlists
+        .iter()
+        .any(|playlist| playlist.id == key.as_str())
+    {
+        return Some(Pick::Playlist(key.as_str().to_owned()));
+    }
+    let open = frame.open.as_ref()?;
+    open.items
+        .iter()
+        .any(|item| item.id == key.as_str())
+        .then(|| Pick::Item {
+            playlist: open.id.clone(),
+            item: key.as_str().to_owned(),
+        })
+}
+
+/// The name and detail line the hero titles itself with, `None` when the
+/// pick names a row the frame no longer holds.
+fn pick_title(frame: &GuiPlaylistsFrame, pick: &Pick) -> Option<(String, String)> {
+    match pick {
+        Pick::Playlist(id) => frame
+            .playlists
+            .iter()
+            .find(|playlist| &playlist.id == id)
+            .map(|playlist| {
+                (
+                    playlist.name.clone(),
+                    format!("{} items", playlist.item_count),
+                )
+            }),
+        Pick::Item { playlist, item } => {
+            let open = frame.open.as_ref().filter(|open| &open.id == playlist)?;
+            let row = open.items.iter().find(|row| &row.id == item)?;
+            Some((row.name.clone(), format!("In {}", open.name)))
+        }
+    }
+}
+
+/// The props of the screen.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct PlaylistsScreenProps {
+    /// The arrangement picked from the Library column width: Wide puts the
+    /// hero beside the tree, every other one above it.
+    pub arrangement: GuiArrangement,
+    /// The tree column's painted width in Wide.
+    pub list_width: f32,
+    /// The column the tree sits in: the divider drag's clamp.
+    pub library_column: f32,
+}
+
+/// The Playlists screen.
+#[component]
+pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
+    let sections = consume_context::<Sections>();
+    let library = consume_context::<LibraryState>();
+    let states = consume_context::<ListStates>();
+    let anchor = consume_context::<MenuAnchor>();
+    let widths_store = consume_context::<PanelWidthsStore>();
+    let mut drag_widths = widths_store.clone();
+    let mut reset_widths = widths_store;
+    let link = library.link.clone();
+
+    // A mount closes any pointer-anchored menu an earlier screen opened: the
+    // point belonged to the surface that left.
+    let mount_anchor = anchor;
+    use_effect(move || mount_anchor.close());
+
+    // The window's list state follows the frame where the core owns the fact
+    // (design D11): the tree's one open node is the core's — the frame carries
+    // the open playlist's items under its row — so the open set mirrors it,
+    // and a press the toggle wrote before the frame lands repaints when it
+    // does. The pick falls back to the first playlist while it names no row.
+    let sync_states = states.clone();
+    use_effect(move || {
+        let Some(frame) = sections.playlists.cloned() else {
+            return;
+        };
+        let id = frame.list_id();
+        let open: Vec<GuiRowKey> = frame
+            .open
+            .iter()
+            .map(|open| GuiRowKey::new(open.id.clone()))
+            .collect();
+        sync_states.update(&id, |state| {
+            if state.open != open {
+                state.open = open;
+            }
+        });
+        let picked = sync_states.state(&id);
+        let held = picked
+            .selected
+            .as_ref()
+            .and_then(|key| pick_for_key(&frame, key))
+            .is_some();
+        if !held && let Some(first) = frame.playlists.first() {
+            sync_states.select(&id, Some(GuiRowKey::new(first.id.clone())));
+        }
+    });
+
+    let Some(frame) = sections.playlists.cloned() else {
+        return rsx! {};
+    };
+    let list_id = frame.list_id();
+    let wide = props.arrangement == GuiArrangement::Wide;
+    let state = states.state(&list_id);
+    // The first playlist is picked until the user picks a row.
+    let picked = state
+        .selected
+        .as_ref()
+        .and_then(|key| pick_for_key(&frame, key))
+        .or_else(|| {
+            frame
+                .playlists
+                .first()
+                .map(|playlist| Pick::Playlist(playlist.id.clone()))
+        });
+    // The right-click menu names the row the tree's right-press picked: the
+    // level's context press picks first and the act opens at the pointer, so
+    // the picked row is the menu's row.
+    let menu_pick = state
+        .selected
+        .as_ref()
+        .and_then(|key| pick_for_key(&frame, key));
+
+    let tree = rsx! {
+        div {
+            "data-playlists-region": "tree",
+            class: if wide {
+                "flex min-h-0 flex-col flex-none border-r"
+            } else {
+                "flex min-h-0 flex-col min-w-0 flex-1"
+            },
+            style: if wide {
+                format!(
+                    "width: {}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);",
+                    props.list_width
+                )
+            } else {
+                "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
+            },
+            LibraryTreeView { frame: frame.list_frame() }
+        }
+    };
+    let hero = rsx! {
+        div {
+            "data-playlists-region": "hero",
+            class: if wide {
+                "flex min-h-0 min-w-0 flex-1 flex-col"
+            } else {
+                "flex flex-none flex-col"
+            },
+            style: "background: var(--canvas-library-column); overflow-y: auto;",
+            { hero_pane(&frame, &link, &states, &list_id, picked.as_ref()) }
+        }
+    };
+
+    let menu_view = anchor.point().zip(menu_pick).map(|(point, target)| {
+        let controls = controls_for(&target);
+        let entries: Vec<MenuEntry> = controls
+            .iter()
+            .map(|control| MenuEntry {
+                label: control.label().to_owned(),
+                tone: if *control == Control::Delete {
+                    MenuTone::Destructive
+                } else {
+                    MenuTone::Normal
+                },
+                ..MenuEntry::default()
+            })
+            .collect();
+        let select_link = link.clone();
+        let select_states = states.clone();
+        let select_list_id = list_id.clone();
+        let select_frame = frame.clone();
+        let select_anchor = anchor;
+        let on_select = Callback::new(move |index: usize| {
+            if let Some(control) = controls.get(index) {
+                run_control(
+                    &select_link,
+                    &select_states,
+                    &select_list_id,
+                    &select_frame,
+                    &target,
+                    *control,
+                );
+            }
+            select_anchor.close();
+        });
+        rsx! {
+            div {
+                class: "fixed",
+                style: "left: 0; top: 0; width: 0; height: 0; z-index: 30;",
+                // A press on the menu does not close it.
+                onpointerdown: move |event: PointerEvent| event.stop_propagation(),
+                Menu {
+                    look: MenuLook::RowActions,
+                    placement: PopupPlacement {
+                        top: Some(format!("{}px", point.y)),
+                        left: Some(format!("{}px", point.x)),
+                        ..PopupPlacement::default()
+                    },
+                    entries,
+                    on_select: Some(on_select),
+                    label: Some("Playlist actions".to_owned()),
+                }
+            }
+        }
+    });
+
+    rsx! {
+        div {
+            class: if wide {
+                "relative flex h-full min-h-0 min-w-0 flex-1 flex-row"
+            } else {
+                "relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+            },
+            style: "background: var(--canvas-library-column);",
+            "data-playlists-panel": "",
+            "data-playlists-arrangement": props.arrangement.name(),
+            // A press outside the menu closes it.
+            onpointerdown: move |_| {
+                if anchor.point().is_some() {
+                    anchor.close();
+                }
+            },
+            if wide {
+                {tree}
+                // The tree column's divider: dragging resizes it, a
+                // double-click returns the canvas width.
+                PanelDivider {
+                    side: DividerSide::Left,
+                    name: DividerName::List,
+                    width: props.list_width,
+                    on_drag: move |width| {
+                        drag_widths.drag_list_width(width, props.library_column);
+                    },
+                    on_reset: move |()| {
+                        reset_widths.reset_list_width();
+                    },
+                }
+                {hero}
+            } else {
+                {hero}
+                {tree}
+            }
+            if let Some(menu_view) = menu_view {
+                {menu_view}
+            }
+        }
+    }
+}
+
+/// The hero: the picked row's title and its control set, or a hint while no
+/// row is picked.
+fn hero_pane(
+    frame: &GuiPlaylistsFrame,
+    link: &CoreLink,
+    states: &ListStates,
+    list_id: &GuiListId,
+    picked: Option<&Pick>,
+) -> Element {
+    let Some(picked) = picked else {
+        return rsx! {
+            div {
+                style: "padding: 24px; font-size: 13px; color: var(--canvas-muted);",
+                "data-playlists-hero-empty": "",
+                "Select a playlist"
+            }
+        };
+    };
+    let Some((title, detail)) = pick_title(frame, picked) else {
+        return rsx! {};
+    };
+    rsx! {
+        div {
+            class: "flex flex-col",
+            style: "padding: 24px; gap: 16px;",
+            "data-playlists-hero": "",
+            div {
+                class: "flex flex-col",
+                style: "gap: 4px;",
+                span {
+                    style: "font-size: 22px; font-weight: 600; color: var(--canvas-heading);",
+                    "{title}"
+                }
+                span {
+                    style: "font-size: 13px; color: var(--canvas-muted);",
+                    "{detail}"
+                }
+            }
+            div {
+                class: "flex flex-wrap",
+                style: "gap: 8px;",
+                for control in controls_for(picked) {
+                    {
+                        let control = *control;
+                        let run_link = link.clone();
+                        let run_states = states.clone();
+                        let run_list_id = list_id.clone();
+                        let run_frame = frame.clone();
+                        let target = picked.clone();
+                        rsx! {
+                            Pill {
+                                key: "{control.label()}",
+                                label: control.label().to_owned(),
+                                tone: match control {
+                                    Control::Play => PillTone::Accent,
+                                    Control::Delete => PillTone::Destructive,
+                                    _ => PillTone::Raised,
+                                },
+                                press: Some(Callback::new(move |()| {
+                                    run_control(&run_link, &run_states, &run_list_id, &run_frame, &target, control);
+                                })),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

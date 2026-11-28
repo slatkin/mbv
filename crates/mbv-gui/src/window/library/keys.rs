@@ -618,20 +618,7 @@ fn route_shows_workspace_key(
 /// The Music destination's own keys (design D2, D12): `/` opens the filter, the
 /// movement keys scroll the list under the pointer, and Enter, `n`, and `a` act
 /// on the hovered row of the list or the Hero's tracklist.
-/// A key typed in the Playlists screen's rename field: Esc cancels, Enter
-/// sends the rename, and every other key types.
-fn rename_field_key(key: &DomKey, settings: &SettingsState) -> KeyOutcome {
-    if key.key == "Escape" {
-        settings.cancel_settings_form();
-        return KeyOutcome::Handled;
-    }
-    if key.key == "Enter" {
-        settings.submit_rename_draft();
-        return KeyOutcome::Handled;
-    }
-    KeyOutcome::Text
-}
-
+///
 /// Route the `Ctrl+K` chord and the Search field's keyboard hold (design D3,
 /// step 2 and 3, row 12.1): the Search field takes the keyboard wherever its
 /// element paints, and the top bar's Search control paints at the window's top
@@ -704,6 +691,7 @@ fn route_window_gate(
     sections: &Sections,
     state: &LibraryState,
     settings: Option<&SettingsState>,
+    lists: &ListStates,
     target: KeyTarget,
 ) -> Option<KeyOutcome> {
     // (1) An open core overlay or an armed prefix keeps the keyboard with the
@@ -732,14 +720,14 @@ fn route_window_gate(
     if let Some(outcome) = route_search_hold_key(key, sections, state) {
         return Some(outcome);
     }
-    // The Playlists screen takes the rename field's keys while it holds the
-    // keyboard, and the core takes every other key: the Library panel is not
-    // painted, so no Library step runs.
+    // The Playlists screen takes the keys of the rename draft its tree paints
+    // (task 7.4, design D11): the FIELD's own handlers answer Enter and Esc,
+    // and the router lets the rest type, as every open list field's keys run.
+    // Every other key is the core's: the Library panel is not painted, so no
+    // Library step runs.
     if sections.playlists.peek().is_some() {
-        if let Some(settings) = settings
-            && settings.ui.peek().text_field.is_some()
-        {
-            return Some(rename_field_key(key, settings));
+        if lists.any_filter_open() {
+            return Some(KeyOutcome::Text);
         }
         return Some(KeyOutcome::Core(target));
     }
@@ -789,7 +777,7 @@ pub fn route_library_key(
         return KeyOutcome::Core(target);
     };
     // (1) The gates the window itself answers, in the design's order.
-    if let Some(outcome) = route_window_gate(key, sections, state, settings, target) {
+    if let Some(outcome) = route_window_gate(key, sections, state, settings, lists, target) {
         return outcome;
     }
     // (2) An open text field of the panel takes the keys (design D3, step 2).

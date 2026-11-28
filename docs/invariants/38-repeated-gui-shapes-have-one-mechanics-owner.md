@@ -87,16 +87,15 @@ own rsx to a shared part. Every earlier partial migration passed through an
 
 ## Where it currently fails
 
-- The Library lists: four painters — the Music `LibraryList`, the Shows All
-  tree `LibraryShowsList`, the Playlists tree in `playlists_panel`, and the
-  Queue list in `queue_panel` — each compose the shared row parts into their
-  own list mechanics. The flat destinations (Home, the plain Emby library and
-  its Favourites view, Audiobooks, Podcasts, Feeds, the Shows New, Upcoming,
-  and Favourites views, and the Search results) paint LIBRARY LIST.
-- The viewports: LIST BASE owns one (`list/viewport.rs`), and three copies
-  remain — the `library_virtual_list` shell that the Music `LibraryList` and
-  the Shows All tree still paint, the core-owned Queue viewport, and the
-  full-render Playlists and Workspace lists.
+- The Library lists: the Queue list in `queue_panel` still composes the shared
+  row parts into its own list mechanics. The Library destinations (Music, the
+  Shows All view, Playlists, and the flat ones — Home, the plain Emby library
+  and its Favourites view, Audiobooks, Podcasts, Feeds, the Shows New,
+  Upcoming, and Favourites views, and the Search results) paint through LIST
+  BASE, TREE, or LIBRARY LIST.
+- The viewports: LIST BASE owns one (`list/viewport.rs`), and two copies
+  remain — the core-owned Queue viewport, and the full-render Workspace
+  lists.
 - The Queue: `queue_panel` (with `row`, `row_cells`, `geometry`) and
   `folded_queue` paint their own rows, fills, and reports, and the core owns
   the viewport, hover, and drag state that D11 gives the window.
@@ -110,8 +109,7 @@ own rsx to a shared part. Every earlier partial migration passed through an
   slots.
 - The controls: the button-shaped controls (button, icon button, text button, tab, pill,
   switch, checkbox, pick button, hover action) paint CONTROL BASE, and their moved sites no
-  longer build a second copy. What still fails: the playlists rename input in `playlists_panel`
-  builds its own `input` until task 7.4 moves it onto FIELD BASE, and raw
+  longer build a second copy. What still fails: raw
   `button {` paint remains where its owning level has not taken it yet — the
   row, hero, and workspace composites their own bullets name.
 - The panels: the `queue_playback_panel` frame still owns its own panel mechanics.

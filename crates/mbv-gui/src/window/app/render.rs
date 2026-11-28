@@ -13,7 +13,7 @@ use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
 use crate::window::components::library_panel::LibraryPanel;
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
-use crate::window::components::playlists_panel::PlaylistsPanel;
+use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The Library panel's slot (design D8): the Playlists screen while it shows,
@@ -30,7 +30,7 @@ pub(super) fn library_column(
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its right.
         rsx! {
-            PlaylistsPanel {
+            PlaylistsScreen {
                 arrangement,
                 list_width: widths.list,
                 library_column: widths.library_column,

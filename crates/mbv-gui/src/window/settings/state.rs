@@ -49,7 +49,6 @@ pub enum SettingsForm {
     EmbySetup,
     AudiobookshelfSetup,
     Feed,
-    Rename,
 }
 
 /// The Emby setup form's fields, as the user typed them (`state.ts`'s
@@ -94,13 +93,6 @@ pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
 #[must_use]
 pub fn feed_kind_at(index: usize) -> Option<mbv_queue::FeedKind> {
     FEED_KINDS.get(index).copied()
-}
-
-/// The playlist rename field's draft (`state.ts`'s `RenameDraft`, design D9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenameDraft {
-    pub id: String,
-    pub name: String,
 }
 
 /// The binding target a capture waits on (`state.ts`'s `capture`, design D6):
@@ -148,8 +140,6 @@ pub struct SettingsUiState {
     pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
-    /// The playlist rename draft; `None` while no rename field is open.
-    pub rename: Option<RenameDraft>,
 }
 
 impl SettingsUiState {
@@ -169,7 +159,6 @@ impl SettingsUiState {
             emby_setup: None,
             audiobookshelf_setup: None,
             feed_form: None,
-            rename: None,
         }
     }
 }
@@ -359,11 +348,10 @@ impl SettingsState {
             self.link.settings(GuiSettingsCommand::Close);
             return;
         }
-        if ui.feed_form.is_some() || ui.rename.is_some() {
+        if ui.feed_form.is_some() {
             let mut ui = self.ui;
             ui.with_mut(|state| {
                 state.feed_form = None;
-                state.rename = None;
             });
             return;
         }

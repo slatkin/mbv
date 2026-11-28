@@ -71,8 +71,9 @@ const FIELD_KEY_PREFIX: &str = "playlist-rename";
 
 /// The key of the rename field row under the playlist `id` (design D6): the
 /// frame mints it and the resolver reads it back, so the two cannot disagree
-/// about the encoding.
-pub(super) fn rename_field_key(id: &str) -> GuiRowKey {
+/// about the encoding. The screen composite reads it too, when the Rename
+/// control opens the draft the row paints.
+pub(crate) fn rename_field_key(id: &str) -> GuiRowKey {
     GuiRowKey::new(format!("{FIELD_KEY_PREFIX}:{id}"))
 }
 
@@ -113,7 +114,7 @@ impl GuiPlaylistsFrame {
         GuiListFrame {
             id: self.list_id(),
             shape: GuiListShape::Tree,
-            header: Box::new(list_header()),
+            header: Box::new(list_header(self)),
             rows: Arc::from(list_rows(self)),
             letters: None,
             notice: list_notice(self),
@@ -122,14 +123,16 @@ impl GuiPlaylistsFrame {
 }
 
 /// The list header's facts (design D6): the screen's own title and its Refresh
-/// control. The screen paints no sort, no selector, and no tree control.
-fn list_header() -> GuiListHeaderFrame {
+/// control, whose glyph spins while the saved list's fetch is out — the
+/// loading fact's paint. The screen paints no sort, no selector, and no tree
+/// control.
+fn list_header(frame: &GuiPlaylistsFrame) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(HEADING.to_owned()),
         sort: None,
         choices: Vec::new(),
         filter: None,
-        refresh: GuiListRefreshFrame::Idle,
+        refresh: GuiListRefreshFrame::Idle.with_refreshing(frame.loading),
         expand_all: false,
         collapse_all: false,
     }
