@@ -210,9 +210,9 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 8. WORKSPACE and HERO BASE
 
-- [ ] 8.1 Add WORKSPACE (`list/workspace.rs`): `WorkspaceSource`, the column grid, the header
+- [x] 8.1 Add WORKSPACE (`list/workspace.rs`): `WorkspaceSource`, the column grid, the header
   row, the playing bars in the number cell, and `Heading` rows. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 8.2 Add HERO BASE (`hero.rs`, `hero/`) over `GuiHeroFrame`, built from
+- [x] 8.2 Add HERO BASE (`hero.rs`, `hero/`) over `GuiHeroFrame`, built from
   `library_hero_frame`, `library_hero_art`, `library_hero_cast`, `library_hero_detail`,
   `library_hero_fact_rows`, `library_hero_section`, and `library_hero_pills`, with actions on
   CONTROL BASE and the body on WORKSPACE. Verify: `make checks PKG=mbv-gui` passes.
