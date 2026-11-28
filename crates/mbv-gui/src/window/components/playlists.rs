@@ -44,7 +44,7 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
-use crate::window::sections::Sections;
+use crate::window::sections::{SectionRef, Sections};
 
 /// The row the hero shows and a menu addresses: a playlist, or one item of the
 /// open playlist. Stable ids, never positions.
@@ -417,7 +417,7 @@ fn tree_pane(frame: &GuiListFrame, wide: bool, list_width: f32) -> Element {
             "data-playlists-region": "tree",
             class,
             style,
-            LibraryTreeView { frame: frame.clone() }
+            LibraryTreeView { section: SectionRef::new(frame.clone()) }
         }
     }
 }

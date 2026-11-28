@@ -121,7 +121,7 @@ fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
             LibraryListView { section: section.clone() }
         },
         GuiListShape::Tree => rsx! {
-            LibraryTreeView { frame: (**section).clone() }
+            LibraryTreeView { section: section.clone() }
         },
     }
 }

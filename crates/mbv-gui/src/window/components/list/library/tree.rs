@@ -42,6 +42,7 @@ use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
 use crate::window::list_states::{ListState, ListStates, RenameDraft};
+use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
 use super::heights::library_heights;
@@ -570,21 +571,24 @@ fn intent_sink(
 
 /// One tree Library destination's list (design D1, D4): the header band with
 /// its Expand all and Collapse all presses, the rows over native scroll, and
-/// the letter rail where the frame carries one.
+/// the letter rail where the frame carries one. The list reads its carried
+/// frame through the section handle, so a panel repaint never deep-clones the
+/// frame's rows for it.
 #[component]
-pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
+pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
+    let frame = &*section;
     let id = frame.id.clone();
     let state = states.state(&id);
-    let heights = library_heights(&frame);
+    let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
 
     // The painted rows and the machine's inputs (design D6, D11): the frame's
     // rows under the open nodes, the filter, and the rename draft. The
     // expandable keys are the toggle's gate and Collapse all's, the top-level
     // ones Expand all's.
-    let paint = painted(&frame, &state);
+    let paint = painted(frame, &state);
     let expandable: Vec<GuiRowKey> = paint
         .rows
         .iter()
@@ -712,7 +716,7 @@ pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{tokens}",
             "data-library-tree": "",
-            {library_list_header(&frame, &state, &states, send)}
+            {library_list_header(frame, &state, &states, send)}
             {shell}
         }
     }
