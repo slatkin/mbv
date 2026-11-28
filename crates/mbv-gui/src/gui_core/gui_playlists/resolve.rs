@@ -125,11 +125,12 @@ fn rename(
         })
 }
 
-/// A hover control's press (gui-row-hover-actions design D3, D4): a playlist
-/// row's Play, Enqueue, Shuffle, and Delete run the whole-playlist commands the
-/// screen's hero and menu run, and an item row's Play and Enqueue run the open
-/// playlist's item action. An item is no collection, so its hover offers no
-/// Shuffle, and no item row offers Delete, so those acts run nothing.
+/// A row action's press (gui-row-hover-actions design D3, D4): a playlist row's
+/// Play, Enqueue, Shuffle, and Delete run the whole-playlist commands the
+/// screen's hero and menu run, and an item row's Play, Enqueue, and Shuffle run
+/// the open playlist's item action — the item row's hover offers Play and
+/// Enqueue alone, and the Hero's control set adds Shuffle, which shuffles the
+/// open playlist's items. No item row offers Delete, so that act runs nothing.
 fn row_action(
     frame: &GuiPlaylistsProjection,
     key: &GuiRowKey,
@@ -164,8 +165,9 @@ fn playlist_command(
     }
 }
 
-/// The item command an item row's hover control runs: Play and Enqueue alone,
-/// because an item is no collection and no item row offers Delete.
+/// The item command an item row's row act runs: Play and Enqueue, and Shuffle,
+/// which the Hero's control set offers on an item and which shuffles the open
+/// playlist's items. No item row offers Delete.
 fn item_row_action(
     playlist: &str,
     item_id: &str,
@@ -174,7 +176,8 @@ fn item_row_action(
     let action = match action {
         GuiRowActionId::Play => MusicTreeAction::Play,
         GuiRowActionId::Enqueue => MusicTreeAction::Enqueue,
-        GuiRowActionId::Shuffle | GuiRowActionId::Delete => return None,
+        GuiRowActionId::Shuffle => MusicTreeAction::Shuffle,
+        GuiRowActionId::Delete => return None,
     };
     Some(item_action(playlist, item_id, action))
 }

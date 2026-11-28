@@ -10,7 +10,7 @@
 //! `Field` row paints under the playlist it names. The level owns the press,
 //! double-click, right-press, hover controls, expansion, notice, and rename
 //! mechanics; the core resolves each act to the command the screen runs today
-//! (`bridge/frame/playlists/resolve`). The screen keeps what design D11 gives
+//! (`gui_core/gui_playlists/resolve`). The screen keeps what design D11 gives
 //! the window: the picked row and the rename draft in the one list state map,
 //! and the right-click menu's pointer point in [`MenuAnchor`].
 //!
@@ -18,13 +18,20 @@
 //! control set, and a right-click opens the same actions as a menu. A playlist
 //! offers Play, Shuffle, Enqueue, Rename, Refresh, and Delete; an item offers
 //! Play, Shuffle, and Enqueue. The Rename control opens the draft the tree's
-//! `Field` row paints; the rest send the commands the screen runs today.
+//! `Field` row paints. Every other control is a row act on the picked row, so
+//! it crosses as one [`GuiListIntent`] keyed by the tree's list and that row's
+//! stable key, and the core resolves it to the command the screen runs today.
+//! The Hero's Refresh is the screen's one per-row reload, which no neutral list
+//! act names, so it stays the screen's own command.
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListId, GuiListRowFrame, GuiRowActionId, GuiRowKey, GuiRowRole,
+};
 use crate::bridge::frame::playlists::rename_field_key;
-use crate::bridge::playlists::{GuiPlaylistAction, GuiPlaylistsCommand};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::pill::{Pill, PillTone};
@@ -45,6 +52,17 @@ use crate::window::sections::Sections;
 enum Pick {
     Playlist(String),
     Item { playlist: String, item: String },
+}
+
+impl Pick {
+    /// The stable row key the picked row carries in the tree's frame: a
+    /// playlist's own id, or the item's id.
+    fn key(&self) -> &str {
+        match self {
+            Self::Playlist(id) => id,
+            Self::Item { item, .. } => item,
+        }
+    }
 }
 
 /// One control, in the hero's and the menu's order.
@@ -92,46 +110,26 @@ fn controls_for(pick: &Pick) -> &'static [Control] {
     }
 }
 
-/// The command one control sends for the row `pick` names. `None` for the
-/// Rename control, which opens the window's draft instead of sending.
-fn command_for(pick: &Pick, control: Control) -> Option<GuiPlaylistsCommand> {
-    let action = match control {
-        Control::Play => GuiPlaylistAction::Play,
-        Control::Shuffle => GuiPlaylistAction::Shuffle,
-        Control::Add => GuiPlaylistAction::Enqueue,
-        Control::Rename => return None,
-        Control::Refresh => {
-            let Pick::Playlist(id) = pick else {
-                return None;
-            };
-            return Some(GuiPlaylistsCommand::Refresh {
-                id: Some(id.clone()),
-            });
-        }
-        Control::Delete => {
-            let Pick::Playlist(id) = pick else {
-                return None;
-            };
-            return Some(GuiPlaylistsCommand::Delete { id: id.clone() });
-        }
-    };
-    Some(match pick {
-        Pick::Playlist(id) => GuiPlaylistsCommand::Action {
-            id: id.clone(),
-            action,
-        },
-        Pick::Item { playlist, item } => GuiPlaylistsCommand::ItemAction {
-            id: playlist.clone(),
-            item_id: item.clone(),
-            action,
-        },
-    })
+/// The row act one control's press reports (design D7): the neutral act the
+/// core resolves to the command the screen runs today. `None` for the Rename
+/// control, which opens the window's draft, and for Refresh, which is the
+/// screen's own per-row reload.
+fn row_action_for(control: Control) -> Option<GuiRowActionId> {
+    match control {
+        Control::Play => Some(GuiRowActionId::Play),
+        Control::Shuffle => Some(GuiRowActionId::Shuffle),
+        Control::Add => Some(GuiRowActionId::Enqueue),
+        Control::Delete => Some(GuiRowActionId::Delete),
+        Control::Rename | Control::Refresh => None,
+    }
 }
 
 /// Run one control on the row `pick` names. The Rename control opens the
 /// rename draft in the window's list state (design D11): the draft's row is
 /// the `Field` row the frame carries under the playlist, and the draft's text
-/// starts as the playlist's shown name.
+/// starts as the playlist's shown name. The Refresh control sends the screen's
+/// per-row reload, which no neutral act names. Every other control reports its
+/// row act as one [`GuiListIntent`], and the core resolves it.
 fn run_control(
     link: &CoreLink,
     states: &ListStates,
@@ -154,8 +152,19 @@ fn run_control(
         }
         return;
     }
-    if let Some(command) = command_for(pick, control) {
-        link.playlists(command);
+    if control == Control::Refresh {
+        if let Pick::Playlist(id) = pick {
+            link.playlists(GuiPlaylistsCommand::Refresh {
+                id: Some(id.clone()),
+            });
+        }
+        return;
+    }
+    if let Some(action) = row_action_for(control) {
+        link.list(GuiListIntent {
+            list: list_id.clone(),
+            act: GuiListAct::RowAction(GuiRowKey::new(pick.key()), action),
+        });
     }
 }
 
