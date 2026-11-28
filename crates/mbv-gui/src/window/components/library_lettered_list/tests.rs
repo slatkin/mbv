@@ -1,9 +1,7 @@
-//! Headless tests of the lettered list (D16), one suite over the destinations
-//! that still paint it (`gui-tech-debt-simplification` design D10): Podcasts and
-//! Feeds paint the same body. Each common contract runs once over the
-//! destinations that carry it. The plain Emby library and Audiobooks paint
-//! through LIBRARY LIST (`gui-component-architecture` task 6.4b), whose suite is
-//! section 13's.
+//! Headless tests of the lettered list (D16), the suite over the one destination
+//! that still paints it (`gui-tech-debt-simplification` design D10): Feeds. The
+//! plain Emby library, Audiobooks, and Podcasts paint through LIBRARY LIST
+//! (`gui-component-architecture` task 6.4b), whose suite is section 13's.
 //!
 //! The IPC of the earlier tests is the mock core link here; a headless
 //! document cannot fire a DOM click, so the press, play, jump, and menu
@@ -23,8 +21,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::library::{
     GuiCollections, GuiDestinationList, GuiEntryRowFrame, GuiFeedsDetail, GuiFeedsList,
-    GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList, GuiRowArtFrame,
-    GuiRowMediaKindFrame,
+    GuiLibraryDetail, GuiLibraryList, GuiRowArtFrame, GuiRowMediaKindFrame,
 };
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::core_thread::CoreInput;
@@ -32,9 +29,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::library_lettered_list::LibraryLetteredList;
 use crate::window::layout::LayoutEpoch;
-use crate::window::library::lettered::{
-    FeedsList, LetteredDestination, LetteredItemRow, PodcastsList,
-};
+use crate::window::library::lettered::{FeedsList, LetteredDestination, LetteredItemRow};
 use crate::window::library::list::LetteredRow;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::SectionRef;
@@ -65,14 +60,12 @@ const FIXTURE_CSS: &str = concat!(
     ".absolute { position: absolute; }",
     ".overflow-hidden { overflow: hidden; }",
     ".truncate { width: 100%; }",
-    "[data-library-podcasts-list] { height: 120px; }",
     "[data-library-feeds-list] { height: 120px; }",
 );
 
 /// The destination the root paints, because each list is a typed component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Which {
-    Podcasts,
     Feeds,
 }
 
@@ -110,9 +103,6 @@ fn list_app(props: FixtureProps) -> Element {
     provide_context(epoch);
     handle.borrow_mut().replace((state, epoch));
     match which {
-        Which::Podcasts => rsx! {
-            LibraryLetteredList::<PodcastsList> {}
-        },
         Which::Feeds => rsx! {
             LibraryLetteredList::<FeedsList> {}
         },
@@ -439,32 +429,6 @@ fn entry_rows(media: GuiRowMediaKindFrame, subtitles: [&str; 3]) -> Vec<GuiEntry
             state: GuiHomeRowStateFrame::Active { progress: Some(40) },
         },
     ]
-}
-
-/// The Podcasts list part over `rows`, with its load facts as the caller sets
-/// them (design D12).
-fn podcasts_frame(rows: Vec<GuiEntryRowFrame>, loading: bool, failed: bool) -> GuiPodcastsList {
-    GuiPodcastsList {
-        sort: None,
-        lib_idx: 0,
-        collections: GuiCollections {
-            target: crate::gui_core::GuiCollectionTarget::Podcasts(0),
-            all: true,
-            entries: Vec::new(),
-            noun: crate::gui_core::GuiCollectionNoun::Shows,
-        },
-        loading,
-        failed,
-        rows,
-    }
-}
-
-/// The Podcasts detail part: `selected` picked, and no Hero.
-fn podcasts_detail(selected: Option<&str>) -> GuiPodcastsDetail {
-    GuiPodcastsDetail {
-        selected: selected.map(str::to_owned),
-        hero: None,
-    }
 }
 
 /// The Feeds list part over `rows`, with its load facts as the caller sets

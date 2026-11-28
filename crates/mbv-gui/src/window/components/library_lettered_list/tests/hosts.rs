@@ -5,53 +5,6 @@
 
 use super::*;
 
-impl Host for PodcastsList {
-    const WHICH: Which = Which::Podcasts;
-    const TAB: usize = 2;
-    const MARK: &'static str = "audiobookshelf";
-    const IDS: [&'static str; 3] = ["e1:ep1", "e2:ep2", "e3:ep3"];
-    const SELECTED: &'static str = "e1:ep1";
-    const FIRST_SUBTITLE: &'static str = "Show One";
-    const SECOND_DATE: &'static str = "9 May";
-
-    fn wrap_list(list: Self::List) -> GuiDestinationList {
-        GuiDestinationList::Podcasts(list)
-    }
-
-    fn wrap_detail(detail: Self::Detail) -> GuiLibraryDetail {
-        GuiLibraryDetail::Podcasts(detail)
-    }
-
-    fn rows() -> Vec<Self::Row> {
-        entry_rows(
-            GuiRowMediaKindFrame::Audio,
-            ["Show One", "Show Two", "Show One"],
-        )
-    }
-
-    fn frame(rows: Vec<Self::Row>, loading: bool, failed: bool) -> Self::List {
-        podcasts_frame(rows, loading, failed)
-    }
-
-    fn detail_of(selected: Option<&str>) -> Self::Detail {
-        podcasts_detail(selected)
-    }
-
-    fn select_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::PodcastsSelect {
-            lib_idx: 0,
-            row: id.to_owned(),
-        }
-    }
-
-    fn play_command(id: &str) -> crate::gui_core::GuiLibraryCommand {
-        crate::gui_core::GuiLibraryCommand::PodcastsPlay {
-            lib_idx: 0,
-            item_id: id.to_owned(),
-        }
-    }
-}
-
 impl Host for FeedsList {
     const WHICH: Which = Which::Feeds;
     const TAB: usize = 2;

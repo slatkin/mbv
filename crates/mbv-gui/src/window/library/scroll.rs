@@ -69,8 +69,6 @@ pub struct LibraryScrolls {
     pub shows: Signal<ListScroll>,
     /// The Feeds list's scroll store.
     pub feeds: Signal<ListScroll>,
-    /// The Podcasts list's scroll store.
-    pub podcasts: Signal<ListScroll>,
 }
 
 impl Default for LibraryScrolls {
@@ -86,7 +84,6 @@ impl LibraryScrolls {
         Self {
             shows: Signal::new(initial_list_scroll()),
             feeds: Signal::new(initial_list_scroll()),
-            podcasts: Signal::new(initial_list_scroll()),
         }
     }
 }
@@ -96,7 +93,6 @@ impl std::fmt::Debug for LibraryScrolls {
         f.debug_struct("LibraryScrolls")
             .field("shows", &self.shows.peek().clone())
             .field("feeds", &self.feeds.peek().clone())
-            .field("podcasts", &self.podcasts.peek().clone())
             .finish()
     }
 }

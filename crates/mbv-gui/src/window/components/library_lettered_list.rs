@@ -1,12 +1,15 @@
 //! The lettered destinations' one list (`gui-tech-debt-simplification` design
-//! D4): the plain Emby library, Audiobooks, Podcasts, and Feeds paint their
-//! carried rows under their letter headings with the A–Z rail beside them,
-//! and a date sort's rows flat with their date gutter and no rail
-//! (gui-flat-list-sort design D8). The list, its header, its notice lines, and
-//! its rows are one body over [`LetteredDestination`]: the destination names
-//! its attribute word, its art scope, its pointer list, its header facts, its
-//! notice texts, and its row painter, so this module holds the wiring and each
-//! destination keeps only its data.
+//! D4): the plain Emby library, Audiobooks, Podcasts, and Feeds painted their
+//! carried rows under their letter headings with the A–Z rail beside them, and a
+//! date sort's rows flat with their date gutter and no rail
+//! (gui-flat-list-sort design D8). The plain Emby library, Audiobooks, and
+//! Podcasts paint through LIBRARY LIST now (`gui-component-architecture` task
+//! 6.4b), so Feeds is the one destination left, and task 6.4c mounts it. The
+//! list, its header, its notice lines, and its rows are one body over
+//! [`LetteredDestination`]: the destination names its attribute word, its art
+//! scope, its pointer list, its header facts, its notice texts, and its row
+//! painter, so this module holds the wiring and the destination keeps only its
+//! data.
 //!
 //! The rows paint at the destination's fixed [`LetteredDestination::ROW_HEIGHT`]
 //! over native scroll, and only the rows in view paint, so a long list stays
@@ -32,8 +35,8 @@ use crate::window::library::state::LibraryState;
 /// its load, failure, and empty lines, its rows over native scroll, and its
 /// letter rail.
 ///
-/// The destination is the component's type parameter, so the list paints the
-/// same body for all four: `LibraryLetteredList::<EmbyList> {}`.
+/// The destination is the component's type parameter: `LibraryLetteredList::<FeedsList>
+/// {}` until task 6.4c mounts Feeds on LIBRARY LIST.
 #[component]
 pub fn LibraryLetteredList<D: LetteredDestination>() -> Element {
     let library = consume_context::<LibraryState>();

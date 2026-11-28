@@ -155,16 +155,6 @@ fn loading_tab_paints_no_row<D: Host>() {
     );
 }
 
-/// A failed fetch paints the failure line.
-fn failed_line_paints<D: Host>() {
-    let fixture = built::<D>(D::frame(Vec::new(), false, true), D::detail_of(None));
-
-    assert!(
-        fixture.presents(&format!("[{}]", D::NOTICES.failed_attr)),
-        "the failure line paints"
-    );
-}
-
 /// A landed list with no row paints the empty line.
 fn empty_line_paints<D: Host>() {
     let fixture = built::<D>(D::frame(Vec::new(), false, false), D::detail_of(None));
@@ -216,7 +206,6 @@ fn played_and_active_rows<D: Host>() {
 /// date-ordered lists paint their date gutter with no heading and no rail.
 #[test]
 fn the_flat_list_paints_its_date_gutter_with_no_heading_and_no_rail() {
-    paints_flat_list::<PodcastsList>();
     paints_flat_list::<FeedsList>();
 }
 
@@ -224,7 +213,6 @@ fn the_flat_list_paints_its_date_gutter_with_no_heading_and_no_rail() {
 /// paints under its own scope.
 #[test]
 fn the_list_reports_the_rows_in_view_under_its_scope() {
-    reports_rows_in_view::<PodcastsList>();
     reports_rows_in_view::<FeedsList>();
 }
 
@@ -233,7 +221,6 @@ fn the_list_reports_the_rows_in_view_under_its_scope() {
 /// the select command with the row id.
 #[test]
 fn a_press_sends_the_select_command_with_the_row_id() {
-    press_sends_select::<PodcastsList>();
     press_sends_select::<FeedsList>();
 }
 
@@ -242,7 +229,6 @@ fn a_press_sends_the_select_command_with_the_row_id() {
 /// plays the row.
 #[test]
 fn a_double_click_plays_the_row() {
-    double_click_plays::<PodcastsList>();
     double_click_plays::<FeedsList>();
 }
 
@@ -251,7 +237,6 @@ fn a_double_click_plays_the_row() {
 /// no row paints a cursor.
 #[test]
 fn the_cores_selected_row_carries_its_fill_and_no_row_paints_a_cursor() {
-    selected_fill_and_no_cursor::<PodcastsList>();
     selected_fill_and_no_cursor::<FeedsList>();
 }
 
@@ -259,15 +244,7 @@ fn the_cores_selected_row_carries_its_fill_and_no_row_paints_a_cursor() {
 /// loading tab paints its line and no row.
 #[test]
 fn a_loading_tab_paints_its_line_and_no_row() {
-    loading_tab_paints_no_row::<PodcastsList>();
     loading_tab_paints_no_row::<FeedsList>();
-}
-
-/// Contract (`LibraryEmbyList.test.ts`, `LibraryAudiobooksList.test.ts`,
-/// `LibraryPodcastsList.test.ts`): a failed fetch paints the failure line.
-#[test]
-fn the_failed_line_paints() {
-    failed_line_paints::<PodcastsList>();
 }
 
 /// Contract (`LibraryEmbyList.test.ts`, `LibraryPodcastsList.test.ts`,
@@ -275,7 +252,6 @@ fn the_failed_line_paints() {
 /// line.
 #[test]
 fn the_empty_line_paints() {
-    empty_line_paints::<PodcastsList>();
     empty_line_paints::<FeedsList>();
 }
 
@@ -284,7 +260,6 @@ fn the_empty_line_paints() {
 /// collection dropdown's trigger naming the selection.
 #[test]
 fn the_list_paints_its_header_with_the_collections_trigger() {
-    header_with_collections_trigger::<PodcastsList>();
     header_with_collections_trigger::<FeedsList>();
 }
 
@@ -292,7 +267,6 @@ fn the_list_paints_its_header_with_the_collections_trigger() {
 /// played row dims its title and an active one paints its resume percent.
 #[test]
 fn a_played_row_dims_its_title_and_an_active_one_paints_its_resume_percent() {
-    played_and_active_rows::<PodcastsList>();
     played_and_active_rows::<FeedsList>();
 }
 
@@ -318,6 +292,5 @@ fn offers_play_and_add<D: Host>() {
 /// queue paths.
 #[test]
 fn every_row_offers_play_and_add() {
-    offers_play_and_add::<PodcastsList>();
     offers_play_and_add::<FeedsList>();
 }

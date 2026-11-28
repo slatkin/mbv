@@ -24,7 +24,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::super::collections::GuiCollectionsFrame as _;
@@ -39,7 +39,9 @@ use super::{GuiPodcastsDetail, GuiPodcastsList};
 /// control (Shuffle on an episode), the header carries no control the act names
 /// (Expand all and Collapse all on a flat list), or the act names a choice id
 /// the destination paints no dropdown for. Podcasts does not accept `Toggle`,
-/// `Rename`, or `RowsInView` at all.
+/// `Rename` at all. The rows-in-view report is LIST BASE's (design D3) — the base
+/// reports the painted rows' neutral keys, and this module turns them into the
+/// Podcasts scope's report, in the encoding the core's row-art fetch matches.
 #[must_use]
 pub fn resolve(list: &GuiPodcastsList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     match act {
@@ -49,13 +51,27 @@ pub fn resolve(list: &GuiPodcastsList, act: &GuiListAct) -> Option<GuiLibraryCom
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
-        // The list is flat, so it carries no open control and no rename draft,
-        // its rows never reorder, and the rows-in-view report belongs to LIST
-        // BASE (design D3).
-        GuiListAct::Toggle(..)
-        | GuiListAct::Rename(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
+        // The list is flat, so it carries no open control, no rename draft, and
+        // no reorder.
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the Podcasts scope's report,
+/// with each painted episode's own id — the opaque identity the shared entry-list
+/// projection mints as the row key, which the row-art fetch matches. A letter
+/// heading, and an episode a repaint no longer carries, name no row, so they
+/// carry no fetch.
+fn rows_in_view(list: &GuiPodcastsList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| item_row(list, key))
+        .map(|row| row.id.clone())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Podcasts,
+        ids,
     }
 }
 

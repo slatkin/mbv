@@ -26,7 +26,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::{
     GuiAudiobooksDetail, GuiCollectionsFrame as _, GuiEmbyDetail, GuiEntryRowFrame, GuiFeedsDetail,
-    GuiFeedsList, GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail, GuiPodcastsList,
+    GuiFeedsList, GuiLibraryDetail, GuiLibraryList, GuiPodcastsDetail,
 };
 use crate::bridge::library::GuiRowArtScopeFrame;
 use crate::window::components::library_letter_heading::paint_letter_heading;
@@ -35,7 +35,7 @@ use crate::window::library::list::LetteredRow;
 use crate::window::library::list_state::ListUiState;
 use crate::window::library::parts::{
     library_audiobooks_detail, library_emby_detail, library_feeds_detail, library_feeds_list,
-    library_podcasts_detail, library_podcasts_list,
+    library_podcasts_detail,
 };
 use crate::window::library::scroll::ListScroll;
 use crate::window::library::state::LibraryState;
@@ -108,15 +108,12 @@ impl LetteredItem for AudiobooksList {
     }
 }
 
-/// The Podcasts destination's adapter (design D4): its carried rows are the
-/// entry row frames, and its list, detail, ui, and scroll are the Podcasts
-/// ones.
+/// The Podcasts destination's item adapter (design D4; task 6.4b): its list
+/// paints through LIBRARY LIST; its Hero (task 8.3) still reads the detail and
+/// the destination's play and queue commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PodcastsList;
 
-/// The Podcasts destination's item adapter (task 6.4b): its list paints through
-/// LIBRARY LIST and its own commit deletes it; its Hero (task 8.3) still reads
-/// the detail and the destination's play and queue commands.
 impl LetteredItem for PodcastsList {
     type Detail = GuiPodcastsDetail;
 
@@ -141,143 +138,12 @@ impl LetteredItem for PodcastsList {
     }
 }
 
-impl LetteredDestination for PodcastsList {
-    type Row = GuiEntryRowFrame;
-    type List = GuiPodcastsList;
-
-    const ATTR: &'static str = "podcasts";
-    const PADDING: &'static str = "8px 8px 8px 8px";
-    const ART_SCOPE: GuiRowArtScopeFrame = GuiRowArtScopeFrame::Podcasts;
-    const POINTER_LIST: PointerList = PointerList::Podcasts;
-    const NOTICES: LetteredNotices = LetteredNotices {
-        loading_attr: "data-library-podcasts-loading",
-        failed_attr: "data-library-podcasts-failed",
-        empty_attr: "data-library-podcasts-empty",
-        failed_text: "Couldn’t load this library.",
-        empty_text: "No episodes",
-    };
-    const HEADING_KEY: &'static str = "podcasts-letter";
-
-    fn list(list: Option<&GuiLibraryList>) -> Option<&Self::List> {
-        library_podcasts_list(list)
-    }
-
-    fn load_facts(list: &Self::List) -> LetteredLoadFacts {
-        LetteredLoadFacts::of(list.loading, list.failed, list.rows.is_empty())
-    }
-
-    fn header(list: Option<&Self::List>) -> LetteredHeader {
-        let label = list.map_or_else(|| "All".to_owned(), |list| list.collections.label());
-        LetteredHeader {
-            mark: ServiceMark::Audiobookshelf,
-            placeholder: format!("Filter {label}"),
-            label,
-            label_attr: Some("data-library-podcasts-selection-label"),
-            collections: list.map(|list| list.collections.clone()),
-            // Audiobookshelf paints no view dropdown (emby-favourites design
-            // D5).
-            view: None,
-            sort: list.and_then(|list| list.sort.clone()),
-            aria_label: "Filter episodes",
-        }
-    }
-
-    fn ui(state: &LibraryState) -> Signal<ListUiState> {
-        state.podcasts_ui
-    }
-
-    fn scroll(state: &LibraryState) -> Signal<ListScroll> {
-        state.scrolls.podcasts
-    }
-
-    fn painted_rows(state: &LibraryState) -> Arc<[LetteredRow<LetteredItemRow<Self::Row>>]> {
-        state.podcasts_rows()
-    }
-
-    fn paint_row(
-        row: &LetteredRow<LetteredItemRow<Self::Row>>,
-        library: &LibraryState,
-        selected: Option<&str>,
-    ) -> Element {
-        paint_podcasts_row(row, library, selected)
-    }
-
-    fn select(state: &LibraryState, row: &LetteredRow<LetteredItemRow<Self::Row>>) {
-        if let LetteredRow::Item(item) = row {
-            state.select_podcasts_row(item);
-        }
-    }
-}
-
-/// One painted row of the Podcasts list: the letter heading, or the episode
-/// row.
-fn paint_podcasts_row(
-    row: &LetteredRow<LetteredItemRow<GuiEntryRowFrame>>,
-    library: &LibraryState,
-    selected: Option<&str>,
-) -> Element {
-    match row {
-        LetteredRow::Heading(heading) => paint_letter_heading("podcasts", heading),
-        LetteredRow::Item(row) => paint_podcasts_item(row, library, selected),
-    }
-}
-
-/// One painted episode row: the row's press selects the episode the Hero
-/// shows, a double-click plays it, and a right-press opens the row menu. Its
-/// hover controls run the destination's play and queue paths (design D4).
-fn paint_podcasts_item(
-    row: &LetteredItemRow<GuiEntryRowFrame>,
-    library: &LibraryState,
-    selected: Option<&str>,
-) -> Element {
-    let press_item = row.clone();
-    let press_library = library.clone();
-    let play_id = row.row.id.clone();
-    let play_library = library.clone();
-    let hover = library.item_hover_presses(
-        row.row.id.clone(),
-        PodcastsList::play,
-        PodcastsList::queue,
-        false,
-    );
-    let menu_id = row.row.id.clone();
-    let menu_library = library.clone();
-    let pressed_row = LetteredRow::Item(press_item);
-    rsx! {
-        FlatRow {
-            attr: "podcasts",
-            kind: "episode".to_owned(),
-            id: row.id.clone(),
-            title: row.row.title.clone(),
-            subtitle: row.row.subtitle.clone(),
-            trail: row.row.date.clone(),
-            trail_part: LibraryTrailPart::Date,
-            play: Some(row.row.state.clone()),
-            selected: Some(row.id.as_str()) == selected,
-            thumb: Some(LibraryRowThumb {
-                art: row.row.art.clone(),
-                media: row.row.media,
-            }),
-            on_press: Callback::new(move |()| PodcastsList::select(&press_library, &pressed_row)),
-            on_play: Callback::new(move |()| PodcastsList::play(&play_library, &play_id)),
-            on_hover_play: hover.play,
-            on_hover_queue: hover.queue,
-            on_context: Some(Callback::new(move |(x, y): (f32, f32)| {
-                menu_library
-                    .open_row_menu_at(Some(LibraryState::row_menu_item(menu_id.clone())), x, y);
-            })),
-        }
-    }
-}
-
-/// The Feeds destination's adapter (design D4): its carried rows are the entry
-/// row frames, and its list, detail, ui, and scroll are the Feeds ones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FeedsList;
-
 /// The Feeds destination's item adapter (design D4): its list paints through the
 /// lettered list component until task 6.4c mounts it, and its Hero reads the
 /// detail and the destination's play and queue commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FeedsList;
+
 impl LetteredItem for FeedsList {
     type Detail = GuiFeedsDetail;
 

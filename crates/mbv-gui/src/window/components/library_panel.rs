@@ -71,7 +71,7 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::favourites::favourites_part;
-use crate::window::library::lettered::{FeedsList, PodcastsList};
+use crate::window::library::lettered::FeedsList;
 use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
@@ -165,16 +165,14 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
         LibraryPair::Music(..) => rsx! {
             LibraryList {}
         },
-        // Home, the plain Emby library, and Audiobooks paint through LIBRARY
-        // LIST (tasks 6.4a, 6.4b).
-        LibraryPair::Home(..) | LibraryPair::Emby(..) | LibraryPair::Audiobooks(..) => {
-            neutral_list(neutral)
-        }
+        // Home, the plain Emby library, Audiobooks, and Podcasts paint through
+        // LIBRARY LIST (tasks 6.4a, 6.4b).
+        LibraryPair::Home(..)
+        | LibraryPair::Emby(..)
+        | LibraryPair::Audiobooks(..)
+        | LibraryPair::Podcasts(..) => neutral_list(neutral),
         LibraryPair::Shows(..) => rsx! {
             LibraryShowsList {}
-        },
-        LibraryPair::Podcasts(..) => rsx! {
-            LibraryLetteredList::<PodcastsList> {}
         },
         LibraryPair::Feeds(..) => rsx! {
             LibraryLetteredList::<FeedsList> {}

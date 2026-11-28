@@ -1,6 +1,7 @@
 //! The commands a surviving Hero's controls send (`gui-component-architecture`
-//! tasks 6.4a, 6.4b): Home's, the plain Emby library's, and every other
-//! destination's whose list LIBRARY LIST paints while its own Hero still paints
+//! tasks 6.4a, 6.4b): Home's, the plain Emby library's, the Favourites view's
+//! (which share the plain library's), Audiobooks', and Podcasts' — every
+//! destination whose list LIBRARY LIST paints while its own Hero still paints
 //! (task 8.3, when HERO BASE takes them).
 //!
 //! Each Hero's Play and Add to queue send the destination's own command over the
@@ -13,7 +14,7 @@ use dioxus_native::prelude::ReadableExt;
 use crate::bridge::frame::library::GuiHomeRowIdFrame;
 use crate::bridge::library::GuiLibraryCommand;
 
-use super::super::parts::{library_audiobooks_list, library_emby_list};
+use super::super::parts::{library_audiobooks_list, library_emby_list, library_podcasts_list};
 use super::LibraryState;
 
 impl LibraryState {
@@ -100,6 +101,42 @@ impl LibraryState {
         self.link.library(GuiLibraryCommand::AbsQueue {
             lib_idx,
             item_id: book_id.to_owned(),
+        });
+    }
+}
+
+impl LibraryState {
+    /// The Podcasts library the destination's commands name, or `None` while
+    /// another destination holds the window. The list paints through LIBRARY
+    /// LIST (task 6.4b), whose resolver names the index itself, so only the
+    /// surviving Hero's controls read this (task 8.3).
+    fn podcasts_lib_idx(&self) -> Option<usize> {
+        let list = self.sections.library_list.peek();
+        library_podcasts_list(list.as_deref()).map(|podcasts| podcasts.lib_idx)
+    }
+
+    /// Play an episode: the surviving Podcasts Hero's Play control (task 8.3).
+    /// The queue is replaced under the Audiobookshelf admission rule, through
+    /// the shared play path.
+    pub fn play_podcasts_row(&self, item_id: &str) {
+        let Some(lib_idx) = self.podcasts_lib_idx() else {
+            return;
+        };
+        self.link.library(GuiLibraryCommand::PodcastsPlay {
+            lib_idx,
+            item_id: item_id.to_owned(),
+        });
+    }
+
+    /// Add an episode to the queue's tail: the surviving Podcasts Hero's Add to
+    /// queue (task 8.3).
+    pub fn queue_podcasts_row(&self, item_id: &str) {
+        let Some(lib_idx) = self.podcasts_lib_idx() else {
+            return;
+        };
+        self.link.library(GuiLibraryCommand::PodcastsQueue {
+            lib_idx,
+            item_id: item_id.to_owned(),
         });
     }
 }
