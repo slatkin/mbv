@@ -41,13 +41,13 @@ use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::row::{RowFill, RowState};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
+use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::tree_row::{
     LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT, TREE_ROW_FONT_PX,
 };
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
-use crate::window::library::episode::episode_progress;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::canvas_var;
 

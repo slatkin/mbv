@@ -5,7 +5,6 @@
 
 pub mod audiobooks_keys;
 pub mod audiobooks_workspace;
-pub mod episode;
 pub mod favourites;
 pub mod feeds;
 pub mod feeds_keys;
@@ -20,9 +19,6 @@ pub mod reset;
 pub mod row_memo;
 pub mod scroll;
 pub mod search;
-pub mod shows;
-pub mod shows_keys;
-pub mod shows_list;
 pub mod shows_workspace;
 pub mod state;
 pub mod status;

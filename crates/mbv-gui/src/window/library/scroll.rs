@@ -57,16 +57,14 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
     });
 }
 
-/// The remaining old painters' lists' scroll stores (`scroll.ts`'s
-/// module-level stores): one signal per destination's list whose painter still
-/// reads one. Home's and the plain Emby library's lists paint through LIBRARY
-/// LIST, which keys its scroll by the list's own id in the window's list map
-/// (design D11). The root builds them with the interaction state
-/// ([`super::state::LibraryState`]) and provides them as context.
+/// The remaining old painter's list's scroll store (`scroll.ts`'s module-
+/// level store): one signal for the Feeds list, whose painter still reads
+/// one. The Shows tree paints through TREE (task 7.3), which keys its scroll
+/// by the list's own id in the window's list map (design D11). The root
+/// builds it with the interaction state ([`super::state::LibraryState`]) and
+/// provides it as context.
 #[derive(Clone)]
 pub struct LibraryScrolls {
-    /// The Shows list's scroll store.
-    pub shows: Signal<ListScroll>,
     /// The Feeds list's scroll store.
     pub feeds: Signal<ListScroll>,
 }
@@ -78,11 +76,10 @@ impl Default for LibraryScrolls {
 }
 
 impl LibraryScrolls {
-    /// The scroll stores a window start builds: all unscrolled and unmeasured.
+    /// The scroll store a window start builds: unscrolled and unmeasured.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            shows: Signal::new(initial_list_scroll()),
             feeds: Signal::new(initial_list_scroll()),
         }
     }
@@ -91,7 +88,6 @@ impl LibraryScrolls {
 impl std::fmt::Debug for LibraryScrolls {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LibraryScrolls")
-            .field("shows", &self.shows.peek().clone())
             .field("feeds", &self.feeds.peek().clone())
             .finish()
     }

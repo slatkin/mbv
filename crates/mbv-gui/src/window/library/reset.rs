@@ -9,7 +9,6 @@
 use dioxus_native::prelude::*;
 
 use super::scroll::initial_list_scroll;
-use super::shows::ShowsUiState;
 use super::state::{LibraryState, LibraryUiState};
 use crate::window::list_states::ListStates;
 
@@ -18,18 +17,14 @@ use crate::window::list_states::ListStates;
 /// resets with its port (row 6.8); the stores this build holds are the Shows
 /// and Feeds interaction states, their lists' scroll stores, and the window's
 /// list map, which holds every list's scroll, filter, pick, open nodes, and
-/// open dropdown (`gui-component-architecture` design D11) — Music's tree, the
-/// Home, plain Emby library, Audiobooks, Podcasts, and Feeds lists included,
-/// which paint through the levels. The lists and the Workspaces keep no
-/// cursor, so no cursor resets here.
+/// open dropdown (`gui-component-architecture` design D11) — Music's and
+/// Shows All's trees, the Home, plain Emby library, Audiobooks, Podcasts, and
+/// Feeds lists included, which paint through the levels. The lists and the
+/// Workspaces keep no cursor, so no cursor resets here.
 pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {
     lists.reset();
     let mut ui = state.ui;
     ui.set(LibraryUiState::initial());
-    let mut shows_ui = state.shows_ui;
-    shows_ui.set(ShowsUiState::initial());
-    let mut shows_scroll = state.scrolls.shows;
-    shows_scroll.set(initial_list_scroll());
     let mut feeds_scroll = state.scrolls.feeds;
     feeds_scroll.set(initial_list_scroll());
     let mut search = state.search;

@@ -27,11 +27,11 @@ use crate::window::components::list_row::{
     LIBRARY_ROW_HEIGHT, LibraryRowThumb, LibraryTrailPart, ROW_DIVIDER_PX, ROW_PADDING_PX,
     RowLevel, context_press, hover_trail_class, paint_thumb, row_host_style,
 };
+use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::row_hover_actions::RowHoverActions;
 use crate::window::components::tree_guide::{TOP_GUIDE_X, parent_guide_start};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
-use crate::window::library::episode::episode_progress;
 use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 

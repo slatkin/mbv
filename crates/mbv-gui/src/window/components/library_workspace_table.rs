@@ -31,11 +31,11 @@ use crate::bridge::frame::list::{GuiHomeRowStateFrame, GuiMetaKindFrame, GuiMeta
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list_row::row_host_style;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::play_mark::{episode_progress, is_played_episode};
 use crate::window::components::row_hover_actions::RowHoverActions;
 use crate::window::components::typed_text::TypedText;
 use crate::window::icons::PlayingBars;
 use crate::window::input::f32_from_f64;
-use crate::window::library::episode::{episode_progress, is_played_episode};
 use crate::window::pointer_target::{LIST_ATTRIBUTE, PointerList, ROW_ATTRIBUTE};
 use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};

@@ -42,6 +42,7 @@ use crate::window::components::library_top_bar::LibraryTopBar;
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
 
 /// The viewport the fixture paints at: a Wide window.
@@ -92,6 +93,9 @@ fn root(props: RootProps) -> Element {
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     provide_context(use_hook(LayoutEpoch::new));
+    // The list levels paint through the window's list map (task 6.3), whose
+    // context the tree lists consume wherever a Library list paints.
+    provide_context(use_hook(ListStates::new));
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let library_sections = sections.clone();
     let library_link = CoreLink::clone(&link);

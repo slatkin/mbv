@@ -24,10 +24,6 @@ use crate::window::sections::Sections;
 
 use std::sync::Arc;
 
-use super::row_memo::RowsMemo;
-use super::scroll::{ListScroll, reset_scroll_top};
-use super::shows_list::{ShowsListRow, ShowsRowsFacts};
-
 /// The right-click item menu's facts (`state.ts`'s `rowMenu`): the row a row
 /// right-press named, with the pointer position it opened at. The menu paints
 /// only while the frame carries that row's entries, so a stale open state
@@ -132,14 +128,10 @@ pub struct LibraryState {
     pub ui: Signal<LibraryUiState>,
     /// The other destinations' scroll stores (`scroll.ts`'s module stores).
     pub scrolls: super::scroll::LibraryScrolls,
-    /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
-    pub shows_ui: Signal<super::shows::ShowsUiState>,
     /// The Search field's state (`search.ts`'s `librarySearch`).
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
-    /// The Shows list's row memo (`shows-list.ts`'s `showsRowsOf`).
-    pub shows_rows_memo: RowsMemo<ShowsListRow, ShowsRowsFacts>,
     /// The playhead's predicted position, in ticks (design D5): the
     /// Audiobooks chapter Workspace reads it to mark the playing chapter row.
     /// The playhead's own memo, shared — never a second prediction.
@@ -183,10 +175,8 @@ impl LibraryState {
         Self {
             ui: Signal::new(LibraryUiState::initial()),
             scrolls: super::scroll::LibraryScrolls::new(),
-            shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
-            shows_rows_memo: RowsMemo::default(),
             playhead_position,
             sections,
             link,
@@ -300,32 +290,14 @@ impl LibraryState {
     }
 
     /// Set one flat list's sort (gui-flat-list-sort design D7): the command
-    /// names the target and the chosen sort, and a list the old painter still
-    /// scrolls returns to the top, because the whole list reorders under it.
-    /// The filter text stays: it narrows the reordered rows. A list LIBRARY LIST
-    /// paints keeps its offset in the window's list map (design D11), whose
-    /// level resets it when its own sort control sends the act.
+    /// names the target and the chosen sort. The filter text stays: it
+    /// narrows the reordered rows. Every Library list paints through the
+    /// levels now (tasks 6.4, 7.2, 7.3), so each keeps its offset in the
+    /// window's list map (design D11), whose level resets it when its own
+    /// sort control sends the act.
     pub fn select_list_sort(&self, target: GuiSortTarget, sort: GuiListSort) {
         self.link
             .library(GuiLibraryCommand::ListSort { target, sort });
-        if let Some(store) = self.sort_target_scroll(target) {
-            reset_scroll_top(store);
-        }
-    }
-
-    /// The scroll store of the old painter's list `target` sorts
-    /// (gui-flat-list-sort design D7): the Shows New list shares the Shows
-    /// destination's store. The plain Emby library, Audiobooks, Podcasts, and
-    /// Feeds paint through LIBRARY LIST (tasks 6.4b, 6.4c), so they own no
-    /// store here.
-    fn sort_target_scroll(&self, target: GuiSortTarget) -> Option<Signal<ListScroll>> {
-        match target {
-            GuiSortTarget::Library(_)
-            | GuiSortTarget::Audiobooks(_)
-            | GuiSortTarget::Podcasts(_)
-            | GuiSortTarget::Feeds => None,
-            GuiSortTarget::ShowsNew(_) => Some(self.scrolls.shows),
-        }
     }
 
     /// Select the destination's one view (gui-collection-dropdown design D8;
