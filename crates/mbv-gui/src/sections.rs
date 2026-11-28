@@ -91,8 +91,8 @@ pub struct SentRevisions {
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
 /// projections the sections carry (and whose gated builds start their loads),
-/// the Queue Surface state, the Queue playback Surface state
-/// (for the scrubber hover), and the Queue viewport's whole rows.
+/// the Queue Surface state, and the Queue playback Surface state
+/// (for the scrubber hover).
 #[derive(Debug)]
 pub struct SectionSources<'a> {
     /// The GUI Client's core the sections read.
@@ -103,8 +103,6 @@ pub struct SectionSources<'a> {
     /// The Queue playback Surface state: the scrubber hover the last pointer
     /// move resolved.
     pub playback_surface: &'a QueuePlaybackSurface,
-    /// The whole Queue rows the viewport fits.
-    pub viewport_rows: usize,
     /// The tick's clock: the deadline reads compare against it (design D3 rule
     /// 3).
     pub now: Instant,
@@ -360,7 +358,6 @@ impl SectionLedger {
             core,
             queue,
             playback_surface,
-            viewport_rows,
             now,
         } = sources;
         let mut marked = std::mem::take(&mut self.marked);
@@ -385,8 +382,7 @@ impl SectionLedger {
         // The attached core clears the pre-attach state (design D4): `null`
         // rides the first batch, and no later build changes it.
         self.attach.adopt(None);
-        self.queue
-            .adopt(GuiQueue::from_surface(queue, viewport_rows, &summary));
+        self.queue.adopt(GuiQueue::from_surface(queue, &summary));
         self.summary
             .adopt(GuiQueueSummary::build(summary, &offsets, &header));
         self.panel.adopt(GuiPanelToggles::new(

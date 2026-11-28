@@ -10,9 +10,7 @@ use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::GuiQueueFooter;
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::{GuiQueuePlayback, GuiScrubberHover};
-use mbv_gui::bridge::frame::queue::{
-    GuiQueue, GuiQueueRow, GuiQueueScroll, GuiQueueSummary, GuiSemanticState,
-};
+use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueRow, GuiQueueSummary, GuiSemanticState};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
 use mbv_gui::bridge::frame::theme::GuiRole;
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -20,12 +18,9 @@ use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::{stub_app_with_open_row_menu, stub_app_with_track_popover};
 use mbv_gui::sections::{SectionLedger, SectionSources};
 use mbv_queue::QueueItem;
-use mbv_surfaces::queue::{QueueCursorUpdate, QueueSurface};
+use mbv_surfaces::queue::QueueSurface;
 use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 use mbv_ui_model::queue_rows::queue_media_rows;
-
-/// The Queue viewport height, in rows, that the frame tests paint with.
-const VIEWPORT_ROWS: usize = 10;
 
 /// The sections one ledger collect built (design D1). Each accessor reads the
 /// section that owns the fact a test asserts.
@@ -105,7 +100,6 @@ fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -
         core: &mut core,
         queue,
         playback_surface: playback,
-        viewport_rows: VIEWPORT_ROWS,
         now: std::time::Instant::now(),
     });
     core.publish_seeded_gui_state_for_test();
@@ -150,81 +144,6 @@ fn playing_queue_frame_carries_rows_and_active_slot() {
     let frame = frame_after_tick(&mut app);
     assert_eq!(frame.queue().rows.len(), 3);
     assert_eq!(frame.queue().active, Some(1));
-}
-
-/// The row ordinal is the slot's 1-based position in the canonical queue, not
-/// its index in the painted viewport (audit/main.md 19): a viewport scrolled
-/// to its second row still numbers the visible rows by queue position.
-#[test]
-fn a_scrolled_viewport_numbers_rows_by_queue_position() {
-    let items: Vec<QueueItem> = (0..4)
-        .map(|i| slot_item(&format!("Item {i}"), 10 * TICKS_PER_SECOND, 0, false))
-        .collect();
-    let mut app = stub_app_with_playing_items(items);
-    let projection = app.queue_surface_projection();
-    let mut queue = QueueSurface::new();
-    queue.list_mut().set_content(queue_media_rows(
-        projection.slots.as_deref().unwrap_or_default(),
-        projection.playback,
-        projection.pending_slot,
-    ));
-    queue.set_cursor(&QueueCursorUpdate::Set(2));
-
-    let frame = GuiQueue::from_surface(&queue, 2, &app.queue_summary_projection(&[]));
-
-    let painted: Vec<(&str, usize)> = frame
-        .rows
-        .iter()
-        .filter_map(|row| match row {
-            GuiQueueRow::Item {
-                ordinal, primary, ..
-            } => Some((primary.as_str(), *ordinal)),
-            GuiQueueRow::Heading { .. } | GuiQueueRow::Spacer => None,
-        })
-        .collect();
-    assert_eq!(painted, [("Item 1", 2), ("Item 2", 3)]);
-}
-
-/// The queue frame carries the list's scroll position while the rows outrun
-/// the viewport (user request 2026-11-17): the window draws its scroll bar
-/// from it. A viewport scrolled to its second row of four reads offset 1.
-#[test]
-fn a_long_queue_frame_carries_its_scroll_position() {
-    let frame = scrolled_queue_frame(2);
-
-    assert_eq!(
-        frame.scroll,
-        Some(GuiQueueScroll {
-            offset: 1,
-            visible: 2,
-            total: 4,
-        })
-    );
-}
-
-/// A queue whose rows all fit the viewport carries no scroll position, so the
-/// window paints no bar.
-#[test]
-fn a_queue_frame_that_fits_carries_no_scroll_position() {
-    assert_eq!(scrolled_queue_frame(10).scroll, None);
-}
-
-/// The frame of a four-item queue with the cursor on its third item, painted
-/// through a viewport `viewport_rows` tall.
-fn scrolled_queue_frame(viewport_rows: usize) -> GuiQueue {
-    let items: Vec<QueueItem> = (0..4)
-        .map(|i| slot_item(&format!("Item {i}"), 10 * TICKS_PER_SECOND, 0, false))
-        .collect();
-    let mut app = stub_app_with_playing_items(items);
-    let projection = app.queue_surface_projection();
-    let mut queue = QueueSurface::new();
-    queue.list_mut().set_content(queue_media_rows(
-        projection.slots.as_deref().unwrap_or_default(),
-        projection.playback,
-        projection.pending_slot,
-    ));
-    queue.set_cursor(&QueueCursorUpdate::Set(2));
-    GuiQueue::from_surface(&queue, viewport_rows, &app.queue_summary_projection(&[]))
 }
 
 /// An empty queue's frame carries no rows and no active slot, and its

@@ -154,7 +154,13 @@ impl CoreThread {
     fn accept_list(&mut self, intent: &GuiListIntent, outcome: &mut TickOutcome) {
         outcome.input_received = true;
         self.ledger.mark_all_gated();
-        match intents::resolve_list(&mut self.core, self.ledger.painted_frames(), intent) {
+        let resolved = intents::resolve_list(
+            &mut self.core,
+            &mut self.queue,
+            self.ledger.painted_frames(),
+            intent,
+        );
+        match resolved {
             Some(ResolvedCommand::Library(command)) => {
                 // The Library panel's command path (add-gui-library-panel
                 // design D2): the Panel-focus adapter sets the Library focus
@@ -165,6 +171,13 @@ impl CoreThread {
             }
             Some(ResolvedCommand::Playlists(command)) => {
                 self.core.apply_gui_playlists_command(command);
+            }
+            Some(ResolvedCommand::Queue(msg)) => {
+                // The Queue's acts run the same App-side effects the pointer
+                // path's messages run (design D7): the Surface state already
+                // holds the selection, the menu's targets, or the viewport the
+                // act set, so the message is the act's whole remaining work.
+                self.core.handle_gui_surface_msg(msg);
             }
             None => {
                 // A right-press whose Menu act resolves to no menu closes the

@@ -6,9 +6,15 @@
 //! in the window.
 //!
 //! The window's act names a list instance and never a destination. The core
-//! finds the owner by that identity: the shown Library list, the Hero's body
-//! list, the Search results, or the Playlists tree. An act that names no shown
-//! list — a repaint that landed between the paint and the press — runs nothing.
+//! finds the owner by that identity: the Queue, the shown Library list, the
+//! Hero's body list, the Search results, or the Playlists tree. An act that
+//! names no shown list — a repaint that landed between the paint and the press
+//! — runs nothing.
+//!
+//! The Queue is the one list whose surface state lives in the core thread
+//! rather than in a projection (design D11): its rows, cursor, marks, and
+//! viewport belong to the Queue Surface state, so its acts resolve against that
+//! state to the `Msg`s the Queue's pointer path sends today.
 //!
 //! A Hero act names the list the Hero paints: the destination's own list, or
 //! its body list when it paints one. An act that names neither runs nothing, and
@@ -20,30 +26,43 @@
 //! half of the gesture — a pick, an open node, a menu position (design D11) — or
 //! a row a repaint no longer carries.
 
+use mbv_surfaces::media_list::{MediaListOperation, RowIntent};
+use mbv_surfaces::queue::{QueueRowInsertionSide, QueueSurface};
+use mbv_ui_model::context_menu::ContextMenuTargets;
+use mbv_ui_msg::{Msg, QueueRequest, ShellRequest};
+
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
-use crate::bridge::frame::list::GuiListId;
-use crate::bridge::intent::{GuiHeroIntent, GuiListIntent};
+use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::queue::{is_queue_list, queue_row_slot};
+use crate::bridge::intent::{GuiHeroIntent, GuiListAct, GuiListIntent, GuiRowAnchor};
 use crate::gui_core::{GuiCore, GuiLibraryCommand};
 use crate::sections::PaintedFrames;
 
-/// The command a neutral list act runs (design D7): the Library's, or the
-/// Playlists screen's, in the core's own command types, so the thread applies it
-/// through the path the window's command took before.
+/// The command a neutral list act runs (design D7): the Library's, the
+/// Playlists screen's, or the Queue's, in the core's own command types, so the
+/// thread applies it through the path the window's command took before.
 pub(super) enum ResolvedCommand {
     /// A command the Library panel applies.
     Library(GuiLibraryCommand),
     /// A command the Playlists screen applies.
     Playlists(crate::gui_core::GuiPlaylistsCommand),
+    /// The message the Queue's pointer path sends, for the core to dispatch
+    /// through the one GUI surface path.
+    Queue(Msg),
 }
 
 /// The command one list intent runs, or `None` while it runs no core command
 /// (design D7).
 pub(super) fn resolve_list(
     core: &mut GuiCore,
+    queue: &mut QueueSurface,
     painted: PaintedFrames<'_>,
     intent: &GuiListIntent,
 ) -> Option<ResolvedCommand> {
+    if is_queue_list(&intent.list) {
+        return resolve_queue(queue, &intent.act).map(ResolvedCommand::Queue);
+    }
     if core.gui_playlists_is_open() && intent.list == GuiCore::gui_playlists_list_id() {
         return core
             .resolve_playlists_list(&intent.act)
@@ -59,6 +78,118 @@ pub(super) fn resolve_list(
     }
     core.resolve_library_list(&intent.act)
         .map(ResolvedCommand::Library)
+}
+
+/// The message one Queue list act sends today, or `None` while it sends none
+/// (design D7, D11): the same `Msg`s the Queue's pointer path emits, so a
+/// window act and a core pointer gesture run one path.
+///
+/// The window owns the Queue's viewport (design D11), so its `RowsInView`
+/// report is the viewport fact the page keys and the wheel's follow rule read:
+/// the Surface state takes the reported row count, and its own clamp keeps the
+/// cursor's row in the reported rows.
+fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct) -> Option<Msg> {
+    match act {
+        GuiListAct::Press(key) => queue_row_click(queue, key),
+        // A double click and the row's hover Play control run one activation
+        // path, so the row's Play action resolves as the activation does.
+        GuiListAct::Activate(key) | GuiListAct::RowAction(key, GuiRowActionId::Play) => {
+            queue_row_activate(queue, key)
+        }
+        GuiListAct::Menu(key) => queue_row_menu(queue, key),
+        GuiListAct::Reorder(key, anchor) => queue_reorder(queue, key, anchor),
+        GuiListAct::RowsInView(keys) => {
+            queue.set_viewport_height(keys.len());
+            None
+        }
+        // A queue row's hover offers Play alone, so every other row action
+        // names no control it paints. The open control, the rename draft, the
+        // header controls, and the dropdowns are the window's own state or no
+        // control the Queue paints (design D11), and its rows are no tree.
+        GuiListAct::RowAction(
+            _,
+            GuiRowActionId::Enqueue | GuiRowActionId::Shuffle | GuiRowActionId::Delete,
+        )
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Header(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::OpenRowsInView(..) => None,
+    }
+}
+
+/// A press on a queue row: it picks the row and sends the TUI single click's
+/// App-side effects. A key the queue no longer holds names no row, so the
+/// press runs nothing.
+fn queue_row_click(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
+    let target = queue_row_slot(key)?;
+    queue.item_index_of(target)?;
+    queue.delegate_operation_with_viewport_len(
+        MediaListOperation::Select(target),
+        queue.viewport_height(),
+    );
+    Some(Msg::Shell(Box::new(ShellRequest::QueueRowClick {
+        slot_id: queue.selected_target().copied(),
+    })))
+}
+
+/// A double click, or the row's hover Play control, on a queue row: it picks
+/// the row and sends the activation request.
+fn queue_row_activate(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
+    let target = queue_row_slot(key)?;
+    queue.item_index_of(target)?;
+    queue.delegate_operation_with_viewport_len(
+        MediaListOperation::Select(target),
+        queue.viewport_height(),
+    );
+    Some(Msg::Shell(Box::new(ShellRequest::QueueRowActivate {
+        slot_id: queue.selected_target().copied(),
+    })))
+}
+
+/// A right press on a queue row: it opens the row's context menu over the
+/// rows the surface's own context operation names.
+fn queue_row_menu(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
+    let target = queue_row_slot(key)?;
+    queue.item_index_of(target)?;
+    let outcome = queue.delegate_operation_with_viewport_len(
+        MediaListOperation::Context(target),
+        queue.viewport_height(),
+    );
+    let targets = match outcome.external_intent {
+        Some(RowIntent::Context(target)) => vec![target],
+        Some(RowIntent::ContextSelection(targets)) => targets,
+        _ => vec![target],
+    };
+    Some(Msg::Shell(Box::new(ShellRequest::RowContextMenu(
+        ContextMenuTargets::Queue(targets),
+    ))))
+}
+
+/// A drop that reorders the queue: one move request when the drop changes the
+/// slot's place, and none when it lands the slot where it started or the rows
+/// no longer hold the dragged slot or its anchor. The drop's final index is
+/// the Surface state's own resolution of the insertion side, so the request
+/// and a pointer drag's release cannot disagree.
+fn queue_reorder(queue: &mut QueueSurface, key: &GuiRowKey, anchor: &GuiRowAnchor) -> Option<Msg> {
+    let slot_id = queue_row_slot(key)?;
+    let (anchor_slot, side) = match anchor {
+        GuiRowAnchor::Before(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::Before),
+        GuiRowAnchor::After(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::After),
+    };
+    if !queue.begin_row_drag(slot_id) {
+        return None;
+    }
+    queue.preview_row_drag_drop(anchor_slot, side);
+    let drag = queue.take_row_drag()?;
+    if drag.drop_index == drag.from_index {
+        return None;
+    }
+    Some(Msg::Queue(QueueRequest::MoveToIndex {
+        link: queue.link(),
+        slot_id: drag.slot_id,
+        to_index: drag.drop_index,
+    }))
 }
 
 /// The command one Hero intent runs, or `None` while it runs no core command

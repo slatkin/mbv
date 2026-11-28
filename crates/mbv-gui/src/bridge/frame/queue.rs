@@ -1,8 +1,15 @@
-//! The Queue section: the rows inside the viewport, and the cursor,
-//! marks, and active slot (design D4). A slot id travels as its raw number, as
-//! `layout.rs` does. The summary section carries the queue header's chooser
-//! facts, tail offset, filter text, and totals.
+//! The Queue section: the whole list's rows, and the cursor, marks, and active
+//! slot (design D4). A slot id travels as its raw number, as `layout.rs` does.
+//! The summary section carries the queue header's chooser facts, tail offset,
+//! filter text, and totals.
+//!
+//! The window owns the Queue's viewport (design D11 of
+//! `gui-component-architecture`): the section carries every row the filter
+//! keeps, and the window paints its own window over them. The list identities
+//! the window mounts and sends its acts by are minted here, beside the rows
+//! they name.
 
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::gui_core::QueueHeaderProjection;
 use mbv_client_core::{QueueEndOffsets, QueueSummaryProjection};
 use mbv_queue::QueueSlotId;
@@ -15,7 +22,8 @@ use mbv_ui_model::media_list::{
 /// The Queue section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiQueue {
-    /// The display rows that the viewport shows, in paint order.
+    /// Every display row of the whole list, in paint order: the summary's
+    /// filter narrows them, and the window's own viewport crops them.
     pub rows: Vec<GuiQueueRow>,
     /// The slot under the cursor (`QueueSlotId::raw`), if any.
     pub cursor: Option<u64>,
@@ -31,51 +39,48 @@ pub struct GuiQueue {
     pub hover: Option<u64>,
     /// The row drag in progress, if any: the drag ghost and insertion line.
     pub drag: Option<GuiQueueDrag>,
-    /// The scroll position the window paints as a scroll bar, `None` while
-    /// every row fits the viewport. The core owns the scroll, so the bar is a
-    /// readout of it, never a control.
-    pub scroll: Option<GuiQueueScroll>,
 }
 
-/// The queue list's scroll position: the viewport's first row, the rows it
-/// shows, and the rows the list holds, structural rows included. The window
-/// draws the bar's thumb from the three.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GuiQueueScroll {
-    /// The first painted row's index in the projected rows.
-    pub offset: usize,
-    /// The rows the viewport shows.
-    pub visible: usize,
-    /// The projected rows the list holds.
-    pub total: usize,
+/// The Queue panel's list identity (design D6): the id the window mounts the
+/// QUEUE level with and the id a Queue list act names.
+const PANEL_LIST_ID: &str = "queue";
+
+/// The folded queue's list identity (design D6): the panel's folded state
+/// paints its own list instance, so it keys its window state separately.
+const FOLDED_LIST_ID: &str = "queue-folded";
+
+/// The Queue panel's list identity (design D6): the window sends every Queue
+/// list act by this id.
+#[must_use]
+pub fn queue_list_id() -> GuiListId {
+    GuiListId::new(PANEL_LIST_ID)
 }
 
-impl GuiQueueScroll {
-    /// The position of a viewport over `total` rows, `None` when every row
-    /// fits so no bar is due.
-    fn of(offset: usize, visible: usize, total: usize) -> Option<Self> {
-        (total > visible).then_some(Self {
-            offset,
-            visible,
-            total,
-        })
-    }
+/// The folded queue's list identity (design D6): the window sends every Queue
+/// list act of the folded queue by this id.
+#[must_use]
+pub fn queue_folded_list_id() -> GuiListId {
+    GuiListId::new(FOLDED_LIST_ID)
+}
 
-    /// The thumb's top edge and length as percentages of the track: the share
-    /// of the list above the viewport and the share the viewport shows. The
-    /// two stay inside the track, so a thumb at the end of the list ends at
-    /// the track's end.
-    #[must_use]
-    pub fn thumb_percent(&self) -> (f64, f64) {
-        let share = |rows: usize| {
-            let rows = f64::from(u32::try_from(rows).unwrap_or(u32::MAX));
-            let total = f64::from(u32::try_from(self.total).unwrap_or(u32::MAX).max(1));
-            (rows / total * 100.0).min(100.0)
-        };
-        let length = share(self.visible);
-        let top = share(self.offset).min(100.0 - length);
-        (top, length)
-    }
+/// Whether `id` names the Queue's rows, whichever mount sent the act (design
+/// D6): the panel and the folded queue act on one list's rows.
+#[must_use]
+pub fn is_queue_list(id: &GuiListId) -> bool {
+    *id == queue_list_id() || *id == queue_folded_list_id()
+}
+
+/// The key of the Queue row of `slot` (design D6): the slot id's raw number,
+/// so a list act names the row that paint showed.
+#[must_use]
+pub fn queue_row_key(slot: QueueSlotId) -> GuiRowKey {
+    GuiRowKey::new(slot.raw().to_string())
+}
+
+/// The slot a Queue row key names, `None` for a key of any other shape: the
+/// resolver's half of the encoding above.
+pub(crate) fn queue_row_slot(key: &GuiRowKey) -> Option<QueueSlotId> {
+    key.as_str().parse::<u64>().ok().map(QueueSlotId::from_raw)
 }
 
 /// The row drag the window paints (add-tauri-gui-client row 6.5, design D5):
@@ -134,17 +139,14 @@ impl GuiQueueDrag {
 }
 
 impl GuiQueue {
-    /// Projects the Queue Surface state: the rows of a viewport `viewport_rows`
-    /// tall, with the cursor, marks, and active slot. The
-    /// summary's filter text narrows the projected rows locally — the library's
-    /// one word-local acceptance rule (`mbv-text`) decides what matches, and the
-    /// Surface state and the canonical queue stay whole.
+    /// Projects the Queue Surface state: every display row the filter keeps,
+    /// in paint order, with the cursor, marks, and active slot. The summary's
+    /// filter text narrows the projected rows locally — the library's one
+    /// word-local acceptance rule (`mbv-text`) decides what matches, and the
+    /// Surface state and the canonical queue stay whole. The window owns the
+    /// viewport (design D11), so no row is cropped here.
     #[must_use]
-    pub fn from_surface(
-        queue: &QueueSurface,
-        viewport_rows: usize,
-        summary: &QueueSummaryProjection,
-    ) -> Self {
+    pub fn from_surface(queue: &QueueSurface, summary: &QueueSummaryProjection) -> Self {
         let rows = queue.rows();
         let filter = summary.filter.as_str();
         let matcher = (!filter.is_empty()).then(WordMatcher::new);
@@ -157,18 +159,8 @@ impl GuiQueue {
                 .collect(),
             None => rows.iter().collect(),
         };
-        let viewport = if matcher.is_some() {
-            let cursor = queue.selected_target().copied();
-            filtered_viewport(&kept, cursor, viewport_rows.max(1))
-        } else {
-            let viewport = queue.list().resolve_viewport(viewport_rows.max(1));
-            (viewport.offset, viewport.height)
-        };
-        let scroll = GuiQueueScroll::of(viewport.0, viewport.1, kept.len());
         let rows_dto = kept
             .iter()
-            .skip(viewport.0)
-            .take(viewport.1)
             .map(|row| {
                 // The canvas's row number is the slot's canonical queue
                 // position, not its index in the painted viewport: the
@@ -191,7 +183,6 @@ impl GuiQueue {
             drag: queue
                 .row_drag()
                 .and_then(|drag| GuiQueueDrag::from_surface(queue, drag)),
-            scroll,
         }
     }
 }
@@ -211,26 +202,6 @@ fn row_matches_filter(matcher: &WordMatcher, row: &MediaListRow<QueueSlotId>, qu
         }
         MediaListRow::Heading { .. } | MediaListRow::Spacer => false,
     }
-}
-
-/// The viewport over the kept rows that keeps the cursor row fully visible:
-/// the window opens at the top and scrolls only far enough to hold the
-/// cursor, the filter's fresh re-anchor each time it changes. Returns the
-/// offset and height the kept list slices with.
-fn filtered_viewport(
-    kept: &[&MediaListRow<QueueSlotId>],
-    cursor: Option<QueueSlotId>,
-    height: usize,
-) -> (usize, usize) {
-    let cursor_position = cursor.and_then(|slot| {
-        kept.iter()
-            .position(|row| matches!(row, MediaListRow::Item { target, .. } if *target == slot))
-    });
-    let offset = match cursor_position {
-        Some(position) if position >= height => position + 1 - height,
-        _ => 0,
-    };
-    (offset.min(kept.len().saturating_sub(height)), height)
 }
 
 /// The slot of a row that carries the now-playing marker.

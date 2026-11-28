@@ -47,12 +47,6 @@ mod tick_host;
 
 use self::launch_restore::GuiLaunchRestore;
 
-/// The viewport height before the first `report_layout` measures the window:
-/// the queue section carries every row the queue holds. The window reports the
-/// real capacity when it mounts (design D5), so the placeholder never
-/// survives the first report.
-const INITIAL_VIEWPORT_ROWS: usize = usize::MAX;
-
 /// One message the core thread's channel carries (design D3): the front
 /// end's translated input, a layout report, the wake value the installed
 /// `ClientWaker` sends, or the window's close.
@@ -224,9 +218,6 @@ pub struct CoreThread {
     /// the queue row hover against the rebuilt regions at this point, so a
     /// report the hover itself causes does not clear the hover.
     pointer_at: Option<Position>,
-    /// The whole Queue rows the viewport fits. Row 2.4 sets it from the
-    /// `LayoutReport`; until then the queue section carries every row.
-    viewport_rows: usize,
     /// The panel container's painted size from the last `LayoutReport`
     /// (design D10). The window picks the panel state from the panel
     /// container's measured size, the same measurement this report carries,
@@ -318,7 +309,6 @@ impl CoreThread {
             gestures: PointerGestureState::new(),
             regions: HitMap::new(),
             pointer_at: None,
-            viewport_rows: INITIAL_VIEWPORT_ROWS,
             container_size: LayoutSize::default(),
             rx,
             sink,
@@ -497,7 +487,6 @@ impl CoreThread {
         for list in &report.lists {
             match list.list {
                 ListId::Queue => {
-                    self.viewport_rows = list.whole_rows;
                     self.queue.set_viewport_height(list.whole_rows);
                 }
             }
@@ -685,7 +674,6 @@ impl CoreThread {
             core: &mut self.core,
             queue: &self.queue,
             playback_surface: &self.playback,
-            viewport_rows: self.viewport_rows,
             now: Instant::now(),
         });
         let Some(batch) = batch else {
@@ -709,7 +697,6 @@ impl fmt::Debug for CoreThread {
             .field("playback", &self.playback)
             .field("status_bar", &self.status_bar)
             .field("regions", &self.regions.len())
-            .field("viewport_rows", &self.viewport_rows)
             .field("container_size", &self.container_size)
             .field("pending", &self.pending.len())
             .field("painted", &self.painted)
