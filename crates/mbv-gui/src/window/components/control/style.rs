@@ -83,3 +83,6 @@ pub(super) fn press_now(onpress: Option<Callback<()>>) {
         onpress.call(());
     }
 }
+
+#[cfg(test)]
+mod tests;
