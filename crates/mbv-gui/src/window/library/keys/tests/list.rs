@@ -1,40 +1,11 @@
 //! The `list` contracts of `keys.test.ts` (D16), over the shared harness: the
-//! Music keys act on the row the pointer marks (`gui-pointer-target-interaction`
-//! D2) — Enter plays it, `n` and `a` enqueue it, and the movement keys scroll
-//! the list under the pointer. The list keeps no cursor, so no key moves one.
+//! Music Hero's tracklist keys act on the track the pointer marks
+//! (`gui-pointer-target-interaction` D2) — Enter plays it and `a` queues it —
+//! while the movement keys are the core's. The list's own keys are the one
+//! LIBRARY LIST key map's (`window/components/list/library/keys`, task 6.3),
+//! so no test here routes a list row.
 
 use super::*;
-
-/// The scroll facts the assertions read.
-fn scroll_facts(state: &LibraryState) -> String {
-    let scroll = *state.music_scroll.peek();
-    format!(
-        "top={} viewport={}",
-        scroll.scroll_top, scroll.viewport_height
-    )
-}
-
-// Down with the pointer over the Music list scrolls the list by the height of
-// the row at the top edge (design D6), picks nothing, and changes no Hero.
-#[test]
-fn down_over_the_music_list_scrolls_the_list_by_one_row() {
-    let (facts, rx) = run(|state, facts| {
-        carry_list(state, &[]);
-        route_on_row(
-            state,
-            facts,
-            "down",
-            "ArrowDown",
-            PointerList::Music,
-            "artist:service:a1",
-        );
-        facts.lock().expect("facts").push(scroll_facts(state));
-    });
-    assert_eq!(facts[0], "down=Handled");
-    // The letter heading covers the list's top edge, so the step is its 24 px.
-    assert_eq!(facts[1], "top=24 viewport=40");
-    assert_eq!(commands(&rx), []);
-}
 
 // The movement keys scroll the destination's list only while the pointer rests
 // over it (design D2, step 4): over the Hero's tracklist they are the core's.
@@ -48,83 +19,6 @@ fn down_over_the_tracklist_is_the_cores_key() {
         route_hero(state, facts, "down", "ArrowDown", "t1");
     });
     assert_eq!(facts, ["down=Core(None)"]);
-    assert_eq!(commands(&rx), []);
-}
-
-// The Library is mouse-driven for picking and pointer-driven for playback
-// (design D2): Enter plays the hovered row's item and never picks it, so a
-// mouse press stays the only way to pick an album for the Hero.
-#[test]
-fn enter_plays_the_hovered_album_row() {
-    let (facts, rx) = run(|state, facts| {
-        carry_list(state, &["artist:service:a1"]);
-        route_on_row(
-            state,
-            facts,
-            "enter",
-            "Enter",
-            PointerList::Music,
-            "album:al2",
-        );
-    });
-    assert_eq!(
-        commands(&rx),
-        [GuiLibraryCommand::Play {
-            item_id: "al2".to_owned(),
-        }
-        .into()]
-    );
-    assert_eq!(facts, ["enter=Handled"]);
-}
-
-// A hovered track row plays its own track, not the album a pick would show.
-#[test]
-fn enter_plays_the_hovered_track_row() {
-    let (facts, rx) = run(|state, facts| {
-        carry_list(state, &["artist:service:a1", "album:al1"]);
-        route_on_row(
-            state,
-            facts,
-            "enter",
-            "Enter",
-            PointerList::Music,
-            "track:t1",
-        );
-    });
-    assert_eq!(
-        commands(&rx),
-        [GuiLibraryCommand::Play {
-            item_id: "t1".to_owned(),
-        }
-        .into()]
-    );
-    assert_eq!(facts, ["enter=Handled"]);
-}
-
-// Enter and `a` with no hovered row do nothing (design D2, step 3): the key is
-// the window's, and it sends no command. `n` is not a Library key, so it goes
-// to the core.
-#[test]
-fn enter_n_and_a_with_no_hovered_row_send_nothing() {
-    let (facts, rx) = run(|state, facts| {
-        carry_list(state, &[]);
-        route(state, facts, "enter", "Enter", false);
-        route(state, facts, "n", "n", false);
-        route(state, facts, "a", "a", false);
-    });
-    assert_eq!(facts, ["enter=Handled", "n=Core(None)", "a=Handled"]);
-    assert_eq!(commands(&rx), []);
-}
-
-// `n` over a Library row is not a Library key (design D7): it goes to the
-// core's router and sends no Library command.
-#[test]
-fn n_over_a_library_row_is_the_cores() {
-    let (facts, rx) = run(|state, facts| {
-        carry_list(state, &["artist:service:a1"]);
-        route_on_row(state, facts, "n", "n", PointerList::Music, "album:al1");
-    });
-    assert_eq!(facts, ["n=Core(None)"]);
     assert_eq!(commands(&rx), []);
 }
 

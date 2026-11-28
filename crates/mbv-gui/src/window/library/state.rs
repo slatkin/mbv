@@ -24,9 +24,8 @@ use crate::window::sections::Sections;
 
 use std::sync::Arc;
 
-use super::list::{LibraryRow, MusicRowsFacts};
 use super::row_memo::RowsMemo;
-use super::scroll::{ListScroll, initial_list_scroll, reset_scroll_top};
+use super::scroll::{ListScroll, reset_scroll_top};
 use super::shows_list::{ShowsListRow, ShowsRowsFacts};
 
 /// The right-click item menu's facts (`state.ts`'s `rowMenu`): the row a row
@@ -70,14 +69,6 @@ pub struct LibraryUiState {
     /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
     /// dropdown. The popover mounts no filter field.
     pub destinations: DropdownState,
-    /// The list's open tree node row ids (design D7): an artist and an album
-    /// each open and close on their own.
-    pub open_nodes: Vec<String>,
-    /// The node row ids the user closed while the filter narrowed the rows:
-    /// the filter opens a node that holds a match, so the close half needs an
-    /// override to stay shut (design D7's open and close). A new filter and a
-    /// cleared one drop it.
-    pub filter_closed: Vec<String>,
     /// The top bar's Search control's window facts (user request 2026-11-19):
     /// whether the bar is too narrow for the inline field, and whether the
     /// collapsed panel paints.
@@ -107,8 +98,6 @@ impl LibraryUiState {
             library_view: DropdownState::default(),
             destinations: DropdownState::default(),
             search_control: SearchControlState::default(),
-            open_nodes: Vec::new(),
-            filter_closed: Vec::new(),
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
@@ -141,8 +130,6 @@ pub struct SearchControlState {
 pub struct LibraryState {
     /// The panel's interaction state (`state.ts`'s `libraryUi`).
     pub ui: Signal<LibraryUiState>,
-    /// The Music list's scroll store (`scroll.ts`'s `musicScroll`).
-    pub music_scroll: Signal<ListScroll>,
     /// The other destinations' scroll stores (`scroll.ts`'s module stores).
     pub scrolls: super::scroll::LibraryScrolls,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
@@ -166,12 +153,6 @@ pub struct LibraryState {
     pub link: CoreLink,
     /// The clock the Search query's debounce arms (D10).
     pub clock: Arc<dyn Clock>,
-    /// The album row a reveal waits to scroll into view, until the list is
-    /// measured (`state.ts`'s module-level `pendingRevealRow`).
-    pub pending_reveal_row: Signal<Option<String>>,
-    /// The canvas tree's row memo (`state.ts`'s `musicRowsOf`, built over
-    /// `row-memo.ts`).
-    pub rows_memo: RowsMemo<LibraryRow, MusicRowsFacts>,
     /// The active tab the carried Library list section last named (design D2
     /// of `gui-pointer-target-interaction`), `None` before the first carried
     /// section. The destination reset rides a change of this value, so the
@@ -183,7 +164,6 @@ impl std::fmt::Debug for LibraryState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LibraryState")
             .field("ui", &self.ui.peek().clone())
-            .field("music_scroll", &self.music_scroll.peek().clone())
             .finish_non_exhaustive()
     }
 }
@@ -202,7 +182,6 @@ impl LibraryState {
     ) -> Self {
         Self {
             ui: Signal::new(LibraryUiState::initial()),
-            music_scroll: Signal::new(initial_list_scroll()),
             scrolls: super::scroll::LibraryScrolls::new(),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
             search: Signal::new(super::search::initial_library_search()),
@@ -212,8 +191,6 @@ impl LibraryState {
             sections,
             link,
             clock,
-            pending_reveal_row: Signal::new(None),
-            rows_memo: RowsMemo::default(),
             last_destination_tab: Signal::new(None),
         }
     }
@@ -265,14 +242,12 @@ impl LibraryState {
 
     /// Close the filter with Esc: the text goes with it, so a closed filter
     /// narrows nothing (design D3, step 2). The scroll follows the widened
-    /// rows, and the filter's own open and close over the nodes goes with the
-    /// text.
+    /// rows.
     pub fn close_library_filter(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.filter_open = false;
             ui.filter.clear();
-            ui.filter_closed.clear();
         });
     }
 
@@ -727,7 +702,6 @@ impl LibraryState {
 mod dropdown;
 mod hero;
 mod hover;
-mod rows;
 
 pub use dropdown::DropdownState;
 pub use hover::RowHoverPresses;

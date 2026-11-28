@@ -10,7 +10,6 @@
 use dioxus_native::prelude::*;
 
 use crate::window::library::list::RailLetter;
-use crate::window::library::state::LibraryState;
 use crate::window::theme::canvas_var;
 
 /// The props of the letter rail (the `LibraryLetterRail` props, in
@@ -20,11 +19,9 @@ pub struct LibraryLetterRailProps {
     /// The A–Z letters and the first row under each, from the painted rows
     /// (design D7).
     pub letters: Vec<RailLetter>,
-    /// What a press on an enabled letter does: the Music list's jump by
-    /// default, and the Shows list's own while it paints the rail (design
-    /// D12).
-    #[props(default)]
-    pub jump: Option<Callback<char>>,
+    /// What a press on an enabled letter does: the destination that paints
+    /// the rail owns its own jump (design D12).
+    pub jump: Callback<char>,
 }
 
 /// A letter's text colour: the muted text of an enabled letter, and the
@@ -39,8 +36,6 @@ fn letter_color(entry: &RailLetter) -> String {
 /// The letter rail.
 #[component]
 pub fn LibraryLetterRail(props: LibraryLetterRailProps) -> Element {
-    let library = consume_context::<LibraryState>();
-
     rsx! {
         nav {
             class: "flex flex-none flex-col items-center",
@@ -60,17 +55,13 @@ pub fn LibraryLetterRail(props: LibraryLetterRailProps) -> Element {
                         marks.push(Attribute::new("disabled", "true", None, false));
                     }
                     let jump = props.jump;
-                    let jump_library = library.clone();
                     rsx! {
                         button {
                             "type": "button",
                             class: "flex items-center justify-center font-mono",
                             style: "width: 24px; height: 22px; padding: 0; border: 0; border-radius: 3px; font-size: 11px; cursor: {cursor}; color: {color};",
                             "data-library-rail-letter": "{letter}",
-                            onclick: move |_| match jump {
-                                Some(jump) => jump.call(letter),
-                                None => jump_library.jump_to_letter(letter),
-                            },
+                            onclick: move |_| jump.call(letter),
                             ..marks,
                             "{letter}"
                         }
@@ -80,6 +71,3 @@ pub fn LibraryLetterRail(props: LibraryLetterRailProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -394,9 +394,9 @@ fn shows_list_rail(
         rsx! {
             LibraryLetterRail {
                 letters,
-                jump: Some(Callback::new(move |letter: char| {
+                jump: Callback::new(move |letter: char| {
                     jump_library.jump_shows_to_letter(letter);
-                })),
+                }),
             }
         }
     })

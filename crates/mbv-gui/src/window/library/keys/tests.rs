@@ -350,24 +350,6 @@ fn beastie() -> GuiMusicArtistFrame {
     }
 }
 
-/// The Brand Nubian artist: one album, closed under the artist.
-fn brand() -> GuiMusicArtistFrame {
-    GuiMusicArtistFrame {
-        art: GuiRowArtFrame::NoSource,
-        media: GuiRowMediaKindFrame::Audio,
-        artist_key: crate::bridge::frame::library::GuiArtistKey::Service("a2".to_owned()),
-        name: "Brand Nubian".to_owned(),
-        sort_letter: 'B',
-        albums: vec![GuiMusicAlbumFrame {
-            album_id: "al3".to_owned(),
-            name: "One For All".to_owned(),
-            year: "1990".to_owned(),
-            tracks: None,
-            total: None,
-        }],
-    }
-}
-
 /// One tracklist row.
 fn track(id: &str, name: &str, number: i64, duration: &str) -> GuiMusicTrackFrame {
     GuiMusicTrackFrame {
@@ -464,6 +446,10 @@ fn music_detail(hero: Option<GuiMusicHeroFrame>) -> GuiLibraryDetail {
 /// Carry the given content into the store's sections.
 fn carry(state: &LibraryState, list: GuiLibraryList, detail: GuiLibraryDetail) {
     let batch = GuiSectionBatch {
+        library: Some(crate::bridge::sections::GuiSection {
+            revision: 1,
+            value: neutral_of(&list),
+        }),
         library_list: Some(crate::bridge::sections::GuiSection {
             revision: 1,
             value: Some(list),
@@ -478,32 +464,39 @@ fn carry(state: &LibraryState, list: GuiLibraryList, detail: GuiLibraryDetail) {
     sections.apply_batch(&batch);
 }
 
+/// The neutral list frame the destination's own list mints, which the core's
+/// batch carries beside the old list (`gui-component-architecture` design D6).
+fn neutral_of(list: &GuiLibraryList) -> Option<crate::bridge::frame::library::GuiLibrarySection> {
+    match &list.destination {
+        GuiDestinationList::Music(music) => {
+            Some(crate::bridge::frame::library::GuiLibrarySection {
+                list: music.list_frame(),
+                hero: None,
+            })
+        }
+        GuiDestinationList::Shows(shows) => {
+            shows
+                .list_frame()
+                .map(|frame| crate::bridge::frame::library::GuiLibrarySection {
+                    list: frame,
+                    hero: None,
+                })
+        }
+        _ => None,
+    }
+}
+
 /// The filter and open facts the assertions read.
 fn ui_facts(state: &LibraryState) -> String {
     let ui = state.ui.peek().clone();
     format!(
-        "filter_open={} filter={:?} collections_open={} collections_filter={:?} open={:?} dismissed={}",
+        "filter_open={} filter={:?} collections_open={} collections_filter={:?} dismissed={}",
         ui.filter_open,
         ui.filter,
         ui.collections.is_open(),
         ui.collections.filter().to_owned(),
-        ui.open_nodes,
         ui.hero_dismissed,
     )
-}
-
-/// Carry the union the list keys move through, the list measured at 40 px.
-fn carry_list(state: &LibraryState, open: &[&str]) {
-    carry(
-        state,
-        music_list(vec![beastie(), brand()]),
-        music_detail(None),
-    );
-    let mut ui = state.ui;
-    ui.with_mut(|ui| {
-        ui.open_nodes = open.iter().map(|id| (*id).to_owned()).collect();
-    });
-    state.measure_library_list(40.0);
 }
 
 // A cursor move below the rows in view scrolls its row into view.
