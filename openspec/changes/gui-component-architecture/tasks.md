@@ -146,9 +146,9 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 5. LIST BASE
 
-- [ ] 5.1 Add `list.rs` and `list/` with the sealed `ListSource` and `RowExtra` traits (D2) and
+- [x] 5.1 Add `list.rs` and `list/` with the sealed `ListSource` and `RowExtra` traits (D2) and
   `ListCaps`. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.2 Move the viewport into LIST BASE: the virtual window, spacers, measure, offset, and
+- [x] 5.2 Move the viewport into LIST BASE: the virtual window, spacers, measure, offset, and
   rows-in-view reports (from `library_virtual_list`, `library_list_column`,
   `window/library/list/geometry.rs`), with `GeometryRow` heights keyed by role. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 5.3 Move the row host, roles, cell layout, play marks, fills, and divider into LIST BASE
