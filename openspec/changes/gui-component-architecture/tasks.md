@@ -356,7 +356,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [ ] 13.25 Viewport: the window holds the rows in view plus the overscan, the spacers hold the
   range, a resize keeps the selected row in view (task 5.2).
 - [ ] 13.26 Row roles: one test per role (task 5.3).
-- [ ] 13.27 Hover and notices: hover actions paint on the hovered row, a context press sends
+- [x] 13.27 Hover and notices: hover actions paint on the hovered row, a context press sends
   `Menu`, a notice replaces the rows (task 5.4).
 - [x] 13.28 Reorder and active row: a drop sends `Reorder(key, anchor)`, the ghost and insertion
   line paint only during a drag, the active row paints its fill (task 5.5).
