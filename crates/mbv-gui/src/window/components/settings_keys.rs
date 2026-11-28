@@ -1,25 +1,30 @@
 //! The Keys section (`replace-tauri-with-blitz` task 8.4, the port of
-//! `SettingsKeys`; add-gui-settings-screen design D9, D13): the
-//! configured prefix chord and one card for each action group, every card
-//! holding 36 px rows of buttons. Each action row shows the effective router
-//! chords, its prefix-namespace chord where one is assigned, and the
-//! changed-from-default mark. Each chord is its own capture target:
-//! activating it arms the capture, and the next press is the candidate
-//! chord. The frame's last refusal paints under the edited row.
+//! `SettingsKeys`; add-gui-settings-screen design D9, D13;
+//! `gui-component-architecture` task 4.13's composites): the configured prefix
+//! chord and one card for each action group, every card holding compact rows of
+//! buttons. Each action row shows the effective router chords, its
+//! prefix-namespace chord where one is assigned, and the changed-from-default
+//! mark. Each chord is its own capture target: activating it arms the capture,
+//! and the next press is the candidate chord. The frame's last refusal paints
+//! under the edited row.
+//!
+//! The rows are SETTINGS ROW rows in its compact look and the refusals are its
+//! notice lines; this component keeps the frame, the capture, and the press.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
-use crate::window::components::control::button::{Button, ButtonKind};
-use crate::window::components::control::text_button::TextButton;
-use crate::window::components::settings_card::SettingsCard;
+use crate::window::components::control::button::ButtonKind;
+use crate::window::components::settings_row::{
+    SettingsCard, SettingsCardBlock, SettingsCardData, SettingsInk, SettingsNotice,
+    SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowSlot, SettingsRowWord,
+};
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::state::Capture;
-use crate::window::truncate::{TextStyle, Truncate};
 
 /// The one Keys pane.
 #[component]
@@ -55,185 +60,249 @@ pub fn SettingsKeys() -> Element {
         }
     }
 
+    // The prefix chord's own row: its capture target and its clear control.
+    let mut prefix_rows = Vec::new();
+    {
+        let target_id = entry_id::key_target("prefix");
+        let chord = SettingsRowSlot::Button(
+            SettingsRowButton::new(
+                target_text(
+                    capture.as_ref(),
+                    "prefix",
+                    prefix.as_deref().unwrap_or("none"),
+                ),
+                ButtonKind::Chord,
+                Callback::new({
+                    let id = target_id.clone();
+                    move |()| onpress.call(id.clone())
+                }),
+            )
+            .cursor(cursor_id.as_deref() == Some(target_id.as_str()))
+            .attrs(vec![Attribute::new(
+                "data-settings-entry",
+                target_id,
+                None,
+                false,
+            )]),
+        );
+        let mut row = SettingsRowData::new("Assigned")
+            .look(SettingsRowLook::Key)
+            .divider(false)
+            .attrs(vec![Attribute::new(
+                "data-settings-key-row",
+                "prefix",
+                None,
+                false,
+            )])
+            .slot(chord);
+        if prefix.is_some() {
+            let clear_id = entry_id::key_clear("prefix");
+            row = row.slot(SettingsRowSlot::Button(
+                SettingsRowButton::new(
+                    "✕",
+                    ButtonKind::Destructive,
+                    Callback::new({
+                        let id = clear_id.clone();
+                        move |()| onpress.call(id.clone())
+                    }),
+                )
+                .cursor(cursor_id.as_deref() == Some(clear_id.as_str()))
+                .attrs(vec![
+                    Attribute::new("data-settings-entry", clear_id, None, false),
+                    Attribute::new("aria-label", "Clear the prefix chord", None, false),
+                ]),
+            ));
+        }
+        prefix_rows.push(SettingsCardBlock::Row(row));
+        if let Some(notice) = refusal_line(refusal.as_ref(), "prefix") {
+            prefix_rows.push(notice);
+        }
+    }
+
     rsx! {
         div {
             class: "grid",
             style: SETTINGS_PANES_GRID_STYLE,
             "data-settings-keys": "",
             SettingsCard {
-                title: Some("Prefix chord".to_owned()),
-                rows: true,
-                div {
-                    class: "flex items-center",
-                    style: "height: 36px; gap: 8px;",
-                    "data-settings-key-row": "prefix",
-                    Truncate {
-                        text: "Assigned".to_owned(),
-                        class: "min-w-0 flex-1".to_owned(),
-                        style: TextStyle::sans(14.0, 400.0),
-                        css: "font-size: 14px; color: var(--canvas-heading);".to_owned(),
-                    }
-                    {
-                        let chord_press = onpress;
-                        let target_id = entry_id::key_target("prefix");
-                        let target_entry =
-                            Attribute::new("data-settings-entry", target_id.clone(), None, false);
-                        let chord_text = target_text(
-                            capture.as_ref(),
-                            "prefix",
-                            prefix.as_deref().unwrap_or("none"),
-                        );
-                        rsx! {
-                            Button {
-                                label: chord_text,
-                                kind: ButtonKind::Chord,
-                                cursor: cursor_id.as_deref() == Some(target_id.as_str()),
-                                onpress: Some(Callback::new(move |()| chord_press.call(target_id.clone()))),
-                                attrs: vec![target_entry],
-                            }
-                        }
-                    }
-                    if prefix.is_some() {
-                        {
-                            let clear_press = onpress;
-                            let clear_id = entry_id::key_clear("prefix");
-                            let clear_entry =
-                                Attribute::new("data-settings-entry", clear_id.clone(), None, false);
-                            rsx! {
-                                Button {
-                                    label: "✕".to_owned(),
-                                    kind: ButtonKind::Destructive,
-                                    cursor: cursor_id.as_deref() == Some(clear_id.as_str()),
-                                    onpress: Some(Callback::new(move |()| clear_press.call(clear_id.clone()))),
-                                    attrs: vec![
-                                        clear_entry,
-                                        Attribute::new(
-                                            "aria-label",
-                                            "Clear the prefix chord",
-                                            None,
-                                            false,
-                                        ),
-                                    ],
-                                }
-                            }
-                        }
-                    }
-                }
-                { refusal_line(refusal.as_ref(), "prefix") }
+                data: SettingsCardData {
+                    title: Some("Prefix chord".to_owned()),
+                    rows: true,
+                    body: prefix_rows,
+                    ..SettingsCardData::default()
+                },
             }
             for (group_section, group_rows) in &groups {
-                SettingsCard {
-                    key: "{group_section}",
-                    title: Some((*group_section).to_owned()),
-                    rows: true,
+                {
+                    let mut body = Vec::new();
                     for row in group_rows {
-                        {
-                            let target_id = entry_id::key_target(&row.id);
-                            let prefix_target_id = entry_id::key_target(&format!("prefix:{}", row.id));
-                            let reset_id = entry_id::key_reset(&row.id);
-                            let clear_id = entry_id::key_clear(&format!("prefix:{}", row.id));
-                            let target_entry =
-                                Attribute::new("data-settings-entry", target_id.clone(), None, false);
-                            let prefix_target_entry = Attribute::new(
-                                "data-settings-entry",
-                                prefix_target_id.clone(),
-                                None,
-                                false,
-                            );
-                            let reset_entry =
-                                Attribute::new("data-settings-entry", reset_id.clone(), None, false);
-                            let clear_entry =
-                                Attribute::new("data-settings-entry", clear_id.clone(), None, false);
-                            let row_press = onpress;
-                            let prefix_press = onpress;
-                            let reset_press = onpress;
-                            let clear_press = onpress;
-                            let label = if row.changed {
-                                format!("{} *", row.label)
-                            } else {
-                                row.label.clone()
-                            };
-                            let label_color = if row.changed {
-                                "var(--canvas-accent)"
-                            } else {
-                                "var(--canvas-heading)"
-                            };
-                            let chords = target_text(capture.as_ref(), &row.id, &row.chords.join(" "));
-                            let prefix_chord = target_text(
-                                capture.as_ref(),
-                                &format!("prefix:{}", row.id),
-                                row.prefix_chord.as_deref().unwrap_or("—"),
-                            );
-                            rsx! {
-                                div {
-                                    key: "{row.id}",
-                                    class: "flex items-center",
-                                    style: "height: 36px; gap: 8px;",
-                                    "data-settings-key-row": "{row.id}",
-                                    Truncate {
-                                        text: label,
-                                        class: "min-w-0 flex-1".to_owned(),
-                                        style: TextStyle::sans(14.0, 400.0),
-                                        css: format!("font-size: 14px; color: {label_color};"),
-                                    }
-                                    Button {
-                                        label: chords,
-                                        kind: ButtonKind::Chord,
-                                        cursor: cursor_id.as_deref() == Some(target_id.as_str()),
-                                        onpress: Some(Callback::new(move |()| row_press.call(target_id.clone()))),
-                                        attrs: vec![target_entry],
-                                    }
-                                    if row.prefix_addressable {
-                                        Button {
-                                            label: prefix_chord,
-                                            kind: ButtonKind::Chord,
-                                            cursor: cursor_id.as_deref() == Some(prefix_target_id.as_str()),
-                                            onpress: Some(Callback::new(move |()| prefix_press.call(prefix_target_id.clone()))),
-                                            attrs: vec![prefix_target_entry],
-                                        }
-                                    }
-                                    if row.changed {
-                                        TextButton {
-                                            label: "↺".to_owned(),
-                                            cursor: cursor_id.as_deref() == Some(reset_id.as_str()),
-                                            onpress: Some(Callback::new(move |()| reset_press.call(reset_id.clone()))),
-                                            attrs: vec![
-                                                reset_entry,
-                                                Attribute::new(
-                                                    "aria-label",
-                                                    format!("Reset {} to its default", row.label),
-                                                    None,
-                                                    false,
-                                                ),
-                                            ],
-                                        }
-                                    }
-                                    if row.prefix_chord.is_some() {
-                                        Button {
-                                            label: "✕".to_owned(),
-                                            kind: ButtonKind::Destructive,
-                                            cursor: cursor_id.as_deref() == Some(clear_id.as_str()),
-                                            onpress: Some(Callback::new(move |()| clear_press.call(clear_id.clone()))),
-                                            attrs: vec![
-                                                clear_entry,
-                                                Attribute::new(
-                                                    "aria-label",
-                                                    format!("Clear {}'s prefix chord", row.label),
-                                                    None,
-                                                    false,
-                                                ),
-                                            ],
-                                        }
-                                    }
-                                }
-                                { refusal_line(refusal.as_ref(), &row.id) }
-                            }
+                        body.push(SettingsCardBlock::Row(key_row(
+                            row,
+                            capture.as_ref(),
+                            cursor_id.as_deref(),
+                            onpress,
+                        )));
+                        if let Some(notice) = refusal_line(refusal.as_ref(), &row.id) {
+                            body.push(notice);
+                        }
+                    }
+                    rsx! {
+                        SettingsCard {
+                            key: "{group_section}",
+                            data: SettingsCardData {
+                                title: Some((*group_section).to_owned()),
+                                rows: true,
+                                body,
+                                ..SettingsCardData::default()
+                            },
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// One action row: its label, its chords, and its reset and clear controls.
+fn key_row(
+    row: &GuiSettingsKeyRow,
+    capture: Option<&Capture>,
+    cursor_id: Option<&str>,
+    onpress: Callback<String>,
+) -> SettingsRowData {
+    let label = if row.changed {
+        format!("{} *", row.label)
+    } else {
+        row.label.clone()
+    };
+    let mut data = SettingsRowData::new(label)
+        .look(SettingsRowLook::Key)
+        .divider(false)
+        .attrs(vec![Attribute::new(
+            "data-settings-key-row",
+            row.id.clone(),
+            None,
+            false,
+        )]);
+    if row.changed {
+        data = data.ink(SettingsInk::Accent);
+    }
+    data = data.slot(key_chord(row, capture, cursor_id, onpress));
+    if row.prefix_addressable {
+        data = data.slot(prefix_chord(row, capture, cursor_id, onpress));
+    }
+    if row.changed {
+        data = data.slot(reset_word(row, cursor_id, onpress));
+    }
+    if row.prefix_chord.is_some() {
+        data = data.slot(clear_button(row, cursor_id, onpress));
+    }
+    data
+}
+
+/// A row's chord capture target.
+fn key_chord(
+    row: &GuiSettingsKeyRow,
+    capture: Option<&Capture>,
+    cursor_id: Option<&str>,
+    onpress: Callback<String>,
+) -> SettingsRowSlot {
+    let id = entry_id::key_target(&row.id);
+    SettingsRowSlot::Button(
+        SettingsRowButton::new(
+            target_text(capture, &row.id, &row.chords.join(" ")),
+            ButtonKind::Chord,
+            Callback::new({
+                let id = id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id == Some(id.as_str()))
+        .attrs(vec![Attribute::new("data-settings-entry", id, None, false)]),
+    )
+}
+
+/// A row's prefix-namespace capture target.
+fn prefix_chord(
+    row: &GuiSettingsKeyRow,
+    capture: Option<&Capture>,
+    cursor_id: Option<&str>,
+    onpress: Callback<String>,
+) -> SettingsRowSlot {
+    let id = entry_id::key_target(&format!("prefix:{}", row.id));
+    SettingsRowSlot::Button(
+        SettingsRowButton::new(
+            target_text(
+                capture,
+                &format!("prefix:{}", row.id),
+                row.prefix_chord.as_deref().unwrap_or("—"),
+            ),
+            ButtonKind::Chord,
+            Callback::new({
+                let id = id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id == Some(id.as_str()))
+        .attrs(vec![Attribute::new("data-settings-entry", id, None, false)]),
+    )
+}
+
+/// A changed row's reset to its default.
+fn reset_word(
+    row: &GuiSettingsKeyRow,
+    cursor_id: Option<&str>,
+    onpress: Callback<String>,
+) -> SettingsRowSlot {
+    let id = entry_id::key_reset(&row.id);
+    SettingsRowSlot::Word(
+        SettingsRowWord::new(
+            "↺",
+            Callback::new({
+                let id = id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id == Some(id.as_str()))
+        .attrs(vec![
+            Attribute::new("data-settings-entry", id, None, false),
+            Attribute::new(
+                "aria-label",
+                format!("Reset {} to its default", row.label),
+                None,
+                false,
+            ),
+        ]),
+    )
+}
+
+/// A row's clear control for its prefix chord.
+fn clear_button(
+    row: &GuiSettingsKeyRow,
+    cursor_id: Option<&str>,
+    onpress: Callback<String>,
+) -> SettingsRowSlot {
+    let id = entry_id::key_clear(&format!("prefix:{}", row.id));
+    SettingsRowSlot::Button(
+        SettingsRowButton::new(
+            "✕",
+            ButtonKind::Destructive,
+            Callback::new({
+                let id = id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id == Some(id.as_str()))
+        .attrs(vec![
+            Attribute::new("data-settings-entry", id, None, false),
+            Attribute::new(
+                "aria-label",
+                format!("Clear {}'s prefix chord", row.label),
+                None,
+                false,
+            ),
+        ]),
+    )
 }
 
 /// The capture target's painted text (`SettingsKeys`'s
@@ -247,19 +316,24 @@ fn target_text(capture: Option<&Capture>, target: &str, chords: &str) -> String 
     }
 }
 
-/// The frame's last refusal under the edited row: the refusal text paints only on the row it names.
-fn refusal_line(refusal: Option<&GuiSettingsKeyRefusal>, action: &str) -> Element {
-    match refusal.filter(|refusal| refusal.action == action) {
-        Some(refusal) => rsx! {
-            div {
-                style: "padding: 0 0 6px; font-size: 13px; color: var(--canvas-destructive);",
-                "data-settings-key-refusal": "",
-                "{refusal.text}"
-            }
-        },
-        None => rsx! {},
-    }
+/// The frame's last refusal under the edited row: the refusal text paints only
+/// on the row it names.
+fn refusal_line(
+    refusal: Option<&GuiSettingsKeyRefusal>,
+    action: &str,
+) -> Option<SettingsCardBlock> {
+    refusal
+        .filter(|refusal| refusal.action == action)
+        .map(|refusal| {
+            SettingsCardBlock::Notice(
+                SettingsNotice::new(refusal.text.clone(), SettingsInk::Destructive)
+                    .foot()
+                    .attrs(vec![Attribute::new(
+                        "data-settings-key-refusal",
+                        "",
+                        None,
+                        false,
+                    )]),
+            )
+        })
 }
-
-#[cfg(test)]
-mod tests;

@@ -33,6 +33,7 @@ pub mod hover_action;
 pub mod icon_button;
 pub mod pick_button;
 pub mod pill;
+pub mod row;
 pub mod style;
 pub mod switch;
 pub mod tab;

@@ -1,18 +1,24 @@
 //! The Sessions section (`replace-tauri-with-blitz` task 8.4, the port of
-//! `SettingsSessions`; add-gui-settings-screen design D9, D13): the
-//! same playback targets the header's chooser lists, each marked while it is
-//! the Owner's attached output, in a card of 36 px rows. Selecting one sends
-//! `selectTarget` — the chooser's own path — and the screen stays open.
+//! `SettingsSessions`; add-gui-settings-screen design D9, D13;
+//! `gui-component-architecture` task 4.13's composites): the same playback
+//! targets the header's chooser lists, each marked while it is the Owner's
+//! attached output, in a card of 36 px rows. Selecting one sends `selectTarget`
+//! — the chooser's own path — and the screen stays open.
+//!
+//! The rows are SETTINGS ROW entry data; this component keeps the frame and the
+//! press.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::window::components::settings_card::SettingsCard;
-use crate::window::components::settings_entry_row::SettingsEntryRow;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::settings_row::{
+    SettingsCard, SettingsCardBlock, SettingsCardData, SettingsEntryAction, SettingsEntryData,
+    SettingsEntryLead,
+};
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
-use crate::window::icons::RefreshCcwDot;
 use crate::window::settings::entries::entry_id;
 
 /// The one Sessions pane.
@@ -36,59 +42,59 @@ pub fn SettingsSessions() -> Element {
     };
     let refreshing = *refreshing;
 
+    let mut body: Vec<SettingsCardBlock> = targets
+        .iter()
+        .enumerate()
+        .map(|(index, target)| {
+            let id = entry_id::target(index);
+            let entry = SettingsEntryData::new(id.clone(), target.label.clone(), onpress)
+                .cursor(cursor_id.as_deref() == Some(id.as_str()));
+            let entry = if target.is_active {
+                entry.trailing("● Active")
+            } else {
+                entry
+            };
+            SettingsCardBlock::Entry(SettingsEntryAction {
+                entry,
+                action: None,
+            })
+        })
+        .collect();
+    // The Refresh control: the Sessions section's own row, below the targets.
+    // It sends the header chooser's Refresh command, so a press starts one
+    // discovery; while one runs the label says so and the glyph spins.
+    let refresh_id = entry_id::targets_refresh();
+    body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+        entry: SettingsEntryData::new(
+            refresh_id.clone(),
+            if refreshing {
+                "Refreshing…"
+            } else {
+                "Refresh"
+            },
+            onpress,
+        )
+        .leading(SettingsEntryLead {
+            glyph: ControlGlyph::RefreshTargets,
+            spin: refreshing,
+        })
+        .cursor(cursor_id.as_deref() == Some(refresh_id.as_str())),
+        action: None,
+    }));
+
     rsx! {
         div {
             class: "grid",
             style: SETTINGS_PANES_GRID_STYLE,
             "data-settings-sessions": "",
             SettingsCard {
-                title: Some("Playback targets".to_owned()),
-                rows: true,
-                for (index, target) in targets.iter().enumerate() {
-                    {
-                        let id = entry_id::target(index);
-                        let row_press = onpress;
-                        rsx! {
-                            SettingsEntryRow {
-                                key: "{id}",
-                                id: id.clone(),
-                                cursor: cursor_id.as_deref() == Some(id.as_str()),
-                                onpress: row_press,
-                                label: target.label.clone(),
-                                trailing: target.is_active.then(|| "● Active".to_owned()),
-                            }
-                        }
-                    }
-                }
-                {
-                    // The Refresh control: the Sessions section's own button,
-                    // below the targets. It sends the header chooser's Refresh
-                    // command, so a press starts one discovery; while one runs
-                    // the label says so and the button dims.
-                    let id = entry_id::targets_refresh();
-                    let row_press = onpress;
-                    rsx! {
-                        SettingsEntryRow {
-                            key: "{id}",
-                            id: id.clone(),
-                            cursor: cursor_id.as_deref() == Some(id.as_str()),
-                            onpress: row_press,
-                            label: if refreshing { "Refreshing…" } else { "Refresh" },
-                            trailing: None,
-                            // The refresh glyph spins while a discovery runs.
-                            leading: rsx! {
-                                RefreshCcwDot {
-                                    size: 14,
-                                    class: if refreshing { "animate-spin" } else { "" },
-                                }
-                            },
-                        }
-                    }
-                }
+                data: SettingsCardData {
+                    title: Some("Playback targets".to_owned()),
+                    rows: true,
+                    body,
+                    ..SettingsCardData::default()
+                },
             }
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

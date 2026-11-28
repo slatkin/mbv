@@ -292,6 +292,10 @@
 	--control-font-weight: 400; /* the label's weight */
 	--control-tracking: normal; /* the label's letter spacing */
 	--control-transform: none; /* the label's case */
+	--control-detail-ink: var(--canvas-muted); /* a row's trailing value */
+	--control-lead-width: auto; /* a row's mark box */
+	--control-mark-ink: var(--canvas-muted); /* a row's mark */
+	--control-indent: 0; /* an indented row's label inset */
 }
 
 /* The one control: an inline box that centres its content across its height,
@@ -998,6 +1002,103 @@ button[data-control] {
 	--control-justify: center;
 }
 
+/* The row button: the Settings screen's rows. The bare-word look is the
+   sidebar's Back control, the nav look is its section list, the entry look is an
+   activatable entry row, and the choice look is a checkbox grid's box. Each look
+   sets only the control tokens' values; a row's state — the open section, a
+   marked entry, a checked box, the keyboard cursor — is the same tokens at
+   another value. */
+[data-control="row"] {
+	--control-width: auto;
+	--control-flex: none;
+	--control-height: 32px;
+	--control-padding: 0 12px;
+	--control-gap: 8px;
+	--control-radius: 8px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 14px;
+	text-align: start;
+}
+
+[data-control="row"][data-control-kind="nav"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 38px;
+	--control-gap: 12px;
+	--control-ink: var(--canvas-text);
+	--control-glyph-ink: var(--canvas-muted);
+}
+
+[data-control="row"][data-control-kind="nav"][data-control-cursor] {
+	--control-fill: var(--canvas-selected);
+	outline: none;
+}
+
+[data-control="row"][data-control-kind="nav"][data-control-current] {
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+	--control-glyph-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="row"][data-control-kind="entry"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 36px;
+	--control-padding: 0;
+	--control-gap: 8px;
+	--control-radius: 0;
+	--control-ink: var(--canvas-text);
+	--control-glyph-ink: var(--control-ink);
+	--control-lead-width: 18px;
+	--control-indent: 16px;
+}
+
+[data-control="row"][data-control-kind="entry"][data-control-cursor] {
+	--control-fill: var(--canvas-selected);
+	outline: none;
+}
+
+[data-control="row"][data-control-kind="entry"][data-control-current] {
+	--control-mark-ink: var(--canvas-accent);
+}
+
+[data-control="row"][data-control-kind="choice"] {
+	--control-height: 36px;
+	--control-padding: 0 10px;
+	--control-gap: 10px;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 1px solid transparent;
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+}
+
+[data-control="row"][data-control-kind="choice"][data-control-current] {
+	--control-fill: var(--canvas-success-fill);
+	--control-border: 1px solid var(--canvas-success-border);
+	--control-ink: var(--canvas-heading);
+}
+
+/* A Settings form's pick: the Feeds kind control's field box, over the well, in
+   the mono face. The values are the ones the field look paints. */
+[data-control="pick"][data-control-kind="field"] {
+	--control-width: 100%;
+	--control-min-width: auto;
+	--control-height: 38px;
+	--control-padding: 0 12px;
+	--control-gap: 10px;
+	--control-justify: space-between;
+	--control-radius: 6px;
+	--control-fill: var(--canvas-library-panel);
+	--control-border: 1px solid var(--canvas-menu-border);
+	--control-ink: var(--canvas-heading);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 13px;
+}
+
 /* The bar's look tokens (`gui-component-architecture` design D10, task 4.12):
    one name per repeated bar mechanic, so BAR BASE paints one band and a bar
    changes only these values at its own `[data-bar]` root. The band's inline
@@ -1237,6 +1338,93 @@ button[data-control] {
 	border-radius: 6px;
 	gap: 4px;
 	font-size: 12px;
+}
+
+/* The Settings row's look tokens (`gui-component-architecture` design D10,
+   task 4.13): one name per repeated Settings mechanic — the setting row, the
+   card that holds rows, the form well, and the loose lines a section paints
+   between them. SETTINGS ROW paints one row, one card, and one well, and a
+   section changes only these values at its own root. The level's inline styles
+   (`settings_row/style.rs`) name no colour, size, or radius of their own: they
+   read these tokens. */
+:root {
+	--settings-row-height: 60px; /* a setting row's height */
+	--settings-row-gap: 16px; /* the label-to-control and control-to-control space */
+	--settings-row-margin: 0 -12px; /* the row's reach past the card's row padding */
+	--settings-row-padding: 0 12px; /* the row's inner side space */
+	--settings-row-radius: 6px; /* the row's picked fill corner */
+	--settings-row-font-size: 14px; /* the label's size */
+	--settings-row-font-weight: 400; /* the label's weight */
+	--settings-row-fill: none; /* the rest fill */
+	--settings-row-border: 0; /* the rest rule */
+	--settings-row-divider: 1px solid var(--canvas-border); /* the divider under a row */
+	--settings-card-fill: var(--canvas-library-panel); /* the card's fill */
+	--settings-card-border: 1px solid var(--canvas-border); /* the card's border */
+	--settings-card-radius: 10px; /* the card's corner */
+	--settings-card-padding: 20px; /* the card's inner space */
+	--settings-card-gap: 16px; /* the space between the card's blocks */
+	--settings-card-heading-gap: 12px; /* the heading's own gap */
+	--settings-card-heading-foot: 0; /* the heading's foot space */
+	--settings-card-heading-ink: var(--canvas-heading); /* the heading's colour */
+	--settings-card-heading-size: 16px; /* the heading's size */
+	--settings-card-heading-weight: 600; /* the heading's weight */
+	--settings-card-count-ink: var(--canvas-type-count); /* the count line's colour */
+	--settings-card-count-size: 12px; /* the count line's size */
+	--settings-notice-size: 13px; /* a loose line's size */
+	--settings-notice-foot: 6px; /* a refusal line's foot space */
+	--settings-actions-gap: 8px; /* the space between a run's buttons */
+	--settings-entry-gap: 8px; /* the space between an entry row and its action */
+	--settings-grid-gap: 6px; /* the space between a choice grid's boxes */
+	--settings-well-padding: 16px; /* the well's inner space */
+	--settings-well-gap: 12px; /* the space between the well's blocks */
+	--settings-well-fill: var(--canvas-well); /* the well's fill */
+	--settings-well-radius: 8px; /* the well's corner */
+	--settings-well-caption-gap: 6px; /* the caption's space above its control */
+	--settings-well-caption-size: 12px; /* the caption's size */
+	--settings-well-caption-ink: var(--canvas-muted); /* the caption's colour */
+	--settings-well-note-size: 12px; /* the identity note's size */
+}
+
+/* The setting row: its height, side space, divider, and picked fill. The state
+   values are the same tokens: the cursor's row takes the selected fill and
+   hides its divider, and the compact look is the Keys section's 36 px row. */
+[data-settings-row] {
+	--settings-row-fill: none;
+	--settings-row-border: 0;
+}
+
+[data-settings-row][data-settings-divider] {
+	--settings-row-border: var(--settings-row-divider);
+}
+
+[data-settings-row][data-settings-cursor] {
+	--settings-row-fill: var(--canvas-selected);
+	--settings-row-border: 0;
+}
+
+[data-settings-row="key"] {
+	--settings-row-height: 36px;
+	--settings-row-gap: 8px;
+	--settings-row-margin: 0;
+	--settings-row-padding: 0;
+	--settings-row-radius: 0;
+	--settings-row-divider: 0;
+}
+
+/* The Settings card: the raised box a section groups its rows in. A card of
+   rows takes the canvas's row-list padding, so each row's divider spans the
+   card's inner width. */
+[data-settings-card][data-settings-card-rows] {
+	--settings-card-gap: 0;
+}
+
+[data-settings-card][data-settings-card-rows][data-settings-card-headed] {
+	--settings-card-padding: 20px 20px 8px;
+	--settings-card-heading-foot: 12px;
+}
+
+[data-settings-card][data-settings-card-rows]:not([data-settings-card-headed]) {
+	--settings-card-padding: 8px 20px;
 }
 
 @theme inline {

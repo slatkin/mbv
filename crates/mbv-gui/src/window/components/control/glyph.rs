@@ -16,12 +16,14 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
-    AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDownUp,
-    ChevronsLeft, ChevronsRight, ChevronsUpDown, ClosedCaption, House, ListOrdered, ListVideo,
-    Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw, RefreshCcwDot, RotateCcw, SaveCheck,
-    SaveOff, Search, Settings, Shuffle, SkipBack, SkipForward, SquarePen, X,
+    ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+    ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
+    Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw,
+    RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle, SkipBack,
+    SkipForward, SquarePen, SquarePlay, X, Zap,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
@@ -100,6 +102,10 @@ pub enum ControlGlyph {
     Monitor,
     /// A playback target's brand mark.
     Brand(TargetBrand),
+    /// The Settings sidebar's Back control.
+    Back,
+    /// A Settings sidebar section's mark.
+    SettingsSection(GuiSettingsSection),
 }
 
 impl ControlGlyph {
@@ -143,11 +149,12 @@ impl ControlGlyph {
             Self::SkipForward => rsx! {
                 SkipForward { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
             },
-            Self::AudioLines => rsx! { AudioLines { size, stroke_width: stroke, class } },
-            Self::MonitorPlay => rsx! { MonitorPlay { size, stroke_width: stroke, class } },
-            Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
-            Self::Monitor => rsx! { Monitor { size, stroke_width: stroke, class } },
+            Self::AudioLines | Self::MonitorPlay | Self::ClosedCaption | Self::Monitor => {
+                self.media_glyph(paint, class)
+            }
             Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
+            Self::Back => rsx! { ArrowLeft { size, stroke_width: stroke, class } },
+            Self::SettingsSection(section) => section_glyph(section, paint, class),
             // The bars' routes, marks, and indicators paint their own family.
             Self::Home
             | Self::Playlists
@@ -159,6 +166,17 @@ impl ControlGlyph {
             | Self::List
             | Self::SaveOn
             | Self::SaveOff => self.band_glyph(paint, class),
+        }
+    }
+
+    /// The stream and playback-target marks.
+    fn media_glyph(self, paint: GlyphPaint, class: &'static str) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::AudioLines => rsx! { AudioLines { size, stroke_width: stroke, class } },
+            Self::MonitorPlay => rsx! { MonitorPlay { size, stroke_width: stroke, class } },
+            Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
+            _ => rsx! { Monitor { size, stroke_width: stroke, class } },
         }
     }
 
@@ -187,5 +205,24 @@ impl ControlGlyph {
 pub(super) fn glyph_box(glyph: Element) -> Element {
     rsx! {
         span { "data-control-glyph": "", {glyph} }
+    }
+}
+
+/// The Settings sidebar's section marks: the Lucide icon closest to each
+/// section, in the box the row hands it.
+fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static str) -> Element {
+    let GlyphPaint { size, stroke } = paint;
+    match section {
+        GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Session => rsx! { Clock { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Library => rsx! { Library { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Queue => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Mpv => rsx! { SquarePlay { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Feeds => rsx! { Rss { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Actions => rsx! { Zap { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Keys => rsx! { Keyboard { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Sessions => rsx! { Cast { size, stroke_width: stroke, class } },
     }
 }
