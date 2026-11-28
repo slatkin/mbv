@@ -1402,10 +1402,12 @@ button[data-control] {
 }
 
 /* The divider band lights while hovered or dragged: the one look its two
-   pointer states share. */
+   pointer states share. The state names the fill token, not the background, so
+   the band's inline `background: var(--panel-divider-fill)` resolves to the
+   active value. */
 [data-panel="divider"]:hover,
 [data-panel="divider"][data-panel-divider-dragging] {
-	background: var(--panel-divider-fill-active);
+	--panel-divider-fill: var(--panel-divider-fill-active);
 }
 
 /* The Settings row's look tokens (`gui-component-architecture` design D10,
