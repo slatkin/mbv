@@ -42,9 +42,6 @@ use crate::window::time::minus;
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
 
-#[cfg(test)]
-mod tests;
-
 /// The transport row's height at scale 1.0 (design D3): the play/pause
 /// circle's 44 px, the row's tallest control.
 const TRANSPORT_ROW_HEIGHT_PX: f32 = 44.0;

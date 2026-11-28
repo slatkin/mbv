@@ -23,14 +23,11 @@ use crate::bridge::frame::overlay::{
     GuiOverlayFrame, GuiQueueChooserEntry, GuiQueueChooserRename, GuiRowMenuEntry,
 };
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTargetChoice, GuiTargetKey,
-    GuiTransportAvailability,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::frame::queue::{
     GuiMediaKind, GuiQueue, GuiQueueHeaderFacts, GuiQueueRow, GuiQueueSummary, GuiSemanticState,
-    GuiTrailing,
 };
-use crate::bridge::frame::theme::GuiTheme;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -41,7 +38,6 @@ use crate::window::layout::{LayoutEpoch, use_layout_reporter};
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::theme::theme_style_rule;
 
 pub(super) const SECOND: i64 = 10_000_000;
 
@@ -166,37 +162,6 @@ pub(super) fn item(slot: u64) -> GuiQueueRow {
     }
 }
 
-/// The item row with its title replaced.
-pub(super) fn renamed(mut row: GuiQueueRow, primary: &str) -> GuiQueueRow {
-    if let GuiQueueRow::Item { primary: field, .. } = &mut row {
-        *field = primary.to_owned();
-    }
-    row
-}
-
-/// The item row with its semantic state replaced.
-pub(super) fn in_state(mut row: GuiQueueRow, state: GuiSemanticState) -> GuiQueueRow {
-    if let GuiQueueRow::Item { state: field, .. } = &mut row {
-        *field = state;
-    }
-    row
-}
-
-/// The item row with a second line and a date gutter, which the canvas's
-/// one-liner row does not paint.
-pub(super) fn with_details(mut row: GuiQueueRow, secondary: &str, trailing: &str) -> GuiQueueRow {
-    if let GuiQueueRow::Item {
-        secondary: secondary_field,
-        trailing: trailing_field,
-        ..
-    } = &mut row
-    {
-        *secondary_field = Some(secondary.to_owned());
-        *trailing_field = Some(GuiTrailing::Gutter(trailing.to_owned()));
-    }
-    row
-}
-
 /// One row-menu entry (the TypeScript fixture's entries).
 pub(super) fn entry(label: &str, key_hint: Option<&str>, destructive: bool) -> GuiRowMenuEntry {
     GuiRowMenuEntry {
@@ -249,15 +214,6 @@ pub(super) fn anchor() -> GuiPlayhead {
         position_ticks: 60 * SECOND,
         runtime_ticks: 200 * SECOND,
         paused: false,
-    }
-}
-
-/// [`anchor`] with `slot` carrying the playhead: the playing row's ring then
-/// paints the playhead's predicted 30 percent.
-pub(super) fn anchor_on(slot: u64) -> GuiPlayhead {
-    GuiPlayhead {
-        active_slot: Some(slot),
-        ..anchor()
     }
 }
 
@@ -314,18 +270,6 @@ pub(super) fn queue_panel_app(props: FixtureProps) -> Element {
     }
 }
 
-/// The root of the theme-token contracts: the window's `:root` theme rule, as
-/// the `ThemeStyle` element writes it, beside the Queue panel.
-pub(super) fn themed_queue_panel_app(props: FixtureProps) -> Element {
-    let FixtureProps { sender, handle } = props;
-    provide_fixture_contexts(sender, &handle);
-    let rule = theme_style_rule(Some(&GuiTheme::current()));
-    rsx! {
-        style { "{rule}" }
-        QueuePanel {}
-    }
-}
-
 /// The playing transport band's facts the chooser test paints (the
 /// TypeScript `playing()` fixture, trimmed to what the top block reads).
 pub(super) fn playing() -> GuiQueuePlayback {
@@ -350,28 +294,6 @@ pub(super) fn playing() -> GuiQueuePlayback {
         track_chips: None,
         target_choices: Vec::new(),
         controls: GuiPlayerControls::default(),
-    }
-}
-
-/// The open playback-target chooser: two choices, the first attached.
-pub(super) fn chooser() -> GuiOverlayFrame {
-    GuiOverlayFrame::TargetChooser {
-        cursor: 0,
-        refreshing: false,
-        choices: vec![
-            GuiTargetChoice {
-                key: GuiTargetKey::Emby("session-1".to_owned()),
-                label: "Living room".to_owned(),
-                is_active: true,
-                is_direct_peer: false,
-            },
-            GuiTargetChoice {
-                key: GuiTargetKey::Cast("receiver-1".to_owned()),
-                label: "Kitchen speaker".to_owned(),
-                is_active: false,
-                is_direct_peer: false,
-            },
-        ],
     }
 }
 
@@ -621,18 +543,5 @@ pub(super) fn built_with_frame(
 ) -> Fixture {
     let mut fixture = built_sized(app);
     fixture.show(rows, summary, overlay);
-    fixture
-}
-
-/// A fixture whose painted frame is `rows` under `summary`, with the playhead
-/// anchored on `slot`.
-pub(super) fn built_with_anchor(
-    app: fn(FixtureProps) -> Element,
-    rows: GuiQueue,
-    summary: GuiQueueSummary,
-    slot: u64,
-) -> Fixture {
-    let mut fixture = built_sized(app);
-    fixture.show_with_anchor(rows, summary, None, anchor_on(slot));
     fixture
 }

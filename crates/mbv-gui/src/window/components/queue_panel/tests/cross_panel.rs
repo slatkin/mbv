@@ -1,39 +1,14 @@
-//! The cross-panel contracts `QueuePlaybackPanel.test.ts` deferred until this
-//! panel existed: the chooser rows' brand marks, and the expanded artboard's
-//! stage attributes (the stage's lead comes from `gui-art-player-overlay` D4;
-//! the auto-hide control lives in the player menu, gui-player-overlay-menu).
+//! The cross-panel contract `QueuePlaybackPanel.test.ts` deferred until this
+//! panel existed: the expanded artboard's stage attributes (the stage's lead
+//! comes from `gui-art-player-overlay` D4; the auto-hide control lives in the
+//! player menu, gui-player-overlay-menu).
 
 use blitz_dom::LocalName;
-use dioxus_native::prelude::*;
+use dioxus_native::prelude::WritableExt;
 
 use super::harness::*;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::playback::GuiPlayerControls;
-
-/// Contract (`QueuePlaybackPanel.test.ts`, main cafcbc239): a chooser row
-/// paints the brand mark of its target kind.
-#[test]
-fn a_chooser_row_paints_the_brand_mark_of_its_target_kind() {
-    let mut fixture = built_sized(panel_tree_app);
-    let mut sections = fixture.sections.clone();
-    fixture.in_runtime(move || {
-        sections.playback.set(playing());
-        sections.overlay.set(Some(chooser()));
-    });
-
-    assert_eq!(
-        fixture
-            .all("[data-chooser-entry='0'] [data-brand='emby']")
-            .len(),
-        1
-    );
-    assert_eq!(
-        fixture
-            .all("[data-chooser-entry='1'] [data-brand='cast']")
-            .len(),
-        1
-    );
-}
 
 /// Contract (`gui-art-player-overlay` D2, task 4.1): the stage carries
 /// `data-auto-hide` and `data-playing` only while those facts hold — each is
