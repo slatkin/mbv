@@ -347,36 +347,39 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   the press, entry intent (task 4.9).
 - [ ] 13.22 BAR BASE: lead, title, and trail slots as data (task 4.12).
 - [ ] 13.23 SETTINGS ROW: its contract test (task 4.13).
+- [ ] 13.24 PANEL BASE: the four `GuiPanelState`s each select their own content, each state's
+  region order holds, the rail and the compact strip paint their own content, the no-collapse
+  rule folds and collapses the queue alone, and a divider takes hover and drag (task 4.14).
 
 ### LIST BASE and the Library levels (`crates/mbv-gui` contract tests)
 
-- [ ] 13.24 Viewport: the window holds the rows in view plus the overscan, the spacers hold the
+- [ ] 13.25 Viewport: the window holds the rows in view plus the overscan, the spacers hold the
   range, a resize keeps the selected row in view (task 5.2).
-- [ ] 13.25 Row roles: one test per role (task 5.3).
-- [ ] 13.26 Hover and notices: hover actions paint on the hovered row, a context press sends
+- [ ] 13.26 Row roles: one test per role (task 5.3).
+- [ ] 13.27 Hover and notices: hover actions paint on the hovered row, a context press sends
   `Menu`, a notice replaces the rows (task 5.4).
-- [ ] 13.27 Reorder and active row: a drop sends `Reorder(key, anchor)`, the ghost and insertion
+- [ ] 13.28 Reorder and active row: a drop sends `Reorder(key, anchor)`, the ghost and insertion
   line paint only during a drag, the active row paints its fill (task 5.5).
-- [ ] 13.28 LIBRARY LIST letters: letters paint under a name sort only, a rail press scrolls to
+- [ ] 13.29 LIBRARY LIST letters: letters paint under a name sort only, a rail press scrolls to
   the letter (task 6.1).
-- [ ] 13.29 LIBRARY LIST key map: one test per key act (task 6.3).
-- [ ] 13.30 TREE: a toggle opens and sends `Toggle`, Collapse all closes every level, the
+- [ ] 13.30 LIBRARY LIST key map: one test per key act (task 6.3).
+- [ ] 13.31 TREE: a toggle opens and sends `Toggle`, Collapse all closes every level, the
   `Field` row commits `Rename` (task 7.1).
-- [ ] 13.31 WORKSPACE: the playing row paints the bars in place of its number, a press on the
+- [ ] 13.32 WORKSPACE: the playing row paints the bars in place of its number, a press on the
   header row does nothing, a press on a data row sends `Press`, a double-click activates, a
   heading takes no press (task 8.1).
-- [ ] 13.32 HERO BASE: no body paints no list band, a titled body paints its section header, an
+- [ ] 13.33 HERO BASE: no body paints no list band, a titled body paints its section header, an
   action press sends its `GuiHeroAct` (task 8.2).
 
 ### QUEUE and the single input system (`crates/mbv-gui` contract tests)
 
-- [ ] 13.33 QUEUE: a drop sends the move act with the slot and the insertion point, the hover
+- [ ] 13.34 QUEUE: a drop sends the move act with the slot and the insertion point, the hover
   Play control replaces the duration (task 10.1).
-- [ ] 13.34 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
+- [ ] 13.35 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
   more, a leave ends the drag (task 10.3).
-- [ ] 13.35 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
+- [ ] 13.36 Leaves and pointer acts: each leaf emits today's `Msg` for its target, and a
   mismatch-prompt target maps to Restart or Quit (task 10.4).
-- [ ] 13.36 Scroll bars: every scrolling element of the GUI (each Library list, the Queue, the
+- [ ] 13.37 Scroll bars: every scrolling element of the GUI (each Library list, the Queue, the
   Settings pages, the menus) paints a scroll bar. Test location: `crates/mbv-gui/tests/`; asserts the
   painted structure, never a pixel position.
 
