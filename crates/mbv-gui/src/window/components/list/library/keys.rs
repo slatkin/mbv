@@ -1,5 +1,6 @@
 //! LIBRARY LIST's key map (design D4, D7, D8): the keys a Library list takes
-//! over the row the pointer marks, turned into neutral acts.
+//! over the row the pointer marks, turned into neutral acts, and the movement
+//! keys it turns into a scroll.
 //!
 //! The map names no destination: it reads the list under the pointer — the
 //! pointer marker's [`PointerList::Neutral`] token, which the level itself
@@ -13,16 +14,28 @@
 //! nothing, and a key while the filter field holds the keyboard is the field's
 //! own (its DOM handlers run first), so the map stays out of the way.
 //!
+//! The movement keys are the list's own: Up and Down step by the row at the
+//! top edge, Page Up and Page Down by the viewport, and Home and End go to the
+//! list's ends, exactly as every Library list scrolled before (design D3, D6).
+//! The offset is the window's list state (design D11) and the rule is LIST
+//! BASE's [`scroll_step`]; the level builds the painted rows the step measures
+//! and reports no cursor, because a Library list paints none (the `gui-client`
+//! spec), so nothing but the offset moves.
+//!
 //! The tree's open fact is the TREE level's write (task 7.1): this map sends
 //! the Toggle act and lets the level that owns opening record the state.
 
-use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::viewport::ListMove;
 use crate::window::input::KeyOutcome;
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::{PointerList, PointerTarget};
+
+use super::heights::library_heights;
+use super::rows::painted_rows;
 
 /// Whether a key carries no modifier.
 fn bare(key: &DomKey) -> bool {
@@ -31,7 +44,7 @@ fn bare(key: &DomKey) -> bool {
 
 /// The list the pointer marks, `None` while it marks no Library list or one of
 /// the old destination lists.
-fn pointer_list(pointer: &PointerTarget) -> Option<&crate::bridge::frame::list::GuiListId> {
+fn pointer_list(pointer: &PointerTarget) -> Option<&GuiListId> {
     match pointer.list.as_ref()? {
         PointerList::Neutral(id) => Some(id),
         PointerList::Music
@@ -47,8 +60,26 @@ fn pointer_list(pointer: &PointerTarget) -> Option<&crate::bridge::frame::list::
     }
 }
 
-/// Route one key over a Library list (design D7): the act the row the pointer
-/// marks raises, `None` while the key is not this map's.
+/// The list movement a key names (design D3): the six keys every Library list
+/// scrolls by.
+fn list_move(key: &str) -> Option<ListMove> {
+    match key {
+        "ArrowUp" => Some(ListMove::Up),
+        "ArrowDown" => Some(ListMove::Down),
+        "PageUp" => Some(ListMove::PageUp),
+        "PageDown" => Some(ListMove::PageDown),
+        "Home" => Some(ListMove::Home),
+        "End" => Some(ListMove::End),
+        _ => None,
+    }
+}
+
+/// Route one key over a Library list (design D7): the act or the scroll the
+/// key raises, `None` while the key is not this map's.
+///
+/// `frame` is the list the window paints, which the movement keys measure; a
+/// frame that belongs to another list than the pointer's marks no Library list
+/// of this map's, so the key falls through.
 ///
 /// The answer is [`KeyOutcome::Handled`] whenever the map acts on the key, even
 /// where no row answers it: a Library list consumes its own keys, so a playback
@@ -56,10 +87,12 @@ fn pointer_list(pointer: &PointerTarget) -> Option<&crate::bridge::frame::list::
 pub fn route_library_list_key(
     key: &DomKey,
     pointer: &PointerTarget,
+    frame: Option<&GuiListFrame>,
     states: &ListStates,
     link: &CoreLink,
 ) -> Option<KeyOutcome> {
     let id = pointer_list(pointer)?;
+    let frame = frame.filter(|frame| &frame.id == id)?;
     if !bare(key) {
         return None;
     }
@@ -68,6 +101,11 @@ pub fn route_library_list_key(
     // act on Enter and Esc, so the map leaves every key to it.
     if state.filter_open {
         return None;
+    }
+    if let Some(mv) = list_move(&key.key) {
+        let rows = painted_rows(frame, &state.filter);
+        states.step(id, &rows, library_heights(frame), mv);
+        return Some(KeyOutcome::Handled);
     }
     if key.key == "/" {
         states.open_filter(id);

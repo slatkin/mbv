@@ -251,7 +251,11 @@ impl LibraryState {
     /// the keyboard's arrows, `PageUp` and `PageDown`, `Home`, and `End` over the list,
     /// through the same geometry the destination scrolls step. The list's own
     /// store moves, so the destination's All scroll never does.
-    pub fn step_favourites_scroll(&self, lib_idx: usize, mv: super::list::ListMove) {
+    pub fn step_favourites_scroll(
+        &self,
+        lib_idx: usize,
+        mv: crate::window::components::list::viewport::ListMove,
+    ) {
         let held = self.favourites_view(lib_idx);
         let rows = self.favourites_rows_under(lib_idx, &held.filter);
         let top = scroll_step(&rows, held.scroll, mv);

@@ -26,9 +26,9 @@ use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, is_list_and_hero_key, route_panel_list_key};
 use super::lettered::{FeedsList, LetteredDestination, LetteredItemRow};
-use super::list::ListMove;
 use super::parts::{library_feeds_detail, library_feeds_list};
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The Feeds facts a routed key reads (row 7C.2): the destination is active.
 #[derive(Debug, Clone)]

@@ -125,11 +125,14 @@ fn route_on(
     shift: bool,
     sections: &Sections,
 ) {
+    let (lists, link) = super::super::keys_shared::tests::neutral_list_inputs();
     let outcome = super::super::keys::route_library_key(
         &key(value, shift),
         Some(sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         &library_pointer(),
     );
@@ -157,11 +160,14 @@ fn route_on_row(state: &LibraryState, facts: &Facts, name: &str, value: &str, ro
         list: Some(PointerList::Shows),
         row: Some(row.to_owned()),
     };
+    let (lists, link) = super::super::keys_shared::tests::neutral_list_inputs();
     let outcome = super::super::keys::route_library_key(
         &key(value, false),
         Some(&state.sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         &pointer,
     );
@@ -179,11 +185,14 @@ fn route_on_workspace(state: &LibraryState, facts: &Facts, name: &str, value: &s
         list: Some(PointerList::Workspace),
         row: Some(row.to_owned()),
     };
+    let (lists, link) = super::super::keys_shared::tests::neutral_list_inputs();
     let outcome = super::super::keys::route_library_key(
         &key(value, false),
         Some(&state.sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         &pointer,
     );

@@ -11,7 +11,9 @@ use crate::bridge::frame::library::{
     GuiDestinationList, GuiHomeRowIdFrame, GuiLibraryList, GuiSearchFrame,
 };
 use crate::bridge::keys::{DomKey, KeyTarget};
+use crate::window::channel::CoreLink;
 use crate::window::input::KeyOutcome;
+use crate::window::list_states::ListStates;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 use dioxus_native::prelude::*;
@@ -666,12 +668,18 @@ fn route_window_gate(
 /// the panel the pointer is over, and the Library keys run only over the
 /// Library column, so the core needs no stored Panel focus of its own (design
 /// D2).
+///
+/// `lists` and `link` are the window's list state and the core link: the one
+/// LIBRARY LIST key map (task 6.3) runs over them, so a list the levels paint
+/// takes its own keys before the old destination routes answer.
 #[must_use]
 pub fn route_library_key(
     key: &DomKey,
     sections: Option<&Sections>,
     state: &LibraryState,
     settings: Option<&SettingsState>,
+    lists: &ListStates,
+    link: &CoreLink,
     arrangement: GuiArrangement,
     pointer: &PointerTarget,
 ) -> KeyOutcome {
@@ -713,8 +721,17 @@ pub fn route_library_key(
     }
     // (5) The Library keys run while the pointer rests over the Library column
     // (design D2, step 3). The carried Search section rides with them: its Esc
-    // close needs it.
+    // close needs it. A list the levels paint takes its own keys first: one
+    // route for every Library list, answered before the destination routes
+    // that the old painters still need.
     if pointer.zone == Some(PointerZone::Library) {
+        let painted = sections.library.peek();
+        let frame = painted.as_deref().map(|section| &section.list);
+        if let Some(outcome) = crate::window::components::list::library::route_library_list_key(
+            key, pointer, frame, lists, link,
+        ) {
+            return outcome;
+        }
         return route_panel_key(state, key, sections, pointer);
     }
     // (6) Every other key goes to the core's keyboard router.

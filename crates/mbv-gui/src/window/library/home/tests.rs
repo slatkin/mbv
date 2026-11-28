@@ -25,8 +25,9 @@ use crate::bridge::sections::GuiSectionBatch;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
+use crate::window::components::list::viewport::ListMove;
 use crate::window::library::home_list::{HOME_ITEM_ROW_HEIGHT, build_home_rows};
-use crate::window::library::list::{GeometryRow, ListMove};
+use crate::window::library::list::GeometryRow;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::Sections;
 

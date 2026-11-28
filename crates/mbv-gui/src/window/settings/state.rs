@@ -22,7 +22,8 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
 use crate::window::channel::CoreLink;
-use crate::window::library::list::{ListMove, move_index};
+use crate::window::components::list::viewport::ListMove;
+use crate::window::library::list::move_index;
 use crate::window::sections::Sections;
 
 use super::entries::{SettingsEntry, settings_entries};

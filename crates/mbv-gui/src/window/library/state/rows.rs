@@ -12,9 +12,10 @@ use crate::bridge::frame::library::{
 };
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryMenuRow;
+use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::{
-    LibraryRow, LibraryTree, ListMove, MusicRowsFacts, album_row_id, artist_row_id,
-    build_library_rows, jump_to_letter, letter_rail, list_window, measure_scroll_top, scroll_step,
+    LibraryRow, LibraryTree, MusicRowsFacts, album_row_id, artist_row_id, build_library_rows,
+    jump_to_letter, letter_rail, list_window, measure_scroll_top, scroll_step,
     scroll_top_to_show_cursor,
 };
 use crate::window::library::parts::{library_music_detail, library_music_list};

@@ -34,8 +34,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
-    ListScroll, RowHeights, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
-    scroll_top_to_show_cursor,
+    ListMove, ListScroll, RowHeights, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
+    scroll_step, scroll_top_to_show_cursor,
 };
 
 /// One list's rename draft (design D11): the row whose name is being edited,
@@ -240,6 +240,25 @@ impl ListStates {
                 held.scroll_top,
                 held.viewport_height,
             ),
+            viewport_height: held.viewport_height,
+        };
+        self.write_scroll(id, settled);
+    }
+
+    /// Scroll a list by one movement key: Up and Down by the row at the list's
+    /// top edge, Page Up and Page Down by the measured viewport, and Home and
+    /// End to the list's ends. The offset stays inside the list's range, so a
+    /// key never scrolls past the rows the filter left.
+    pub fn step<Key, Extra>(
+        &self,
+        id: &GuiListId,
+        rows: &[ListRow<Key, Extra>],
+        heights: RowHeights,
+        mv: ListMove,
+    ) {
+        let held = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: scroll_step(rows, heights, held, mv),
             viewport_height: held.viewport_height,
         };
         self.write_scroll(id, settled);

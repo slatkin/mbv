@@ -16,8 +16,9 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiHomeRowIdFrame;
 use crate::bridge::frame::library::home_row_key;
 use crate::bridge::library::GuiLibraryCommand;
+use crate::window::components::list::viewport::ListMove;
 use crate::window::library::home_list::{HomeListRow, build_home_rows};
-use crate::window::library::list::{ListMove, measure_scroll_top, scroll_step};
+use crate::window::library::list::{measure_scroll_top, scroll_step};
 use crate::window::library::parts::{library_home_detail, library_home_list};
 use crate::window::library::scroll::set_scroll_top;
 

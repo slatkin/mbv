@@ -177,11 +177,14 @@ fn route_with(
     arrangement: GuiArrangement,
     pointer: &PointerTarget,
 ) {
+    let (lists, link) = super::super::keys_shared::tests::neutral_list_inputs();
     let outcome = route_library_key(
         &key(value, shift),
         Some(sections),
         state,
         None,
+        &lists,
+        &link,
         arrangement,
         pointer,
     );

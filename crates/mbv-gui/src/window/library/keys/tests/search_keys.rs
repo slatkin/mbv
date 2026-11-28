@@ -61,11 +61,14 @@ fn route_key(
             alt_key: false,
         },
     };
+    let (lists, link) = super::super::super::keys_shared::tests::neutral_list_inputs();
     let outcome = route_library_key(
         &dom,
         Some(&state.sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         &PointerTarget {
             zone: Some(PointerZone::Library),

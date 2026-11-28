@@ -22,6 +22,7 @@ use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::list_state::ListUiState;
 use crate::window::library::scroll::ListScroll;
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 use crate::window::sections::Sections;
 
@@ -128,6 +129,16 @@ fn pointer_on(list: PointerList, row: Option<&str>) -> PointerTarget {
     }
 }
 
+/// The two inputs the LIBRARY LIST key map reads beside the pointer: the
+/// window's list state, and a core link no scenario of the old routes sends
+/// through (the pointer marks no list a level paints, so that map answers
+/// nothing). The link carries a channel of its own, so the destination's
+/// recording link receives only the commands its own route sends.
+pub(crate) fn neutral_list_inputs() -> (ListStates, CoreLink) {
+    let (tx, _rx) = mpsc::channel();
+    (ListStates::new(), CoreLink::new(tx))
+}
+
 /// Route one keydown under one pointer target and paint the outcome.
 fn route_pointer(
     state: &LibraryState,
@@ -136,11 +147,14 @@ fn route_pointer(
     value: &str,
     pointer: &PointerTarget,
 ) {
+    let (lists, link) = neutral_list_inputs();
     let outcome = super::super::keys::route_library_key(
         &key(value, false),
         Some(&state.sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         pointer,
     );
@@ -153,11 +167,14 @@ fn route_pointer(
 /// Route one keydown with the pointer over the Library column and paint the
 /// outcome.
 pub(crate) fn route(state: &LibraryState, facts: &Facts, name: &str, value: &str, shift: bool) {
+    let (lists, link) = neutral_list_inputs();
     let outcome = super::super::keys::route_library_key(
         &key(value, shift),
         Some(&state.sections),
         state,
         None,
+        &lists,
+        &link,
         GuiArrangement::Wide,
         &library_pointer(),
     );

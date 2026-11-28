@@ -24,9 +24,9 @@ use crate::window::pointer_target::{PointerList, PointerTarget};
 use super::audiobooks_workspace::{abs_chapter_at, play_abs_chapter, queue_abs_book};
 use super::keys_shared::{PanelKeys, is_list_and_hero_key, route_panel_list_key};
 use super::lettered::{AudiobooksList, LetteredDestination, LetteredItemRow};
-use super::list::ListMove;
 use super::parts::{library_audiobooks_detail, library_audiobooks_list};
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The Audiobooks facts a routed key reads (row 7C.2), copied off the carried
 /// frame: the library index the book commands name.

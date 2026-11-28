@@ -5,6 +5,8 @@
 //! report carries. The row models stay in [`super`]; this module reads them
 //! only through [`GeometryRow`].
 
+use crate::window::components::list::viewport::ListMove;
+
 use crate::window::library::scroll::ListScroll;
 
 /// The rows a `RowsInView` report adds above and below the painted window
@@ -71,25 +73,6 @@ impl<T: GeometryRow> GeometryRow for &T {
 #[must_use]
 pub fn rows_height(rows: &[impl GeometryRow]) -> f32 {
     rows.last().map_or(0.0, |row| row.top() + row.height())
-}
-
-/// A list movement the design's keys name (design D3): row by row for Up and
-/// Down, one viewport for Page Up and Page Down, and the list's ends for Home
-/// and End.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ListMove {
-    /// One row up.
-    Up,
-    /// One row down.
-    Down,
-    /// One viewport up.
-    PageUp,
-    /// One viewport down.
-    PageDown,
-    /// The list's first row.
-    Home,
-    /// The list's last row.
-    End,
 }
 
 /// The index a movement leaves over `count` rows from `at` (design D7, D12):

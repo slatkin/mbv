@@ -18,9 +18,9 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
+use crate::window::components::list::viewport::ListMove;
 use crate::window::input::KeyOutcome;
 use crate::window::library::keys_shared::{bare, cursor_move};
-use crate::window::library::list::ListMove;
 
 use super::state::{
     SettingsPane, SettingsState, SettingsUiState, current_settings_entries, focused_settings_entry,

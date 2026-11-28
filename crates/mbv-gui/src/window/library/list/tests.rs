@@ -7,6 +7,7 @@
 //! a layout.
 
 use super::*;
+use crate::window::components::list::viewport::ListMove;
 
 /// The track Brand Nubian's album holds.
 fn all_for_one() -> GuiMusicTrackFrame {

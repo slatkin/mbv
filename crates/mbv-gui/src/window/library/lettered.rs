@@ -22,9 +22,10 @@ use crate::bridge::frame::library::{
     GuiAudiobooksRowFrame, GuiEmbyRowFrame, GuiEntryRowFrame, GuiLibraryDetail, GuiLibraryList,
 };
 use crate::bridge::library::GuiRowArtScopeFrame;
+use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::{
-    GeometryRow, LIBRARY_ROW_HEIGHT, LetteredRow, ListMove, SortLetter, build_lettered_rows,
-    filter_match, jump_to_letter, lettered_rail, measure_scroll_top, scroll_step,
+    GeometryRow, LIBRARY_ROW_HEIGHT, LetteredRow, SortLetter, build_lettered_rows, filter_match,
+    jump_to_letter, lettered_rail, measure_scroll_top, scroll_step,
 };
 use crate::window::library::scroll::{ListScroll, set_scroll_top};
 use crate::window::pointer_target::PointerList;

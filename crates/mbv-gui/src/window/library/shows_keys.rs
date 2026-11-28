@@ -19,13 +19,13 @@ use crate::window::input::KeyOutcome;
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, is_list_and_hero_key, route_panel_list_key};
-use super::list::ListMove;
 use super::parts::{library_shows_detail, library_shows_list};
 use super::shows_list::ShowsListRow;
 use super::shows_workspace::{
     play_shows_episode, queue_shows_episode, shows_episode_at, step_shows_season,
 };
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The Shows facts a routed key reads (row 7C.2), copied off the carried
 /// frame: the library index the Workspace commands name.

@@ -21,9 +21,9 @@ use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, route_panel_list_key};
 use super::lettered::{EmbyList, LetteredDestination, LetteredItemRow};
-use super::list::ListMove;
 use super::parts::{library_emby_detail, library_emby_list};
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The Emby facts a routed key reads (row 7C.2): the destination is active. The
 /// rows stay behind — the pointer's row resolves through the state, and a

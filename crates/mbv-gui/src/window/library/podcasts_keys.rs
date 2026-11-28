@@ -22,9 +22,9 @@ use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::keys_shared::{PanelKeys, route_panel_list_key};
 use super::lettered::{LetteredDestination, LetteredItemRow, PodcastsList};
-use super::list::ListMove;
 use super::parts::{library_podcasts_detail, library_podcasts_list};
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The Podcasts facts a routed key reads (row 7C.2): the destination is
 /// active. The library index rides no key — the item commands read it through

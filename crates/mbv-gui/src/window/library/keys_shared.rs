@@ -20,8 +20,8 @@ use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::window::input::KeyOutcome;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerZone};
 
-use super::list::ListMove;
 use super::state::LibraryState;
+use crate::window::components::list::viewport::ListMove;
 
 /// The panel a key's core answer names (design D2 of
 /// `gui-pointer-target-interaction`): the Queue list box when the pointer is

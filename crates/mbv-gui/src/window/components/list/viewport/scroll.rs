@@ -16,6 +16,26 @@ use super::heights::RowHeights;
 use super::window::{row_span, rows_height};
 use crate::window::components::list::ListRow;
 
+/// A list movement the window's movement keys name (design D3, D7): row by row
+/// for Up and Down, one viewport for Page Up and Page Down, and the list's ends
+/// for Home and End. The key map routes the key, LIST BASE moves the offset, so
+/// every list scrolls by one rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListMove {
+    /// One row up.
+    Up,
+    /// One row down.
+    Down,
+    /// One viewport up.
+    PageUp,
+    /// One viewport down.
+    PageDown,
+    /// The list's first row.
+    Home,
+    /// The list's last row.
+    End,
+}
+
 /// One list's scroll position: the native offset in pixels, and the viewport
 /// height the list measured (`0` until it measures).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -92,6 +112,55 @@ pub fn clamp_scroll_top<Key, Extra>(
 ) -> f32 {
     let max = (rows_height(rows, heights) - viewport_height.max(0.0)).max(0.0);
     scroll_top.max(0.0).min(max)
+}
+
+/// The scroll offset one movement key leaves (design D3, D7): Up and Down move
+/// by the height of the row at the list's top edge, Page Up and Page Down by the
+/// measured viewport, and Home and End go to the list's ends. The offset stays
+/// inside the list's range.
+#[must_use]
+pub fn scroll_step<Key, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    view: ListScroll,
+    mv: ListMove,
+) -> f32 {
+    let step = match mv {
+        ListMove::Up => -top_row_height(rows, heights, view.scroll_top),
+        ListMove::Down => top_row_height(rows, heights, view.scroll_top),
+        ListMove::PageUp => -view.viewport_height,
+        ListMove::PageDown => view.viewport_height,
+        ListMove::Home => return clamp_scroll_top(rows, heights, 0.0, view.viewport_height),
+        ListMove::End => {
+            return clamp_scroll_top(
+                rows,
+                heights,
+                rows_height(rows, heights),
+                view.viewport_height,
+            );
+        }
+    };
+    clamp_scroll_top(rows, heights, view.scroll_top + step, view.viewport_height)
+}
+
+/// The height of the row that covers the list's top edge (design D3): the row
+/// the first visible pixel belongs to, the last row's height while the offset
+/// lies past them, and no step while the list paints nothing.
+fn top_row_height<Key, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    heights: RowHeights,
+    scroll_top: f32,
+) -> f32 {
+    let top = scroll_top.max(0.0);
+    let mut edge = 0.0;
+    for row in rows {
+        let height = heights.height(row.role);
+        if edge + height > top {
+            return height;
+        }
+        edge += height;
+    }
+    rows.last().map_or(0.0, |row| heights.height(row.role))
 }
 
 /// The scroll offset that keeps the selected row fully visible (design D3): the

@@ -18,7 +18,8 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::library::GuiLibraryCommand;
-use crate::window::library::list::{ListMove, jump_to_letter, measure_scroll_top, scroll_step};
+use crate::window::components::list::viewport::ListMove;
+use crate::window::library::list::{jump_to_letter, measure_scroll_top, scroll_step};
 use crate::window::library::parts::{library_shows_detail, library_shows_list};
 use crate::window::library::scroll::set_scroll_top;
 use crate::window::library::shows_list::{

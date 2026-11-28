@@ -221,6 +221,8 @@ fn window_key_router(
     library: LibraryState,
     settings: SettingsState,
     sections: Sections,
+    lists: ListStates,
+    link: CoreLink,
     arrangement: GuiArrangement,
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
@@ -230,6 +232,8 @@ fn window_key_router(
             Some(&sections),
             &library,
             Some(&settings),
+            &lists,
+            &link,
             arrangement,
             &pointer_target.peek(),
         )
@@ -412,7 +416,7 @@ pub fn App() -> Element {
     // D11): one map keyed by a list instance's id, beside the per-destination
     // stores the old painters still read.
     let list_states = use_hook(ListStates::new);
-    provide_context(list_states);
+    provide_context(list_states.clone());
     let clock = consume_context::<Arc<dyn Clock>>();
     // The playhead's clock and the Search debounce's clock (D10) are one
     // context value: the clone the playhead's hook moves keeps the original
@@ -638,6 +642,8 @@ pub fn App() -> Element {
                     library.clone(),
                     settings_state.clone(),
                     sections.clone(),
+                    list_states.clone(),
+                    key_link.clone(),
                     arrangement,
                     pointer_target,
                 );
