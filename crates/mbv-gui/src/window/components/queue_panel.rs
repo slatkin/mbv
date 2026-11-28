@@ -6,26 +6,20 @@
 //! and the level's viewport owns the native scroll, the virtual window, the
 //! hover, the pointer markers, the play marks, and the drag's ghost and
 //! insertion line. The panel measures the list box and reports the whole rows
-//! it fits through its one region set (design D1 of
-//! `gui-tech-debt-simplification`).
+//! it fits through the layout reporter's own contribution
+//! (`gui-component-architecture` task 10.5): the panel reports no region set,
+//! and the capacity stays the number the core's page keys and wheel clamp
+//! read.
 //!
-//! The regions report in paint order: the header's controls resolve to their
-//! `queueChooser`, `newQueue`, `closeQueue`, `renameQueue`, and `filter`
-//! targets, and the footer band's playback target follows (the player block's
-//! regions). The rows report none: the level's rows carry the pointer markers
-//! and their own acts, so a row's press, double click, menu, and drag reach the
-//! core as one [`GuiListIntent`]. The switcher always paints and so always
-//! claims a pointer; the close and rename controls claim one only while they
-//! act, so the panel marks them only then.
+//! The rows report no region: the level's rows carry the pointer markers and
+//! their own acts, so a row's press, double click, menu, and drag reach the
+//! core as one [`GuiListIntent`].
 //!
-//! The open row menu's entries (MENU's canvas look, presentation-only) report
-//! their `rowMenuEntry` indices through this panel's region set's overlay 0, and
-//! the open Queue chooser's entries (`QueueChooserMenu`, presentation-only)
-//! report through overlay 1 — the same technique `TrackChips` uses for its
-//! popover rows — so they land after every region the panel reports and win the
-//! hit map where the menu or the dropdown paints over a row beneath it. Each
-//! chooser entry names the identity the window painted: the local queue's own,
-//! or the peer entry.
+//! The open row menu's entries (MENU's canvas look, presentation-only) send
+//! their `rowMenuEntry` indices as their own acts (`row_targets`), as the open
+//! Queue chooser's entries do, so a press reaches the core once and the press
+//! stops at the row. Each chooser entry names the identity the window painted:
+//! the local queue's own, or the peer entry.
 //!
 //! The open Queue chooser's dropdown (task 8.3) is `QueueChooserMenu`'s: the
 //! panel builds it from the overlay and mounts it in the header's switcher
@@ -47,7 +41,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueRow, queue_list_id};
 use crate::bridge::intent::GuiListIntent;
-use crate::bridge::layout::{ListId, QueueTargetId, RegionTarget};
+use crate::bridge::layout::{ListId, ListRows, QueueTargetId, RegionTarget};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::QueueView;
 use crate::window::components::popup::PopupPlacement;
@@ -55,7 +49,8 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
-use crate::window::layout::region_set::{MarkHandler, use_region_set};
+use crate::window::input::f32_from_f64;
+use crate::window::layout::{LayoutContribution, LayoutEpoch, LayoutKey, LayoutReporter};
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
@@ -120,30 +115,49 @@ fn whole_rows(height: f32) -> usize {
 mod tests;
 
 /// The Queue panel (task 5.5). The panel reads the `queue`, `summary`,
-/// and `overlay` sections; its one region set reports each paint that moved a
-/// region, and the layout epoch — the `ResizeObserver` the former effect
-/// watched (D9) — re-reports on every layout change.
+/// and `overlay` sections, and its one layout contribution carries the list
+/// box's capacity; the layout epoch — the `ResizeObserver` the former effect
+/// watched (D9) — re-measures on every layout change.
 #[component]
 pub fn QueuePanel() -> Element {
     let sections = consume_context::<Sections>();
     let link = consume_context::<CoreLink>();
     let lists = consume_context::<ListStates>();
 
-    // Each paint that moved a region reports (design D1): the panel's one region
-    // set watches the `queue`, `summary`, and `overlay` sections, and the
-    // layout epoch through the set's own read. Reading the overlay registers
-    // the menu's entries, which appear and disappear with that frame section,
-    // so a closed menu's overlay retracts. The header's controls send their
-    // own acts and report no region, so the open row menu's entries are the
-    // set's one overlay.
-    let watch_queue = sections.queue;
-    let watch_summary = sections.summary;
-    let watch_overlay = sections.overlay;
-    let region_set = use_region_set(1, move || {
-        let _queue = watch_queue.cloned();
-        let _summary = watch_summary.cloned();
-        let _overlay = watch_overlay.cloned();
+    // The list box's capacity (task 10.5): the rows the box fits reach the core
+    // through the layout reporter's own contribution — the panel reports no
+    // region set — and the effect re-measures on every layout change, as the
+    // set's epoch read did. The box's mounted handle is the only fact the
+    // measure needs, and an unmounted panel retracts the contribution.
+    let epoch = consume_context::<LayoutEpoch>();
+    let mut reporter = consume_context::<LayoutReporter>();
+    let capacity_key = use_hook(LayoutKey::next);
+    let mut box_mounted = use_signal(|| None::<Event<MountedData>>);
+    let effect_reporter = reporter.clone();
+    use_effect(move || {
+        let _epoch = epoch.0.cloned();
+        let mounted = box_mounted.cloned();
+        let mut reporter = effect_reporter.clone();
+        spawn(async move {
+            let Some(event) = mounted else {
+                return;
+            };
+            let Ok(rect) = event.get_client_rect().await else {
+                return;
+            };
+            reporter.report_layout(
+                capacity_key,
+                LayoutContribution {
+                    lists: vec![ListRows {
+                        list: ListId::Queue,
+                        whole_rows: whole_rows(f32_from_f64(rect.height())),
+                    }],
+                    regions: Vec::new(),
+                },
+            );
+        });
     });
+    use_drop(move || reporter.retract_layout(capacity_key));
 
     // The queue section travels as one handle (`share-gui-sections-by-rc`
     // design D3): a render clones the handle, never the rows.
@@ -205,18 +219,16 @@ pub fn QueuePanel() -> Element {
     let send = Callback::new(move |intent: GuiListIntent| link.list(intent));
 
     // The header's controls send their own acts (design D8), so none of them
-    // reports a region. The open row menu's entries mark overlay 0, one per
-    // painted row in row order, and the open Queue chooser's entries send
-    // their own acts, each naming the identity the window paints — a local
-    // queue's own, or the peer entry. A closed menu marks none, so its overlay
-    // retracts.
-    let menu_marks: Vec<MarkHandler> = menu_open.as_ref().map_or_else(Vec::new, |(_, entries)| {
-        (0..entries.len())
-            .map(|index| {
-                region_set.mark_over(0, RegionTarget::Queue(QueueTargetId::RowMenuEntry(index)))
-            })
-            .collect()
-    });
+    // reports a region. The open row menu's entries send their own acts, one
+    // per painted row in row order, and the open Queue chooser's entries do
+    // the same, each naming the identity the window paints — a local queue's
+    // own, or the peer entry.
+    let menu_targets: Vec<RegionTarget> =
+        menu_open.as_ref().map_or_else(Vec::new, |(_, entries)| {
+            (0..entries.len())
+                .map(|index| RegionTarget::Queue(QueueTargetId::RowMenuEntry(index)))
+                .collect()
+        });
     let chooser_targets = chooser_menu.as_ref().map_or_else(Vec::new, |menu| {
         menu.entries
             .iter()
@@ -260,13 +272,15 @@ pub fn QueuePanel() -> Element {
                     chooser_targets,
                 }
                 // The list box: the QUEUE level's viewport under the header's
-                // gap. The box is the element the core's capacity reads, so its
+                // gap. The box is the element the capacity measures, so its
                 // measured height is the rows' own box — the scroller fills it
                 // and carries no vertical padding.
                 div {
                     class: "relative flex min-h-0 flex-1 flex-col",
                     style: "margin-top: {LIST_TOP_GAP_PX}px;",
-                    onmounted: region_set.mark_list(ListId::Queue, whole_rows),
+                    onmounted: move |event: Event<MountedData>| {
+                        box_mounted.set(Some(event));
+                    },
                     QueueView {
                         queue: queue.clone(),
                         id: queue_list_id(),
@@ -280,8 +294,8 @@ pub fn QueuePanel() -> Element {
                     // The open row menu (design D15): the frame's entries and
                     // key hints, dropped over the bottom edge of the row the
                     // menu opened on, as the canvas places it. Its entries
-                    // report through the set's overlay 0, last over the rows
-                    // beneath (the module comment names why).
+                    // send their own acts, so a press on one reaches the core
+                    // once and stops at the row.
                     Menu {
                         look: MenuLook::RowActions,
                         placement: PopupPlacement {
@@ -290,7 +304,7 @@ pub fn QueuePanel() -> Element {
                             ..PopupPlacement::default()
                         },
                         entries,
-                        row_marks: menu_marks,
+                        row_targets: menu_targets,
                         label: Some("Row actions".to_owned()),
                     }
                 }

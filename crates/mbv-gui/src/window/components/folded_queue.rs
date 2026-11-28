@@ -4,11 +4,11 @@
 //! remaining count, the queue finish clock, and the control that expands
 //! the queue again.
 //!
-//! The expand control reports the `queueFold` target, the id the core's one
-//! `q` toggle runs from (the canvas paints no header fold control; `q`
-//! folds the queue). The line keeps the queue box's fill and its
-//! two-column inset, so the fold does not move the neighbouring bands'
-//! edges.
+//! The expand control sends the `queueFold` target as its own act, the id the
+//! core's one `q` toggle runs from (the canvas paints no header fold control;
+//! `q` folds the queue), and reports no region (`gui-component-architecture`
+//! task 10.5). The line keeps the queue box's fill and its two-column inset,
+//! so the fold does not move the neighbouring bands' edges.
 
 use dioxus_native::prelude::*;
 
@@ -16,7 +16,6 @@ use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
-use crate::window::layout::region_set::use_region_set;
 use crate::window::playhead::{Playhead, queue_finish_text};
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
@@ -28,13 +27,6 @@ pub fn FoldedQueue() -> Element {
     let sections = consume_context::<Sections>();
     let playhead = consume_context::<Playhead>();
 
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the summary and the layout epoch, and its reporter
-    // dedupes an unchanged contribution.
-    let watch_summary = sections.summary;
-    let region_set = use_region_set(0, move || {
-        let _summary = watch_summary.cloned();
-    });
     let summary = sections.summary.cloned();
     // The queue's finish clock, `None` while no finish facts hold or the
     // summary carries no tail (design D5).
@@ -75,9 +67,7 @@ pub fn FoldedQueue() -> Element {
                 title: Some("Expand queue (q)".to_owned()),
                 look: IconButtonLook::Chevron,
                 tone: IconButtonTone::Muted,
-                onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
-                    QueuePlaybackTargetId::QueueFold,
-                ))),
+                target: Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::QueueFold)),
                 attrs: vec![Attribute::new("data-target", "queueFold", None, false)],
             }
         }
