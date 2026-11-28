@@ -141,7 +141,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   `settings_feeds`, `settings_services`, `settings_sessions`, `settings_keys`,
   `settings_library`, `settings_sidebar`, and `settings_screen` become composites. Verify:
   `make checks PKG=mbv-gui` passes.
-- [ ] 4.14 Add PANEL BASE (`panel.rs`, `panel/`) and move `panel`, `panel_divider`,
+- [x] 4.14 Add PANEL BASE (`panel.rs`, `panel/`) and move `panel`, `panel_divider`,
   `collapsed_rail`, and `compact_strip` onto it. Verify: `make checks PKG=mbv-gui` passes.
 
 ## 5. LIST BASE
