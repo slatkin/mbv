@@ -151,10 +151,10 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 5.2 Move the viewport into LIST BASE: the virtual window, spacers, measure, offset, and
   rows-in-view reports (from `library_virtual_list`, `library_list_column`,
   `window/library/list/geometry.rs`), with `GeometryRow` heights keyed by role. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.3 Move the row host, roles, cell layout, play marks, fills, and divider into LIST BASE
+- [x] 5.3 Move the row host, roles, cell layout, play marks, fills, and divider into LIST BASE
   (from `list_row`, `list_row/flat`, `list_row/tree`, `list_row/thumb`, `tree_row`,
   `tree_guide`). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.4 Move hover, the hover-actions slot (`row_hover_actions`), the menu intent, the
+- [x] 5.4 Move hover, the hover-actions slot (`row_hover_actions`), the menu intent, the
   keyboard reveal (`cursor_reveal`), and the notices (`list_frame_notices`,
   `library_list_notice`) into LIST BASE. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 5.5 Add the `reorder` and `active_row` capabilities over the gesture of task 4.3. Verify: `make checks PKG=mbv-gui` passes.
