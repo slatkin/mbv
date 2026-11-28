@@ -553,7 +553,19 @@ impl BarFilter {
                 span {
                     "data-bar-filter": "",
                     title: "Filter (/)",
-                    onclick: move |_| {
+                    // The act is the press's (design D8) and stops at the
+                    // control, so the window's root press forward never reads
+                    // it as an outside press on the filter's own overlay. Only
+                    // a primary press acts: a secondary press bubbles, so the
+                    // surface behind the filter resolves its context gesture.
+                    onpointerdown: move |event: PointerEvent| {
+                        if !matches!(
+                            event.data.trigger_button(),
+                            Some(dioxus_html::input_data::MouseButton::Primary)
+                        ) {
+                            return;
+                        }
+                        event.stop_propagation();
                         if let Some(press) = press {
                             press.call(());
                         }

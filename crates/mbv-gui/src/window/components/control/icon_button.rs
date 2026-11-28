@@ -206,7 +206,11 @@ pub fn IconButton(props: IconButtonProps) -> Element {
     let target = props.target;
     // The press a control with a target sends (design D8): the act naming what
     // it painted. A tree with no link — a headless test paints none — sends
-    // nothing.
+    // nothing. The act fires on the press itself and stops at the control, so
+    // the window's root press forward never reads the same press as an outside
+    // press on an overlay the control opens or sits in. Only a primary press
+    // acts: a secondary press sends no act and bubbles, so the surface behind
+    // the control resolves its context gesture.
     let act = target.zip(try_consume_context::<CoreLink>());
     let keeps_focus = props.keeps_focus;
     let disabled = props.disabled;
@@ -222,18 +226,30 @@ pub fn IconButton(props: IconButtonProps) -> Element {
             disabled: disabled,
             "aria-disabled": disabled.then_some("true"),
             tabindex: keeps_focus.then_some(-1),
+            onpointerdown: move |event: PointerEvent| {
+                if disabled {
+                    return;
+                }
+                if !matches!(
+                    event.data.trigger_button(),
+                    Some(dioxus_html::input_data::MouseButton::Primary)
+                ) {
+                    return;
+                }
+                if let Some((target, link)) = &act {
+                    event.stop_propagation();
+                    link.pointer_act(GuiPointerAct {
+                        target: *target,
+                        gesture: GuiPointerGesture::Press,
+                    });
+                }
+            },
             onclick: move |event: MouseEvent| {
                 if keeps_focus {
                     event.prevent_default();
                 }
                 if disabled {
                     return;
-                }
-                if let Some((target, link)) = &act {
-                    link.pointer_act(GuiPointerAct {
-                        target: *target,
-                        gesture: GuiPointerGesture::Press,
-                    });
                 }
                 press_now(onpress);
             },

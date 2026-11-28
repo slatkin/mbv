@@ -268,8 +268,17 @@ pub fn Pill(props: PillProps) -> Element {
                 // stops the press at the pill (design D8): the window's root
                 // press forward would otherwise reach the core after the act
                 // and, because the pill reports no region, read it as an
-                // outside press on the overlay the pill owns or sits in.
+                // outside press on the overlay the pill owns or sits in. Only
+                // a primary press acts: a secondary press sends no act and
+                // bubbles, so the surface behind the pill resolves its context
+                // gesture.
                 onpointerdown: move |event: PointerEvent| {
+                    if !matches!(
+                        event.data.trigger_button(),
+                        Some(dioxus_html::input_data::MouseButton::Primary)
+                    ) {
+                        return;
+                    }
                     if let Some((target, link)) = &act {
                         event.stop_propagation();
                         link.pointer_act(GuiPointerAct {

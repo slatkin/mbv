@@ -404,9 +404,17 @@ pub(in crate::window::components::popup) fn entry_row(
     // reach the core after the act and, because the row reports no region, read
     // it as an outside press on the overlay the row sits in. The act is the
     // row's only press path then, so the select callback never runs beside it.
+    // Only a primary press acts: a secondary press sends no act and bubbles, so
+    // the surface behind the row resolves its context gesture.
     let has_act = act.is_some();
     let on_press = move |event: PointerEvent| {
-        if let Some(act) = act {
+        if !matches!(
+            event.data.trigger_button(),
+            Some(dioxus_html::input_data::MouseButton::Primary)
+        ) {
+            return;
+        }
+        if let Some(act) = &act {
             event.stop_propagation();
             act.call(());
         }

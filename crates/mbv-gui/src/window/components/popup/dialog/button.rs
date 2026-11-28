@@ -97,8 +97,16 @@ pub(in crate::window::components::popup) fn paint_button(
             // button. The window's root press forward would otherwise reach
             // the core after the act and, because the dialog reports no region
             // for its choices, read as an outside press on the dialog — which
-            // cancels a confirm and leaves a daemon-lost dialog up.
+            // cancels a confirm and leaves a daemon-lost dialog up. Only a
+            // primary press acts: a secondary press sends no act and bubbles,
+            // so the surface behind the dialog resolves its context gesture.
             onpointerdown: move |event: PointerEvent| {
+                if !matches!(
+                    event.data.trigger_button(),
+                    Some(dioxus_html::input_data::MouseButton::Primary)
+                ) {
+                    return;
+                }
                 event.stop_propagation();
                 if let Some(press) = press {
                     press.call(());
