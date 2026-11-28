@@ -1,14 +1,12 @@
-//! The Library panel (`replace-tauri-with-blitz` task 7.1, the port of
-//! `LibraryPanel`; add-gui-library-panel design D4, D12): the column
-//! beside the Queue panel. It paints the shell and the arrangement's
-//! regions — the list, and, in Wide, the Hero pane beside the list; in Narrow
-//! the Hero mounts as an overlay over the list once an item is picked. The top
-//! bar is the window's global header above both columns, so the panel mounts
-//! none (design D7 of `move-playback-header-into-queue-footer`). Every
-//! destination's list and Hero paint through the levels (`gui-component-`
-//! `architecture` tasks 6.4, 7, and 8.3): the list through LIBRARY LIST's FLAT
-//! or the TREE level, and the Hero — the Favourites views' included — through
-//! HERO BASE, from the neutral section's frames. The
+//! The LIBRARY composite (design D1): the column beside the Queue panel. It
+//! paints the shell and the arrangement's regions — the list, and, in Wide,
+//! the Hero pane beside the list; in Narrow the Hero mounts as an overlay over
+//! the list once an item is picked. The top bar is the window's global header
+//! above both columns, so the composite mounts none (design D7 of
+//! `move-playback-header-into-queue-footer`). One list and one Hero mount from
+//! the neutral section the core mints (design D6): the list through LIBRARY
+//! LIST's FLAT or the TREE level, by the frame's own shape, and the Hero
+//! through HERO BASE, from the section's Hero frame. The
 //! Status bar closes the column under both.
 //!
 //! The collection dropdown is not a panel region (gui-collection-dropdown design
@@ -40,22 +38,25 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiLibrarySection, GuiMusicMenuEntryFrame};
-use crate::gui_core::GuiLibraryView;
+use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::list::GuiListShape;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::hero::HeroView;
+use crate::window::components::library::row_menu::{
+    VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
+};
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
-use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::library::parts::{LibraryPair, library_pair};
 use crate::window::library::state::LibraryState;
 use crate::window::menu_anchor::{MenuAnchor, MenuPoint};
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
+
+mod row_menu;
 
 /// The props of the Library panel (the `LibraryPanel` props, in
 /// order).
@@ -83,155 +84,50 @@ fn press_in_panel(library: &LibraryState) {
     library.close_dropdowns();
 }
 
-/// Whether the pair paints a Hero (design D4, D12; emby-favourites design D6):
-/// every destination's detail carries a `hero`, `None` while none is picked, and
-/// the Favourites view carries its picked favourite's Hero on the list part.
-fn pair_has_hero(pair: &LibraryPair) -> bool {
-    if pair
-        .favourites()
-        .is_some_and(|favourites| favourites.hero.is_some())
-    {
-        return true;
-    }
-    match pair {
-        LibraryPair::Music(_, detail) => detail.hero.is_some(),
-        LibraryPair::Home(_, detail) => detail.hero.is_some(),
-        LibraryPair::Shows(_, detail) => detail.hero.is_some(),
-        LibraryPair::Emby(_, detail) => detail.hero.is_some(),
-        LibraryPair::Audiobooks(_, detail) => detail.hero.is_some(),
-        LibraryPair::Podcasts(_, detail) => detail.hero.is_some(),
-        LibraryPair::Feeds(_, detail) => detail.hero.is_some(),
-    }
-}
-
-/// The list LIBRARY LIST paints for the neutral section (`gui-component-
-/// architecture` tasks 6.4a, 6.4b): the core minted the frame, so the window
-/// paints one list level for it and no destination painter.
-fn neutral_list(neutral: Option<&GuiLibrarySection>) -> Element {
-    match neutral {
-        Some(section) => rsx! {
+/// The list the neutral section carries (tasks 6.4, 7.2, and 7.3): one list
+/// level paints the frame the core minted, by the frame's own shape. The
+/// list reads its carried frames from the section store itself, so a
+/// repaint never deep-clones a list's rows for it.
+fn list_painter(section: &GuiLibrarySection) -> Element {
+    match section.list.shape {
+        GuiListShape::Flat => rsx! {
             LibraryListView { frame: section.list.clone() }
         },
-        None => rsx! {},
-    }
-}
-
-/// The TREE level's mount of the neutral section (`gui-component-`
-/// `architecture` task 7.2): a Tree `GuiListFrame` paints through the tree
-/// level, whose expansion machine opens and closes the frame's nodes.
-fn neutral_tree_list(neutral: Option<&GuiLibrarySection>) -> Element {
-    match neutral {
-        Some(section) => rsx! {
+        GuiListShape::Tree => rsx! {
             LibraryTreeView { frame: section.list.clone() }
         },
-        None => rsx! {},
     }
 }
 
-/// The active destination's list painter (row 7.7): the list the former client
-/// panel mounts for the pair's destination. Every list reads its carried
-/// frames from the section store itself, so a panel repaint never
-/// deep-clones a list's rows for it.
-fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Element {
-    // Every Favourites view paints the favourites frame in place of the
-    // destination's own list (emby-favourites design D6): the All list's stores
-    // are untouched, so pressing All paints it as it was. The plain Emby
-    // library paints it through LIBRARY LIST from task 6.4b, and the Shows
-    // destination from task 6.4c. Music paints its tree through TREE (task
-    // 7.2): the levels take the neutral section's frame.
-    if pair.favourites().is_some() {
-        return neutral_list(neutral);
-    }
-    match pair {
-        // Home, the plain Emby library, Audiobooks, Podcasts, and Feeds paint
-        // through LIBRARY LIST (tasks 6.4a, 6.4b, 6.4c); Music's tree paints
-        // through TREE (task 7.2).
-        LibraryPair::Music(..) => neutral_tree_list(neutral),
-        LibraryPair::Home(..)
-        | LibraryPair::Emby(..)
-        | LibraryPair::Audiobooks(..)
-        | LibraryPair::Podcasts(..)
-        | LibraryPair::Feeds(..) => neutral_list(neutral),
-        // The New and Upcoming views paint through LIBRARY LIST (task 6.4c);
-        // the All view's series tree paints through TREE (task 7.3), whose
-        // expansion machine opens and closes the frame's nodes.
-        LibraryPair::Shows(list_part, _) => {
-            if list_part.view == GuiLibraryView::All {
-                neutral_tree_list(neutral)
-            } else {
-                neutral_list(neutral)
-            }
-        }
-    }
-}
-
-/// The active destination's Hero painter (task 8.3): the same painter the Wide
+/// The Hero the neutral section carries (task 8.3): the same painter the Wide
 /// pane and the Narrow overlay mount, so the two cannot drift (design D4).
-/// Every destination — and the Favourites views, whose Hero rides the list
-/// part (emby-favourites design D6) — paints through HERO BASE: the core
-/// minted the neutral frame, so the window paints one Hero level and no
-/// destination painter, and the frame's acts ride the Hero's own identity.
-/// The caller's `pair_paints_hero` gate has already narrowed the list and
-/// detail parts together, so the neutral section's own facts answer alone:
-/// a section whose Hero carries none paints none.
-fn hero_painter(neutral: Option<&GuiLibrarySection>) -> Option<Element> {
-    let section = neutral?;
-    let frame = section.hero.clone()?;
+/// The Hero paints through HERO BASE: the core minted the neutral frame, so
+/// the window paints one Hero level and no destination painter, and the
+/// frame's acts ride the Hero's own identity. `None` while the section
+/// carries no Hero, so a section whose Hero carries none paints none.
+fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
+    let frame = neutral.hero.clone()?;
     Some(rsx! {
-        HeroView { frame, list: section.list.id.clone() }
+        HeroView { frame, list: neutral.list.id.clone() }
     })
 }
 
-/// The index View Detail reports. The core's entries report their own
-/// shared-builder index, which is far below it, so a press names View Detail
-/// and no core entry.
-const VIEW_DETAIL_INDEX: usize = usize::MAX;
-
-/// The View Detail entry (user request 2026-11-20): the window paints it first
-/// in the row menu while the Hero would be an overlay, because right-clicking
-/// it is the only way the Narrow Hero opens.
-fn view_detail_entry() -> MenuEntry {
-    MenuEntry {
-        label: "View Detail".to_owned(),
-        index: Some(VIEW_DETAIL_INDEX),
-        ..MenuEntry::default()
-    }
-}
-
-/// The right-click menu's entries in the row menu's entry shape: the
-/// Library's entries carry no destructive flag, and the entry's own
-/// `index` — the core's shared-builder order — rides in the frame the
-/// conversion keeps, so the menu paints and reports it and a press names the
-/// entry it painted.
-pub(crate) fn row_menu_entries(entries: &[GuiMusicMenuEntryFrame]) -> Vec<MenuEntry> {
-    entries
-        .iter()
-        .map(|entry| MenuEntry {
-            label: entry.label.clone(),
-            shortcut: entry.key_hint.clone(),
-            index: Some(entry.index),
-            ..MenuEntry::default()
-        })
-        .collect()
-}
-
-/// The Library panel: the
-/// Heroes mount (rows 7.5–7.6) and the destination lists mount (row 7.7).
+/// The Library composite: the shell the arrangement's regions hang in
+/// (design D1), with one list and one Hero mounted from the neutral section.
 #[component]
 pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let library = consume_context::<LibraryState>();
     let widths_store = consume_context::<PanelWidthsStore>();
 
-    // The sections the panel reads (design D8): the destination tabs and the
-    // active destination's list and detail parts, narrowed together by
-    // `library_pair`; the Search section's results; the Status bar's facts;
-    // and the right-click item menu the window last opened.
+    // The sections the composite reads (design D8): the destination tabs and
+    // the Status bar's facts; and the neutral Library section, whose list and
+    // Hero frames drive the mounts (design D6); and the right-click item menu
+    // the window last opened.
     let list_section = library.sections.library_list.cloned();
     let detail_section = library.sections.library_detail.cloned();
     let status = library.sections.status.cloned();
     let menu = library.sections.row_menu.cloned();
     // The neutral Library section (design D6): the shown list and Hero frames.
-    // A destination whose list a level paints reads its frame from here.
     let neutral = library.sections.library.cloned();
     let ui = library.ui.cloned();
     // The pointer point a row's right-press opened its menu at (design D7,
@@ -266,21 +162,17 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         .map(|list| list.tabs.clone())
         .unwrap_or_default();
     let current_tab = list_section.as_ref().and_then(|list| list.current_tab);
-    // The active destination's list and detail parts, narrowed together on
-    // the destination's kind (design D8), borrowed from the handles: `None`
-    // while no Library panel shows.
-    let pair = library_pair(list_section.as_deref(), detail_section.as_deref());
 
     // Whether the Hero sits beside the list rather than over it.
     let arrangement = props.arrangement;
     let wide = arrangement == GuiArrangement::Wide;
-    // The Narrow Hero overlay's facts: the active destination's pair while
-    // its detail paints a Hero (design D4, D12), and no dismissal since that
-    // pick. The arrangement is the window's own value, the same one the keys
-    // read (design D4), so the paint and Esc cannot disagree.
-    let overlay_open = arrangement == GuiArrangement::Narrow
-        && pair.as_ref().is_some_and(pair_has_hero)
-        && !ui.hero_dismissed;
+    // Whether the section carries a Hero: the Narrow overlay's mount fact
+    // (design D4, D12). The arrangement is the window's own value, the same
+    // one the keys read (design D4), so the paint and Esc cannot disagree.
+    let hero_presents = neutral
+        .as_ref()
+        .is_some_and(|section| section.hero.is_some());
+    let overlay_open = arrangement == GuiArrangement::Narrow && hero_presents && !ui.hero_dismissed;
 
     // The right-click item menu's press surface (design D8, D15): the
     // viewport-anchored card at the pointer position, painted while the
@@ -297,9 +189,6 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         (Some(menu), Some(point)) if !menu.entries.is_empty() => Some((menu, point)),
         _ => None,
     };
-    // The Wide Hero pane's and the Narrow overlay's Hero fact, resolved once
-    // per render.
-    let pair_paints_hero = pair.as_ref().is_some_and(pair_has_hero);
 
     // The per-press handlers' own state handles (D4): every handler holds
     // its own clone.
@@ -357,8 +246,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     } else {
                         "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
                     },
-                    if let Some(pair) = pair {
-                        { list_painter(pair, neutral.as_deref()) }
+                    // The list region: the neutral section's one list (design
+                    // D6), painted by the level its frame's shape names.
+                    if let Some(section) = neutral.as_deref() {
+                        { list_painter(section) }
                     }
                 }
                 if wide {
@@ -381,12 +272,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         "data-library-region": "hero",
                         class: "flex min-h-0 min-w-0 flex-1 flex-col",
                         style: "background: var(--canvas-library-column); overflow-y: auto;",
-                        if pair_paints_hero {
-                            if let Some(hero) =
-                                hero_painter(neutral.as_deref())
-                            {
-                                { hero }
-                            }
+                        if let Some(section) = neutral.as_deref()
+                            && let Some(hero) = hero_painter(section)
+                        {
+                            { hero }
                         }
                     }
                 }
@@ -417,12 +306,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                             class: "relative m-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
                             style: "background: var(--canvas-library-column); border: 1px solid var(--canvas-border); border-radius: 8px;",
                             "data-library-hero-card": "",
-                            if pair_paints_hero {
-                                if let Some(hero) =
-                                    hero_painter(neutral.as_deref())
-                                {
-                                    { hero }
-                                }
+                            if let Some(section) = neutral.as_deref()
+                                && let Some(hero) = hero_painter(section)
+                            {
+                                { hero }
                             }
                         }
                     }
@@ -489,6 +376,3 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

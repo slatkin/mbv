@@ -11,7 +11,7 @@ use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
-use crate::window::components::library_panel::LibraryPanel;
+use crate::window::components::library::LibraryPanel;
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};

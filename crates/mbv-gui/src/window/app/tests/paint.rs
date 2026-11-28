@@ -46,7 +46,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
-use crate::window::components::library_panel::LibraryPanel;
+use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::LibraryTopBar;
 use crate::window::components::panel::Panel;
 use crate::window::components::queue_footer::QueueFooter;
