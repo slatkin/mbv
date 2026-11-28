@@ -42,6 +42,9 @@ mod paint;
 mod popup;
 mod style;
 
+#[cfg(test)]
+mod tests;
+
 pub use paint::{
     BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
 };
