@@ -157,8 +157,8 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 5.4 Move hover, the hover-actions slot (`row_hover_actions`), the menu intent, the
   keyboard reveal (`cursor_reveal`), and the notices (`list_frame_notices`,
   `library_list_notice`) into LIST BASE. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.5 Add the `reorder` and `active_row` capabilities over the gesture of task 4.3. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.6 Give LIST BASE a visible scroll bar on its scrolling viewport, and ensure every
+- [x] 5.5 Add the `reorder` and `active_row` capabilities over the gesture of task 4.3. Verify: `make checks PKG=mbv-gui` passes.
+- [x] 5.6 Give LIST BASE a visible scroll bar on its scrolling viewport, and ensure every
   Library list (FLAT, TREE, Workspace) paints it. Library lists have none today. The bar uses the
   stylesheet's filled scrollbar rules (`assets/app.css`, the `*::-webkit-scrollbar` block);
   no list sets `overflow: hidden` or a scrollbar-hiding rule on its viewport. Scroll bars are
