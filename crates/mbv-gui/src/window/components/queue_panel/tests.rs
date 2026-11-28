@@ -9,7 +9,10 @@
 //! `QueuePlaybackPanel.test.ts` deferred until this panel existed (an open
 //! chooser's rows reporting after the queue's, and the full player panel's
 //! region order). The header's own contracts (the header tests of
-//! `QueuePanel.test.ts`) arrived with the header's port (task 5.6). The
+//! `QueuePanel.test.ts`) arrived with the header's port (task 5.6); the header's
+//! painter is BAR BASE's now (`gui-component-architecture` task 4.12), so its
+//! slot-data contract is section 13's row 13.22 and the painted-shape file is
+//! gone. The
 //! presses are not ported: they are the root input layer's contract
 //! (`window/input.rs`), which the panel forwards to untouched. The core
 //! channel is a mock pair; the clocks are the injected recorders (D10); no
@@ -23,7 +26,6 @@ mod capacity;
 mod chooser;
 mod cross_panel;
 mod harness;
-mod header;
 mod menu_drag;
 mod regions;
 mod rows;

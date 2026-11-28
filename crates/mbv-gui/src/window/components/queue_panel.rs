@@ -84,7 +84,7 @@ use crate::bridge::layout::{ListId, QueueTargetId, RegionTarget};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::components::queue_chooser_menu::{QueueChooserMenu, QueueChooserMenuState};
+use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
 use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set};
 use crate::window::pointer_target::PointerZone;
@@ -277,14 +277,8 @@ pub fn QueuePanel() -> Element {
                     new_queue: new_queue_mark,
                     close: close_mark,
                     rename: rename_mark,
-                    if let Some(menu) = chooser_menu {
-                        QueueChooserMenu {
-                            cursor: menu.cursor,
-                            entries: menu.entries,
-                            renaming: menu.renaming,
-                            row_marks: chooser_marks,
-                        }
-                    }
+                    chooser_state: chooser_menu,
+                    chooser_marks,
                 }
                 div {
                     class: "relative min-h-0 flex-1 overflow-hidden",

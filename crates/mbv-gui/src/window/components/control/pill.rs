@@ -27,6 +27,9 @@ pub enum PillKind {
     Chip,
     /// A dropdown trigger: a leading mark, a label, and a trailing chevron.
     Nav,
+    /// The Queue header's switcher: a leading list mark, the shown queue's name,
+    /// its slot count, and a trailing chevron.
+    Switcher,
     /// The Library list header's dropdown trigger: the accent outline around the
     /// active choice's label and a trailing chevron.
     Trigger,
@@ -43,6 +46,7 @@ impl PillKind {
             Self::Action => "action",
             Self::Chip => "chip",
             Self::Nav => "nav",
+            Self::Switcher => "switcher",
             Self::Trigger => "trigger",
             Self::Badge => "badge",
             Self::Label => "label",
@@ -131,6 +135,17 @@ const TRIGGER_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
     stroke: 2.0,
 };
 
+/// The switcher's leading mark and its trailing chevron: the box the Queue
+/// header's own button gave them.
+const SWITCHER_GLYPH: GlyphPaint = GlyphPaint {
+    size: 14,
+    stroke: 1.6,
+};
+const SWITCHER_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
+    size: 12,
+    stroke: 1.6,
+};
+
 /// The paint a kind gives its leading glyph.
 fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
     match kind {
@@ -138,6 +153,9 @@ fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
         // control carried before the pill painted it, and the Library trigger's
         // chevron paints at the same size.
         PillKind::Nav | PillKind::Trigger => NAV_GLYPH,
+        // The switcher's list mark keeps the smaller box the header's own button
+        // gave it.
+        PillKind::Switcher => SWITCHER_GLYPH,
         // The Play triangle is its fill alone: the Hero's Play has never
         // carried a stroke.
         PillKind::Action => match glyph {
@@ -168,6 +186,9 @@ pub struct PillProps {
     /// The pill's trailing glyph: the nav kind's chevron.
     #[props(default)]
     pub trail: Option<ControlGlyph>,
+    /// A count chip after the label: the switcher kind's slot count.
+    #[props(default)]
+    pub count: Option<String>,
     /// Whether the badge kind paints its leading dot.
     #[props(default)]
     pub dot: bool,
@@ -203,10 +224,10 @@ pub fn Pill(props: PillProps) -> Element {
         .glyph
         .map(|glyph| glyph_box(glyph.paint(glyph_paint(kind, glyph), "")));
     let trail = props.trail.map(|trail| {
-        let paint = if kind == PillKind::Trigger {
-            TRIGGER_CHEVRON_GLYPH
-        } else {
-            CHEVRON_GLYPH
+        let paint = match kind {
+            PillKind::Trigger => TRIGGER_CHEVRON_GLYPH,
+            PillKind::Switcher => SWITCHER_CHEVRON_GLYPH,
+            _ => CHEVRON_GLYPH,
         };
         glyph_box(trail.paint(paint, ""))
     });
@@ -217,6 +238,12 @@ pub fn Pill(props: PillProps) -> Element {
     let label_box = (!label.is_empty()).then(|| {
         rsx! {
             span { "data-control-label": "", "{label}" }
+        }
+    });
+    // A count chip follows the label: the Queue switcher's slot count.
+    let count_box = props.count.map(|count| {
+        rsx! {
+            span { "data-control-count": "", "{count}" }
         }
     });
     let onmount = props.onmount;
@@ -243,6 +270,7 @@ pub fn Pill(props: PillProps) -> Element {
                 ..attrs,
                 {glyph}
                 {label_box}
+                {count_box}
                 {trail}
             }
         }
@@ -257,6 +285,7 @@ pub fn Pill(props: PillProps) -> Element {
                 }
                 {glyph}
                 {label_box}
+                {count_box}
                 {trail}
             }
         }

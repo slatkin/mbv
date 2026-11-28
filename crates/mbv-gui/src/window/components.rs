@@ -3,6 +3,7 @@
 
 pub mod art_image;
 pub mod attach_screen;
+pub mod bar;
 pub mod collapsed_rail;
 pub mod compact_strip;
 pub mod confirm_overlay;

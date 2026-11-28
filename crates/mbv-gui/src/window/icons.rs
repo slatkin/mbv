@@ -240,9 +240,13 @@ lucide_icons! {
         circle { cx: "5", cy: "12", r: "1" }
     }
 
+    /// The Lucide `house` icon: the Library top bar's Home route.
+    House("house") {
+        path { d: "M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" }
+    }
+
     /// The Lucide `grip-vertical` icon.
-    GripVertical("grip-vertical") {
-        circle { cx: "9", cy: "12", r: "1" }
+    GripVertical("grip-vertical") {        circle { cx: "9", cy: "12", r: "1" }
         circle { cx: "9", cy: "5", r: "1" }
         circle { cx: "9", cy: "19", r: "1" }
         circle { cx: "15", cy: "12", r: "1" }

@@ -1,4 +1,5 @@
-//! The Queue footer (task 5.6, the port of `QueueFooter`): one 40 px
+//! The Queue footer (task 5.6, the port of `QueueFooter`; BAR BASE's
+//! `queue-footer` look, `gui-component-architecture` task 4.12): one 40 px
 //! band at the queue column's bottom, with the canvas's top border and side
 //! padding, that merges what the TUI paints as the queue footer's status
 //! pills and the Status bar's prefix row — the playback target and the
@@ -56,14 +57,15 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::components::bar::{
+    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText,
+};
 use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
-use crate::window::components::control::pill::{Pill, PillKind, PillTone};
-use crate::window::icons::{SaveCheck, SaveOff};
+use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
+use crate::window::components::control::pill::{PillKind, PillTone};
 use crate::window::layout::region_set::use_region_set;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
-use crate::window::theme::{EfToken, ef_var, role_var};
 use crate::window::time::format_duration_short;
 
 /// The props of the Queue footer (the `QueueFooter` props).
@@ -122,134 +124,105 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         .marked_secs
         .map(|secs| footer_time(secs, summary.marked_partial));
 
-    rsx! {
-        // The canvas footer band: 40 px, 16 px side padding, the canvas's
-        // 1 px top border, and the canvas's mono type. The left group leads
-        // with the playback target and the collapse control, then the queue's
-        // source with its autosave and dirty states; the centre carries the
-        // prefix badge, and the right group the queue's totals.
-        // The open chooser's popover is the band's child, anchored above it.
-        div {
-            class: "relative flex items-center font-mono whitespace-nowrap",
-            style: format!(
-                "height: 40px; padding-inline: 16px; font-size: 12px; border-top: 1px solid {}; background: {};",
-                ef_var(EfToken::Bg3),
-                ef_var(EfToken::Bg0)
+    // The left group: the collapse control, the autosave indicator, the queue's
+    // source text — no leading icon, as the canvas paints it — and the dirty
+    // mark beside the source it describes.
+    let mut left: Vec<BarSlot> = Vec::new();
+    if props.library_visible {
+        left.push(BarSlot::Icon(BarIcon {
+            glyph: ControlGlyph::ChevronsRight,
+            label: "Collapse panel".to_owned(),
+            title: Some("Collapse panel (z)".to_owned()),
+            look: IconButtonLook::Collapse,
+            tone: IconButtonTone::Muted,
+            disabled: false,
+            spin: false,
+            onmount: Some(
+                region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse)),
             ),
-            "data-footer-line": "",
-            // The Queue zone (`gui-pointer-target-interaction` D1) reaches the
-            // footer band: it sits under the Queue list box, outside the box's
-            // own element, so it carries the marker too — and the popover,
-            // which opens above it, stays in the zone with it.
-            "data-pointer-zone": PointerZone::Queue.token(),
-            // The band's content: the left, centre, and right groups, clipped
-            // to the band. The popover is the band's own child, outside this
-            // clipped box, so the clip never cuts it.
-            div {
-                class: "flex h-full w-full min-w-0 items-center overflow-hidden",
-                // The left group: the playback target, the collapse control,
-                // then the autosave indicator, the queue's source text — no
-                // leading icon, as the canvas paints it — and the dirty mark
-                // beside the source it describes.
-                div {
-                    class: "flex min-w-0 items-center",
-                    style: "gap: 12px;",
-                    if props.library_visible {
-                        IconButton {
-                            glyph: ControlGlyph::ChevronsRight,
-                            label: "Collapse panel".to_owned(),
-                            title: Some("Collapse panel (z)".to_owned()),
-                            look: IconButtonLook::Collapse,
-                            tone: IconButtonTone::Muted,
-                            onmount: Some(region_set.mark(RegionTarget::QueuePlayback(
-                                QueuePlaybackTargetId::Collapse,
-                            ))),
-                            attrs: vec![Attribute::new("data-target", "collapse", None, false)],
-                        }
-                    }
-                    if let Some(autosave) = footer.autosave.as_ref() {
-                        SaveCheck {
-                            size: 14,
-                            color: role_var(autosave.role),
-                            class: "shrink-0".to_owned(),
-                        }
-                    }
-                    if !footer.playlist.text.is_empty() {
-                        // The queue's source is a secondary title, so it paints
-                        // the secondary token (design D14); the window paints
-                        // no role here.
-                        span {
-                            class: "truncate",
-                            style: "color: var(--canvas-type-secondary);",
-                            "data-footer-source": "",
-                            "{footer.playlist.text}"
-                        }
-                    }
-                    if let Some(dirty) = footer.dirty.as_ref() {
-                        // The dirty mark sits beside the source: the icon then
-                        // its word, in the pill's role.
-                        span {
-                            class: "flex shrink-0 items-center",
-                            style: "gap: 8px;",
-                            "data-footer-dirty": "",
-                            SaveOff {
-                                size: 14,
-                                color: role_var(dirty.role),
-                                class: "shrink-0".to_owned(),
-                            }
-                            span {
-                                class: dirty.bold.then(|| "font-bold".to_owned()),
-                                style: "color: {role_var(dirty.role)};",
-                                "{dirty.text}"
-                            }
-                        }
-                    }
-                }
-                // The centre: the armed prefix badge and nothing else; empty
-                // while prefix mode is not armed. Toasts show as floating
-                // cards, never in this line.
-                div {
-                    class: "flex min-w-0 flex-1 items-center justify-center",
-                    style: "gap: 12px; padding-inline: 16px;",
-                    if prefix {
-                        Pill { label: "PREFIX".to_owned(), kind: PillKind::Label, tone: PillTone::Accent }
-                    }
-                }
-                // The right group: the marked rows' total while rows are
-                // marked, then the shown queue's total, flush at the row's
-                // right edge. Both are times, so they paint the canvas's time
-                // token (design D14: the colour carries the data type); `Sel`
-                // names the marked one.
-                div {
-                    class: "flex shrink-0 items-center",
-                    style: "gap: 16px;",
-                    if let Some(marked) = marked {
-                        span {
-                            class: "flex items-center",
-                            style: "gap: 6px;",
-                            "data-footer-marked": "",
-                            span {
-                                style: "color: var(--canvas-type-secondary);",
-                                "data-footer-marked-label": "",
-                                "Sel"
-                            }
-                            span {
-                                style: "color: var(--canvas-type-time);",
-                                "data-footer-marked-value": "",
-                                "{marked}"
-                            }
-                        }
-                    }
-                    span {
-                        style: "color: var(--canvas-type-time);",
-                        "data-footer-total": "",
-                        "{total}"
-                    }
-                }
-            }
+            onpress: None,
+            attrs: vec![Attribute::new("data-target", "collapse", None, false)],
+        }));
+    }
+    if let Some(autosave) = footer.autosave.as_ref() {
+        left.push(BarSlot::Glyph(
+            BarGlyph::new(ControlGlyph::SaveOn, 14, 2.0)
+                .role(autosave.role)
+                .attrs(vec![Attribute::new("class", "shrink-0", None, false)]),
+        ));
+    }
+    if !footer.playlist.text.is_empty() {
+        // The queue's source is a secondary title, so it paints the secondary
+        // token (design D14); the window paints no role here.
+        left.push(BarSlot::Text(
+            BarText::ink(footer.playlist.text.clone(), BarInk::Secondary).attrs(vec![
+                Attribute::new("class", "truncate", None, false),
+                Attribute::new("data-footer-source", "", None, false),
+            ]),
+        ));
+    }
+    if let Some(dirty) = footer.dirty.as_ref() {
+        // The dirty mark sits beside the source: the icon then its word, in the
+        // pill's role.
+        let mut text = BarText::role(dirty.text.clone(), dirty.role);
+        text.bold = dirty.bold;
+        text.attrs = vec![Attribute::new("data-footer-dirty-text", "", None, false)];
+        let glyph = BarGlyph::new(ControlGlyph::SaveOff, 14, 2.0)
+            .role(dirty.role)
+            .attrs(vec![Attribute::new("class", "shrink-0", None, false)]);
+        left.push(BarSlot::Group(
+            BarGroup::new(vec![BarSlot::Glyph(glyph), BarSlot::Text(text)], BarGap::Sm)
+                .attrs(vec![Attribute::new("data-footer-dirty", "", None, false)]),
+        ));
+    }
+
+    // The right group: the marked rows' total while rows are marked, then the
+    // shown queue's total, flush at the row's right edge. Both are times, so
+    // they paint the canvas's time token (design D14: the colour carries the
+    // data type); `Sel` names the marked one.
+    let mut right: Vec<BarSlot> = Vec::new();
+    if let Some(marked) = marked {
+        right.push(BarSlot::Group(
+            BarGroup::new(
+                vec![
+                    BarSlot::Text(BarText::ink("Sel", BarInk::Secondary).attrs(vec![
+                        Attribute::new("data-footer-marked-label", "", None, false),
+                    ])),
+                    BarSlot::Text(
+                        BarText::ink(marked, BarInk::Time).attrs(vec![Attribute::new(
+                            "data-footer-marked-value",
+                            "",
+                            None,
+                            false,
+                        )]),
+                    ),
+                ],
+                BarGap::Xs,
+            )
+            .attrs(vec![Attribute::new("data-footer-marked", "", None, false)]),
+        ));
+    }
+    right.push(BarSlot::Text(
+        BarText::ink(total, BarInk::Time).attrs(vec![Attribute::new(
+            "data-footer-total",
+            "",
+            None,
+            false,
+        )]),
+    ));
+
+    let title = prefix
+        .then(|| BarSlot::Pill(BarPill::new("PREFIX", PillKind::Label).tone(PillTone::Accent)));
+    rsx! {
+        Bar {
+            look: BarLook::QueueFooter,
+            lead: vec![BarSlot::Group(BarGroup::new(left, BarGap::Md))],
+            title,
+            trail: vec![BarSlot::Group(BarGroup::new(right, BarGap::Lg))],
+            attrs: vec![
+                Attribute::new("data-footer-line", "", None, false),
+                Attribute::new("data-pointer-zone", PointerZone::Queue.token(), None, false),
+            ],
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

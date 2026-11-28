@@ -41,6 +41,16 @@ pub enum IconButtonLook {
     Chevron,
     /// The Queue footer's 28 px fold control.
     Collapse,
+    /// A Library top bar icon: the 44 px route the global header leads with.
+    TopBar,
+    /// The Library top bar's Home icon, whose glyph paints its own stroke.
+    TopBarHome,
+    /// The Library top bar's trailing 34 px icon.
+    TopBarTrail,
+    /// A Queue header icon: the 32 px control beside the switcher.
+    QueueHeader,
+    /// A tab strip's edge chevron: the glyph alone in a 24 × 44 px box.
+    TabsChevron,
 }
 
 impl IconButtonLook {
@@ -55,13 +65,18 @@ impl IconButtonLook {
             Self::RailNext => "rail-next",
             Self::Chevron => "chevron",
             Self::Collapse => "collapse",
+            Self::TopBar => "top-bar",
+            Self::TopBarHome => "top-bar-home",
+            Self::TopBarTrail => "top-bar-trail",
+            Self::QueueHeader => "queue-header",
+            Self::TabsChevron => "tabs-chevron",
         }
     }
 
     /// The look's glyph box and stroke.
     fn glyph(self) -> GlyphPaint {
         match self {
-            Self::Header => GlyphPaint {
+            Self::Header | Self::QueueHeader => GlyphPaint {
                 size: 14,
                 stroke: 1.6,
             },
@@ -77,15 +92,17 @@ impl IconButtonLook {
                 size: 22,
                 stroke: 2.0,
             },
-            Self::Rail | Self::Chevron => GlyphPaint {
+            Self::Rail | Self::Chevron | Self::TabsChevron => GlyphPaint {
                 size: 16,
                 stroke: 2.0,
             },
-            Self::RailNext => GlyphPaint {
+            Self::RailNext | Self::TopBar | Self::TopBarTrail => GlyphPaint {
                 size: 18,
                 stroke: 2.0,
             },
-            Self::Collapse => GlyphPaint {
+            // The canvas paints the Home glyph's stroke 0.2 lighter than the
+            // marks beside it, as the Queue footer's fold control carries it.
+            Self::Collapse | Self::TopBarHome => GlyphPaint {
                 size: 18,
                 stroke: 1.8,
             },
@@ -112,6 +129,8 @@ pub enum IconButtonTone {
     Focus,
     /// The ink on an accent fill: the play circle's glyph.
     OnAccent,
+    /// The current destination: the top bar's Home and Playlists marks.
+    Selected,
 }
 
 impl IconButtonTone {
@@ -125,6 +144,7 @@ impl IconButtonTone {
             Self::Accent => Some("accent"),
             Self::Focus => Some("focus"),
             Self::OnAccent => Some("on-accent"),
+            Self::Selected => Some("selected"),
         }
     }
 }
@@ -148,6 +168,10 @@ pub struct IconButtonProps {
     /// Whether the glyph spins: a refresh in flight.
     #[props(default)]
     pub spin: bool,
+    /// Whether the control is disabled: it paints the `disabled` attribute and
+    /// takes no press.
+    #[props(default)]
+    pub disabled: bool,
     /// Whether a press must leave the DOM focus where it is, and the control
     /// out of the tab order: a field's clear control.
     #[props(default)]
@@ -176,7 +200,17 @@ pub fn IconButton(props: IconButtonProps) -> Element {
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
     let onmount = props.onmount;
+    // The mounted listener joins the attributes only while the consumer names
+    // one. A control that paints the same listener whether or not it acts never
+    // reports after it starts acting: the renderer fires `onmounted` when a
+    // listener appears, not when an existing one's handler changes (the Queue
+    // header's close and rename controls depend on this).
+    let mut attrs = attrs;
+    if let Some(onmount) = onmount {
+        attrs = attrs.onmounted(onmount);
+    }
     let keeps_focus = props.keeps_focus;
+    let disabled = props.disabled;
     let glyph_class = if props.spin { "animate-spin" } else { "" };
     let glyph = glyph_box(props.glyph.paint(props.look.glyph(), glyph_class));
     let title = props.title.clone();
@@ -186,15 +220,15 @@ pub fn IconButton(props: IconButtonProps) -> Element {
             style: control_style(),
             "aria-label": "{props.label}",
             title: title,
+            disabled: disabled,
+            "aria-disabled": disabled.then_some("true"),
             tabindex: keeps_focus.then_some(-1),
-            onmounted: move |event| {
-                if let Some(onmount) = onmount {
-                    onmount.call(event);
-                }
-            },
             onclick: move |event: MouseEvent| {
                 if keeps_focus {
                     event.prevent_default();
+                }
+                if disabled {
+                    return;
                 }
                 press_now(onpress);
             },

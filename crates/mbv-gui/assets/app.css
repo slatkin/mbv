@@ -515,6 +515,80 @@ button[data-control] {
 	--control-ink: var(--mbv-textOnAccent);
 }
 
+/* The Library top bar's routes and the Queue header's controls. The top bar
+   icons sit in the header's 56 px band: the Home and Playlists marks in a
+   44 px box, the Settings cog in a 34 px one. The Queue header's controls are
+   the header's own 32 px squares on the queue's `--ef-*` palette, with its
+   raised pointer fill. The bar that holds them sets `--hover-veil:
+   transparent`, so the shared veil never washes these pairs. */
+[data-control="icon"][data-control-kind="top-bar"],
+[data-control="icon"][data-control-kind="top-bar-home"] {
+	--control-width: 44px;
+	--control-height: 44px;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="top-bar-trail"] {
+	--control-width: 34px;
+	--control-height: 34px;
+	--control-padding: 0;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="queue-header"] {
+	--control-width: 32px;
+	--control-height: 32px;
+	--control-padding: 0;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--ef-grey2);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="queue-header"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg3);
+	--control-ink: var(--ef-fg);
+}
+
+[data-control="icon"][data-control-kind="queue-header"]:disabled {
+	opacity: 0.4;
+}
+
+[data-close-queue]:not(:disabled):hover {
+	--control-fill: var(--ef-bg-red);
+	--control-ink: var(--ef-red);
+}
+
+/* A tab strip's edge chevron: the glyph alone in the box the strip reserves. */
+[data-control="icon"][data-control-kind="tabs-chevron"] {
+	--control-width: 24px;
+	--control-height: 44px;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-tone="selected"] {
+	--control-ink: var(--mbv-tabSelectedUnderline);
+}
+
 /* The tab: a destination tab on the top bar, and a segment of a segmented
    control. The current bar tab carries the canvas's two underline strokes
    around its label; the current segment takes the selected fill and the
@@ -768,6 +842,54 @@ button[data-control] {
 	--control-ink: var(--mbv-accent);
 }
 
+/* The Queue header's switcher: the shown queue's name in the header's raised
+   pair, its slot count in the canvas's chip, and the chevron at its trailing
+   edge. Its pointer and open pairs are the Queue's own `--ef-*` values, so an
+   open switcher keeps its fill and border while the pointer crosses it. */
+[data-control="pill"][data-control-kind="switcher"] {
+	--control-height: 32px;
+	--control-padding: 0 6px 0 8px;
+	--control-gap: 6px;
+	--control-radius: 6px;
+	--control-fill: var(--ef-bg2);
+	--control-border: 1px solid var(--ef-bg4);
+	--control-ink: var(--ef-fg);
+	--control-glyph-ink: var(--ef-grey2);
+	--control-font-size: 13px;
+	--control-font-weight: 600;
+	--control-flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="switcher"] [data-control-label] {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="switcher"] [data-control-count] {
+	flex-shrink: 0;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: var(--ef-bg1);
+	color: var(--ef-grey2);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 16px;
+}
+
+[data-control="pill"][data-control-kind="switcher"]:hover {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-bg5);
+}
+
+[data-control="pill"][data-control-kind="switcher"][aria-expanded="true"] {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-grey0);
+}
+
 /* The switch: a 44 by 24 track with an 18 px knob, the accent fill while it is
    on. */
 [data-control="switch"] {
@@ -874,6 +996,247 @@ button[data-control] {
 	--control-border: 0;
 	--control-ink: var(--canvas-heading);
 	--control-justify: center;
+}
+
+/* The bar's look tokens (`gui-component-architecture` design D10, task 4.12):
+   one name per repeated bar mechanic, so BAR BASE paints one band and a bar
+   changes only these values at its own `[data-bar]` root. The band's inline
+   style names no colour, size, or radius of its own: it reads these tokens
+   (`bar/style.rs`). */
+:root {
+	--bar-height: 40px; /* the band's height */
+	--bar-padding: 0 16px; /* the band's inline padding */
+	--bar-gap: 2px; /* the space between the band's own groups */
+	--bar-lead-gap: 12px; /* the space inside the leading group */
+	--bar-trail-gap: 12px; /* the space inside the trailing group */
+	--bar-title-gap: 12px; /* the space inside the title group */
+	--bar-fill: none; /* the band's fill */
+	--bar-border-top: 0; /* the band's top rule */
+	--bar-border-bottom: 0; /* the band's bottom rule */
+	--bar-font-family: var(--font-sans); /* the band's type */
+	--bar-font-size: 13px;
+	--bar-ink: var(--canvas-text);
+	--bar-title-flex: none; /* the title's share of the band */
+	--bar-title-min-width: 0;
+	--bar-title-justify: flex-start;
+	--bar-title-padding: 0;
+	--bar-title-overflow: visible;
+}
+
+[data-bar] {
+	display: flex;
+	align-items: center;
+	flex: none;
+	white-space: nowrap;
+	height: var(--bar-height);
+	padding: var(--bar-padding);
+	gap: var(--bar-gap);
+	background: var(--bar-fill);
+	border-top: var(--bar-border-top);
+	border-bottom: var(--bar-border-bottom);
+	font-family: var(--bar-font-family);
+	font-size: var(--bar-font-size);
+	color: var(--bar-ink);
+}
+
+[data-bar] > [data-bar-lead],
+[data-bar] > [data-bar-title],
+[data-bar] > [data-bar-trail] {
+	display: flex;
+	align-items: center;
+	gap: var(--bar-title-gap);
+	min-width: 0;
+}
+
+[data-bar] > [data-bar-lead] {
+	flex: 0 1 auto;
+	gap: var(--bar-lead-gap);
+}
+
+[data-bar] > [data-bar-title] {
+	flex: var(--bar-title-flex);
+	min-width: var(--bar-title-min-width);
+	justify-content: var(--bar-title-justify);
+	padding: var(--bar-title-padding);
+	overflow: var(--bar-title-overflow);
+}
+
+[data-bar] > [data-bar-trail] {
+	flex: none;
+	gap: var(--bar-trail-gap);
+	margin-inline-start: auto;
+}
+
+[data-bar-group] {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	gap: var(--bar-gap-xs);
+}
+
+[data-bar-group][data-bar-gap="xs"] {
+	gap: 6px;
+}
+
+[data-bar-group][data-bar-gap="sm"] {
+	gap: 8px;
+}
+
+[data-bar-group][data-bar-gap="md"] {
+	gap: 12px;
+}
+
+[data-bar-group][data-bar-gap="lg"] {
+	gap: 16px;
+}
+
+/* The Library top bar: the global header above the panel row, in the canvas's
+   dim fill, with the current routes marked in the tab hue. */
+[data-bar="top-bar"] {
+	--bar-height: 56px;
+	--bar-padding: 0 12px 0 8px;
+	--bar-gap: 2px;
+	--bar-lead-gap: 2px;
+	--bar-trail-gap: 2px;
+	--bar-fill: var(--canvas-dim);
+	--bar-border-bottom: 1px solid var(--canvas-border);
+	--bar-title-flex: 1 1 0;
+}
+
+/* The Library list's heading line: the destination's mark or title at the
+   leading edge, and its trailing control group at the other. The filter field
+   under it is FIELD BASE's (`library_list_header.rs`). The heading text is the
+   window's one 14 px heading run, and the selection label beside the controls is
+   the canvas's mono detail line. */
+[data-bar="list-header"] {
+	--bar-height: 28px;
+	--bar-gap: 12px;
+	--bar-trail-gap: 6px;
+	--bar-fill: none;
+}
+
+[data-library-list-title] {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+[data-library-selection-label] {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+/* The Queue header: the queue column's own bar, on the `--ef-*` palette, with
+   the box's two-column inset. Every control in it paints its own pointer pair,
+   so the band turns the shared veil off. */
+[data-bar="queue-header"] {
+	--bar-height: var(--canvas-queue-header-height);
+	--bar-padding: 0 8px;
+	--bar-gap: 2px;
+	--bar-lead-gap: 2px;
+	--bar-trail-gap: 2px;
+	--bar-fill: var(--ef-bg1);
+	--bar-border-bottom: 1px solid var(--ef-bg3);
+	--hover-veil: transparent;
+	margin-inline: calc(var(--mbv-cell-col) * -2);
+}
+
+/* The Library Status bar: the canvas's mono band under the Library column. */
+[data-bar="library-status"] {
+	--bar-height: 40px;
+	--bar-fill: var(--canvas-library-panel);
+	--bar-border-top: 1px solid var(--canvas-border);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 13px;
+	--bar-ink: var(--canvas-muted);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 12px;
+}
+
+[data-bar="library-status"] > [data-bar-lead],
+[data-bar="library-status"] > [data-bar-trail] {
+	overflow: hidden;
+}
+
+/* The Settings screen's status line: the canvas's smaller status band. */
+[data-bar="settings-status"] {
+	--bar-height: 36px;
+	--bar-fill: var(--canvas-library-panel);
+	--bar-border-top: 1px solid var(--canvas-border);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 12px;
+	--bar-ink: var(--canvas-muted);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 12px;
+}
+
+[data-bar="settings-status"] > [data-bar-lead],
+[data-bar="settings-status"] > [data-bar-trail] {
+	overflow: hidden;
+}
+
+/* The Queue footer: the queue column's floor, in its own `--ef-*` band. Its
+   centre carries the armed prefix badge and nothing else. */
+[data-bar="queue-footer"] {
+	--bar-height: 40px;
+	--bar-fill: var(--ef-bg0);
+	--bar-border-top: 1px solid var(--ef-bg3);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 12px;
+	--bar-ink: var(--canvas-type-secondary);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 16px;
+	--bar-title-flex: 1 1 0;
+	--bar-title-justify: center;
+	--bar-title-padding: 0 16px;
+	position: relative;
+	overflow: hidden;
+}
+
+/* The Queue header's switcher box: the dropdown's own anchor, so the open
+   chooser's card hangs under the switcher with its leading edge on the
+   switcher's. The box clips nothing of its own — the title keeps that — so the
+   card is free to hang below the band over the rows. */
+[data-bar-switcher] {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+/* The Library top bar's tab strip: the tabs that fit the strip's measured
+   width, with a chevron at each edge that hides some. */
+[data-bar-tabs] {
+	display: flex;
+	align-items: center;
+	flex: 1 1 0;
+	min-width: 120px;
+	height: 56px;
+	gap: 2px;
+	overflow: hidden;
+}
+
+/* The Mini arrangement's destination dropdown, in the tab strip's place. */
+[data-bar-menu="tabs"] {
+	display: flex;
+	align-items: center;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 56px;
+	padding-left: 8px;
+}
+
+/* The Queue header's filter control: the magnifier with the filter's text and
+   the block caret while the entry holds the keyboard. */
+[data-bar-filter] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	height: 32px;
+	padding-inline: 6px;
+	border-radius: 6px;
+	gap: 4px;
+	font-size: 12px;
 }
 
 @theme inline {
@@ -1741,34 +2104,14 @@ button:not(:disabled):hover,
 	) !important;
 }
 
-/* The Queue header's controls and the Queue chooser's items paint their own
-   hover (gui-queue-panel-redesign design D7, D8): the switcher takes a raised
-   fill and a brighter border (the playback target control paints the same
-   pair from its own control tokens), each icon button a raised fill and a
-   brighter
-   glyph, the enabled close the destructive pair, and each chooser item the
-   raised fill its cursor row paints. The colours read the `--ef-*` palette
-   through `window/theme.rs::ef_var`, so the rules live here rather than in
-   `hover:` utilities whose class names a scanner must see as literals. */
-[data-queue-header] button {
-	color: var(--ef-grey2);
-}
-[data-queue-header] button:not(:disabled):hover {
-	background-color: var(--ef-bg3);
-	color: var(--ef-fg);
-}
-[data-queue-header] [data-queue-chooser] {
-	background-color: var(--ef-bg2);
-	border-color: var(--ef-bg4);
-}
-[data-queue-header] [data-queue-chooser]:hover {
-	background-color: var(--ef-bg3);
-	border-color: var(--ef-bg5);
-}
-[data-queue-header] [data-close-queue]:not(:disabled):hover {
-	background-color: var(--ef-bg-red);
-	color: var(--ef-red);
-}
+/* The Queue header's controls paint their own rest, pointer, open, and
+   destructive pairs from their CONTROL BASE tokens (`[data-control="icon"]
+   [data-control-kind="queue-header"]`, the switcher pill, and the close
+   control's own token rule), so no rule names the header's buttons: the bar
+   sets `--hover-veil: transparent` and its controls read the `--ef-*` palette
+   through those tokens instead. The Queue chooser's items keep one rule here
+   (gui-queue-panel-redesign design D8): each chooser item paints the raised
+   fill its cursor row paints. */
 [data-chooser-menu='queue'] [data-chooser-entry]:hover {
 	background-color: var(--ef-bg3);
 }

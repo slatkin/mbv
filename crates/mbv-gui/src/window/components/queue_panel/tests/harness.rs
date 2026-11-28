@@ -89,21 +89,6 @@ pub(super) fn summary() -> GuiQueueSummary {
     }
 }
 
-/// The summary the header's "Several entries" contract paints (spec
-/// `gui-queue-chooser`): `Default` and `Kids` are the local Owner's queues and
-/// no peer connects, so the chooser shows and the close control acts.
-pub(super) fn several_entries() -> GuiQueueSummary {
-    GuiQueueSummary {
-        header: GuiQueueHeaderFacts {
-            shown_name: "Kids".to_owned(),
-            shown_len: 4,
-            close_disabled: false,
-            rename_disabled: false,
-        },
-        ..summary()
-    }
-}
-
 /// The summary the Queue chooser's contracts paint (spec `gui-queue-chooser`):
 /// `Default` and `Kids` are local queues and a peer connects, so the header
 /// paints its chooser and its close control acts.
@@ -494,24 +479,6 @@ impl Fixture {
         dom.query_selector_all(selector)
             .expect("the selector is valid")
             .into_iter()
-            .collect()
-    }
-
-    /// The marker attribute each node the selector names carries, in tree
-    /// order: the first of `markers` the node sets, so a test reads the order a
-    /// bar paints its parts in.
-    pub(super) fn marker_order(&self, selector: &str, markers: &[&str]) -> Vec<String> {
-        let dom = self.doc.inner();
-        dom.query_selector_all(selector)
-            .expect("the selector is valid")
-            .into_iter()
-            .filter_map(|id| {
-                let node = dom.get_node(id)?;
-                markers
-                    .iter()
-                    .find(|marker| node.attr(blitz_dom::LocalName::from(**marker)).is_some())
-                    .map(|marker| (*marker).to_owned())
-            })
             .collect()
     }
 

@@ -1,4 +1,4 @@
-//! The Queue chooser's dropdown (task 8.3 of `gui-named-queues`; restyled by
+//! The Queue chooser's entry rows (task 8.3 of `gui-named-queues`; restyled by
 //! design D8 of `gui-queue-panel-redesign`): the local Owner's Named queues in
 //! queue order, then the connected peer Player owner, each with the marks and
 //! the slot count the frame carries, and the rename draft while one is open
@@ -24,18 +24,19 @@
 //! block caret the Queue filter's entry paints, because the core holds the text
 //! (design D8).
 //!
-//! The component is presentation-only. The surface that owns the dropdown marks
-//! its `[data-chooser-entry]` rows: `QueuePanel` passes one closure per painted
-//! row, from its region set's `mark_over` at the dropdown's position in its
-//! `rsx`, so the entries report under the panel's overlay key, after the queue's
-//! regions in the merged report, and win the hit map where the dropdown paints
-//! over a queue row beneath it (the hit map's last push wins). Reporting from
-//! the owner, not from this child's mount effect, keeps that order even when
-//! the first painted frame already carries the open chooser: a child's mount
-//! effect runs before the parent's, so a child-held key would land first and
-//! the entries would lose to the regions beneath them. `QueuePanel` builds the
-//! card and mounts it in the header's switcher anchor, which changes nothing
-//! about that order: the key belongs to the panel, not to where the card mounts.
+//! The rows are MENU data ([`chooser_entries`]), not a painter: BAR BASE's
+//! switcher paints them in the shared chooser card under its trigger
+//! (`bar/popup.rs`), so the dropdown has no card, item, or placement mechanic of
+//! its own. The surface that owns the dropdown marks its `[data-chooser-entry]`
+//! rows: `QueuePanel` passes one closure per painted row, from its region set's
+//! `mark_over` at the dropdown's position in its `rsx`, so the entries report
+//! under the panel's overlay key, after the queue's regions in the merged
+//! report, and win the hit map where the dropdown paints over a queue row
+//! beneath it (the hit map's last push wins). Reporting from the owner, not from
+//! a mount effect, keeps that order even when the first painted frame already
+//! carries the open chooser: a mount effect runs before the parent's, so a
+//! held key would land first and the entries would lose to the regions beneath
+//! them. The key belongs to the panel, not to where the card mounts.
 
 use dioxus_native::prelude::*;
 
@@ -44,8 +45,6 @@ use crate::window::brand_icons::TargetBrand;
 use crate::window::components::popup::menu::entry::{
     MenuDraft, MenuEntry, MenuFlag, MenuMark, MenuTrail,
 };
-use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The open Queue chooser's dropdown facts, as the frame's overlay carries
 /// them: the core's cursor, the entries in paint order, and the rename draft
@@ -76,23 +75,6 @@ impl QueueChooserMenuState {
             _ => None,
         }
     }
-}
-
-/// The props of the Queue chooser's dropdown: the core's cursor, the frame's
-/// entries in paint order, the rename draft while one is open, and the marks of
-/// the rows the panel's entry regions read.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub struct QueueChooserMenuProps {
-    /// The core's cursor row.
-    pub cursor: usize,
-    /// The entries the frame carries: local queues in queue order, then the
-    /// peer.
-    pub entries: Vec<GuiQueueChooserEntry>,
-    /// The rename draft, while a name is open for edit.
-    pub renaming: Option<GuiQueueChooserRename>,
-    /// The painted rows' marks, in row order — the closures `QueuePanel`
-    /// produced with its region set's `mark_over`. A row takes its own entry.
-    pub row_marks: Vec<MarkHandler>,
 }
 
 /// One entry's paint facts: the text it paints, and whether that text is the
@@ -126,20 +108,19 @@ fn entry_key(entry: &GuiQueueChooserEntry) -> String {
         .map_or_else(|| "peer".to_owned(), |raw| raw.to_string())
 }
 
-/// The Queue chooser's dropdown: one entry per queue in the shared menu card and
-/// row, the cursor row filled, the shown entry checked, the current queue
-/// dotted, the playing queue marked in aqua, the peer entry brand-marked, each
-/// with its slot count, and the rename draft's caret after the text it edits. It
-/// drops four pixels under the switcher with its leading edge on the switcher's
-/// (design D8).
-#[component]
-pub fn QueueChooserMenu(props: QueueChooserMenuProps) -> Element {
-    let entries: Vec<MenuEntry> = props
+/// The Queue chooser's rows: one entry per queue in the shared menu card and row,
+/// the cursor row filled, the shown entry checked, the current queue dotted, the
+/// playing queue marked in aqua, the peer entry brand-marked, each with its slot
+/// count, and the rename draft's caret after the text it edits. The rows are
+/// MENU data; BAR BASE's switcher paints them under its trigger (`bar/popup.rs`).
+#[must_use]
+pub fn chooser_entries(state: &QueueChooserMenuState) -> Vec<MenuEntry> {
+    state
         .entries
         .iter()
         .enumerate()
         .map(|(index, entry)| {
-            let paint = EntryPaint::of(entry, props.renaming.as_ref());
+            let paint = EntryPaint::of(entry, state.renaming.as_ref());
             let mut trails = Vec::new();
             if entry.playing {
                 trails.push(MenuTrail::Playing);
@@ -170,7 +151,7 @@ pub fn QueueChooserMenu(props: QueueChooserMenuProps) -> Element {
                     text: paint.label,
                     selected: paint.selected,
                 }),
-                flags: if index == props.cursor {
+                flags: if index == state.cursor {
                     vec![MenuFlag::Current]
                 } else {
                     Vec::new()
@@ -178,14 +159,5 @@ pub fn QueueChooserMenu(props: QueueChooserMenuProps) -> Element {
                 ..MenuEntry::default()
             }
         })
-        .collect();
-    rsx! {
-        Menu {
-            look: MenuLook::Chooser,
-            label: Some("Queue chooser".to_owned()),
-            entries,
-            row_marks: props.row_marks,
-            attrs: vec![Attribute::new("data-chooser-menu", "queue", None, false)],
-        }
-    }
+        .collect()
 }

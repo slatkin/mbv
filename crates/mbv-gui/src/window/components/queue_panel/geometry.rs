@@ -1,27 +1,14 @@
 //! The Queue panel's layout constants (gui-queue-panel-redesign design D10):
-//! the header's bar and control sizes, the row height and the list's capacity
-//! in whole rows, the row's insets and ordinal column, the drag's insertion
-//! line and its ghost offset, and the row menu's top edge. They moved out of
+//! the row height and the list's capacity in whole rows, the row's insets and
+//! ordinal column, the drag's insertion line and its ghost offset, and the row
+//! menu's top edge. The header's bar and control sizes are BAR BASE's look
+//! tokens (`assets/app.css`), so no const here paints them. The constants moved out of
 //! `queue_panel.rs` so that file stays under the 800-line limit, and the whole
 //! queue column reads its pixel sizes from here. The rows are the delineated
 //! 40 px rows with no gap between them (design D3 of `gui-delineated-rows`), so
 //! a stacked row starts one 40 px stride below its neighbour.
 
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueInsertion, GuiQueueRow};
-
-/// The Queue header bar's height in logical pixels (design D7): one row of
-/// 26 px controls in a 48 px bar. `assets/app.css` defines the same value as
-/// `--canvas-queue-header-height`, because the stylesheet must carry it before
-/// the first theme writes `:root`; `queue_panel/tests/header.rs` keeps the two
-/// equal.
-pub(in crate::window::components) const HEADER_HEIGHT_PX: u16 = 48;
-
-/// The Queue header's control size in logical pixels (user request 2026-11-24,
-/// tightened from the canvas's 32 px): the icon buttons are square at this size
-/// and the Queue switcher and the playback-target control are this tall (user
-/// request 2026-11-24: the two dropdowns paint one height), so the bar's
-/// controls take less of the row's width.
-pub(in crate::window::components) const CONTROL_PX: u16 = 26;
 
 /// The canvas's fixed queue row height in logical pixels (design D3).
 pub(in crate::window::components) const ROW_HEIGHT_PX: u16 = 40;

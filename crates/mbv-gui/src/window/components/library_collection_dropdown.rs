@@ -2,11 +2,11 @@
 //! D6): one component for every destination that has collections — Music groups,
 //! Podcast shows, Feeds subscriptions, and an Emby library's feed-group folders
 //! — so the four cannot drift. It supplies the collection frame's All row,
-//! entries, and filter to the shared [`LibraryDropdown`] presentation; the
+//! entries, and filter to the shared [`LibraryDropdownProps`] presentation; the
 //! core owns the selection and the window owns the open fact and filter text
 //! (design D7).
 //!
-//! The component sits in the list header on the title's line (design D6a), so
+//! The dropdown's data sits in the list header's trailing group (design D6a), so
 //! the panel paints no selector row between the window's global header and
 //! its list. The
 //! trigger is an outlined box in the accent with a trailing chevron; the open
@@ -20,22 +20,11 @@ use crate::gui_core::GuiCollectionNoun;
 use crate::bridge::frame::library::{
     ALL_KEY, GuiCollectionEntry, GuiCollections, GuiCollectionsFrame as _,
 };
-use crate::window::components::library_dropdown::LibraryDropdown;
+use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::MenuFilter;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark, chosen_flags};
 use crate::window::library::list::filter_match;
 use crate::window::library::state::LibraryState;
-
-/// The props of the collection dropdown: the destination's carried collections
-/// frame alone (design D6), so a panel repaint never clones the list's rows for
-/// the dropdown.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibraryCollectionDropdownProps {
-    /// The carried collections frame: the destination the commands name, All,
-    /// every collection in catalog order with its checked flag, and the noun
-    /// the trigger reads.
-    pub collections: GuiCollections,
-}
 
 /// The entries the open dropdown paints under `filter` (design D7): the
 /// collections whose name matches by the Library filter's rule.
@@ -110,19 +99,20 @@ fn rows(collections: &GuiCollections, filter: &str) -> Vec<MenuEntry> {
     rows
 }
 
-/// The collection dropdown: the shared trigger and popover over one carried
-/// collections frame.
-#[component]
-pub fn LibraryCollectionDropdown(props: LibraryCollectionDropdownProps) -> Element {
+/// The collection dropdown's data: the shared trigger and popover over one
+/// carried collections frame, as BAR BASE's menu slot paints it
+/// (`gui-component-architecture` task 4.12). The rows are MENU data; the window
+/// owns the open fact and the filter text (design D7).
+#[must_use]
+pub fn collection_dropdown(collections: &GuiCollections) -> LibraryDropdownProps {
     let library = consume_context::<LibraryState>();
-    let collections = props.collections;
     let ui = library.ui.cloned();
     let open = ui.collections.is_open();
     let filter = ui.collections.filter().to_owned();
     let label = collections.label();
     let placeholder = placeholder_for(collections.noun);
     let entries = if open {
-        rows(&collections, &filter)
+        rows(collections, &filter)
     } else {
         Vec::new()
     };
@@ -149,18 +139,17 @@ pub fn LibraryCollectionDropdown(props: LibraryCollectionDropdownProps) -> Eleme
         library.press_collection_target(&target, &key);
     });
 
-    rsx! {
-        LibraryDropdown {
-            label,
-            open,
-            entries,
-            aria_label: "Collections",
-            trigger_attr: "data-library-collections-trigger",
-            menu_attr: "data-library-collections-menu",
-            filter,
-            on_toggle,
-            on_select,
-            on_inside_press,
-        }
+    LibraryDropdownProps {
+        label,
+        open,
+        entries,
+        aria_label: "Collections",
+        trigger_attr: "data-library-collections-trigger",
+        menu_attr: "data-library-collections-menu",
+        filter,
+        on_toggle,
+        on_select,
+        on_inside_press,
+        align_end: true,
     }
 }

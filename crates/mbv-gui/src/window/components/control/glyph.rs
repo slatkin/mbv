@@ -18,9 +18,10 @@ use dioxus_native::prelude::*;
 
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
-    AudioLines, Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsLeft, ChevronsRight,
-    ChevronsUpDown, ClosedCaption, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw,
-    RefreshCcwDot, RotateCcw, Shuffle, SkipBack, SkipForward, X,
+    AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDownUp,
+    ChevronsLeft, ChevronsRight, ChevronsUpDown, ClosedCaption, House, ListOrdered, ListVideo,
+    Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw, RefreshCcwDot, RotateCcw, SaveCheck,
+    SaveOff, Search, Settings, Shuffle, SkipBack, SkipForward, SquarePen, X,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
@@ -39,6 +40,26 @@ pub enum ControlGlyph {
     Refresh,
     /// The playback-target chooser's discovery refresh.
     RefreshTargets,
+    /// The Library top bar's Home route.
+    Home,
+    /// The Library top bar's Playlists route.
+    Playlists,
+    /// The Library top bar's Settings route, and a Service mark's fallback.
+    Settings,
+    /// A text field's or the Queue filter's magnifier.
+    Search,
+    /// A queue's rename control.
+    Rename,
+    /// A single left chevron: a tab strip's previous-tabs control.
+    ChevronStepLeft,
+    /// A single right chevron: a tab strip's next-tabs control.
+    ChevronStepRight,
+    /// The Queue chooser's list mark, and a saved queue's source.
+    List,
+    /// A saved playlist's autosave-on indicator.
+    SaveOn,
+    /// A saved playlist's unsaved-changes mark.
+    SaveOff,
     /// The attach screen's Restart control.
     Restart,
     /// The tree's Expand all.
@@ -127,6 +148,35 @@ impl ControlGlyph {
             Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
             Self::Monitor => rsx! { Monitor { size, stroke_width: stroke, class } },
             Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
+            // The bars' routes, marks, and indicators paint their own family.
+            Self::Home
+            | Self::Playlists
+            | Self::Settings
+            | Self::Search
+            | Self::Rename
+            | Self::ChevronStepLeft
+            | Self::ChevronStepRight
+            | Self::List
+            | Self::SaveOn
+            | Self::SaveOff => self.band_glyph(paint, class),
+        }
+    }
+
+    /// The bars' glyphs: the top bar's routes, the Queue header's marks, the
+    /// filter's magnifier, and the footer's save indicators.
+    fn band_glyph(self, paint: GlyphPaint, class: &'static str) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::Home => rsx! { House { size, stroke_width: stroke, class } },
+            Self::Playlists => rsx! { ListVideo { size, stroke_width: stroke, class } },
+            Self::Settings => rsx! { Settings { size, stroke_width: stroke, class } },
+            Self::Search => rsx! { Search { size, stroke_width: stroke, class } },
+            Self::Rename => rsx! { SquarePen { size, stroke_width: stroke, class } },
+            Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
+            Self::ChevronStepRight => rsx! { ChevronRight { size, stroke_width: stroke, class } },
+            Self::List => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+            Self::SaveOn => rsx! { SaveCheck { size, stroke_width: stroke, class } },
+            _ => rsx! { SaveOff { size, stroke_width: stroke, class } },
         }
     }
 }
