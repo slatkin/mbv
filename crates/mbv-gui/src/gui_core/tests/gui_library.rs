@@ -21,6 +21,7 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 mod artist_page;
 mod destinations;
 mod launch;
+mod music_resolve;
 mod projection;
 mod row_shuffle;
 
