@@ -29,42 +29,88 @@ pub struct ListWindow {
     pub end: usize,
 }
 
-/// The rows that intersect `[scroll_top, scroll_top + viewport_height)` (design
-/// D3): an unmeasured viewport paints nothing, so a long list never paints in
-/// full while it waits for its first measurement.
-#[must_use]
-pub fn list_window<Key, Extra>(
-    rows: &[ListRow<Key, Extra>],
-    heights: RowHeights,
-    scroll_top: f32,
-    viewport_height: f32,
-) -> ListWindow {
-    if viewport_height <= 0.0 {
-        return ListWindow { start: 0, end: 0 };
-    }
-    let top = scroll_top.max(0.0);
-    let bottom = top + viewport_height;
-    let mut edge = 0.0;
-    let mut start = None;
-    let mut end = 0;
-    for (index, row) in rows.iter().enumerate() {
-        let height = heights.height(row.role);
-        if start.is_none() && edge + height > top {
-            start = Some(index);
+/// The top edge of every row of one list, in paint order (design D3): the
+/// cumulative heights, built once so the window, the list's painted height, and
+/// a row's span are reads rather than walks. A list's rows and heights change
+/// far less often than its scroll offset does, so the viewport holds one of
+/// these for the list's revision and asks it where each frame's window starts.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RowLayout {
+    /// `tops[i]` is the top edge of the row at `i`, and the last entry is the
+    /// list's painted height, so a list of `n` rows holds `n + 1` edges.
+    tops: Vec<f32>,
+}
+
+impl RowLayout {
+    /// Lay `rows` out at `heights`.
+    #[must_use]
+    pub fn new<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
+        let mut tops = Vec::with_capacity(rows.len() + 1);
+        let mut edge = 0.0;
+        tops.push(edge);
+        for row in rows {
+            edge += heights.height(row.role);
+            tops.push(edge);
         }
-        if start.is_some() && edge < bottom {
-            end = index + 1;
-        } else if start.is_some() {
-            break;
-        }
-        edge += height;
+        Self { tops }
     }
-    match start {
-        Some(start) => ListWindow { start, end },
-        None => ListWindow {
-            start: rows.len(),
-            end: rows.len(),
-        },
+
+    /// The number of rows laid out.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.tops.len() - 1
+    }
+
+    /// Whether the layout holds no row.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The painted height of the whole list: the sum of its rows' heights
+    /// (design D3).
+    #[must_use]
+    pub fn total(&self) -> f32 {
+        self.tops.last().copied().unwrap_or(0.0)
+    }
+
+    /// The top edge of the row at `index`, from the list's first row (design
+    /// D3); an index past the last row names the list's painted height.
+    #[must_use]
+    pub fn top(&self, index: usize) -> f32 {
+        self.tops
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| self.total())
+    }
+
+    /// The top edge and the painted height of the row at `index`, or `None`
+    /// when the list holds no such row (design D3).
+    #[must_use]
+    pub fn span(&self, index: usize) -> Option<(f32, f32)> {
+        let top = *self.tops.get(index)?;
+        let bottom = *self.tops.get(index + 1)?;
+        Some((top, bottom - top))
+    }
+
+    /// The rows that intersect `[scroll_top, scroll_top + viewport_height)`
+    /// (design D3): an unmeasured viewport paints nothing, so a long list never
+    /// paints in full while it waits for its first measurement. The edges are
+    /// sorted, so both ends of the window are a partition point.
+    #[must_use]
+    pub fn window(&self, scroll_top: f32, viewport_height: f32) -> ListWindow {
+        if viewport_height <= 0.0 {
+            return ListWindow { start: 0, end: 0 };
+        }
+        let len = self.len();
+        let top = scroll_top.max(0.0);
+        let bottom = top + viewport_height;
+        // The first row whose bottom edge is past the top edge: the first entry
+        // is the list's first edge, which is never past it.
+        let start = (self.tops.partition_point(|edge| *edge <= top) - 1).min(len);
+        // One past the last row whose top edge is inside the viewport.
+        let end = self.tops[..len].partition_point(|edge| *edge < bottom);
+        ListWindow { start, end }
     }
 }
 
@@ -73,15 +119,6 @@ pub fn list_window<Key, Extra>(
 #[must_use]
 pub fn rows_height<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> f32 {
     rows.iter().map(|row| heights.height(row.role)).sum()
-}
-
-/// The top edge of the row at `index`, from the list's first row (design D3).
-#[must_use]
-pub fn row_top<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights, index: usize) -> f32 {
-    rows.iter()
-        .take(index)
-        .map(|row| heights.height(row.role))
-        .sum()
 }
 
 /// The top edge and the painted height of the row at `index`, or `None` when
@@ -93,7 +130,12 @@ pub fn row_span<Key, Extra>(
     index: usize,
 ) -> Option<(f32, f32)> {
     let row = rows.get(index)?;
-    Some((row_top(rows, heights, index), heights.height(row.role)))
+    let top = rows
+        .iter()
+        .take(index)
+        .map(|row| heights.height(row.role))
+        .sum();
+    Some((top, heights.height(row.role)))
 }
 
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows

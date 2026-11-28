@@ -32,7 +32,7 @@ use crate::window::components::list::queue::row::{
 };
 use crate::window::components::list::queue::rows::painted_rows;
 use crate::window::components::list::queue::source::{QueueCells, QueueSource, queue_row_key};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
@@ -81,8 +81,13 @@ pub fn QueueView(
     // act and names the core's row by the slot's raw number.
     let sink = ListSink::new(id.clone(), send, Callback::new(queue_row_key));
 
-    // The painted rows and the source over them (design D4, D11).
-    let rows: Arc<[ListRow<QueueSlotId, QueueCells>]> = painted_rows(&queue).into();
+    // The painted rows and the source over them (design D4, D11). The rows are a
+    // function of the frame alone, so a scroll — which re-renders this view —
+    // paints the rows the frame's revision already built.
+    let cached = use_list_rows(SectionRef::clone(&queue), heights, Some(&sink), || {
+        painted_rows(&queue)
+    });
+    let rows: Arc<[ListRow<QueueSlotId, QueueCells>]> = Arc::clone(&cached.rows);
     let source = QueueSource::new(id.clone(), Arc::clone(&rows), sink, &queue);
     let cursor = queue.cursor.map(QueueSlotId::from_raw);
 
@@ -103,6 +108,7 @@ pub fn QueueView(
     });
     let wiring = ViewportWiring {
         source: &source,
+        cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),

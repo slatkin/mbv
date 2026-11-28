@@ -49,4 +49,11 @@ pub trait ListSource: super::private::Sealed + 'static {
     fn notice(&self) -> Option<&GuiListNoticeFrame> {
         None
     }
+
+    /// The row the level marks as the keyboard cursor, if it marks one (task 10
+    /// correction): the base reveals that row from the layout whether or not the
+    /// window paints it. No list but the Queue marks a cursor row.
+    fn cursor(&self) -> Option<&Self::Key> {
+        None
+    }
 }

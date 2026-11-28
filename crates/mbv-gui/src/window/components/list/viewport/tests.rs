@@ -5,12 +5,15 @@
 //! is range math over the level's heights, so no test paints a row, opens a
 //! window, or waits.
 
+use rstest::rstest;
+
 use crate::bridge::frame::list::{
     GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 
+use super::RowHeights;
 use super::scroll::{ListScroll, measure_scroll_top};
-use super::window::{ListWindow, in_view_span, list_window, row_top, rows_height};
+use super::window::{ListWindow, RowLayout, in_view_span};
 use crate::window::components::list::ListRow;
 
 /// The height every row of a fixture list paints at.
@@ -51,39 +54,58 @@ fn rows(count: usize) -> Vec<ListRow<GuiRowKey, ()>> {
         .collect()
 }
 
-/// The two spacers the shell paints around the window: the painted height of
-/// the rows above it and of the rows below it.
-fn spacers(rows: &[ListRow<GuiRowKey, ()>], window: ListWindow) -> (f32, f32) {
-    let heights = super::RowHeights::uniform(ROW_HEIGHT);
-    (
-        row_top(rows, heights, window.start),
-        rows_height(rows, heights) - row_top(rows, heights, window.end),
-    )
+/// The layout of a fixture list of `count` uniform rows.
+fn layout(count: usize) -> RowLayout {
+    RowLayout::new(&rows(count), RowHeights::uniform(ROW_HEIGHT))
 }
 
-/// The row indexes a viewport of `viewport_height` paints from `scroll_top`.
-fn window_at(scroll_top: f32, viewport_height: f32) -> ListWindow {
-    let rows = rows(40);
-    list_window(
-        &rows,
-        super::RowHeights::uniform(ROW_HEIGHT),
-        scroll_top,
-        viewport_height,
+/// The two spacers the shell paints around the window: the painted height of
+/// the rows above it and of the rows below it.
+fn spacers(layout: &RowLayout, window: ListWindow) -> (f32, f32) {
+    (
+        layout.top(window.start),
+        layout.total() - layout.top(window.end),
     )
 }
 
 #[test]
 fn the_window_paints_the_rows_in_view_and_the_spacers_hold_the_whole_list() {
-    let rows = rows(40);
-    let heights = super::RowHeights::uniform(ROW_HEIGHT);
-    let window = window_at(30.0 * ROW_HEIGHT, 5.0 * ROW_HEIGHT);
+    let layout = layout(40);
+    let window = layout.window(30.0 * ROW_HEIGHT, 5.0 * ROW_HEIGHT);
     assert_eq!(window, ListWindow { start: 30, end: 35 });
 
-    let (above, below) = spacers(&rows, window);
-    let painted = row_top(&rows, heights, window.end) - row_top(&rows, heights, window.start);
+    let (above, below) = spacers(&layout, window);
+    let painted = layout.top(window.end) - layout.top(window.start);
     assert_eq!(above, 30.0 * ROW_HEIGHT);
     assert_eq!(below, 5.0 * ROW_HEIGHT);
-    assert_eq!(above + painted + below, rows_height(&rows, heights));
+    assert_eq!(above + painted + below, layout.total());
+}
+
+/// The window's top edge names the row that covers it: a row whose top edge
+/// lies exactly at the scroll offset is in view, and the row above it is not.
+#[rstest]
+#[case(0.0, ListWindow { start: 0, end: 5 })]
+#[case(30.0 * ROW_HEIGHT, ListWindow { start: 30, end: 35 })]
+#[case(30.0 * ROW_HEIGHT + 1.0, ListWindow { start: 30, end: 36 })]
+#[case(29.0 * ROW_HEIGHT + 19.0, ListWindow { start: 29, end: 35 })]
+fn the_window_starts_at_the_row_that_covers_its_top_edge(
+    #[case] scroll_top: f32,
+    #[case] expected: ListWindow,
+) {
+    assert_eq!(layout(40).window(scroll_top, 5.0 * ROW_HEIGHT), expected);
+}
+
+#[test]
+fn an_unmeasured_viewport_paints_no_row() {
+    assert_eq!(layout(40).window(0.0, 0.0), ListWindow { start: 0, end: 0 });
+}
+
+#[test]
+fn an_offset_past_the_last_row_paints_no_row() {
+    assert_eq!(
+        layout(40).window(40.0 * ROW_HEIGHT, 5.0 * ROW_HEIGHT),
+        ListWindow { start: 40, end: 40 }
+    );
 }
 
 #[test]
@@ -105,7 +127,7 @@ fn the_reported_span_adds_its_overscan_and_stays_inside_the_list() {
 #[test]
 fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
     let rows = rows(40);
-    let heights = super::RowHeights::uniform(ROW_HEIGHT);
+    let heights = RowHeights::uniform(ROW_HEIGHT);
     let selected = rows[19].key.clone();
     let held = ListScroll {
         scroll_top: 0.0,
@@ -113,7 +135,7 @@ fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
     };
 
     let scroll_top = measure_scroll_top(&rows, heights, Some(&selected), held, ROW_HEIGHT);
-    let window = list_window(&rows, heights, scroll_top, ROW_HEIGHT);
+    let window = RowLayout::new(&rows, heights).window(scroll_top, ROW_HEIGHT);
 
     assert_eq!(scroll_top, 19.0 * ROW_HEIGHT);
     assert!(window.start <= 19 && 19 < window.end);

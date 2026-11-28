@@ -56,6 +56,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
+use crate::window::sections::SectionRef;
 
 mod row_menu;
 
@@ -93,7 +94,7 @@ fn press_in_panel(library: &LibraryState, lists: &ListStates) {
 fn list_painter(section: &GuiLibrarySection) -> Element {
     match section.list.shape {
         GuiListShape::Flat => rsx! {
-            LibraryListView { frame: section.list.clone() }
+            LibraryListView { section: SectionRef::new(section.list.clone()) }
         },
         GuiListShape::Tree => rsx! {
             LibraryTreeView { frame: section.list.clone() }

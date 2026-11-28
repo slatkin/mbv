@@ -20,7 +20,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
 use crate::bridge::intent::GuiListIntent;
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 
@@ -48,11 +48,13 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
 
     // The painted rows and the source over them (design D6, D11): the frame's
     // rows, with the stripes the level's painter reads.
-    let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = frame
+    let built: Vec<ListRow<GuiRowKey, WorkspaceCells>> = frame
         .rows
         .iter()
         .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells))
         .collect();
+    let cached = ListRows::new(built, heights, None);
+    let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = Arc::clone(&cached.rows);
     let source = WorkspaceSource::new(&frame, Arc::clone(&rows), sink.clone());
 
     // The two DOM reports (design D11): the measured viewport and the native
@@ -73,6 +75,7 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     });
     let wiring = ViewportWiring {
         source: &source,
+        cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),

@@ -35,7 +35,9 @@ use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::row::LevelRow;
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
+use crate::window::components::list::viewport::{
+    ListRows, ViewportWiring, list_viewport, reset_scroll_top,
+};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
@@ -622,7 +624,8 @@ pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
     if let Some(draft) = state.rename.clone() {
         rename_cells(&mut rows, &draft, &states, &id, &sink);
     }
-    let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = rows.into();
+    let cached = ListRows::new(rows, heights, None);
+    let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
 
     let source = TreeSource::new(
         id.clone(),
@@ -658,6 +661,7 @@ pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     let wiring = ViewportWiring {
         source: &source,
+        cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),

@@ -27,9 +27,12 @@ use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::{painted_rows, rail_entries};
 use crate::window::components::list::library::source::LibraryListSource;
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
+use crate::window::components::list::viewport::{
+    ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
+use crate::window::sections::SectionRef;
 
 /// The scroller's padding inside a list that paints a rail, and inside one that
 /// paints none: a rail list keeps its rows off the rail's edge alone, and a list
@@ -65,12 +68,13 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
 /// One Library destination's list (design D1, D4): the header band, the rows
 /// over native scroll, and the letter rail where the frame carries one.
 #[component]
-pub fn LibraryListView(frame: GuiListFrame) -> Element {
+pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
+    let frame = &*section;
     let id = frame.id.clone();
     let state = states.state(&id);
-    let heights = library_heights(&frame);
+    let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
 
     // The list's acts (design D7): every row and control sends one act for this
@@ -110,8 +114,16 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
     );
 
     // The painted rows and the rail over them (design D6, D11): the frame's
-    // rows, narrowed by the list's filter text.
-    let rows: Arc<[ListRow<GuiRowKey, ()>]> = painted_rows(&frame, &state.filter).into();
+    // rows, narrowed by the list's filter text. Both are a function of the
+    // frame's revision and the filter, so a scroll — which re-renders this view
+    // through the list map — paints the rows that revision already built.
+    let cached = use_list_rows(
+        (SectionRef::clone(&section), state.filter.clone()),
+        heights,
+        None,
+        || painted_rows(frame, &state.filter),
+    );
+    let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
     let source = LibraryListSource::new(
         id.clone(),
         Arc::clone(&rows),
@@ -149,6 +161,7 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     let wiring = ViewportWiring {
         source: &source,
+        cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
@@ -199,7 +212,7 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{tokens}",
             "data-library-list": "",
-            {library_list_header(&frame, &state, &states, send)}
+            {library_list_header(frame, &state, &states, send)}
             {shell}
         }
     }

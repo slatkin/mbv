@@ -31,6 +31,7 @@ use crate::window::components::list::LibraryListView;
 use crate::window::components::list::library::library_list_content_height;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
+use crate::window::sections::SectionRef;
 
 #[cfg(test)]
 mod tests;
@@ -251,7 +252,7 @@ fn paint_search_results(list: &GuiListFrame) -> Element {
             style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
-            LibraryListView { frame: list.clone() }
+            LibraryListView { section: SectionRef::new(list.clone()) }
         }
     }
 }

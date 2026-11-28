@@ -19,6 +19,7 @@
 //! the window's one gesture over the level's row boxes, and the shell paints the
 //! insertion line and the ghost card inside the anchored row's box (`reorder`).
 
+mod cached;
 mod heights;
 mod reorder;
 mod scroll;
@@ -27,6 +28,7 @@ mod shell;
 mod tests;
 mod window;
 
+pub use cached::{ListRows, use_list_rows};
 pub use heights::RowHeights;
 pub use scroll::{
     ListMove, ListScroll, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
@@ -34,6 +36,5 @@ pub use scroll::{
 };
 pub use shell::{ViewportWiring, list_viewport};
 pub use window::{
-    ListWindow, ROWS_IN_VIEW_OVERSCAN, list_window, row_span, row_top, rows_height,
-    rows_in_view_keys,
+    ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, row_span, rows_height, rows_in_view_keys,
 };

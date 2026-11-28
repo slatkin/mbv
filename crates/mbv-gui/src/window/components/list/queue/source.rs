@@ -140,6 +140,10 @@ impl ListSource for QueueSource {
             open: None,
         }
     }
+
+    fn cursor(&self) -> Option<&QueueSlotId> {
+        self.cursor.as_ref()
+    }
 }
 
 /// The core's row key for one queue slot: the slot's raw number, which the

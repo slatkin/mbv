@@ -33,14 +33,13 @@ use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::list_notice;
 use crate::window::components::list::private::RowPainter;
+use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
-    ReorderCapability, ReorderMarker, RowDrag, row_boxes,
+    ReorderCapability, ReorderMarker, RowDrag,
 };
 use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
-use crate::window::components::list::viewport::window::{
-    ListWindow, list_window, row_top, rows_height, rows_in_view_keys,
-};
+use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
 };
@@ -53,8 +52,11 @@ use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 /// lives in, its padding, and the two DOM facts it reports back.
 #[derive(Debug, Clone, Copy)]
 pub struct ViewportWiring<'a, S: ListSource> {
-    /// The list the viewport paints: its identity, its rows, and its sink.
+    /// The list the viewport paints: its identity, its capabilities, its sink,
+    /// and its row facts.
     pub source: &'a S,
+    /// The level's rows and their layout, from the level's cache of them.
+    pub cached: &'a ListRows<S::Key, S::Extra>,
     /// The level's heights, keyed by row role.
     pub heights: RowHeights,
     /// The list's scroll position, from the state that owns it.
@@ -83,7 +85,8 @@ where
     S::Extra: RowPainter,
 {
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    let rows = wiring.source.rows();
+    let rows: &[ListRow<S::Key, S::Extra>] = &wiring.cached.rows;
+    let layout = &wiring.cached.layout;
     let heights = wiring.heights;
     let notice = wiring.source.notice().cloned();
     let view = wiring.scroll;
@@ -97,16 +100,14 @@ where
     // anchors on; the viewport's top edge comes from the measurement below.
     let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
     let viewport_top: Signal<f32> = use_signal(|| 0.0);
-    let boxes = caps
-        .has(ListCap::Reorder)
-        .then(|| row_boxes(rows, heights, &sink));
+    let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
     let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
     let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
     // when it changes.
-    let scrolled: ListWindow = list_window(rows, heights, view.scroll_top, view.viewport_height);
+    let scrolled = layout.window(view.scroll_top, view.viewport_height);
     let painted = &rows[scrolled.start..scrolled.end];
     let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
     let report_sink = report.then(|| sink.clone());
@@ -114,16 +115,16 @@ where
 
     // The list's whole painted height, and the spacers that hold its scroll
     // range while only the rows in view paint.
-    let total = rows_height(rows, heights);
-    let above = row_top(rows, heights, scrolled.start);
-    let below = total - row_top(rows, heights, scrolled.end);
+    let total = layout.total();
+    let above = layout.top(scrolled.start);
+    let below = total - layout.top(scrolled.end);
 
     use_measured_height(mounted, viewport_top, wiring.on_measure);
     use_scroll_mirror(mounted, view.scroll_top);
     use_cursor_reveal(
         wiring.store,
         total,
-        cursor_span(rows, heights, wiring.source),
+        cursor_span(rows, layout, wiring.source),
         view.viewport_height > 0.0,
     );
 
@@ -172,7 +173,7 @@ where
                         let host_row = row.clone().into_key(key);
                         let sender = sink.sender();
                         let RowDrag { press, art } =
-                            reorder.row(boxes.as_ref(), drag.as_ref(), &sender, &host_row, height);
+                            reorder.row(boxes, drag.as_ref(), &sender, &host_row, height);
                         rsx! {
                             li {
                                 key: "{id}",
@@ -239,18 +240,13 @@ fn use_measured_height(
 /// the Queue marks a cursor row, and a list that marks none names no row.
 fn cursor_span<S: ListSource>(
     rows: &[ListRow<S::Key, S::Extra>],
-    heights: RowHeights,
+    layout: &RowLayout,
     source: &S,
 ) -> Option<(S::Key, (f32, f32))> {
-    let mut edge = 0.0;
-    for row in rows {
-        let height = heights.height(row.role);
-        if source.row_state(row).cursor {
-            return Some((row.key.clone(), (edge, height)));
-        }
-        edge += height;
-    }
-    None
+    let cursor = source.cursor()?;
+    let index = rows.iter().position(|row| &row.key == cursor)?;
+    let span = layout.span(index)?;
+    Some((cursor.clone(), span))
 }
 
 /// Keep the cursor row whole in the viewport, from the base (task 10
