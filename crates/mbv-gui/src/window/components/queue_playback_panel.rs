@@ -27,9 +27,12 @@
 //! the control rows' seek row, and that row is the `seekbar` region of this
 //! panel's one report, so the panel marks it and hands the closure down.
 //!
-//! A press on the bar or a button forwards like every other pointer event:
-//! the component interprets no gesture, it reports its regions and the core
-//! resolves the press against the hit map (design D4).
+//! A press on a transport control sends its own act (design D8, task 10.4):
+//! the control names the target it painted and the core runs the per-target
+//! handling, so no point is resolved for it. The seekbar keeps its region
+//! report until the hit map goes (task 10.5), because the core reads the
+//! painted bar for the hover preview and the press's seek; a press that
+//! reached the bar by both paths would seek twice.
 
 use dioxus_native::prelude::*;
 
@@ -37,7 +40,9 @@ use mbv_client_core::NowPlayingMediaKind;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::window::channel::CoreLink;
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
@@ -80,6 +85,20 @@ fn kind_icon(kind: NowPlayingMediaKind) -> Element {
             }
         }
     }
+}
+
+/// The press one transport control sends (design D8, task 10.4): the control
+/// names the target it painted and the core runs the per-target handling the
+/// hit map reaches today. A tree with no link — a headless test paints none —
+/// sends nothing, as the scrubber's drag sends no seek without one.
+fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
 }
 
 /// The artwork the stage paints: `Some` for the two states that carry a media
@@ -140,6 +159,9 @@ pub fn QueuePlaybackPanel() -> Element {
     let sections = consume_context::<Sections>();
     let art_events = consume_context::<ArtEvents>();
     let playhead = consume_context::<Playhead>();
+    // The window's link, the edge a transport press leaves through (design
+    // D8). A tree without one sends no act.
+    let link = try_consume_context::<CoreLink>();
 
     // The control row's scale (design D3): layout, not interaction state. The
     // panel measures the stage and writes it; the stage paints it as
@@ -182,9 +204,10 @@ pub fn QueuePlaybackPanel() -> Element {
     // startable transport paints.
     let controls_paint = title.is_some() || playback.controls.can_start;
     // The marks, in the report's order (design D1): the stage first, then the
-    // transport controls and the seekbar, in the order the former effect
-    // pushed them. Only a painted element is marked, so a block that paints
-    // no control row and no stage reports neither.
+    // seekbar. Only a painted element is marked, so a block that paints no
+    // control row and no stage reports neither. The transport controls report
+    // no region: their press sends its own act (design D8), and a region for
+    // them would let the core's hit map dispatch the same press a second time.
     let mut stage_handle = stage_handle;
     let stage_mounted = if title.is_some() && stage.is_some() {
         let mark = region_set.mark(RegionTarget::QueuePlayback(
@@ -199,16 +222,26 @@ pub fn QueuePlaybackPanel() -> Element {
     };
     let rows = if controls_paint {
         ControlRowHandles {
-            play_pause: region_set.mark(RegionTarget::QueuePlayback(
-                QueuePlaybackTargetId::PlayPause,
-            )),
-            previous: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous)),
-            seek_back: region_set
-                .mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack)),
-            seek_forward: region_set.mark(RegionTarget::QueuePlayback(
-                QueuePlaybackTargetId::SeekForward,
-            )),
-            next: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next)),
+            play_pause: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+            ),
+            previous: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous),
+            ),
+            seek_back: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack),
+            ),
+            seek_forward: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward),
+            ),
+            next: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
+            ),
             seekbar: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar)),
         }
     } else {

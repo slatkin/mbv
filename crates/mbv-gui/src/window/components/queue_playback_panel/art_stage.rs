@@ -83,23 +83,30 @@ pub(super) fn player_scale(stage_height: f32) -> f32 {
     (stage_height / 3.0 / BOTTOM_FULL_HEIGHT_PX).min(1.0)
 }
 
-/// The marks the control row carries: the panel's region set marks each
-/// control and hands the same closures to the stage and to the no-image column
-/// (design D1, D8), so one report covers both arrangements. A block that paints
-/// no control row passes the default set, whose handlers record nothing.
+/// The handlers the control row carries: the panel builds each transport
+/// control's press and hands the same set to the stage and to the no-image
+/// column (design D1, D8), so one set covers both arrangements. A block that
+/// paints no control row passes the default set, whose handlers send and
+/// record nothing.
+///
+/// The transport controls report no region: their press sends a
+/// `GuiPointerAct` naming the target they painted (design D8, task 10.4), and
+/// the core's hit map would dispatch the same press a second time if they did.
+/// The scrubber keeps its region report until the hit map goes (task 10.5):
+/// the core reads the painted bar for the hover preview and the press's seek.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct ControlRowHandles {
-    /// The play/pause button.
-    pub play_pause: MarkHandler,
-    /// The previous button.
-    pub previous: MarkHandler,
-    /// The back-10 s button.
-    pub seek_back: MarkHandler,
-    /// The forward-30 s button.
-    pub seek_forward: MarkHandler,
-    /// The next button.
-    pub next: MarkHandler,
-    /// The scrubber's slider box.
+    /// A press on the play/pause button.
+    pub play_pause: Option<Callback<()>>,
+    /// A press on the previous button.
+    pub previous: Option<Callback<()>>,
+    /// A press on the back-10 s button.
+    pub seek_back: Option<Callback<()>>,
+    /// A press on the forward-30 s button.
+    pub seek_forward: Option<Callback<()>>,
+    /// A press on the next button.
+    pub next: Option<Callback<()>>,
+    /// The scrubber's slider box's mark.
     pub seekbar: MarkHandler,
 }
 
@@ -317,14 +324,14 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                 label: "Previous".to_owned(),
                 look: IconButtonLook::Toolbar,
                 tone: previous_tone,
-                onmount: Some(props.rows.previous),
+                onpress: props.rows.previous,
                 attrs: vec![Attribute::new("data-target", "previous", None, false)],
             }
             TextButton {
                 label: "−10".to_owned(),
                 kind: TextButtonKind::Toolbar,
                 title: Some("Back 10 s".to_owned()),
-                onmount: Some(props.rows.seek_back),
+                onpress: props.rows.seek_back,
                 attrs: vec![
                     Attribute::new("data-target", "seekBack", None, false),
                     Attribute::new("aria-label", "Back 10 seconds", None, false),
@@ -334,7 +341,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                 label: "+30".to_owned(),
                 kind: TextButtonKind::Toolbar,
                 title: Some("Forward 30 s".to_owned()),
-                onmount: Some(props.rows.seek_forward),
+                onpress: props.rows.seek_forward,
                 attrs: vec![
                     Attribute::new("data-target", "seekForward", None, false),
                     Attribute::new("aria-label", "Forward 30 seconds", None, false),
@@ -345,7 +352,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                 label: "Next".to_owned(),
                 look: IconButtonLook::Toolbar,
                 tone: next_tone,
-                onmount: Some(props.rows.next),
+                onpress: props.rows.next,
                 attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
         }
@@ -367,7 +374,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                     label: (if props.paused { "Play" } else { "Pause" }).to_owned(),
                     look: IconButtonLook::Play,
                     tone: IconButtonTone::OnAccent,
-                    onmount: Some(props.rows.play_pause),
+                    onpress: props.rows.play_pause,
                     attrs: vec![Attribute::new("data-target", "playPause", None, false)],
                 }
                 {transport}
