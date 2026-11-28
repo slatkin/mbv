@@ -127,3 +127,6 @@ fn list_notice(frame: &GuiSearchProjection) -> Option<GuiListNoticeFrame> {
         text: text.to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;
