@@ -184,7 +184,7 @@ where
                                 },
                                 ..row_attrs,
                                 RowHost::<S::Extra> {
-                                    row: host_row.clone(),
+                                    row: host_row,
                                     state,
                                     subtree,
                                     height,
