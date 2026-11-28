@@ -32,13 +32,14 @@ use crate::bridge::frame::settings::services::{
     GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSetup, GuiSetupService,
 };
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::window::components::settings_button::{SettingsButton, SettingsButtonVariant};
+use crate::window::components::control::button::{Button, ButtonKind};
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::components::control::text_button::TextButton;
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_field::SettingsField;
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
-use crate::window::components::settings_state_pill::SettingsStatePill;
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
@@ -81,9 +82,7 @@ pub fn SettingsServices() -> Element {
                             }
                         }
                     } else {
-                        rsx! {
-                            SettingsStatePill { state: service.state.clone() }
-                        }
+                        service_state_pill(service.state.clone())
                     };
                     rsx! {
                         SettingsCard {
@@ -98,14 +97,21 @@ pub fn SettingsServices() -> Element {
                                     {
                                         let id = entry_id::service_action(service.entry, action.intent);
                                         let action_press = onpress;
+                                        let kind = action_kind(action.intent);
+                                        // The screen's marker, which its tests
+                                        // read the button by.
+                                        let attrs = vec![
+                                            Attribute::new("data-settings-entry", id.clone(), None, false),
+                                            Attribute::new("data-settings-button", kind.name(), None, false),
+                                        ];
                                         rsx! {
-                                            SettingsButton {
+                                            Button {
                                                 key: "{id}",
-                                                variant: action_variant(action.intent),
-                                                entry: Some(id.clone()),
+                                                label: action.label.clone(),
+                                                kind,
                                                 cursor: cursor_id.as_deref() == Some(id.as_str()),
                                                 onpress: Some(Callback::new(move |()| action_press.call(id.clone()))),
-                                                "{action.label}"
+                                                attrs,
                                             }
                                         }
                                     }
@@ -142,15 +148,40 @@ pub fn SettingsServices() -> Element {
 
 /// Each Service action's button kind (design D13): Remove is destructive,
 /// setup is primary, and every other action is secondary.
-fn action_variant(intent: GuiServiceActionIntent) -> SettingsButtonVariant {
+fn action_kind(intent: GuiServiceActionIntent) -> ButtonKind {
     match intent {
         GuiServiceActionIntent::SetupEmby | GuiServiceActionIntent::SetupAudiobookshelf => {
-            SettingsButtonVariant::Primary
+            ButtonKind::Primary
         }
         GuiServiceActionIntent::RemoveEmby | GuiServiceActionIntent::RemoveAudiobookshelf => {
-            SettingsButtonVariant::Destructive
+            ButtonKind::Destructive
         }
-        _ => SettingsButtonVariant::Secondary,
+        _ => ButtonKind::Secondary,
+    }
+}
+
+/// A Service's state pill (the canvas state pill): a dot and the state's label
+/// in a 24 px badge. Ready paints the success fill and the accent tone; Not
+/// configured, Connecting, Needs authentication, and Unavailable paint the
+/// muted, source, partial, and destructive tones as text, so one label grammar
+/// serves every state.
+fn service_state_pill(state: String) -> Element {
+    let lower = state.to_lowercase();
+    let tone = match lower.as_str() {
+        "ready" => PillTone::Success,
+        "connecting" => PillTone::Source,
+        "needs authentication" => PillTone::Partial,
+        "unavailable" => PillTone::Destructive,
+        _ => PillTone::Neutral,
+    };
+    rsx! {
+        Pill {
+            label: state.clone(),
+            kind: PillKind::Badge,
+            tone,
+            dot: true,
+            attrs: vec![Attribute::new("data-settings-state-pill", state, None, false)],
+        }
     }
 }
 
@@ -330,18 +361,17 @@ fn form_actions(
         div {
             class: "flex justify-end",
             style: "gap: 8px;",
-            SettingsButton {
-                variant: SettingsButtonVariant::Ghost,
+            TextButton {
+                label: "Cancel".to_owned(),
                 onpress: Some(Callback::new(move |()| cancel_setup(&cancel_settings, service))),
-                "Cancel"
             }
-            SettingsButton {
-                variant: SettingsButtonVariant::Primary,
+            Button {
+                label: (if busy { "Checking…" } else { "Set up" }).to_owned(),
+                kind: ButtonKind::Primary,
                 disabled: busy,
                 onpress: Some(Callback::new(move |()| {
                     submit_settings_frame(&submit_settings, &submit_sections);
                 })),
-                if busy { "Checking…" } else { "Set up" }
             }
         }
     }

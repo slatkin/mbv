@@ -11,7 +11,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
-use crate::window::components::settings_button::{SettingsButton, SettingsButtonVariant};
+use crate::window::components::control::button::{Button, ButtonKind};
+use crate::window::components::control::text_button::TextButton;
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
@@ -75,20 +76,20 @@ pub fn SettingsKeys() -> Element {
                     {
                         let chord_press = onpress;
                         let target_id = entry_id::key_target("prefix");
+                        let target_entry =
+                            Attribute::new("data-settings-entry", target_id.clone(), None, false);
                         let chord_text = target_text(
                             capture.as_ref(),
                             "prefix",
                             prefix.as_deref().unwrap_or("none"),
                         );
                         rsx! {
-                            SettingsButton {
-                                entry: Some(target_id.clone()),
+                            Button {
+                                label: chord_text,
+                                kind: ButtonKind::Chord,
                                 cursor: cursor_id.as_deref() == Some(target_id.as_str()),
                                 onpress: Some(Callback::new(move |()| chord_press.call(target_id.clone()))),
-                                span {
-                                    class: "font-mono",
-                                    "{chord_text}"
-                                }
+                                attrs: vec![target_entry],
                             }
                         }
                     }
@@ -96,14 +97,23 @@ pub fn SettingsKeys() -> Element {
                         {
                             let clear_press = onpress;
                             let clear_id = entry_id::key_clear("prefix");
+                            let clear_entry =
+                                Attribute::new("data-settings-entry", clear_id.clone(), None, false);
                             rsx! {
-                                SettingsButton {
-                                    variant: SettingsButtonVariant::Destructive,
-                                    entry: Some(clear_id.clone()),
-                                    label: Some("Clear the prefix chord".to_owned()),
+                                Button {
+                                    label: "✕".to_owned(),
+                                    kind: ButtonKind::Destructive,
                                     cursor: cursor_id.as_deref() == Some(clear_id.as_str()),
                                     onpress: Some(Callback::new(move |()| clear_press.call(clear_id.clone()))),
-                                    "✕"
+                                    attrs: vec![
+                                        clear_entry,
+                                        Attribute::new(
+                                            "aria-label",
+                                            "Clear the prefix chord",
+                                            None,
+                                            false,
+                                        ),
+                                    ],
                                 }
                             }
                         }
@@ -122,6 +132,18 @@ pub fn SettingsKeys() -> Element {
                             let prefix_target_id = entry_id::key_target(&format!("prefix:{}", row.id));
                             let reset_id = entry_id::key_reset(&row.id);
                             let clear_id = entry_id::key_clear(&format!("prefix:{}", row.id));
+                            let target_entry =
+                                Attribute::new("data-settings-entry", target_id.clone(), None, false);
+                            let prefix_target_entry = Attribute::new(
+                                "data-settings-entry",
+                                prefix_target_id.clone(),
+                                None,
+                                false,
+                            );
+                            let reset_entry =
+                                Attribute::new("data-settings-entry", reset_id.clone(), None, false);
+                            let clear_entry =
+                                Attribute::new("data-settings-entry", clear_id.clone(), None, false);
                             let row_press = onpress;
                             let prefix_press = onpress;
                             let reset_press = onpress;
@@ -154,44 +176,53 @@ pub fn SettingsKeys() -> Element {
                                         style: TextStyle::sans(14.0, 400.0),
                                         css: format!("font-size: 14px; color: {label_color};"),
                                     }
-                                    SettingsButton {
-                                        entry: Some(target_id.clone()),
+                                    Button {
+                                        label: chords,
+                                        kind: ButtonKind::Chord,
                                         cursor: cursor_id.as_deref() == Some(target_id.as_str()),
                                         onpress: Some(Callback::new(move |()| row_press.call(target_id.clone()))),
-                                        span {
-                                            class: "font-mono",
-                                            "{chords}"
-                                        }
+                                        attrs: vec![target_entry],
                                     }
                                     if row.prefix_addressable {
-                                        SettingsButton {
-                                            entry: Some(prefix_target_id.clone()),
+                                        Button {
+                                            label: prefix_chord,
+                                            kind: ButtonKind::Chord,
                                             cursor: cursor_id.as_deref() == Some(prefix_target_id.as_str()),
                                             onpress: Some(Callback::new(move |()| prefix_press.call(prefix_target_id.clone()))),
-                                            span {
-                                                class: "font-mono",
-                                                "{prefix_chord}"
-                                            }
+                                            attrs: vec![prefix_target_entry],
                                         }
                                     }
                                     if row.changed {
-                                        SettingsButton {
-                                            variant: SettingsButtonVariant::Ghost,
-                                            entry: Some(reset_id.clone()),
-                                            label: Some(format!("Reset {} to its default", row.label)),
+                                        TextButton {
+                                            label: "↺".to_owned(),
                                             cursor: cursor_id.as_deref() == Some(reset_id.as_str()),
                                             onpress: Some(Callback::new(move |()| reset_press.call(reset_id.clone()))),
-                                            "↺"
+                                            attrs: vec![
+                                                reset_entry,
+                                                Attribute::new(
+                                                    "aria-label",
+                                                    format!("Reset {} to its default", row.label),
+                                                    None,
+                                                    false,
+                                                ),
+                                            ],
                                         }
                                     }
                                     if row.prefix_chord.is_some() {
-                                        SettingsButton {
-                                            variant: SettingsButtonVariant::Destructive,
-                                            entry: Some(clear_id.clone()),
-                                            label: Some(format!("Clear {}'s prefix chord", row.label)),
+                                        Button {
+                                            label: "✕".to_owned(),
+                                            kind: ButtonKind::Destructive,
                                             cursor: cursor_id.as_deref() == Some(clear_id.as_str()),
                                             onpress: Some(Callback::new(move |()| clear_press.call(clear_id.clone()))),
-                                            "✕"
+                                            attrs: vec![
+                                                clear_entry,
+                                                Attribute::new(
+                                                    "aria-label",
+                                                    format!("Clear {}'s prefix chord", row.label),
+                                                    None,
+                                                    false,
+                                                ),
+                                            ],
                                         }
                                     }
                                 }

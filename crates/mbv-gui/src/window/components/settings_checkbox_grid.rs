@@ -11,12 +11,12 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::checkbox_box::{CheckboxBox, CheckboxBoxElement};
+use crate::window::components::control::button::{Button, ButtonKind};
+use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::settings::entries::entry_id;
 use crate::window::truncate::{TextStyle, Truncate};
 
-use super::settings_button::{SettingsButton, SettingsButtonVariant};
 use super::settings_card::SettingsCard;
 
 /// One box of the grid: the value the apply
@@ -54,6 +54,7 @@ pub struct SettingsCheckboxGridProps {
 #[component]
 pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
     let apply_id = entry_id::choices_apply(&props.row_key);
+    let apply_entry = Attribute::new("data-settings-entry", apply_id.clone(), None, false);
     let count = props.selected.len();
     let count_label = match props.count_label {
         Some(count_label) => count_label.call(count),
@@ -101,12 +102,16 @@ pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
             }
             div {
                 class: "flex justify-end",
-                SettingsButton {
-                    variant: SettingsButtonVariant::Primary,
-                    entry: Some(apply_id.clone()),
+                Button {
+                    label: "Apply".to_owned(),
+                    kind: ButtonKind::Primary,
                     cursor: cursor_id.as_deref() == Some(apply_id.as_str()),
                     onpress: Some(Callback::new(move |()| onpress.call(apply_id.clone()))),
-                    "Apply"
+                    // The screen's marker, which its tests read the button by.
+                    attrs: vec![
+                        apply_entry,
+                        Attribute::new("data-settings-button", ButtonKind::Primary.name(), None, false),
+                    ],
                 }
             }
         }
@@ -148,19 +153,6 @@ fn ChoiceBox(
             ""
         },
     );
-    let mark_style = format!(
-        "width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid {}; background: {};",
-        if on {
-            "var(--canvas-accent)"
-        } else {
-            "var(--canvas-ordinal)"
-        },
-        if on {
-            "var(--canvas-accent)"
-        } else {
-            "transparent"
-        },
-    );
     // The box that paints the cursor reveals itself: the former screen's
     // `scrollIntoView` on the pane's `[data-settings-cursor]` row (D15).
     let mut reveal = cursor_reveal(cursor);
@@ -176,15 +168,7 @@ fn ChoiceBox(
             "data-settings-cursor": cursor.then_some(""),
             onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
             onclick: move |_| onpress.call(()),
-            CheckboxBox {
-                checked: on,
-                element: CheckboxBoxElement::Span,
-                style: mark_style,
-                size: 11,
-                stroke_width: 3.5,
-                color: "var(--canvas-ink)".to_owned(),
-                aria_hidden: true,
-            }
+            Checkbox { checked: on, aria_hidden: true }
             Truncate {
                 text: label,
                 class: "min-w-0 flex-1".to_owned(),

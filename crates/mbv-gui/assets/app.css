@@ -358,6 +358,10 @@ button[data-control] {
 	--control-ink: var(--canvas-destructive);
 }
 
+[data-control="button"][data-control-kind="chord"] {
+	--control-font-family: var(--font-mono);
+}
+
 /* The text button: the Settings screen's ghost kind, an action that reads as a
    word rather than as a box. */
 [data-control="text"] {
@@ -688,6 +692,25 @@ button[data-control] {
 	--control-flex: none;
 }
 
+/* The Settings screen's Service state tones: the Ready state takes the success
+   fill in the accent, and the other states paint their own hue as text. */
+[data-control="pill"][data-control-kind="badge"][data-control-tone="success"] {
+	--control-fill: var(--canvas-success-fill);
+	--control-ink: var(--canvas-accent);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="source"] {
+	--control-ink: var(--canvas-source);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="partial"] {
+	--control-ink: var(--canvas-partial);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="destructive"] {
+	--control-ink: var(--canvas-destructive);
+}
+
 
 [data-control-dot] {
 	width: 7px;
@@ -747,23 +770,51 @@ button[data-control] {
 }
 
 /* The checkbox: the square that leads a checkbox row, the accent fill with the
-   check mark while it is checked. */
+   check mark while it is checked. The grid look is the Settings grid's 16 px
+   box; the menu look is the row menu's 14 px box beside its label; the
+   collections look is the Library collection dropdown's 14 px box. */
 [data-control="checkbox"] {
-	--control-width: 16px;
-	--control-height: 16px;
 	--control-padding: 0;
-	--control-radius: 4px;
-	--control-fill: transparent;
-	--control-border: 1.5px solid var(--canvas-ordinal);
 	--control-justify: center;
 	--control-flex: none;
 	box-sizing: border-box;
+}
+
+[data-control="checkbox"][data-control-kind="grid"] {
+	--control-width: 16px;
+	--control-height: 16px;
+	--control-radius: 4px;
+	--control-fill: transparent;
+	--control-border: 1.5px solid var(--canvas-ordinal);
+}
+
+[data-control="checkbox"][data-control-kind="menu"] {
+	--control-width: 14px;
+	--control-height: 14px;
+	--control-radius: 4px;
+	--control-fill: transparent;
+	--control-border: 1.5px solid var(--canvas-ordinal);
+	margin-right: 8px;
+}
+
+[data-control="checkbox"][data-control-kind="collections"] {
+	--control-width: 14px;
+	--control-height: 14px;
+	--control-radius: 3px;
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-border);
+	--control-ink: var(--canvas-menu);
 }
 
 [data-control="checkbox"][data-control-current] {
 	--control-fill: var(--canvas-accent);
 	--control-border: 1.5px solid var(--canvas-accent);
 	--control-ink: var(--canvas-ink);
+}
+
+[data-control="checkbox"][data-control-kind="collections"][data-control-current] {
+	--control-border: 1px solid var(--canvas-accent);
+	--control-ink: var(--canvas-menu);
 }
 
 /* The pick button: the row's value and the chevron that opens its values. */

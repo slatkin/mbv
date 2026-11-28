@@ -8,7 +8,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::checkbox_box::{CheckboxBox, CheckboxBoxElement};
+use crate::window::components::control::checkbox::{Checkbox, CheckboxLook};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::menu_card::MENU_CARD_STYLE;
@@ -126,18 +126,15 @@ fn row_style(selected: bool, first_row_gap: bool) -> String {
 /// A collection row's square checkbox.
 fn checkbox_mark(selected: bool) -> Element {
     rsx! {
-        CheckboxBox {
+        Checkbox {
             checked: selected,
-            element: CheckboxBoxElement::Div,
-            style: if selected {
-                "width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--canvas-accent); background: var(--canvas-accent);".to_owned()
-            } else {
-                "width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--canvas-border); background: none;".to_owned()
-            },
-            size: 10,
-            stroke_width: 2.0,
-            color: "var(--canvas-menu)".to_owned(),
-            collections_marker: true,
+            look: CheckboxLook::Collections,
+            attrs: vec![Attribute::new(
+                "data-library-collections-checkbox",
+                "",
+                None,
+                false,
+            )],
         }
     }
 }

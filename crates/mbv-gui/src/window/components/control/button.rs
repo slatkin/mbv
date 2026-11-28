@@ -1,8 +1,9 @@
 //! The control level's block button (`gui-component-architecture` design D1,
 //! D10): the 36 px labelled button in the kinds the Settings screen paints.
 //! The secondary kind is the base's default; the primary kind is the accent
-//! fill with the ink text, and the destructive kind is the destructive
-//! outline. A disabled button paints as unavailable and takes no press.
+//! fill with the ink text, the destructive kind is the destructive outline,
+//! and the chord kind is the secondary box around a key chord in the mono
+//! face. A disabled button paints as unavailable and takes no press.
 
 use dioxus_native::prelude::*;
 
@@ -19,15 +20,19 @@ pub enum ButtonKind {
     Primary,
     /// The destructive outline and text.
     Destructive,
+    /// The secondary box around a key chord, in the mono face.
+    Chord,
 }
 
 impl ButtonKind {
     /// The kind's `data-control-kind` name.
-    fn name(self) -> &'static str {
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::Secondary => "secondary",
             Self::Primary => "primary",
             Self::Destructive => "destructive",
+            Self::Chord => "chord",
         }
     }
 }

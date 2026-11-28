@@ -19,6 +19,9 @@ pub struct SwitchProps {
     pub disabled: bool,
     /// A press on the track.
     pub onpress: Callback<()>,
+    /// The consumer's own attributes: its hooks.
+    #[props(default)]
+    pub attrs: Vec<Attribute>,
 }
 
 /// The switch.
@@ -31,7 +34,7 @@ pub fn Switch(props: SwitchProps) -> Element {
         current: false,
         cursor: false,
     };
-    let attrs = face.attrs(Vec::new());
+    let attrs = face.attrs(props.attrs);
     let checked = props.checked;
     let onpress = props.onpress;
     let disabled = props.disabled;

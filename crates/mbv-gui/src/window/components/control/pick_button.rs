@@ -4,6 +4,11 @@
 //! runs the row's activation, the same one the keyboard's Enter runs, so the
 //! pointer and the keyboard open one menu. The menu is POPUP BASE's; this
 //! control paints the button alone.
+//!
+//! A consumer whose press-outside close runs at a screen root takes the press's
+//! `pointerdown` through [`PickButtonProps::onpointerdown`]: the control calls
+//! it and then stops the press there, so the root never reads the trigger as an
+//! outside press.
 
 use dioxus_native::prelude::*;
 
@@ -38,6 +43,9 @@ pub struct PickButtonProps {
     pub disabled: bool,
     /// A press on the button: the row's activation.
     pub onpress: Callback<()>,
+    /// The press's `pointerdown`, before the control stops it.
+    #[props(default)]
+    pub onpointerdown: Option<EventHandler<PointerEvent>>,
     /// The consumer's own attributes: its hooks.
     #[props(default)]
     pub attrs: Vec<Attribute>,
@@ -55,6 +63,7 @@ pub fn PickButton(props: PickButtonProps) -> Element {
     };
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
+    let onpointerdown = props.onpointerdown;
     let disabled = props.disabled;
     let chevron = glyph_box(ControlGlyph::ChevronDown.paint(CHEVRON_GLYPH, ""));
     rsx! {
@@ -65,6 +74,12 @@ pub fn PickButton(props: PickButtonProps) -> Element {
             "aria-haspopup": "menu",
             "aria-expanded": "{props.expanded}",
             disabled: props.disabled,
+            onpointerdown: move |event: PointerEvent| {
+                if let Some(onpointerdown) = onpointerdown {
+                    onpointerdown.call(event.clone());
+                }
+                event.stop_propagation();
+            },
             onclick: move |_| press(disabled, Some(onpress)),
             ..attrs,
             Truncate {

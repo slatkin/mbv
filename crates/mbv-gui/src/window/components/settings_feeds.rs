@@ -34,8 +34,9 @@ use mbv_queue::FeedKind;
 
 use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
+use crate::window::components::control::button::{Button, ButtonKind};
+use crate::window::components::control::text_button::TextButton;
 use crate::window::components::queue_row_menu::QueueRowMenu;
-use crate::window::components::settings_button::{SettingsButton, SettingsButtonVariant};
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_entry_row::SettingsEntryRow;
 use crate::window::components::settings_field::SettingsField;
@@ -100,12 +101,14 @@ pub fn SettingsFeeds() -> Element {
                     class: "flex",
                     {
                         let add_id = entry_id::feed_add();
+                        let add_entry =
+                            Attribute::new("data-settings-entry", add_id.clone(), None, false);
                         rsx! {
-                            SettingsButton {
-                                entry: Some(add_id.clone()),
+                            Button {
+                                label: "Add feed".to_owned(),
                                 cursor: cursor_id.as_deref() == Some(add_id.as_str()),
                                 onpress: Some(Callback::new(move |()| add_press.call(add_id.clone()))),
-                                "Add feed"
+                                attrs: vec![add_entry],
                             }
                         }
                     }
@@ -123,6 +126,8 @@ pub fn SettingsFeeds() -> Element {
                         {
                             let feed_row_id = entry_id::feed(&feed.url);
                             let remove_id = entry_id::feed_remove(&feed.url);
+                            let remove_entry =
+                                Attribute::new("data-settings-entry", remove_id.clone(), None, false);
                             let row_press = feed_press;
                             let row_cursor = cursor_id.as_deref() == Some(feed_row_id.as_str());
                             rsx! {
@@ -137,12 +142,12 @@ pub fn SettingsFeeds() -> Element {
                                         label: feed.name.clone(),
                                         trailing: Some(feed.kind.as_str().to_owned()),
                                     }
-                                    SettingsButton {
-                                        variant: SettingsButtonVariant::Destructive,
-                                        entry: Some(remove_id.clone()),
+                                    Button {
+                                        label: "Remove".to_owned(),
+                                        kind: ButtonKind::Destructive,
                                         cursor: cursor_id.as_deref() == Some(remove_id.as_str()),
                                         onpress: Some(Callback::new(move |()| remove_press.call(remove_id.clone()))),
-                                        "Remove"
+                                        attrs: vec![remove_entry],
                                     }
                                 }
                             }
@@ -230,24 +235,24 @@ fn feed_form(
             div {
                 class: "flex justify-end",
                 style: "gap: 8px;",
-                SettingsButton {
-                    variant: SettingsButtonVariant::Ghost,
+                TextButton {
+                    label: "Cancel".to_owned(),
                     onpress: Some(Callback::new(move |()| cancel_settings.cancel_feed_form())),
-                    "Cancel"
                 }
-                SettingsButton {
-                    variant: SettingsButtonVariant::Primary,
-                    disabled: adding,
-                    onpress: Some(Callback::new(move |()| {
-                        submit_settings_frame(&submit_settings, &submit_sections);
-                    })),
-                    if adding {
+                Button {
+                    label: (if adding {
                         "Adding…"
                     } else if editing {
                         "Save"
                     } else {
                         "Add"
-                    }
+                    })
+                    .to_owned(),
+                    kind: ButtonKind::Primary,
+                    disabled: adding,
+                    onpress: Some(Callback::new(move |()| {
+                        submit_settings_frame(&submit_settings, &submit_sections);
+                    })),
                 }
             }
         }

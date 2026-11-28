@@ -37,7 +37,7 @@ use std::fmt::Write as _;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::GuiRowMenuEntry;
-use crate::window::components::checkbox_box::{CheckboxBox, CheckboxBoxElement};
+use crate::window::components::control::checkbox::{Checkbox, CheckboxLook};
 use crate::window::components::menu_card::MENU_CARD_STYLE;
 use crate::window::layout::region_set::MarkHandler;
 use crate::window::truncate::{TextStyle, Truncate};
@@ -194,16 +194,9 @@ pub fn QueueRowMenu(props: QueueRowMenuProps) -> Element {
                             // ahead of the label; a plain entry paints none
                             // and the label starts at the row's edge.
                             if let Some(checked) = entry.checked {
-                                CheckboxBox {
+                                Checkbox {
                                     checked,
-                                    element: CheckboxBoxElement::Span,
-                                    style: format!(
-                                        "width: 14px; height: 14px; margin-right: 8px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid var(--canvas-ordinal); background: {};",
-                                        if checked { "var(--canvas-accent)" } else { "transparent" }
-                                    ),
-                                    size: 10,
-                                    stroke_width: 3.0,
-                                    color: "var(--canvas-ink)".to_owned(),
+                                    look: CheckboxLook::Menu,
                                     aria_hidden: true,
                                 }
                             }

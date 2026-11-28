@@ -17,18 +17,22 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
-use crate::window::components::settings_button::SettingsButton;
+use crate::window::components::control::button::Button;
+use crate::window::components::control::pick_button::PickButton;
+use crate::window::components::control::switch::Switch;
+use crate::window::components::queue_row_menu::QueueRowMenu;
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_checkbox_grid::{CheckboxOption, SettingsCheckboxGrid};
-use crate::window::components::settings_pick_button::SettingsPickButton;
 use crate::window::components::settings_row::SettingsRow;
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, section_label, settings_pane,
 };
-use crate::window::components::settings_switch::SettingsSwitch;
 use crate::window::settings::entries::entry_id;
+use crate::window::settings::pick_menu::pick_value_label;
+use crate::window::settings::state::SettingsState;
 
 /// The one rows pane.
 #[component]
@@ -95,10 +99,18 @@ pub fn SettingsRows() -> Element {
                                     divider: index < setting_rows.len() - 1,
                                     cursor: row_cursor,
                                     if row.kind == GuiSettingRowKind::Toggle {
-                                        SettingsSwitch {
+                                        Switch {
                                             label: row.label.clone(),
                                             checked: row.flag.unwrap_or(false),
                                             onpress: Callback::new(move |()| switch_press.call(switch_id.clone())),
+                                            // The row's own marker: the markup the
+                                            // screen's tests read the toggle by.
+                                            attrs: vec![Attribute::new(
+                                                "data-settings-switch",
+                                                "",
+                                                None,
+                                                false,
+                                            )],
                                         }
                                     } else if row.kind == GuiSettingRowKind::Info {
                                         span {
@@ -107,16 +119,16 @@ pub fn SettingsRows() -> Element {
                                             "{row.value}"
                                         }
                                     } else if row.kind == GuiSettingRowKind::Pick {
-                                        SettingsPickButton {
+                                        PickRow {
                                             setting: row.key.clone(),
                                             label: row.label.clone(),
                                             value: row.value.clone(),
                                             onpress: Callback::new(move |()| pick_press.call(pick_id.clone())),
                                         }
                                     } else {
-                                        SettingsButton {
+                                        Button {
+                                            label: row.value.clone(),
                                             onpress: Some(Callback::new(move |()| cycle_press.call(cycle_id.clone()))),
-                                            "{row.value}"
                                         }
                                     }
                                 }
@@ -136,9 +148,9 @@ pub fn SettingsRows() -> Element {
                                 let action_press = onpress;
                                 let action_id = entry_id::setting(&row.key);
                                 rsx! {
-                                    SettingsButton {
+                                    Button {
+                                        label: row.label.clone(),
                                         onpress: Some(Callback::new(move |()| action_press.call(action_id.clone()))),
-                                        "{row.label}"
                                     }
                                 }
                             }
@@ -173,6 +185,105 @@ pub fn SettingsRows() -> Element {
             }
         }
     }
+}
+
+/// The props of a pick row's control.
+#[derive(Props, Debug, Clone, PartialEq)]
+struct PickRowProps {
+    /// The row's setting name, which `setValue` carries back.
+    setting: String,
+    /// The row's accessible name.
+    label: String,
+    /// The value the row shows now; the empty value paints as Any.
+    value: String,
+    /// A press on the control: the row's activation.
+    onpress: Callback<()>,
+}
+
+/// A pick row: CONTROL BASE's pick button, and the values menu it opens.
+///
+/// The open menu is this row's, from the Settings pick store: the Settings key
+/// router takes its Up, Down, Enter, and Esc while it is open, and one press
+/// outside closes it with no send. A press on the control or inside the menu is
+/// not an outside press, so both stop it at their own `pointerdown` — the
+/// control's stop is its own (it takes the handler as a prop), and the menu
+/// wraps its rows in one. Stopping alone would also swallow the screen root's
+/// cursor hide, so each handler hides the cursor first (`press_inside`): the
+/// behavior is "not an outside press", never "not a press at all".
+#[component]
+fn PickRow(props: PickRowProps) -> Element {
+    let settings = consume_context::<SettingsState>();
+    // The open menu, while it is this row's. A read (not a peek), so the
+    // control repaints when the router opens or closes the menu; the menu
+    // state is one row's values, never a frame.
+    let menu = settings
+        .pick_menu
+        .cloned()
+        .filter(|menu| menu.setting == props.setting);
+    let entries: Vec<GuiRowMenuEntry> = menu
+        .as_ref()
+        .map(|menu| {
+            menu.values
+                .iter()
+                .map(|candidate| GuiRowMenuEntry {
+                    label: pick_value_label(candidate).to_owned(),
+                    key_hint: None,
+                    destructive: false,
+                    checked: None,
+                    index: None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let aria = format!("{}: {}", props.label, pick_value_label(&props.value));
+    let select = settings.clone();
+    let button_press = settings.clone();
+    let menu_press = settings.clone();
+    let onpress = props.onpress;
+    rsx! {
+        div {
+            class: "relative flex-none",
+            "data-settings-pick": "{props.setting}",
+            PickButton {
+                value: pick_value_label(&props.value).to_owned(),
+                label: aria,
+                expanded: menu.is_some(),
+                onpress,
+                onpointerdown: Some(EventHandler::new(move |_| {
+                    press_inside(&button_press);
+                })),
+            }
+            if let Some(menu) = menu.as_ref() {
+                div {
+                    // A press inside the menu selects its entry; it is not an
+                    // outside press, so it does not reach the screen root's
+                    // close. The cursor hides, as every pointerdown did.
+                    onpointerdown: move |event: PointerEvent| {
+                        press_inside(&menu_press);
+                        event.stop_propagation();
+                    },
+                    QueueRowMenu {
+                        label: format!("{} values", props.label),
+                        cursor: Some(menu.cursor),
+                        entries: entries.clone(),
+                        top: "calc(100% + 4px)".to_owned(),
+                        right: Some("0".to_owned()),
+                        on_select: Some(Callback::new(move |index: usize| {
+                            select.select_pick_value(index);
+                        })),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A pointer press inside this row's pick controls (`hideSettingsCursor`): the
+/// cursor hide the screen runs on every pointerdown, presses on the pick
+/// controls included. The caller stops the press from reaching the screen
+/// root's close afterwards.
+fn press_inside(settings: &SettingsState) {
+    settings.hide_settings_cursor();
 }
 
 /// The F2 rows the content carries:
