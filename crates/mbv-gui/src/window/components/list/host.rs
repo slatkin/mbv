@@ -33,6 +33,9 @@ mod guides;
 mod hover_actions;
 mod thumb;
 
+#[cfg(test)]
+mod tests;
+
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
