@@ -373,7 +373,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 
 ### QUEUE and the single input system (`crates/mbv-gui` contract tests)
 
-- [ ] 13.34 QUEUE: a drop sends the move act with the slot and the insertion point, the hover
+- [x] 13.34 QUEUE: a drop sends the move act with the slot and the insertion point, the hover
   Play control replaces the duration (task 10.1).
 - [x] 13.35 Scrubber: a press seeks, a drag over the bar seeks, a drag off the bar seeks no
   more, a leave ends the drag (task 10.3).
