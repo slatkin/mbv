@@ -1824,7 +1824,7 @@ one handling:
 ### Library Hero and list shared pieces
 
 Invariant 30 (`docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md`)
-governs these. The Hero's shared layout (`src/window/components/library_hero_frame.rs`)
+governs these. The Hero's shared layout (`src/window/components/hero/frame.rs`)
 is the only Hero layout, for Home, Music, Shows, Podcasts,
 Audiobooks, Feeds, and Movies (gui-hero-design-polish D2). It paints, top to
 bottom: the backdrop layer, the header band, the detail block, and the bands.
