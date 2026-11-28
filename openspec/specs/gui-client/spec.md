@@ -858,7 +858,7 @@ No Library list, Hero tracklist, or Workspace table SHALL have a keyboard cursor
 
 ### Requirement: A collection dropdown selects the collections
 
-Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one collection dropdown in the list header. The dropdown SHALL offer All and one entry per collection: a Music group, a Podcast show, a Feeds subscription, or an Emby folder. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
+Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per collection: a Music group, a Podcast show, a Feeds subscription, or an Emby folder. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
 
 #### Scenario: Collections per destination
 
@@ -869,7 +869,12 @@ Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show o
 
 - **WHEN** Shows, Audiobooks, or a plain Emby library paints its list
 - **THEN** no collection dropdown shows
-- **AND** Shows paints its own single-choice view dropdown, which is not a collection filter
+- **AND** Shows and a plain Emby library paint their single-choice view dropdown, which is not a collection filter
+
+#### Scenario: Music paints no view dropdown
+
+- **WHEN** a Grouped Music destination paints its list
+- **THEN** no view dropdown shows and the collection dropdown is the only dropdown in the header
 
 #### Scenario: Two collections are checked
 
@@ -885,13 +890,18 @@ Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show o
 
 ### Requirement: The collection dropdown sits in the list header and no pill row remains
 
-The GUI Library panel SHALL show no pill row and no selector row between the top bar and the list in any destination. The dropdown trigger SHALL sit in the list header on the title's line, at the right end of the line, and SHALL show that it opens a menu. Where the destination shows a sort control, the trigger SHALL sit directly to the left of it, and the sort control SHALL be the line's rightmost item. The open dropdown SHALL open under its trigger, over the list.
+The GUI Library panel SHALL show no pill row and no selector row between the top bar and the list in any destination. The collection dropdown trigger SHALL sit in the list header on the title's line and SHALL show that it opens a menu. Where the destination paints a view dropdown, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger; otherwise it SHALL sit directly to the left of the sort control where one paints, and at the right end of the line where none does. The open dropdown SHALL open under its trigger, over the list.
 
 #### Scenario: Podcasts header
 
 - **WHEN** the Podcasts destination paints
 - **THEN** the list header's title line shows the Service mark at the left, the refresh button, the dropdown trigger, and the sort control at the right end, and nothing else
 - **AND** no row of pills or selector controls shows between the top bar and the list
+
+#### Scenario: A feed-group header paints both triggers
+
+- **WHEN** an Emby library in feed-group mode paints its All view
+- **THEN** the collection dropdown trigger sits directly to the left of the view dropdown trigger, and the sort control is the line's rightmost item
 
 #### Scenario: No destination paints a pill row
 
@@ -905,7 +915,7 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 
 ### Requirement: Each flat Library list has a sort control
 
-A plain Emby library, Audiobooks, Podcasts, Feeds, an Emby library in feed-group mode, and the Shows New view SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, the Shows All and Upcoming views, Search, and the Playlists screen SHALL show no sort control.
+A plain Emby library, Audiobooks, Podcasts, Feeds, an Emby library in feed-group mode, and the Shows New view SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, the Shows All and Upcoming views, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
 
 #### Scenario: A Movies library offers three sorts
 
@@ -927,9 +937,14 @@ A plain Emby library, Audiobooks, Podcasts, Feeds, an Emby library in feed-group
 - **WHEN** the Shows destination paints its New view
 - **THEN** the sort control shows Title, Newest, and Oldest, and Newest is active
 
+#### Scenario: A Favourites view shows no sort control
+
+- **WHEN** a Movies library paints its Favourites view
+- **THEN** no sort control shows
+
 ### Requirement: The sort control is the rightmost item of the title line
 
-The sort control SHALL sit on the list header's title line as its rightmost item. Where the title line holds a dropdown trigger, the collection dropdown or the Shows view dropdown, the sort control SHALL sit directly to the right of that trigger. The sort control SHALL NOT add a row between the top bar and the list.
+The sort control SHALL sit on the list header's title line as its rightmost item. Where the title line holds a view dropdown trigger, the sort control SHALL sit directly to the right of that trigger; where it holds only a collection dropdown trigger, the sort control SHALL sit directly to the right of that trigger. Where both dropdowns paint, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger. The sort control SHALL NOT add a row between the top bar and the list.
 
 #### Scenario: Podcasts title line
 
@@ -939,7 +954,12 @@ The sort control SHALL sit on the list header's title line as its rightmost item
 #### Scenario: A plain library title line
 
 - **WHEN** a Movies library paints
-- **THEN** the title line shows the Service mark at the left, then the refresh button, then the sort control at the right end
+- **THEN** the title line shows the Service mark at the left, then the refresh button, then the view dropdown trigger, then the sort control at the right end
+
+#### Scenario: A feed-group library title line
+
+- **WHEN** an Emby library in feed-group mode paints its All view
+- **THEN** the title line shows the Service mark at the left, then the refresh button, then the collection dropdown trigger, then the view dropdown trigger, then the sort control at the right end
 
 ### Requirement: A press selects one sort
 
@@ -1015,7 +1035,7 @@ The GUI Library list header of a Service destination SHALL show the destination'
 #### Scenario: Music shows the Emby mark
 
 - **WHEN** the user opens a Music destination
-- **THEN** the list header shows the Emby mark and no "Artists" title text, and the collection dropdown stays at the right end of the line
+- **THEN** the list header shows the Emby mark and no "Artists" title text
 
 #### Scenario: Shows shows the Emby mark under every view
 
@@ -1229,7 +1249,7 @@ Each Music group SHALL keep the album its Hero last showed while it was the only
 
 ### Requirement: Shows selects one view
 
-The GUI Shows destination's list header SHALL paint one dropdown with exactly three single-choice entries: All, New, and Upcoming, in that order. All SHALL be the default. A press on one entry SHALL replace the active entry and close the dropdown. The choice SHALL be a view of the destination and SHALL NOT be a collection set, a collection target, a collection filter, or a key binding. The TUI Client's Shows modes SHALL NOT change.
+The GUI Shows destination's list header SHALL paint one dropdown with exactly five single-choice entries: All, New, Upcoming, Favourite Shows, and Favourite Episodes, in that order. All SHALL be the default. A press on one entry SHALL replace the active entry and close the dropdown. The choice SHALL be a view of the destination and SHALL NOT be a collection set, a collection target, a collection filter, or a key binding. The saved launch state SHALL keep All, New, and Upcoming and SHALL restore any Favourites view as All. The TUI Client's Shows modes SHALL NOT change.
 
 #### Scenario: Shows opens on All
 
@@ -1241,6 +1261,17 @@ The GUI Shows destination's list header SHALL paint one dropdown with exactly th
 - **GIVEN** All is active and the view dropdown is open
 - **WHEN** the user presses New
 - **THEN** New is the only marked entry and the dropdown closes
+
+#### Scenario: The favourite views are the last entries
+
+- **WHEN** the user opens the Shows view dropdown
+- **THEN** it lists All, New, Upcoming, Favourite Shows, and Favourite Episodes, in that order
+
+#### Scenario: Favourites does not survive a restart
+
+- **GIVEN** Favourite Shows is the active Shows view when mbv quits
+- **WHEN** mbv starts again and opens the Shows destination
+- **THEN** the dropdown marks All
 
 ### Requirement: Shows paints the New and Upcoming lists
 
@@ -1469,12 +1500,12 @@ The artist page SHALL load the tracks of every album of the artist when the arti
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. A letter with no rows SHALL be disabled. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. A letter with no rows SHALL be disabled. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
 - **WHEN** a Movies library paints its list sorted by Title
-- **THEN** the list is flat and sorted by name, it shows the letter rail, and no collection dropdown shows
+- **THEN** the list is flat and sorted by name, it shows the letter rail, no collection dropdown shows, and the view dropdown marks All
 
 #### Scenario: A date sort hides the rail
 
@@ -1496,6 +1527,11 @@ A Library list sorted by name SHALL show letter headings and a letter rail from 
 
 - **WHEN** the user presses a disabled letter
 - **THEN** the list does not change
+
+#### Scenario: A Favourites view shows no rail
+
+- **WHEN** a Movies library paints its Favourites view
+- **THEN** the list shows no letter headings and no rail
 
 ### Requirement: The Hero shows the picked item with its actions
 
@@ -1581,7 +1617,7 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 ### Requirement: The Library Status bar shows hints and the location
 
-While the Library panel shows, a Library Status bar SHALL show under the Library column: the Search field on the left, and the location on the right: the destination, All or the names of the checked collections, and the picked item. The Music location names the picked album's title, or, while the Hero shows the artist page, the artist's name. The bar SHALL show no key hints. While prefix mode is armed, the armed state SHALL paint after the Search field, and the field and the location SHALL stay. The bar SHALL show no toast.
+While the Library panel shows, a Library Status bar SHALL show under the Library column: the Search field on the left, and the location on the right: the destination, All or the names of the checked collections, and the picked item. While a library's view is Favourites, Favourite Shows, or Favourite Episodes, the location SHALL name that view in place of the collection names. The Music location names the picked album's title, or, while the Hero shows the artist page, the artist's name. The bar SHALL show no key hints. While prefix mode is armed, the armed state SHALL paint after the Search field, and the field and the location SHALL stay. The bar SHALL show no toast.
 
 #### Scenario: Music has an album picked
 
@@ -1594,6 +1630,12 @@ While the Library panel shows, a Library Status bar SHALL show under the Library
 - **GIVEN** Music is active with Hip-Hop checked and the Hero shows the Beastie Boys artist page
 - **WHEN** the Library Status bar paints
 - **THEN** it shows the Search field and the location Music, Hip-Hop, Beastie Boys, and no key hints
+
+#### Scenario: A Favourites view names Favourites
+
+- **GIVEN** a Movies library is active and its Favourites view painting
+- **WHEN** the Library Status bar paints
+- **THEN** it shows the Search field and the location Movies, Favourites, and the picked favourite
 
 #### Scenario: Two collections are checked
 
@@ -2259,11 +2301,11 @@ The GUI Client SHALL offer no action that admits an item directly after the acti
 
 ### Requirement: A GUI tree list header shows Expand all and Collapse all
 
-The list header of the Music list and of the Shows All view SHALL show an Expand all button and a Collapse all button on its title line, directly to the left of the line's dropdown trigger. The Shows New and Upcoming views, and every other Library list, SHALL show neither button. The buttons SHALL NOT add a row between the top bar and the list.
+The list header of the Music All view and of the Shows All view SHALL show an Expand all button and a Collapse all button on its title line, directly to the left of the line's first dropdown trigger. The Shows New, Upcoming, Favourite Shows, and Favourite Episodes views and every other Library list, SHALL show neither button. The buttons SHALL NOT add a row between the top bar and the list.
 
 #### Scenario: Music title line
 
-- **WHEN** the Music destination paints
+- **WHEN** the Music destination paints its All view
 - **THEN** the title line shows the Service mark at the left, then the refresh button, Expand all, Collapse all, and the collection dropdown trigger at the right end
 
 #### Scenario: Shows All title line
@@ -2444,3 +2486,57 @@ A GUI row whose item carries a play state SHALL show its played or unplayed stat
 - **GIVEN** a Feeds entry row that offers hover controls
 - **WHEN** the pointer rests on the row
 - **THEN** the mark hides with the trailing text while the hover controls show
+
+### Requirement: Every non-music Emby library destination offers a Favourites view
+
+The GUI destination of every Emby library other than a Shows library or a Grouped Music library,
+meaning a plain library such as Movies or a non-grouped music library, SHALL paint a view dropdown
+in its list header with exactly two
+single-choice entries: All and Favourites, in that order. All SHALL be the default and the choice
+SHALL NOT be saved across a restart. A Grouped Music library, Audiobookshelf, and Feeds
+destinations SHALL paint no such dropdown.
+
+#### Scenario: Movies library
+
+- **WHEN** the user opens a Movies destination
+- **THEN** its list header shows a view dropdown that marks All and offers Favourites
+
+#### Scenario: Grouped Music library
+
+- **WHEN** the user opens a Grouped Music destination
+- **THEN** its list header shows no view dropdown
+
+#### Scenario: Audiobookshelf library
+
+- **WHEN** the user opens an Audiobookshelf destination
+- **THEN** its list header shows no view dropdown
+
+#### Scenario: Collection dropdown beside the view dropdown
+
+- **GIVEN** an Emby feed-group destination whose header paints a collection dropdown
+- **WHEN** the user presses Favourites
+- **THEN** the view dropdown marks Favourites and the collection dropdown is not painted
+- **WHEN** the user presses All
+- **THEN** both dropdowns paint and the earlier collection pick is kept
+
+### Requirement: A Favourites view replaces the destination's list column
+
+While a library's view is Favourites, the destination SHALL paint the Favourites list in the list
+column in place of that destination's All list, and the Hero SHALL show the selected favourite.
+Pressing All SHALL restore the All list with the selection and scroll it had before.
+
+#### Scenario: Return to All
+
+- **GIVEN** the user scrolled the Movies All list, then pressed Favourites
+- **WHEN** the user presses All
+- **THEN** the Movies list shows the same row selected at the same position as before
+
+#### Scenario: Hero follows a favourite
+
+- **WHEN** the user selects a favourite row
+- **THEN** the Hero shows that item
+
+#### Scenario: Hero follows a favourite series
+
+- **WHEN** the user selects a favourite series row
+- **THEN** the Hero shows that series
