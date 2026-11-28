@@ -341,7 +341,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   consumed (task 4.3).
 - [ ] 13.18 Stylesheet tokens: the window's stylesheet tests find each D10 token in
   `assets/app.css` (task 4.2).
-- [ ] 13.19 CONTROL BASE: press intent, disabled, hover look hook (task 4.4).
+- [x] 13.19 CONTROL BASE: press intent, disabled, hover look hook (task 4.4).
 - [ ] 13.20 FIELD BASE: draft, clear, commit, cancel, focus while open (task 4.8).
 - [ ] 13.21 POPUP BASE (MENU and DIALOG): anchor, outside press closes, the topmost entry takes
   the press, entry intent (task 4.9).
