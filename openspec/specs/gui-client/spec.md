@@ -534,7 +534,7 @@ The panel SHALL show one chip each for the video stream, the audio track, and th
 
 ### Requirement: The queue shows a row menu and drag reorder
 
-The queue header SHALL hold only what the requirement "The queue header holds the chooser and its controls" (`gui-queue-chooser`) names. Every row SHALL have the same fixed height and SHALL carry its queue ordinal, its title, and a right column. The right column SHALL show the item's duration in every row state, except while the row shows its hover Play control in its place. A row with progress (partly played, or now playing) SHALL show a progress ring after its title; the ring SHALL be the row's only progress mark and SHALL NOT add height to the row. The now-playing row's ring SHALL follow the playhead. Music is a no-progress media type: a music row SHALL show no ring, whether it is playing or not. A row SHALL show no time-left text and no start mark. A played row and an unplayed row SHALL each show its played or unplayed mark before the duration in the right column, as the requirement "Rows mark their played state" states; a partly played row is an unplayed row. The now-playing row SHALL keep its own look and SHALL show neither mark, and no row SHALL be struck through. Every queue edit SHALL be a request to the Player owner of the shown queue. The window content SHALL NOT change the canonical queue.
+The queue header SHALL hold only what the requirement "The queue header holds the chooser and its controls" (`gui-queue-chooser`) names. Every row SHALL have the same fixed height and SHALL carry its queue ordinal, its title, and a right column. The right column SHALL show the item's duration in every row state, except while the row shows its hover Play control in its place. A row with progress (partly played, or now playing) SHALL show a progress ring after its title; the ring SHALL be the row's only progress mark and SHALL NOT add height to the row. The now-playing row's ring SHALL follow the playhead. Music is exempt from played state: a music row SHALL show neither the played mark nor the unplayed mark and SHALL keep the ordinary title look, whatever played facts the item carries. A music row has no resume progress, so only the now-playing music row SHALL show a ring, and that ring SHALL follow the playhead. A row SHALL show no time-left text and no start mark. A played row and an unplayed row SHALL each show its played or unplayed mark before the duration in the right column, as the requirement "Rows mark their played state" states; a partly played row is an unplayed row. The now-playing row SHALL keep its own look and SHALL show neither mark, and no row SHALL be struck through. Every queue edit SHALL be a request to the Player owner of the shown queue. The window content SHALL NOT change the canonical queue.
 
 #### Scenario: Rows show their state
 
@@ -557,10 +557,15 @@ The queue header SHALL hold only what the requirement "The queue header holds th
 - **WHEN** the now-playing item plays on
 - **THEN** its row's ring advances with the playhead, and its right column keeps the item's duration
 
-#### Scenario: A music row shows no progress ring
+#### Scenario: A music row shows no played mark
 
-- **WHEN** the queue holds a music item, playing or not
-- **THEN** its row shows no progress ring, and its right column keeps the item's duration
+- **WHEN** the queue holds a music item that is not playing, whether the item carries a played flag or not
+- **THEN** its row shows no played mark, no unplayed mark, and no progress ring, and its right column keeps the item's duration
+
+#### Scenario: A playing music row shows the progress ring
+
+- **WHEN** the queue's now-playing item is music
+- **THEN** its row shows a progress ring that follows the playhead, and its right column keeps the item's duration
 
 #### Scenario: The queue header counts the queue
 
@@ -1494,7 +1499,7 @@ A Library list sorted by name SHALL show letter headings and a letter rail from 
 
 ### Requirement: The Hero shows the picked item with its actions
 
-The Hero SHALL show the picked album with its artist header, its square artwork, and its tracklist, or, while an artist is picked, the artist page that the requirement "A picked Music artist shows an artist page" states. The album Hero's header band SHALL show the artist and the selected collections, and SHALL NOT show the artist's album count or the artist's track count and total time: those facts belong to the artist page. The album's detail block SHALL show the album's track count and total time as fact pills. It SHALL offer Play, Shuffle, Enqueue with the key hint `a`, and More actions. Shuffle SHALL play the picked album's own items shuffled, as the album's menu Shuffle entry does, and SHALL leave the artist's other albums out of the queue. Play SHALL replace the queue and start the item without the TUI's populated-queue replace-confirm. The saved-playlist save/discard prompt SHALL still present, through the GUI's confirmation overlay. More actions SHALL open the item's menu. A tracklist row SHALL show the hover controls that the requirement "GUI Library rows show hover controls" defines, and a double-click on a tracklist row SHALL play that track, as it does in every Workspace list (Shows episodes, Audiobooks chapters, Feeds entries). The tracklist row of the track playing at the playhead SHALL show as the playing row, as the requirement "Library lists and Workspace tables paint through shared parts" states.
+The Hero SHALL show the picked album with its artist header, its square artwork, and its tracklist, or, while an artist is picked, the artist page that the requirement "A picked Music artist shows an artist page" states. The album Hero's header band SHALL show the artist and the selected collections, and SHALL NOT show the artist's album count or the artist's track count and total time: those facts belong to the artist page. The album's detail block SHALL show the album's track count and total time as fact pills. It SHALL offer Play, Shuffle, Enqueue with the key hint `a`, and More actions. Shuffle SHALL play the picked album's own items shuffled, as the album's menu Shuffle entry does, and SHALL leave the artist's other albums out of the queue. Play SHALL replace the queue and start the item without any confirmation prompt (user decision 2026-11-27: no confirmation stands before a queue replacement). More actions SHALL open the item's menu. A tracklist row SHALL show the hover controls that the requirement "GUI Library rows show hover controls" defines, and a double-click on a tracklist row SHALL play that track, as it does in every Workspace list (Shows episodes, Audiobooks chapters, Feeds entries). The tracklist row of the track playing at the playhead SHALL show as the playing row, as the requirement "Library lists and Workspace tables paint through shared parts" states.
 
 #### Scenario: The Hero paints a picked album
 
