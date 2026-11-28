@@ -774,3 +774,6 @@ fn seasons_choice(workspace: &GuiShowsWorkspace) -> GuiChoiceFrame {
             .collect(),
     }
 }
+
+#[cfg(test)]
+mod tests;
