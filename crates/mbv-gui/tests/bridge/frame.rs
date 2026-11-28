@@ -1,15 +1,15 @@
 mod settings_screen;
 
 use mbv_client_core::{
-    App, stub_app_with_playing_items, stub_app_with_playing_queue, stub_app_with_queue,
-    stub_app_with_unsaved_queue, transport_client_capabilities,
+    App, stub_app_with_playing_queue, stub_app_with_queue, stub_app_with_unsaved_queue,
+    transport_client_capabilities,
 };
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::GuiQueueFooter;
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
-use mbv_gui::bridge::frame::playback::{GuiQueuePlayback, GuiScrubberHover};
+use mbv_gui::bridge::frame::playback::GuiQueuePlayback;
 use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueRow, GuiQueueSummary, GuiSemanticState};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
 use mbv_gui::bridge::frame::theme::GuiRole;
@@ -19,7 +19,6 @@ use mbv_gui::gui_core::test_support::{stub_app_with_open_row_menu, stub_app_with
 use mbv_gui::sections::{SectionLedger, SectionSources};
 use mbv_queue::QueueItem;
 use mbv_surfaces::queue::QueueSurface;
-use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 use mbv_ui_model::queue_rows::queue_media_rows;
 
 /// The sections one ledger collect built (design D1). Each accessor reads the
@@ -58,10 +57,6 @@ impl Built {
         value(self.0.playback.as_ref())
     }
 
-    fn hover(&self) -> Option<&GuiScrubberHover> {
-        optional(self.0.hover.as_ref())
-    }
-
     fn footer(&self) -> &GuiQueueFooter {
         value(self.0.footer.as_ref())
     }
@@ -88,7 +83,7 @@ fn adopted_queue(app: &mut App) -> QueueSurface {
 /// The sections one ledger collect builds for `app` (design D2). The first
 /// collect holds nothing, and the gated sections carry their marks, so the
 /// batch carries every section.
-fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -> Built {
+fn built(app: &mut App, queue: &QueueSurface) -> Built {
     let mut ledger = SectionLedger::default();
     ledger.mark_all_gated();
     let mut core = GuiCore::new(std::mem::replace(app, stub_app_with_queue(0)));
@@ -99,7 +94,6 @@ fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -
     let batch = ledger.collect(SectionSources {
         core: &mut core,
         queue,
-        playback_surface: playback,
         now: std::time::Instant::now(),
     });
     core.publish_seeded_gui_state_for_test();
@@ -107,18 +101,11 @@ fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -
     Built(batch.expect("the first collect builds every section"))
 }
 
-/// The sections of `app` with `playback` as the Queue playback Surface state:
-/// the variant the scrubber hover tests use.
-fn frame_with_playback_surface(app: &mut App, playback: &QueuePlaybackSurface) -> Built {
-    let queue = adopted_queue(app);
-    built(app, &queue, playback)
-}
-
 /// The sections of `app` after one tick. The Queue Surface state adopts the
 /// projection's rows and cursor, as the TUI's Queue component does.
 fn frame_after_tick(app: &mut App) -> Built {
     let queue = adopted_queue(app);
-    built(app, &queue, &QueuePlaybackSurface::new())
+    built(app, &queue)
 }
 
 /// The sections of `app` after routing `keys` through the GUI Client's routing
@@ -421,43 +408,4 @@ fn track_popover_frame_marks_the_playing_audio_track() {
             chosen: true,
         }]
     );
-}
-
-/// The scrubber's hover preview rides the frame (add-tauri-gui-client row
-/// 6.4, design D4): the Surface state's hover fraction projects with the
-/// time it names at the position.
-#[test]
-fn the_scrubber_hover_projects_its_time() {
-    let item = slot_item("Playing", 20 * 60 * TICKS_PER_SECOND, 0, false);
-    let mut app = stub_app_with_playing_items(vec![item]);
-    let mut playback = QueuePlaybackSurface::new();
-    playback.set_scrubber_hover(Some(0.75));
-
-    let frame = frame_with_playback_surface(&mut app, &playback);
-
-    let hover = frame.hover().expect("the frame carries the hover");
-    assert_eq!(hover.fraction, 0.75);
-    // The frame carries the hover's time formatted by the TUI's shared
-    // duration formatter, not the raw ticks.
-    assert_eq!(hover.time_label, "15:00");
-}
-
-/// The hover preview names the time under the pointer, and it carries no tile
-/// while the App holds no cached sheet for that position (task 6.7). A pointer
-/// off the bar carries no hover at all.
-#[test]
-fn the_scrubber_hover_names_its_time_without_a_cached_sheet() {
-    let item = slot_item("Playing", 20 * 60 * TICKS_PER_SECOND, 0, false);
-    let mut app = stub_app_with_playing_items(vec![item]);
-    let mut playback = QueuePlaybackSurface::new();
-    playback.set_scrubber_hover(Some(0.25));
-    let queue = adopted_queue(&mut app);
-    let hover = built(&mut app, &queue, &playback)
-        .hover()
-        .cloned()
-        .expect("the hover rides the section");
-    assert_eq!(hover.fraction, 0.25);
-
-    let away = QueuePlaybackSurface::new();
-    assert!(built(&mut app, &queue, &away).hover().is_none());
 }

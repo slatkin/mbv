@@ -2,8 +2,8 @@
 //! region (design D4). It carries the whole visible rows of each list.
 //!
 //! The target ids mirror the surface hit target enums variant for variant:
-//! `QueueTargetId` names `QueueHitTarget`, `QueuePlaybackTargetId` names
-//! `QueuePlaybackHitTarget`, and `StatusBarTargetId` names `StatusBarHitTarget`.
+//! `QueueTargetId` names `QueueHitTarget` and `QueuePlaybackTargetId` names
+//! `QueuePlaybackHitTarget`.
 
 /// One layout report (design D4). The window sends it after each paint that
 /// moved a region.
@@ -54,8 +54,6 @@ pub enum RegionTarget {
     Queue(QueueTargetId),
     /// A Queue playback region.
     QueuePlayback(QueuePlaybackTargetId),
-    /// A Status bar region.
-    StatusBar(StatusBarTargetId),
     /// A pre-attach screen's button (design D9). The mismatch state's window
     /// paints Restart and Quit; before attach the core thread resolves them
     /// itself, so the press routes to the campaign, not to a surface leaf.
@@ -112,7 +110,6 @@ impl RegionTarget {
                 | QueueTargetId::RenameQueue,
             )
             | Self::QueuePlayback(_)
-            | Self::StatusBar(_)
             | Self::Attach(_) => false,
         }
     }
@@ -236,15 +233,4 @@ pub enum QueuePlaybackTargetId {
     /// One row of the open track popover: the choice's index in the
     /// popover's `choices` list.
     TrackPopoverChoice(usize),
-}
-
-/// The Status bar target ids, mirroring `StatusBarHitTarget`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StatusBarTargetId {
-    /// The volume pill.
-    VolumePill,
-    /// The mute pill.
-    MutePill,
-    /// The visual-mode indicator.
-    VisualClear,
 }

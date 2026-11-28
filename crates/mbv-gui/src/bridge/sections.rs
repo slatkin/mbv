@@ -14,7 +14,7 @@ use super::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use super::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
 use super::frame::list::GuiListFrame;
 use super::frame::overlay::GuiOverlayFrame;
-use super::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
+use super::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use super::frame::queue::{GuiQueue, GuiQueueSummary};
 use super::frame::settings::GuiSettingsFrame;
 use super::frame::theme::GuiTheme;
@@ -51,12 +51,9 @@ pub struct GuiSectionBatch {
     pub panel: Option<GuiSection<GuiPanelToggles>>,
     /// The open menu or popover, `null` while none is open.
     pub overlay: Option<GuiSection<Option<GuiOverlayFrame>>>,
-    /// The transport band's facts, without the hover preview and without the
-    /// playhead facts (design D5: they ride the `playhead` anchor).
+    /// The transport band's facts, without the playhead facts (design D5:
+    /// they ride the `playhead` anchor).
     pub playback: Option<GuiSection<GuiQueuePlayback>>,
-    /// The scrubber's hover preview, `null` while the pointer is away from the
-    /// bar.
-    pub hover: Option<GuiSection<Option<GuiScrubberHover>>>,
     /// The Queue footer's status pills.
     pub footer: Option<GuiSection<GuiQueueFooter>>,
     /// The Status bar projection.

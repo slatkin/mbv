@@ -5,7 +5,7 @@
 
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{ConfirmTargetId, DaemonLostTargetId, RegionTarget};
-use crate::leaves::{PlaybackLeaf, QueueLeaf, TransportAvailability, status_bar_act};
+use crate::leaves::{PlaybackLeaf, QueueLeaf, TransportAvailability};
 
 use super::CoreThread;
 
@@ -58,11 +58,6 @@ impl CoreThread {
                 );
                 if let Some(msg) = leaf.act(target, act.gesture) {
                     core.handle_gui_surface_msg(msg);
-                }
-            }
-            RegionTarget::StatusBar(_) => {
-                if let Some(msg) = status_bar_act(target, act.gesture) {
-                    self.core.handle_gui_surface_msg(msg);
                 }
             }
             // The overlay buttons are the core's own targets: a press answers

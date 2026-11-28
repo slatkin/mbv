@@ -28,7 +28,6 @@ use std::time::{Duration, Instant};
 use crate::gui_core::GuiCore;
 use mbv_client_core::QueuePlaybackProjection;
 use mbv_surfaces::queue::QueueSurface;
-use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
@@ -37,10 +36,9 @@ use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
 use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiScrubberHover, card_artwork_ref,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, card_artwork_ref,
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
-use crate::bridge::frame::scrubber_hover;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -58,7 +56,6 @@ pub enum Section {
     Panel,
     Overlay,
     Playback,
-    Hover,
     Footer,
     Status,
     Toasts,
@@ -90,9 +87,8 @@ pub struct SentRevisions {
 }
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
-/// projections the sections carry (and whose gated builds start their loads),
-/// the Queue Surface state, and the Queue playback Surface state
-/// (for the scrubber hover).
+/// projections the sections carry (and whose gated builds start their loads)
+/// and the Queue Surface state.
 #[derive(Debug)]
 pub struct SectionSources<'a> {
     /// The GUI Client's core the sections read.
@@ -100,9 +96,6 @@ pub struct SectionSources<'a> {
     /// The Queue Surface state. The caller has already adopted the Queue
     /// projection into it for this tick.
     pub queue: &'a QueueSurface,
-    /// The Queue playback Surface state: the scrubber hover the last pointer
-    /// move resolved.
-    pub playback_surface: &'a QueuePlaybackSurface,
     /// The tick's clock: the deadline reads compare against it (design D3 rule
     /// 3).
     pub now: Instant,
@@ -199,7 +192,6 @@ pub struct SectionLedger {
     panel: Slot<GuiPanelToggles>,
     overlay: Slot<Option<GuiOverlayFrame>>,
     playback: Slot<GuiQueuePlayback>,
-    hover: Slot<Option<GuiScrubberHover>>,
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
     toasts: Slot<GuiToasts>,
@@ -245,7 +237,6 @@ impl Default for SectionLedger {
             panel: Slot::default(),
             overlay: Slot::default(),
             playback: Slot::default(),
-            hover: Slot::default(),
             footer: Slot::default(),
             status: Slot::default(),
             toasts: Slot::default(),
@@ -337,7 +328,6 @@ impl SectionLedger {
         self.panel.release();
         self.overlay.release();
         self.playback.release();
-        self.hover.release();
         self.footer.release();
         self.status.release();
         self.toasts.release();
@@ -354,16 +344,11 @@ impl SectionLedger {
     /// the window does not hold, or `None` when it holds all of them. Consumes
     /// the marks.
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
-        let SectionSources {
-            core,
-            queue,
-            playback_surface,
-            now,
-        } = sources;
+        let SectionSources { core, queue, now } = sources;
         let mut marked = std::mem::take(&mut self.marked);
         // One playback projection read feeds the playback section, the overlay,
-        // the hover's tick, the settings build, and the target-choice compare,
-        // so they cannot disagree.
+        // the settings build, and the target-choice compare, so they cannot
+        // disagree.
         let playback = core.app().queue_playback_projection();
         self.deadlines.sample(core, &playback, now, &mut marked);
         // The frame's reset counter is read before the core's longer read
@@ -394,8 +379,6 @@ impl SectionLedger {
                 .as_ref()
                 .map(GuiOverlayFrame::from),
         );
-        self.hover
-            .adopt(scrubber_hover(playback_surface.scrubber_hover(), &playback));
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
         let app = core.app();
         // The GUI-only facts (gui-art-player-overlay design D5, D7): the
@@ -507,7 +490,6 @@ impl SectionLedger {
             panel: self.panel.take(),
             overlay: self.overlay.take(),
             playback: self.playback.take(),
-            hover: self.hover.take(),
             footer: self.footer.take(),
             status: self.status.take(),
             toasts: self.toasts.take(),

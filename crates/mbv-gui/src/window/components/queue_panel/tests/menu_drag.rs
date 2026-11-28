@@ -18,8 +18,7 @@ use crate::window::components::queue_panel::{LIST_TOP_GAP_PX, MENU_OVERLAP_PX, R
 #[test]
 fn the_open_row_menu_paints_the_canvas_chrome_hints_and_destructive_entry() {
     let rows = vec![item(1)];
-    let mut rows_frame = queue(rows);
-    rows_frame.hover = Some(1);
+    let rows_frame = queue(rows);
     let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), Some(row_menu()));
 
     let menu_style = fixture.style_of("[data-row-menu]");
@@ -93,7 +92,6 @@ fn the_open_row_menu_paints_the_canvas_chrome_hints_and_destructive_entry() {
 fn the_open_menu_overlaps_the_bottom_edge_of_the_row_its_anchor_slot_names() {
     let rows = vec![item(1), item(2), item(3)];
     let mut rows_frame = queue(rows);
-    rows_frame.hover = Some(3);
     rows_frame.cursor = Some(1);
     let fixture = built_with_frame(queue_panel_app, rows_frame, summary(), Some(row_menu()));
 

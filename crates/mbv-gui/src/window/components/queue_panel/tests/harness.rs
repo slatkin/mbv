@@ -50,8 +50,7 @@ pub(super) const SECOND: i64 = 10_000_000;
 /// it with the shared formatter, so the assertion holds in every zone.
 pub(super) const WALL_MS: i64 = 1_700_000_000_000;
 
-/// A queue of `rows`, no cursor, marks, active slot, start slot, hover, or
-/// drag.
+/// A queue of `rows`, no cursor, marks, active slot, or start slot.
 pub(super) fn queue(rows: Vec<GuiQueueRow>) -> GuiQueue {
     let empty = rows.is_empty();
     GuiQueue {
@@ -60,8 +59,6 @@ pub(super) fn queue(rows: Vec<GuiQueueRow>) -> GuiQueue {
         cursor: None,
         marks: Vec::new(),
         active: None,
-        hover: None,
-        drag: None,
     }
 }
 

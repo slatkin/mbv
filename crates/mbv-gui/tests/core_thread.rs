@@ -163,7 +163,6 @@ impl Held {
         held.panel = batch.panel.or(held.panel.take());
         held.overlay = batch.overlay.or(held.overlay.take());
         held.playback = batch.playback.or(held.playback.take());
-        held.hover = batch.hover.or(held.hover.take());
         held.footer = batch.footer.or(held.footer.take());
         held.status = batch.status.or(held.status.take());
         held.toasts = batch.toasts.or(held.toasts.take());

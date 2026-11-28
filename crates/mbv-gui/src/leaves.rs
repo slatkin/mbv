@@ -18,16 +18,13 @@ use mbv_surfaces::gesture::ClickSelection;
 use mbv_surfaces::media_list::{MediaListOperation, RowIntent};
 use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::context_menu::ContextMenuTargets;
-use mbv_ui_model::playback::VOLUME_STEP;
 use mbv_ui_msg::{
     ComponentId, KeyEvent, LeafKeyResult, Msg, PlaybackRequest, QueueMove, ShellRequest,
     TrackChipKind,
 };
 
 use crate::bridge::intent::GuiPointerGesture;
-use crate::bridge::layout::{
-    QueuePlaybackTargetId, QueueTargetId, RegionTarget, StatusBarTargetId,
-};
+use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
 use crate::painted_choices::PaintedChoices;
 
 /// The wheel act's one notch as the Surface state's whole step (design D8):
@@ -63,7 +60,6 @@ pub(crate) fn row_region_target(target: &RegionTarget) -> Option<QueueSlotId> {
             | QueueTargetId::QueueChooserPeer,
         )
         | RegionTarget::QueuePlayback(_)
-        | RegionTarget::StatusBar(_)
         | RegionTarget::Confirm(_)
         | RegionTarget::DaemonLost(_)
         | RegionTarget::Attach(_) => None,
@@ -219,7 +215,6 @@ impl<'a> QueueLeaf<'a> {
             // The TUI's pill opens the Playlists overlay.
             RegionTarget::Queue(QueueTargetId::PlaylistPill)
             | RegionTarget::QueuePlayback(_)
-            | RegionTarget::StatusBar(_)
             // A confirm button and a daemon-lost dialog's button resolve in
             // the core's own route_pointer arm, never through a surface
             // leaf.
@@ -477,49 +472,6 @@ impl GuiSurfaceLeaf for PlaybackLeaf<'_> {
         // for the GUI-only row move to address.
         None
     }
-}
-
-/// The act the window reports for one painted pill (design D8): the volume
-/// pill takes the wheel, the mute pill takes a press, and every other gesture
-/// and target resolves to nothing.
-///
-/// The volume pill takes the uniform wheel step as one shared [`VOLUME_STEP`]
-/// per notch (the TUI's wheel mapping), and the mute pill toggles mute on a
-/// press. The visual-mode indicator's clear action is a shell-level projection
-/// the GUI sections do not carry — the status projection names the armed pill
-/// and the toast only — so no target can report it until a later slice carries
-/// the fact.
-pub(crate) fn status_bar_act(target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
-    match gesture {
-        GuiPointerGesture::Wheel(delta) => scroll(&target, wheel_step(delta)),
-        GuiPointerGesture::Press => press(&target),
-        GuiPointerGesture::DoubleClick
-        | GuiPointerGesture::Context
-        | GuiPointerGesture::Seek(_) => None,
-    }
-}
-
-/// The volume step a wheel over the volume pill takes: scroll up raises the
-/// volume, scroll down lowers it, one shared step per notch. A zero amount
-/// moves nothing.
-fn scroll(target: &RegionTarget, delta: i64) -> Option<Msg> {
-    if !matches!(
-        target,
-        RegionTarget::StatusBar(StatusBarTargetId::VolumePill)
-    ) || delta == 0
-    {
-        return None;
-    }
-    let step = if delta < 0 { VOLUME_STEP } else { -VOLUME_STEP };
-    Some(Msg::Playback(PlaybackRequest::VolumeDelta(step)))
-}
-
-/// The mute pill's press: the same `ToggleMute` the `m` key dispatches. The
-/// visual-mode indicator's clear action is a shell-level projection the GUI
-/// sections do not carry, so no other pill acts.
-fn press(target: &RegionTarget) -> Option<Msg> {
-    matches!(target, RegionTarget::StatusBar(StatusBarTargetId::MutePill))
-        .then_some(Msg::Playback(PlaybackRequest::ToggleMute))
 }
 
 #[cfg(test)]

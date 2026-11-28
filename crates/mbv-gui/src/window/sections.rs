@@ -22,7 +22,7 @@ use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
 use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiQueuePlayback, GuiScrubberHover, GuiTransportAvailability,
+    GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
@@ -58,13 +58,9 @@ pub struct Sections {
     pub panel: Signal<GuiPanelToggles>,
     /// The open menu or popover, `None` while none is open.
     pub overlay: Signal<Option<GuiOverlayFrame>>,
-    /// The transport band's facts, without the hover preview and without the
-    /// playhead facts (D6: they ride the `playhead` anchor,
-    /// `window/playhead.rs`).
+    /// The transport band's facts, without the playhead facts (D6: they ride
+    /// the `playhead` anchor, `window/playhead.rs`).
     pub playback: Signal<GuiQueuePlayback>,
-    /// The scrubber's hover preview, `None` while the pointer is away from
-    /// the bar.
-    pub hover: Signal<Option<GuiScrubberHover>>,
     /// The Queue footer's status pills.
     pub footer: Signal<GuiQueueFooter>,
     /// The Status bar projection.
@@ -117,7 +113,6 @@ struct Held {
     panel: Option<u64>,
     overlay: Option<u64>,
     playback: Option<u64>,
-    hover: Option<u64>,
     footer: Option<u64>,
     status: Option<u64>,
     toasts: Option<u64>,
@@ -151,7 +146,6 @@ impl Sections {
             panel: Signal::new(fresh_panel()),
             overlay: Signal::new(None),
             playback: Signal::new(fresh_playback()),
-            hover: Signal::new(None),
             footer: Signal::new(fresh_footer()),
             status: Signal::new(fresh_status()),
             toasts: Signal::new(fresh_toasts()),
@@ -189,7 +183,6 @@ impl Sections {
             panel,
             overlay,
             playback,
-            hover,
             footer,
             status,
             toasts,
@@ -211,7 +204,6 @@ impl Sections {
         write(panel.as_ref(), &mut held.panel, self.panel);
         write(overlay.as_ref(), &mut held.overlay, self.overlay);
         write(playback.as_ref(), &mut held.playback, self.playback);
-        write(hover.as_ref(), &mut held.hover, self.hover);
         write(footer.as_ref(), &mut held.footer, self.footer);
         write(status.as_ref(), &mut held.status, self.status);
         write(toasts.as_ref(), &mut held.toasts, self.toasts);
@@ -278,8 +270,6 @@ fn fresh_queue() -> GuiQueue {
         cursor: None,
         marks: Vec::new(),
         active: None,
-        hover: None,
-        drag: None,
     }
 }
 

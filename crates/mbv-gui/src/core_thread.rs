@@ -641,7 +641,6 @@ impl CoreThread {
         let batch = self.ledger.collect(SectionSources {
             core: &mut self.core,
             queue: &self.queue,
-            playback_surface: &self.playback,
             now: Instant::now(),
         });
         let Some(batch) = batch else {

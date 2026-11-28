@@ -20,7 +20,7 @@ use mbv_client_core::NowPlayingMediaKind;
 
 use super::super::art_stage::{ControlRow, ControlRowHandles};
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiScrubberHover, GuiTransportAvailability,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::window::clock::Clock;
 use crate::window::playhead::{Playhead, Times};
@@ -74,14 +74,6 @@ fn playing() -> GuiQueuePlayback {
         track_chips: None,
         target_choices: Vec::new(),
         controls: GuiPlayerControls::default(),
-    }
-}
-
-/// The hovered scrubber preview the `hover` section carries.
-fn hovered(fraction: f64) -> GuiScrubberHover {
-    GuiScrubberHover {
-        fraction,
-        time_label: "1:40".to_owned(),
     }
 }
 
@@ -140,32 +132,6 @@ impl Fixture {
         out
     }
 
-    /// Every painted node's `style` attribute.
-    fn styles(&self) -> Vec<String> {
-        use blitz_dom::traversal::TreeTraverser;
-        let dom = self.doc.inner();
-        TreeTraverser::new(&dom)
-            .filter_map(|id| {
-                let node = dom.get_node(id)?;
-                node.attr(local_name!("style")).map(str::to_owned)
-            })
-            .collect()
-    }
-
-    /// The `style` attribute of the node the selector names.
-    fn style_of(&self, selector: &str) -> String {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")
-            .unwrap_or_else(|| panic!("{selector} paints"));
-        dom.get_node(id)
-            .expect("the node is in the document")
-            .attr(local_name!("style"))
-            .expect("the node carries a style")
-            .to_owned()
-    }
-
     /// The `class` attribute of the node the selector names.
     fn class_of(&self, selector: &str) -> Option<String> {
         let dom = self.doc.inner();
@@ -195,14 +161,6 @@ impl Fixture {
         self.doc
             .vdom
             .in_runtime(move || sections.playback.set(playback));
-        self.poll_until_idle();
-    }
-
-    /// Write the `hover` section, as the drain task would, and let the
-    /// re-render land.
-    fn set_hover(&mut self, hover: Option<GuiScrubberHover>) {
-        let mut sections = self.sections.clone();
-        self.doc.vdom.in_runtime(move || sections.hover.set(hover));
         self.poll_until_idle();
     }
 
@@ -281,47 +239,4 @@ fn the_transport_row_paints_the_elapsed_and_remaining_clocks() {
     assert!(text.contains("1:00"), "{text}");
     assert!(text.contains("\u{2212}2:20"), "{text}");
     assert!(!text.contains("ends"), "{text}");
-}
-
-/// Contract (`gui-queue-panel-redesign` design D4, task 4.2a): the bar's
-/// hover tip reads the hovered time alone, with no trickplay frame and no
-/// chapter label; and the hover chrome carries the 6 px track, the played
-/// fill at its fraction, and the 16 px thumb (`main` audits 10–12).
-#[test]
-fn the_scrubber_paints_the_hover_time_tip_with_no_frame_and_no_chapter() {
-    let mut fixture = built();
-    fixture.set_playback(playing());
-    fixture.stamp(GuiPlayhead {
-        active: true,
-        active_slot: Some(1),
-        position_ticks: 60 * SECOND,
-        runtime_ticks: 200 * SECOND,
-        paused: false,
-    });
-    fixture.set_hover(Some(hovered(0.75)));
-
-    let text = fixture.text();
-    assert!(text.contains("1:40"), "{text}");
-    assert!(
-        !fixture
-            .styles()
-            .iter()
-            .any(|style| style.contains("background-image")),
-        "no trickplay frame paints: {:?}",
-        fixture.styles()
-    );
-    assert!(!text.contains("Ch."), "no chapter label paints: {text}");
-    // The block's lengths carry the control rows' scale (design D3 of
-    // `gui-art-player-overlay`), so they multiply by `--player-scale`.
-    assert!(
-        fixture
-            .style_of("[data-track]")
-            .contains("height: calc(6px * var(--player-scale))")
-    );
-    assert!(fixture.style_of("[data-played]").contains("width: 30%"));
-    assert!(
-        fixture
-            .style_of("[data-thumb]")
-            .contains("width: calc(16px * var(--player-scale))")
-    );
 }

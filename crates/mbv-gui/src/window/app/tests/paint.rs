@@ -139,8 +139,6 @@ fn queue() -> GuiQueue {
         cursor: Some(1),
         marks: Vec::new(),
         active: Some(2),
-        hover: Some(2),
-        drag: None,
     }
 }
 
