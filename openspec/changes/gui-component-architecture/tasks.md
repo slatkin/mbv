@@ -328,7 +328,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 ### Resolve acts (`gui_core` resolve tests)
 
 - [x] 13.11 Music: press, activate, toggle, menu, row actions, header acts (task 3.1).
-- [ ] 13.12 Shows: All, New, Upcoming; an Upcoming row resolves no act (task 3.2).
+- [x] 13.12 Shows: All, New, Upcoming; an Upcoming row resolves no act (task 3.2).
 - [ ] 13.13 Home and Emby, Favourites included (task 3.3).
 - [ ] 13.14 Audiobooks, Podcasts, and Feeds (task 3.4).
 - [ ] 13.15 Playlists: open, toggle, rename, delete, row actions, item actions (task 3.5).
