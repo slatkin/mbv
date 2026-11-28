@@ -136,7 +136,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   data), and move `library_top_bar`, `library_list_header`, `queue_header`,
   `library_status_bar`, `settings_status_bar`, and `queue_footer` onto it. Verify: `make checks
   PKG=mbv-gui` passes.
-- [ ] 4.13 Add SETTINGS ROW (`settings_row.rs`), and move `settings_row`,
+- [x] 4.13 Add SETTINGS ROW (`settings_row.rs`), and move `settings_row`,
   `settings_rows`, `settings_entry_row`, `settings_card`, and `settings_checkbox_grid` onto it;
   `settings_feeds`, `settings_services`, `settings_sessions`, `settings_keys`,
   `settings_library`, `settings_sidebar`, and `settings_screen` become composites. Verify:
