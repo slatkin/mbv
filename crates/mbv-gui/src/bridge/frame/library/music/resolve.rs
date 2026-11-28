@@ -17,8 +17,9 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
-use crate::gui_core::GuiLibraryMenuRow;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
+use crate::gui_core::{GuiLibraryMenuRow, artist_rows_in_view_id};
+use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::super::collections::GuiCollectionsFrame as _;
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
@@ -65,8 +66,8 @@ enum MusicListRow<'a> {
 /// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the
 /// Expand all and Collapse all presses, the row menu's position), the act names
 /// no row of the carried union (a letter heading, or a key a repaint no longer
-/// holds), the row offers no such control, or Music does not accept the act at
-/// all (`Rename`, and `RowsInView`, whose report LIST BASE owns).
+/// holds), the row offers no such control, or Music does not accept the act
+/// at all (`Rename`).
 #[must_use]
 pub fn resolve(context: &GuiMusicListContext<'_>, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     match act {
@@ -77,10 +78,36 @@ pub fn resolve(context: &GuiMusicListContext<'_>, act: &GuiListAct) -> Option<Gu
         GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
         GuiListAct::Header(act) => header(context, *act),
         GuiListAct::Choose(id, key) => choose(context.list, id, key),
-        // Music carries no rename draft, its rows never reorder, and the
-        // rows-in-view report belongs to LIST BASE (design D3).
-        GuiListAct::Rename(..) | GuiListAct::Reorder(..) | GuiListAct::RowsInView(_) => None,
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(context.list, keys)),
+        // Music carries no rename draft, and its rows never reorder.
+        GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
     }
+}
+
+/// The rows in view the list paints (design D3): the Music scope's report,
+/// with each painted artist row's identity — the encoding the row-art fetch
+/// matches, which differs from the neutral row key the act carries. The tree's
+/// only row art is the artist row's thumb (gui-delineated-rows design D7): a
+/// nested album or track row names no thumb, and a heading names no item, so
+/// they carry no fetch.
+fn rows_in_view(list: &GuiMusicList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| artist_row(list, key))
+        .map(|artist| artist_rows_in_view_id(&ArtistKey::from(artist.artist_key.clone())))
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScopeFrame::Music,
+        ids,
+    }
+}
+
+/// The artist row the key names, or `None` for a nested row, a heading, or a
+/// key a repaint no longer holds.
+fn artist_row<'a>(list: &'a GuiMusicList, key: &GuiRowKey) -> Option<&'a GuiMusicArtistFrame> {
+    list.artists
+        .iter()
+        .find(|artist| gui_artist_row_id(&artist.artist_key) == key.as_str())
 }
 
 /// A press picks the row (gui-music-artist-page design D6): an artist row picks

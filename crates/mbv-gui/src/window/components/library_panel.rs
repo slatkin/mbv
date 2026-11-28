@@ -5,9 +5,10 @@
 //! the Hero mounts as an overlay over the list once an item is picked. The top
 //! bar is the window's global header above both columns, so the panel mounts
 //! none (design D7 of `move-playback-header-into-queue-footer`). The active destination decides which painters mount
-//! (design D12): Music paints the union list and the album Hero (the Home Hero
+//! (design D12): Music paints its artist tree through TREE
+//! (`gui-component-architecture` task 7.2) and the album Hero (the Home Hero
 //! mounts with row 7.5); Home paints its flat list through LIBRARY LIST
-//! (`gui-component-architecture` task 6.4) and its Hero, with no letter rail
+//! (task 6.4) and its Hero, with no letter rail
 //! and no Workspace; Shows paints its series list with the letter rail and
 //! the series Hero with its Workspace; a plain Emby library paints its list and
 //! its Favourites view through LIBRARY LIST (task 6.4b) and its Hero with no
@@ -21,8 +22,7 @@
 //! collections frame to its header.
 //!
 //! The panel's interaction state lives in
-//! [`crate::window::library::state`] and its keys in
-//! [`crate::window::library::keys`], the state of a list the levels paint in the
+//! [`crate::window::library::state`], the state of a list the levels paint in the
 //! window's list map ([`crate::window::list_states::ListStates`]), and the
 //! position a right-press opens a menu at in
 //! [`crate::window::menu_anchor::MenuAnchor`], so this shell holds no state of
@@ -59,12 +59,11 @@ use crate::window::components::library_feeds_hero::LibraryFeedsHero;
 use crate::window::components::library_hero::LibraryHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
 use crate::window::components::library_home_hero::LibraryHomeHero;
-use crate::window::components::library_list::LibraryList;
 use crate::window::components::library_podcasts_hero::LibraryPodcastsHero;
 use crate::window::components::library_shows_hero::LibraryShowsHero;
 use crate::window::components::library_shows_list::LibraryShowsList;
 use crate::window::components::library_status_bar::LibraryStatusBar;
-use crate::window::components::list::LibraryListView;
+use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::MenuEntry;
@@ -136,6 +135,18 @@ fn neutral_list(neutral: Option<&GuiLibrarySection>) -> Element {
     }
 }
 
+/// The TREE level's mount of the neutral section (`gui-component-`
+/// `architecture` task 7.2): a Tree `GuiListFrame` paints through the tree
+/// level, whose expansion machine opens and closes the frame's nodes.
+fn neutral_tree_list(neutral: Option<&GuiLibrarySection>) -> Element {
+    match neutral {
+        Some(section) => rsx! {
+            LibraryTreeView { frame: section.list.clone() }
+        },
+        None => rsx! {},
+    }
+}
+
 /// The active destination's list painter (row 7.7): the list the former client
 /// panel mounts for the pair's destination. Every list reads its carried
 /// frames from the section store itself, so a panel repaint never
@@ -145,16 +156,16 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
     // destination's own list (emby-favourites design D6): the All list's stores
     // are untouched, so pressing All paints it as it was. The plain Emby
     // library paints it through LIBRARY LIST from task 6.4b, and the Shows
-    // destination from task 6.4c.
+    // destination from task 6.4c. Music paints its tree through TREE (task
+    // 7.2): the levels take the neutral section's frame.
     if pair.favourites().is_some() {
         return neutral_list(neutral);
     }
     match pair {
-        LibraryPair::Music(..) => rsx! {
-            LibraryList {}
-        },
         // Home, the plain Emby library, Audiobooks, Podcasts, and Feeds paint
-        // through LIBRARY LIST (tasks 6.4a, 6.4b, 6.4c).
+        // through LIBRARY LIST (tasks 6.4a, 6.4b, 6.4c); Music's tree paints
+        // through TREE (task 7.2).
+        LibraryPair::Music(..) => neutral_tree_list(neutral),
         LibraryPair::Home(..)
         | LibraryPair::Emby(..)
         | LibraryPair::Audiobooks(..)
