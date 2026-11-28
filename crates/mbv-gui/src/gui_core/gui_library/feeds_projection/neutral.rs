@@ -172,7 +172,6 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             actions: hero_actions(),
             menu: Vec::new(),
             favourite: None,
-            backdrop: None,
             body: GuiHeroBodyFrame::Workspace(hero_body(hero, projection)),
         })
     }

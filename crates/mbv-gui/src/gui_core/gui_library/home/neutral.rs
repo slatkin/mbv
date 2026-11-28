@@ -325,7 +325,6 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
-        backdrop: None,
         body: GuiHeroBodyFrame::None,
     }
 }

@@ -207,7 +207,6 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: None,
-        backdrop: None,
         body: hero_body(projection, hero),
     })
 }

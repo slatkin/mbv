@@ -189,7 +189,6 @@ fn hero_frame(
         actions: hero_actions(),
         menu: hero_menu(hero, menu),
         favourite: None,
-        backdrop: None,
         body: GuiHeroBodyFrame::Workspace(hero_body(hero, playing_track_id)),
     })
 }

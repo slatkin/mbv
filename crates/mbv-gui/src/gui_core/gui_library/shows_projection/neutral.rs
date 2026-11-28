@@ -246,7 +246,6 @@ fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame> {
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
-        backdrop: None,
         body: hero_body(hero, projection),
     })
 }

@@ -1,7 +1,6 @@
 //! The neutral Hero vocabulary (design D5 of `gui-component-architecture`):
 //! one `GuiHeroFrame` carries the header, the detail block, the artwork, the
-//! overview, the cast, the actions, the favourite heart, the backdrop, and
-//! the body. The core mints the frame; the window paints it and sends a
+//! overview, the cast, the actions, the favourite heart, and the body. The core mints the frame; the window paints it and sends a
 //! `GuiHeroAct` back (design D7). The facts, pills, and cast member frames
 //! that the per-destination Heroes already shared move here with the one
 //! frame, so the window holds no destination Hero.
@@ -15,8 +14,8 @@ use super::library::{GuiArtShapeFrame, GuiMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
 
 /// One Hero (design D5): the header band, the detail block, the artwork box,
-/// the overview and cast bands, the action row, the favourite heart, the
-/// backdrop, and the body.
+/// the overview and cast bands, the action row, the favourite heart, and the
+/// body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiHeroFrame {
     /// The header band's title and fact pills.
@@ -43,8 +42,6 @@ pub struct GuiHeroFrame {
     /// The heart control's facts, present exactly when the item supports
     /// favourites.
     pub favourite: Option<GuiHeroFavouriteFrame>,
-    /// The blurred-artwork backdrop, `None` on a Hero that paints none.
-    pub backdrop: Option<GuiArtRef>,
     /// The Hero's body band.
     pub body: GuiHeroBodyFrame,
 }

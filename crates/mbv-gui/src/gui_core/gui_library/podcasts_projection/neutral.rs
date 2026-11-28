@@ -223,7 +223,6 @@ fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: None,
-        backdrop: None,
         body: GuiHeroBodyFrame::None,
     }
 }

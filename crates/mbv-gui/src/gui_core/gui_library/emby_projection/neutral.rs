@@ -423,7 +423,6 @@ pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> G
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
-        backdrop: None,
         body: GuiHeroBodyFrame::None,
     }
 }
