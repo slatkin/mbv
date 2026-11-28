@@ -20,6 +20,9 @@ use crate::bridge::frame::list::{
 };
 use crate::window::components::list::ListRow;
 
+#[cfg(test)]
+mod tests;
+
 /// One letter of the A to Z rail (design D6): the letter and the first painted
 /// row under it, `None` while no painted row carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
