@@ -26,6 +26,8 @@ mod header;
 mod heights;
 mod row;
 mod source;
+#[cfg(test)]
+mod tests;
 mod view;
 
 pub use view::WorkspaceView;
