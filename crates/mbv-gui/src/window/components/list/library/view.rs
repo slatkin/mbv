@@ -82,7 +82,11 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     // so the list returns to its first row as the old painters did
     // (gui-flat-list-sort design D7): the offset is the window's own (design
     // D11), and the rows are the core's.
-    let send = Callback::new({
+    // Every callback here is the scope's one (`use_callback`): a plain
+    // `Callback::new` registers a new entry with the scope owner per render and
+    // frees it only when the scope drops, so a re-rendering view would leak one
+    // per render.
+    let send = use_callback({
         let link = CoreLink::clone(&link);
         let id = id.clone();
         let sort_states = states.clone();
@@ -97,21 +101,19 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     // The window writes the row its own press picked (design D11): the picked
     // row paints the selection fill, which is the row the Hero shows. The core
     // owns the data selection, so the act still goes to it.
-    let sink = ListSink::new(
-        id.clone(),
-        Callback::new({
-            let link = CoreLink::clone(&link);
-            let pick_states = states.clone();
-            let pick_id = id.clone();
-            move |intent: GuiListIntent| {
-                if let GuiListAct::Press(key) = &intent.act {
-                    pick_states.select(&pick_id, Some(key.clone()));
-                }
-                link.list(intent);
+    let on_intent = use_callback({
+        let link = CoreLink::clone(&link);
+        let pick_states = states.clone();
+        let pick_id = id.clone();
+        move |intent: GuiListIntent| {
+            if let GuiListAct::Press(key) = &intent.act {
+                pick_states.select(&pick_id, Some(key.clone()));
             }
-        }),
-        Callback::new(|key: GuiRowKey| key),
-    );
+            link.list(intent);
+        }
+    });
+    let key_row = use_callback(|key: GuiRowKey| key);
+    let sink = ListSink::new(id.clone(), on_intent, key_row);
 
     // The painted rows and the rail over them (design D6, D11): the frame's
     // rows, narrowed by the list's filter text. Both are a function of the
@@ -139,7 +141,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let selected = state.selected.clone();
-    let on_measure = Callback::new(move |height: f32| {
+    let on_measure = use_callback(move |height: f32| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
@@ -151,7 +153,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let scroll_states = states.clone();
     let scroll_id = id.clone();
     let total = cached.layout.total();
-    let on_scroll = Callback::new(move |top: f32| {
+    let on_scroll = use_callback(move |top: f32| {
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     // Whether the rows report their art set (gui-delineated-rows design D7): a
@@ -176,15 +178,17 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     };
 
     // The rail (design D6): a name-sorted list's letters, each anchored on its
-    // first painted row; a press scrolls that row into view.
+    // first painted row; a press scrolls that row into view. The jump is the
+    // scope's callback whether or not the frame carries letters, so the hook
+    // order stays fixed across a list that gains them.
+    let jump_states = states.clone();
+    let jump_id = id.clone();
+    let jump_rows = Arc::clone(&rows);
+    let jump = use_callback(move |key: GuiRowKey| {
+        jump_states.reveal(&jump_id, &jump_rows, heights, &key);
+    });
     let rail = frame.letters.as_ref().map(|letters| {
         let entries = rail_entries(&rows, letters);
-        let jump_states = states.clone();
-        let jump_id = id.clone();
-        let jump_rows = Arc::clone(&rows);
-        let jump = Callback::new(move |key: GuiRowKey| {
-            jump_states.reveal(&jump_id, &jump_rows, heights, &key);
-        });
         (!entries.is_empty()).then(|| {
             rsx! {
                 LibraryLetterRail {

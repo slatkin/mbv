@@ -78,8 +78,12 @@ pub fn QueueView(
     let tokens = tokens();
 
     // The list's acts (design D7): the sink stamps the list instance into every
-    // act and names the core's row by the slot's raw number.
-    let sink = ListSink::new(id.clone(), send, Callback::new(queue_row_key));
+    // act and names the core's row by the slot's raw number. Every callback here
+    // is the scope's one (`use_callback`): a plain `Callback::new` registers a new
+    // entry with the scope owner per render and frees it only when the scope
+    // drops, so a re-rendering view would leak one per render.
+    let key_row = use_callback(queue_row_key);
+    let sink = ListSink::new(id.clone(), send, key_row);
 
     // The painted rows and the source over them (design D4, D11). The rows are a
     // function of the frame alone, so a scroll — which re-renders this view —
@@ -97,13 +101,13 @@ pub fn QueueView(
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
-    let on_measure = Callback::new(move |height: f32| {
+    let on_measure = use_callback(move |height: f32| {
         measure_states.measure(&measure_id, &measure_rows, heights, cursor.as_ref(), height);
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();
     let total = cached.layout.total();
-    let on_scroll = Callback::new(move |top: f32| {
+    let on_scroll = use_callback(move |top: f32| {
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
