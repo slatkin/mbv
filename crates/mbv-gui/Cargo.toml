@@ -65,8 +65,14 @@ tracing.workspace = true
 # Licence: Stylo and the other Servo crates in the Blitz stack are MPL-2.0;
 # the packages ship the MPL notice and name the crates.io source as the
 # source offer (design D17).
+#
+# `scrollbars` paints Blitz's overlay scroll bars, which read the stylesheet's
+# `scrollbar-color` and `scrollbar-width` rules (`assets/app.css`): without it a
+# scrolling box shows no bar at all. Scroll bars are mandatory on every
+# scrolling element (task 5.6 of `gui-component-architecture`).
 dioxus-native = { version = "=0.8.0-alpha.3", default-features = false, features = [
   "prelude",
+  "scrollbars",
   "svg",
   "system-fonts",
   "woff",

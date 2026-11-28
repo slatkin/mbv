@@ -134,6 +134,10 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
             }
             ol {
                 class: "min-h-0 flex-1",
+                // The scroller is the window's own scroll box: Blitz paints its
+                // overlay scroll bar from the stylesheet's `scrollbar-color`
+                // and `scrollbar-width` rules, so the list paints one bar for
+                // every row it holds and hides none (design D3).
                 style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
                 onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
                 onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
