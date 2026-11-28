@@ -32,7 +32,7 @@ use crate::window::pointer_target::PointerList;
 /// viewport height back to its store, the native scroll offset back to it, and
 /// the rows in view to the core for their row art fetches
 /// (gui-delineated-rows design D7).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ListColumnWiring<'a, R> {
     /// The rows the shell paints.
     pub rows: &'a [R],
@@ -86,7 +86,7 @@ pub fn library_list_column<R: GeometryRow>(
         wiring.rows,
         wiring.view,
         wiring.attr,
-        wiring.list,
+        &wiring.list,
         wiring.padding,
         wiring.on_measure,
         wiring.on_scroll,

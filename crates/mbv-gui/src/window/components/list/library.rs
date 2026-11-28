@@ -19,9 +19,11 @@
 
 mod header;
 mod heights;
+mod keys;
 mod rail;
 mod rows;
 mod source;
 mod view;
 
+pub use keys::route_library_list_key;
 pub use view::LibraryListView;

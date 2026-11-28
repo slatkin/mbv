@@ -38,7 +38,7 @@ pub fn library_virtual_list<R: GeometryRow>(
     rows: &[R],
     view: ListScroll,
     attr: &'static str,
-    list: PointerList,
+    list: &PointerList,
     padding: &str,
     on_measure: Callback<f32>,
     on_scroll: Callback<f32>,
@@ -122,7 +122,7 @@ pub fn library_virtual_list<R: GeometryRow>(
         // The list marker (`gui-pointer-target-interaction` D1): the scroller
         // names its list kind, so a key that acts on the hovered row knows
         // which list the row belongs to.
-        Attribute::new(LIST_ATTRIBUTE, list.token(), None, false),
+        Attribute::new(LIST_ATTRIBUTE, list.token().into_owned(), None, false),
     ];
 
     rsx! {

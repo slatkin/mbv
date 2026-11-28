@@ -20,11 +20,14 @@
 //! change re-renders nothing: the hover paint stays the CSS `:hover` veil over
 //! the same node Blitz resolved.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use blitz_dom::{BaseDocument, LocalName, Node};
 use dioxus_native::prelude::{Signal, VirtualDom, WritableExt};
+
+use crate::bridge::frame::list::GuiListId;
 
 /// The attribute that names the panel zone under the pointer: `library` on the
 /// Library column's root, `queue` on the Queue list box (the header, the
@@ -73,10 +76,15 @@ impl PointerZone {
     }
 }
 
-/// The list under the pointer (design D1): a destination's list, the Hero's
-/// tracklist, or a Hero's Workspace table. A key acts on the hovered row only
-/// while the list is the one that holds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The list under the pointer (design D1, D8): a Library destination's list by
+/// the instance id the level wrote, the Hero's tracklist, or a Hero's Workspace
+/// table. A key acts on the hovered row only while the list is the one that
+/// holds it.
+///
+/// The destination variants serve the painters of tasks 7 and 8 while they
+/// still write them; [`PointerList::Neutral`] is the form the levels write, and
+/// its marker value is the list instance's own token (design D8).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PointerList {
     /// The Music list.
     Music,
@@ -102,28 +110,34 @@ pub enum PointerList {
     /// A Hero's Workspace table: the Shows episodes, the Audiobooks
     /// chapters, or the Feeds entries.
     Workspace,
+    /// A list level's own list: the instance the core minted, whose id is the
+    /// marker's value. The window never reads its parts.
+    Neutral(GuiListId),
 }
 
 impl PointerList {
-    /// The value the list's marker carries.
+    /// The value the list's marker carries: a destination's fixed token, or a
+    /// list level's own instance id.
     #[must_use]
-    pub fn token(self) -> &'static str {
+    pub fn token(&self) -> Cow<'_, str> {
         match self {
-            Self::Music => "music",
-            Self::Home => "home",
-            Self::Shows => "shows",
-            Self::Favourites => "favourites",
-            Self::Emby => "emby",
-            Self::Audiobooks => "audiobooks",
-            Self::Podcasts => "podcasts",
-            Self::Feeds => "feeds",
-            Self::Tracklist => "tracklist",
-            Self::Workspace => "workspace",
+            Self::Music => Cow::Borrowed("music"),
+            Self::Home => Cow::Borrowed("home"),
+            Self::Shows => Cow::Borrowed("shows"),
+            Self::Favourites => Cow::Borrowed("favourites"),
+            Self::Emby => Cow::Borrowed("emby"),
+            Self::Audiobooks => Cow::Borrowed("audiobooks"),
+            Self::Podcasts => Cow::Borrowed("podcasts"),
+            Self::Feeds => Cow::Borrowed("feeds"),
+            Self::Tracklist => Cow::Borrowed("tracklist"),
+            Self::Workspace => Cow::Borrowed("workspace"),
+            Self::Neutral(id) => Cow::Owned(id.to_string()),
         }
     }
 
-    /// The list a marker's value names, or `None` for a value no painter
-    /// writes.
+    /// The list a marker's value names: a destination's fixed token, or a list
+    /// level's instance id, which any other non-empty value is. An empty value
+    /// names no list, so a marker a painter leaves empty marks nothing.
     #[must_use]
     fn from_token(token: &str) -> Option<Self> {
         match token {
@@ -137,6 +151,7 @@ impl PointerList {
             "feeds" => Some(Self::Feeds),
             "tracklist" => Some(Self::Tracklist),
             "workspace" => Some(Self::Workspace),
+            id if !id.is_empty() => Some(Self::Neutral(GuiListId::new(id))),
             _ => None,
         }
     }

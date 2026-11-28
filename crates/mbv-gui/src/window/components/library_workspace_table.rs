@@ -494,7 +494,12 @@ pub fn LibraryWorkspaceTable(props: LibraryWorkspaceTableProps) -> Element {
         // The list marker (`gui-pointer-target-interaction` D1): the table
         // names the list its rows belong to, so a key that acts on a hovered
         // row knows whether it is the tracklist or a Workspace.
-        Attribute::new(LIST_ATTRIBUTE, props.pointer_list.token(), None, false),
+        Attribute::new(
+            LIST_ATTRIBUTE,
+            props.pointer_list.token().into_owned(),
+            None,
+            false,
+        ),
     ];
 
     rsx! {

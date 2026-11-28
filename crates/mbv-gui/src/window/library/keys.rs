@@ -267,9 +267,12 @@ fn route_filter_key(state: &LibraryState, key: &DomKey) -> KeyOutcome {
 #[must_use]
 fn hovered_item_id(state: &LibraryState, pointer: &PointerTarget) -> Option<String> {
     let row = pointer.row.as_deref()?;
-    match pointer.list? {
+    match pointer.list.as_ref()? {
         PointerList::Music => state.music_row_item_id(row),
         PointerList::Tracklist => Some(row.to_owned()),
+        // Every other list's rows are answered by its own router: the Shows,
+        // Favourites, Emby, Audiobooks, Podcasts, and Feeds key files, the
+        // Hero's controls, and a list level's own key map (task 6.3).
         PointerList::Home
         | PointerList::Shows
         | PointerList::Favourites
@@ -277,7 +280,8 @@ fn hovered_item_id(state: &LibraryState, pointer: &PointerTarget) -> Option<Stri
         | PointerList::Audiobooks
         | PointerList::Podcasts
         | PointerList::Feeds
-        | PointerList::Workspace => None,
+        | PointerList::Workspace
+        | PointerList::Neutral(_) => None,
     }
 }
 

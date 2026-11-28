@@ -95,7 +95,7 @@ fn list_app(props: FixtureProps) -> Element {
             viewport_height: 100.0,
         },
         "",
-        PointerList::Music,
+        &PointerList::Music,
         "8px 8px 8px 8px",
         Callback::new(move |_| {}),
         Callback::new(move |_| {}),
