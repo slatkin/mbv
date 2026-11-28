@@ -12,13 +12,16 @@
 //! it, in either form, and retracts the facts when it stops painting it — so
 //! the collapsed-and-closed control arms no keyboard, and the key router's
 //! `Ctrl+K` gate stays honest.
+//!
+//! The field itself is FIELD BASE's (`gui-component-architecture` task 4.8): this
+//! control names the Search look, hands the field the store's writes and its
+//! focus-while-open fact, and paints the results dropdown beside it.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiSearchFrame;
-use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
-use crate::window::components::use_focus_while::use_focus_while;
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::icons::Search;
 use crate::window::library::state::LibraryState;
 use crate::window::truncate::{TextStyle, Truncate};
@@ -66,10 +69,8 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     // The field follows the focus fact into DOM focus and out of it (design
     // D3, step 2): `Ctrl+K` arms the fact in the key router, and a press
     // elsewhere retracts it through this same element's blur event. The
-    // effect reads the focus fact and writes no signal — the DOM focus is
-    // the write.
-    let focus_mount_library = library.clone();
-    let search_mounted = use_focus_while(move || focus_mount_library.search.cloned().focused);
+    // effect that reads the fact is FIELD BASE's; the control reads it to name
+    // the field's open state.
 
     // A results frame keeps the held highlight by id (design D9): a first
     // landing and an id a new frame no longer carries — a new query's rows,
@@ -101,13 +102,7 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
 
     let toggle_library = library.clone();
 
-    let field = paint_search_box(
-        search.as_deref(),
-        &library,
-        &query,
-        highlight.as_deref(),
-        search_mounted,
-    );
+    let field = paint_search_box(search.as_deref(), &library, &query, highlight.as_deref());
 
     // The collapsed panel's open fact: the render reads it through a
     // subscribed read (`peek` would arm no re-render).
@@ -164,53 +159,33 @@ const SEARCH_CARD_STYLE: &str = "background: var(--canvas-library-panel); border
 /// The loading, failed, and empty notices' one-line look.
 const NOTICE_STYLE: &str = "padding: 8px 10px; font-size: 12px; color: var(--canvas-muted);";
 
-/// The field, its clear button, and the results dropdown the frame carries
-/// (design D9): the markup both forms paint. The collapsed panel wraps it in
-/// its own card, so this box paints no card and no anchor of its own. The
-/// handlers clone their own state handles (D4), as every call site does.
+/// The field, its results dropdown the frame carries (design D9): the markup
+/// both forms paint. The field is FIELD BASE's Search look; the results sit
+/// beside it and anchor to the consumer's own positioned box, which is the
+/// control's wrapper inline and the collapsed panel's card. The handlers clone
+/// their own state handles (D4), as every call site does.
 fn paint_search_box(
     search: Option<&GuiSearchFrame>,
     library: &LibraryState,
     query: &str,
     highlight: Option<&str>,
-    mut search_mounted: Signal<Option<Event<MountedData>>>,
 ) -> Element {
     let focus_library = library.clone();
     let blur_library = library.clone();
     let input_library = library.clone();
-    let clear_library = library.clone();
+    let open = library.search.cloned().focused;
     rsx! {
-        input {
-            "type": "text",
-            class: "w-full",
-            style: "height: 28px; padding: 0 28px 0 8px; box-sizing: border-box; background: var(--canvas-library-column); border: 1px solid var(--canvas-border); border-radius: 6px; color: var(--canvas-heading); font-size: 13px; outline: none;",
-            placeholder: "Search",
-            "aria-label": "Search",
-            value: "{query}",
-            "data-library-search-input": "",
-            onmounted: move |event: Event<MountedData>| search_mounted.set(Some(event)),
-            onfocus: move |_| focus_library.focus_search_field(),
-            onblur: move |_| blur_library.blur_search_field(),
-            oninput: move |event: FormEvent| input_library.set_search_query(event.value()),
-        }
-        // The clear button at the field's right end, while the field holds
-        // text.
-        if !query.is_empty() {
-            div {
-                style: "position: absolute; right: 4px; top: 50%; transform: translateY(-50%);",
-                IconButton {
-                    glyph: ControlGlyph::Close,
-                    label: "Clear search".to_owned(),
-                    title: Some("Clear search".to_owned()),
-                    look: IconButtonLook::Field,
-                    keeps_focus: true,
-                    attrs: vec![Attribute::new("data-field-clear", "", None, false)],
-                    onpress: move |()| {
-                        clear_library.set_search_query(String::new());
-                        clear_library.focus_search_field();
-                    },
-                }
-            }
+        Field {
+            value: query.to_owned(),
+            look: FieldLook::Search,
+            aria_label: "Search".to_owned(),
+            placeholder: Some("Search".to_owned()),
+            open: Some(open),
+            clear: Some("Clear search".to_owned()),
+            on_input: move |query: String| input_library.set_search_query(query),
+            on_focus: move |()| focus_library.focus_search_field(),
+            on_blur: move |()| blur_library.blur_search_field(),
+            input_attrs: vec![Attribute::new("data-library-search-input", "", None, false)],
         }
         if let Some(search) = search {
             { paint_search_results(search, library, highlight) }

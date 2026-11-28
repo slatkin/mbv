@@ -9,10 +9,9 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::control::checkbox::{Checkbox, CheckboxLook};
-use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::components::menu_card::MENU_CARD_STYLE;
-use crate::window::components::use_focus_while::use_focus_while;
 use crate::window::icons::{ChevronDown, ChevronUp};
 use crate::window::input::f32_from_f64;
 
@@ -198,12 +197,6 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
         align_end,
     } = props;
 
-    let has_filter = filter.is_some();
-    let mut filter_mounted = use_focus_while(move || open && has_filter);
-    // A trailing-anchored popover hangs left of the trigger's right edge; in a
-    // narrow Library column that edge is left of the window's, so the popover
-    // measures the trigger as it opens and shifts right, over the other
-    // columns.
     let mut anchor: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let mut shift = use_signal(|| 0.0_f32);
     use_effect(use_reactive(
@@ -297,31 +290,14 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
                         ),
                         ..menu_attrs,
                         if let Some(filter) = filter {
-                            label {
-                                class: "flex flex-none items-center",
-                                style: "height: 40px; padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--canvas-menu-border); color: var(--canvas-muted);",
-                                input {
-                                    "type": "text",
-                                    class: "min-w-0 flex-1",
-                                    style: "background: none; border: 0; outline: none; color: var(--canvas-heading); font-size: 14px;",
-                                    placeholder: filter_placeholder.unwrap_or_default(),
-                                    "aria-label": "Filter the choices",
-                                    value: "{filter}",
-                                    onmounted: move |event: Event<MountedData>| filter_mounted.set(Some(event)),
-                                    oninput: move |event: FormEvent| on_filter.call(event.value()),
-                                    ..filter_attrs,
-                                }
-                                if !filter.is_empty() {
-                                    IconButton {
-                                        glyph: ControlGlyph::Close,
-                                        label: "Clear filter".to_owned(),
-                                        title: Some("Clear filter".to_owned()),
-                                        look: IconButtonLook::Field,
-                                        keeps_focus: true,
-                                        attrs: vec![Attribute::new("data-field-clear", "", None, false)],
-                                        onpress: move |()| on_filter.call(String::new()),
-                                    }
-                                }
+                            Field {
+                                value: filter,
+                                look: FieldLook::Menu,
+                                aria_label: "Filter the choices".to_owned(),
+                                placeholder: filter_placeholder.map(str::to_owned),
+                                open: Some(open),                                clear: Some("Clear filter".to_owned()),
+                                on_input: on_filter,
+                                input_attrs: filter_attrs,
                             }
                         }
                         div {

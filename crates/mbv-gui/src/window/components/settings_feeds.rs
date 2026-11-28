@@ -36,10 +36,11 @@ use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::window::components::control::button::{Button, ButtonKind};
 use crate::window::components::control::text_button::TextButton;
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::components::queue_row_menu::QueueRowMenu;
 use crate::window::components::settings_card::SettingsCard;
 use crate::window::components::settings_entry_row::SettingsEntryRow;
-use crate::window::components::settings_field::SettingsField;
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
@@ -207,26 +208,28 @@ fn feed_form(
                     css: "font-size: 12px; color: var(--canvas-muted);".to_owned(),
                 }
             }
-            SettingsField {
-                label: "Name".to_owned(),
-                field: "name".to_owned(),
+            Field {
+                look: FieldLook::Settings,
+                label: Some("Name".to_owned()),
                 aria_label: "Feed name".to_owned(),
                 value: name,
-                onmounted: Some(Callback::new(move |event: Event<MountedData>| {
+                input_attrs: vec![Attribute::new("data-settings-field", "name", None, false)],
+                on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
                     focus_on_mount(event, &arm_settings, SettingsForm::Feed);
                 })),
-                oninput: Callback::new(move |name: String| {
+                on_input: Callback::new(move |name: String| {
                     name_settings.update_feed_form(move |form| form.name = name);
                 }),
             }
             if !editing {
-                SettingsField {
-                    label: "Feed URL".to_owned(),
-                    field: "url".to_owned(),
+                Field {
+                    look: FieldLook::Settings,
+                    label: Some("Feed URL".to_owned()),
                     aria_label: "Feed URL".to_owned(),
                     placeholder: Some("https://example.com/feed.xml".to_owned()),
                     value: form.url.clone(),
-                    oninput: Callback::new(move |url: String| {
+                    input_attrs: vec![Attribute::new("data-settings-field", "url", None, false)],
+                    on_input: Callback::new(move |url: String| {
                         url_settings.update_feed_form(move |form| form.url = url);
                     }),
                 }

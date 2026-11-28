@@ -918,10 +918,122 @@ button[data-control] {
 	border-radius: 0;
 }
 
-/* The Settings forms' one field look (add-gui-settings-screen design D13,
-   the canvas field inside a Service's well): the raised fill over the well,
-   the control border, the mono face, and a 38 px box. Each form wraps it in a
-   labelled field; this rule owns the box, so no form repeats it inline. */
+/* The field's look tokens (gui-component-architecture design D10, D1): one
+   name per repeated text-field mechanic, so FIELD BASE paints one frame, one
+   input, one clear control, and one focus rule for every text field in the
+   window, and each look sets only these values at its own root. The defaults
+   are the Library list's `/` filter — the bordered box under a list heading —
+   and the `search`, `menu`, and `settings` looks below override them. The
+   field's inline styles (`field/style.rs`) name no colour, size, or radius of
+   their own: they read these tokens. The frame's bottom border is its own token
+   because a menu popover's filter row paints a divider and no other edge. */
+:root {
+	--field-direction: row; /* the label's place beside the input */
+	--field-align: center; /* the label's cross-axis alignment */
+	--field-width: auto; /* the frame's width */
+	--field-min-width: auto; /* the frame's least width */
+	--field-height: 32px; /* the frame's height */
+	--field-padding: 0 10px; /* the frame's inner padding */
+	--field-gap: 8px; /* the label, input, and clear space */
+	--field-fill: var(--canvas-library-column); /* the frame's fill */
+	--field-border: 1px solid var(--canvas-border); /* the frame's border */
+	--field-border-bottom: 1px solid var(--canvas-border); /* its bottom edge */
+	--field-radius: 6px; /* the frame's corner */
+	--field-ink: var(--canvas-muted); /* the frame's and the label's colour */
+	--field-font-size: 12px; /* the label's size */
+	--field-flex: none; /* the frame in its flex row */
+	--field-input-width: auto; /* the input's width */
+	--field-input-min-width: 0; /* the input's least width */
+	--field-input-height: auto; /* the input's height */
+	--field-input-padding: 0; /* the input's inner padding */
+	--field-input-flex: 1 1 0%; /* the input in the frame */
+	--field-input-fill: none; /* the input's fill */
+	--field-input-border: 0; /* the input's border */
+	--field-input-radius: 0; /* the input's corner */
+	--field-input-ink: var(--canvas-heading); /* the typed text's colour */
+	--field-input-font-family: var(--font-sans); /* the typed text's face */
+	--field-input-font-size: 14px; /* the typed text's size */
+	--field-clear-position: static; /* the clear control's slot in the row */
+	--field-clear-right: auto; /* an overlaid slot's right edge */
+	--field-clear-top: auto; /* an overlaid slot's top edge */
+	--field-clear-transform: none; /* an overlaid slot's centring */
+}
+
+/* The Search field: the top bar's smaller box, with its clear control overlaid
+   at the box's trailing end. An overlaid slot anchors to the consumer's own
+   positioned box — the top bar's control, and the collapsed panel's card — so
+   the field paints no position of its own. */
+[data-field="search"] {
+	--field-width: 100%;
+	--field-min-width: 0;
+	--field-height: auto;
+	--field-padding: 0;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 0;
+	--field-radius: 0;
+	--field-flex: 1 1 auto;
+	--field-input-width: 100%;
+	--field-input-min-width: auto;
+	--field-input-height: 28px;
+	--field-input-padding: 0 28px 0 8px;
+	--field-input-flex: 0 1 auto;
+	--field-input-fill: var(--canvas-library-column);
+	--field-input-border: 1px solid var(--canvas-border);
+	--field-input-radius: 6px;
+	--field-input-font-size: 13px;
+	--field-clear-position: absolute;
+	--field-clear-right: 4px;
+	--field-clear-top: 50%;
+	--field-clear-transform: translateY(-50%);
+}
+
+/* A menu popover's filter row: the taller row with a divider under it. */
+[data-field="menu"] {
+	--field-height: 40px;
+	--field-padding: 0 12px;
+	--field-gap: 10px;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 1px solid var(--canvas-menu-border);
+	--field-radius: 0;
+}
+
+/* A Settings form's field: the canvas's taller mono box over the well, under a
+   muted label. The values are the ones `[data-settings-field]` painted before
+   FIELD BASE owned the form fields; the rule below keeps that look for the
+   surfaces that still paint the marker without the field (the Playlists rename
+   field, which task 7.4 moves, and the Feeds kind pick button). */
+[data-field="settings"] {
+	--field-direction: column;
+	--field-align: stretch;
+	--field-height: auto;
+	--field-min-width: auto;
+	--field-padding: 0;
+	--field-gap: 6px;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 0;
+	--field-radius: 0;
+	--field-flex: 0 1 auto;
+	--field-input-height: 38px;
+	--field-input-padding: 0 12px;
+	--field-input-min-width: auto;
+	--field-input-flex: 0 1 auto;
+	--field-input-fill: var(--canvas-library-panel);
+	--field-input-border: 1px solid var(--canvas-menu-border);
+	--field-input-radius: 6px;
+	--field-input-ink: var(--canvas-heading);
+	--field-input-font-family: var(--font-mono);
+	--field-input-font-size: 13px;
+}
+
+/* The field box a surface still paints without FIELD BASE (add-gui-settings-
+   screen design D13, the canvas field inside a Service's well): the Playlists
+   rename field and the Feeds kind pick button carry the marker, and task 7.4
+   moves the rename field onto the base. FIELD BASE's own input paints every one
+   of these properties inline through the Settings look's tokens above, so this
+   rule's values stand only for the surfaces that have not moved. */
 [data-settings-field] {
 	height: 38px;
 	box-sizing: border-box;

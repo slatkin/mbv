@@ -35,8 +35,9 @@ use crate::bridge::settings::GuiSettingsCommand;
 use crate::window::components::control::button::{Button, ButtonKind};
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::control::text_button::TextButton;
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::components::settings_card::SettingsCard;
-use crate::window::components::settings_field::SettingsField;
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
@@ -228,15 +229,21 @@ fn setup_form(
             onfocusin: move |_| focus_settings.focus_settings_field(form),
             onfocusout: move |_| blur_settings.blur_settings_field(form),
             for (index, field) in fields.into_iter().enumerate() {
-                SettingsField {
-                    label: field.label.to_owned(),
-                    field: field.field.to_owned(),
+                Field {
+                    look: FieldLook::Settings,
+                    label: Some(field.label.to_owned()),
                     aria_label: field.aria_label.to_owned(),
                     placeholder: field.placeholder.map(str::to_owned),
                     secret: field.secret,
                     value: field.value,
-                    onmounted: (index == 0).then_some(first_mounted),
-                    oninput: field.update,
+                    input_attrs: vec![Attribute::new(
+                        "data-settings-field",
+                        field.field,
+                        None,
+                        false,
+                    )],
+                    on_mounted: (index == 0).then_some(first_mounted),
+                    on_input: field.update,
                 }
             }
             if !error.is_empty() {
