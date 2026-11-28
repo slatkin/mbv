@@ -242,7 +242,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   Hero acts (D7), and delete the window functions that built the removed variants. Verify:
   `make checks PKG=mbv-gui` passes and `rg -n 'press_shows_row|toggle_library_node|play_library_track'
   src` prints nothing.
-- [ ] 9.4 Verify that the Library path is destination-free: `rg -n -i
+- [x] 9.4 Verify that the Library path is destination-free: `rg -n -i
   'music|shows|emby|favourite|audiobook|podcast|feeds|playlist' src/window/components/library.rs
   src/window/components/library src/window/components/list src/window/components/hero
   src/window/library src/window/pointer_target.rs src/bridge/frame/list.rs
