@@ -105,11 +105,6 @@ own rsx to a shared part. Every earlier partial migration passed through an
   `button {` paint remains where its owning level has not taken it yet — the
   row and Queue composites their own bullets name.
 - The panels: the `queue_playback_panel` frame still owns its own panel mechanics.
-- The input: two systems — the Library's Dioxus handlers, Blitz hover, and
-  pointer markers, versus the region sets (`window/layout/region_set.rs`)
-  that `core_thread/pointer.rs` hit-tests against `HitMap`.
-- The drag: two sites with no shared gesture — the Queue reorder and the
-  scrubber seek, each with its own state machine.
 - The destinations in the window: per-destination bridge frames
   (`bridge/frame/library/`, `bridge/frame/playlists.rs`), per-destination
   window state and key files (`window/library/`, about 11,700 lines), and 45
