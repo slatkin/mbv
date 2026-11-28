@@ -150,9 +150,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();
-    let scroll_rows = Arc::clone(&rows);
+    let total = cached.layout.total();
     let on_scroll = Callback::new(move |top: f32| {
-        scroll_states.set_scroll(&scroll_id, &scroll_rows, heights, top);
+        scroll_states.set_scroll(&scroll_id, total, top);
     });
     // Whether the rows report their art set (gui-delineated-rows design D7): a
     // list whose rows paint a thumb fetches it, and a list whose rows paint none

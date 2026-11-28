@@ -34,7 +34,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
-    ListMove, ListScroll, RowHeights, clamp_scroll_top, initial_list_scroll, measure_scroll_top,
+    ListMove, ListScroll, RowHeights, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
     scroll_step, scroll_top_to_show_cursor,
 };
 
@@ -293,18 +293,14 @@ impl ListStates {
     }
 
     /// Write a scroll offset into a list's store, held inside the list's range:
-    /// the settle a scroll key, a native scroll report, and a measurement
-    /// share, so the store never holds an offset its rows cannot paint.
-    pub fn set_scroll<Key, Extra>(
-        &self,
-        id: &GuiListId,
-        rows: &[ListRow<Key, Extra>],
-        heights: RowHeights,
-        scroll_top: f32,
-    ) {
+    /// the settle a native scroll report shares, so the store never holds an
+    /// offset its rows cannot paint. `total` is the list's painted height, which
+    /// the caller reads from the layout it already holds, so a scroll report
+    /// walks no row.
+    pub fn set_scroll(&self, id: &GuiListId, total: f32, scroll_top: f32) {
         let held = self.scroll(id);
         let settled = ListScroll {
-            scroll_top: clamp_scroll_top(rows, heights, scroll_top, held.viewport_height),
+            scroll_top: clamp_scroll_top_to(total, scroll_top, held.viewport_height),
             viewport_height: held.viewport_height,
         };
         self.write_scroll(id, settled);

@@ -68,10 +68,9 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();
-    let scroll_rows = Arc::clone(&rows);
-    let scroll_heights = heights;
+    let total = cached.layout.total();
     let on_scroll = Callback::new(move |top: f32| {
-        scroll_states.set_scroll(&scroll_id, &scroll_rows, scroll_heights, top);
+        scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
         source: &source,

@@ -82,18 +82,15 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
 /// Write a scroll offset into a list's store, held inside the list's range
 /// (design D6 of `gui-pointer-target-interaction`): the one settle a scroll key,
 /// its native scroll, and its measurement share, so the store never holds an
-/// offset its rows cannot paint.
-pub fn set_scroll_top<Key, Extra>(
-    store: Signal<ListScroll>,
-    rows: &[ListRow<Key, Extra>],
-    heights: RowHeights,
-    scroll_top: f32,
-) {
+/// offset its rows cannot paint. `total` is the list's painted height, which the
+/// caller reads from the layout it already holds, so a scroll report walks no
+/// row.
+pub fn set_scroll_top(store: Signal<ListScroll>, total: f32, scroll_top: f32) {
     let held = *store.peek();
     write(
         store,
         ListScroll {
-            scroll_top: clamp_scroll_top(rows, heights, scroll_top, held.viewport_height),
+            scroll_top: clamp_offset(total, scroll_top, held.viewport_height),
             viewport_height: held.viewport_height,
         },
     );
@@ -133,6 +130,13 @@ pub fn clamp_scroll_top<Key, Extra>(
 
 /// A scroll offset held inside a list's scrollable range, from its painted
 /// height (design D3): the clamp a caller that holds no rows shares.
+#[must_use]
+pub fn clamp_scroll_top_to(total: f32, scroll_top: f32, viewport_height: f32) -> f32 {
+    clamp_offset(total, scroll_top, viewport_height)
+}
+
+/// A scroll offset held inside a list's scrollable range, from its painted
+/// height (design D3).
 fn clamp_offset(total: f32, scroll_top: f32, viewport_height: f32) -> f32 {
     let max = (total - viewport_height.max(0.0)).max(0.0);
     scroll_top.max(0.0).min(max)
