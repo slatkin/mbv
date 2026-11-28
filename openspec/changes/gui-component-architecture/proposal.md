@@ -112,8 +112,10 @@ None.
   `window/pointer_target.rs`: leaves take a `RegionTarget` instead of a point, the attach prompt
   drops its own hit map, and `PointerList` carries a `GuiListId` instead of destination variants
   (design D8). `window/sections.rs` drops the Playlists section.
-- Tests: per-destination painter tests become base-level contract tests in `mbv-gui`, and
-  projection tests in `gui_core`.
+- Tests: per-destination painter tests are deleted, not ported. Test deferral: no test is
+  written or ported during task sections 1 to 11 (`design.md` D13). The contracts the removed
+  painter tests guarded, and every new contract, are tested only in tasks.md section 13 at the
+  end of the campaign.
 - Docs: invariants 30 and 38, `docs/architecture/gui-client.md`, `crates/mbv-gui/AGENTS.md`, and
   `CONTEXT.md` (the level names).
 - No dependency change. The window stack stays on `dioxus-native =0.8.0-alpha.3` and
