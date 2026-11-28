@@ -79,8 +79,9 @@ use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
     GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
-    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
@@ -177,7 +178,7 @@ fn list_header(list: &GuiEmbyList) -> GuiListHeaderFrame {
             placeholder: filter_placeholder(&list.collection_names),
             label: "Filter items".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }

@@ -65,7 +65,7 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
 };
 
 use super::super::collections::{GuiCollectionsFrame as _, collections_choice};
@@ -144,7 +144,7 @@ fn list_header(list: &GuiPodcastsList) -> GuiListHeaderFrame {
             placeholder: format!("Filter {}", list.collections.label()),
             label: "Filter episodes".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }

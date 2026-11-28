@@ -74,7 +74,8 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiServiceMarkFrame,
 };
 
 use super::super::collections::{GuiCollectionsFrame as _, collections_choice};
@@ -185,7 +186,7 @@ fn list_header(list: &GuiFeedsList) -> GuiListHeaderFrame {
             placeholder: format!("Filter {}", list.collections.label()),
             label: "Filter entries".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }
@@ -269,7 +270,7 @@ fn hero_body(
             sort: None,
             choices: Vec::new(),
             filter: None,
-            refresh: false,
+            refresh: GuiListRefreshFrame::None,
             expand_all: false,
             collapse_all: false,
         }),

@@ -71,9 +71,9 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::GuiHeroHeart;
 
@@ -124,7 +124,7 @@ impl GuiHomeList {
                     placeholder: "Filter home".to_owned(),
                     label: "Filter home".to_owned(),
                 }),
-                refresh: true,
+                refresh: GuiListRefreshFrame::Idle,
                 expand_all: false,
                 collapse_all: false,
             }),

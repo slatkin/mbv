@@ -123,8 +123,9 @@ use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
     GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
-    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
@@ -240,7 +241,7 @@ fn list_header(list: &GuiShowsList) -> GuiListHeaderFrame {
             placeholder: "Filter shows".to_owned(),
             label: "Filter series".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: tree,
         collapse_all: tree,
     }
@@ -683,7 +684,7 @@ fn body_header(workspace: &GuiShowsWorkspaceFrame) -> GuiListHeaderFrame {
         sort: None,
         choices: vec![seasons_choice(workspace)],
         filter: None,
-        refresh: false,
+        refresh: GuiListRefreshFrame::None,
         expand_all: false,
         collapse_all: false,
     }

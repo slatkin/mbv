@@ -45,8 +45,9 @@ use std::sync::Arc;
 
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
 };
 
 use super::{GuiPlaylistItem, GuiPlaylistRow, GuiPlaylistsFrame};
@@ -128,7 +129,7 @@ fn list_header() -> GuiListHeaderFrame {
         sort: None,
         choices: Vec::new(),
         filter: None,
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }

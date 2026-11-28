@@ -58,7 +58,7 @@ pub(crate) fn build(core: &mut GuiCore) -> LibraryPass {
     // ran may have started the refresh's own loads.
     let refreshing = core.gui_destination_refreshing();
     LibraryPass {
-        neutral: parts.neutral,
+        neutral: with_refreshing(parts.neutral, refreshing),
         list: Some(GuiLibraryList {
             tabs: tabs.into_iter().map(GuiLibraryTabFrame::from).collect(),
             current_tab: current,
@@ -68,6 +68,21 @@ pub(crate) fn build(core: &mut GuiCore) -> LibraryPass {
         detail: Some(parts.detail),
         row_menu: row_menu.as_ref().map(GuiLibraryRowMenuFrame::from),
     }
+}
+
+/// The neutral Library section with the refresh busy fact in its list's header
+/// (gui-list-header-buttons design D7): the old painters read the fact from the
+/// list section, so a mounted list spins its refresh glyph on the same value.
+/// The section is `None` while no presented destination is active.
+fn with_refreshing(
+    neutral: Option<GuiLibrarySection>,
+    refreshing: bool,
+) -> Option<GuiLibrarySection> {
+    neutral.map(|mut section| {
+        let refresh = section.list.header.refresh;
+        section.list.header.refresh = refresh.with_refreshing(refreshing);
+        section
+    })
 }
 
 /// One active destination's sections (design D8, D6): the old list and detail

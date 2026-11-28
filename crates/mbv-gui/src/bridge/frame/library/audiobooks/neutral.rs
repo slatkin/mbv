@@ -92,9 +92,9 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
 };
 
 use super::super::{lettered_list_rows, row_thumb_frame};
@@ -197,7 +197,7 @@ fn list_header(list: &GuiAudiobooksList) -> GuiListHeaderFrame {
             placeholder: "Filter books".to_owned(),
             label: "Filter books".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }
@@ -295,7 +295,7 @@ fn hero_body(detail: &GuiAudiobooksDetail, hero: &GuiAudiobooksHeroFrame) -> Gui
             sort: None,
             choices: Vec::new(),
             filter: None,
-            refresh: false,
+            refresh: GuiListRefreshFrame::None,
             expand_all: false,
             collapse_all: false,
         }),

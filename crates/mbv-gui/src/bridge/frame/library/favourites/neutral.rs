@@ -43,7 +43,7 @@ use std::sync::Arc;
 use crate::bridge::frame::hero::GuiHeroFrame;
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiLibraryView};
 
@@ -95,7 +95,7 @@ fn list_header(destination: GuiDestinationKind) -> GuiListHeaderFrame {
             placeholder: "Filter favourites".to_owned(),
             label: "Filter favourites".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: false,
         collapse_all: false,
     }

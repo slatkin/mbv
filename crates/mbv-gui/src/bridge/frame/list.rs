@@ -317,12 +317,58 @@ pub struct GuiListHeaderFrame {
     /// The `/` filter field the band paints under the heading line, `None` on a
     /// list that paints no field (the Search results and a Hero body list).
     pub filter: Option<GuiListFilterFrame>,
-    /// Whether the header paints its refresh control.
-    pub refresh: bool,
+    /// Whether the header paints its refresh control, and whether its glyph
+    /// spins.
+    pub refresh: GuiListRefreshFrame,
     /// Whether the header paints its Expand all control: a tree list only.
     pub expand_all: bool,
     /// Whether the header paints its Collapse all control: a tree list only.
     pub collapse_all: bool,
+}
+
+/// What a list header's refresh control paints (design D6;
+/// gui-list-header-buttons design D7): a header that paints no control, one
+/// that paints it idle, or one whose refresh is in flight and whose glyph
+/// spins. The last state carries the refreshing fact, which the section build
+/// fills from the active destination's own busy read, so no painter reads a
+/// second source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListRefreshFrame {
+    /// The header paints no refresh control.
+    None,
+    /// The header paints its refresh control, and no refresh is in flight.
+    Idle,
+    /// The list's refresh is in flight: the control's glyph spins while it
+    /// holds.
+    InFlight,
+}
+
+impl GuiListRefreshFrame {
+    /// Whether the header paints the refresh control at all.
+    #[must_use]
+    pub fn paints(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether the refresh is in flight, so the control's glyph spins.
+    #[must_use]
+    pub fn in_flight(self) -> bool {
+        matches!(self, Self::InFlight)
+    }
+
+    /// The same control's paint with the refresh's busy fact: a header that
+    /// paints no control keeps none.
+    #[must_use]
+    pub fn with_refreshing(self, refreshing: bool) -> Self {
+        if !self.paints() {
+            return Self::None;
+        }
+        if refreshing {
+            Self::InFlight
+        } else {
+            Self::Idle
+        }
+    }
 }
 
 /// The `/` filter field a list header paints (design D6, D4): the placeholder

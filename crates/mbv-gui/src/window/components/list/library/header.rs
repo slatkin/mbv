@@ -116,14 +116,17 @@ fn trail_slots(
     send: Callback<GuiListAct>,
 ) -> Vec<BarSlot> {
     let mut trail = Vec::new();
-    if header.refresh {
+    if header.refresh.paints() {
         trail.push(BarSlot::Icon(BarIcon {
             glyph: ControlGlyph::Refresh,
             label: "Refresh".to_owned(),
             title: Some("Refresh".to_owned()),
             look: IconButtonLook::Header,
             tone: IconButtonTone::Look,
-            spin: false,
+            // The refresh glyph spins while the destination's refresh is in
+            // flight (gui-list-header-buttons design D7): the frame carries the
+            // fact, and the section build fills it.
+            spin: header.refresh.in_flight(),
             disabled: false,
             onmount: None,
             onpress: Some(Callback::new(move |()| {

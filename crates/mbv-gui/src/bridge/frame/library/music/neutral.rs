@@ -63,8 +63,9 @@ use crate::bridge::frame::hero::{
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
     GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
-    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiCollections;
 
@@ -154,7 +155,7 @@ fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
             placeholder: filter_placeholder(collections),
             label: "Filter artists".to_owned(),
         }),
-        refresh: true,
+        refresh: GuiListRefreshFrame::Idle,
         expand_all: true,
         collapse_all: true,
     }
@@ -470,7 +471,7 @@ fn workspace_header() -> GuiListHeaderFrame {
         sort: None,
         choices: Vec::new(),
         filter: None,
-        refresh: false,
+        refresh: GuiListRefreshFrame::None,
         expand_all: false,
         collapse_all: false,
     }
