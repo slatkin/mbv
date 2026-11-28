@@ -198,7 +198,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 7.1 Add TREE (`list/library/tree.rs`): expand and collapse, Expand all and Collapse all,
   the rails and guides, child loads on open (a `Toggle` intent), and the `Field` row over FIELD
   BASE. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 7.2 Mount TREE for Music. Delete `library_list.rs` and the Music parts of
+- [x] 7.2 Mount TREE for Music. Delete `library_list.rs` and the Music parts of
   `window/library/` (state, keys, list). Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 7.3 Mount TREE for the Shows All view. Delete `library_shows_list.rs`,
   `window/library/shows*` except `shows_workspace*` (task 8.3), and `window/library/episode.rs`; delete `shows_keys.rs` and the Shows state. Verify: `make checks PKG=mbv-gui`
