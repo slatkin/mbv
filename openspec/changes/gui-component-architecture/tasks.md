@@ -200,7 +200,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   BASE. Verify: `make checks PKG=mbv-gui` passes.
 - [x] 7.2 Mount TREE for Music. Delete `library_list.rs` and the Music parts of
   `window/library/` (state, keys, list). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 7.3 Mount TREE for the Shows All view. Delete `library_shows_list.rs`,
+- [x] 7.3 Mount TREE for the Shows All view. Delete `library_shows_list.rs`,
   `window/library/shows*` except `shows_workspace*` (task 8.3), and `window/library/episode.rs`; delete `shows_keys.rs` and the Shows state. Verify: `make checks PKG=mbv-gui`
   passes.
 - [ ] 7.4 Mount TREE for Playlists inside a Playlists screen composite (PANEL + BAR + TREE).
