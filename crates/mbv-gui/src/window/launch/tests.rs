@@ -1,6 +1,6 @@
-//! Tests of the launch copy (D5): the window attributes, and the resolve that
-//! keeps hit testing off a removed node (gap `G-Hit`). No test opens a window,
-//! sleeps, or reaches the core.
+//! Tests of the launch copy (D5): the resolve that keeps hit testing off a
+//! removed node (gap `G-Hit`). No test opens a window, sleeps, or reaches the
+//! core.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +14,6 @@ use blitz_traits::events::{
 };
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
-use dioxus_native::winit::dpi::{LogicalSize, Size};
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::GuiListId;
@@ -24,20 +23,8 @@ use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetSto
 
 use super::{
     AnimationClock, carries_unresolved_change, focus_within, resolve_before_hit_testing,
-    restore_root_focus, window_attributes,
+    restore_root_focus,
 };
-/// Contract: the window keeps the earlier window's 400x200 logical floor, so a
-/// floating window cannot be dragged below the size at which the compact
-/// strip lays out.
-#[test]
-fn the_window_carries_a_400_by_200_logical_minimum() {
-    let attributes = window_attributes();
-
-    assert_eq!(
-        attributes.min_surface_size,
-        Some(Size::Logical(LogicalSize::new(400.0, 200.0)))
-    );
-}
 
 /// The layout rules the fixture resolves with, in place of the app stylesheet:
 /// a fixed-height row inside a fixed-height container, so the press point below

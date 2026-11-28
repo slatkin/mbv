@@ -94,8 +94,8 @@ pub fn SettingsServices() -> Element {
                         .map(|action| {
                             let id = entry_id::service_action(service.entry, action.intent);
                             let kind = action_kind(action.intent);
-                            // The screen's markers, which its tests read the
-                            // button by.
+                            // The screen's markers, which name the entry and
+                            // the action kind.
                             let attrs = vec![
                                 Attribute::new("data-settings-entry", id.clone(), None, false),
                                 Attribute::new("data-settings-button", kind.name(), None, false),
