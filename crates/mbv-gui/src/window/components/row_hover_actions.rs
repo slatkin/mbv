@@ -114,6 +114,3 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

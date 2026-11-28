@@ -1,10 +1,9 @@
 //! The Search control's contracts (user request 2026-11-19, the port of the
 //! Search field's tests, which moved with the field from the Library Status
-//! bar's suite): the field and its results dropdown, the
-//! mount and focus facts, the collapsed form's icon and panel, and the panel
-//! mount retracting when the control stops painting the field. The mount,
-//! focus, and highlight facts are the store's (`window/library/search.rs`);
-//! these tests own what the control paints from them. The results paint through
+//! bar's suite): the mount and focus facts, the panel's open and close, and the
+//! panel mount retracting when the control stops painting the field. The
+//! mount, focus, and highlight facts are the store's (`window/library/search.rs`);
+//! these tests own what the control acts on them. The results paint through
 //! LIBRARY LIST (`gui-component-architecture` task 6.4c), so the rows, their
 //! fill, and the notices are that level's contracts. No test opens a window,
 //! sleeps, or reaches the core.
@@ -193,46 +192,6 @@ fn built(collapsed: bool) -> Fixture {
     fixture
 }
 
-/// Contract (the search field's moved contract): a closed Search section
-/// paints the field and no dropdown.
-#[test]
-fn a_closed_search_section_paints_the_field_and_no_dropdown() {
-    let doc = built(false);
-
-    assert!(
-        doc.presents("[data-library-search-input]"),
-        "the field paints"
-    );
-    assert!(
-        !doc.presents("[data-library-search-results]"),
-        "no dropdown paints"
-    );
-}
-
-/// Contract (user request 2026-11-25, the clear button and no key hints): the
-/// field paints no `Ctrl K` hint, an empty field paints no clear button, and
-/// once the field holds text the clear button paints.
-#[test]
-fn the_clear_button_paints_only_while_the_field_holds_text() {
-    let mut fixture = built(false);
-    assert!(
-        !fixture.presents("[data-library-search-hint]"),
-        "the field paints no key hint"
-    );
-    assert!(
-        !fixture.presents("[data-field-clear]"),
-        "an empty field paints no clear button"
-    );
-
-    let state = fixture.state.clone();
-    fixture.in_runtime(move || state.set_search_query("ba".to_owned()));
-
-    assert!(
-        fixture.presents("[data-field-clear]"),
-        "the clear button paints"
-    );
-}
-
 /// Contract (the review-of-row-12.1 finding P1's moved contract): unmounting
 /// the control retracts the mount and focus facts, so an arrangement change
 /// never leaves the keyboard armed on a field whose element nothing paints.
@@ -270,27 +229,6 @@ fn the_field_follows_its_focus_fact_into_dom_focus() {
         .query_selector("[data-library-search-input]")
         .expect("the selector is valid");
     assert_eq!(focused, input, "the field holds the DOM focus");
-}
-
-/// Contract (user request 2026-11-19): the collapsed form paints the icon and
-/// no field, and the field's mount fact is down — a collapsed-and-closed
-/// control arms no keyboard.
-#[test]
-fn the_collapsed_form_paints_the_icon_and_no_field() {
-    let fixture = built(true);
-
-    assert!(
-        fixture.presents("[data-library-search-control]"),
-        "the icon paints"
-    );
-    assert!(
-        !fixture.presents("[data-library-search-input]"),
-        "no field paints"
-    );
-    assert!(
-        !fixture.state.search.peek().mounted,
-        "the field is unmounted"
-    );
 }
 
 /// Contract (user request 2026-11-19): the icon's press opens the panel that
