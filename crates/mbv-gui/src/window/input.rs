@@ -14,6 +14,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget, neutral_key};
 use crate::window::channel::CoreLink;
+use crate::window::components::list::viewport::ListMove;
 
 /// What the key router did with one keydown (D8): `Core` forwards the key to
 /// the core's keyboard router with the panel its pointer named; `Handled`
@@ -29,6 +30,27 @@ pub enum KeyOutcome {
     Handled,
     /// An open text field takes the key.
     Text,
+}
+
+/// Whether a key carries no modifier.
+#[must_use]
+pub(crate) fn bare(key: &DomKey) -> bool {
+    !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
+}
+
+/// The list movement a key names (design D3, D7): the six keys every list
+/// scrolls by.
+#[must_use]
+pub(crate) fn list_move(key: &str) -> Option<ListMove> {
+    match key {
+        "ArrowUp" => Some(ListMove::Up),
+        "ArrowDown" => Some(ListMove::Down),
+        "PageUp" => Some(ListMove::PageUp),
+        "PageDown" => Some(ListMove::PageDown),
+        "Home" => Some(ListMove::Home),
+        "End" => Some(ListMove::End),
+        _ => None,
+    }
 }
 
 /// The handler the forwarder runs before it sends a keydown (D8). The window

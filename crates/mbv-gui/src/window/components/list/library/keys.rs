@@ -35,8 +35,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
 use crate::window::channel::CoreLink;
-use crate::window::components::list::viewport::ListMove;
-use crate::window::input::KeyOutcome;
+use crate::window::input::{KeyOutcome, bare, list_move};
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
@@ -47,29 +46,10 @@ use super::tree;
 #[cfg(test)]
 mod tests;
 
-/// Whether a key carries no modifier.
-fn bare(key: &DomKey) -> bool {
-    !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
-}
-
 /// The list the pointer marks, `None` while it marks no list.
 fn pointer_list(pointer: &PointerTarget) -> Option<&GuiListId> {
     match pointer.list.as_ref()? {
         PointerList::Neutral(id) => Some(id),
-    }
-}
-
-/// The list movement a key names (design D3): the six keys every Library list
-/// scrolls by.
-fn list_move(key: &str) -> Option<ListMove> {
-    match key {
-        "ArrowUp" => Some(ListMove::Up),
-        "ArrowDown" => Some(ListMove::Down),
-        "PageUp" => Some(ListMove::PageUp),
-        "PageDown" => Some(ListMove::PageDown),
-        "Home" => Some(ListMove::Home),
-        "End" => Some(ListMove::End),
-        _ => None,
     }
 }
 

@@ -24,8 +24,7 @@ use dioxus_native::prelude::*;
 use mbv_surfaces::gesture::DOUBLE_CLICK_SLOP;
 
 use crate::bridge::keys::DomKey;
-use crate::window::input::f32_from_f64;
-use crate::window::library::keys::bare;
+use crate::window::input::{bare, f32_from_f64};
 
 /// The motion a press must cover before it is a drag rather than a click, in
 /// logical pixels: the pointer tolerance the window already carries for the

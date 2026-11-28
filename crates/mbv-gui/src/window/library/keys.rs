@@ -13,7 +13,7 @@ use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::channel::CoreLink;
-use crate::window::input::KeyOutcome;
+use crate::window::input::{KeyOutcome, bare};
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::{PointerTarget, PointerZone};
@@ -22,7 +22,6 @@ use dioxus_native::prelude::*;
 
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::list::viewport::ListMove;
 
 /// The panel a key's core answer names (design D2 of
 /// `gui-pointer-target-interaction`): the Queue list box when the pointer is
@@ -33,26 +32,6 @@ pub(crate) fn core_target(pointer: &PointerTarget) -> KeyTarget {
     match pointer.zone {
         Some(PointerZone::Queue) => KeyTarget::Queue,
         Some(PointerZone::Library) | None => KeyTarget::None,
-    }
-}
-
-/// Whether no modifier is held.
-#[must_use]
-pub(crate) fn bare(key: &DomKey) -> bool {
-    !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key && !key.modifiers.shift_key
-}
-
-/// The list movement each movement key names (design D3, D7).
-#[must_use]
-pub(crate) fn cursor_move(key: &str) -> Option<ListMove> {
-    match key {
-        "ArrowUp" => Some(ListMove::Up),
-        "ArrowDown" => Some(ListMove::Down),
-        "PageUp" => Some(ListMove::PageUp),
-        "PageDown" => Some(ListMove::PageDown),
-        "Home" => Some(ListMove::Home),
-        "End" => Some(ListMove::End),
-        _ => None,
     }
 }
 

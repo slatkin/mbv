@@ -19,8 +19,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::{GuiSettingsFrame, GuiSettingsSection};
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::window::components::list::viewport::ListMove;
-use crate::window::input::KeyOutcome;
-use crate::window::library::keys::{bare, cursor_move};
+use crate::window::input::{KeyOutcome, bare, list_move};
 
 use super::entries::SettingsEntry;
 use super::state::{
@@ -112,6 +111,30 @@ fn text_field_key(
     Some(KeyOutcome::Text)
 }
 
+/// What a key does to an open menu: Esc closes it, Enter chooses the cursor
+/// value, Up and Down move the cursor, and any other key closes it and falls
+/// through.
+enum MenuKey {
+    Close,
+    Choose,
+    Move(isize),
+    Other,
+}
+
+/// The menu action a key names.
+fn menu_key(key: &DomKey) -> MenuKey {
+    if !bare(key) {
+        return MenuKey::Other;
+    }
+    match (key.key.as_str(), list_move(&key.key)) {
+        ("Escape", _) => MenuKey::Close,
+        ("Enter", _) => MenuKey::Choose,
+        (_, Some(ListMove::Up)) => MenuKey::Move(-1),
+        (_, Some(ListMove::Down)) => MenuKey::Move(1),
+        _ => MenuKey::Other,
+    }
+}
+
 /// (5) An open pick menu takes its own keys (design D13): Up and Down walk
 /// its values, Enter sends `setValue` for the cursor value, and Esc closes
 /// it with no change. Any other key closes it and falls through, so the
@@ -121,25 +144,16 @@ fn text_field_key(
 /// menu is open.
 fn pick_menu_key(key: &DomKey, state: &SettingsState) -> Option<KeyOutcome> {
     let menu = state.pick_menu.peek().clone()?;
-    if key.key == "Escape" && bare(key) {
-        state.close_pick_menu();
-        return Some(KeyOutcome::Handled);
+    match menu_key(key) {
+        MenuKey::Close => state.close_pick_menu(),
+        MenuKey::Choose => state.select_pick_value(menu.cursor),
+        MenuKey::Move(step) => state.move_pick_menu_cursor(step),
+        MenuKey::Other => {
+            state.close_pick_menu();
+            return None;
+        }
     }
-    if key.key == "Enter" && bare(key) {
-        state.select_pick_value(menu.cursor);
-        return Some(KeyOutcome::Handled);
-    }
-    let pick_move = cursor_move(&key.key);
-    if matches!(pick_move, Some(ListMove::Up | ListMove::Down)) && bare(key) {
-        state.move_pick_menu_cursor(if pick_move == Some(ListMove::Up) {
-            -1
-        } else {
-            1
-        });
-        return Some(KeyOutcome::Handled);
-    }
-    state.close_pick_menu();
-    None
+    Some(KeyOutcome::Handled)
 }
 
 /// (6) The screen's navigation keys: Esc walks the ladder, Tab and
@@ -159,7 +173,7 @@ fn navigation_key(
         state.switch_settings_pane();
         return Some(KeyOutcome::Handled);
     }
-    if let Some(mv) = cursor_move(&key.key)
+    if let Some(mv) = list_move(&key.key)
         && bare(key)
     {
         let count = pane_entry_count(ui, settings);
@@ -248,23 +262,14 @@ fn pane_entry_count(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> usize 
 /// key back to the rest of the router. `None` while no kind menu is open.
 fn kind_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> Option<KeyOutcome> {
     let cursor = ui.feed_form.as_ref().and_then(|form| form.kind_menu)?;
-    if key.key == "Escape" && bare(key) {
-        state.close_feed_kind_menu();
-        return Some(KeyOutcome::Handled);
+    match menu_key(key) {
+        MenuKey::Close => state.close_feed_kind_menu(),
+        MenuKey::Choose => state.choose_feed_kind(cursor),
+        MenuKey::Move(step) => state.move_feed_kind_menu_cursor(step),
+        MenuKey::Other => {
+            state.close_feed_kind_menu();
+            return None;
+        }
     }
-    if key.key == "Enter" && bare(key) {
-        state.choose_feed_kind(cursor);
-        return Some(KeyOutcome::Handled);
-    }
-    let kind_move = cursor_move(&key.key);
-    if matches!(kind_move, Some(ListMove::Up | ListMove::Down)) && bare(key) {
-        state.move_feed_kind_menu_cursor(if kind_move == Some(ListMove::Up) {
-            -1
-        } else {
-            1
-        });
-        return Some(KeyOutcome::Handled);
-    }
-    state.close_feed_kind_menu();
-    None
+    Some(KeyOutcome::Handled)
 }
