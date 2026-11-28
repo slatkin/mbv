@@ -28,10 +28,11 @@
 //! the Toggle act — and, for a tree's frame, lets the level's machine record
 //! the state through [`tree::key_toggle`] — so the level owns opening.
 
+use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
+    GuiChoiceId, GuiChoiceKey, GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
 };
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
@@ -83,9 +84,10 @@ fn list_move(key: &str) -> Option<ListMove> {
 /// Route one key over a Library list (design D7): the act or the scroll the
 /// key raises, `None` while the key is not this map's.
 ///
-/// `frame` is the list the window paints, which the movement keys measure; a
-/// frame that belongs to another list than the pointer's marks no Library list
-/// of this map's, so the key falls through.
+/// `section` is the neutral section the window paints: its list, which the
+/// movement keys measure, and its Hero's Workspace body. A frame that belongs
+/// to another list than the pointer's marks no Library list of this map's, so
+/// the key falls through.
 ///
 /// The answer is [`KeyOutcome::Handled`] whenever the map acts on the key, even
 /// where no row answers it: a Library list consumes its own keys, so a playback
@@ -93,13 +95,25 @@ fn list_move(key: &str) -> Option<ListMove> {
 pub fn route_library_list_key(
     key: &DomKey,
     pointer: &PointerTarget,
-    frame: Option<&GuiListFrame>,
+    section: Option<&GuiLibrarySection>,
     states: &ListStates,
     link: &CoreLink,
 ) -> Option<KeyOutcome> {
+    let section = section?;
     let id = pointer_list(pointer)?;
-    let frame = frame.filter(|frame| &frame.id == id)?;
     if !bare(key) {
+        return None;
+    }
+    // The Hero's Workspace body (task 8.3): the body's list identity is the
+    // pointer's marker, and its keys are this map's too.
+    if let Some(body) = hero_body(section)
+        && &body.id == id
+        && let Some(outcome) = route_body_key(key, pointer, body, id, link)
+    {
+        return Some(outcome);
+    }
+    let frame = &section.list;
+    if &frame.id != id {
         return None;
     }
     let state = states.state(id);
@@ -158,4 +172,60 @@ pub fn route_library_list_key(
         });
     }
     Some(KeyOutcome::Handled)
+}
+/// The Hero's Workspace body (task 8.3): the shown Hero's body list, or `None`
+/// while the Hero paints none.
+fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
+    match &section.hero.as_ref()?.body {
+        crate::bridge::frame::hero::GuiHeroBodyFrame::Workspace(body) => Some(body),
+        crate::bridge::frame::hero::GuiHeroBodyFrame::None => None,
+    }
+}
+
+/// Route one key over the Hero's Workspace body (design D7, task 8.3): Enter
+/// and `a` act on the row the pointer marks through the Hero's own identity,
+/// Left and Right step the body's one radio choice — the Shows season — while
+/// it carries one, and the movement keys change nothing, because the body
+/// keeps no cursor. Every other key falls through to the core, as the
+/// destination routes answer it today.
+fn route_body_key(
+    key: &DomKey,
+    pointer: &PointerTarget,
+    body: &GuiListFrame,
+    id: &GuiListId,
+    link: &CoreLink,
+) -> Option<KeyOutcome> {
+    if list_move(&key.key).is_some() {
+        return Some(KeyOutcome::Handled);
+    }
+    let row = pointer.row.as_deref().map(GuiRowKey::new);
+    let act = match key.key.as_str() {
+        "Enter" => row.map(GuiListAct::Activate),
+        "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
+        "ArrowRight" | "ArrowLeft" => stepped_choice(body, key.key == "ArrowRight")
+            .map(|(choice, entry)| GuiListAct::Choose(choice, entry)),
+        // The body keeps no cursor: any other key of the Library's answers
+        // nothing, so it falls through to the destination route and the core.
+        _ => return None,
+    };
+    if let Some(act) = act {
+        link.hero(GuiHeroIntent {
+            list: id.clone(),
+            act: GuiHeroAct::Body(act),
+        });
+    }
+    Some(KeyOutcome::Handled)
+}
+
+/// The body's one radio choice stepped to the checked entry's neighbour
+/// (design D7): the choice's id and the neighbour entry's key. `None` while
+/// the body carries no radio choice, the checked entry is the end the step
+/// runs past, or the body carries none at all — the step clamps, as the
+/// season step did.
+fn stepped_choice(body: &GuiListFrame, next: bool) -> Option<(GuiChoiceId, GuiChoiceKey)> {
+    let choice = body.header.choices.first()?;
+    let at = choice.entries.iter().position(|entry| entry.checked)?;
+    let neighbour = if next { at + 1 } else { at.checked_sub(1)? };
+    let entry = choice.entries.get(neighbour)?;
+    Some((choice.id.clone(), entry.key.clone()))
 }

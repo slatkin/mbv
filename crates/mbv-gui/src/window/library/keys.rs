@@ -824,9 +824,12 @@ pub fn route_library_key(
     // that the old painters still need.
     if pointer.zone == Some(PointerZone::Library) {
         let painted = sections.library.peek();
-        let frame = painted.as_deref().map(|section| &section.list);
         if let Some(outcome) = crate::window::components::list::library::route_library_list_key(
-            key, pointer, frame, lists, link,
+            key,
+            pointer,
+            painted.as_deref(),
+            lists,
+            link,
         ) {
             return outcome;
         }
