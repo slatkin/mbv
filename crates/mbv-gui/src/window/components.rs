@@ -37,7 +37,6 @@ pub mod library_list_notice;
 pub mod library_panel;
 pub mod library_podcasts_hero;
 pub mod library_search_control;
-pub mod library_shows_hero;
 pub mod library_status_bar;
 pub mod library_top_bar;
 pub mod library_view_dropdown;

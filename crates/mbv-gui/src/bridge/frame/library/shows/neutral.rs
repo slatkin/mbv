@@ -120,12 +120,12 @@ use crate::bridge::frame::hero::{
     GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
-    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
-    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-    GuiServiceMarkFrame,
+    GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFilterFrame, GuiChoiceFrame, GuiChoiceId,
+    GuiChoiceKey, GuiChoiceMarkFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame,
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
+    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiHeroHeart, GuiLibraryView};
 
@@ -692,13 +692,16 @@ fn body_header(workspace: &GuiShowsWorkspaceFrame) -> GuiListHeaderFrame {
 }
 
 /// The season dropdown's data (design D6, D7): the selected season's name as
-/// the trigger, one entry per season with its checked flag, and the radio mark
-/// that single choice paints.
+/// the trigger, one entry per season with its checked flag, the radio mark
+/// that single choice paints, and the filter row the open popover mounts — a
+/// series can hold many seasons, so the menu narrows by name.
 fn seasons_choice(workspace: &GuiShowsWorkspaceFrame) -> GuiChoiceFrame {
     GuiChoiceFrame {
         id: GuiChoiceId::new(SEASONS_CHOICE_ID),
         mark: GuiChoiceMarkFrame::Radio,
-        filter: None,
+        filter: Some(GuiChoiceFilterFrame {
+            placeholder: "Find a season".to_owned(),
+        }),
         label: workspace
             .seasons
             .iter()
