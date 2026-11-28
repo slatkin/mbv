@@ -374,6 +374,7 @@ pub(in crate::bridge::frame::library) fn emby_hero_frame(hero: &GuiEmbyHeroFrame
         overview: hero.overview.clone(),
         cast: hero.cast.clone(),
         actions: hero_actions(),
+        menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
         backdrop: None,
         body: GuiHeroBodyFrame::None,

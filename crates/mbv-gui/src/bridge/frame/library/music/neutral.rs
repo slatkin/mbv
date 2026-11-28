@@ -49,7 +49,7 @@
 //! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
 //! | `art` | the Hero's `art`, in the square shape |
 //! | `playing_track_id` | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
-//! | the picked item's menu entries | no neutral field: the More actions control and its menu are an open question |
+//! | the picked item's menu entries | the Hero's `menu`: the More-actions entries the action buttons do not already offer, which the control paints and a press sends as `MenuEntry` |
 //! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast, the overview, and the favourite heart | none on Music: empty, `None`, and `None` |
@@ -58,7 +58,7 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame, GuiHeroPillFrame,
+    GuiHeroHeaderFrame, GuiHeroMenuEntryFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
@@ -70,8 +70,8 @@ use crate::bridge::frame::list::{
 use crate::gui_core::GuiCollections;
 
 use super::super::GuiArtShapeFrame;
-use super::super::collections::collections_choice;
 use super::super::row_thumb_frame;
+use super::super::{GuiMusicMenuEntryFrame, collections::collections_choice};
 use super::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame,
@@ -92,6 +92,12 @@ const EMPTY_LIST_TEXT: &str = "No artists";
 pub(super) const HERO_PLAY: &str = "play";
 pub(super) const HERO_SHUFFLE: &str = "shuffle";
 pub(super) const HERO_ENQUEUE: &str = "enqueue";
+
+/// The labels the Hero's own action buttons already send (the album's Play
+/// entries, its Shuffle, and its enqueue entry): the More-actions entries
+/// whose labels match drop at mint time, so the menu names only what no
+/// button offers, and an album whose remainder is empty hides the control.
+const HERO_BUTTON_LABELS: [&str; 4] = ["Play", "Play All", "Shuffle", "Enqueue"];
 
 /// The Hero's actions, in paint order (design D5): the stable id the core
 /// resolves and the label the control paints.
@@ -135,6 +141,7 @@ impl GuiMusicDetail {
             overview: None,
             cast: Vec::new(),
             actions: hero_actions(),
+            menu: hero_menu(&hero.menu),
             favourite: None,
             backdrop: None,
             body: GuiHeroBodyFrame::Workspace(hero_body(hero, self.playing_track_id.as_deref())),
@@ -426,6 +433,17 @@ fn hero_actions() -> Vec<GuiHeroActionFrame> {
             id: GuiHeroActionId::new(*id),
             label: (*label).to_owned(),
         })
+        .collect()
+}
+
+/// The Hero's More-actions menu (design D8): the frame's entries in the
+/// shared builder's order — the order the core's execution rebuild indexes —
+/// minus the entries the Hero's own buttons already send. The artist page's
+/// frame carries none, so its Hero paints no More actions control.
+fn hero_menu(menu: &[GuiMusicMenuEntryFrame]) -> Vec<GuiHeroMenuEntryFrame> {
+    menu.iter()
+        .filter(|entry| !HERO_BUTTON_LABELS.contains(&entry.label.as_str()))
+        .map(GuiHeroMenuEntryFrame::from)
         .collect()
 }
 

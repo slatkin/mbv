@@ -30,7 +30,7 @@ use dioxus_native::prelude::*;
 use crate::art::backdrop::{BackdropStyle, baked_width};
 use crate::art::{GuiArtRef, backdrop_from_art};
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroFrame,
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{GuiListHeadingFrame, GuiListId};
@@ -42,6 +42,11 @@ use crate::window::components::library_hero_frame::{
     FALLBACK_PANE_WIDTH, HeroBlock, HeroHeader, HeroPaneWidth, LibraryHeroFrame,
 };
 use crate::window::components::list::WorkspaceView;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::{Menu, MenuLook};
+use crate::window::icons::Ellipsis;
+use crate::window::list_states::ListStates;
 
 use heart::HeroHeart;
 
@@ -91,13 +96,88 @@ fn action_look(id: &GuiHeroActionId) -> (PillTone, Option<ControlGlyph>) {
 }
 
 /// The actions row (design D5, D7): one CONTROL BASE pill per frame action, in
-/// the frame's paint order, whose press sends the action's own id.
-fn actions_row(actions: &[GuiHeroActionFrame], send: Callback<GuiHeroAct>) -> Element {
+/// the frame's paint order, followed by the picked item's More actions control
+/// while the frame carries menu entries.
+fn actions_row(
+    actions: &[GuiHeroActionFrame],
+    menu: &[GuiHeroMenuEntryFrame],
+    list: &GuiListId,
+    send: Callback<GuiHeroAct>,
+) -> Element {
     rsx! {
         for action in actions.iter() {
             { action_pill(action, send) }
         }
+        { more_actions(menu, list, send) }
     }
+}
+
+/// The More actions control and its menu (design D8): the band's ellipsis
+/// control, painted while the frame carries menu entries, whose press opens
+/// the one MENU the entries paint. A press runs the entry the core built —
+/// the index the entry carries is the core's shared-builder order, forwarded
+/// verbatim — and closes the menu. The open fact is the window's list map's
+/// (design D11), keyed by the list the Hero paints for.
+fn more_actions(
+    menu: &[GuiHeroMenuEntryFrame],
+    list: &GuiListId,
+    send: Callback<GuiHeroAct>,
+) -> Element {
+    let states = consume_context::<ListStates>();
+    let open = states.hero_menu_open(list);
+    let toggle_states = states.clone();
+    let toggle_id = list.clone();
+    let on_toggle = Callback::new(move |()| {
+        let open = toggle_states.hero_menu_open(&toggle_id);
+        toggle_states.set_hero_menu(&toggle_id, !open);
+    });
+    let select_send = send;
+    let select_states = states;
+    let select_id = list.clone();
+    let on_select = Callback::new(move |index: usize| {
+        select_states.set_hero_menu(&select_id, false);
+        select_send.call(GuiHeroAct::MenuEntry(index));
+    });
+    rsx! {
+        if !menu.is_empty() {
+            button {
+                "type": "button",
+                class: "flex items-center justify-center",
+                style: "width: 44px; height: 44px; background: none; border: 0; color: var(--canvas-muted); cursor: pointer;",
+                "aria-label": "More actions",
+                "aria-expanded": "{open}",
+                "data-hero-more": "",
+                onclick: move |_| on_toggle.call(()),
+                Ellipsis { size: 16 }
+            }
+        }
+        if open && !menu.is_empty() {
+            Menu {
+                look: MenuLook::RowActions,
+                placement: PopupPlacement {
+                    top: Some("52px".to_owned()),
+                    right: Some("0".to_owned()),
+                    ..PopupPlacement::default()
+                },
+                entries: menu_entries(menu),
+                on_select: Some(on_select),
+                label: None,
+            }
+        }
+    }
+}
+
+/// The menu's entries in the MENU's entry shape: the label, the key hint, and
+/// the entry's own shared-builder index, which a press reports verbatim.
+fn menu_entries(menu: &[GuiHeroMenuEntryFrame]) -> Vec<MenuEntry> {
+    menu.iter()
+        .map(|entry| MenuEntry {
+            label: entry.label.clone(),
+            shortcut: entry.key_hint.clone(),
+            index: Some(entry.index),
+            ..MenuEntry::default()
+        })
+        .collect()
 }
 
 /// One action's pill (design D5, D7): the label the frame carries, in the
@@ -220,9 +300,9 @@ pub fn HeroView(props: HeroViewProps) -> Element {
             art_shape: frame.art_shape,
             art: frame.art.clone(),
             art_title: frame.header.title.clone(),
-            actions: (!frame.actions.is_empty())
+            actions: (!frame.actions.is_empty() || !frame.menu.is_empty())
                 .then(|| rsx! {
-                    { actions_row(&frame.actions, send) }
+                    { actions_row(&frame.actions, &frame.menu, &list, send) }
                 }),
             overview: frame.overview.clone(),
             cast: frame.cast.clone(),

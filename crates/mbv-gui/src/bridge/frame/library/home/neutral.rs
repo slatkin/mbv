@@ -314,6 +314,7 @@ fn hero_frame(hero: &GuiHomeHeroFrame) -> GuiHeroFrame {
         overview: hero.overview.clone(),
         cast: hero.cast.clone(),
         actions: hero_actions(),
+        menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
         backdrop: None,
         body: GuiHeroBodyFrame::None,

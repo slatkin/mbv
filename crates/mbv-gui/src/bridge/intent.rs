@@ -88,13 +88,17 @@ pub struct GuiHeroIntent {
 }
 
 /// One neutral Hero act (design D7): a press on one of the Hero's actions, a
-/// list act over the Hero's body, or the favourite heart's new state.
+/// list act over the Hero's body, a press on one entry of the Hero's
+/// More-actions menu, or the favourite heart's new state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiHeroAct {
     /// A press on one of the Hero's actions.
     Action(GuiHeroActionId),
     /// A list act over the Hero's body.
     Body(GuiListAct),
+    /// A press on one entry of the Hero's More-actions menu: the entry's own
+    /// shared-builder index, which the core rebuilds the action from.
+    MenuEntry(usize),
     /// The favourite heart's new state: `true` favourites the item, `false`
     /// unfavourites it.
     SetFavourite(bool),

@@ -195,8 +195,9 @@ pub fn resolve_hero(list: &GuiFavouritesList, act: &GuiHeroAct) -> Option<GuiLib
     match act {
         GuiHeroAct::Action(id) => hero_action(list, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(list, *favourite),
-        // The Favourites Hero paints no body band, so it sends no body act.
-        GuiHeroAct::Body(_) => None,
+        // The Favourites Hero paints no More actions control and no body
+        // band, so neither act reaches a control.
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

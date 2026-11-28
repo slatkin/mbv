@@ -184,7 +184,7 @@ pub fn resolve_hero(
         GuiHeroAct::Action(id) => hero_action(list, detail, id),
         // The episode Hero paints no favourite heart and no body band, so
         // neither act reaches a control.
-        GuiHeroAct::SetFavourite(_) | GuiHeroAct::Body(_) => None,
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

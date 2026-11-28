@@ -220,6 +220,7 @@ impl GuiShowsDetail {
             overview: hero.overview.clone(),
             cast: Vec::new(),
             actions: hero_actions(),
+            menu: Vec::new(),
             favourite: hero.heart.as_ref().map(hero_favourite),
             backdrop: None,
             body: hero_body(hero, self),

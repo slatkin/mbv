@@ -313,6 +313,7 @@ fn route_escape_key(
     search: Option<&GuiSearchFrame>,
     arrangement: GuiArrangement,
     anchor: MenuAnchor,
+    lists: &ListStates,
     link: &CoreLink,
     target: KeyTarget,
 ) -> KeyOutcome {
@@ -326,6 +327,11 @@ fn route_escape_key(
     }
     if ui.item_menu_open {
         state.close_library_item_menu();
+        return KeyOutcome::Handled;
+    }
+    // A Hero's More-actions menu (design D11): its open fact is the one list
+    // map's, so the close runs wherever the pointer is.
+    if lists.close_hero_menus() {
         return KeyOutcome::Handled;
     }
     // A level's pointer-anchored menu (design D7, D8): the point and the core's
@@ -794,6 +800,7 @@ pub fn route_library_key(
             sections.search.peek().as_deref(),
             arrangement,
             menu_anchor,
+            lists,
             link,
             target,
         );

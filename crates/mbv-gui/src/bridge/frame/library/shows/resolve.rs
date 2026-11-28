@@ -340,6 +340,9 @@ pub fn resolve_hero(
 ) -> Option<GuiLibraryCommand> {
     match act {
         GuiHeroAct::Action(id) => hero_action(list, detail, id),
+        // The Shows Hero paints no More actions control, so no press names
+        // one.
+        GuiHeroAct::MenuEntry(_) => None,
         GuiHeroAct::SetFavourite(favourite) => set_favourite(detail, *favourite),
         GuiHeroAct::Body(act) => body_act(list, detail, act),
     }

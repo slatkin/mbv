@@ -163,8 +163,9 @@ pub fn resolve_hero(
 ) -> Option<GuiLibraryCommand> {
     match act {
         GuiHeroAct::Action(id) => hero_action(list, detail, id),
-        // The book Hero paints no favourite heart, so no press sends one.
-        GuiHeroAct::SetFavourite(_) => None,
+        // The book Hero paints no More actions control and no favourite
+        // heart, so neither press sends one.
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) => None,
         GuiHeroAct::Body(act) => body_act(list, detail, act),
     }
 }

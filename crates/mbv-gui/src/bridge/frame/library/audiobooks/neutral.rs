@@ -177,6 +177,7 @@ impl GuiAudiobooksDetail {
             overview: hero.overview.clone(),
             cast: Vec::new(),
             actions: hero_actions(),
+            menu: Vec::new(),
             favourite: None,
             backdrop: None,
             body: hero_body(self, hero),

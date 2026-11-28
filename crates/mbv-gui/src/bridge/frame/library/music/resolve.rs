@@ -302,18 +302,36 @@ fn list_row<'a>(list: &'a GuiMusicList, key: &GuiRowKey) -> Option<MusicListRow<
 ///
 /// `None` while the act runs no core command: the carried detail holds no Hero
 /// (the Hero's controls paint only while it does), the action id names no
-/// control the Hero paints, the body act names no track of the carried subject
-/// (an album label, a key a repaint no longer holds, or an act the tracklist
-/// runs in the window alone), or the act is the favourite toggle, which the
-/// Music Hero paints no heart for.
+/// control the Hero paints, the menu index names no entry of the picked
+/// album's menu, the body act names no track of the carried subject (an album
+/// label, a key a repaint no longer holds, or an act the tracklist runs in the
+/// window alone), or the act is the favourite toggle, which the Music Hero
+/// paints no heart for.
 #[must_use]
 pub fn resolve_hero(detail: &GuiMusicDetail, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiHeroAct::Action(id) => hero_action(detail, id),
+        GuiHeroAct::MenuEntry(index) => hero_menu_entry(detail, *index),
         // The Music Hero paints no favourite heart, so no press sends one.
         GuiHeroAct::SetFavourite(_) => None,
         GuiHeroAct::Body(act) => body_act(detail, act),
     }
+}
+
+/// The More-actions menu's press (design D8): the core rebuilds the action for
+/// the picked album at that index — the index the menu reports is the entry's
+/// own shared-builder index, never a position in the filtered list the Hero
+/// paints. An artist page paints no More actions control, so no press names
+/// one.
+fn hero_menu_entry(detail: &GuiMusicDetail, index: usize) -> Option<GuiLibraryCommand> {
+    let album = match &detail.hero.as_ref()?.subject {
+        GuiMusicHeroSubjectFrame::Album(album) => album,
+        GuiMusicHeroSubjectFrame::Artist(_) => return None,
+    };
+    Some(GuiLibraryCommand::MenuEntry {
+        row: GuiLibraryMenuRow::Item(album.album_id.clone()),
+        index,
+    })
 }
 
 /// The Hero's action row (design D8, gui-music-artist-page design D6): the

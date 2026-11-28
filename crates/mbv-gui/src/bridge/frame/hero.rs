@@ -11,7 +11,7 @@ use crate::gui_core::{
     GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
 };
 
-use super::library::GuiArtShapeFrame;
+use super::library::{GuiArtShapeFrame, GuiMusicMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
 
 /// One Hero (design D5): the header band, the detail block, the artwork box,
@@ -35,6 +35,11 @@ pub struct GuiHeroFrame {
     pub cast: Vec<GuiHeroCastMemberFrame>,
     /// The detail block's actions, painted by CONTROL BASE.
     pub actions: Vec<GuiHeroActionFrame>,
+    /// The picked item's menu entries the More-actions control paints (design
+    /// D8): the core builds what its own action buttons do not already offer,
+    /// so the window paints what the core can run. Empty while the item
+    /// offers no menu.
+    pub menu: Vec<GuiHeroMenuEntryFrame>,
     /// The heart control's facts, present exactly when the item supports
     /// favourites.
     pub favourite: Option<GuiHeroFavouriteFrame>,
@@ -100,6 +105,31 @@ impl GuiHeroActionId {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// The Hero's More-actions menu entry (design D8): the entry's label and key
+/// hint, and the core's shared-builder index a press sends in
+/// `GuiHeroAct::MenuEntry` (design D7), so the core rebuilds the action for
+/// the picked item at that index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiHeroMenuEntryFrame {
+    /// The label the entry paints.
+    pub label: String,
+    /// The key hint painted beside the label, when the entry names one.
+    pub key_hint: Option<String>,
+    /// The entry's own shared-builder index, forwarded verbatim on a press —
+    /// never a position in the list the menu paints.
+    pub index: usize,
+}
+
+impl From<&GuiMusicMenuEntryFrame> for GuiHeroMenuEntryFrame {
+    fn from(entry: &GuiMusicMenuEntryFrame) -> Self {
+        Self {
+            label: entry.label.clone(),
+            key_hint: entry.key_hint.clone(),
+            index: entry.index,
+        }
     }
 }
 

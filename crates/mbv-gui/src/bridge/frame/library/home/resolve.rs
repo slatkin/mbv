@@ -174,8 +174,9 @@ pub fn resolve_hero(detail: &GuiHomeDetail, act: &GuiHeroAct) -> Option<GuiLibra
     match act {
         GuiHeroAct::Action(id) => hero_action(detail, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(detail, *favourite),
-        // Home's Hero paints no body band, so it sends no body act.
-        GuiHeroAct::Body(_) => None,
+        // Home's Hero paints no More actions control and no body band, so
+        // neither act reaches a control.
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

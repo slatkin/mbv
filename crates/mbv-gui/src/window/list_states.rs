@@ -75,6 +75,10 @@ pub struct ListState {
     pub choice_filter: String,
     /// The rename draft, `None` while no row is being renamed.
     pub rename: Option<RenameDraft>,
+    /// Whether the list's Hero's More-actions menu paints (design D11): the
+    /// open fact is the window's, keyed by the list the Hero paints for, as
+    /// the old Library store keyed the item menu.
+    pub hero_menu: bool,
 }
 
 /// One list's entry in the map: its live scroll store and its other facts.
@@ -140,6 +144,36 @@ impl ListStates {
             .peek()
             .values()
             .any(|slot| slot.facts.filter_open || slot.facts.rename.is_some())
+    }
+
+    /// Whether the list's Hero's More-actions menu paints (design D11).
+    #[must_use]
+    pub fn hero_menu_open(&self, id: &GuiListId) -> bool {
+        self.state(id).hero_menu
+    }
+
+    /// Open or close the list's Hero's More-actions menu (design D11).
+    pub fn set_hero_menu(&self, id: &GuiListId, open: bool) {
+        self.write(id, |state| state.hero_menu = open);
+    }
+
+    /// Close every list's Hero's More-actions menu, and whether one painted
+    /// (design D11): only one Hero paints at a time, so the Esc close asks the
+    /// map and closes what it held.
+    #[must_use]
+    pub fn close_hero_menus(&self) -> bool {
+        let open = self.any_hero_menu_open();
+        let ids: Vec<GuiListId> = self.lists.peek().keys().cloned().collect();
+        for id in ids {
+            self.set_hero_menu(&id, false);
+        }
+        open
+    }
+
+    /// Whether any list's Hero's More-actions menu paints (design D11).
+    #[must_use]
+    pub fn any_hero_menu_open(&self) -> bool {
+        self.lists.peek().values().any(|slot| slot.facts.hero_menu)
     }
 
     /// One list's facts: its entry, or the empty state while the list has not

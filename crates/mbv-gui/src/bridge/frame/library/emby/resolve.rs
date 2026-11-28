@@ -196,9 +196,9 @@ pub fn resolve_hero(
     match act {
         GuiHeroAct::Action(id) => hero_action(list, detail, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(detail, *favourite),
-        // The plain Emby library's Hero paints no body band, so it sends no body
-        // act.
-        GuiHeroAct::Body(_) => None,
+        // The plain Emby library's Hero paints no More actions control and no
+        // body band, so neither act reaches a control.
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

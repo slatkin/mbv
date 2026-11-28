@@ -171,6 +171,7 @@ impl GuiFeedsDetail {
             overview: None,
             cast: Vec::new(),
             actions: hero_actions(),
+            menu: Vec::new(),
             favourite: None,
             backdrop: None,
             body: GuiHeroBodyFrame::Workspace(hero_body(hero, list, self)),

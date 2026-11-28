@@ -193,6 +193,7 @@ fn hero_frame(hero: &GuiPodcastsHeroFrame) -> GuiHeroFrame {
         overview: hero.overview.clone(),
         cast: Vec::new(),
         actions: hero_actions(),
+        menu: Vec::new(),
         favourite: None,
         backdrop: None,
         body: GuiHeroBodyFrame::None,
