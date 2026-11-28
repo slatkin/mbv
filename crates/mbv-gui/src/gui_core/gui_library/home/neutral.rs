@@ -348,3 +348,6 @@ fn hero_favourite(heart: &crate::gui_core::GuiHeroHeart) -> GuiHeroFavouriteFram
         favourite: heart.favourite,
     }
 }
+
+#[cfg(test)]
+mod tests;
