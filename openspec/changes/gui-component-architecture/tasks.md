@@ -226,7 +226,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 9. LIBRARY composite and the neutral cut-over
 
-- [ ] 9.1 Make `library.rs` and `library/` (D1) the LIBRARY composite (BAR + LIST + HERO + BAR)
+- [x] 9.1 Make `library.rs` and `library/` (D1) the LIBRARY composite (BAR + LIST + HERO + BAR)
   that mounts one list and one Hero from the neutral section, with no match on the destination;
   `library_panel.rs` moves into it. Now that no old painter writes a `PointerList` variant,
   remove the destination variants of `PointerList` in `window/pointer_target.rs`, so that
