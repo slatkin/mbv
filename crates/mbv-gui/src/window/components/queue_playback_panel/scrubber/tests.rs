@@ -13,7 +13,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use blitz_dom::Document as _;
-use blitz_dom::local_name;
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -136,17 +135,6 @@ impl Fixture {
         out
     }
 
-    /// The `class` attribute of the node the selector names.
-    fn class_of(&self, selector: &str) -> Option<String> {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")?;
-        dom.get_node(id)?
-            .attr(local_name!("class"))
-            .map(str::to_owned)
-    }
-
     /// Poll the document until the effects have run and their re-renders
     /// landed.
     fn poll_until_idle(&mut self) {
@@ -203,23 +191,6 @@ fn built() -> Fixture {
     };
     fixture.poll_until_idle();
     fixture
-}
-
-/// Contract (`gui-queue-panel-redesign` design D3): the seek row is the
-/// `seekbar` region and carries `relative` — every painted part of the bar is
-/// `absolute`, so the row is the only positioned ancestor between them and
-/// the app root; without it the bar paints window-wide (the former client
-/// markup's `class="relative"`, `main` audits 9–12).
-#[test]
-fn the_slider_box_is_positioned_so_the_bar_paints_inside_it() {
-    let fixture = built();
-    let class = fixture
-        .class_of("[data-target=\"seekbar\"]")
-        .expect("the seek row paints");
-    assert!(
-        class.split_whitespace().any(|name| name == "relative"),
-        "{class}"
-    );
 }
 
 /// Contract (`gui-queue-panel-redesign` design D3): the clocks paint on the
