@@ -254,7 +254,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 
 ## 10. QUEUE and the single input system
 
-- [ ] 10.1 Add QUEUE (`list/queue.rs`): `QueueSource` with `QueueSlotId` keys, the ordinal, the
+- [x] 10.1 Add QUEUE (`list/queue.rs`): `QueueSource` with `QueueSlotId` keys, the ordinal, the
   progress ring, the now-playing and marked fills, `reorder`, and `active_row`. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 10.2 Mount QUEUE in the Queue panel and the folded queue. `GuiQueue.rows` becomes the full list and the core stops cropping rows to its viewport.
   The window reports the Queue's
