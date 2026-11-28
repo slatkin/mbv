@@ -76,28 +76,28 @@ impl GuiQueue {
         let rows = queue.rows();
         let filter = summary.filter.as_str();
         let matcher = (!filter.is_empty()).then(WordMatcher::new);
-        let kept: Vec<&MediaListRow<QueueSlotId>> = match &matcher {
-            // While the filter applies, only matching item rows project; a
-            // structural row with no matching children would be noise.
-            Some(matcher) => rows
-                .iter()
-                .filter(|row| row_matches_filter(matcher, row, filter))
-                .collect(),
-            None => rows.iter().collect(),
-        };
-        let rows_dto = kept
-            .iter()
-            .map(|row| {
-                // The canvas's row number is the slot's canonical queue
-                // position, not its index in the painted viewport: the
-                // filter keeps the number a row carried before it.
-                let ordinal = row
-                    .selectable_target()
-                    .and_then(|target| queue.item_index_of(*target))
-                    .map_or(0, |index| index + 1);
-                GuiQueueRow::from_painted(row, ordinal)
-            })
-            .collect();
+        // One walk of the whole list numbers the rows: the canvas's row number
+        // is the slot's canonical queue position, not its index in the painted
+        // viewport, so the count of item rows seen so far is the ordinal the
+        // filter keeps. While the filter applies, only matching item rows
+        // project; a structural row with no matching children would be noise.
+        let mut items_seen = 0usize;
+        let mut rows_dto = Vec::with_capacity(rows.len());
+        for row in rows {
+            let ordinal = match row {
+                MediaListRow::Item { .. } => {
+                    items_seen += 1;
+                    items_seen
+                }
+                MediaListRow::Heading { .. } | MediaListRow::Spacer => 0,
+            };
+            let keeps = matcher
+                .as_ref()
+                .is_none_or(|matcher| row_matches_filter(matcher, row, filter));
+            if keeps {
+                rows_dto.push(GuiQueueRow::from_painted(row, ordinal));
+            }
+        }
         Self {
             rows: rows_dto,
             empty: rows.is_empty(),

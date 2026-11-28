@@ -339,6 +339,18 @@ fn queue_filter_narrows_projected_rows_only() {
         })
         .collect();
     assert_eq!(slots, [2]);
+    // The kept row keeps its canonical queue position: the ordinal counts the
+    // item rows of the whole list, not the rows the filter left.
+    let ordinals: Vec<usize> = frame
+        .queue()
+        .rows
+        .iter()
+        .filter_map(|row| match row {
+            GuiQueueRow::Item { ordinal, .. } => Some(*ordinal),
+            GuiQueueRow::Heading { .. } | GuiQueueRow::Spacer => None,
+        })
+        .collect();
+    assert_eq!(ordinals, [2]);
     // The filter's narrowing is the projection's: the summary still counts
     // both slots after the playhead, so no Owner edit rode the typed
     // characters — the canonical queue keeps its three slots.
