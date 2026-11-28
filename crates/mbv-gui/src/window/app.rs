@@ -27,6 +27,7 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
+use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
 use crate::window::components::panel_divider::{
     DividerDrag, DividerName, DividerSide, PanelDivider,
@@ -424,6 +425,11 @@ pub fn App() -> Element {
     provide_context(widths_store.clone());
     let divider_drag = use_hook(DividerDrag::new);
     provide_context(divider_drag);
+    // The window's one drag gesture (gui-component-architecture design D9):
+    // the Queue's reorder and the scrubber's seek arm this store, and the
+    // root's pointer and key handlers below drive it.
+    let drag_gesture = use_hook(DragGesture::new);
+    provide_context(drag_gesture);
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections
@@ -593,6 +599,13 @@ pub fn App() -> Element {
     let mut drag_release = divider_drag;
     let mut drag_cancel = divider_drag;
     let drag_move = divider_drag;
+    // The drag gesture's handlers hold their own copies too: a `Signal` store
+    // is a handle, so every copy drives the one armed drag.
+    let mut gesture_up = drag_gesture;
+    let mut gesture_move = drag_gesture;
+    let mut gesture_cancel = drag_gesture;
+    let mut gesture_leave = drag_gesture;
+    let mut gesture_key = drag_gesture;
     // The drag's width callback (D14): every step clamps and saves, as the
     // the former client `dragQueueWidth` did. It needs no layout bump: the step writes the
     // width the tree paints, so the frame that resolves the new inline width
@@ -610,6 +623,14 @@ pub fn App() -> Element {
             tabindex: 0,
             onmounted: move |event| root_mounted.set(Some(event)),
             onkeydown: move |event: KeyboardEvent| {
+                // An armed drag takes a bare Esc before the router sees it
+                // (gui-component-architecture design D9), as the Queue
+                // surface consumes it today.
+                let key = input::dom_key(&event.data);
+                if gesture_key.escape(&key) {
+                    event.prevent_default();
+                    return;
+                }
                 // Every keydown meets the window content's router first,
                 // which takes the keys it handles and lets the forwarder send
                 // the rest (add-gui-library-panel design D3). The Settings
@@ -639,15 +660,24 @@ pub fn App() -> Element {
             },
             onpointerup: move |event: PointerEvent| {
                 // A divider drag ends on the same release the core receives,
-                // as the window's `window` listener did.
+                // as the window's `window` listener did. The one drag gesture
+                // drops on the release too, wherever in the window the
+                // pointer is (design D9).
                 drag_release.end();
+                let coordinates = event.data.client_coordinates();
+                gesture_up.pointer_up(DragPoint::from_client(coordinates.x, coordinates.y));
                 input::on_pointer(DomPointerKind::Release, &event.data, &release_link);
             },
             onpointermove: move |event: PointerEvent| {
                 // A divider drag's moves report through the drag's callback
                 // before the move forwards to the core, as the former client
-                // `window` listener and the root's forwarder both did.
-                drag_move.pointer_move(event.data.client_coordinates().x);
+                // `window` listener and the root's forwarder both did. The
+                // drag gesture reads the same motion: Blitz has no pointer
+                // capture, so a drag that leaves its row still reaches the
+                // root by bubbling (design D9).
+                let coordinates = event.data.client_coordinates();
+                gesture_move.pointer_move(DragPoint::from_client(coordinates.x, coordinates.y));
+                drag_move.pointer_move(coordinates.x);
                 input::on_pointer(DomPointerKind::Move, &event.data, &move_link);
             },
             onwheel: move |event: WheelEvent| {
@@ -662,11 +692,16 @@ pub fn App() -> Element {
                 input::on_contextmenu(&event);
             },
             onpointercancel: move |event: PointerEvent| {
-                // The cancelled gesture drops the divider's drag too.
+                // The cancelled gesture drops the divider's drag and the drag
+                // gesture's too.
                 drag_cancel.end();
+                gesture_cancel.cancel();
                 input::on_pointer_cancel(&event.data, &cancel_link);
             },
             onpointerleave: move |event: PointerEvent| {
+                // The pointer left the window: the drag gesture ends with no
+                // effect, as it does today (design D9).
+                gesture_leave.pointer_leave();
                 input::on_pointer_leave(&event.data, &leave_link);
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves

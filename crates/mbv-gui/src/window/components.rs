@@ -13,6 +13,7 @@ pub mod cursor_reveal;
 pub mod daemon_lost_overlay;
 pub mod dialog_frame;
 pub mod folded_queue;
+pub mod gesture;
 pub mod header_icon_button;
 pub mod library_artist_tracklist;
 pub mod library_attr;
