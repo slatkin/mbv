@@ -23,11 +23,12 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::LibraryListView;
 use crate::window::components::list::library::library_list_content_height;
-use crate::window::icons::Search;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 
@@ -154,16 +155,21 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
             "data-library-search": (!props.collapsed).then_some(""),
             style: if props.collapsed { "" } else { "flex: 0 1 220px; min-width: 0;" },
             if props.collapsed {
-                button {
-                    "type": "button",
-                    class: "flex flex-none items-center justify-center",
-                    style: "width: 44px; height: 44px; color: var(--canvas-muted); cursor: pointer;",
-                    "aria-label": "Search",
-                    "aria-haspopup": "menu",
-                    "aria-expanded": "{panel_open}",
-                    "data-library-search-control": "",
-                    onclick: move |_| toggle_library.toggle_search_panel(),
-                    Search { size: 18 }
+                IconButton {
+                    glyph: ControlGlyph::Search,
+                    label: "Search".to_owned(),
+                    look: IconButtonLook::TopBar,
+                    attrs: vec![
+                        Attribute::new("aria-haspopup", "menu", None, false),
+                        Attribute::new(
+                            "aria-expanded",
+                            if panel_open { "true" } else { "false" },
+                            None,
+                            false,
+                        ),
+                        Attribute::new("data-library-search-control", "", None, false),
+                    ],
+                    onpress: move |()| toggle_library.toggle_search_panel(),
                 }
                 if panel_open {
                     // The collapsed control's panel: the same field and
