@@ -362,7 +362,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
   line paint only during a drag, the active row paints its fill (task 5.5).
 - [ ] 13.29 LIBRARY LIST letters: letters paint under a name sort only, a rail press scrolls to
   the letter (task 6.1).
-- [ ] 13.30 LIBRARY LIST key map: one test per key act (task 6.3).
+- [x] 13.30 LIBRARY LIST key map: one test per key act (task 6.3).
 - [ ] 13.31 TREE: a toggle opens and sends `Toggle`, Collapse all closes every level, the
   `Field` row commits `Rename` (task 7.1).
 - [ ] 13.32 WORKSPACE: the playing row paints the bars in place of its number, a press on the
