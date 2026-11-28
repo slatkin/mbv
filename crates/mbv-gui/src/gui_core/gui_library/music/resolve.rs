@@ -201,7 +201,7 @@ fn toggle(
 /// fallback artist, a letter heading — opens no menu.
 fn menu(projection: &GuiMusicProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     row_item_id(&list_row(projection, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(item_id),
+        row: GuiLibraryMenuRow::Emby(item_id),
     })
 }
 
@@ -221,7 +221,7 @@ fn row_action(
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue { item_id }),
         GuiRowActionId::Shuffle => match row {
             MusicListRow::Artist(_) | MusicListRow::Album(_) => Some(GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Item(item_id),
+                row: GuiLibraryMenuRow::Emby(item_id),
             }),
             MusicListRow::Track { .. } => None,
         },
@@ -335,7 +335,7 @@ fn hero_menu_entry(hero: &GuiMusicHero, index: usize) -> Option<GuiLibraryComman
         GuiMusicHeroSubject::Artist(_) => return None,
     };
     Some(GuiLibraryCommand::MenuEntry {
-        row: GuiLibraryMenuRow::Item(album.album_id.clone()),
+        row: GuiLibraryMenuRow::Emby(album.album_id.clone()),
         index,
     })
 }
@@ -358,7 +358,7 @@ fn album_action(album_id: &str, id: &str) -> Option<GuiLibraryCommand> {
             item_id: album_id.to_owned(),
         }),
         HERO_SHUFFLE => Some(GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Item(album_id.to_owned()),
+            row: GuiLibraryMenuRow::Emby(album_id.to_owned()),
         }),
         HERO_ENQUEUE => Some(GuiLibraryCommand::AddToQueue {
             item_id: album_id.to_owned(),
@@ -400,7 +400,7 @@ fn body_act(hero: &GuiMusicHero, act: &GuiListAct) -> Option<GuiLibraryCommand> 
         GuiListAct::Activate(key) => body_play(hero, key),
         GuiListAct::RowAction(key, action) => body_row_action(hero, key, *action),
         GuiListAct::Menu(key) => body_track(hero, key).map(|track_id| GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Item(track_id.to_owned()),
+            row: GuiLibraryMenuRow::Emby(track_id.to_owned()),
         }),
         // A tracklist keeps no cursor, so a press changes nothing, and the body
         // carries no open control, no rename draft, no header control, no

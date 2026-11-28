@@ -232,7 +232,7 @@ fn play(lib_idx: usize, item_id: &str) -> GuiLibraryCommand {
 /// heading name no item, so they open no menu.
 fn menu(list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     row_item_id(&list_row(list, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(item_id),
+        row: GuiLibraryMenuRow::Emby(item_id),
     })
 }
 
@@ -254,7 +254,7 @@ fn row_action(
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::ShowsQueue { lib_idx, item_id }),
         GuiRowActionId::Shuffle => match row {
             ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Item(item_id),
+                row: GuiLibraryMenuRow::Emby(item_id),
             }),
             ShowsListRow::Episode(_) | ShowsListRow::Flat(_) => None,
         },

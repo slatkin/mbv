@@ -119,7 +119,7 @@ fn activate(
 /// the row's entries, and the window keeps the position it paints the menu at.
 fn menu(list: &GuiEmbyProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(row.id.clone()),
+        row: GuiLibraryMenuRow::Emby(row.id.clone()),
     })
 }
 
@@ -144,7 +144,7 @@ fn row_action(
         }),
         GuiRowActionId::Shuffle => {
             (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Item(row.id.clone()),
+                row: GuiLibraryMenuRow::Emby(row.id.clone()),
             })
         }
         // A plain Emby library offers no delete control on a row.

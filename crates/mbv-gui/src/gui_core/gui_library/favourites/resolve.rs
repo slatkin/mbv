@@ -113,7 +113,7 @@ fn activate(list: &GuiFavouritesProjection, key: &GuiRowKey) -> Option<GuiLibrar
 /// menu at.
 fn menu(list: &GuiFavouritesProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(row.id.clone()),
+        row: GuiLibraryMenuRow::Emby(row.id.clone()),
     })
 }
 
@@ -135,7 +135,7 @@ fn row_action(
         }),
         GuiRowActionId::Shuffle => {
             (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Item(row.id.clone()),
+                row: GuiLibraryMenuRow::Emby(row.id.clone()),
             })
         }
         // The Favourites list offers no delete control on a row.

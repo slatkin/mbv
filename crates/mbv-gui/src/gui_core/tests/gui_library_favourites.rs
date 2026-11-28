@@ -314,7 +314,7 @@ fn a_favourite_artist_rows_shuffle_fetches_the_artists_tracks() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Item("artist-1".to_string()),
+            row: GuiLibraryMenuRow::Emby("artist-1".to_string()),
         },
     );
 

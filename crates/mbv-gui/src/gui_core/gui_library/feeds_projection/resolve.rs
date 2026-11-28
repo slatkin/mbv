@@ -100,7 +100,7 @@ fn activate(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryComm
 /// menu at.
 fn menu(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(row.id.clone()),
+        row: GuiLibraryMenuRow::Feed(row.id.clone()),
     })
 }
 

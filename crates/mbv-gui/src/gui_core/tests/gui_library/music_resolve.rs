@@ -49,7 +49,7 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[case::menu_album(
     GuiListAct::Menu(GuiRowKey::new("album:alb-paul")),
     Some(GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item("alb-paul".to_string()),
+        row: GuiLibraryMenuRow::Emby("alb-paul".to_string()),
     }),
 )]
 fn music_list_acts_resolve_to_the_commands_their_rows_run(

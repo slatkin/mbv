@@ -110,7 +110,7 @@ fn activate(
 /// menu at.
 fn menu(list: &GuiAudiobooksProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Item(row.id.clone()),
+        row: GuiLibraryMenuRow::Audiobookshelf(row.id.clone()),
     })
 }
 
