@@ -23,6 +23,7 @@ pub mod panel;
 pub mod playhead;
 pub mod pointer_target;
 pub mod resize;
+pub mod screen_gate;
 pub mod sections;
 pub mod service_mark;
 pub mod settings;

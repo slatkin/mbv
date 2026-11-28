@@ -37,13 +37,14 @@ use crate::window::layout::{
     LayoutEpoch, ViewportSize, note_presented_frame, track_container_size, use_container_size,
     use_layout_reporter,
 };
-use crate::window::library::keys::route_library_key;
+use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
+use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::Sections;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
@@ -195,8 +196,9 @@ fn drain_queued(
 
 /// The window content's key router (D8, tasks 6.2 and 8.1): the Settings
 /// steps and the Library steps answer a keydown before the forwarder sends
-/// the key to the core, in that order — the Settings screen paints in place
-/// of the panels while its frame section is present, so its steps run first.
+/// the key to the core, in that order — the window's screen gates run first
+/// ([`route_screen_key`]: the Settings and Playlists screens paint in place of
+/// the panels while their frame section is present, so their steps run first).
 /// The router owns its section stores and interaction stores, so the
 /// handler's `move` closure can hand the trait object up; the routing steps
 /// read the sections through `peek`, so a keydown copies none of their
@@ -216,16 +218,26 @@ fn window_key_router(
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
     move |key| {
+        let pointer = pointer_target.peek();
+        if let Some(outcome) = route_screen_key(
+            key,
+            &sections,
+            &library,
+            Some(&settings),
+            &lists,
+            core_target(&pointer),
+        ) {
+            return outcome;
+        }
         route_library_key(
             key,
             Some(&sections),
             &library,
-            Some(&settings),
             &lists,
             &link,
             menu_anchor,
             arrangement,
-            &pointer_target.peek(),
+            &pointer,
         )
     }
 }

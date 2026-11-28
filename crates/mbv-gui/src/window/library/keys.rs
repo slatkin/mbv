@@ -1,8 +1,8 @@
 //! The Library panel's key routing (`add-gui-library-panel` design D3, the
 //! port of `lib/library/keys.ts`): the router the window content installs in
 //! [`crate::window::input`], where it runs before the forwarder and decides
-//! whether the core ever sees a keydown. The order is the design's: an open
-//! core overlay or an armed prefix keeps the keyboard with the core, an open
+//! whether the core ever sees a keydown. The window's screen gates run first
+//! ([`crate::window::screen_gate`]); then the order is the design's: an open
 //! text field of the panel types, Esc closes what the window opened, `1`–`7`
 //! open a destination, and the Library keys run while the pointer rests over
 //! the Library column. Every other key goes to the core.
@@ -23,8 +23,6 @@ use dioxus_native::prelude::*;
 use super::state::LibraryState;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::list::viewport::ListMove;
-use crate::window::settings::keys::route_settings_key;
-use crate::window::settings::state::SettingsState;
 
 /// The panel a key's core answer names (design D2 of
 /// `gui-pointer-target-interaction`): the Queue list box when the pointer is
@@ -355,9 +353,9 @@ fn route_search_key(
 /// Route the `Ctrl+K` chord and the Search field's keyboard hold (design D3,
 /// step 2 and 3, row 12.1): the Search field takes the keyboard wherever its
 /// element paints, and the top bar's Search control paints at the window's top
-/// edge in every screen but Settings — above the Queue, above the Library
-/// panel, and above the Playlists screen. So this step runs before the
-/// Playlists screen and the Library-presence gates of [`route_window_gate`]: a
+/// edge in every screen but Settings — above the Queue and above the Library
+/// panel. So the window runs this step before the screens and the
+/// Library-presence gate of [`crate::window::screen_gate::route_screen_key`]: a
 /// focused field must type there too, not hand its keystrokes to the core's
 /// keybinds. Only one element holds DOM focus, so the order against the field
 /// the Panel routes is safe.
@@ -372,7 +370,7 @@ fn route_search_key(
 ///
 /// `None` while neither the chord nor a focused field answers the key, so the
 /// rest of the routing does.
-fn route_search_hold_key(
+pub(crate) fn route_search_hold_key(
     key: &DomKey,
     sections: &Sections,
     state: &LibraryState,
@@ -410,72 +408,6 @@ fn route_search_hold_key(
     None
 }
 
-/// Route the keys no Library step may answer, in the design's order (design D2,
-/// step 1): an open core overlay or an armed prefix, the Queue filter's text
-/// entry, the Settings screen, the Search field's keyboard hold, the Playlists
-/// screen, and a window that carries no Library panel. `None` when none of them
-/// answers the key, so the Library keys run.
-///
-/// The section facts are the window's own section stores
-/// (`gui-change-driven-sections` design D6), read through `peek` — a keydown
-/// copies none of their values.
-fn route_window_gate(
-    key: &DomKey,
-    sections: &Sections,
-    state: &LibraryState,
-    settings: Option<&SettingsState>,
-    lists: &ListStates,
-    target: KeyTarget,
-) -> Option<KeyOutcome> {
-    // (1) An open core overlay or an armed prefix keeps the keyboard with the
-    // core: both are section facts, and the core's own router answers them.
-    if sections.overlay.peek().is_some() || sections.status.peek().prefix_armed {
-        return Some(KeyOutcome::Core(target));
-    }
-    // The Queue filter's text entry is the core's, so while it holds the
-    // keyboard every key is the core's to type (`text_entry_focused` in
-    // `src/app/input/gui.rs`). It is the Queue's wherever the pointer is: the
-    // keys the filter does not consume reach the Queue leaf (design D2).
-    if sections.summary.peek().filter_active {
-        return Some(KeyOutcome::Core(KeyTarget::Queue));
-    }
-    // The Settings screen takes every key the overlay step leaves while its
-    // frame section is present (add-gui-settings-screen design D11): the
-    // window paints the screen in place of the two panels then, so no Library
-    // step runs. The Settings steps route ahead of the Library ones (row
-    // 8.1); a harness that carries no Settings store answers the core.
-    if let Some(frame) = sections.settings.peek().as_ref() {
-        return Some(match settings {
-            Some(settings) => route_settings_key(key, frame, settings, target),
-            None => KeyOutcome::Core(target),
-        });
-    }
-    if let Some(outcome) = route_search_hold_key(key, sections, state) {
-        return Some(outcome);
-    }
-    // The Playlists screen takes the keys of the rename draft its tree paints
-    // (task 7.4, design D11): the FIELD's own handlers answer Enter and Esc,
-    // and the router lets the rest type, as every open list field's keys run.
-    // Every other key is the core's: the Library panel is not painted, so no
-    // Library step runs.
-    if sections.playlists.peek().is_some() {
-        if lists.any_filter_open() {
-            return Some(KeyOutcome::Text);
-        }
-        return Some(KeyOutcome::Core(target));
-    }
-    // The attach states carry no slice, and no Library panel means no Library
-    // keys: the core takes every one of them. The panel's presence is one fact
-    // for the window and the router (design D2, D10): sections that carry no
-    // Library list take no Library key, even while the window still holds the
-    // content of an earlier frame. The content names the active destination's
-    // section (design D12).
-    if !LibraryState::library_shown(sections.library.peek().as_deref()) {
-        return Some(KeyOutcome::Core(target));
-    }
-    None
-}
-
 /// Route one keydown (design D2): the window does its part, and the answer is
 /// what the input forwarder must do with the key. The section facts the routing
 /// reads come from the window's own section stores (`gui-change-driven-sections`
@@ -492,13 +424,14 @@ fn route_window_gate(
 ///
 /// `lists` and `link` are the window's list state and the core link: the one
 /// LIBRARY LIST key map (task 6.3) runs over them, so a list the levels paint
-/// takes its own keys before the old destination routes answer.
+/// takes its own keys before the old destination routes answer. The window's
+/// screen gates run before this router ([`crate::window::screen_gate`]), so a
+/// screen that answers the key never reaches a Library step.
 #[must_use]
 pub fn route_library_key(
     key: &DomKey,
     sections: Option<&Sections>,
     state: &LibraryState,
-    settings: Option<&SettingsState>,
     lists: &ListStates,
     link: &CoreLink,
     menu_anchor: MenuAnchor,
@@ -509,15 +442,11 @@ pub fn route_library_key(
     let Some(sections) = sections else {
         return KeyOutcome::Core(target);
     };
-    // (1) The gates the window itself answers, in the design's order.
-    if let Some(outcome) = route_window_gate(key, sections, state, settings, lists, target) {
-        return outcome;
-    }
-    // (2) An open text field of the panel takes the keys (design D3, step 2).
+    // (1) An open text field of the panel takes the keys (design D3, step 2).
     if let Some(outcome) = route_open_field_key(state, lists, key) {
         return outcome;
     }
-    // (3) Esc closes what the window opened, wherever the pointer is (design
+    // (2) Esc closes what the window opened, wherever the pointer is (design
     // D2, step 1). With nothing open it stays the core's key.
     if key.key == "Escape" && bare(key) {
         let ui = state.ui.peek().clone();
@@ -532,7 +461,7 @@ pub fn route_library_key(
             target,
         );
     }
-    // (4) A digit opens the destination tab at its place (design D2, step 2).
+    // (3) A digit opens the destination tab at its place (design D2, step 2).
     if let Some(place) = destination_place(key) {
         if let Some(tab) = sections
             .library
@@ -544,7 +473,7 @@ pub fn route_library_key(
         }
         return KeyOutcome::Handled;
     }
-    // (5) The Library keys run while the pointer rests over the Library column
+    // (4) The Library keys run while the pointer rests over the Library column
     // (design D2, step 3). The carried Search section rides with them: its Esc
     // close needs it. A list the levels paint takes its own keys first: one
     // route for every Library list and every Hero's Workspace body (task
@@ -578,6 +507,6 @@ pub fn route_library_key(
         // core's (design D2, step 4).
         return KeyOutcome::Core(core_target(pointer));
     }
-    // (6) Every other key goes to the core's keyboard router.
+    // (5) Every other key goes to the core's keyboard router.
     KeyOutcome::Core(target)
 }
