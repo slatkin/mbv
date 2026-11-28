@@ -67,9 +67,10 @@ fn an_audiobooks_book_row_activate_plays_the_book() {
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
-        Some(GuiLibraryCommand::AbsPlay {
-            lib_idx: 0,
-            item_id: "book-a".to_string(),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Abs { lib_idx: 0 },
+            verb: GuiRowVerb::Play,
+            id: "book-a".to_string(),
         })
     );
 }
@@ -86,9 +87,10 @@ fn a_podcasts_episode_row_activate_plays_the_episode_by_its_identity() {
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
-        Some(GuiLibraryCommand::PodcastsPlay {
-            lib_idx: 1,
-            item_id: identity.encode(),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: GuiRowVerb::Play,
+            id: identity.encode(),
         })
     );
 }
@@ -105,8 +107,10 @@ fn a_feeds_entry_row_activate_plays_the_entry_by_its_identity() {
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
-        Some(GuiLibraryCommand::FeedsPlay {
-            item_id: identity.encode(),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Feeds,
+            verb: GuiRowVerb::Play,
+            id: identity.encode(),
         })
     );
 }

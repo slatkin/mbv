@@ -23,6 +23,7 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
+use crate::gui_core::GuiRowVerb;
 use crate::gui_core::{
     GuiCore, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId, GuiHomeRowKind,
     GuiLibraryMenuRow,
@@ -75,7 +76,8 @@ fn rows_in_view(projection: &GuiHomeProjection, keys: &[GuiRowKey]) -> GuiLibrar
 
 /// A press selects the row (design D12): the Hero shows the picked row.
 fn press(projection: &GuiHomeProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(projection, key).map(|item| GuiLibraryCommand::HomeSelect {
+    item_row(projection, key).map(|item| GuiLibraryCommand::HomeRow {
+        verb: GuiRowVerb::Select,
         row: item.id.clone(),
     })
 }
@@ -83,7 +85,8 @@ fn press(projection: &GuiHomeProjection, key: &GuiRowKey) -> Option<GuiLibraryCo
 /// A double-click plays the row (design D12): the play path the row's own
 /// `on_play` runs.
 fn activate(projection: &GuiHomeProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(projection, key).map(|item| GuiLibraryCommand::HomePlay {
+    item_row(projection, key).map(|item| GuiLibraryCommand::HomeRow {
+        verb: GuiRowVerb::Play,
         row: item.id.clone(),
     })
 }
@@ -107,10 +110,12 @@ fn row_action(
 ) -> Option<GuiLibraryCommand> {
     let item = item_row(projection, key)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::HomePlay {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::HomeRow {
+            verb: GuiRowVerb::Play,
             row: item.id.clone(),
         }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::HomeQueue {
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::HomeRow {
+            verb: GuiRowVerb::Queue,
             row: item.id.clone(),
         }),
         GuiRowActionId::Shuffle => {
@@ -172,8 +177,14 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 fn hero_action(projection: &GuiHomeProjection, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
     let row = selected_row(projection)?;
     match id.as_str() {
-        HERO_PLAY => Some(GuiLibraryCommand::HomePlay { row }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::HomeQueue { row }),
+        HERO_PLAY => Some(GuiLibraryCommand::HomeRow {
+            verb: GuiRowVerb::Play,
+            row,
+        }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::HomeRow {
+            verb: GuiRowVerb::Queue,
+            row,
+        }),
         _ => None,
     }
 }

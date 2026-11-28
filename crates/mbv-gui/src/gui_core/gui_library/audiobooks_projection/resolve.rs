@@ -28,6 +28,7 @@ use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow, GuiCore, GuiLibraryMenuRow,
+    GuiRowDestination, GuiRowVerb,
 };
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
@@ -81,15 +82,22 @@ fn rows_in_view(list: &GuiAudiobooksProjection, keys: &[GuiRowKey]) -> GuiLibrar
 }
 
 /// A press selects the book (design D12): the Hero shows the picked book.
+/// The row act the destination's own paths send (design D12): `id` is the
+/// row's stable Service identity.
+fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Abs { lib_idx },
+        verb,
+        id,
+    }
+}
+
 fn press(
     lib_idx: usize,
     list: &GuiAudiobooksProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::AbsSelect {
-        lib_idx,
-        row: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(lib_idx, GuiRowVerb::Select, row.id.clone()))
 }
 
 /// A double-click plays the book (design D12): the Owner replaces the queue
@@ -99,10 +107,7 @@ fn activate(
     list: &GuiAudiobooksProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::AbsPlay {
-        lib_idx,
-        item_id: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(lib_idx, GuiRowVerb::Play, row.id.clone()))
 }
 
 /// The context menu's press names the row's item (design D8, D15): the core
@@ -125,14 +130,8 @@ fn row_action(
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::AbsPlay {
-            lib_idx,
-            item_id: row.id.clone(),
-        }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AbsQueue {
-            lib_idx,
-            item_id: row.id.clone(),
-        }),
+        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, row.id.clone())),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
@@ -199,8 +198,8 @@ fn hero_action(
 ) -> Option<GuiLibraryCommand> {
     let item_id = selected_row(list, hero)?;
     match id.as_str() {
-        HERO_PLAY => Some(GuiLibraryCommand::AbsPlay { lib_idx, item_id }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::AbsQueue { lib_idx, item_id }),
+        HERO_PLAY => Some(row_act(lib_idx, GuiRowVerb::Play, item_id)),
+        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
         _ => None,
     }
 }

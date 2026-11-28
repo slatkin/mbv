@@ -115,31 +115,35 @@ fn hero_resolved(site: Site, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
 #[case::home_play(
     Site::Home,
     GuiHeroAct::Action(GuiHeroActionId::new("play")),
-    GuiLibraryCommand::HomePlay {
+    GuiLibraryCommand::HomeRow {
+        verb: GuiRowVerb::Play,
         row: GuiHomeRowId::Continue("cw-1".to_string()),
     },
 )]
 #[case::home_enqueue(
     Site::Home,
     GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
-    GuiLibraryCommand::HomeQueue {
+    GuiLibraryCommand::HomeRow {
+        verb: GuiRowVerb::Queue,
         row: GuiHomeRowId::Continue("cw-1".to_string()),
     },
 )]
 #[case::emby_play(
     Site::Emby,
     GuiHeroAct::Action(GuiHeroActionId::new("play")),
-    GuiLibraryCommand::EmbyPlay {
-        lib_idx: 0,
-        item_id: MOVIE.to_string(),
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Emby { lib_idx: 0 },
+        verb: GuiRowVerb::Play,
+        id: MOVIE.to_string(),
     },
 )]
 #[case::emby_enqueue(
     Site::Emby,
     GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
-    GuiLibraryCommand::EmbyQueue {
-        lib_idx: 0,
-        item_id: MOVIE.to_string(),
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Emby { lib_idx: 0 },
+        verb: GuiRowVerb::Queue,
+        id: MOVIE.to_string(),
     },
 )]
 #[case::emby_heart(

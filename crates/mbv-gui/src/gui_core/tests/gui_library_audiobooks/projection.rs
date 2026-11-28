@@ -351,9 +351,10 @@ fn the_play_command_replaces_the_queue_with_the_book_at_its_saved_position() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsPlay {
-            lib_idx: 0,
-            item_id: "book-a".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: "book-a".into(),
         },
     );
 
@@ -393,9 +394,10 @@ fn the_queue_command_appends_the_book() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsQueue {
-            lib_idx: 0,
-            item_id: "book-a".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: "book-a".into(),
         },
     );
 
@@ -508,9 +510,10 @@ fn a_denied_owner_flashes_the_owner_unavailable_toast_and_submits_nothing() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsPlay {
-            lib_idx: 0,
-            item_id: "book-a".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: "book-a".into(),
         },
     );
     assert_eq!(
@@ -520,9 +523,10 @@ fn a_denied_owner_flashes_the_owner_unavailable_toast_and_submits_nothing() {
     );
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsQueue {
-            lib_idx: 0,
-            item_id: "book-a".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: "book-a".into(),
         },
     );
     assert!(
@@ -554,16 +558,18 @@ fn stale_book_and_chapter_ids_change_nothing() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsPlay {
-            lib_idx: 0,
-            item_id: "gone".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: "gone".into(),
         },
     );
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsQueue {
-            lib_idx: 0,
-            item_id: "gone".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: "gone".into(),
         },
     );
     assert!(cmd_rx.try_recv().is_err(), "a stale id submits nothing");
@@ -611,9 +617,10 @@ fn the_select_command_stores_the_pick() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::AbsSelect {
-            lib_idx: 0,
-            row: "book-a".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Select,
+            id: "book-a".into(),
         },
     );
 

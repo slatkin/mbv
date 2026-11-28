@@ -28,7 +28,7 @@ use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiDestinationKind, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiLibraryMenuRow,
-    GuiLibraryView,
+    GuiLibraryView, GuiRowDestination, GuiRowVerb,
 };
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
@@ -95,11 +95,18 @@ fn rows_in_view(list: &GuiEmbyProjection, keys: &[GuiRowKey]) -> GuiLibraryComma
 }
 
 /// A press selects the row (row 8.1): the Hero shows the picked row.
+/// The row act the destination's own paths send (design D12): `id` is the
+/// row's stable Service identity.
+fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Emby { lib_idx },
+        verb,
+        id,
+    }
+}
+
 fn press(lib_idx: usize, list: &GuiEmbyProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::EmbySelect {
-        lib_idx,
-        row: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(lib_idx, GuiRowVerb::Select, row.id.clone()))
 }
 
 /// A double-click plays the row (row 8.1): the folder-play rule expands a
@@ -109,10 +116,7 @@ fn activate(
     list: &GuiEmbyProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::EmbyPlay {
-        lib_idx,
-        item_id: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(lib_idx, GuiRowVerb::Play, row.id.clone()))
 }
 
 /// The context menu's press names the row's item (design D8): the core builds
@@ -134,14 +138,8 @@ fn row_action(
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::EmbyPlay {
-            lib_idx,
-            item_id: row.id.clone(),
-        }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EmbyQueue {
-            lib_idx,
-            item_id: row.id.clone(),
-        }),
+        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, row.id.clone())),
         GuiRowActionId::Shuffle => {
             (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(row.id.clone()),
@@ -247,8 +245,8 @@ fn hero_action(
 ) -> Option<GuiLibraryCommand> {
     let item_id = selected_row(list)?;
     match id.as_str() {
-        HERO_PLAY => Some(GuiLibraryCommand::EmbyPlay { lib_idx, item_id }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::EmbyQueue { lib_idx, item_id }),
+        HERO_PLAY => Some(row_act(lib_idx, GuiRowVerb::Play, item_id)),
+        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
         _ => None,
     }
 }

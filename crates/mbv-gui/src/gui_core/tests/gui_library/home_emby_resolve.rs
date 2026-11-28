@@ -127,16 +127,18 @@ fn resolved(site: Site, act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[case::home_continue(
     Site::Home,
     GuiRowKey::new("home-continue:cw-1"),
-    GuiLibraryCommand::HomePlay {
+    GuiLibraryCommand::HomeRow {
+        verb: GuiRowVerb::Play,
         row: GuiHomeRowId::Continue("cw-1".to_string()),
     },
 )]
 #[case::emby_row(
     Site::Emby,
     GuiRowKey::new(MOVIE),
-    GuiLibraryCommand::EmbyPlay {
-        lib_idx: 0,
-        item_id: MOVIE.to_string(),
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Emby { lib_idx: 0 },
+        verb: GuiRowVerb::Play,
+        id: MOVIE.to_string(),
     },
 )]
 #[case::favourites_row(

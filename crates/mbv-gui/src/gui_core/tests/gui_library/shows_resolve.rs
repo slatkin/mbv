@@ -74,16 +74,18 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[rstest]
 #[case::activate_episode(
     GuiListAct::Activate(GuiRowKey::new("shows-episode:ep-2")),
-    Some(GuiLibraryCommand::ShowsPlay {
-        lib_idx: 0,
-        item_id: "ep-2".to_string(),
+    Some(GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Shows { lib_idx: 0 },
+        verb: GuiRowVerb::Play,
+        id: "ep-2".to_string(),
     }),
 )]
 #[case::press_series(
     GuiListAct::Press(GuiRowKey::new("shows-series:series-a")),
-    Some(GuiLibraryCommand::ShowsSelect {
-        lib_idx: 0,
-        row: "series-a".to_string(),
+    Some(GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Shows { lib_idx: 0 },
+        verb: GuiRowVerb::Select,
+        id: "series-a".to_string(),
     }),
 )]
 #[case::toggle_series(

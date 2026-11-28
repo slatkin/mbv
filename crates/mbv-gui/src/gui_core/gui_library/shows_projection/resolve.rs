@@ -26,8 +26,9 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiR
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView, GuiShowsEpisodeRow,
-    GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries,
+    GuiCore, GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView, GuiRowDestination, GuiRowVerb,
+    GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
+    GuiShowsSeries,
 };
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
@@ -195,12 +196,19 @@ fn press(lib_idx: usize, list: &GuiShowsProjection, key: &GuiRowKey) -> Option<G
     }
 }
 
+/// The row act the destination's own paths send (design D12): `id` is the
+/// row's stable Service identity.
+fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Shows { lib_idx },
+        verb,
+        id,
+    }
+}
+
 /// The series select the press sends.
 fn select(lib_idx: usize, row: &str) -> GuiLibraryCommand {
-    GuiLibraryCommand::ShowsSelect {
-        lib_idx,
-        row: row.to_owned(),
-    }
+    row_act(lib_idx, GuiRowVerb::Select, row.to_owned())
 }
 
 /// A double-click runs the row's activate path (design D3, D7): an episode
@@ -221,10 +229,7 @@ fn activate(
 
 /// The play the row's own command carries.
 fn play(lib_idx: usize, item_id: &str) -> GuiLibraryCommand {
-    GuiLibraryCommand::ShowsPlay {
-        lib_idx,
-        item_id: item_id.to_owned(),
-    }
+    row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned())
 }
 
 /// The context menu's press: the core builds the row's entries, and the window
@@ -251,7 +256,7 @@ fn row_action(
     let item_id = row_item_id(&row)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, &item_id)),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::ShowsQueue { lib_idx, item_id }),
+        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
         GuiRowActionId::Shuffle => match row {
             ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(item_id),
@@ -380,7 +385,7 @@ fn hero_action(
     let item_id = action_target(hero, selected)?;
     match id.as_str() {
         HERO_PLAY => Some(play(lib_idx, &item_id)),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::ShowsQueue { lib_idx, item_id }),
+        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
         _ => None,
     }
 }
@@ -455,10 +460,7 @@ fn body_row_action(
     let episode_id = body_episode(hero, key)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, episode_id)),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::ShowsQueue {
-            lib_idx,
-            item_id: episode_id.to_owned(),
-        }),
+        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, episode_id.to_owned())),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }

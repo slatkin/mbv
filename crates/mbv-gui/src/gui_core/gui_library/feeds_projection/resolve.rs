@@ -28,7 +28,9 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
-use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsProjection, GuiLibraryMenuRow};
+use crate::gui_core::{
+    GuiCore, GuiEntryRow, GuiFeedsProjection, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb,
+};
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
 
@@ -80,19 +82,25 @@ fn rows_in_view(list: &GuiFeedsProjection, keys: &[GuiRowKey]) -> GuiLibraryComm
     }
 }
 
+/// The row act the destination's own paths send (design D12): `id` is the
+/// entry's stable Service identity.
+fn row_act(verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+    GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Feeds,
+        verb,
+        id,
+    }
+}
+
 /// A press selects the entry (design D12): the Hero shows the picked entry.
 fn press(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::FeedsSelect {
-        row: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(GuiRowVerb::Select, row.id.clone()))
 }
 
 /// A double-click plays the entry (design D12): the queue is replaced, as the
 /// TUI's feeds play replaces it.
 fn activate(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::FeedsPlay {
-        item_id: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(GuiRowVerb::Play, row.id.clone()))
 }
 
 /// The context menu's press names the row's item (design D8, D15): the core
@@ -114,12 +122,8 @@ fn row_action(
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::FeedsPlay {
-            item_id: row.id.clone(),
-        }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::FeedsQueue {
-            item_id: row.id.clone(),
-        }),
+        GuiRowActionId::Play => Some(row_act(GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(GuiRowVerb::Queue, row.id.clone())),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
@@ -191,8 +195,8 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 fn hero_action(list: &GuiFeedsProjection, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
     let item_id = selected_row(list)?;
     match id.as_str() {
-        HERO_PLAY => Some(GuiLibraryCommand::FeedsPlay { item_id }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::FeedsQueue { item_id }),
+        HERO_PLAY => Some(row_act(GuiRowVerb::Play, item_id)),
+        HERO_ENQUEUE => Some(row_act(GuiRowVerb::Queue, item_id)),
         _ => None,
     }
 }
@@ -231,17 +235,13 @@ fn body_act(list: &GuiFeedsProjection, act: &GuiListAct) -> Option<GuiLibraryCom
 /// the lettered list's press sends. A key the carried list no longer holds names
 /// no entry.
 fn body_select(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::FeedsSelect {
-        row: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(GuiRowVerb::Select, row.id.clone()))
 }
 
 /// The body's play: the entry's own command, which the Workspace row's play
 /// gesture sends today.
 fn body_play(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::FeedsPlay {
-        item_id: row.id.clone(),
-    })
+    item_row(list, key).map(|row| row_act(GuiRowVerb::Play, row.id.clone()))
 }
 
 /// The body's hover controls: Play plays the entry and Enqueue appends it, and
@@ -253,12 +253,8 @@ fn body_row_action(
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::FeedsPlay {
-            item_id: row.id.clone(),
-        }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::FeedsQueue {
-            item_id: row.id.clone(),
-        }),
+        GuiRowActionId::Play => Some(row_act(GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(GuiRowVerb::Queue, row.id.clone())),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }

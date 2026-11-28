@@ -361,7 +361,11 @@ pub(crate) fn gui_podcast_select(
     let row = crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode();
     apply_gui_library_command(
         app,
-        crate::gui_core::GuiLibraryCommand::PodcastsSelect { lib_idx, row },
+        crate::gui_core::GuiLibraryCommand::Row {
+            dest: crate::gui_core::GuiRowDestination::Podcasts { lib_idx },
+            verb: crate::gui_core::GuiRowVerb::Select,
+            id: row,
+        },
     );
 }
 

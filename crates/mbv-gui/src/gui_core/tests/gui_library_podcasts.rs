@@ -419,9 +419,10 @@ fn the_play_and_queue_commands_replace_and_append_under_the_admission() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsPlay {
-            lib_idx: 1,
-            item_id: row.clone(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: row.clone(),
         },
     );
     let replaced = cmd_rx
@@ -442,9 +443,10 @@ fn the_play_and_queue_commands_replace_and_append_under_the_admission() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsQueue {
-            lib_idx: 1,
-            item_id: row,
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: row,
         },
     );
     let appended: Vec<String> = cmd_rx
@@ -477,9 +479,10 @@ fn a_denied_podcast_owner_flashes_the_owner_unavailable_toast() {
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsPlay {
-            lib_idx: 1,
-            item_id: row.clone(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: row.clone(),
         },
     );
     assert_eq!(
@@ -489,9 +492,10 @@ fn a_denied_podcast_owner_flashes_the_owner_unavailable_toast() {
     );
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsQueue {
-            lib_idx: 1,
-            item_id: row,
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: row,
         },
     );
     assert!(
@@ -512,32 +516,36 @@ fn stale_podcast_ids_change_nothing() {
     let picked = GuiPodcastEpisodeId::new("show-a".into(), "a-old".into()).encode();
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsSelect {
-            lib_idx: 1,
-            row: picked.clone(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Select,
+            id: picked.clone(),
         },
     );
     let gone = GuiPodcastEpisodeId::new("show-a".into(), "gone".into()).encode();
 
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsSelect {
-            lib_idx: 1,
-            row: "not-an-id".into(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Select,
+            id: "not-an-id".into(),
         },
     );
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsPlay {
-            lib_idx: 1,
-            item_id: gone.clone(),
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Play,
+            id: gone.clone(),
         },
     );
     apply_gui_library_command(
         &mut app,
-        crate::gui_core::gui_library::GuiLibraryCommand::PodcastsQueue {
-            lib_idx: 1,
-            item_id: gone,
+        crate::gui_core::gui_library::GuiLibraryCommand::Row {
+            dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            id: gone,
         },
     );
 

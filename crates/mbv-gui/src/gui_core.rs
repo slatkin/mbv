@@ -54,9 +54,10 @@ pub use self::gui_library::{
     GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
 };
 pub use self::gui_library::{
-    GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowMediaKind, GuiRowSource,
-    artist_rows_in_view_id, hero_facts_abs_book, hero_facts_abs_episode, hero_facts_emby,
-    hero_facts_feed, hero_facts_queue, hero_facts_series, playing_track_id_for_shell,
+    GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowDestination, GuiRowMediaKind, GuiRowSource,
+    GuiRowVerb, artist_rows_in_view_id, hero_facts_abs_book, hero_facts_abs_episode,
+    hero_facts_emby, hero_facts_feed, hero_facts_queue, hero_facts_series,
+    playing_track_id_for_shell,
 };
 #[cfg(test)]
 pub(crate) use self::gui_library::{gui_active_destination, gui_library_tabs};
