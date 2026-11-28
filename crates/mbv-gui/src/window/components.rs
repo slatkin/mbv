@@ -11,6 +11,7 @@ pub mod daemon_lost_overlay;
 pub mod field;
 pub mod folded_queue;
 pub mod gesture;
+pub mod hero;
 pub mod library_artist_tracklist;
 pub mod library_attr;
 pub mod library_audiobooks_hero;
