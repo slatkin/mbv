@@ -73,7 +73,7 @@ pub use self::gui_settings::{
     GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsState, GuiSetupService,
     SetupSecret,
 };
-pub use self::input::{GuiInput, GuiSurfaceLeaf};
+pub use self::input::GuiSurfaceLeaf;
 
 use mbv_client_core::App;
 use mbv_client_core::dispatch::notify::ToastSeverity;

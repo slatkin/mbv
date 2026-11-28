@@ -14,7 +14,7 @@ use mbv_client_core::{
 };
 use mbv_images::QUEUE_CARD_PLACEHOLDER_BYTES;
 use mbv_ui_model::settings::PanelFocus;
-use mbv_ui_msg::{KeyEvent, Msg, PointerKind, ServiceRequest};
+use mbv_ui_msg::{KeyEvent, Msg, ServiceRequest};
 
 use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread};
@@ -32,22 +32,10 @@ use crate::sections::{DrainHook, marks_for_hook};
 /// press dismisses an open overlay whether or not it lands on a region, so
 /// every press marks. A release, a move, a drag, a wheel step, and a cancel
 /// mark none.
-fn pointer_marks_gated(kind: PointerKind) -> bool {
-    match kind {
-        PointerKind::Press | PointerKind::RightPress => true,
-        PointerKind::Release
-        | PointerKind::Move
-        | PointerKind::Drag
-        | PointerKind::ScrollDown
-        | PointerKind::ScrollUp
-        | PointerKind::Cancel => false,
-    }
-}
-
 /// Whether a pointer act marks the gated sections (design D3 rule 1): a press
-/// or a right press, the two kinds [`pointer_marks_gated`] marks. A wheel and a
-/// seek change only the value the surface paints, exactly as a scroll or a
-/// scrub's motion marks none.
+/// or a right press, the two gestures an input marks. A wheel and a seek
+/// change only the value the surface paints, exactly as a scroll or a scrub's
+/// motion marks none.
 fn pointer_act_marks_gated(gesture: GuiPointerGesture) -> bool {
     matches!(
         gesture,
@@ -141,20 +129,6 @@ impl CoreThread {
         outcome.input_received = true;
         self.ledger.mark_all_gated();
         if self.route_key(key, target) {
-            outcome.quit_requested = true;
-        }
-    }
-
-    /// Resolve one pointer gesture against the slice hit map and route it
-    /// through `App::route_gui_pointer` with the surface that owns the region
-    /// (design D4). A press on the daemon-lost dialog's quit choice ends the
-    /// run through the same quit edge a routed quit key uses.
-    fn accept_pointer(&mut self, event: mbv_ui_msg::PointerEvent, outcome: &mut TickOutcome) {
-        outcome.input_received = true;
-        if pointer_marks_gated(event.kind) {
-            self.ledger.mark_all_gated();
-        }
-        if self.route_pointer(event) {
             outcome.quit_requested = true;
         }
     }
@@ -490,7 +464,26 @@ impl ClientTickHost for CoreThread {
             match input {
                 CoreInput::Wake => outcome.input_received = true,
                 CoreInput::Key { key, target } => self.accept_key(key, target, outcome),
-                CoreInput::Pointer(event) => self.accept_pointer(event, outcome),
+                CoreInput::PointerActivity => {
+                    // A pointer event that names no target (a move, a release,
+                    // a cancel, a leave, or a wheel) changes no section: its
+                    // one effect is the silent prefix-mode disarm every
+                    // pointer event applies, as the point path ran it before
+                    // the window reported acts (design D6, task 6.1).
+                    outcome.input_received = true;
+                    self.core.app_mut().disarm_prefix_mode();
+                }
+                CoreInput::OutsidePress => {
+                    // A press or right press the window root received and no
+                    // control claimed: it marks the gated sections a press
+                    // marks, disarms prefix mode, and closes the open overlay
+                    // — the point path's outside press, run from the target
+                    // the window named instead of a resolved point.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    self.core.app_mut().disarm_prefix_mode();
+                    self.core.dismiss_open_gui_overlay();
+                }
                 CoreInput::Library(command) => {
                     // The Library panel's request (add-gui-library-panel design
                     // D2): the App applies the semantic intent. The Panel-focus

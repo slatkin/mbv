@@ -256,7 +256,7 @@ fn an_edit_pump_that_meets_the_create_answer_still_opens_the_new_queue() {
     // The overlay is the GUI Client's, so its core takes the hand-off on its
     // next input pass, as a real GUI Client's tick does.
     let mut core = GuiCore::new(app);
-    core.route_gui_input(GuiInput::Key(answer_key(Key::Char('x'))), None);
+    core.route_gui_input(answer_key(Key::Char('x')), None);
     let Some(GuiOverlay::QueueChooser(chooser)) = &core.gui.overlay else {
         panic!("the new queue's name is open for edit");
     };

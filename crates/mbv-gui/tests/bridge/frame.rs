@@ -129,7 +129,7 @@ fn frame_after_keys(app: &mut App, keys: &[mbv_ui_msg::Key]) -> Built {
         let key = mbv_ui_msg::KeyEvent::new(*code, mbv_ui_msg::KeyModifiers::NONE);
         let mut core = GuiCore::new(std::mem::replace(app, stub_app_with_queue(0)));
         core.take_seeded_gui_state_for_test();
-        let _ = core.route_gui_input(mbv_gui::gui_core::GuiInput::Key(key), None);
+        let _ = core.route_gui_input(key, None);
         core.publish_seeded_gui_state_for_test();
         *app = core.into_app();
     }

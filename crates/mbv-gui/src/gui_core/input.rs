@@ -21,10 +21,9 @@
 //! [`GuiCore::handle_gui_surface_msg`], whose Queue arm runs the one
 //! [`App::handle_queue_request`] the TUI shell delegates to as well.
 
-use mbv_surfaces::gesture::PointerGesture;
 use mbv_ui_msg::{
-    ComponentId, KeyEvent, LeafKeyResult, Msg, OverlayId, PlaybackRequest, PointerEvent, Position,
-    QueueIntent, QueueMove, ShellRequest,
+    ComponentId, KeyEvent, LeafKeyResult, Msg, OverlayId, PlaybackRequest, QueueIntent, QueueMove,
+    ShellRequest,
 };
 
 use crate::gui_core::GuiCore;
@@ -35,16 +34,6 @@ use mbv_client_core::dispatch::action::{
 use mbv_client_core::input::key_policy::{OverlayFocus, RouterOverlayState, RouterPlaybackState};
 use mbv_client_core::input::resolver::KeyChord;
 use mbv_client_core::input::router::{RouterOutcome, RouterSnapshot, resolve_router_outcome};
-
-/// One translated GUI Client input event: the neutral shape the shared
-/// router resolves, whatever toolkit produced it (design D4).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum GuiInput {
-    /// A key chord.
-    Key(KeyEvent),
-    /// A pointer event.
-    Pointer(PointerEvent),
-}
 
 /// The GUI Client's focused surface, seen from the shared router's leaf side.
 /// The GUI owns its surfaces and their Surface state; the router sees one
@@ -64,13 +53,6 @@ pub trait GuiSurfaceLeaf {
     /// event to the router's deferred candidate.
     fn key(&mut self, key: KeyEvent) -> LeafKeyResult;
 
-    /// Deliver one recognized pointer gesture to the focused Surface state.
-    /// The surface resolves the gesture against its painted geometry and
-    /// returns the message whose App-side effect the Client core dispatches;
-    /// a gesture the surface's painted geometry does not claim returns
-    /// `None`.
-    fn pointer(&mut self, gesture: PointerGesture<Position>) -> Option<Msg>;
-
     /// Emit the queue move request for the selection this surface paints,
     /// in `direction` (the GUI-only `Alt+J`/`Alt+K` actions, row 6.5). The
     /// leaf resolves the selected slot from its own Surface state — never
@@ -80,10 +62,10 @@ pub trait GuiSurfaceLeaf {
 }
 
 impl GuiCore {
-    /// Route one GUI Client input through the shared keyboard router and
-    /// apply the outcome to this `App` (row 6.3). `leaf` is the GUI's focused
-    /// surface, or `None` when no surface holds the GUI's focus — then no
-    /// leaf can consume anything, a `Deferred` candidate fires, and
+    /// Route one key chord through the shared keyboard router and apply the
+    /// outcome to this `App` (row 6.3). `leaf` is the GUI's focused surface,
+    /// or `None` when no surface holds the GUI's focus — then no leaf can
+    /// consume anything, a `Deferred` candidate fires, and
     /// `Swallow`/`FallThrough` discard the event. Returns whether the `App`
     /// asked to quit (`AppCommand::Quit`), which the GUI Client answers by
     /// closing its window.
@@ -95,16 +77,9 @@ impl GuiCore {
     /// surfaces it has ported), and the GUI's own surface mounts own that arm as they land.
     pub fn route_gui_input(
         &mut self,
-        input: GuiInput,
+        key: KeyEvent,
         mut leaf: Option<&mut dyn GuiSurfaceLeaf>,
     ) -> bool {
-        let GuiInput::Key(key) = input else {
-            // Any pointer event disarms prefix mode, exactly as every
-            // terminal mouse event does in the TUI (design D6, task 6.1);
-            // the gesture itself resolves below, against the focused leaf.
-            self.app.disarm_prefix_mode();
-            return false;
-        };
         // A track popover left open when the local player went inactive has
         // no chip source: the frame already projects no overlay for it, so
         // the held state drops before the snapshot reads it — otherwise the
@@ -242,25 +217,6 @@ impl GuiCore {
                     self.apply_gui_router_command(&command, leaf)
                 }
             }
-        }
-    }
-
-    /// Route one recognized pointer gesture (row 4.8's shared policy, fed by
-    /// the GUI's translation edge) to the focused surface and dispatch its
-    /// App-side effect. Any pointer event disarms prefix mode first, exactly
-    /// as every terminal mouse event does in the TUI. The gesture resolution
-    /// runs against the surface's painted geometry from its last completed
-    /// frame (`specs/client-interaction-core`).
-    pub fn route_gui_pointer(
-        &mut self,
-        gesture: PointerGesture<Position>,
-        leaf: Option<&mut dyn GuiSurfaceLeaf>,
-    ) {
-        self.app.disarm_prefix_mode();
-        if let Some(surface) = leaf
-            && let Some(msg) = surface.pointer(gesture)
-        {
-            self.handle_gui_surface_msg(msg);
         }
     }
 

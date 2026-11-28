@@ -152,7 +152,6 @@ pub fn QueuePanel() -> Element {
                         list: ListId::Queue,
                         whole_rows: whole_rows(f32_from_f64(rect.height())),
                     }],
-                    regions: Vec::new(),
                 },
             );
         });

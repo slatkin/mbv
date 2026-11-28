@@ -26,18 +26,17 @@ use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToast, GuiToasts};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
-use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
+use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
+use mbv_gui::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use mbv_gui::bridge::keys::KeyTarget;
-use mbv_gui::bridge::layout::{
-    LayoutRect, LayoutRegion, LayoutReport, LayoutSize, ListId, ListRows, RegionTarget,
-};
+use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{CoreInput, CoreThread, QuitSink, SectionSink};
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, PointerEvent, PointerKind, Position};
+use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 mod core_thread {
     mod art;
@@ -73,26 +72,23 @@ pub(crate) fn queue_key(key: KeyEvent) -> CoreInput {
     }
 }
 
-/// A layout report for a window the window has not measured into regions
-/// yet, as the report on mount carries.
+/// A layout report for a window the window has not measured yet, as the
+/// report on mount carries.
 fn layout_report() -> CoreInput {
     CoreInput::Layout(LayoutReport {
         lists: vec![],
-        regions: vec![],
         container_size: LayoutSize::default(),
     })
 }
 
-/// A layout report the window measured: `capacity` whole queue rows, one
-/// painted region, and the panel container's size, as a report carries for a
-/// measured window.
-pub(crate) fn measured_layout(capacity: usize, regions: Vec<LayoutRegion>) -> CoreInput {
+/// A layout report the window measured: `capacity` whole queue rows and the
+/// panel container's size, as a report carries for a measured window.
+pub(crate) fn measured_layout(capacity: usize) -> CoreInput {
     CoreInput::Layout(LayoutReport {
         lists: vec![ListRows {
             list: ListId::Queue,
             whole_rows: capacity,
         }],
-        regions,
         container_size: LayoutSize {
             width: 800.0,
             height: 600.0,
@@ -100,56 +96,32 @@ pub(crate) fn measured_layout(capacity: usize, regions: Vec<LayoutRegion>) -> Co
     })
 }
 
-/// A painted region for `target` at the given logical-pixel rectangle.
-pub(crate) fn region_at(x: f32, y: f32, target: RegionTarget) -> LayoutRegion {
-    LayoutRegion {
-        rect: LayoutRect {
-            x,
-            y,
-            width: 100.0,
-            height: 24.0,
-        },
-        target,
-    }
+/// One pointer act naming `target`, as the component that painted it reports
+/// it (design D8).
+pub(crate) fn pointer_act(target: RegionTarget, gesture: GuiPointerGesture) -> CoreInput {
+    CoreInput::PointerAct(GuiPointerAct { target, gesture })
 }
 
-/// A primary press with no modifier held, as the translated `pointer`
-/// command carries it.
-pub(crate) fn press_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::Press,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+/// A press on `target`, as the component that painted it reports it.
+pub(crate) fn press_act(target: RegionTarget) -> CoreInput {
+    pointer_act(target, GuiPointerGesture::Press)
 }
 
-/// A secondary press with no modifier held, as the translated `pointer`
-/// command carries it.
-pub(crate) fn right_press_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::RightPress,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+/// A right press on `target`, as the component that painted it reports it.
+pub(crate) fn context_act(target: RegionTarget) -> CoreInput {
+    pointer_act(target, GuiPointerGesture::Context)
 }
 
-/// A wheel notch downwards, as the translated `pointer` command carries it.
-pub(crate) fn wheel_down_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::ScrollDown,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+/// One wheel notch downwards on `target`: the act carries the direction's
+/// signed amount, so a negative amount is a notch downwards.
+pub(crate) fn wheel_act(target: RegionTarget, delta: f32) -> CoreInput {
+    pointer_act(target, GuiPointerGesture::Wheel(delta))
 }
 
-/// A pointer move with no button held, as the translated `pointer` command
-/// carries it.
-pub(crate) fn move_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::Move,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+/// A press the window root received and no control claimed, as the root
+/// reports it (design D8).
+pub(crate) fn outside_press() -> CoreInput {
+    CoreInput::OutsidePress
 }
 
 /// The sink sent no batch: the channel is empty while the core's sink sender
@@ -225,11 +197,6 @@ impl Held {
     /// The transport band's section value.
     pub(crate) fn playback(&self) -> &GuiQueuePlayback {
         section_value(self.batch.playback.as_ref(), "playback")
-    }
-
-    /// The scrubber's hover preview, `None` while the pointer is away.
-    pub(crate) fn hover(&self) -> Option<&GuiScrubberHover> {
-        optional_value(self.batch.hover.as_ref())
     }
 
     /// The Status bar section's value.
@@ -403,7 +370,7 @@ fn the_theme_section_is_sent_once() {
 #[test]
 fn a_reported_capacity_sets_the_paging_stride() {
     let mut test = test_core(20);
-    test.tx.send(measured_layout(14, vec![])).unwrap();
+    test.tx.send(measured_layout(14)).unwrap();
     assert!(test.core.step());
     test.held();
 

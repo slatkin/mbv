@@ -16,23 +16,22 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::gui_core::{GuiCore, GuiInput};
+use crate::gui_core::GuiCore;
 use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, load_config};
 use mbv_config::ensure_runtime_dir;
-use mbv_surfaces::gesture::PointerGestureState;
+use mbv_surfaces::FocusStack;
 use mbv_surfaces::queue::QueueSurface;
 use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 use mbv_surfaces::status_bar::StatusBarSurface;
-use mbv_surfaces::{FocusStack, HitMap};
 use mbv_ui_model::queue_rows::queue_media_rows;
 use mbv_ui_model::settings::PanelFocus;
-use mbv_ui_msg::{ComponentId, KeyEvent, PointerEvent, Position};
+use mbv_ui_msg::{ComponentId, KeyEvent};
 
 use crate::art::ArtRequest;
 use crate::art::backdrop::BackdropWorker;
 use crate::attach::{AttachCampaign, LibraryOwnerSteps};
 use crate::bridge::keys::KeyTarget;
-use crate::bridge::layout::{LayoutReport, LayoutSize, ListId, RegionTarget, hit_map};
+use crate::bridge::layout::{LayoutReport, LayoutSize, ListId};
 use crate::bridge::sections::GuiSectionBatch;
 use crate::leaves::QueueLeaf;
 use crate::painted_choices::PaintedChoices;
@@ -58,12 +57,18 @@ pub enum CoreInput {
     /// the target, then routes the key through `GuiCore::route_gui_input` with the
     /// focused surface as its leaf.
     Key { key: KeyEvent, target: KeyTarget },
-    /// A pointer event, translated on the Rust side (design D4) and resolved
-    /// against the slice hit map.
-    Pointer(PointerEvent),
+    /// A pointer event the window received and no control claimed: a move, a
+    /// release, a cancel, a leave, or a wheel. It names no target and no
+    /// point — a press arrives as a [`CoreInput::PointerAct`] — so its one
+    /// effect is the silent prefix-mode disarm every pointer event applies.
+    PointerActivity,
+    /// A press or right press the window root received and no control
+    /// claimed (design D8): it lands outside every painted control, so it
+    /// disarms prefix mode and closes the open overlay, if any, without
+    /// reaching what is painted beneath.
+    OutsidePress,
     /// A layout report from the window. The report applies to the Surface
-    /// state's capacity and hit map; it marks no section and forces no batch
-    /// (design D4).
+    /// state's capacity; it marks no section and forces no batch (design D4).
     Layout(LayoutReport),
     /// One Library panel request (add-gui-library-panel design D2): the
     /// window content's `library` command. The core applies it through
@@ -202,27 +207,11 @@ pub struct CoreThread {
     /// presentation and the seek throttle.
     playback: QueuePlaybackSurface,
     status_bar: StatusBarSurface,
-    /// The recognized pointer gestures over the window's logical points (the
-    /// GUI's `SamePlace` slop rule, design D4). One recognizer serves the
-    /// whole window: the first slice's surfaces paint disjoint regions, and
-    /// the TUI's per-parent recognizers all see the same event stream, so
-    /// their click and drag states are the same facts.
-    gestures: PointerGestureState<Position>,
-    /// The painted regions of the last `LayoutReport` (design D4), in paint
-    /// order: the semantic targets a pointer gesture resolves against across
-    /// the whole slice. An empty map resolves nothing until the first report
-    /// arrives.
-    regions: HitMap<RegionTarget>,
-    /// Where the pointer last rested, from the last non-cancel pointer event;
-    /// `None` after a cancel or before any event. A layout report re-resolves
-    /// the queue row hover against the rebuilt regions at this point, so a
-    /// report the hover itself causes does not clear the hover.
-    pointer_at: Option<Position>,
     /// The panel container's painted size from the last `LayoutReport`
     /// (design D10). The window picks the panel state from the panel
     /// container's measured size, the same measurement this report carries,
     /// so the core stores it without classifying it: the reported capacity
-    /// and regions already measure the layout that size painted.
+    /// already measures the layout that size painted.
     container_size: LayoutSize,
     rx: Receiver<CoreInput>,
     sink: SectionSink,
@@ -306,9 +295,6 @@ impl CoreThread {
             queue: QueueSurface::new(),
             playback: QueuePlaybackSurface::new(),
             status_bar: StatusBarSurface::new(),
-            gestures: PointerGestureState::new(),
-            regions: HitMap::new(),
-            pointer_at: None,
             container_size: LayoutSize::default(),
             rx,
             sink,
@@ -474,15 +460,13 @@ impl CoreThread {
         self.core.app().playback_target_refresh_pending()
     }
 
-    /// Apply one `LayoutReport` to the Surface state's capacity and the hit
-    /// map (design D4, task row 2.4): the reported whole rows become the
-    /// Queue viewport's height — the paging stride's source and the resting
-    /// scroll's clamp — and the reported regions rebuild the combined slice
-    /// hit map, the last painted regions a press resolves against. The
-    /// reported container size is stored as painted (design D10): the
-    /// panel-state decision it feeds stays in the window's container
-    /// queries, and the capacity and regions the same report carries
-    /// already measure the layout that size painted.
+    /// Apply one `LayoutReport` to the Surface state's capacity (design D4,
+    /// task row 2.4): the reported whole rows become the Queue viewport's
+    /// height — the paging stride's source and the resting scroll's clamp.
+    /// The reported container size is stored as painted (design D10): the
+    /// panel-state decision it feeds stays in the window's container queries,
+    /// and the capacity the same report carries already measures the layout
+    /// that size painted.
     fn apply_layout(&mut self, report: &LayoutReport) {
         for list in &report.lists {
             match list.list {
@@ -491,18 +475,7 @@ impl CoreThread {
                 }
             }
         }
-        self.regions = hit_map(&report.regions);
         self.container_size = report.container_size;
-        // The regions the hover resolves against just rebuilt: a hover over
-        // a moved or unpainted bar is stale, so it clears and the next move
-        // over a painted bar re-arms it.
-        self.playback.set_scrubber_hover(None);
-        // The queue row's hover re-resolves at the pointer's last place
-        // instead of clearing: the hover fill's repaint re-reports the rows,
-        // so the hover itself causes a report, and a clear here would flicker
-        // it on every move (add-tauri-gui-client row 6.5).
-        let row_hover = self.pointer_at.and_then(|at| self.queue_row_at(at));
-        self.queue.set_hover(row_hover);
     }
 
     /// Route one translated key chord through the shared router with the
@@ -524,16 +497,11 @@ impl CoreThread {
         };
         self.apply_panel_focus(focus);
         if self.focus.focused().as_ref() != Some(&ComponentId::Queue) {
-            return self.core.route_gui_input(GuiInput::Key(key), None);
+            return self.core.route_gui_input(key, None);
         }
-        let Self {
-            core,
-            queue,
-            regions,
-            ..
-        } = self;
-        let mut leaf = QueueLeaf::new(queue, regions);
-        core.route_gui_input(GuiInput::Key(key), Some(&mut leaf))
+        let Self { core, queue, .. } = self;
+        let mut leaf = QueueLeaf::new(queue);
+        core.route_gui_input(key, Some(&mut leaf))
     }
 
     /// Run the loop (design D3): wait for input, wake, or the idle cadence,
@@ -696,7 +664,6 @@ impl fmt::Debug for CoreThread {
             .field("queue", &self.queue)
             .field("playback", &self.playback)
             .field("status_bar", &self.status_bar)
-            .field("regions", &self.regions.len())
             .field("container_size", &self.container_size)
             .field("pending", &self.pending.len())
             .field("painted", &self.painted)

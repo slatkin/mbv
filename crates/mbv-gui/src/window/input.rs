@@ -5,16 +5,14 @@
 //! the forward and take the keys they handle — and then, unless the router
 //! took the key, goes to the core with its default action prevented. A router
 //! lets an open text field take the key as [`KeyOutcome::Text`]: the core
-//! receives no key and the field's own default types it. Pointer press,
-//! release, move, and wheel events go to the core as [`DomPointer`]; an event
-//! the neutral vocabulary cannot represent drops in the translation, as the
-//! TUI's terminal edge drops it.
+//! receives no key and the field's own default types it. A pointer event
+//! names no key and no point: a press the window root receives goes to the
+//! core as an outside press, and every other pointer event goes as pointer
+//! activity, which the core reads as the prefix-mode disarm.
 
-use dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget, neutral_key};
-use crate::bridge::pointer::{DomPointer, DomPointerKind, neutral_pointer};
 use crate::window::channel::CoreLink;
 
 /// What the key router did with one keydown (D8): `Core` forwards the key to
@@ -67,89 +65,6 @@ pub fn dom_key(event: &KeyboardData) -> DomKey {
     }
 }
 
-/// The modifier flags and position every pointer kind carries, from the
-/// Dioxus event's client coordinates, buttons, and modifiers (D8).
-fn pointer_fields(
-    kind: DomPointerKind,
-    event: &(impl PointerInteraction + InteractionLocation),
-) -> DomPointer {
-    let coordinates = event.client_coordinates();
-    let modifiers = event.modifiers();
-    DomPointer {
-        kind,
-        button: event
-            .trigger_button()
-            .map_or(-1, dioxus_html::input_data::MouseButton::into_web_code),
-        buttons: dioxus_html::input_data::encode_mouse_button_set(event.held_buttons()),
-        x: f32_from_f64(coordinates.x),
-        y: f32_from_f64(coordinates.y),
-        meta_key: modifiers.contains(Modifiers::META),
-        modifiers: DomModifiers {
-            shift_key: modifiers.contains(Modifiers::SHIFT),
-            ctrl_key: modifiers.contains(Modifiers::CONTROL),
-            alt_key: modifiers.contains(Modifiers::ALT),
-        },
-        delta_x: 0.0,
-        delta_y: 0.0,
-    }
-}
-
-/// A `pointerdown`, `pointerup`, or `pointermove` as a [`DomPointer`].
-#[must_use]
-pub fn dom_pointer(
-    kind: DomPointerKind,
-    event: &(impl PointerInteraction + InteractionLocation),
-) -> DomPointer {
-    pointer_fields(kind, event)
-}
-
-/// The pixels one DOM `deltaMode` line stands for. The core reads only the
-/// delta's sign (`bridge/pointer.rs`: one wheel event is one uniform step),
-/// so this conversion exists only to honour the DTO's logical-pixel unit, not
-/// to size a scroll.
-const PIXELS_PER_LINE: f64 = 16.0;
-
-/// A `wheel` event as a [`DomPointer`], with Blitz's delta converted to the
-/// DOM's sign and to logical pixels (D4: `DomPointer` carries logical pixels;
-/// the window converts lines and pages before it sends). The conversion is
-/// unit and sign only: the core decides what a wheel step means, so no notch or gesture policy
-/// lives here. `viewport_height` is the window's inner height — the page unit
-/// stands for it, as `window.innerHeight` did.
-#[must_use]
-pub fn dom_wheel(event: &WheelData, viewport_height: f64) -> DomPointer {
-    let mut pointer = pointer_fields(DomPointerKind::Wheel, event);
-    // deltaMode: 0 pixels, 1 lines, 2 pages (DOM_DELTA_*). A page stands for
-    // the window's height.
-    let (unit, delta_x, delta_y) = match event.delta() {
-        WheelDelta::Pixels(delta) => (1.0, delta.x, delta.y),
-        WheelDelta::Lines(delta) => (PIXELS_PER_LINE, delta.x, delta.y),
-        WheelDelta::Pages(delta) => (viewport_height, delta.x, delta.y),
-    };
-    // Blitz hands the window winit's wheel delta unchanged: positive `y`
-    // moves the content down (the wheel turned away from the user), where a
-    // DOM `deltaY` is positive for the wheel turned toward the user. The
-    // core reads the DOM sign (`bridge/pointer.rs`: a positive delta scrolls
-    // down), so both axes flip here, and a wheel turned toward the user
-    // moves the list's rows up and the scroll bar's thumb down.
-    pointer.delta_x = f32_from_f64(-delta_x * unit);
-    pointer.delta_y = f32_from_f64(-delta_y * unit);
-    pointer
-}
-
-/// A cancelled gesture as a [`DomPointer`]: a `pointercancel` or a
-/// `pointerleave` (with or without a button held). The window lost the
-/// pointer, so a release may never arrive: the core drops the drag state and
-/// the double-click pair, clears its hover state, and sends no move. An
-/// element's blur is not one: Blitz blurs the root on every click that moves
-/// the focus, so no blur forwards a cancel.
-#[must_use]
-pub fn dom_cancel(event: &(impl PointerInteraction + InteractionLocation)) -> DomPointer {
-    let mut pointer = pointer_fields(DomPointerKind::Cancel, event);
-    pointer.delta_x = 0.0;
-    pointer.delta_y = 0.0;
-    pointer
-}
-
 /// The keydown forward (D8): every keydown meets `route` first, and only a
 /// key the router leaves to the core goes to the core with its default action
 /// prevented — no default such as Tab's focus move runs. The window content's
@@ -171,61 +86,19 @@ pub fn on_keydown(event: &KeyboardEvent, route: &KeyRoute, link: &CoreLink) {
     }
 }
 
-/// The pointer forward (D8): press, release, and move go to the core as a
-/// [`DomPointer`], and an event the neutral vocabulary cannot represent — the
-/// middle button, a secondary-button release, a horizontal-only scroll —
-/// drops in the translation.
-pub fn on_pointer(kind: DomPointerKind, event: &PointerData, link: &CoreLink) {
-    send_pointer(dom_pointer(kind, event), link);
-}
-
-/// The wheel forward (D8): the wheel goes to the core with its delta in
-/// logical pixels. `viewport_height` is the window's inner height, for the
-/// page unit.
-pub fn on_wheel(event: &WheelData, viewport_height: f64, link: &CoreLink) {
-    send_pointer(dom_wheel(event, viewport_height), link);
-}
-
 /// The context-menu default (D8): the window's own menu does not run — the
-/// job the earlier client's `preventContextMenu` did. No pointer is forwarded:
-/// the right click's `pointerdown` already carried the press to the core,
-/// and a second forward would duplicate the neutral right press (the earlier
-/// input module has no contextmenu listener for the same reason). The handler takes any
-/// event type: Dioxus maps `contextmenu` to the mouse event, and only the
-/// default matters.
+/// job the earlier client's `preventContextMenu` did. The right press itself
+/// reaches the core as the act of the control it landed on, so the handler
+/// only prevents the default. The handler takes any event type: Dioxus maps
+/// `contextmenu` to the mouse event, and only the default matters.
 pub fn on_contextmenu<T: 'static>(event: &Event<T>) {
     event.prevent_default();
 }
 
-/// The `pointercancel` forward (D8): the window lost the gesture, so the
-/// neutral cancel goes to the core.
-pub fn on_pointer_cancel(event: &PointerData, link: &CoreLink) {
-    send_pointer(dom_cancel(event), link);
-}
-
-/// The `pointerleave` forward (D8): the pointer left the window, so the drag
-/// it was carrying (if any) and every hover it armed drop — an unbuttoned
-/// leave arms no release either, but the hover would stay set without this.
-/// The leave lands where a lost gesture lands, so it forwards through
-/// [`on_pointer_cancel`].
-pub fn on_pointer_leave(event: &PointerData, link: &CoreLink) {
-    on_pointer_cancel(event, link);
-}
-
-/// Send one [`DomPointer`] to the core when the neutral vocabulary can
-/// represent it (D8).
-fn send_pointer(pointer: DomPointer, link: &CoreLink) {
-    if let Some(event) = neutral_pointer(pointer) {
-        link.pointer(event);
-    }
-}
-
-/// The DOM's `clientX`/`clientY` are `f64` at the Dioxus layer, and the wheel
-/// delta is `f64`; the wire `DomPointer` and the neutral `Position` are `f32`
-/// — the same rounding the earlier wire decoding did. A coordinate
-/// or delta that is not finite, or that lies outside `f32`'s range, reads as
-/// the neutral 0.0. The measured rects (D9) and the natural-size caps (D7)
-/// narrow their `f64` reads through it too.
+/// The DOM's `clientX`/`clientY` are `f64` at the Dioxus layer; the measured
+/// rects (D9) and the natural-size caps (D7) narrow their reads through it.
+/// A coordinate that is not finite, or that lies outside `f32`'s range, reads
+/// as the neutral 0.0 — the same rounding the earlier wire decoding did.
 pub(crate) fn f32_from_f64(value: f64) -> f32 {
     // The checked cast alone is not enough: num-traits' f64→f32 answer is
     // `Some(value as f32)` for every value, so a non-finite or out-of-range

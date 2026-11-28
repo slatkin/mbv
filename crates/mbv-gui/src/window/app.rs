@@ -19,7 +19,6 @@ use mbv_config::{load_gui_panel_widths, save_gui_panel_widths};
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
-use crate::bridge::pointer::DomPointerKind;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
@@ -505,8 +504,7 @@ pub fn App() -> Element {
     // size into it before the frame that resolves at that size, and the effect
     // writes the measured one after each frame a change resolved; the
     // measurement reports to the core and hands to `Panel`, so the state the
-    // window paints and the capacity and hit map the core applies come from one
-    // size.
+    // window paints and the capacity the core applies come from one size.
     let viewport_size = use_hook(consume_context::<ViewportSize>);
     let container = use_container_size(viewport_size, &window);
 
@@ -645,7 +643,7 @@ pub fn App() -> Element {
                 );
                 input::on_keydown(&event, &router, &key_link);
             },
-            onpointerdown: move |event: PointerEvent| {
+            onpointerdown: move |_event: PointerEvent| {
                 // A press begins a new gesture: the release the last drag took
                 // can no longer claim a click (design D9).
                 gesture_press.pointer_down();
@@ -668,7 +666,12 @@ pub fn App() -> Element {
                 // press that opens one is its row's own context press, which
                 // runs after this handler.
                 press_anchor.close();
-                input::on_pointer(DomPointerKind::Press, &event.data, &press_link);
+                // A press no control claimed lands outside every painted
+                // target: the core disarms prefix mode and closes an open
+                // overlay, as the point path's outside press did. A control's
+                // own press stops this handler, so a press inside reaches the
+                // core as that control's act instead.
+                press_link.outside_press();
             },
             onpointerup: move |event: PointerEvent| {
                 // A divider drag ends on the same release the core receives,
@@ -678,7 +681,7 @@ pub fn App() -> Element {
                 drag_release.end();
                 let coordinates = event.data.client_coordinates();
                 gesture_up.pointer_up(DragPoint::from_client(coordinates.x, coordinates.y));
-                input::on_pointer(DomPointerKind::Release, &event.data, &release_link);
+                release_link.pointer_activity();
             },
             onpointermove: move |event: PointerEvent| {
                 // A divider drag's moves report through the drag's callback
@@ -690,12 +693,13 @@ pub fn App() -> Element {
                 let coordinates = event.data.client_coordinates();
                 gesture_move.pointer_move(DragPoint::from_client(coordinates.x, coordinates.y));
                 drag_move.pointer_move(coordinates.x);
-                input::on_pointer(DomPointerKind::Move, &event.data, &move_link);
+                move_link.pointer_activity();
             },
-            onwheel: move |event: WheelEvent| {
-                let scale = window.scale_factor();
-                let viewport_height = f64::from(window.surface_size().height) / scale;
-                input::on_wheel(&event.data, viewport_height, &wheel_link);
+            onwheel: move |_event: WheelEvent| {
+                // The wheel scrolls natively: the panels scroll their own
+                // boxes in CSS pixels, so the window reports only the pointer
+                // activity the core's prefix disarm reads.
+                wheel_link.pointer_activity();
             },
             oncontextmenu: move |event: MouseEvent| {
                 // The window's own context menu is turned off
@@ -703,18 +707,18 @@ pub fn App() -> Element {
                 // press (D8), so the handler only prevents the default.
                 input::on_contextmenu(&event);
             },
-            onpointercancel: move |event: PointerEvent| {
+            onpointercancel: move |_event: PointerEvent| {
                 // The cancelled gesture drops the divider's drag and the drag
                 // gesture's too.
                 drag_cancel.end();
                 gesture_cancel.cancel();
-                input::on_pointer_cancel(&event.data, &cancel_link);
+                cancel_link.pointer_activity();
             },
-            onpointerleave: move |event: PointerEvent| {
+            onpointerleave: move |_event: PointerEvent| {
                 // The pointer left the window: the drag gesture ends with no
                 // effect, as it does today (design D9).
                 gesture_leave.pointer_leave();
-                input::on_pointer_leave(&event.data, &leave_link);
+                leave_link.pointer_activity();
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur

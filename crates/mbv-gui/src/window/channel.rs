@@ -10,7 +10,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
-use mbv_ui_msg::{KeyEvent, PointerEvent};
+use mbv_ui_msg::KeyEvent;
 
 use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct};
 use crate::bridge::keys::KeyTarget;
@@ -104,15 +104,22 @@ impl CoreLink {
         self.push(CoreInput::Key { key, target }, "key");
     }
 
-    /// The `pointer` command (D4): the already-translated neutral event. The
-    /// input layer (D8) sends only a pointer the neutral vocabulary can
-    /// represent; an unrepresentable one drops there.
-    pub fn pointer(&self, pointer: PointerEvent) {
-        self.push(CoreInput::Pointer(pointer), "pointer");
+    /// The pointer-activity command (D8): a pointer event that names no
+    /// target — a move, a release, a cancel, a leave, or a wheel. Its one
+    /// effect is the prefix-mode disarm every pointer event applies.
+    pub fn pointer_activity(&self) {
+        self.push(CoreInput::PointerActivity, "pointer_activity");
+    }
+
+    /// The outside-press command (D8): a press or right press the window root
+    /// received and no control claimed. It disarms prefix mode and closes an
+    /// open overlay, if any.
+    pub fn outside_press(&self) {
+        self.push(CoreInput::OutsidePress, "outside_press");
     }
 
     /// The `report_layout` command (D4): the report applies to the Surface
-    /// state's capacity and hit map; it marks no section and forces no batch.
+    /// state's capacity; it marks no section and forces no batch.
     pub fn layout(&self, report: LayoutReport) {
         self.push(CoreInput::Layout(report), "layout");
     }

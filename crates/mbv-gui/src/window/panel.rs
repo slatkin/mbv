@@ -2,8 +2,8 @@
 //! `lib/bridge/panel.ts`): the state is picked from the panel container's
 //! measured size plus the Client core's two toggles, never from the window
 //! size. The measurement is the same one `LayoutReport.containerSize` carries
-//! to the core, so the painted subtree and the core's capacity and hit map
-//! follow one size.
+//! to the core, so the painted subtree and the core's capacity follow one
+//! size.
 //!
 //! The state is decided here and not by CSS `@container` rules because each
 //! state's acceptance renders from a frame and a container size, and the

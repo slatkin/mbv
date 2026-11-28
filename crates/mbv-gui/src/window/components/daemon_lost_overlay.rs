@@ -7,13 +7,13 @@
 //!
 //! The dialog blocks every other input until one of its choices runs: the
 //! core's overlay key rules bind its three chords (and nothing else, Esc
-//! included), and a press on a button forwards like every other pointer
-//! event — the core resolves it against the hit map and answers with the
-//! choice the index names.
+//! included), and a press on a button forwards as that button's pointer act —
+//! the core answers with the choice the index names.
 //!
-//! The buttons report their `daemonLost` regions under the dialog's own report
-//! key, so the core's hit map names them while the dialog paints; the
-//! contribution retracts on unmount.
+//! The buttons report their `daemonLost` targets while the dialog paints, and
+//! a press outside them reaches the window root as its outside press, which
+//! the core does not answer with a dismissal: the recovery choice is the only
+//! way out.
 
 use dioxus_native::prelude::*;
 

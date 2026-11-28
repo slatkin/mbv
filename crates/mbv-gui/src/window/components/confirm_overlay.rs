@@ -3,13 +3,12 @@
 //! `confirm` overlay carries, painted window-modal over every panel in DIALOG's
 //! confirm look.
 //! The core holds the action; Enter and Esc answer through the core's
-//! overlay key rules, and a press on a button forwards like every other
-//! pointer event — the core resolves it against the hit map and executes the
-//! button's key hint.
+//! overlay key rules, and a press on a button forwards as that button's
+//! pointer act — the core executes the button's key hint.
 //!
-//! The buttons report their `confirm` regions under the dialog's own report
-//! key, so the core's hit map names them while the modal paints; the
-//! contribution retracts on unmount.
+//! The buttons report their `confirm` targets while the modal paints, and a
+//! press outside them reaches the window root as its outside press, which
+//! dismisses the modal.
 
 use dioxus_native::prelude::*;
 

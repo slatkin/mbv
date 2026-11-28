@@ -1,12 +1,9 @@
 //! The layout report that the window sends after each paint that moved a
-//! region (design D4). It carries the whole visible rows of each list and the
-//! painted regions, each with the semantic target a press on it resolves to.
+//! region (design D4). It carries the whole visible rows of each list.
 //!
 //! The target ids mirror the surface hit target enums variant for variant:
 //! `QueueTargetId` names `QueueHitTarget`, `QueuePlaybackTargetId` names
 //! `QueuePlaybackHitTarget`, and `StatusBarTargetId` names `StatusBarHitTarget`.
-
-use mbv_surfaces::{HitMap, HitRegion};
 
 /// One layout report (design D4). The window sends it after each paint that
 /// moved a region.
@@ -14,14 +11,12 @@ use mbv_surfaces::{HitMap, HitRegion};
 pub struct LayoutReport {
     /// The whole visible rows of each list that the window painted.
     pub lists: Vec<ListRows>,
-    /// The painted regions, each with the semantic target a press on it resolves to.
-    pub regions: Vec<LayoutRegion>,
     /// The panel container's painted size in logical pixels (design D10):
     /// the measured size the window picks the panel state from.
-    /// The core stores it so the capacity and the hit map the same report
-    /// carries stay matched to the layout the window painted; the
-    /// panel-state decision itself stays in the window. A window that
-    /// omits it reads as the zero size.
+    /// The core stores it so the capacity the same report carries stays
+    /// matched to the layout the window painted; the panel-state decision
+    /// itself stays in the window. A window that omits it reads as the zero
+    /// size.
     pub container_size: LayoutSize,
 }
 
@@ -50,26 +45,8 @@ pub enum ListId {
     Queue,
 }
 
-/// One painted region and the semantic target a press on it resolves to.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LayoutRegion {
-    /// The region's rectangle in logical pixels, relative to the window.
-    pub rect: LayoutRect,
-    pub target: RegionTarget,
-}
-
-/// A rectangle in logical pixels. It mirrors `HitRegion`, the rectangle the
-/// `mbv-surfaces` hit map uses.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LayoutRect {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-/// The semantic target of one painted region: the surface that owns the region
-/// and the target id a press there resolves to. On the wire it is
+/// The semantic target of one painted control: the surface that owns it and
+/// the target id a press there resolves to. On the wire it is
 /// `{ "surface": ..., "id": ... }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegionTarget {
@@ -163,27 +140,6 @@ pub enum AttachTargetId {
     Restart,
     /// The Quit button: the same choice key Q makes.
     Quit,
-}
-
-/// The hit map of one report's painted regions (design D4): the map a pointer
-/// press resolves against, in paint order. The core thread rebuilds it after
-/// every report, in the attached slice's step and in the attach campaign's
-/// mismatch state alike.
-#[must_use]
-pub(crate) fn hit_map(regions: &[LayoutRegion]) -> HitMap<RegionTarget> {
-    let mut map = HitMap::new();
-    for region in regions {
-        map.push(
-            HitRegion::new(
-                region.rect.x,
-                region.rect.y,
-                region.rect.width,
-                region.rect.height,
-            ),
-            region.target,
-        );
-    }
-    map
 }
 
 /// The Queue target ids, mirroring `QueueHitTarget` variant for variant, plus

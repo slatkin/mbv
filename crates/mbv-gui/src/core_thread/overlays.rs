@@ -4,10 +4,8 @@
 //!
 //! The overlay's keyboard rules and its projections live in the Client core's
 //! `App` (`src/app/gui_client_state/`); this module is the window's half: it
-//! resolves the reported regions against the held overlay and hands the press
-//! to the `App` method the button's key hint would run.
-
-use mbv_ui_msg::{PointerEvent, PointerKind};
+//! reads the target the window's pointer act names against the held overlay
+//! and hands the press to the `App` method the button's key hint would run.
 
 use crate::bridge::layout::RegionTarget;
 use crate::core_thread::CoreThread;
@@ -29,17 +27,9 @@ impl CoreThread {
         pressed && self.core.execute_gui_daemon_lost_button(index)
     }
 
-    /// Whether a press on `target` — or on no target at all — lands outside an
-    /// open overlay's own targets: the dismissal condition both pointer paths
-    /// apply.
-    pub(super) fn target_outside_open_overlay(&self, target: Option<RegionTarget>) -> bool {
-        self.core.gui_overlay_is_open() && !target.is_some_and(|target| target.owns_gui_overlay())
-    }
-
-    /// Whether this press lands outside an open overlay's own targets — the
-    /// dismissal condition the caller applies.
-    pub(super) fn press_outside_open_overlay(&self, event: &PointerEvent) -> bool {
-        matches!(event.kind, PointerKind::Press | PointerKind::RightPress)
-            && self.target_outside_open_overlay(self.regions.resolve(event.position).copied())
+    /// Whether a press on `target` lands outside an open overlay's own
+    /// targets: the dismissal condition the pointer act applies.
+    pub(super) fn target_outside_open_overlay(&self, target: RegionTarget) -> bool {
+        self.core.gui_overlay_is_open() && !target.owns_gui_overlay()
     }
 }

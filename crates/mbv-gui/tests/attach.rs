@@ -15,15 +15,14 @@ use mbv_client_core::{App, OwnerState, exclusive_owner_refusal_text, stub_app_wi
 use mbv_daemon::SignalOwnerError;
 use mbv_gui::attach::{AttachCampaign, CampaignEnd, OwnerSteps, OwnerWait};
 use mbv_gui::bridge::frame::GuiAttachState;
+use mbv_gui::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use mbv_gui::bridge::keys::KeyTarget;
-use mbv_gui::bridge::layout::{
-    AttachTargetId, LayoutRect, LayoutRegion, LayoutReport, LayoutSize, RegionTarget,
-};
+use mbv_gui::bridge::layout::{AttachTargetId, LayoutReport, LayoutSize, RegionTarget};
 use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
 use mbv_gui::sections::SentRevisions;
 use mbv_remote_player::RemotePlayerError;
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, PointerEvent, PointerKind, Position};
+use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 /// The refusal text the mock's probe refusal carries, as the campaign's
 /// `refusal_text` step answers.
@@ -295,12 +294,11 @@ fn close_input() -> CoreInput {
     CoreInput::Close
 }
 
-/// A layout report the window measured with `regions` painted, as a
-/// report on the attach screens carries.
-fn layout_with(regions: Vec<LayoutRegion>) -> CoreInput {
+/// A layout report the window measured, as a report on the attach screens
+/// carries.
+fn layout_report() -> CoreInput {
     CoreInput::Layout(LayoutReport {
         lists: vec![],
-        regions,
         container_size: LayoutSize {
             width: 800.0,
             height: 600.0,
@@ -308,27 +306,13 @@ fn layout_with(regions: Vec<LayoutRegion>) -> CoreInput {
     })
 }
 
-/// A painted region for `target` at the given logical-pixel rectangle.
-fn region_at(x: f32, y: f32, target: RegionTarget) -> LayoutRegion {
-    LayoutRegion {
-        rect: LayoutRect {
-            x,
-            y,
-            width: 100.0,
-            height: 24.0,
-        },
+/// A press on `target`, as the component that painted the button reports it
+/// (design D8).
+fn press_act(target: RegionTarget) -> CoreInput {
+    CoreInput::PointerAct(GuiPointerAct {
         target,
-    }
-}
-
-/// A primary press with no modifier held, as the translated `pointer`
-/// command carries it.
-fn press_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::Press,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+        gesture: GuiPointerGesture::Press,
+    })
 }
 
 /// Each attach outcome and the window state the campaign shows for it
@@ -475,18 +459,13 @@ fn the_quit_key_ends_the_campaign_through_the_quit_edge() {
     assert!(ShownState::Mismatch.matches(&states[0]));
 }
 
-/// The Restart button resolves through the reported regions (design D9): a
-/// press on the reported region runs the same restart the key R runs.
+/// The Restart button resolves through the window's act (design D8): a press
+/// on the target the window painted runs the same restart the key R runs.
 #[test]
-fn the_restart_button_resolves_through_the_reported_regions() {
+fn the_restart_button_resolves_through_its_act() {
     let (harness, tx, rx) = Harness::new();
-    tx.send(layout_with(vec![region_at(
-        0.0,
-        0.0,
-        RegionTarget::Attach(AttachTargetId::Restart),
-    )]))
-    .unwrap();
-    tx.send(press_at(50.0, 10.0)).unwrap();
+    tx.send(press_act(RegionTarget::Attach(AttachTargetId::Restart)))
+        .unwrap();
     let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![OwnerWait::Exited]);
     let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
     let outcome = campaign.run();
@@ -498,18 +477,13 @@ fn the_restart_button_resolves_through_the_reported_regions() {
     assert!(ShownState::Waiting.matches(&states[1]));
 }
 
-/// The Quit button resolves through the reported regions (design D9): a
-/// press on the reported region closes the window through the quit edge.
+/// The Quit button resolves through the window's act (design D8): a press on
+/// the target the window painted closes the window through the quit edge.
 #[test]
-fn the_quit_button_resolves_through_the_reported_regions() {
+fn the_quit_button_resolves_through_its_act() {
     let (harness, tx, rx) = Harness::new();
-    tx.send(layout_with(vec![region_at(
-        0.0,
-        100.0,
-        RegionTarget::Attach(AttachTargetId::Quit),
-    )]))
-    .unwrap();
-    tx.send(press_at(50.0, 110.0)).unwrap();
+    tx.send(press_act(RegionTarget::Attach(AttachTargetId::Quit)))
+        .unwrap();
     let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
     let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
     let outcome = campaign.run();
@@ -641,7 +615,7 @@ fn a_sync_during_a_dead_end_re_sends_the_state_and_theme() {
 #[test]
 fn a_layout_report_in_a_dead_end_sends_nothing() {
     let (harness, tx, rx) = Harness::new();
-    tx.send(layout_with(vec![])).unwrap();
+    tx.send(layout_report()).unwrap();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::refusing_probe();
     let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);

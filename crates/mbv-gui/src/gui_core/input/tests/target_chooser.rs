@@ -10,14 +10,13 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, ShellRequest};
 
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiOverlay;
-use crate::gui_core::input::GuiInput;
 use mbv_client_core::{
     make_local_daemon_app_stub_with_cmd_rx_and_compat, transport_client_capabilities,
 };
 
 /// One routed key, delivered through the GUI entry.
-fn gui_key(core: &mut GuiCore, input: GuiInput) -> bool {
-    core.route_gui_input(input, None)
+fn gui_key(core: &mut GuiCore, key: KeyEvent) -> bool {
+    core.route_gui_input(key, None)
 }
 
 /// One surface message, delivered through the GUI entry.
@@ -109,10 +108,7 @@ fn the_local_chooser_row_returns_a_cast_output_to_local() {
     // blocking overlay.
     super::present_pending_modal(&mut core);
     assert!(matches!(core.gui.overlay, Some(GuiOverlay::Confirm(_))));
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     let selections = output_selections(&cmd_rx);
     assert_eq!(selections.len(), 1);
@@ -129,19 +125,13 @@ fn gui_context_r_opens_the_target_chooser() {
     core.app
         .set_client_capabilities_for_test(transport_client_capabilities());
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('r'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('r'), KeyModifiers::NONE));
     assert!(matches!(
         core.gui.overlay,
         Some(GuiOverlay::TargetChooser(_))
     ));
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Esc, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Esc, KeyModifiers::NONE));
     assert!(core.gui.overlay.is_none());
 }
 
@@ -156,15 +146,9 @@ fn gui_context_r_opens_the_target_chooser() {
 fn target_chooser_enter_selects_the_cursor_choice() {
     let (mut core, cmd_rx) = cast_target_core();
     gui_msg(&mut core, Msg::Shell(Box::new(ShellRequest::OpenSessions)));
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Down, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Down, KeyModifiers::NONE));
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     assert!(
         output_selections(&cmd_rx).is_empty(),
@@ -174,10 +158,7 @@ fn target_chooser_enter_selects_the_cursor_choice() {
     // blocking overlay.
     super::present_pending_modal(&mut core);
     assert!(matches!(core.gui.overlay, Some(GuiOverlay::Confirm(_))));
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     let selections = output_selections(&cmd_rx);
     assert_eq!(selections.len(), 1);
@@ -211,10 +192,7 @@ fn select_session_request_selects_the_output_and_closes() {
     );
     super::present_pending_modal(&mut core);
     assert!(matches!(core.gui.overlay, Some(GuiOverlay::Confirm(_))));
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     let selections = output_selections(&cmd_rx);
     assert_eq!(selections.len(), 1);
