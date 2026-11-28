@@ -119,7 +119,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
   task 12.1's gate; here, `rg -l '^\s*button \{' src/window/components --glob 'settings*'
   --glob '!**/tests*'` prints only files that tasks 4.13 moves (`settings_entry_row`,
   `settings_checkbox_grid`, `settings_sidebar`, `settings_feeds`).
-- [ ] 4.8 Add FIELD BASE (`field.rs`, `field/`), and move `library_filter_field`,
+- [x] 4.8 Add FIELD BASE (`field.rs`, `field/`), and move `library_filter_field`,
   `library_search_control`, `settings_field`, and the `library_dropdown` filter onto it.
   Verify: `make checks PKG=mbv-gui`
   passes and `rg -l '^\s*input \{' src/window --glob '!**/field/**' --glob '!**/tests*'` prints
