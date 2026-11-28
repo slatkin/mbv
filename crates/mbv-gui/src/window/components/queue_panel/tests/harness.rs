@@ -55,8 +55,10 @@ pub(super) const WALL_MS: i64 = 1_700_000_000_000;
 /// A queue of `rows`, no cursor, marks, active slot, start slot, hover, or
 /// drag.
 pub(super) fn queue(rows: Vec<GuiQueueRow>) -> GuiQueue {
+    let empty = rows.is_empty();
     GuiQueue {
         rows,
+        empty,
         cursor: None,
         marks: Vec::new(),
         active: None,

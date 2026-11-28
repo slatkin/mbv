@@ -25,6 +25,11 @@ pub struct GuiQueue {
     /// Every display row of the whole list, in paint order: the summary's
     /// filter narrows them, and the window's own viewport crops them.
     pub rows: Vec<GuiQueueRow>,
+    /// Whether the whole queue carries no row, before the summary's filter
+    /// narrows [`Self::rows`]: the empty-queue placeholder's fact. A filter
+    /// that keeps no row leaves it false, so a populated queue paints no
+    /// placeholder.
+    pub empty: bool,
     /// The slot under the cursor (`QueueSlotId::raw`), if any.
     pub cursor: Option<u64>,
     /// The slots marked for a bulk action (`QueueSlotId::raw`).
@@ -156,6 +161,7 @@ impl GuiQueue {
             .collect();
         Self {
             rows: rows_dto,
+            empty: rows.is_empty(),
             cursor: queue.selected_target().map(|id| id.raw()),
             marks: queue.multi_selection().iter().map(|id| id.raw()).collect(),
             // The now-playing marker reads the whole list, filtered view or

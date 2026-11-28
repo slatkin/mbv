@@ -15,7 +15,8 @@
 //! `[data-queue-list]` stylesheet's values, its heading tokens paint the
 //! canvas's group heading, and its hover controls sit at the row's own inset.
 //! The row painter names no colour of its own. An empty queue paints the canvas's placeholder
-//! instead of a list (design D15's missing-visual rule).
+//! instead of a list (design D15's missing-visual rule); a filter that keeps no row of a
+//! populated queue paints no row and no placeholder.
 
 use std::sync::Arc;
 
@@ -61,7 +62,9 @@ const PADDING: &str = "0 8px";
 const EMPTY_QUEUE_TEXT: &str = "¯\\_(ツ)_/¯";
 
 /// One Queue list (design D1, D4): the queue's rows over the base's viewport, or
-/// the empty-queue placeholder while the frame carries no row. The frame
+/// the empty-queue placeholder while the whole queue carries no row — the
+/// summary's filter can empty the rows of a populated queue, which paints no
+/// placeholder. The frame
 /// travels as its section's one handle (`share-gui-sections-by-rc` design D1),
 /// so a render clones the handle, never the rows.
 #[component]
@@ -114,7 +117,7 @@ pub fn QueueView(
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{tokens}",
             "data-queue-list": "",
-            if queue.rows.is_empty() {
+            if queue.empty {
                 {empty_queue()}
             } else {
                 {list_viewport(&wiring)}

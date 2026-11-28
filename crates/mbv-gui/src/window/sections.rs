@@ -274,6 +274,7 @@ fn write_shared<T: Clone + 'static, S: 'static>(
 fn fresh_queue() -> GuiQueue {
     GuiQueue {
         rows: Vec::new(),
+        empty: true,
         cursor: None,
         marks: Vec::new(),
         active: None,

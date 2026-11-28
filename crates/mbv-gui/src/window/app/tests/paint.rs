@@ -135,6 +135,7 @@ fn queue() -> GuiQueue {
             ),
             row(3, GuiSemanticState::Played),
         ],
+        empty: false,
         cursor: Some(1),
         marks: Vec::new(),
         active: Some(2),
