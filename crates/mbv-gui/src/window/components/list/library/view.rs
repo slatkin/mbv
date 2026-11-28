@@ -87,10 +87,7 @@ pub fn LibraryListView(frame: GuiListFrame) -> Element {
             if matches!(act, GuiListAct::Header(GuiListHeaderAct::Sort(_))) {
                 reset_scroll_top(sort_states.store(&sort_id));
             }
-            link.list(GuiListIntent {
-                list: id.clone(),
-                act,
-            });
+            link.list(GuiListIntent::new(id.clone(), act));
         }
     });
     // The window writes the row its own press picked (design D11): the picked

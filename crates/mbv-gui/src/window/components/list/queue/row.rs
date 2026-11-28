@@ -305,7 +305,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 "type": "button",
                 class: "row-hover-face relative flex w-full items-center overflow-hidden text-left whitespace-nowrap",
                 style: "{button_style}",
-                onclick: move |_| press.call(()),
+                onclick: move |event: MouseEvent| press.call(event),
                 ondoubleclick: move |_| double.call(()),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 span {

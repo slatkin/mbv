@@ -207,12 +207,12 @@ impl LibraryState {
     pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
         self.cancel_search_send();
         self.close_search_panel();
-        self.link.list(crate::bridge::intent::GuiListIntent {
-            list: list.clone(),
-            act: crate::bridge::intent::GuiListAct::Activate(
+        self.link.list(crate::bridge::intent::GuiListIntent::new(
+            list.clone(),
+            crate::bridge::intent::GuiListAct::Activate(
                 crate::bridge::frame::list::GuiRowKey::new(key),
             ),
-        });
+        ));
     }
 
     /// Activate the highlighted result, if the carried results hold one

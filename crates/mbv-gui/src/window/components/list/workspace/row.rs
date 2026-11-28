@@ -138,7 +138,7 @@ fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
             class: "row-hover-face flex w-full min-w-0 items-center",
             style: "background: none; border: 0; padding: 0; text-align: left; cursor: pointer;",
             "aria-label": "{row.row.cells.title}",
-            onclick: move |_| press.call(()),
+            onclick: move |event: MouseEvent| press.call(event),
             ondoubleclick: move |_| double.call(()),
             span {
                 class: "flex min-w-0 flex-1 items-center",

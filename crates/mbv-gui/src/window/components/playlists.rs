@@ -164,10 +164,10 @@ fn run_control(
         return;
     }
     if let Some(action) = row_action_for(control) {
-        link.list(GuiListIntent {
-            list: list_id.clone(),
-            act: GuiListAct::RowAction(GuiRowKey::new(pick.key()), action),
-        });
+        link.list(GuiListIntent::new(
+            list_id.clone(),
+            GuiListAct::RowAction(GuiRowKey::new(pick.key()), action),
+        ));
     }
 }
 

@@ -36,6 +36,7 @@ mod thumb;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::intent::GuiPressMode;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
@@ -243,7 +244,7 @@ fn flat<Extra: RowExtra>(
                 "type": "button",
                 class: "{row_class}",
                 style: "{row_style}",
-                onclick: move |_| press.call(()),
+                onclick: move |event: MouseEvent| press.call(event),
                 ondoubleclick: move |_| double.call(()),
                 oncontextmenu: move |event: MouseEvent| context.call(event),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
@@ -351,7 +352,7 @@ fn nested<Extra: RowExtra>(
                 "type": "button",
                 class: "{row_class}",
                 style: "{row_style}",
-                onclick: move |_| press.call(()),
+                onclick: move |event: MouseEvent| press.call(event),
                 ondoubleclick: move |_| double.call(()),
                 oncontextmenu: move |event: MouseEvent| context.call(event),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
@@ -375,8 +376,9 @@ fn nested<Extra: RowExtra>(
 /// the core never sees a coordinate.
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
-    /// The row's press: it picks the row.
-    pub press: Callback<()>,
+    /// The row's press: it picks the row, in the selection the click's
+    /// modifiers request.
+    pub press: Callback<MouseEvent>,
     /// The row's double-click: the toggle of a tree parent, or the activation.
     pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
@@ -422,20 +424,34 @@ impl RowHandlers {
     }
 }
 
-/// The row's press callback: it sends `Press` for the row's key.
-fn press(sender: &RowSender, key: GuiRowKey) -> Callback<()> {
+/// The row's press callback: it sends `Press` for the row's key, with the
+/// selection the click's modifiers request.
+fn press(sender: &RowSender, key: GuiRowKey) -> Callback<MouseEvent> {
     let sender = sender.clone();
     // A drag's release raises a click too, and that click is the drag's, not a
     // press on the row it ends over (design D9): the window's gesture records
     // the release, and the row sends nothing for it. A list painted outside a
     // tree that provides the gesture has no drag to hold back.
     let gesture = try_consume_context::<DragGesture>();
-    Callback::new(move |()| {
+    Callback::new(move |event: MouseEvent| {
         if gesture.is_some_and(|gesture| gesture.took_release()) {
             return;
         }
-        sender.send(crate::bridge::intent::GuiListAct::Press(key.clone()));
+        sender.send_press(key.clone(), press_mode(event.modifiers()));
     })
+}
+
+/// The selection a click's modifiers request (design D7): Ctrl toggles the
+/// row's mark, Shift extends the selection, and a bare click selects. Ctrl wins
+/// when both are held, as the TUI's click recognizer decides.
+fn press_mode(modifiers: Modifiers) -> GuiPressMode {
+    if modifiers.contains(Modifiers::CONTROL) {
+        GuiPressMode::Toggle
+    } else if modifiers.contains(Modifiers::SHIFT) {
+        GuiPressMode::Range
+    } else {
+        GuiPressMode::Plain
+    }
 }
 
 /// The row's painted markers: its role, its open state as a tree parent, and a

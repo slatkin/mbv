@@ -18,6 +18,37 @@ pub struct GuiListIntent {
     pub list: GuiListId,
     /// The act the window reports.
     pub act: GuiListAct,
+    /// The selection the act's press requests (design D7). Every act that is no
+    /// press carries `Plain`; the Queue is the one list that applies the other
+    /// two.
+    pub press: GuiPressMode,
+}
+
+impl GuiListIntent {
+    /// The intent of an act that requests the plain selection: a bare press, or
+    /// any act that is no press at all.
+    #[must_use]
+    pub fn new(list: GuiListId, act: GuiListAct) -> Self {
+        Self {
+            list,
+            act,
+            press: GuiPressMode::Plain,
+        }
+    }
+}
+
+/// The selection a press on a row requests (design D7): the same choice the
+/// TUI's click recognizer derives from the event's modifiers, so both Clients
+/// toggle and range-select the same way. A list without marks or a range picks
+/// the row whatever the mode says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiPressMode {
+    /// A bare click: move the selection to the pressed row.
+    Plain,
+    /// A Ctrl-held click: toggle the pressed row's mark.
+    Toggle,
+    /// A Shift-held click: extend the selection to the pressed row.
+    Range,
 }
 
 /// One neutral list act (design D7): a row gesture, a row action, a rename

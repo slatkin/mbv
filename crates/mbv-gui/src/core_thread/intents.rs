@@ -35,7 +35,7 @@ use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_slot};
-use crate::bridge::intent::{GuiHeroIntent, GuiListAct, GuiListIntent, GuiRowAnchor};
+use crate::bridge::intent::{GuiHeroIntent, GuiListAct, GuiListIntent, GuiPressMode, GuiRowAnchor};
 use crate::gui_core::{GuiCore, GuiLibraryCommand};
 use crate::sections::PaintedFrames;
 
@@ -61,7 +61,7 @@ pub(super) fn resolve_list(
     intent: &GuiListIntent,
 ) -> Option<ResolvedCommand> {
     if intent.list == queue_list_id() {
-        return resolve_queue(queue, &intent.act).map(ResolvedCommand::Queue);
+        return resolve_queue(queue, &intent.act, intent.press).map(ResolvedCommand::Queue);
     }
     if core.gui_playlists_is_open() && intent.list == GuiCore::gui_playlists_list_id() {
         return core
@@ -90,9 +90,9 @@ pub(super) fn resolve_list(
 /// report's whole rows already give (`CoreThread::apply_layout`): the report's
 /// row set carries `ROWS_IN_VIEW_OVERSCAN` rows either side of the window, so
 /// it never sets the viewport height.
-fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct) -> Option<Msg> {
+fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode) -> Option<Msg> {
     match act {
-        GuiListAct::Press(key) => queue_row_click(queue, key),
+        GuiListAct::Press(key) => queue_row_click(queue, key, press),
         // A double click and the row's hover Play control run one activation
         // path, so the row's Play action resolves as the activation does.
         GuiListAct::Activate(key) | GuiListAct::RowAction(key, GuiRowActionId::Play) => {
@@ -119,16 +119,19 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct) -> Option<Msg> {
     }
 }
 
-/// A press on a queue row: it picks the row and sends the TUI single click's
+/// A press on a queue row: it applies the selection the click requested — the
+/// same mapping the TUI's row press makes — and sends the TUI single click's
 /// App-side effects. A key the queue no longer holds names no row, so the
 /// press runs nothing.
-fn queue_row_click(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
+fn queue_row_click(queue: &mut QueueSurface, key: &GuiRowKey, press: GuiPressMode) -> Option<Msg> {
     let target = queue_row_slot(key)?;
     queue.item_index_of(target)?;
-    queue.delegate_operation_with_viewport_len(
-        MediaListOperation::Select(target),
-        queue.viewport_height(),
-    );
+    let operation = match press {
+        GuiPressMode::Plain => MediaListOperation::Select(target),
+        GuiPressMode::Toggle => MediaListOperation::Toggle(target),
+        GuiPressMode::Range => MediaListOperation::Range(target),
+    };
+    queue.delegate_operation_with_viewport_len(operation, queue.viewport_height());
     Some(Msg::Shell(Box::new(ShellRequest::QueueRowClick {
         slot_id: queue.selected_target().copied(),
     })))

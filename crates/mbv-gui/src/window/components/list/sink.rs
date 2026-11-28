@@ -11,7 +11,7 @@
 use dioxus_native::prelude::Callback;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiPressMode};
 
 /// Where a list level's acts go (design D2, D7).
 #[derive(Debug)]
@@ -54,10 +54,7 @@ impl<Key: 'static> ListSink<Key> {
 
     /// Send one act for this list to the core.
     pub fn send(&self, act: GuiListAct) {
-        self.send.call(GuiListIntent {
-            list: self.list.clone(),
-            act,
-        });
+        self.send.call(GuiListIntent::new(self.list.clone(), act));
     }
 
     /// The core's row key for one of the level's keys.
@@ -92,9 +89,16 @@ pub struct RowSender {
 impl RowSender {
     /// Send one act for this row's list to the core.
     pub(super) fn send(&self, act: GuiListAct) {
+        self.send.call(GuiListIntent::new(self.list.clone(), act));
+    }
+
+    /// Send a press on one row, with the selection its click requests (design
+    /// D7): the row host derives the mode from the click's modifiers.
+    pub(super) fn send_press(&self, key: GuiRowKey, press: GuiPressMode) {
         self.send.call(GuiListIntent {
             list: self.list.clone(),
-            act,
+            act: GuiListAct::Press(key),
+            press,
         });
     }
 }

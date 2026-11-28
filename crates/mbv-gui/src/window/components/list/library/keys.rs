@@ -155,10 +155,7 @@ pub fn route_library_list_key(
         _ => return None,
     };
     if let Some(act) = act {
-        link.list(GuiListIntent {
-            list: id.clone(),
-            act,
-        });
+        link.list(GuiListIntent::new(id.clone(), act));
     }
     Some(KeyOutcome::Handled)
 }

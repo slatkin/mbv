@@ -597,10 +597,7 @@ pub fn LibraryTreeView(frame: GuiListFrame) -> Element {
     let send = Callback::new({
         let id = id.clone();
         move |act: GuiListAct| {
-            intent_send.call(GuiListIntent {
-                list: id.clone(),
-                act,
-            });
+            intent_send.call(GuiListIntent::new(id.clone(), act));
         }
     });
     let sink = ListSink::new(id.clone(), intent_send, Callback::new(|key: GuiRowKey| key));
