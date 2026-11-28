@@ -14,8 +14,13 @@
 //! value a list's state holds, [`set_scroll_top`] and [`measure`] are the two
 //! writes its keys, its native scroll, and its measurement share, and the shell
 //! reads that value and reports the DOM's two facts back into it.
+//!
+//! The `Reorder` capability is the viewport's drag (design D9): a row press arms
+//! the window's one gesture over the level's row boxes, and the shell paints the
+//! insertion line and the ghost card inside the anchored row's box (`reorder`).
 
 mod heights;
+mod reorder;
 mod scroll;
 mod shell;
 mod window;

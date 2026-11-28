@@ -77,9 +77,9 @@ pub fn resolve(context: &GuiMusicListContext<'_>, act: &GuiListAct) -> Option<Gu
         GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
         GuiListAct::Header(act) => header(context, *act),
         GuiListAct::Choose(id, key) => choose(context.list, id, key),
-        // Music carries no rename draft, and the rows-in-view report belongs
-        // to LIST BASE (design D3).
-        GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+        // Music carries no rename draft, its rows never reorder, and the
+        // rows-in-view report belongs to LIST BASE (design D3).
+        GuiListAct::Rename(..) | GuiListAct::Reorder(..) | GuiListAct::RowsInView(_) => None,
     }
 }
 
@@ -343,6 +343,7 @@ fn body_act(detail: &GuiMusicDetail, act: &GuiListAct) -> Option<GuiLibraryComma
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
+        | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_) => None,
     }
 }

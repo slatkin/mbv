@@ -13,6 +13,12 @@
 //! cancels the drag already armed; the pointer leaving the window, a cancelled
 //! pointer, and Esc cancel it too. Esc is consumed here, before the window's
 //! keyboard router sees it, as the Queue surface consumes it today.
+//!
+//! Blitz raises a click on the release of a drag too, because a mouse drag is
+//! neither a selection drag nor a pan. The release that ended a started drag is
+//! the drag's, so the store records it ([`DragGesture::took_release`]) and the
+//! row host holds back the press that click would send; the window's next press
+//! clears the record.
 
 use dioxus_native::prelude::*;
 use mbv_surfaces::gesture::DOUBLE_CLICK_SLOP;
@@ -108,6 +114,11 @@ struct ArmedDrag {
 #[derive(Clone, Copy)]
 pub struct DragGesture {
     armed: Signal<Option<ArmedDrag>>,
+    /// Whether the drag that just ended took the release's click: a release
+    /// that ended a started drag is the drag's, not the row's press. The
+    /// window's next press clears it, so only the click that belongs to that
+    /// release is held back.
+    took_release: Signal<bool>,
 }
 
 impl DragGesture {
@@ -116,6 +127,7 @@ impl DragGesture {
     pub fn new() -> Self {
         Self {
             armed: Signal::new(None),
+            took_release: Signal::new(false),
         }
     }
 
@@ -124,11 +136,28 @@ impl DragGesture {
     /// one is that new press.
     pub fn arm(&mut self, origin: DragPoint, handlers: DragHandlers) {
         self.cancel();
+        self.took_release.set(false);
         self.armed.set(Some(ArmedDrag {
             origin,
             handlers,
             started: false,
         }));
+    }
+
+    /// The window's press: a new press begins a new gesture, so the release the
+    /// last drag took can no longer claim a click.
+    pub fn pointer_down(&mut self) {
+        if *self.took_release.peek() {
+            self.took_release.set(false);
+        }
+    }
+
+    /// Whether the last release ended a started drag (design D9): the click
+    /// Blitz raises after that release is the drag's, so the press act a row
+    /// would send for it is held back.
+    #[must_use]
+    pub fn took_release(&self) -> bool {
+        *self.took_release.peek()
     }
 
     /// Whether motion has started the armed drag. A press that has not moved
@@ -167,6 +196,7 @@ impl DragGesture {
         };
         self.armed.set(None);
         if armed.started {
+            self.took_release.set(true);
             armed.handlers.on_drop.call(at);
         }
     }
@@ -186,6 +216,7 @@ impl DragGesture {
         };
         self.armed.set(None);
         if armed.started {
+            self.took_release.set(true);
             armed.handlers.on_cancel.call(());
         }
     }
@@ -206,6 +237,7 @@ impl std::fmt::Debug for DragGesture {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DragGesture")
             .field("drag under way", &self.armed.peek().is_some())
+            .field("took the last release", &self.took_release.peek())
             .finish()
     }
 }

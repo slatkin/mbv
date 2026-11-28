@@ -64,9 +64,12 @@ pub fn resolve(list: &GuiShowsList, act: &GuiListAct) -> Option<GuiLibraryComman
         // node's children, which is the window's open-node state (design D11; a
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
-        // rename draft, and the rows-in-view report belongs to LIST BASE
-        // (design D3).
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+        // rename draft, its rows never reorder, and the rows-in-view report
+        // belongs to LIST BASE (design D3).
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::RowsInView(_) => None,
     }
 }
 
@@ -321,6 +324,7 @@ fn body_act(
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_) => None,
     }
 }

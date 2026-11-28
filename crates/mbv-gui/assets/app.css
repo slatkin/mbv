@@ -245,7 +245,8 @@
    striped fill of its own (a hovered Library row takes the shared hover veil
    instead), and the `--canvas-border` divider the flat row paints. The base's
    own viewport rule is `--list-frame-divider`, the 1 px line over the list's
-   first row. The Queue's marked, now-playing, and hovered fills
+   first row, and the drag's three values are the insertion line, the ghost
+   card's fill, and its lift. The Queue's marked, now-playing, and hovered fills
    become its overrides at `[data-queue-list]`; a Workspace table's playing row
    and zebra stripe become its overrides at `[data-workspace-list]`. The
    divider's width is not a token: the base owns `ROW_DIVIDER_PX`, and a
@@ -259,6 +260,9 @@
 	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */
 	--list-row-fill-striped: transparent; /* every second row of a striped list */
 	--list-row-divider: var(--canvas-border); /* the 1 px line under a row */
+	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
+	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
+	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
 }
 
 [data-queue-list] {

@@ -50,8 +50,12 @@ pub fn resolve(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryComman
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
         // The list is flat, so it carries no open control and no rename draft,
-        // and the rows-in-view report belongs to LIST BASE (design D3).
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+        // its rows never reorder, and the rows-in-view report belongs to LIST
+        // BASE (design D3).
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::RowsInView(_) => None,
     }
 }
 
@@ -189,6 +193,7 @@ fn body_act(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryCommand> 
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Choose(..)
+        | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_) => None,
     }
 }

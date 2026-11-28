@@ -44,11 +44,13 @@ pub fn resolve(list: &GuiHomeList, act: &GuiListAct) -> Option<GuiLibraryCommand
         GuiListAct::Menu(key) => menu(list, key),
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(*act),
-        // Home carries no open control, no rename draft, and no dropdown, and
-        // the rows-in-view report belongs to LIST BASE (design D3).
+        // Home carries no open control, no rename draft, and no dropdown, its
+        // rows never reorder, and the rows-in-view report belongs to LIST BASE
+        // (design D3).
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_) => None,
     }
 }

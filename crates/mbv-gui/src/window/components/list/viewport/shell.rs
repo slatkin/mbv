@@ -18,6 +18,12 @@
 //! its cells, its fills, its play mark, its guides, and its hover actions. A
 //! row's `li` box, its height, and its pointer marker are the viewport's own, so
 //! the marker and the window always agree, and the host paints no second height.
+//!
+//! The `Reorder` and `ActiveRow` capabilities (design D3, D9) paint here: a row
+//! press arms the window's one drag over the list's row boxes, and the anchored
+//! row paints the drag's insertion line and ghost card (`reorder`), while a list
+//! that turns `ActiveRow` on paints the row the playhead is on with the active
+//! fill.
 
 use dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::*;
@@ -27,11 +33,16 @@ use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::list_notice;
 use crate::window::components::list::viewport::heights::RowHeights;
+use crate::window::components::list::viewport::reorder::{
+    ReorderCapability, ReorderMarker, RowDrag, row_boxes,
+};
 use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::viewport::window::{
     ListWindow, list_window, row_top, rows_height, rows_in_view_keys,
 };
-use crate::window::components::list::{ListSink, ListSource, role_takes_press};
+use crate::window::components::list::{
+    ListCap, ListSink, ListSource, painted_state, role_takes_press,
+};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
@@ -59,7 +70,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
 
 /// The list's scroll shell over its rows (design D3): the list's notice line,
 /// the window, the spacers, the measured height, the native offset, and the
-/// rows-in-view report. Every row paints through the base's [`RowHost`].
+/// rows-in-view report. Every row paints through the base's [`RowHost`], and a
+/// list whose level turned the `Reorder` capability on arms the window's drag
+/// from each row's press and paints the drop's parts (design D9).
 pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows = wiring.source.rows();
@@ -68,6 +81,19 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let view = wiring.scroll;
     let padding = wiring.padding;
     let sink = wiring.source.sink();
+    let caps = wiring.source.caps();
+
+    // The `Reorder` capability's facts (design D9): every row's box, which a
+    // press resolves its drop against, and the drag the list paints. The
+    // marker belongs to this list's scope, so a motion repaints the rows it
+    // anchors on; the viewport's top edge comes from the measurement below.
+    let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
+    let viewport_top: Signal<f32> = use_signal(|| 0.0);
+    let boxes = caps
+        .has(ListCap::Reorder)
+        .then(|| row_boxes(rows, heights, &sink));
+    let reorder = ReorderCapability::new(marker, viewport_top, view.scroll_top);
+    let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The row
     // art set the core fetches is the same window plus the overscan either
@@ -88,7 +114,7 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     let above = row_top(rows, heights, scrolled.start);
     let below = total - row_top(rows, heights, scrolled.end);
 
-    use_measured_height(mounted, wiring.on_measure);
+    use_measured_height(mounted, viewport_top, wiring.on_measure);
     use_scroll_mirror(mounted, view.scroll_top);
 
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
@@ -119,7 +145,7 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
                 for (offset, row) in painted.iter().enumerate() {
                     {
                         let index = scrolled.start + offset;
-                        let state = wiring.source.row_state(row);
+                        let state = painted_state(row, wiring.source.row_state(row), caps);
                         let subtree = subtree_facts(rows, index, state.open);
                         let height = heights.height(row.role);
                         let key = sink.row_key(row.key.clone());
@@ -131,17 +157,27 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
                         let id = key.to_string();
                         let host_row = row.clone().into_key(key);
                         let sender = sink.sender();
+                        let RowDrag { press, art } =
+                            reorder.row(boxes.as_ref(), drag.as_ref(), &sender, &host_row, height);
                         rsx! {
                             li {
                                 key: "{id}",
-                                style: "height: {height}px;",
+                                style: "position: relative; height: {height}px;",
+                                onpointerdown: move |event: PointerEvent| {
+                                    if let Some(press) = press.as_ref() {
+                                        press.arm(&event);
+                                    }
+                                },
                                 ..row_attrs,
                                 RowHost::<S::Extra> {
-                                    row: host_row,
+                                    row: host_row.clone(),
                                     state,
                                     subtree,
                                     height,
                                     sender,
+                                }
+                                if let Some(art) = art {
+                                    {art}
                                 }
                             }
                         }
@@ -156,20 +192,27 @@ pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
     }
 }
 
-/// Report the list's measured height (design D3, D9): the rows in view follow
-/// it. The effect reads the layout epoch — the `ResizeObserver` the earlier
-/// client effect watched — and the mounted handle; it writes no signal it
-/// reads, so it never re-runs itself.
-fn use_measured_height(mounted: Signal<Option<Event<MountedData>>>, on_measure: Callback<f32>) {
+/// Report the list's measured height and top edge (design D3, D9): the rows in
+/// view follow the height, and a drag resolves its drop against the top edge.
+/// The effect reads the layout epoch — the `ResizeObserver` the earlier client
+/// effect watched — and the mounted handle; it writes no signal it reads, so it
+/// never re-runs itself.
+fn use_measured_height(
+    mounted: Signal<Option<Event<MountedData>>>,
+    top: Signal<f32>,
+    on_measure: Callback<f32>,
+) {
     let epoch = consume_context::<LayoutEpoch>();
     use_effect(move || {
         let _epoch = epoch.0.cloned();
         let mounted = mounted.cloned();
+        let mut top = top;
         spawn(async move {
             let Some(event) = mounted else {
                 return;
             };
             if let Ok(rect) = event.get_client_rect().await {
+                top.set(f32_from_f64(rect.origin.y));
                 on_measure.call(f32_from_f64(rect.height()));
             }
         });

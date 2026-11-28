@@ -18,6 +18,7 @@ use crate::bridge::frame::list::{
 };
 
 use super::private;
+use super::{ListCap, ListCaps};
 
 /// The cells one level paints beside the shared ones (design D2, D3).
 pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
@@ -150,6 +151,27 @@ impl RowState {
     #[must_use]
     pub fn is_selected(self) -> bool {
         self.fill == RowFill::Selected
+    }
+}
+
+/// The facts the base paints for `row` (design D3): a list that turns the
+/// `ActiveRow` capability on paints the row the playhead is on with the active
+/// fill, and every other list keeps the level's own facts. The level states the
+/// fact (the row is playing) and the base owns the mechanic, so the Queue's
+/// cursor row and its now-playing row cannot paint two different fills.
+#[must_use]
+pub fn painted_state<Key, Extra>(
+    row: &ListRow<Key, Extra>,
+    state: RowState,
+    caps: ListCaps,
+) -> RowState {
+    if caps.has(ListCap::ActiveRow) && row.playing {
+        RowState {
+            fill: RowFill::Active,
+            ..state
+        }
+    } else {
+        state
     }
 }
 

@@ -37,6 +37,9 @@ pub enum GuiListAct {
     RowAction(GuiRowKey, GuiRowActionId),
     /// The rename draft's commit, with the new text.
     Rename(GuiRowKey, String),
+    /// A drag drop that reorders the list: the dragged row's key, and the row
+    /// the drop lands before or after (design D9).
+    Reorder(GuiRowKey, GuiRowAnchor),
     /// A press on one of the list header's controls.
     Header(GuiListHeaderAct),
     /// A press on one entry of a header dropdown.
@@ -44,6 +47,16 @@ pub enum GuiListAct {
     /// The stable keys of the rows the list paints, plus its overscan, in
     /// paint order.
     RowsInView(Vec<GuiRowKey>),
+}
+
+/// Where a dragged row lands (design D9): the anchor row, named by its stable
+/// key, and the side of it the dragged row takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiRowAnchor {
+    /// The dragged row lands above the carried row.
+    Before(GuiRowKey),
+    /// The dragged row lands below the carried row.
+    After(GuiRowKey),
 }
 
 /// One list header act (design D7): the flat list's sort, the refresh, and the

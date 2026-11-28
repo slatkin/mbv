@@ -61,8 +61,12 @@ pub fn resolve(
         GuiListAct::Header(act) => header(*act),
         GuiListAct::Choose(id, key) => choose(context, id, key),
         // The list is flat, so it carries no open control and no rename draft,
-        // and the rows-in-view report belongs to LIST BASE (design D3).
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::RowsInView(_) => None,
+        // its rows never reorder, and the rows-in-view report belongs to LIST
+        // BASE (design D3).
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::RowsInView(_) => None,
     }
 }
 

@@ -37,6 +37,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::window::components::cursor_reveal::cursor_reveal;
+use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::row::{RowFill, RowState};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
@@ -386,7 +387,15 @@ impl RowHandlers {
 /// The row's press callback: it sends `Press` for the row's key.
 fn press(sender: &RowSender, key: GuiRowKey) -> Callback<()> {
     let sender = sender.clone();
+    // A drag's release raises a click too, and that click is the drag's, not a
+    // press on the row it ends over (design D9): the window's gesture records
+    // the release, and the row sends nothing for it. A list painted outside a
+    // tree that provides the gesture has no drag to hold back.
+    let gesture = try_consume_context::<DragGesture>();
     Callback::new(move |()| {
+        if gesture.is_some_and(|gesture| gesture.took_release()) {
+            return;
+        }
         sender.send(crate::bridge::intent::GuiListAct::Press(key.clone()));
     })
 }

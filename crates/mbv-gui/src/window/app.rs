@@ -599,6 +599,7 @@ pub fn App() -> Element {
     let drag_move = divider_drag;
     // The drag gesture's handlers hold their own copies too: a `Signal` store
     // is a handle, so every copy drives the one armed drag.
+    let mut gesture_press = drag_gesture;
     let mut gesture_up = drag_gesture;
     let mut gesture_move = drag_gesture;
     let mut gesture_cancel = drag_gesture;
@@ -637,6 +638,9 @@ pub fn App() -> Element {
                 input::on_keydown(&event, &router, &key_link);
             },
             onpointerdown: move |event: PointerEvent| {
+                // A press begins a new gesture: the release the last drag took
+                // can no longer claim a click (design D9).
+                gesture_press.pointer_down();
                 // A press outside the collection dropdown closes it and clears
                 // its filter text, a press outside the view popover or
                 // the season dropdown closes it, and a press outside the

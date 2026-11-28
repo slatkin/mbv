@@ -57,11 +57,12 @@ pub fn resolve(frame: &GuiPlaylistsFrame, act: &GuiListAct) -> Option<GuiPlaylis
         GuiListAct::Header(act) => header(*act),
         // The press picks the row and the menu press opens the row's menu at
         // the pointer: both are the screen's window state (design D11). The
-        // screen paints no dropdown, and the rows-in-view report belongs to
-        // LIST BASE (design D3).
+        // screen paints no dropdown, its rows never reorder, and the
+        // rows-in-view report belongs to LIST BASE (design D3).
         GuiListAct::Press(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_) => None,
     }
 }
