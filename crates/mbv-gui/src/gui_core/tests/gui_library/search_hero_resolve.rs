@@ -1,0 +1,163 @@
+//! Tests of the Search results' and the Hero's neutral acts
+//! (gui-component-architecture design D7, task 13.16): a Search result opens
+//! the item its row names, and a Hero action runs the command of the item the
+//! Hero shows, keyed by that item's stable identity rather than a row
+//! position. The projections read the seeded `App` and GUI state alone, so no
+//! Service, worker, or mock transport runs.
+
+use super::*;
+use crate::bridge::frame::hero::GuiHeroActionId;
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::{GuiHeroAct, GuiListAct};
+use crate::gui_core::GuiHomeRowId;
+use rstest::rstest;
+
+/// The stub's plain Emby library id.
+const MOVIES: &str = "lib-movies";
+
+/// The row key and item id the Search and Emby cases share, so the two
+/// resolutions name one item.
+const MOVIE: &str = "movie-1";
+
+/// One Movie row, addressed by `id`.
+fn movie(id: &str) -> EmbyItem {
+    let mut item = make_item("Movie One", "Movie");
+    item.id = id.to_string();
+    item
+}
+
+/// A stub `GuiCore` whose Search store holds one landed Movie row.
+fn search_core() -> GuiCore {
+    let mut core = GuiCore::new(make_app_stub());
+    core.gui_search_query("movie".to_string());
+    core.app_mut()
+        .send_gui_search_result_for_test("movie", vec![movie(MOVIE)]);
+    assert!(core.drain_gui_search_results(), "the result applied");
+    core
+}
+
+/// Contract (design D7, D12): a double-click on a Search result opens the item
+/// the row names, and a key the store no longer holds opens nothing.
+#[rstest]
+#[case::carried_row(
+    GuiRowKey::new(MOVIE),
+    Some(GuiLibraryCommand::SearchActivate {
+        id: MOVIE.to_string(),
+        item_type: "Movie".to_string(),
+    }),
+)]
+#[case::stale_row(GuiRowKey::new("movie-gone"), None)]
+fn a_search_result_opens_the_item_its_row_names(
+    #[case] key: GuiRowKey,
+    #[case] expected: Option<GuiLibraryCommand>,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let core = search_core();
+
+    assert_eq!(
+        core.resolve_search_list(&GuiListAct::Activate(key)),
+        expected,
+        "a result's double-click opens the item that row named"
+    );
+}
+
+/// The destination whose Hero act a case resolves.
+#[derive(Clone, Copy, Debug)]
+enum Site {
+    /// Home, whose Hero shows one Continue watching row.
+    Home,
+    /// A plain Emby library, whose Hero shows one All-view row.
+    Emby,
+}
+
+/// A stub `App` whose Home destination holds one Continue watching row.
+fn home_app() -> App {
+    let mut app = make_app_stub();
+    app.seed_home_content_for_test(vec![movie("cw-1")]);
+    app.seed_active_tab_for_test(TabSelection::Home);
+    app
+}
+
+/// A stub `App` whose plain Emby library is the active destination and whose
+/// root store holds one landed row.
+fn emby_app() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("Movies", "CollectionFolder");
+    library.id = MOVIES.into();
+    library.collection_type = "movies".into();
+    let mut tab = LibraryTab::new(library);
+    tab.nav_stack.push(level(MOVIES, "Movies", Vec::new()));
+    app.push_library_for_test(tab);
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_gui_emby_roots_for_test(0, vec![movie(MOVIE)]);
+    app
+}
+
+/// The stub `App` at `site`.
+fn app_at(site: Site) -> App {
+    match site {
+        Site::Home => home_app(),
+        Site::Emby => emby_app(),
+    }
+}
+
+/// The command the active destination at `site` resolves `act` to.
+fn hero_resolved(site: Site, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_at(site);
+    with_stub_gui(&mut app, |core| core.resolve_library_hero(act))
+}
+
+/// Contract (design D7, D12): Play and Enqueue on a destination's Hero run
+/// that item's own play and enqueue commands, and the heart writes the item the
+/// Hero shows — none of them names a row position.
+#[rstest]
+#[case::home_play(
+    Site::Home,
+    GuiHeroAct::Action(GuiHeroActionId::new("play")),
+    GuiLibraryCommand::HomePlay {
+        row: GuiHomeRowId::Continue("cw-1".to_string()),
+    },
+)]
+#[case::home_enqueue(
+    Site::Home,
+    GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
+    GuiLibraryCommand::HomeQueue {
+        row: GuiHomeRowId::Continue("cw-1".to_string()),
+    },
+)]
+#[case::emby_play(
+    Site::Emby,
+    GuiHeroAct::Action(GuiHeroActionId::new("play")),
+    GuiLibraryCommand::EmbyPlay {
+        lib_idx: 0,
+        item_id: MOVIE.to_string(),
+    },
+)]
+#[case::emby_enqueue(
+    Site::Emby,
+    GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
+    GuiLibraryCommand::EmbyQueue {
+        lib_idx: 0,
+        item_id: MOVIE.to_string(),
+    },
+)]
+#[case::emby_heart(
+    Site::Emby,
+    GuiHeroAct::SetFavourite(true),
+    GuiLibraryCommand::SetFavourite {
+        item_id: MOVIE.to_string(),
+        favourite: true,
+    },
+)]
+fn hero_acts_resolve_the_heros_own_item(
+    #[case] site: Site,
+    #[case] act: GuiHeroAct,
+    #[case] expected: GuiLibraryCommand,
+) {
+    assert_eq!(
+        hero_resolved(site, &act),
+        Some(expected),
+        "a Hero act runs the command of the item the Hero shows"
+    );
+}
