@@ -225,7 +225,7 @@ fn node_marks(state: &LibraryState) -> String {
         .filter_map(|row| match row {
             ShowsListRow::Series(series) => Some(format!("{}={}", series.id, series.open)),
             ShowsListRow::Season(season) => Some(format!("{}={}", season.id, season.open)),
-            ShowsListRow::Heading(_) | ShowsListRow::Episode(_) | ShowsListRow::Flat(_) => None,
+            ShowsListRow::Heading(_) | ShowsListRow::Episode(_) => None,
         })
         .collect();
     marks.join(" ")

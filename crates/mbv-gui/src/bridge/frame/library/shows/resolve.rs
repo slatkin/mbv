@@ -9,7 +9,9 @@
 //! and the row menu's position stay window list state (design D11). An
 //! Upcoming row is display-only (design D9), so every row act on it resolves to
 //! `None`, exactly as the window's own press, play, queue, and menu paths skip
-//! it.
+//! it. The rows-in-view report resolves here (design D3), because LIST BASE
+//! reports the painted frame's neutral keys and the core's row-art fetch matches
+//! the destination's own ids under the view's scope.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): the Hero's Play and
 //! Enqueue act on the selected season while the series Hero paints its episode
@@ -21,7 +23,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::bridge::library::GuiLibraryCommand;
+use crate::bridge::library::{GuiLibraryCommand, GuiRowArtScopeFrame};
 use crate::gui_core::{GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView};
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY, SEASONS_CHOICE_ID, VIEW_CHOICE_ID};
@@ -50,7 +52,7 @@ enum ShowsListRow<'a> {
 /// and Collapse all presses, the row menu's position), the act names no row of
 /// the carried list (a letter heading, an Upcoming row, or a key a repaint no
 /// longer holds), the row offers no such control, or Shows does not accept the
-/// act at all (`Rename`, and `RowsInView`, whose report LIST BASE owns).
+/// act at all (`Rename`).
 #[must_use]
 pub fn resolve(list: &GuiShowsList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     match act {
@@ -60,16 +62,66 @@ pub fn resolve(list: &GuiShowsList, act: &GuiListAct) -> Option<GuiLibraryComman
         GuiListAct::RowAction(key, action) => row_action(list, key, *action),
         GuiListAct::Header(act) => header(list, *act),
         GuiListAct::Choose(id, key) => choose(list, id, key),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(list, keys)),
         // These acts run no core command: the open control's press paints the
         // node's children, which is the window's open-node state (design D11; a
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
-        // rename draft, its rows never reorder, and the rows-in-view report
-        // belongs to LIST BASE (design D3).
-        GuiListAct::Toggle(..)
-        | GuiListAct::Rename(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_) => None,
+        // rename draft, and its rows never reorder.
+        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+    }
+}
+
+/// The rows in view the list paints (design D3): the view's row-art scope, with
+/// each painted row's own id — the encoding the row-art fetch matches, which is
+/// also the row key for a flat New or Upcoming row, and the series' raw Service
+/// id for the All tree's top-level rows. A letter heading, a row a repaint no
+/// longer holds, and a season or an episode (neither paints a thumb) carry no
+/// fetch.
+fn rows_in_view(list: &GuiShowsList, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| art_id(list, key.as_str()))
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: lists_row_art_scope(list.view),
+        ids,
+    }
+}
+
+/// The id the core's row-art fetch matches for one painted key: a flat New or
+/// Upcoming row's own id, or the series' raw Service id on the All tree. A
+/// season and an episode paint no thumb, so they name no fetch.
+fn art_id(list: &GuiShowsList, key: &str) -> Option<String> {
+    match list.view {
+        GuiLibraryView::All => list
+            .series
+            .iter()
+            .find(|series| gui_series_row_id(&series.id) == key)
+            .map(|series| series.id.clone()),
+        GuiLibraryView::New | GuiLibraryView::Upcoming => list
+            .rows
+            .iter()
+            .find(|row| row.id == key)
+            .map(|row| row.id.clone()),
+        GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => None,
+    }
+}
+
+/// The scope `view`'s list reports its rows in view under (gui-delineated-rows
+/// design D7): each flat view names its own, and the All tree names the series
+/// scope. A favourites view paints the Favourites frame, whose resolver names
+/// the favourites scope, so its own scope never carries a fetch.
+fn lists_row_art_scope(view: GuiLibraryView) -> GuiRowArtScopeFrame {
+    match view {
+        GuiLibraryView::New => GuiRowArtScopeFrame::ShowsNew,
+        GuiLibraryView::Upcoming => GuiRowArtScopeFrame::ShowsUpcoming,
+        GuiLibraryView::All
+        | GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => GuiRowArtScopeFrame::ShowsSeries,
     }
 }
 

@@ -2,9 +2,10 @@
 //! of `lib/library/shows-list.ts`): the Music tree over the TUI's TV node
 //! kinds — series → season → episode — with the 24 px letter headings above
 //! the first series of each letter, the rows in view, and the A–Z letter rail.
-//! The GUI Shows destination paints this series list alone (`gui-collection-dropdown`
-//! design D8), so the list carries no view mode. The list paints fixed-height
-//! rows over native scroll and only the rows in view,
+//! The All view paints this series tree until TREE takes it
+//! (`gui-component-architecture` task 7.3); the New and Upcoming views paint
+//! through LIBRARY LIST from task 6.4c, so this model carries no flat row. The
+//! list paints fixed-height rows over native scroll and only the rows in view,
 //! as the Music list does, and the keys act on the row the pointer marks
 //! (`gui-pointer-target-interaction` D2), which is never a heading. The model is
 //! plain data over fixed heights, so the geometry is asserted without a layout.
@@ -12,14 +13,12 @@
 use crate::gui_core::GuiLibraryView;
 
 use crate::bridge::frame::library::{
-    GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsEpisodeRowFrame, GuiShowsRowFrame,
-    GuiShowsSeasonFrame, GuiShowsSeriesFrame, gui_episode_row_id, gui_season_row_id,
-    gui_series_row_id,
+    GuiRowArtFrame, GuiRowMediaKindFrame, GuiShowsEpisodeRowFrame, GuiShowsSeasonFrame,
+    GuiShowsSeriesFrame, gui_episode_row_id, gui_season_row_id, gui_series_row_id,
 };
 use crate::window::library::list::{
-    GeometryRow, LETTER_ROW_HEIGHT, LIBRARY_ROW_HEIGHT, LetterHeading, LetteredRow,
-    NODE_ROW_HEIGHT, RailLetter, TRACK_ROW_HEIGHT, build_lettered_rows, filter_match,
-    letter_rail_by,
+    GeometryRow, LETTER_ROW_HEIGHT, LIBRARY_ROW_HEIGHT, LetterHeading, NODE_ROW_HEIGHT, RailLetter,
+    TRACK_ROW_HEIGHT, letter_rail_by,
 };
 
 /// The letter heading row's height in logical pixels: the Music list's letter
@@ -34,13 +33,6 @@ pub const SHOWS_SERIES_ROW_HEIGHT: f32 = LIBRARY_ROW_HEIGHT;
 pub const SHOWS_SEASON_ROW_HEIGHT: f32 = NODE_ROW_HEIGHT;
 /// The episode leaf's height in logical pixels: the Music track row.
 pub const SHOWS_EPISODE_ROW_HEIGHT: f32 = TRACK_ROW_HEIGHT;
-/// The flat New or Upcoming row's height in logical pixels (gui-delineated-rows
-/// design D2): the shared top-level row part's height, whose two title lines
-/// and date gutter replace the old Home item row's format (gui-collection-dropdown
-/// D9, the live defect of 2026-11-18: the New and Upcoming rows painted cut
-/// off).
-pub const SHOWS_FLAT_ROW_HEIGHT: f32 = LIBRARY_ROW_HEIGHT;
-
 /// The tree's open and closed node keys (design D14): the Music tree's rule.
 /// `open` holds the nodes the user opened, and `closed` holds the nodes the
 /// user closed while the filter was narrowing the rows, which override the
@@ -163,39 +155,9 @@ pub struct ShowsEpisodeRow {
     pub letter: char,
 }
 
-/// One painted row of the New or Upcoming list (gui-collection-dropdown
-/// design D9): the stable Service id, the two title lines, and the gutter
-/// date the old Home sections carried. An Upcoming row is display-only.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ShowsFlatRow {
-    /// The row's stable key and command id.
-    pub id: String,
-    /// The primary title line.
-    pub title: String,
-    /// The secondary title line.
-    pub subtitle: Option<String>,
-    /// The gutter date.
-    pub date: Option<String>,
-    /// Whether the row takes no select, play, or enqueue.
-    pub display_only: bool,
-    /// The row's top edge from the list's first row.
-    pub top: f32,
-    /// The row's painted height.
-    pub height: f32,
-    /// The row's art (gui-delineated-rows design D4).
-    pub art: GuiRowArtFrame,
-    /// The media kind the row's thumb shows while it holds no image (design
-    /// D4).
-    pub media: GuiRowMediaKindFrame,
-    /// The rail letter a title-sorted New row paints under
-    /// (gui-flat-list-sort design D6): `None` under a date sort and on every
-    /// Upcoming row.
-    pub letter: Option<char>,
-}
-
 /// One painted row of the Shows list (design D14). The `id` is the row's
 /// stable key: the pointer marker's value and the each-block's key. A heading
-/// is structural; the keys act on the flat and tree rows.
+/// is structural; the keys act on the tree rows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ShowsListRow {
     /// A letter heading above the first series of the letter.
@@ -206,8 +168,6 @@ pub enum ShowsListRow {
     Season(ShowsSeasonRow),
     /// An episode leaf under an open season.
     Episode(ShowsEpisodeRow),
-    /// A flat New or Upcoming row.
-    Flat(ShowsFlatRow),
 }
 
 impl ShowsListRow {
@@ -219,14 +179,12 @@ impl ShowsListRow {
             ShowsListRow::Series(row) => &row.id,
             ShowsListRow::Season(row) => &row.id,
             ShowsListRow::Episode(row) => &row.id,
-            ShowsListRow::Flat(row) => &row.id,
         }
     }
 
     /// The row's rail letter, or `None` on a row no rail anchors
     /// (gui-flat-list-sort design D8): every tree row carries the letter of
-    /// its series, and a flat row carries one exactly while the New view sorts
-    /// by name.
+    /// its series.
     #[must_use]
     pub fn letter(&self) -> Option<char> {
         match self {
@@ -234,14 +192,13 @@ impl ShowsListRow {
             ShowsListRow::Series(row) => Some(row.letter),
             ShowsListRow::Season(row) => Some(row.letter),
             ShowsListRow::Episode(row) => Some(row.letter),
-            ShowsListRow::Flat(row) => row.letter,
         }
     }
 
     /// The row's stable Service id, where the core's selection names one: a
-    /// series', season's, or episode's own id, a flat row's id, and no id for a
-    /// heading. The selection test and the list's reveal both read it, so the
-    /// raised row and the revealed row are one row.
+    /// series', season's, or episode's own id, and no id for a heading. The
+    /// selection test and the list's reveal both read it, so the raised row and
+    /// the revealed row are one row.
     #[must_use]
     pub fn source_id(&self) -> Option<&str> {
         match self {
@@ -249,7 +206,6 @@ impl ShowsListRow {
             ShowsListRow::Series(row) => Some(&row.source_id),
             ShowsListRow::Season(row) => Some(&row.source_id),
             ShowsListRow::Episode(row) => Some(&row.source_id),
-            ShowsListRow::Flat(row) => Some(&row.id),
         }
     }
 
@@ -277,12 +233,11 @@ impl GeometryRow for ShowsListRow {
     /// The id this row takes in a `RowsInView` report (gui-delineated-rows
     /// design D7): the core resolves it against its own data, never against the
     /// row key this list adds. A series row names its stable Service id — the
-    /// raw Emby id — and a flat row the id it already carries; a heading, a
-    /// season, and an episode paint no thumb, so none of them consumes the set.
+    /// raw Emby id; a heading, a season, and an episode paint no thumb, so none
+    /// of them consumes the set.
     fn rows_in_view_id(&self) -> Option<String> {
         match self {
             ShowsListRow::Series(row) => Some(row.source_id.clone()),
-            ShowsListRow::Flat(row) => Some(row.id.clone()),
             ShowsListRow::Heading(_) | ShowsListRow::Season(_) | ShowsListRow::Episode(_) => None,
         }
     }
@@ -293,7 +248,6 @@ impl GeometryRow for ShowsListRow {
             ShowsListRow::Series(row) => row.top,
             ShowsListRow::Season(row) => row.top,
             ShowsListRow::Episode(row) => row.top,
-            ShowsListRow::Flat(row) => row.top,
         }
     }
 
@@ -303,7 +257,6 @@ impl GeometryRow for ShowsListRow {
             ShowsListRow::Series(row) => row.height,
             ShowsListRow::Season(row) => row.height,
             ShowsListRow::Episode(row) => row.height,
-            ShowsListRow::Flat(row) => row.height,
         }
     }
 }
@@ -324,43 +277,19 @@ impl GeometryRow for ShowsListRow {
 pub fn build_shows_rows(
     view: GuiLibraryView,
     series: &[GuiShowsSeriesFrame],
-    rows: &[GuiShowsRowFrame],
     filter: &str,
     tree: ShowsTreeState<'_>,
 ) -> Vec<ShowsListRow> {
     match view {
         GuiLibraryView::All => series_shows_rows(series, filter, tree),
-        // The Favourites list is the favourites data path's own list
-        // component (emby-favourites design D6, unit 5.1): until it lands,
-        // the view paints no row.
-        GuiLibraryView::Favourites
+        // The New and Upcoming views paint their flat frame through LIBRARY
+        // LIST (task 6.4c), and a favourites view paints the favourites frame
+        // (task 6.4b), so this tree model paints no row for any of them.
+        GuiLibraryView::New
+        | GuiLibraryView::Upcoming
+        | GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => Vec::new(),
-        GuiLibraryView::New | GuiLibraryView::Upcoming => {
-            // The filter's empty text keeps every row (`filter_match`'s own
-            // rule), so no separate emptiness test rides here.
-            let keeps = |row: &GuiShowsRowFrame| {
-                filter_match(&row.title, filter)
-                    || row
-                        .subtitle
-                        .as_deref()
-                        .is_some_and(|text| filter_match(text, filter))
-            };
-            build_lettered_rows(
-                rows,
-                SHOWS_FLAT_ROW_HEIGHT,
-                "shows-letter",
-                keeps,
-                |row| row.sort_letter,
-                shows_flat_row,
-            )
-            .into_iter()
-            .map(|row| match row {
-                LetteredRow::Heading(heading) => ShowsListRow::Heading(heading),
-                LetteredRow::Item(flat) => ShowsListRow::Flat(flat),
-            })
-            .collect()
-        }
     }
 }
 
@@ -497,34 +426,15 @@ fn series_shows_rows(
 }
 
 /// The A–Z rail over the painted rows (design D7, D14; gui-flat-list-sort
-/// design D8): each letter with the first series or flat row under it, so a
-/// press scrolls there. A letter no painted row carries is disabled, as the
+/// design D8): each letter with the first series under it, so a press scrolls
+/// there. A letter no painted row carries is disabled, as the
 /// Music rail's is.
 #[must_use]
 pub fn shows_letter_rail(rows: &[ShowsListRow]) -> Vec<RailLetter> {
     letter_rail_by(rows, |row| match row {
         ShowsListRow::Series(series) => Some(series.letter),
-        ShowsListRow::Flat(flat) => flat.letter,
         _ => None,
     })
-}
-
-/// One New or Upcoming row of the carried frame (gui-collection-dropdown design
-/// D9; gui-flat-list-sort design D8): its two title lines, its gutter date, and
-/// its rail letter.
-fn shows_flat_row(row: &GuiShowsRowFrame, top: f32, height: f32) -> ShowsFlatRow {
-    ShowsFlatRow {
-        id: row.id.clone(),
-        title: row.title.clone(),
-        subtitle: row.subtitle.clone(),
-        date: row.date.clone(),
-        display_only: row.display_only,
-        top,
-        height,
-        art: row.art.clone(),
-        media: row.media,
-        letter: row.sort_letter,
-    }
 }
 
 #[cfg(test)]

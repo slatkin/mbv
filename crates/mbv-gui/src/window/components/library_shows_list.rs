@@ -25,11 +25,12 @@
 //!
 //! The All view paints the series tree, so its header paints the Expand all and
 //! Collapse all buttons (gui-list-header-buttons design D1, D4): they change the
-//! window's open nodes and send no command. The New and Upcoming views are flat
-//! lists, so they paint neither button. The All view also reports the open
+//! window's open nodes and send no command. The All view also reports the open
 //! series and season rows of its painted window to the core (design D5), so the
-//! bounded in-view loader loads their children; the flat views report none, and
-//! a report fires whenever an open node, the scroll, or the rows change.
+//! bounded in-view loader loads their children, and a report fires whenever an
+//! open node, the scroll, or the rows change. The New and Upcoming views paint
+//! through LIBRARY LIST (`gui-component-architecture` task 6.4c), so this
+//! component paints none of them.
 
 use std::collections::HashSet;
 
@@ -53,7 +54,7 @@ use crate::window::components::tree_guide::subtree_tails;
 use crate::window::library::list::{RailLetter, list_window};
 use crate::window::library::parts::{library_shows_detail, library_shows_list};
 use crate::window::library::scroll::ListScroll;
-use crate::window::library::shows_list::{ShowsFlatRow, ShowsListRow, shows_letter_rail};
+use crate::window::library::shows_list::{ShowsListRow, shows_letter_rail};
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerList;
 use crate::window::service_mark::ServiceMark;
@@ -102,8 +103,7 @@ fn open_nodes_in_view(
             ShowsListRow::Series(_)
             | ShowsListRow::Season(_)
             | ShowsListRow::Heading(_)
-            | ShowsListRow::Episode(_)
-            | ShowsListRow::Flat(_) => {}
+            | ShowsListRow::Episode(_) => {}
         }
     }
     (series, seasons)
@@ -224,65 +224,6 @@ fn paint_shows_season(
     }
 }
 
-/// A flat New or Upcoming row (gui-collection-dropdown design D9;
-/// gui-delineated-rows design D1, D2): the shared top-level row part over the
-/// two title lines and the date gutter the old Home sections carried, with the
-/// row's art thumb. An Upcoming row paints no play affordance and no hover
-/// control, takes no select, and opens no row menu, because it is display-only;
-/// a New row is a playable episode: its hover offers Play and Add and no
-/// Shuffle (gui-row-hover-actions design D3), and it opens the row menu its
-/// episode rows do.
-fn paint_shows_flat(row: &ShowsFlatRow, library: &LibraryState, selected: Option<&str>) -> Element {
-    let id = row.id.clone();
-    let selected_row = Some(id.as_str()) == selected;
-    let display_only = row.display_only;
-    let press_row = row.clone();
-    let press_library = library.clone();
-    let play_id = id.clone();
-    let play_library = library.clone();
-    let menu_id = (!display_only).then(|| LibraryState::row_menu_item(id.clone()));
-    let menu_library = library.clone();
-    // An Upcoming row is display-only, so it paints no hover control (design
-    // D3); a New row offers Play and Add over its own id.
-    let (hover_play, hover_queue) = if display_only {
-        (None, None)
-    } else {
-        let hover = library.shows_row_hover_presses(id.clone(), false);
-        (hover.play, hover.queue)
-    };
-    rsx! {
-        FlatRow {
-            attr: "shows",
-            kind: "flat".to_owned(),
-            id,
-            title: row.title.clone(),
-            subtitle: row.subtitle.clone(),
-            trail: row.date.clone(),
-            trail_part: LibraryTrailPart::Date,
-            selected: selected_row,
-            thumb: Some(LibraryRowThumb {
-                art: row.art.clone(),
-                media: row.media,
-            }),
-            on_press: Callback::new(move |()| {
-                press_library.select_shows_row(&ShowsListRow::Flat(press_row.clone()));
-            }),
-            on_play: Callback::new(move |()| {
-                if !display_only {
-                    play_library.play_shows_row(&play_id);
-                }
-            }),
-            on_hover_play: hover_play,
-            on_hover_queue: hover_queue,
-            // The shared row part presses on a right-click before it calls
-            // `on_context`, so the menu's View Detail shows this row.
-            on_context: Some(Callback::new(move |(x, y): (f32, f32)| {
-                menu_library.open_row_menu_at(menu_id.clone(), x, y);
-            })),
-        }
-    }
-}
-
 /// An episode leaf row (gui-unified-list-rows design D3): the nested row part at
 /// the second depth, so it paints the Music track look — the number cell, the
 /// muted name, and the runtime — with the double-click's play. It is a leaf of
@@ -337,8 +278,8 @@ fn paint_shows_episode(
     }
 }
 
-/// One painted row of the Shows list: the letter
-/// heading, the series and season nodes, the episode leaf, or the flat row.
+/// One painted row of the Shows list: the letter heading, the series and
+/// season nodes, or the episode leaf.
 fn paint_shows_row(
     row: &ShowsListRow,
     library: &LibraryState,
@@ -352,13 +293,13 @@ fn paint_shows_row(
         ShowsListRow::Series(_) => paint_shows_series(row, library, selected),
         ShowsListRow::Season(_) => paint_shows_season(row, library, selected, tail),
         ShowsListRow::Episode(_) => paint_shows_episode(row, library, shows, selected, tail),
-        ShowsListRow::Flat(flat) => paint_shows_flat(flat, library, selected),
     }
 }
 
 /// The open nodes the painted window reports for `view` (gui-list-header-buttons
-/// design D5): only the All view paints a tree, so the flat New and Upcoming
-/// views report none and a view change stops the loader.
+/// design D5): the All view paints this tree, so it reports its open nodes. The
+/// New and Upcoming views and a favourites view paint through LIBRARY LIST
+/// (tasks 6.4b, 6.4c), so they report none and a view change stops the loader.
 fn shows_open_in_view(
     rows: &[ShowsListRow],
     scroll: ListScroll,
@@ -366,8 +307,6 @@ fn shows_open_in_view(
 ) -> (Vec<String>, Vec<(String, String)>) {
     match view {
         Some(GuiLibraryView::All) => open_nodes_in_view(rows, scroll),
-        // Only the All view paints a tree: the flat views and the Favourites
-        // view report none, so a view change stops the loader.
         Some(
             GuiLibraryView::New
             | GuiLibraryView::Upcoming
@@ -380,22 +319,20 @@ fn shows_open_in_view(
 }
 
 /// The destination list the painted rows' art belongs to (gui-delineated-rows
-/// design D7): the visible view names its own scope.
+/// design D7): the All view's series tree is the one list this component paints,
+/// so it reports the series scope. The flat New and Upcoming views and a
+/// favourites view paint through LIBRARY LIST, whose own resolvers name their
+/// scopes (tasks 6.4b, 6.4c).
 fn shows_row_art_scope(view: Option<GuiLibraryView>) -> GuiRowArtScopeFrame {
     match view {
-        Some(GuiLibraryView::New) => GuiRowArtScopeFrame::ShowsNew,
-        Some(GuiLibraryView::Upcoming) => GuiRowArtScopeFrame::ShowsUpcoming,
-        // The Favourites view paints `LibraryFavouritesList` in this list's
-        // place (emby-favourites design D6), and that list reports the
-        // `Favourites` scope, so the All tree's scope stands in here and no
-        // fetch names it.
+        Some(GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming) | None => {
+            GuiRowArtScopeFrame::ShowsSeries
+        }
         Some(
-            GuiLibraryView::All
-            | GuiLibraryView::Favourites
+            GuiLibraryView::Favourites
             | GuiLibraryView::FavouriteShows
             | GuiLibraryView::FavouriteEpisodes,
-        )
-        | None => GuiRowArtScopeFrame::ShowsSeries,
+        ) => GuiRowArtScopeFrame::ShowsSeries,
     }
 }
 
@@ -523,11 +460,6 @@ pub fn LibraryShowsList() -> Element {
         },
     ));
 
-    // The sort control the header paints last on the heading's line
-    // (gui-flat-list-sort design D7): the New view's list is the one it orders,
-    // so the frame carries it only while New paints.
-    let sort = frame.and_then(|frame| frame.sort.clone());
-
     let selected = detail.and_then(|detail| detail.selected.clone());
 
     // The filter field's placeholder, naming the Music selection as the Music
@@ -575,7 +507,9 @@ pub fn LibraryShowsList() -> Element {
                 },
             )
         }),
-        sort,
+        // The All tree's list carries no sort: the New view's sort control is
+        // that list's, which paints through LIBRARY LIST (task 6.4c).
+        sort: None,
         on_refresh: Callback::new(move |()| refresh_library.refresh_library_list()),
         refreshing: carried.as_ref().is_some_and(|list| list.refreshing),
         tree,

@@ -1,9 +1,10 @@
 //! Headless tests of the Shows list's row model (D16): the contracts of
 //! `shows-list.test.ts` — the series list's Music tree over the TUI's TV node
 //! kinds with the letter headings, the closed nodes, the filter's auto-open,
-//! the A–Z rail, and the flat modes' two-line row height. The GUI Shows
-//! destination paints this list alone (gui-collection-dropdown design D8).
-//! The model is plain data, so the geometry is asserted without a layout.
+//! and the A–Z rail. The model is plain data, so the geometry is asserted
+//! without a layout. The flat New and Upcoming rows painted here until
+//! `gui-component-architecture` task 6.4c mounted them through LIBRARY LIST;
+//! their contracts are that task's section 13 rows.
 
 use super::*;
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
@@ -81,7 +82,6 @@ fn kind_of(row: &ShowsListRow) -> &'static str {
         ShowsListRow::Series(_) => "series",
         ShowsListRow::Season(_) => "season",
         ShowsListRow::Episode(_) => "episode",
-        ShowsListRow::Flat(_) => "flat",
     }
 }
 
@@ -101,7 +101,6 @@ fn the_series_list_paints_the_tree_at_the_music_heights() {
     let painted = build_shows_rows(
         GuiLibraryView::All,
         &tree(),
-        &[],
         "",
         ShowsTreeState {
             open: &open,
@@ -153,9 +152,8 @@ fn the_series_list_paints_the_tree_at_the_music_heights() {
     );
 }
 
-// The row art set names the series' raw Service id and the flat row's own id —
-// the ids the core resolves — and no heading, season, or episode key
-// (gui-delineated-rows design D7).
+// The row art set names the series' raw Service id — the id the core resolves
+// — and no heading, season, or episode key (gui-delineated-rows design D7).
 #[test]
 fn the_row_art_set_names_the_top_level_rows_alone() {
     let open = vec![gui_series_row_id("s1"), gui_season_row_id("s1", "se1")];
@@ -163,29 +161,14 @@ fn the_row_art_set_names_the_top_level_rows_alone() {
     let tree = build_shows_rows(
         GuiLibraryView::All,
         &tree(),
-        &[],
         "",
         ShowsTreeState {
             open: &open,
             closed: &closed,
         },
     );
-    let flat = ShowsListRow::Flat(ShowsFlatRow {
-        id: "e1".to_owned(),
-        title: "Pilot".to_owned(),
-        subtitle: None,
-        date: None,
-        display_only: false,
-        top: 0.0,
-        height: SHOWS_FLAT_ROW_HEIGHT,
-        art: GuiRowArtFrame::NoSource,
-        media: GuiRowMediaKindFrame::Video,
-        letter: None,
-    });
-
     let names: Vec<(&str, Option<String>)> = tree
         .iter()
-        .chain(std::iter::once(&flat))
         .map(|row| (kind_of(row), row.rows_in_view_id()))
         .filter(|(kind, id)| *kind == "series" || id.is_some())
         .collect();
@@ -197,7 +180,6 @@ fn the_row_art_set_names_the_top_level_rows_alone() {
             ("series", Some("s2".to_owned())),
             ("series", Some("s3".to_owned())),
             ("series", Some("s4".to_owned())),
-            ("flat", Some("e1".to_owned())),
         ],
         "only a top-level row joins the set, under the id the core resolves"
     );
@@ -206,13 +188,7 @@ fn the_row_art_set_names_the_top_level_rows_alone() {
 // A closed series paints no season and a closed season no episode.
 #[test]
 fn a_closed_series_paints_no_season_and_a_closed_season_no_episode() {
-    let closed = build_shows_rows(
-        GuiLibraryView::All,
-        &tree(),
-        &[],
-        "",
-        ShowsTreeState::default(),
-    );
+    let closed = build_shows_rows(GuiLibraryView::All, &tree(), "", ShowsTreeState::default());
 
     let kinds: Vec<&str> = closed.iter().map(kind_of).collect();
     assert_eq!(
@@ -229,7 +205,6 @@ fn the_filter_keeps_a_series_whose_season_matches_and_opens_it() {
     let painted = build_shows_rows(
         GuiLibraryView::All,
         &tree(),
-        &[],
         "season 2",
         ShowsTreeState::default(),
     );
@@ -250,7 +225,6 @@ fn the_rail_holds_the_first_series_row_under_each_letter_and_disables_the_rest()
     let rail = shows_letter_rail(&build_shows_rows(
         GuiLibraryView::All,
         &tree(),
-        &[],
         "",
         ShowsTreeState::default(),
     ));
@@ -264,39 +238,4 @@ fn the_rail_holds_the_first_series_row_under_each_letter_and_disables_the_rest()
     assert_eq!(letter('B'), Some(gui_series_row_id("s3")));
     assert_eq!(letter('C'), None);
     assert_eq!(gui_episode_row_id("ep1"), "shows-episode:ep1");
-}
-
-/// One flat New or Upcoming row, as the frame carries it.
-fn flat_row(id: &str, title: &str) -> GuiShowsRowFrame {
-    GuiShowsRowFrame {
-        art: GuiRowArtFrame::NoSource,
-        media: GuiRowMediaKindFrame::Video,
-        id: id.to_owned(),
-        title: title.to_owned(),
-        subtitle: Some("The Beginning".to_owned()),
-        date: Some("18 Nov".to_owned()),
-        sort_letter: None,
-        display_only: false,
-    }
-}
-
-// The flat New and Upcoming rows paint at the shared top-level row part's
-// height (gui-delineated-rows D2), whose two title lines fit — not the
-// one-line track row's 28 px, which clipped them illegibly (the live defect
-// of 2026-11-18).
-#[test]
-fn the_flat_rows_paint_at_the_two_line_height() {
-    let rows = vec![flat_row("n1", "Alfred"), flat_row("n2", "Bridgerton")];
-    let painted = build_shows_rows(
-        GuiLibraryView::New,
-        &[],
-        &rows,
-        "",
-        ShowsTreeState::default(),
-    );
-
-    let heights: Vec<f32> = painted.iter().map(GeometryRow::height).collect();
-    assert_eq!(heights, [SHOWS_FLAT_ROW_HEIGHT, SHOWS_FLAT_ROW_HEIGHT]);
-    assert_eq!(painted[0].top(), 0.0);
-    assert_eq!(painted[1].top(), SHOWS_FLAT_ROW_HEIGHT);
 }

@@ -50,11 +50,11 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::{
     GuiLibraryDetail, GuiLibraryList, GuiLibrarySection, GuiMusicMenuEntryFrame,
 };
+use crate::gui_core::GuiLibraryView;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_audiobooks_hero::LibraryAudiobooksHero;
 use crate::window::components::library_emby_hero::LibraryEmbyHero;
 use crate::window::components::library_favourites_hero::LibraryFavouritesHero;
-use crate::window::components::library_favourites_list::LibraryFavouritesList;
 use crate::window::components::library_feeds_hero::LibraryFeedsHero;
 use crate::window::components::library_hero::LibraryHero;
 use crate::window::components::library_hero_frame::HeroPaneWidth;
@@ -141,23 +141,13 @@ fn neutral_list(neutral: Option<&GuiLibrarySection>) -> Element {
 /// frames from the section store itself, so a panel repaint never
 /// deep-clones a list's rows for it.
 fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Element {
-    // The Favourites view paints the favourites list in place of the
+    // Every Favourites view paints the favourites frame in place of the
     // destination's own list (emby-favourites design D6): the All list's stores
     // are untouched, so pressing All paints it as it was. The plain Emby
-    // library's Favourites view paints through LIBRARY LIST now (task 6.4b);
-    // the Shows destination's still paints its own favourites list (task 6.4c).
+    // library paints it through LIBRARY LIST from task 6.4b, and the Shows
+    // destination from task 6.4c.
     if pair.favourites().is_some() {
-        return match pair {
-            LibraryPair::Emby(..) => neutral_list(neutral),
-            LibraryPair::Shows(..) => rsx! {
-                LibraryFavouritesList {}
-            },
-            LibraryPair::Music(..)
-            | LibraryPair::Home(..)
-            | LibraryPair::Audiobooks(..)
-            | LibraryPair::Podcasts(..)
-            | LibraryPair::Feeds(..) => rsx! {},
-        };
+        return neutral_list(neutral);
     }
     match pair {
         LibraryPair::Music(..) => rsx! {
@@ -170,9 +160,17 @@ fn list_painter(pair: LibraryPair, neutral: Option<&GuiLibrarySection>) -> Eleme
         | LibraryPair::Audiobooks(..)
         | LibraryPair::Podcasts(..)
         | LibraryPair::Feeds(..) => neutral_list(neutral),
-        LibraryPair::Shows(..) => rsx! {
-            LibraryShowsList {}
-        },
+        // The New and Upcoming views paint through LIBRARY LIST (task 6.4c);
+        // the All view's series tree is TREE's to paint (task 7.3).
+        LibraryPair::Shows(list_part, _) => {
+            if list_part.view == GuiLibraryView::All {
+                rsx! {
+                    LibraryShowsList {}
+                }
+            } else {
+                neutral_list(neutral)
+            }
+        }
     }
 }
 
@@ -191,7 +189,7 @@ fn hero_painter(
     // The Favourites view's Hero rides the list part (emby-favourites design
     // D6), so it paints in place of the destination's own Hero, which carries
     // none while that view is active.
-    if favourites_part(Some(&**list)).is_some_and(|(_, part)| part.hero.is_some()) {
+    if favourites_part(Some(&**list)).is_some_and(|part| part.hero.is_some()) {
         return Some(rsx! {
             LibraryFavouritesHero { list: list.clone() }
         });

@@ -145,10 +145,6 @@ pub struct LibraryState {
     pub music_scroll: Signal<ListScroll>,
     /// The other destinations' scroll stores (`scroll.ts`'s module stores).
     pub scrolls: super::scroll::LibraryScrolls,
-    /// The Favourites view's own scroll and filter text, one per library
-    /// (emby-favourites design D6): the list keeps them apart from the
-    /// destination's All stores, so pressing All finds the All list as it was.
-    pub favourites_views: Signal<super::favourites::FavouritesViews>,
     /// The Shows list's interaction state (`shows.ts`'s `showsUi`).
     pub shows_ui: Signal<super::shows::ShowsUiState>,
     /// The Search field's state (`search.ts`'s `librarySearch`).
@@ -208,7 +204,6 @@ impl LibraryState {
             ui: Signal::new(LibraryUiState::initial()),
             music_scroll: Signal::new(initial_list_scroll()),
             scrolls: super::scroll::LibraryScrolls::new(),
-            favourites_views: Signal::new(super::favourites::FavouritesViews::new()),
             shows_ui: Signal::new(super::shows::ShowsUiState::initial()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
@@ -243,7 +238,7 @@ impl LibraryState {
         let favourites_hero = {
             let list = self.sections.library_list.peek();
             super::favourites::favourites_part(list.as_deref())
-                .is_some_and(|(_, part)| part.hero.is_some())
+                .is_some_and(|part| part.hero.is_some())
         };
         if favourites_hero {
             return true;

@@ -85,7 +85,6 @@ impl LibraryState {
                 build_shows_rows(
                     facts.view,
                     &shows.series,
-                    &shows.rows,
                     &facts.filter,
                     ShowsTreeState {
                         open: &facts.open,
@@ -142,15 +141,6 @@ impl LibraryState {
         let command = match row {
             // A heading and an episode leaf name no series to select.
             ShowsListRow::Heading(_) | ShowsListRow::Episode(_) => return,
-            ShowsListRow::Flat(flat) => {
-                if flat.display_only {
-                    return;
-                }
-                GuiLibraryCommand::ShowsSelect {
-                    lib_idx,
-                    row: flat.id.clone(),
-                }
-            }
             ShowsListRow::Series(series) => GuiLibraryCommand::ShowsSelect {
                 lib_idx,
                 row: series.source_id.clone(),
@@ -223,10 +213,9 @@ impl LibraryState {
             .iter()
             .filter_map(|row| match row {
                 ShowsListRow::Series(series) => Some(series.id.clone()),
-                ShowsListRow::Heading(_)
-                | ShowsListRow::Season(_)
-                | ShowsListRow::Episode(_)
-                | ShowsListRow::Flat(_) => None,
+                ShowsListRow::Heading(_) | ShowsListRow::Season(_) | ShowsListRow::Episode(_) => {
+                    None
+                }
             })
             .collect();
         let mut shows_ui = self.shows_ui;
@@ -253,7 +242,7 @@ impl LibraryState {
             .filter_map(|row| match row {
                 ShowsListRow::Series(series) => Some(series.id.clone()),
                 ShowsListRow::Season(season) => Some(season.id.clone()),
-                ShowsListRow::Heading(_) | ShowsListRow::Episode(_) | ShowsListRow::Flat(_) => None,
+                ShowsListRow::Heading(_) | ShowsListRow::Episode(_) => None,
             })
             .collect();
         let mut shows_ui = self.shows_ui;
@@ -279,46 +268,26 @@ impl LibraryState {
         self.select_shows_row(row);
     }
 
-    /// Play a Shows episode (design D12): Enter on a flat row, and a
-    /// double-click's play. The row id is the episode's stable Service id.
+    /// Play a Shows episode (design D12): Enter on an episode leaf, and a
+    /// double-click's play. The row id is the episode's stable Service id. The
+    /// New view's flat rows play through LIBRARY LIST's activate act, which
+    /// resolves in the core (task 6.4c).
     pub fn play_shows_row(&self, row_id: &str) {
         let Some(lib_idx) = self.shows_lib_idx() else {
             return;
         };
-        if self.shows_row_at(row_id).is_some_and(|row| {
-            matches!(
-                row,
-                ShowsListRow::Flat(super::shows_list::ShowsFlatRow {
-                    display_only: true,
-                    ..
-                })
-            )
-        }) {
-            return;
-        }
         self.link.library(GuiLibraryCommand::ShowsPlay {
             lib_idx,
             item_id: row_id.to_owned(),
         });
     }
 
-    /// Add a Shows episode to the queue's tail (design D12): `a` on a flat
-    /// row.
+    /// Add a Shows episode to the queue's tail (design D12): `a` on an episode
+    /// leaf.
     pub fn queue_shows_row(&self, row_id: &str) {
         let Some(lib_idx) = self.shows_lib_idx() else {
             return;
         };
-        if self.shows_row_at(row_id).is_some_and(|row| {
-            matches!(
-                row,
-                ShowsListRow::Flat(super::shows_list::ShowsFlatRow {
-                    display_only: true,
-                    ..
-                })
-            )
-        }) {
-            return;
-        }
         self.link.library(GuiLibraryCommand::ShowsQueue {
             lib_idx,
             item_id: row_id.to_owned(),

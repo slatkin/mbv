@@ -43,7 +43,7 @@ pub fn LibraryFavouritesHero(props: LibraryFavouritesHeroProps) -> Element {
 
     // The Favourites part of the carried list, and the picked row's Hero facts,
     // present exactly while the pane paints.
-    let Some((_site, part)) = favourites_part(Some(&props.list)) else {
+    let Some(part) = favourites_part(Some(&props.list)) else {
         return rsx! {};
     };
     let Some(ref hero) = part.hero else {
@@ -70,19 +70,19 @@ pub fn LibraryFavouritesHero(props: LibraryFavouritesHeroProps) -> Element {
     };
 
     // The actions' sends (design D6): the shared item commands over the list's
-    // own pick, so the Hero and the row's own paths resolve one id the same way.
+    // own pick, so the Hero and the list's own acts resolve one id the same way.
     let play_library = library.clone();
     let play_id = selected.clone();
     let on_play = Callback::new(move |()| {
         if let Some(item_id) = &play_id {
-            play_library.play_favourites_row(item_id);
+            play_library.play_library_item(item_id);
         }
     });
     let queue_library = library.clone();
     let queue_id = selected;
     let on_queue = Callback::new(move |()| {
         if let Some(item_id) = &queue_id {
-            queue_library.queue_favourites_row(item_id);
+            queue_library.queue_library_item(item_id);
         }
     });
     let actions = rsx! {
