@@ -131,10 +131,11 @@ daemon-lost recovery dialog with its diagnostics and recovery choices), the
 Queue playback projection (`playback`, `GuiQueuePlayback`), the scrubber's
 hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 (`footer`, `GuiQueueFooter`), the Status bar projection (`status`,
-`GuiStatusBar`), the Library panel's three sections (`libraryList`, the destination tabs and
-the list part; `libraryDetail`, the detail part; and `rowMenu`, the open item
-menu; *The Library sections and their revisions* names them), the Search field's
-section (`search`, `Option<GuiSearchFrame>`), and the Settings screen's
+`GuiStatusBar`), the Library section (`library`, the active destination's list
+and Hero frames, the destination tabs, and the Status bar's location; *The
+Library section* names it), the open item menu (`rowMenu`), the Search field's
+section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
+(`playlists`, `Option<GuiListFrame>`), and the Settings screen's
 content (`settings`, `Option<GuiSettingsFrame>`; *The Settings screen* names
 it). The window picks the panel state from the `panel` section's toggles and
 its own measurement of the panel container; no section carries a breakpoint
@@ -143,7 +144,8 @@ class (design D10).
 A section's revision starts at 1 and grows by one for each built value that
 differs from the last built value. The compared sections build on every tick
 and compare with the last built value, so a build that matches sends
-nothing. The gated sections (`theme`, `library` for the three Library sections, `search`, `settings`) build
+nothing. The gated sections (`theme`, `library`, `search`, `settings`,
+`playlists`) build
 only while a mark names them (design D3): an input that resolved, a drain
 hook that reported work, a passed deadline, or a moved playhead. The
 pre-attach campaign (`src/attach.rs`) sends its own batches of the `attach`
@@ -981,8 +983,9 @@ whose press opens a dropdown panel that carries the same field and
 results, which open downward. `src/window/components/library.rs`
 (`LibraryPanel`, the LIBRARY composite) paints the column: one list and one
 Hero mount from the neutral section the core mints (design D6). The list is
-`LibraryListView` or `LibraryTreeView` — FLAT or TREE, by the frame's own
-`GuiListShape` — through LIST BASE (`src/window/components/list.rs`), and
+the LIBRARY LIST level's FLAT view or its TREE view, by the frame's own
+`GuiListShape` (`src/window/components/list/library/`), through LIST BASE
+(`src/window/components/list.rs`), and
 the Hero is `HeroView` through HERO BASE (`src/window/components/hero.rs`)
 from the section's `GuiHeroFrame`; `LibraryStatusBar` closes the column
 under both. The panel paints no selector row and no pills region between
@@ -1068,443 +1071,45 @@ A press outside it, a destination change, or Esc closes it and clears the
 filter text. The window owns the open state and the filter text (design D7);
 the core owns the checked set it paints back.
 
-### The Library sections and their revisions
+### The Library section
 
-The Library panel reads three window sections, and each one has its own
-revision: `libraryList` (`GuiLibraryList`, `src/bridge/frame/library/list.rs`),
-`libraryDetail` (`GuiLibraryDetail`, `src/bridge/frame/library/detail.rs`), and
-`rowMenu` (`GuiLibraryRowMenuFrame`, `src/bridge/frame/library.rs`). A Library
-list can hold thousands of rows, so each section carries its revision, and its
-value rides a batch only when that revision changes, as the visual slot's
-artwork does. The ledger compares each slot on its own. A pick therefore sends
-only `libraryDetail`, and a row-menu open sends only `rowMenu`. Each value is an
-`Option`, so a `null` clears its section. A window restart calls `sync`,
-which releases every section the window holds, so the next batch re-sends each
-present Library section at its current revision.
+The core mints one neutral Library section per paint (design D6). The section
+carries the active destination's one `GuiListFrame`
+(`src/bridge/frame/list.rs`) and one `GuiHeroFrame`
+(`src/bridge/frame/hero.rs`), the top bar's destination tabs, and the Status
+bar's location. The list frame names its list with a `GuiListId`, keys every
+row with a `GuiRowKey`, paints its rows by row role, and carries its header
+with its choices and its notices. The Hero frame carries the shown item's
+Hero. The window mounts one LIBRARY LIST (the FLAT or the TREE level) and one
+HERO from the section, whichever destination is active, and no window code
+names a destination. The section is gated (design D3): it rides a batch only
+when its value changed, as *The bridge contract* states.
 
-One gated Library pass (`src/sections/library.rs`) builds all three sections.
-The `library` mark (design D3) names the pass. The pass makes one projection
-call per destination, so the three slots share one build, and each slot keeps
-its own compare. A build that matches the slot's last built value sends nothing.
+Destinations differ only in what the core puts into the frames and how it
+resolves acts. Each destination's projection module
+(`src/gui_core/gui_library/<destination>/neutral.rs`) builds the frames from
+that destination's stores, and its `resolve.rs` maps each `GuiListIntent` and
+`GuiHeroIntent` to the command the destination runs today. The window sends
+intents only; it names no command and no destination.
 
-The frame path owns the destination's load order. The `GuiDestinationLoads`
-trait (`src/gui_core/gui_library/ensure.rs`) gives every destination the same three
-steps in one fixed order: the root list, then the selection, then the
-dependent content. A destination with no work for a step keeps the trait's
-default no-op; the driver's exhaustive match on the destination kind makes a
-new destination name its site. The driver,
-`GuiCore::ensure_gui_active_destination`, runs the steps for the active
-destination. Two callers reach it: `build` in
-`crates/mbv-gui/src/sections/library.rs`, which runs the pass before the parts
-are built, and the destination's open step (`open_gui_active_destination` in
-`src/gui_core/gui_library.rs`), which runs its user-action work first and then the
-driver. So every presented Library destination loads from the frame with no
-click.
+The Favourites view is not a separate component. A destination's view choice
+makes the same list and the same Hero paint the favourites store instead of
+the All list, and the list's `GuiListId` becomes `favourites:{lib}` over the
+library's index. The Emby and the Shows destinations share that projection,
+so a favourites list paints, scrolls, and resolves through the same window
+level and the same resolution as the All list.
 
-The window keeps one signal per section: `libraryList`, `libraryDetail`, and
-`rowMenu` in `src/window/sections.rs`. The four large sections (`library_list`,
-`library_detail`, `queue`, and `settings`) are held as `SectionRef` — a shared
-`Rc` handle — so a section update costs one copy of its content.
-`Sections::apply_batch` writes a signal only
-when the batch carries a revision the window does not hold. `src/window/components/library_panel.rs`
-narrows the list and the detail through `library_pair`
-(`src/window/library/parts.rs`). The pair narrows only when both `kind` tags
-match, so a mismatched pair paints nothing.
+The Playlists screen is a separate top-level screen. Its own section carries
+a `GuiListFrame` of the TREE shape, and its projection lives in
+`src/gui_core/gui_playlists/` beside the Library projections. The open
+playlist is window list state (design D11), not a core field.
 
-`search` is the Search section (design D12, row 12.1):
-`Option<GuiSearchFrame>`, present while the top bar's Search control
-field — the field the `Ctrl+K` chord arms — holds a query or its rows, and `None`
-while it is closed. It rides its own section beside the
-Library sections, never inside them, because Search is
-cross-destination: a result that lands between two content changes still
-reaches the window. `GuiSearchFrame`
-(`src/bridge/frame/library/search.rs`) carries `query` (the query the core is
-answering), `loading`, `failed`, and `results`, whose rows carry `id` and
-`item_type` (the stable Service identity the `searchActivate` command sends
-back), `title`, and `subtitle` (empty when the item has none).
-
-`libraryList` (`GuiLibraryList`) carries `tabs` (one tab per Service library
-destination, plus the feed tab while subscriptions are configured, in catalog
-order, each a `GuiLibraryTabFrame` with a `position` and a `label`; Home is not
-a tab, and the top bar's Home icon opens position 0), `currentTab` (the active
-tab's position; `null` for Home and for an active destination that no tab
-names), and `destination` (`GuiDestinationList`), the active destination's list
-part. `destination` is tagged by `kind`: `music`, `home`, `shows`, `emby`,
-`audiobooks`, `podcasts`, or `feeds`. Only one destination is active at a time,
-and the top bar's Home icon marks itself current exactly while `destination` is
-`home`.
-
-`libraryDetail` (`GuiLibraryDetail`) carries the active destination's detail
-part, tagged by the same seven `kind` values: the core's selection, the Hero,
-and the Workspace facts. `rowMenu` (`GuiLibraryRowMenuFrame`) carries `row`
-(the `GuiLibraryMenuRow` the command named) and the shared builder's
-`entries` while a row menu is open. No per-destination list or detail frame
-exists under `src/bridge/frame/library/`: the core mints one neutral
-`GuiListFrame` per list and one `GuiHeroFrame` per Hero, and the frame file
-carries only the row menu, the destination tabs, and the collections frame.
-
-Home's list is the neutral `GuiListFrame` (shape FLAT): its rows carry the
-two sections' heading rows and item rows in paint order — `Continue
-watching` first, then `Recently added` — with a heading only above its rows,
-an empty section omitted, and the spacer only between two non-empty
-sections, the TUI's flat list's rules. The former `Latest episodes` and
-`Upcoming` sections are gone: those lists paint in the Shows destination
-(gui-collection-dropdown D9). An item row carries its `GuiRowKey`, the key
-the core mints from the row's stable identity — a `Continue` row's Emby item
-id, or a `Recent` row's queue-item content id (`provider`/`value`, never a
-position) — its title and subtitle cells, its trailing cell with the gutter
-date as the shared projection's `day month` text (`fmt_publish_date_short`
-over the provider timestamp; none on a Continue row and on an undated item),
-its played or resume state (`ordinary`, `played`, or the Continue Watching
-resume percent), and its card art for Emby items only — the Audiobookshelf
-and Feed rows paint without art in Phase 2, and the window paints its own
-placeholder while the frame carries none. The shown Hero is the neutral
-`GuiHeroFrame`, carrying the shared hero producers' values — the title, the
-parent (the feed or subscription name, or the series, show, or artist when
-the queue item has one), the fact pills and fact rows, the cast, the
-overview, the artwork shape, and the art for Emby items only — the same
-values the TUI paints for the same item, split into pills and rows by the
-core (gui-hero-design-polish D1).
-
-`GuiShowsList` (`src/bridge/frame/library/shows.rs`) carries `lib_idx` (the
-Shows library index the Shows commands name), `view` (the single-choice view
-frame: the active All, New, or Upcoming choice; the window paints the three
-labelled entries), `sort` (`Option<GuiListSortFrame>`, the New view's sort
-frame and `None` under All and Upcoming; gui-flat-list-sort designs D2, D7),
-`loading`, `series`, `upcoming_failed`, and `rows`
-(gui-collection-dropdown D8, D9).
-`GuiShowsDetail` carries `workspace_loading`, `selected`, and `hero` (design
-D14). All paints the series tree, its letter rail, and its Workspace. New
-paints the merged latest-episodes rows in the active sort — Newest by
-default, and under Title by show name, then season, then episode, over rows
-that carry `sort_letter` and so paint headings and the rail; Upcoming paints
-the merged premiere rows soonest first and takes no select. Both flat views
-reuse the old Home row types and data sources; there is no collection
-dropdown and no collection target for Shows. The TUI's Latest and Upcoming
-modes stay TUI-only.
-
-The list is the Music tree over the TUI's TV node kinds, and
-`GuiShowsList` carries it as `series`: each node holds `id`, `title`, `sort_letter`,
-`expandable`, and its `seasons`; each season holds `id`, `name`, and
-`episodes`, which are `null` until that season's load lands, so an open
-season asks the core for them. The window content owns the open and closed
-node keys, exactly as the Music tree's does, and builds the painted rows at
-the Music heights: series and seasons on the node row, episodes on the track
-row, the letter heading above the first series of each letter, and the `Series` header with no selection label and the
-`/` filter field. A series whose detail has not landed paints closed and
-expandable. `GuiShowsDetail`'s `selected` carries the core's selected series
-as the frame painted it — the series id — with the first node as the default,
-so the Hero paints as soon as a list lands, and a stored id the list no
-longer carries falls back to that first node. The `hero` is present exactly
-while a series is selected; the driver's Shows steps run in order — the root
-load, then the default series' detail, then the selected season's episodes —
-so the Workspace paints without a season press. `playing_episode_id` is the
-Emby id of the episode at the displayed playhead, or `null` while no episode of
-the series plays; a queued target that is not yet playing does not count. The
-window marks that episode's Workspace row as playing (gui-hero-design-polish D6).
-
-The All view drives one bounded in-view loader over the painted window
-(gui-list-header-buttons design D5): the list reports the open nodes in its
-window through the `ShowsOpenInView` command, and the GUI core's loader
-keeps at most four loads in flight — an open series whose detail is not
-cached starts the quiet series-detail fetch, and an open season whose
-series detail is cached and whose episodes are not starts the
-season-episodes fetch. A row that scrolls out of the window drops out of
-the report, so its load never starts; the New and Upcoming views report
-nothing, so a view change stops the loader. The quiet mark is core-owned
-(design D6): a loader-started series-detail fetch skips the first-season
-episode fetch that a detail landing normally starts, and a pick of that
-series removes the mark and still loads the first season.
-
-That hero carries the series producer's values as fact pills (the year range,
-else the release date, each genre, and the season count) and a Network fact
-row, `cast` when the series declares one, and the artwork policy's landscape
-arm — plus `workspace`: the
-detail's seasons (`season_id`, `name`, `selected`, painted as a dropdown), `selected_season`
-(the stored choice while the detail still holds it, else the first season,
-because the pills start on the first season and are never kept across a
-series change), and that season's `episodes`. The Workspace-focus overlay
-that swaps the facts for the selected episode's is recorded in D14 as a
-follow-up and is not carried. A Workspace episode row carries `episode_id`,
-`number`, `name`, `duration`, and `state` (the shared row state the Home rows
-carry). A landscape arm takes the
-larger share of the detail row beside the text column and drops above the text
-when the Hero is narrow; the portrait and square arms keep the canvas's 300 px
-box beside the text. A
-click or a double-click on a Workspace episode sends that episode's
-`episode_id` with `showsPlay`, and a right-press on a tree row opens the item
-menu at that row's stable Service id.
-
-`GuiEmbyList` (`src/bridge/frame/library/emby.rs`) carries `lib_idx` (the
-plain Emby-library index the Emby commands name), `collections` (the
-destination's collection dropdown frame; `Some` in the feed-group mode with
-All, every root folder in listing order, and the Folders noun; `None` in plain
-mode, whose letter rail replaces it, design D6), `collection_names` (the
-checked folders' names the Library Status bar's location reads; empty in plain
-mode, whose list is the whole library), `feed_group`, `sort`
-(`Option<GuiListSortFrame>`: the list's sort frame with the target, the
-active sort, and its choices; gui-flat-list-sort designs D2, D7), `loading`,
-`failed`, and `rows`. `GuiEmbyDetail` carries `selected` and `hero`. A plain
-Emby library (row 8.1: every Emby library that is neither a Grouped Music
-library nor a TV library) paints the plain mode: `feed_group` is `false`,
-the rows are the root-list store's full list in the server's `SortName`
-order, each with `sort_letter` over the article-stripped sort name (`#`
-past Z), the year or the runtime on `subtitle`, and no `date` — the letter
-rail replaces the TUI's letter-range pills, so no collection dropdown
-rides. A date sort orders the same rows by the date added and carries no
-`sort_letter` at all (design D6). A library in the feed-group mode
-(`feed_view_libraries`) paints `feed_group` `true` with a collection dropdown
-over All and each root folder whose video count is positive, in listing order
-(design D6). Its rows are the checked folders' items, or every folder's while
-All is selected, in the list's active sort — Newest by default, Newest first
-and Oldest last with undated rows last in both — with the production year in
-`date`, and `sort_letter` set exactly while the sort compares a name (design
-D6). In both modes the detail's `selected` carries the core's selected row as
-the frame painted it, with the first row as the default, so
-the Hero paints as soon as a list lands, and a stored id the list no longer
-carries falls back to that first row; a plain mode's fetch that failed
-carries `failed` and shows no row until the library opens again. The detail's `hero` is
-the selected row's shared Emby hero producer's values — `title`, `facts`
-(the year, each genre, the runtime, and the IMDb pill as a link), `cast`,
-`overview`, `art_shape` at the artwork policy's declared arm, and `art` — and
-carries no Workspace. The movie's Director and Studio appear as fact rows, and
-no progress row exists.
-
-`GuiAudiobooksList` (`src/bridge/frame/library/audiobooks.rs`) carries
-`lib_idx` (the Audiobooks library index the Audiobooks commands name),
-`sort` (`Option<GuiListSortFrame>`: the list's sort frame over the book
-catalog with the target, the active sort, and its choices Title, Author,
-Newest, and Oldest; gui-flat-list-sort designs D2, D7), `loading`, `failed` (the browse state's catalog states), and
-`rows`.
-`GuiAudiobooksDetail` carries `workspace_loading` (the selected book's detail
-fetch), `selected`, and `hero`. No collection dropdown rides here: the A-Z
-letter rail replaces the TUI's eight
-surname buckets, as it does for Shows and the plain Emby libraries. The rows
-are the catalog's books in the list's active sort — Author by default, then
-by title under Title, and by the added date under Newest and Oldest — each
-with `id` (the book's stable `library_item_id`), `title`, `subtitle` (the
-author display credit), `duration` (the book's total duration, the TUI row's
-duration gutter), and `sort_letter`, which is present exactly while the sort
-compares a name and takes the first letter of the key it compared (`#` for a
-digit- or symbol-led key; gui-flat-list-sort design D6). The detail's `selected`
-carries the core's selected book as the frame painted it, with the catalog's first book
-as the default, so the Hero paints as soon as the catalog lands, and a stale
-pick falls back to that first book.
-
-The detail's `hero` is the selected book's Hero: the shared
-`hero_content_abs_book`
-producer's values — `title`, `facts` (the duration pill), and the Author fact
-row, with no progress row, and
-no narrator, series, or description — `art_shape` at the book artwork
-policy's portrait arm, `art` (the cover through the Service-scoped book-cover
-chain, `null` while the book declares no cover or no server is configured),
-and `workspace`: the book's chapter rows in the TUI's `visible_rows` order.
-A chapter row carries `chapter` (the stable Service discriminator the TUI's
-chapter activation addresses — the chapter number, or the audio-part index
-on a `Part N` row, never a display position), `title`, `duration`, and the
-`start_ticks` and `end_ticks` span on the book's merged timeline. The window
-marks the row whose span holds the playhead while this book plays. An
-audio-part row carries no span, so it never lights.
-
-`GuiPodcastsList` (`src/bridge/frame/library/podcasts.rs`) carries `lib_idx`
-(the Podcasts library index the Podcasts commands name), `collections` (the
-destination's collection dropdown frame: All, every listed show in title
-order, and the Shows noun; design D6), `sort` (`Option<GuiListSortFrame>`: the
-list's sort frame with the target, the active sort, and the choices Title,
-Newest, and Oldest; gui-flat-list-sort designs D2, D7), `loading` (the show
-catalog's pages or the active view's own episode fetches), `failed` (the
-catalog's error), and `rows`. `GuiPodcastsDetail` carries `selected` and
-`hero`. The letter rail rides
-exactly while the sort compares a name: Title paints the headings and the
-rail, and a date sort paints neither. The rows are the checked shows'
-episodes: All merges every listed show's episodes, and a checked set merges
-the checked shows', in the active sort's order — Newest by default, with
-undated episodes last — exactly as the TUI's `visible_episodes` and
-`visible_episodes_from` order them. A row carries `id`
-— the episode's stable identity, the provider's `(library_item_id,
-episode_id)` pair encoded as one opaque string
-(`GuiPodcastEpisodeId::encode`: the show id's byte length, a `:`, then the
-show id and the episode id; `decode` is its only reader) — `title` (the
-episode), `subtitle` (the parent show's title), `date` (the `day month`
-gutter, `null` on an undated episode), `state` (`ordinary`, `played`, or
-`{ active: { progress } }`, the TUI podcast row's own arms), and
-`sort_letter`, present exactly while the sort compares a name. The detail's
-`selected` carries the core's picked episode as the frame painted it while the active
-list still holds it, else that list's first row, so the Hero paints as soon
-as a list lands; a checked show the published show list no longer carries
-falls back to `All`.
-
-The detail's `hero` is the selected episode's Hero: the shared
-`hero_content_abs_episode`
-producer's facts — `title` (the episode), `parent` (the show title), `facts`
-(the duration pill), and the Published fact row, with no progress row (the
-producer fills none for an episode) — the cleaned description as
-`overview`, `art_shape` at the episode artwork policy's Square arm, and `art`:
-the parent show's cover through the Service-scoped cover chain (`null` while
-the show declares no cover or no server is configured). There is no
-Workspace: a podcast Hero is episode information only.
-
-`GuiFeedsList` (`src/bridge/frame/library/feeds.rs`) carries `collections`
-(the destination's collection dropdown frame: All, every configured
-subscription in the tab's order, and the Subscriptions noun), `sort`
-(`Option<GuiListSortFrame>`: the list's sort frame with the target, the
-active sort, and the choices Title, Newest, and Oldest; gui-flat-list-sort
-designs D2, D7), `loading`, `failed`, and `rows`. `GuiFeedsDetail` carries
-`selected`, `playing_entry_id`, and `hero`. It carries no `libIdx`: a Client holds one feed tab,
-so the Feeds commands name no library. `playing_entry_id` is the encoded
-`(subscription url, guid)` of the entry at the displayed playhead, in the
-`GuiFeedEntryId` form the rows carry, or `null`; an entry without a feed id uses
-the rows' empty-feed fallback. A queued target does not count, and the window
-marks that row as playing (gui-hero-design-polish D6).
-The letter rail rides exactly while the sort compares a name — a date sort
-paints no heading and no rail — and there is no state filter.
-`failed` is always `false`, because the feed tab keeps no failure state: a
-failed subscription's fetch flashes the TUI's toast and keeps that
-subscription's previous entries. The rows are the checked subscriptions'
-entries: All merges every subscription's entries, and a checked subscription
-holds that one subscription's, in the active sort's order — Newest by
-default, with undated entries last — exactly as
-`FeedTabState::rebuild_all_entries` orders them. A row
-carries `id` — the entry's stable identity, its `(subscription url, guid)`
-pair encoded as one opaque string (`GuiFeedEntryId::encode`: the URL's byte
-length, a `:`, then the URL and the `guid`; `decode` is its only reader),
-because two
-subscriptions can publish the same `guid` — `title` (the entry), `subtitle`
-(the subscription's name, `null` when the tab no longer holds it), `date`
-(the `day month` gutter, `null` on an undated entry), and `state`
-(`ordinary`, `played`, or `{ active: { progress } }`, the TUI feed row's own
-arms), and `sort_letter`, present exactly while the sort compares a name. The detail's `selected` carries the core's picked entry as the frame painted
-it while the active list still holds it, else that list's first row, so the Hero
-paints as soon as a list lands; a checked subscription the tab no longer holds
-falls back to `All`.
-
-The detail's `hero` is the selected entry's Hero: the shared
-`hero_content_feed`
-producer's facts — `title` (the entry) and `parent` (the subscription
-name), `facts` (the duration pill when the entry declares one), and the Published
-fact row when the entry is dated, with no progress row (the producer fills none
-for an entry) — and
-`art_shape` at the feed artwork policy's arm: Square for a podcast feed
-(`FeedKind::Audio`), Landscape otherwise. No `overview`, no `art`, and no
-Workspace ride here: a feed entry has no artwork source and no description,
-so the Hero paints its placeholder in the reserved shape.
-
-Music's list is the neutral `GuiListFrame` (the tree shape, its id
-`music:{lib_idx}` after the Grouped Music library index the collection
-commands name): the frame carries every row the union carries, and the
-window's open nodes and its `/` filter text pick the rows it paints. The
-frame's header carries the collection choice frame — All, every group in the
-group level's order, and the Groups noun — whose checked groups' names the
-list header and the Library Status bar's location read, and the frame's one
-notice carries `Loading` or the failure line naming the selected groups
-whose album list failed. The picked subject's Hero is the neutral
-`GuiHeroFrame`, whose body is a WORKSPACE list: the album's tracklist for an
-album subject, and one `Heading` row per album over its `Leaf` rows for the
-artist page. The page is the GUI's Artist page, and it is session state: the
-core keeps the picked artist's key per Music library and saves nothing, so a
-restart shows an album again. A tree or Hero act resolves through the Music
-projection's `resolve` (`src/gui_core/gui_library/music/resolve.rs`) to the
-command the destination runs today: an artist row press shows the artist
-page, the page's Play and Enqueue controls play or enqueue the page's
-albums, and a press, a double-click, or Enter on a page track plays that
-track. The `rowMenu` section (`GuiLibraryRowMenuFrame`) carries the row the
-`rowMenu` command named, with the TUI menu builder's full entries for it,
-which the right-click item menu paints. The Hero's art (`art`) is a `GuiArtRef`: the cached artwork as an `image`
-URL, the bundled placeholder as a `placeholder` URL, or `Loading` with no URL.
-The core never re-encodes artwork: the image fetch's 1280-pixel cap bounds the
-cached bytes (`infra/image_fetch/fetch/emby.rs` in the core), the `mbv-art` scheme
-answers them unchanged, and the window's `object-fit: cover` crops the Hero's
-art. The window fetches no Library image: every load goes through the
-`mbv-art` scheme to the core's image cache.
-
-The core warms that cache around the pick. Each destination's projection ends
-with `warm_hero_neighbours`
-(`src/gui_core/gui_library/artwork.rs`): it fetches the Hero art of the entries
-neighbouring the picked one in the painted order — one behind and three ahead,
-never the picked entry, whose art the Hero's own fetch covers — on the sources
-the same producers the Hero reads declare (`music_album_source`, the Emby
-policy, the Shows `Primary` poster). The window keeps the TUI's navigation-idle
-gate, so fast arrow traffic warms nothing, and the three select commands
-(`showDetail`, `embySelect`, `showsSelect`) stamp navigation on a real pick
-move. The Music window is the TUI's own rule
-(`openspec/specs/music-library-hero/spec.md`). An Audiobookshelf or Podcasts
-Hero keeps its Service-scoped cover key and is not warmed.
-
-### The Favourites view
-
-Every non-music Emby destination paints one single-choice view: All, New,
-Upcoming, Favourite Shows, and Favourite Episodes on Shows, All and Favourites
-on every plain Emby
-library, and nothing — no view dropdown at all — on a Grouped Music
-destination, which is excluded from favourites everywhere: no view, no menu
-entry on its rows, and no Hero heart (emby-favourites design D5, D9, D11). The type is `GuiLibraryView`
-(`src/gui_core/gui_library/library_view.rs`), with the store's one getter
-(`library_view`) and the `paints_favourites` predicate beside it; its choices are
-the destination's own (`GuiLibraryView::choices`), the store is keyed by library
-index (`GuiClientState::library_views`), and `librarySetView` is the one command
-that writes it — the dropdown's press. Entering Favourites starts that
-library's fetch, a first load while the store holds no list and an in-place
-refresh while it holds one (design D7), and pressing All paints the
-destination's All list again from its own stores: the All selection, the All
-scroll, and the All filter text are never written by the Favourites view. The
-launch location saves All only, so a stored Favourites restores as All
-(`GuiLaunchShowsView`), and only Shows persists a view.
-
-The core holds one favourites store per library id (`GuiClientState::favourites`,
-`src/gui_core/gui_library/favourites.rs`), in the New store's shape
-(`GuiSectionRequest`: absent, `Requesting`, `Landed`). A worker per fetch runs
-`EmbyClient::get_favourites`, which asks
-`Items?ParentId=<lib>&Recursive=true&Filters=IsFavorite` with the list fields and,
-for a music library, merges the `/Artists` listing by id — a fetch only a
-non-grouped music library can ever start, since a Grouped Music destination
-has no view to enter; the result lands as
-`LibraryFetchEvent::Favourites { library_id, result }`. The list drops an item
-that fails `supports_favourite()` — Emby can return a favourited Season — and
-orders the collections first, then the media items, each by `SortName` (design
-D6). The store holds the whole fetch; the projection filters it by the active
-view (design D9): the Shows destination's Favourite Shows view projects the
-Series rows and its Favourite Episodes view the Episode rows, as Emby's own TV
-Favorites tab keeps the two apart. A failed first
-load lands an empty list and a failed in-place refresh keeps the rows already
-held, so the list paints a loading line and no failure line. The projection
-carries the list's own pick per library id (`GuiClientState::favourites_picks`),
-which never writes the All list's `picked_row`, and the picked row's Hero.
-
-The list rides each of the three destinations' list parts as an optional part,
-`GuiFavouritesList` (`src/bridge/frame/library/favourites.rs`), holding
-`loading`, the `GuiEmbyRowFrame` rows, `selected`, and `hero`; while it is
-carried, that destination's own rows, selection, sort control, and Hero project
-as empty or absent. The Hero comes from that part, not from the destination's
-detail part: every favourite's Hero is built as the Home Hero builds an Emby
-item's — `hero_content_emby`, `hero_facts_emby`, the declared artwork, and the
-cast, with no `hero_item` gate — so a favourite series, boxset, album, or artist
-paints one though the plain library's gate excludes folders and non-movies.
-
-`LibraryFavouritesList` (`src/window/components/library_favourites_list.rs`)
-paints the part over the shared flat-row parts, with the destination's Emby mark
-and its view dropdown, the list's `/` filter field, and the loading and empty
-lines — and no letter heading, letter rail, tree button, collection dropdown, or
-sort control (design D5, D6). `LibraryFavouritesHero`
-(`src/window/components/library_favourites_hero.rs`) paints the picked
-favourite's Hero on the shared Hero frame, in the Wide pane and in the Narrow
-overlay alike. Its rows carry stable Service ids, so a press (`showDetail`), a
-double-click and the hover Play (`play`), the hover Add and `a` (`addToQueue`),
-and the right-click row menu (`rowMenu`) name the id, and the core resolves it
-through the one lookup the other destinations use
-(`item_actions::library_item`), extended to read the favourites store only while
-that library's view is Favourites (design D6): a favourite music artist row
-plays, shuffles, and enqueues its tracks through the `ArtistIds` fetch (design
-D8). The window keeps the list's own scroll and filter text per library
-(`LibraryState::favourites_views`, `src/window/library/favourites.rs`), so
-scrolling or filtering the Favourites list moves no store the All list paints.
-The header's Refresh button sends the destination's `refresh` command, which the
-core routes to the favourites refetch while the view is Favourites (design D5),
-and the rows in view report the `Favourites` row art scope so their thumbs fetch
-(gui-delineated-rows design D7). The list's scroller carries its own
-`PointerList::Favourites` marker, and the panel's keys route it uniformly
-(design D6): the rows carry stable Service ids, so the movements step the
-list's own scroll (`step_favourites_scroll`), Enter plays the row, and `a`
-queues it, whichever destination paints the view.
+List interaction state lives in the window's `ListStates` map
+(`src/window/list_states.rs`, design D11), one entry per `GuiListId`: the
+cursor-free scroll store, the open tree nodes, the open header choice, and
+the filter text. The core owns the rest: the frame carries the selected
+row's key and the marks, the window sends an intent, and the next section
+carries the core's answer back.
 
 ### The Hero heart
 
