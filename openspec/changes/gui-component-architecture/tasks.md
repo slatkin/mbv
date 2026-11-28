@@ -322,7 +322,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.8 Playlists: the Tree with the playlist `Root`, item `Leaf`, and the rename draft as a
   `Field` row under the open playlist (task 2.10).
 - [x] 13.9 Search: the inline results as Flat rows (task 2.11).
-- [ ] 13.10 Cut-over: one test per destination that switching to it sends its list and Hero
+- [x] 13.10 Cut-over: one test per destination that switching to it sends its list and Hero
   frames (task 2.12).
 
 ### Resolve acts (`gui_core` resolve tests)
