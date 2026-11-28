@@ -336,7 +336,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 
 ### Bases and the window (`crates/mbv-gui` contract tests)
 
-- [ ] 13.17 Drag gesture (`src/window/components/gesture.rs`): motion past the threshold starts
+- [x] 13.17 Drag gesture (`src/window/components/gesture.rs`): motion past the threshold starts
   a drag, a release drops it, a new press cancels it, a leave cancels it, Esc cancels it and is
   consumed (task 4.3).
 - [ ] 13.18 Stylesheet tokens: the window's stylesheet tests find each D10 token in
