@@ -21,11 +21,15 @@
 //!
 //! The window holds no open, cursor, or chosen state: a menu paints the facts
 //! its consumer carries, and a press sends the entry's own index, which the
-//! consumer resolves (design D11). A menu that closes on an outside press passes
-//! its inside press, so POPUP BASE stops the press at the card.
+//! consumer resolves (design D11) — or, for a row that names a target, the row's
+//! own pointer act (design D8, task 10.4). A menu that closes on an outside
+//! press passes its inside press, so POPUP BASE stops the press at the card.
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::RegionTarget;
+use crate::window::channel::CoreLink;
 use crate::window::components::control::checkbox::CheckboxLook;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
@@ -140,9 +144,16 @@ pub struct MenuProps {
     pub entries: Vec<MenuEntry>,
     /// The painted rows' marks in paint order — the closures the surface that
     /// owns the menu produced with its region set. A row takes its own entry
-    /// when the vector reaches it.
+    /// when the vector reaches it, and a row that names a target takes none:
+    /// its press is its act (design D8), and a region for it would let the
+    /// core's hit map dispatch the same press a second time.
     #[props(default)]
     pub row_marks: Vec<MarkHandler>,
+    /// The target each painted row sends its press as, in paint order (design
+    /// D8). A row with a target sends its act instead of the consumer's
+    /// `on_select`, and reports no region.
+    #[props(default)]
+    pub row_targets: Vec<RegionTarget>,
     /// The filter row a dropdown paints above its entries.
     #[props(default)]
     pub filter: Option<MenuFilter>,
@@ -188,12 +199,27 @@ fn paint_filter(filter: &MenuFilter) -> Element {
     }
 }
 
+/// The press one row sends (design D8, task 10.4): the row names the target it
+/// painted and the core runs the per-target handling the hit map reaches today.
+/// A tree with no link — a headless test paints none — sends nothing.
+fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
+}
+
 /// The menu: the anchored card, the optional filter row, and one row per entry,
 /// with the canvas's divider above a destructive entry. The window holds no open,
-/// cursor, or chosen state; a press sends the entry's index, and a mount hands
-/// the row's mark to the surface that reports it.
+/// cursor, or chosen state; a press sends the entry's index or its own act, and a
+/// mount hands the row's mark to the surface that reports it.
 #[component]
 pub fn Menu(props: MenuProps) -> Element {
+    // The window's link, the edge a row's act leaves through (design D8).
+    let link = try_consume_context::<CoreLink>();
     if !props.open {
         return rsx! {};
     }
@@ -240,6 +266,10 @@ pub fn Menu(props: MenuProps) -> Element {
                             entry,
                             position,
                             props.row_marks.get(position).copied(),
+                            props
+                                .row_targets
+                                .get(position)
+                                .and_then(|target| press_act(link.clone(), *target)),
                             props.on_select,
                         )
                     }

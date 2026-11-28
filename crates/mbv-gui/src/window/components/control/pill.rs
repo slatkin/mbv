@@ -13,6 +13,9 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::RegionTarget;
+use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
 use crate::window::layout::region_set::MarkHandler;
@@ -192,13 +195,19 @@ pub struct PillProps {
     /// Whether the badge kind paints its leading dot.
     #[props(default)]
     pub dot: bool,
-    /// The control's mounted hook: the region a surface reports for it.
+    /// The control's mounted hook: the region a surface reports for it. A pill
+    /// that names a target attaches none.
     #[props(default)]
     pub onmount: Option<MarkHandler>,
     /// Whether the pill acts without a Rust press handler: a popup trigger the
     /// core resolves from the pointer path.
     #[props(default)]
     pub acts: bool,
+    /// The target the pill's press sends as a pointer act (design D8, task
+    /// 10.4): the pill names what it painted and the core runs the per-target
+    /// handling, so it reports no region and no point is resolved for it.
+    #[props(default)]
+    pub target: Option<RegionTarget>,
     /// A press on the pill; `None` paints the pill as decoration unless it
     /// acts.
     #[props(default)]
@@ -246,23 +255,41 @@ pub fn Pill(props: PillProps) -> Element {
             span { "data-control-count": "", "{count}" }
         }
     });
-    let onmount = props.onmount;
+    let target = props.target;
+    // A pill that names a target reports no region: the core's hit map would
+    // dispatch the same press a second time, so the caller's mark is not
+    // attached.
+    let onmount = if target.is_some() {
+        None
+    } else {
+        props.onmount
+    };
     let mounted = move |event: Event<MountedData>| {
         if let Some(onmount) = onmount {
             onmount.call(event);
         }
     };
+    // The press a pill with a target sends (design D8): the act naming what it
+    // painted. A tree with no link — a headless test paints none — sends
+    // nothing.
+    let act = target.zip(try_consume_context::<CoreLink>());
     let onpress = props.press;
-    // A pill that takes a press paints a button, and so does a trigger the core
-    // resolves from the pointer path alone: the two facts are the pill's one
-    // answer to "does this shape act".
-    if props.acts || onpress.is_some() {
+    // A pill that takes a press paints a button, and so do a trigger the core
+    // resolves from the pointer path alone and a pill that sends its own act:
+    // the three facts are the pill's one answer to "does this shape act".
+    if props.acts || onpress.is_some() || target.is_some() {
         rsx! {
             button {
                 "type": "button",
                 style: control_style(),
                 onmounted: mounted,
                 onclick: move |_| {
+                    if let Some((target, link)) = &act {
+                        link.pointer_act(GuiPointerAct {
+                            target: *target,
+                            gesture: GuiPointerGesture::Press,
+                        });
+                    }
                     if let Some(onpress) = onpress {
                         onpress.call(());
                     }

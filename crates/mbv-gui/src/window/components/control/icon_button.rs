@@ -17,6 +17,9 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::RegionTarget;
+use crate::window::channel::CoreLink;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press_now};
 use crate::window::layout::region_set::MarkHandler;
@@ -176,9 +179,15 @@ pub struct IconButtonProps {
     /// out of the tab order: a field's clear control.
     #[props(default)]
     pub keeps_focus: bool,
-    /// The control's mounted hook: the region a surface reports for it.
+    /// The control's mounted hook: the region a surface reports for it. A
+    /// control that names a target attaches none.
     #[props(default)]
     pub onmount: Option<MarkHandler>,
+    /// The target the control's press sends as a pointer act (design D8, task
+    /// 10.4): the control names what it painted and the core runs the
+    /// per-target handling, so it reports no region and no point is resolved.
+    #[props(default)]
+    pub target: Option<RegionTarget>,
     /// A press on the control.
     #[props(default)]
     pub onpress: Option<Callback<()>>,
@@ -199,7 +208,19 @@ pub fn IconButton(props: IconButtonProps) -> Element {
     };
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
-    let onmount = props.onmount;
+    let target = props.target;
+    // The press a control with a target sends (design D8): the act naming what
+    // it painted. A tree with no link — a headless test paints none — sends
+    // nothing.
+    let act = target.zip(try_consume_context::<CoreLink>());
+    // A control that names a target reports no region: the core's hit map would
+    // dispatch the same press a second time, so the caller's mark is not
+    // attached.
+    let onmount = if target.is_some() {
+        None
+    } else {
+        props.onmount
+    };
     // The mounted listener joins the attributes only while the consumer names
     // one. A control that paints the same listener whether or not it acts never
     // reports after it starts acting: the renderer fires `onmounted` when a
@@ -229,6 +250,12 @@ pub fn IconButton(props: IconButtonProps) -> Element {
                 }
                 if disabled {
                     return;
+                }
+                if let Some((target, link)) = &act {
+                    link.pointer_act(GuiPointerAct {
+                        target: *target,
+                        gesture: GuiPointerGesture::Press,
+                    });
                 }
                 press_now(onpress);
             },

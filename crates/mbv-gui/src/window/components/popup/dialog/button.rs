@@ -7,7 +7,6 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
-use crate::window::layout::region_set::MarkHandler;
 
 /// The icon's box and stroke in CSS pixels, svg attributes rather than tokens,
 /// as every glyph's box is.
@@ -43,7 +42,7 @@ impl DialogButtonTone {
 }
 
 /// One dialog choice: the label, the key hint inside it, its tone, its leading
-/// icon, and the consumer's own hooks on the button (its region marker).
+/// icon, and the consumer's own hooks on the button.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialogButton {
     /// The choice's visible label.
@@ -76,10 +75,10 @@ const BUTTON_STYLE: &str = concat!(
 );
 
 /// One choice: its icon, its label, and its key hint, with the consumer's
-/// attributes and the region mark its owner reports.
+/// attributes and the act its press sends.
 pub(in crate::window::components::popup) fn paint_button(
     button: &DialogButton,
-    mark: Option<MarkHandler>,
+    press: Option<Callback<()>>,
 ) -> Element {
     let mut attrs = vec![Attribute::new(
         "data-dialog-tone",
@@ -94,9 +93,15 @@ pub(in crate::window::components::popup) fn paint_button(
             "type": "button",
             "data-dialog-button": "",
             style: BUTTON_STYLE,
-            onmounted: move |event: Event<MountedData>| {
-                if let Some(mark) = mark {
-                    mark.call(event);
+            // The press sends the choice's act (design D8) and stops at the
+            // button. The window's root press forward would otherwise reach
+            // the core after the act and, because the dialog reports no region
+            // for its choices, read as an outside press on the dialog — which
+            // cancels a confirm and leaves a daemon-lost dialog up.
+            onpointerdown: move |event: PointerEvent| {
+                event.stop_propagation();
+                if let Some(press) = press {
+                    press.call(());
                 }
             },
             ..attrs,

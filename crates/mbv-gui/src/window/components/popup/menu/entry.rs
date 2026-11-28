@@ -389,18 +389,27 @@ fn row_attrs(look: MenuLook, entry: &MenuEntry, position: usize, index: usize) -
 
 /// One menu row: the look's chrome, the leading mark and icon, the label block,
 /// the shortcut, the trailing marks, and a submenu chevron. The row hands its
-/// mount event to the mark its owner passed, and its press names the entry's own
-/// index where the frame carries one.
+/// mount event to the mark its owner passed, and its press sends its own act
+/// where the owner named a target, the entry's own index otherwise.
 pub(in crate::window::components::popup) fn entry_row(
     look: MenuLook,
     entry: &MenuEntry,
     position: usize,
     mark: Option<MarkHandler>,
+    act: Option<Callback<()>>,
     on_select: Option<Callback<usize>>,
 ) -> Element {
     let index = entry.index.unwrap_or(position);
     let attrs = row_attrs(look, entry, position, index);
+    // A row that sends its press as an act reports no region (design D8): the
+    // core's hit map would dispatch the same press a second time, so the mark
+    // the owner built for the row is not attached.
+    let mark = if act.is_some() { None } else { mark };
     let press = move |_| {
+        if let Some(act) = act {
+            act.call(());
+            return;
+        }
         if let Some(on_select) = on_select {
             on_select.call(index);
         }

@@ -17,16 +17,19 @@
 //! or radius.
 //!
 //! The window holds no dialog state: the core raises the dialog and resolves a
-//! press or chord (design D11), and the dialog paints what the frame carries and
-//! reports each choice's region.
+//! press or chord (design D11), and the dialog paints what the frame carries. A
+//! press on a choice sends its own act (design D8, task 10.4): the choice names
+//! the target the dialog gave it and the core runs the per-target handling, so
+//! the dialog reports no region and no point is resolved for it.
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::RegionTarget;
+use crate::window::channel::CoreLink;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::look::PopupLook;
 use crate::window::components::popup::style::card_style;
-use crate::window::layout::region_set::{MarkHandler, use_region_set_for};
 
 pub mod body;
 pub mod button;
@@ -115,7 +118,8 @@ pub struct DialogProps {
     /// The choices, in the core's order.
     #[props(default)]
     pub buttons: Vec<DialogButton>,
-    /// The region target of the choice at each index, in the core's order.
+    /// The target the choice at each index sends its press as, in the core's
+    /// order (design D8). A choice with no target sends nothing.
     #[props(default)]
     pub targets: Vec<RegionTarget>,
     /// The consumer's own attributes on the frame: its hooks.
@@ -135,23 +139,35 @@ impl std::fmt::Debug for DialogProps {
     }
 }
 
+/// The press one choice sends (design D8, task 10.4): the choice names the
+/// target it painted and the core runs the per-target handling the hit map
+/// reaches today. A tree with no link — a headless test paints none — sends
+/// nothing.
+fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
+}
+
 /// The dialog: the frame, the card, the body, and the button row whose choices
-/// report the dialog's own regions. The core raised the dialog; the frame paints
-/// and reports, and the core resolves a press or chord.
+/// send the dialog's own acts. The core raised the dialog; the frame paints, a
+/// press sends its choice's act, and the core resolves a press or chord.
 #[component]
 pub fn Dialog(props: DialogProps) -> Element {
-    // Each paint that moved a region reports (design D1): the choices and their
-    // targets re-run the set's one effect, and the layout epoch through the
-    // set's own read re-reports when a body change moves them.
-    let region_set = use_region_set_for(0, (&props.buttons.clone(), &props.targets.clone()));
-    // One mark per painted choice, under the target the dialog named for its
-    // index. A choice the frame paints without a target owns no region.
-    let marks: Vec<Option<MarkHandler>> = (0..props.buttons.len())
+    // The window's link, the edge a choice's press leaves through (design D8).
+    let link = try_consume_context::<CoreLink>();
+    // One press per painted choice, under the target the dialog named for its
+    // index. A choice the frame paints without a target sends nothing.
+    let presses: Vec<Option<Callback<()>>> = (0..props.buttons.len())
         .map(|index| {
             props
                 .targets
                 .get(index)
-                .map(|target| region_set.mark(*target))
+                .and_then(|target| press_act(link.clone(), *target))
         })
         .collect();
     let look = props.look;
@@ -180,7 +196,7 @@ pub fn Dialog(props: DialogProps) -> Element {
                     "data-dialog-actions": "",
                     style: "{ACTIONS_STYLE}",
                     for (index, button) in props.buttons.iter().enumerate() {
-                        { paint_button(button, marks.get(index).copied().flatten()) }
+                        { paint_button(button, presses.get(index).copied().flatten()) }
                     }
                 }
             }
