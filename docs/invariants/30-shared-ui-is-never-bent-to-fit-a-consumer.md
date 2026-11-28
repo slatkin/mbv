@@ -26,6 +26,20 @@ components (`docs/architecture/tui-frontend.md`).
    the feed, the series, the artist. The block beside the art holds the
    selected smaller unit (episode, entry, season, album). A movie or a book is
    its own largest unit.
+6. The shared GUI bases live under `crates/mbv-gui/src/window/components/`
+   (gui-component-architecture design D1) and are: the CONTROL base
+   (`components/control.rs`), the FIELD base (`components/field.rs`), the
+   POPUP base (`components/popup.rs`, with the MENU level
+   (`components/popup/menu/`) and the DIALOG level
+   (`components/popup/dialog/`)), the BAR base (`components/bar.rs`), the
+   PANEL base (`components/panel.rs`), the LIST base (`components/list.rs`,
+   with the LIBRARY LIST level (`components/list/library/`), the QUEUE level
+   (`components/list/queue/`), and the WORKSPACE level
+   (`components/list/workspace/`)), and the HERO base (`components/hero.rs`).
+   A base takes data only: its props hold no `Element`, no children, and no
+   closure that returns an `Element`. The consumer passes frames and intent
+   sinks (design D2). A child level extends its parent through a sealed trait
+   that only modules inside the parent can implement.
 
 ## Why it matters
 
