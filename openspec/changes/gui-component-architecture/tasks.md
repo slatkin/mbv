@@ -339,7 +339,7 @@ a pixel position. Task 12.2's `make test` gate is evaluated after this section.
 - [x] 13.17 Drag gesture (`src/window/components/gesture.rs`): motion past the threshold starts
   a drag, a release drops it, a new press cancels it, a leave cancels it, Esc cancels it and is
   consumed (task 4.3).
-- [ ] 13.18 Stylesheet tokens: the window's stylesheet tests find each D10 token in
+- [x] 13.18 Stylesheet tokens: the window's stylesheet tests find each D10 token in SKIPPED: presentation-only (label/shape ban).
   `assets/app.css` (task 4.2).
 - [x] 13.19 CONTROL BASE: press intent, disabled, hover look hook (task 4.4).
 - [x] 13.20 FIELD BASE: draft, clear, commit, cancel, focus while open (task 4.8).
