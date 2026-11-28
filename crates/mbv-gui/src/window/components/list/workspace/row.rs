@@ -1,0 +1,261 @@
+//! WORKSPACE's row painter (design D2, D4, D10): the table's own look, named
+//! through [`RowExtra::paint_row`], so the column grid, the playing bars, the
+//! resume run, and the trailing cell stay the level's own while the row's
+//! mechanics — the fills, the hover controls, the three acts, and the pointer
+//! marker the shell paints on the row's `li` — stay the base's.
+//!
+//! The look is the table every Hero list band painted before the level
+//! existed (`library_workspace_table`): a three-column grid of the number, the
+//! title, and the duration cell, each row a rounded card on the zebra stripe,
+//! the playing row's fill over its whole width with the bars mark in its
+//! number cell, and the hover controls over the trailing cell, which rests as
+//! the row's duration and hides while they show. A row that carries a play
+//! state derives its title's tone and weight and its duration's look through
+//! the shared [`RowPlay`] parts, and paints the one trailing cluster — the
+//! play mark, then the duration — that the controls hide together. No colour,
+//! size, or radius is named outside a token or a part constant.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::window::components::list::host::{role_name, row_fill, row_host_style};
+use crate::window::components::list::row::LevelRow;
+use crate::window::components::play_mark::episode_progress;
+use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::typed_text::TypedText;
+use crate::window::icons::PlayingBars;
+use crate::window::theme::canvas_var;
+use crate::window::truncate::{TextStyle, Truncate};
+
+use super::source::WorkspaceCells;
+
+/// The row grid the column header and every data row paint: the number, the
+/// title, and the trailing cell that holds the duration and the hover
+/// controls.
+pub(super) const GRID_COLUMNS: &str =
+    "grid-template-columns: 16px minmax(0, 1fr) 88px; column-gap: 14px;";
+
+/// The card's height and the gap above it, in logical pixels: the level's row
+/// height holds both, and the card paints the gap as its own top margin so the
+/// rounded cards read apart, as the former table's `ol` gap did.
+const CARD_GAP_PX: f32 = 2.0;
+
+/// The playing mark the playing row paints in its number cell: twelve pixels,
+/// in the accent.
+fn playing_mark() -> Element {
+    rsx! {
+        PlayingBars {
+            size: 12,
+            color: canvas_var("accent"),
+        }
+    }
+}
+
+/// A row's title tone: the playing row's own heading tone — the bars mark in
+/// the number cell, which no carried state changes — otherwise the tone
+/// [`RowPlay`] derives from the row's carried state, or the text tone on a row
+/// that carries none.
+fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
+    if row.row.playing {
+        return canvas_var("heading");
+    }
+    match row.row.play.as_ref() {
+        Some(state) => RowPlay::of_row(state).title_tone().to_owned(),
+        None => canvas_var("text"),
+    }
+}
+
+/// A row's title weight: the playing row's 600, otherwise the weight
+/// [`RowPlay`] derives from the row's carried state; a row that carries no
+/// state keeps 400.
+fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
+    if row.row.playing {
+        return 600.0;
+    }
+    match row.row.play.as_ref() {
+        Some(state) => RowPlay::of_row(state).title_weight(),
+        None => 400.0,
+    }
+}
+
+/// The row's resume run percent: the bounded percent the row's play state
+/// carries, when it carries one.
+fn resume_progress(row: &LevelRow<'_, WorkspaceCells>) -> Option<f32> {
+    row.row
+        .play
+        .as_ref()
+        .and_then(episode_progress)
+        .map(f32::from)
+}
+
+/// The row's own hooks: the role marker the base's rows paint, and the
+/// playing mark while it holds.
+fn row_attrs(row: &LevelRow<'_, WorkspaceCells>) -> Vec<Attribute> {
+    let mut attrs = vec![Attribute::new(
+        "data-list-row",
+        role_name(row.row.role),
+        None,
+        false,
+    )];
+    if row.row.playing {
+        attrs.push(Attribute::new("data-list-playing", "", None, false));
+    }
+    attrs
+}
+
+/// The number cell: the row's ordinal, always painted, right-aligned. The
+/// playing row's bars mark stands in for the number, and the cell still
+/// paints, with the mark as its content.
+fn number_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+    let number = row.row.cells.number.clone().unwrap_or_default();
+    let content: Element = if row.row.playing {
+        playing_mark()
+    } else {
+        rsx! {
+            "{number}"
+        }
+    };
+    rsx! {
+        span {
+            class: "flex flex-none items-center font-mono tabular-nums",
+            style: "justify-content: flex-end; font-size: 12px; color: var(--canvas-muted);",
+            "data-list-number": "{number}",
+            {content}
+        }
+    }
+}
+
+/// The name button: the row's press and double-click target, with the playing
+/// row's emphasis.
+fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+    let color = title_tone(row);
+    let weight = title_weight(row);
+    let press = row.handlers.press;
+    let double = row.handlers.double;
+    rsx! {
+        button {
+            "type": "button",
+            class: "row-hover-face flex w-full min-w-0 items-center",
+            style: "background: none; border: 0; padding: 0; text-align: left; cursor: pointer;",
+            "aria-label": "{row.row.cells.title}",
+            onclick: move |_| press.call(()),
+            ondoubleclick: move |_| double.call(()),
+            span {
+                class: "flex min-w-0 flex-1 items-center",
+                Truncate {
+                    text: row.row.cells.title.clone(),
+                    class: "min-w-0 flex-1".to_owned(),
+                    css: format!("color: {color}; font-weight: {weight};"),
+                    style: TextStyle::sans(14.0, weight),
+                    attrs: vec![Attribute::new("data-list-title", "", None, false)],
+                }
+            }
+        }
+    }
+}
+
+/// The trailing cell: the duration the controls hide, and the hover controls
+/// over it. A row that carries a play state paints the one trailing cluster —
+/// the play mark, then the duration — and the cluster carries the hover swap,
+/// so the mark and the text hide together. The playing row paints the mark's
+/// empty slot, so its duration stays aligned with the other rows. A played
+/// row's duration is a plain span in the played trail tone, because
+/// [`TypedText`] paints each segment in its kind's colour and cannot dim; an
+/// unplayed row keeps `TypedText`. A row that carries no play state keeps the
+/// bare duration at the repeat opacity.
+fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+    let duration = row
+        .row
+        .cells
+        .trailing
+        .clone()
+        .map(|trailing| trailing.text)
+        .unwrap_or_default();
+    let segments = vec![GuiMetaSegmentFrame {
+        text: duration.clone(),
+        kind: GuiMetaKindFrame::Time,
+    }];
+    let trailing: Element = match row.row.play.as_ref().map(RowPlay::of_row) {
+        Some(row_play) => {
+            // An in-progress row keeps the empty mark slot, because its own
+            // resume run carries the state (user request 2026-11-26).
+            let mark = if row.row.playing {
+                None
+            } else {
+                row.row.play.as_ref().and_then(RowPlay::mark_of_row)
+            };
+            let tone = row_play
+                .trail_tone()
+                .map_or_else(String::new, |tone| format!(" color: {tone};"));
+            let duration_style = format!("font-size: 12px; text-align: right;{tone}");
+            let duration_text: Element = match row_play {
+                RowPlay::Played => rsx! {
+                    "{duration}"
+                },
+                RowPlay::Unplayed => rsx! {
+                    TypedText { segments, repeat: true }
+                },
+            };
+            rsx! {
+                PlayCluster { class: "row-hover-trail", play: mark,
+                    span {
+                        class: "flex-none font-mono tabular-nums",
+                        style: "{duration_style}",
+                        "data-list-trailing": "{duration}",
+                        {duration_text}
+                    }
+                }
+            }
+        }
+        None => rsx! {
+            span {
+                class: "row-hover-trail font-mono tabular-nums",
+                style: "font-size: 12px; text-align: right;",
+                "data-list-trailing": "{duration}",
+                TypedText { segments, repeat: true }
+            }
+        },
+    };
+    rsx! {
+        span {
+            class: "flex items-center justify-end",
+            {trailing}
+            {row.actions.clone()}
+        }
+    }
+}
+
+/// One row of the table: the grid over the card, the resume run, and the row's
+/// own hooks. The card paints the 2 px gap above itself inside the row's
+/// height, so the painted rows read apart as the former table's did.
+pub(super) fn workspace_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
+    let fill = row_fill(paint.state, false);
+    let card_height = paint.height - CARD_GAP_PX;
+    let row_style = format!(
+        "{GRID_COLUMNS} height: {card_height}px; margin-top: {CARD_GAP_PX}px; padding: 8px 12px; border-radius: 6px; overflow: hidden; background: var(--row-fill); {}",
+        row_host_style(&fill, 0.0)
+    );
+    let resume = resume_progress(paint);
+    let context = paint.handlers.context;
+
+    rsx! {
+        div {
+            class: "row-hover-host row-hover-row grid items-center",
+            style: "{row_style}",
+            oncontextmenu: move |event: MouseEvent| context.call(event),
+            ..row_attrs(paint),
+            { number_cell(paint) }
+            { name_button(paint) }
+            { trailing_cell(paint) }
+            if let Some(progress) = resume {
+                // The resume position: a thin accent run under the row's
+                // bottom edge, at the frame's bounded percent.
+                span {
+                    class: "absolute",
+                    style: "left: 0; bottom: 0; height: 2px; width: {progress}%; background: var(--canvas-accent);",
+                    "data-list-progress": "",
+                }
+            }
+        }
+    }
+}

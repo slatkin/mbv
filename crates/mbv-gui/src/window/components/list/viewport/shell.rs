@@ -32,6 +32,7 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::list_notice;
+use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
     ReorderCapability, ReorderMarker, RowDrag, row_boxes,
@@ -76,7 +77,11 @@ pub struct ViewportWiring<'a, S: ListSource> {
 /// rows-in-view report. Every row paints through the base's [`RowHost`], and a
 /// list whose level turned the `Reorder` capability on arms the window's drag
 /// from each row's press and paints the drop's parts (design D9).
-pub fn list_viewport<S: ListSource>(wiring: &ViewportWiring<'_, S>) -> Element {
+pub fn list_viewport<S>(wiring: &ViewportWiring<'_, S>) -> Element
+where
+    S: ListSource,
+    S::Extra: RowPainter,
+{
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows = wiring.source.rows();
     let heights = wiring.heights;

@@ -34,6 +34,7 @@ use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
+use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
@@ -106,6 +107,12 @@ impl RowExtra for TreeExtra {
 }
 
 impl crate::window::components::list::private::Sealed for TreeExtra {}
+
+impl crate::window::components::list::private::RowPainter for TreeExtra {
+    fn paint_row(_paint: &LevelRow<'_, Self>) -> Option<Element> {
+        None
+    }
+}
 
 /// The level's source (design D2): the tree's painted rows, its capabilities,
 /// its sink, and the painted open fact of each row.

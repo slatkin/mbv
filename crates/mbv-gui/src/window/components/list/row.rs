@@ -17,8 +17,29 @@ use crate::bridge::frame::list::{
     GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
 };
 
+use super::host::RowHandlers;
 use super::private;
 use super::{ListCap, ListCaps};
+
+/// The facts one level row's own paint reads (design D2, D3): the neutral row,
+/// the window's state, the subtree facts, the row's height, the sender, the
+/// row's three acts, and the hover controls. A level whose rows keep their own
+/// look paints from it; the base's shared painter reads the same facts.
+#[derive(Clone, Debug)]
+pub struct LevelRow<'a, Extra: RowExtra> {
+    /// The row's neutral facts and the level's own cells.
+    pub row: &'a ListRow<GuiRowKey, Extra>,
+    /// The window's facts about the row (design D11).
+    pub state: RowState,
+    /// The row's height, from the level's own [`super::viewport::RowHeights`].
+    pub height: f32,
+    /// The row's three acts: the press, the double-click, and the right-press.
+    pub handlers: &'a RowHandlers,
+    /// The row's hover controls (design D3), `None` while the row offers
+    /// none. The level places them; the base's shared painter puts them beside
+    /// the row button.
+    pub actions: Option<Element>,
+}
 
 /// The cells one level paints beside the shared ones (design D2, D3).
 pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
@@ -106,6 +127,12 @@ impl<Key, Extra> ListRow<Key, Extra> {
             hover_actions: self.hover_actions,
             extra: self.extra,
         }
+    }
+}
+
+impl private::RowPainter for () {
+    fn paint_row(_paint: &LevelRow<'_, Self>) -> Option<Element> {
+        None
     }
 }
 

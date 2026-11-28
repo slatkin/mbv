@@ -38,7 +38,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
-use crate::window::components::list::row::{RowFill, RowState};
+use crate::window::components::list::private::RowPainter;
+use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
@@ -80,7 +81,7 @@ const SELECTED_RADIUS_PX: f32 = 4.0;
 /// The host is a component, so its cursor reveal is a hook of the row's own
 /// scope, never a hook of the shell's loop.
 #[component]
-pub(super) fn RowHost<Extra: RowExtra>(
+pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     row: ListRow<GuiRowKey, Extra>,
     state: RowState,
     subtree: SubtreeFacts,
@@ -93,10 +94,30 @@ pub(super) fn RowHost<Extra: RowExtra>(
         GuiRowRole::Heading => heading(&row.cells.title),
         GuiRowRole::Field => field(&row, subtree, height),
         GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
-            if row.depth == 0 {
-                flat(&row, state, subtree, height, reveal, &sender)
-            } else {
-                nested(&row, state, subtree, height, reveal, &sender)
+            // The three acts and the hover controls, shared by the level's own
+            // painter and the base's two (design D3, D7): one construction,
+            // whichever painter the level names.
+            let handlers = RowHandlers::new(&row, state, &sender);
+            let actions = hover_actions::hover_actions(
+                &row.hover_actions,
+                &row.key,
+                state.open.unwrap_or(false),
+                &row.cells.title,
+                &sender,
+            );
+            let paint = LevelRow {
+                row: &row,
+                state,
+                height,
+                handlers: &handlers,
+                actions: actions.clone(),
+            };
+            match Extra::paint_row(&paint) {
+                Some(painted) => painted,
+                None if row.depth == 0 => {
+                    flat(&row, state, subtree, height, reveal, &handlers, actions)
+                }
+                None => nested(&row, state, subtree, height, reveal, &handlers, actions),
             }
         }
     }
@@ -164,7 +185,8 @@ fn flat<Extra: RowExtra>(
     subtree: SubtreeFacts,
     height: f32,
     reveal: Signal<Option<Event<MountedData>>>,
-    sender: &RowSender,
+    handlers: &RowHandlers,
+    actions: Option<Element>,
 ) -> Element {
     let divider = if subtree.shows_children {
         0.0
@@ -204,15 +226,10 @@ fn flat<Extra: RowExtra>(
     );
     let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
-    let handlers = RowHandlers::new(row, state, sender);
-    let actions = hover_actions::hover_actions(
-        &row.hover_actions,
-        &row.key,
-        state.open.unwrap_or(false),
-        &row.cells.title,
-        sender,
-    );
     let mut reveal = reveal;
+    let press = handlers.press;
+    let double = handlers.double;
+    let context = handlers.context;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -221,9 +238,9 @@ fn flat<Extra: RowExtra>(
                 "type": "button",
                 class: "{row_class}",
                 style: "{row_style}",
-                onclick: move |_| handlers.press.call(()),
-                ondoubleclick: move |_| handlers.double.call(()),
-                oncontextmenu: move |event: MouseEvent| handlers.context.call(event),
+                onclick: move |_| press.call(()),
+                ondoubleclick: move |_| double.call(()),
+                oncontextmenu: move |event: MouseEvent| context.call(event),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 ..row_markers(row, state),
                 {thumb}
@@ -249,7 +266,8 @@ fn nested<Extra: RowExtra>(
     subtree: SubtreeFacts,
     height: f32,
     reveal: Signal<Option<Event<MountedData>>>,
-    sender: &RowSender,
+    handlers: &RowHandlers,
+    actions: Option<Element>,
 ) -> Element {
     let parent = row.role == GuiRowRole::Branch;
     let divider = if subtree.tail { ROW_DIVIDER_PX } else { 0.0 };
@@ -316,15 +334,10 @@ fn nested<Extra: RowExtra>(
     };
     let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
-    let handlers = RowHandlers::new(row, state, sender);
-    let actions = hover_actions::hover_actions(
-        &row.hover_actions,
-        &row.key,
-        state.open.unwrap_or(false),
-        &row.cells.title,
-        sender,
-    );
     let mut reveal = reveal;
+    let press = handlers.press;
+    let double = handlers.double;
+    let context = handlers.context;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -333,9 +346,9 @@ fn nested<Extra: RowExtra>(
                 "type": "button",
                 class: "{row_class}",
                 style: "{row_style}",
-                onclick: move |_| handlers.press.call(()),
-                ondoubleclick: move |_| handlers.double.call(()),
-                oncontextmenu: move |event: MouseEvent| handlers.context.call(event),
+                onclick: move |_| press.call(()),
+                ondoubleclick: move |_| double.call(()),
+                oncontextmenu: move |event: MouseEvent| context.call(event),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 ..row_markers(row, state),
                 {body}
@@ -355,18 +368,19 @@ fn nested<Extra: RowExtra>(
 /// right-press picks the row as a press does and opens its menu, which the core
 /// resolves — the window keeps the pointer point the popover paints at, because
 /// the core never sees a coordinate.
-struct RowHandlers {
+#[derive(Clone, Debug)]
+pub struct RowHandlers {
     /// The row's press: it picks the row.
-    press: Callback<()>,
+    pub press: Callback<()>,
     /// The row's double-click: the toggle of a tree parent, or the activation.
-    double: Callback<()>,
+    pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
-    context: Callback<MouseEvent>,
+    pub context: Callback<MouseEvent>,
 }
 
 impl RowHandlers {
     /// The row's three acts, each stamped with the list and the core's row key.
-    fn new<Extra: RowExtra>(
+    pub fn new<Extra: RowExtra>(
         row: &ListRow<GuiRowKey, Extra>,
         state: RowState,
         sender: &RowSender,
@@ -447,7 +461,7 @@ fn row_markers<Extra: RowExtra>(
 }
 
 /// The role's word in the painted structure.
-fn role_name(role: GuiRowRole) -> &'static str {
+pub(super) fn role_name(role: GuiRowRole) -> &'static str {
     match role {
         GuiRowRole::Root => "root",
         GuiRowRole::Branch => "branch",
@@ -476,14 +490,14 @@ fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
 /// The host box's style: the row's fill as `--row-fill`, which the row button
 /// and the hover controls' cover both read, and the divider's width as
 /// `--row-divider`, which the cover stops above.
-fn row_host_style(fill: &str, divider_px: f32) -> String {
+pub(super) fn row_host_style(fill: &str, divider_px: f32) -> String {
     format!("height: 100%; --row-fill: {fill}; --row-divider: {divider_px}px;")
 }
 
 /// The row's fill (design D3, D10): the active fill, then the selection or the
 /// mark, then the stripe, then the level's rest fill. The level changes the
 /// values of the four tokens at its root; the mechanic stays here.
-fn row_fill(state: RowState, nested: bool) -> String {
+pub(super) fn row_fill(state: RowState, nested: bool) -> String {
     match state.fill {
         RowFill::Active => "var(--list-row-fill-active)".to_owned(),
         RowFill::Selected | RowFill::Marked => "var(--list-row-fill-selected)".to_owned(),

@@ -30,12 +30,28 @@ mod row;
 mod sink;
 mod source;
 pub mod viewport;
+pub mod workspace;
 
 /// The seal (design D2): only the modules inside `list` can implement the
 /// level traits, so no consumer can name itself a list or a list's cells.
 mod private {
     /// The sealed supertrait of [`super::ListSource`] and [`super::RowExtra`].
     pub trait Sealed {}
+
+    /// The level whose rows keep their own look (design D2, D3, D4): a
+    /// painter that replaces the base's shared cells for a row. Only a level
+    /// names one — the Workspace table's column grid — and the painter is the
+    /// level's own, so it stays inside the level's module. The trait lives in
+    /// this seal, so only the levels can name it.
+    pub trait RowPainter: super::row::RowExtra {
+        /// Paint the row's whole content instead of the base's shared cells,
+        /// or `None` to keep the shared cells. The paint is sealed
+        /// ([`LevelRow`](super::row::LevelRow)), so the painter reads the
+        /// base's facts and names none of its own.
+        fn paint_row(
+            paint: &super::row::LevelRow<'_, Self>,
+        ) -> Option<dioxus_native::prelude::Element>;
+    }
 }
 
 pub use caps::{ListCap, ListCaps};
@@ -43,3 +59,4 @@ pub use library::{LibraryListView, LibraryTreeView};
 pub use row::{ListRow, RowExtra, RowFill, RowState, painted_state, role_takes_press};
 pub use sink::ListSink;
 pub use source::ListSource;
+pub use workspace::WorkspaceView;

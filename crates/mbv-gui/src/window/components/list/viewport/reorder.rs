@@ -26,6 +26,7 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiListAct, GuiRowAnchor};
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::scroll::ListScroll;
@@ -252,7 +253,7 @@ pub(super) struct RowDrag<Extra> {
     pub(super) art: Option<Element>,
 }
 
-impl<Extra: RowExtra> ReorderCapability<Extra> {
+impl<Extra: RowExtra + RowPainter> ReorderCapability<Extra> {
     /// The capability of one list paint: its marker, its measured top edge, the
     /// scroll store the drag resolves the pointer against, and the window's drag
     /// gesture when the tree provides one.
@@ -325,7 +326,7 @@ fn resolve(
 /// The drag's painted parts, inside the anchored row's box (design D9): the
 /// insertion line at the row's top or bottom edge, and the ghost card at the
 /// line. `None` while no drag runs or the drop anchors on another row.
-pub(super) fn reorder_art<Extra: RowExtra>(
+pub(super) fn reorder_art<Extra: RowExtra + RowPainter>(
     marker: Option<&ReorderMarker<Extra>>,
     anchor: &GuiRowKey,
     height: f32,

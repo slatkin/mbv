@@ -82,7 +82,7 @@ impl<Key: 'static> ListSink<Key> {
 /// row host sends through, because the shell maps the level's key to a
 /// [`GuiRowKey`] before the row paints.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct RowSender {
+pub struct RowSender {
     /// The list instance every act belongs to.
     list: GuiListId,
     /// Send one act for this list to the core.
