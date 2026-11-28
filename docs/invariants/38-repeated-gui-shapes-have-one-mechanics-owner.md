@@ -72,20 +72,31 @@ own rsx to a shared part. Every earlier partial migration passed through an
   resolve the intents per destination.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
-  mark), `RowHoverActions`, `HeaderIconButton`, `QueueRowMenu`,
-  `ChooserMenu`, `TreeGuide`, and `toast_stack`.
-- The level tree of rule 2 does not exist yet. The failure list below records
-  every surface that still paints its own copy; each task of the change that
-  moves a surface removes its line.
+  mark), `RowHoverActions`, `TreeGuide`, and `toast_stack`. The level
+  modules own the rest: CONTROL BASE (`control/`), FIELD BASE (`field/`),
+  POPUP BASE's MENU and DIALOG (`popup/`), BAR BASE (`bar/`), SETTINGS ROW
+  (`settings_row.rs`), PANEL BASE (`panel/`), LIST BASE (`list.rs`,
+  `list/`), and LIBRARY LIST (`list/library/`), whose FLAT view the mounted
+  destinations paint.
+- The level tree of rule 2 exists for the levels the change has built:
+  CONTROL BASE, FIELD BASE, POPUP BASE (→ MENU, DIALOG), BAR BASE,
+  SETTINGS ROW, PANEL BASE, LIST BASE, and LIBRARY LIST (→ FLAT). HERO BASE,
+  the QUEUE level, and the Workspace-table level do not exist yet. The
+  failure list below records every surface that still paints its own copy;
+  each task of the change that moves a surface removes its line.
 
 ## Where it currently fails
 
-- The Library lists: six painters (`LibraryList`, `LibraryShowsList`,
-  `LibraryHomeList`, `LibraryLetteredList`, the Playlists tree in
-  `playlists_panel`, and the Queue list in `queue_panel`) each compose the
-  shared row parts into their own list mechanics.
-- The viewports: three of them — the Library virtual window, the core-owned
-  Queue viewport, and the full-render Playlists and Workspace lists.
+- The Library lists: four painters — the Music `LibraryList`, the Shows All
+  tree `LibraryShowsList`, the Playlists tree in `playlists_panel`, and the
+  Queue list in `queue_panel` — each compose the shared row parts into their
+  own list mechanics. The flat destinations (Home, the plain Emby library and
+  its Favourites view, Audiobooks, Podcasts, Feeds, the Shows New, Upcoming,
+  and Favourites views, and the Search results) paint LIBRARY LIST.
+- The viewports: LIST BASE owns one (`list/viewport.rs`), and three copies
+  remain — the `library_virtual_list` shell that the Music `LibraryList` and
+  the Shows All tree still paint, the core-owned Queue viewport, and the
+  full-render Playlists and Workspace lists.
 - The Queue: `queue_panel` (with `row`, `row_cells`, `geometry`) and
   `folded_queue` paint their own rows, fills, and reports, and the core owns
   the viewport, hover, and drag state that D11 gives the window.
@@ -99,11 +110,10 @@ own rsx to a shared part. Every earlier partial migration passed through an
   slots.
 - The controls: the button-shaped controls (button, icon button, text button, tab, pill,
   switch, checkbox, pick button, hover action) paint CONTROL BASE, and their moved sites no
-  longer build a second copy. What still fails: five files build their own `input`
-  (`library_filter_field`, `library_search_control`, `settings_field`, the `library_dropdown`
-  filter, `playlists_panel`) until tasks 4.8 and 7.4 move them onto FIELD BASE, and raw
-  `button {` paint remains where its owning level has not taken it yet — the row and hero
-  composites their own bullets name.
+  longer build a second copy. What still fails: the playlists rename input in `playlists_panel`
+  builds its own `input` until task 7.4 moves it onto FIELD BASE, and raw
+  `button {` paint remains where its owning level has not taken it yet — the
+  row, hero, and workspace composites their own bullets name.
 - The panels: the `queue_playback_panel` frame still owns its own panel mechanics.
 - The input: two systems — the Library's Dioxus handlers, Blitz hover, and
   pointer markers, versus the region sets (`window/layout/region_set.rs`)
@@ -112,6 +122,6 @@ own rsx to a shared part. Every earlier partial migration passed through an
   scrubber seek, each with its own state machine.
 - The destinations in the window: per-destination bridge frames
   (`bridge/frame/library/`, `bridge/frame/playlists.rs`), per-destination
-  window state and key files (`window/library/`, about 3,000 lines), and 53
+  window state and key files (`window/library/`, about 11,700 lines), and 45
   `GuiLibraryCommand` variants plus 9 `GuiPlaylistsCommand` variants that
   name destination acts the neutral intents should carry.
