@@ -339,3 +339,6 @@ fn body_row(index: usize, row: &GuiEntryRow, playing: Option<&str>) -> GuiListRo
     neutral.art = None;
     neutral
 }
+
+#[cfg(test)]
+mod tests;
