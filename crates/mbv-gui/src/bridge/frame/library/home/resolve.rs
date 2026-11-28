@@ -12,17 +12,22 @@
 //!
 //! The acts the window runs itself resolve to `None`: Home carries no open
 //! control, no rename draft, and no dropdown, and the rows-in-view report
-//! belongs to LIST BASE (design D3). The Hero's acts are task 3.6's, so this
-//! module resolves the destination's own list only.
+//! belongs to LIST BASE (design D3).
+//!
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play and Enqueue run
+//! the selected row's commands, its heart flips the item's favourite, and it
+//! paints no body band.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::{GuiHomeRowId, GuiLibraryCommand};
 use crate::gui_core::GuiLibraryMenuRow;
 
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use super::{
-    GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame, GuiHomeRowIdFrame, GuiHomeRowKindFrame,
-    home_row_key,
+    GuiHomeDetail, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame, GuiHomeRowIdFrame,
+    GuiHomeRowKindFrame, home_row_key,
 };
 
 /// The command a Home list act runs today (design D7, task 3.3).
@@ -134,5 +139,53 @@ fn item_row<'a>(list: &'a GuiHomeList, key: &GuiRowKey) -> Option<&'a GuiHomeIte
     })
 }
 
+/// The command a Home Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the action names no control the
+/// Hero paints, the carried detail holds no Hero or no selected row (the Hero's
+/// controls paint only while both do), the act is the favourite toggle and the
+/// item supports no favourite, or the act is a body act, which Home's Hero — a
+/// Hero with no body band — never sends.
+#[must_use]
+pub fn resolve_hero(detail: &GuiHomeDetail, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(detail, id),
+        GuiHeroAct::SetFavourite(favourite) => set_favourite(detail, *favourite),
+        // Home's Hero paints no body band, so it sends no body act.
+        GuiHeroAct::Body(_) => None,
+    }
+}
+
+/// The Hero's action row (design D12): Play and Enqueue run the selected row's
+/// commands, the ones the row's own keys run.
+fn hero_action(detail: &GuiHomeDetail, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
+    let row = selected_row(detail)?;
+    match id.as_str() {
+        HERO_PLAY => Some(GuiLibraryCommand::HomePlay { row }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::HomeQueue { row }),
+        _ => None,
+    }
+}
+
+/// The selected row the Hero's controls name: the row the frame painted, only
+/// while the frame also carries a Hero.
+fn selected_row(detail: &GuiHomeDetail) -> Option<GuiHomeRowId> {
+    detail.hero.as_ref()?;
+    detail.selected.as_ref().map(GuiHomeRowId::from)
+}
+
+/// The favourite heart (emby-favourites design D10): the write carries the state
+/// the act names, and an item that supports no favourite paints no heart, so no
+/// press sends one.
+fn set_favourite(detail: &GuiHomeDetail, favourite: bool) -> Option<GuiLibraryCommand> {
+    let heart = detail.hero.as_ref()?.heart.as_ref()?;
+    Some(GuiLibraryCommand::SetFavourite {
+        item_id: heart.item_id.clone(),
+        favourite,
+    })
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

@@ -16,17 +16,19 @@
 //! belongs to LIST BASE (design D3). A book is no collection, so its row offers
 //! Play and Enqueue alone and a Shuffle act runs nothing.
 //!
-//! The Hero's acts are task 3.6's, so this module resolves the destination's
-//! own list only. That boundary matters here: the Hero's Chapters body rows
-//! resolve `AbsPlayChapter`, a command this list's vocabulary does not carry, so
-//! they cannot resolve as list acts at all.
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6). That boundary matters
+//! here: the Hero's Chapters body rows resolve `AbsPlayChapter`, a command this
+//! list's vocabulary does not carry, so they cannot resolve as list acts at
+//! all.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryMenuRow;
 
-use super::{GuiAudiobooksList, GuiAudiobooksRowFrame};
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
+use super::{GuiAudiobooksDetail, GuiAudiobooksList, GuiAudiobooksRowFrame};
 
 /// The command an Audiobooks list act runs today (design D7, task 3.4).
 ///
@@ -127,5 +129,126 @@ fn item_row<'a>(list: &'a GuiAudiobooksList, key: &GuiRowKey) -> Option<&'a GuiA
     list.rows.iter().find(|row| row.id == key.as_str())
 }
 
+/// The command an Audiobooks Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the action names no control the
+/// Hero paints, the carried detail holds no Hero or no selected book (the Hero's
+/// controls paint only while both do), the body act names no chapter of the
+/// carried workspace, the body offers no such control, or the act is the
+/// favourite toggle, which the book Hero paints no heart for.
+#[must_use]
+pub fn resolve_hero(
+    list: &GuiAudiobooksList,
+    detail: &GuiAudiobooksDetail,
+    act: &GuiHeroAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(list, detail, id),
+        // The book Hero paints no favourite heart, so no press sends one.
+        GuiHeroAct::SetFavourite(_) => None,
+        GuiHeroAct::Body(act) => body_act(list, detail, act),
+    }
+}
+
+/// The Hero's action row (design D12): Play and Enqueue name the picked book's
+/// own stable id.
+fn hero_action(
+    list: &GuiAudiobooksList,
+    detail: &GuiAudiobooksDetail,
+    id: &GuiHeroActionId,
+) -> Option<GuiLibraryCommand> {
+    let item_id = selected_row(detail)?;
+    match id.as_str() {
+        HERO_PLAY => Some(GuiLibraryCommand::AbsPlay {
+            lib_idx: list.lib_idx,
+            item_id,
+        }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::AbsQueue {
+            lib_idx: list.lib_idx,
+            item_id,
+        }),
+        _ => None,
+    }
+}
+
+/// The selected book the Hero's controls name: the book the frame painted, only
+/// while the frame also carries a Hero.
+fn selected_row(detail: &GuiAudiobooksDetail) -> Option<String> {
+    detail.hero.as_ref()?;
+    detail.selected.clone()
+}
+
+/// The Hero's body acts (design D5): the body is the book's chapter Workspace,
+/// whose rows play the chapter they name. A press selects nothing — the
+/// Workspace keeps no cursor — a chapter has no Add path, so it offers no
+/// Enqueue, and the body paints no row menu, no header control, no open control,
+/// and no rename draft.
+fn body_act(
+    list: &GuiAudiobooksList,
+    detail: &GuiAudiobooksDetail,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Activate(key) => body_play(list, detail, key),
+        GuiListAct::RowAction(key, action) => body_row_action(list, detail, key, *action),
+        // The Workspace keeps no cursor, so a press changes nothing; it paints
+        // no row menu and no header control, carries no open control and no
+        // rename draft, and its rows-in-view report belongs to LIST BASE.
+        GuiListAct::Press(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Menu(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Header(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// The body's play: the chapter's own command, which the Workspace row's play
+/// gesture sends today. A detail with no selected book names no book to play in,
+/// so it runs nothing.
+fn body_play(
+    list: &GuiAudiobooksList,
+    detail: &GuiAudiobooksDetail,
+    key: &GuiRowKey,
+) -> Option<GuiLibraryCommand> {
+    let chapter = body_chapter(detail, key)?;
+    let book_id = detail.selected.clone()?;
+    Some(GuiLibraryCommand::AbsPlayChapter {
+        lib_idx: list.lib_idx,
+        book_id,
+        chapter,
+    })
+}
+
+/// The body's hover controls: Play plays the chapter, and a chapter has no Add
+/// path, so it offers no Enqueue, no Shuffle, and no Delete.
+fn body_row_action(
+    list: &GuiAudiobooksList,
+    detail: &GuiAudiobooksDetail,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    match action {
+        GuiRowActionId::Play => body_play(list, detail, key),
+        GuiRowActionId::Enqueue | GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
+/// The chapter the Hero's body carries under `key` (design D5): the row's stable
+/// Service discriminator, which the projection mints as the row key. A key the
+/// carried workspace no longer holds names no chapter.
+fn body_chapter(detail: &GuiAudiobooksDetail, key: &GuiRowKey) -> Option<usize> {
+    let workspace = detail.hero.as_ref()?.workspace.as_ref()?;
+    let chapter = key.as_str().parse::<usize>().ok()?;
+    workspace
+        .rows
+        .iter()
+        .any(|row| row.chapter == chapter)
+        .then_some(chapter)
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

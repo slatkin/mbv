@@ -142,14 +142,19 @@ pub(super) const VIEW_CHOICE_ID: &str = "view";
 /// The choice id the Hero body's season dropdown carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the select-season
 /// command.
-const SEASONS_CHOICE_ID: &str = "seasons";
+pub(super) const SEASONS_CHOICE_ID: &str = "seasons";
 
 /// The word the season dropdown's trigger paints while no season is selected.
 const NO_SEASON_LABEL: &str = "Season";
 
+/// The Hero's action ids (design D5, D7): the resolver matches these strings,
+/// so the id the frame mints and the command it means cannot drift.
+pub(super) const HERO_PLAY: &str = "play";
+pub(super) const HERO_ENQUEUE: &str = "enqueue";
+
 /// The Hero's actions, in paint order (design D5): the stable id the core
 /// resolves and the label the control paints.
-const HERO_ACTIONS: [(&str, &str); 2] = [("play", "Play"), ("enqueue", "Enqueue")];
+const HERO_ACTIONS: [(&str, &str); 2] = [(HERO_PLAY, "Play"), (HERO_ENQUEUE, "Enqueue")];
 
 /// The word the body list's header names (design D4): the table's accessible
 /// name today.

@@ -17,7 +17,7 @@ use crate::bridge::frame::hero::GuiHeroFactsFrame;
 mod neutral;
 mod resolve;
 
-pub use self::resolve::resolve;
+pub use self::resolve::{resolve, resolve_hero};
 
 /// The Feeds destination's list part (add-gui-library-panel design D12, row
 /// 11.1; `gui-change-driven-sections` design D8): the subscription selector and

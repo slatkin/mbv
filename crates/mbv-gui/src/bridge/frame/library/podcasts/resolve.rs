@@ -18,19 +18,19 @@
 //! collection, so its row offers Play and Enqueue alone and a Shuffle act runs
 //! nothing.
 //!
-//! The Hero's acts are task 3.6's, so this module resolves the destination's
-//! own list only. Podcasts paints no Hero body band, so no body list act
-//! exists here to leave out.
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6). Podcasts paints no Hero
+//! body band, so no body list act exists there.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::super::collections::GuiCollectionsFrame as _;
 use super::super::entry_list::GuiEntryRowFrame;
-use super::GuiPodcastsList;
-use super::neutral::COLLECTIONS_CHOICE_ID;
+use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
+use super::{GuiPodcastsDetail, GuiPodcastsList};
 
 /// The command a Podcasts list act runs today (design D7, task 3.4).
 ///
@@ -142,5 +142,56 @@ fn item_row<'a>(list: &'a GuiPodcastsList, key: &GuiRowKey) -> Option<&'a GuiEnt
     list.rows.iter().find(|row| row.id == key.as_str())
 }
 
+/// The command a Podcasts Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the action names no control the
+/// Hero paints, the carried detail holds no Hero or no selected episode (the
+/// Hero's controls paint only while both do), the act is the favourite toggle,
+/// which the episode Hero paints no heart for, or the act is a body act, which
+/// this Hero — a Hero with no body band — never sends.
+#[must_use]
+pub fn resolve_hero(
+    list: &GuiPodcastsList,
+    detail: &GuiPodcastsDetail,
+    act: &GuiHeroAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(list, detail, id),
+        // The episode Hero paints no favourite heart and no body band, so
+        // neither act reaches a control.
+        GuiHeroAct::SetFavourite(_) | GuiHeroAct::Body(_) => None,
+    }
+}
+
+/// The Hero's action row (design D12): Play and Enqueue name the picked
+/// episode's own stable id.
+fn hero_action(
+    list: &GuiPodcastsList,
+    detail: &GuiPodcastsDetail,
+    id: &GuiHeroActionId,
+) -> Option<GuiLibraryCommand> {
+    let item_id = selected_row(detail)?;
+    match id.as_str() {
+        HERO_PLAY => Some(GuiLibraryCommand::PodcastsPlay {
+            lib_idx: list.lib_idx,
+            item_id,
+        }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::PodcastsQueue {
+            lib_idx: list.lib_idx,
+            item_id,
+        }),
+        _ => None,
+    }
+}
+
+/// The selected episode the Hero's controls name: the episode the frame
+/// painted, only while the frame also carries a Hero.
+fn selected_row(detail: &GuiPodcastsDetail) -> Option<String> {
+    detail.hero.as_ref()?;
+    detail.selected.clone()
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

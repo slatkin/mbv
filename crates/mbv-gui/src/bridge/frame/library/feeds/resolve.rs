@@ -17,20 +17,20 @@
 //! collection, so its row offers Play and Enqueue alone and a Shuffle act runs
 //! nothing.
 //!
-//! The Hero's acts are task 3.6's, so this module resolves the destination's
-//! own list only. The Hero's Entries body list paints the same entry rows under
-//! the same keys, so its acts would resolve through these same functions — but
-//! they arrive as Hero acts, which that task owns.
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6). The Hero's Entries body
+//! list paints the same entry rows under the same keys, so its acts resolve
+//! through these same functions — they arrive as Hero acts.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::super::collections::GuiCollectionsFrame as _;
 use super::super::entry_list::GuiEntryRowFrame;
-use super::GuiFeedsList;
-use super::neutral::COLLECTIONS_CHOICE_ID;
+use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
+use super::{GuiFeedsDetail, GuiFeedsList};
 
 /// The command a Feeds list act runs today (design D7, task 3.4).
 ///
@@ -133,5 +133,103 @@ fn item_row<'a>(list: &'a GuiFeedsList, key: &GuiRowKey) -> Option<&'a GuiEntryR
     list.rows.iter().find(|row| row.id == key.as_str())
 }
 
+/// The command a Feeds Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the action names no control the
+/// Hero paints, the carried detail holds no Hero or no selected entry (the
+/// Hero's controls paint only while both do), the body act names no entry of the
+/// carried list, the body offers no such control, or the act is the favourite
+/// toggle, which the entry Hero paints no heart for.
+#[must_use]
+pub fn resolve_hero(
+    list: &GuiFeedsList,
+    detail: &GuiFeedsDetail,
+    act: &GuiHeroAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(detail, id),
+        // The entry Hero paints no favourite heart, so no press sends one.
+        GuiHeroAct::SetFavourite(_) => None,
+        GuiHeroAct::Body(act) => body_act(list, act),
+    }
+}
+
+/// The Hero's action row (design D12, row 11.1): Play and Enqueue name the
+/// picked entry's own stable id.
+fn hero_action(detail: &GuiFeedsDetail, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
+    let item_id = selected_row(detail)?;
+    match id.as_str() {
+        HERO_PLAY => Some(GuiLibraryCommand::FeedsPlay { item_id }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::FeedsQueue { item_id }),
+        _ => None,
+    }
+}
+
+/// The selected entry the Hero's controls name: the entry the frame painted,
+/// only while the frame also carries a Hero.
+fn selected_row(detail: &GuiFeedsDetail) -> Option<String> {
+    detail.hero.as_ref()?;
+    detail.selected.clone()
+}
+
+/// The Hero's body acts (design D5): the body is the subscription's entry
+/// Workspace, whose press selects the entry and whose play and queue run the
+/// row's own commands. The body paints no row menu and no header control, and an
+/// entry is no collection, so it offers no Shuffle and no Delete.
+fn body_act(list: &GuiFeedsList, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => body_select(list, key),
+        GuiListAct::Activate(key) => body_play(list, key),
+        GuiListAct::RowAction(key, action) => body_row_action(list, key, *action),
+        // The body paints no row menu and no header control, carries no open
+        // control, no dropdown, and no rename draft, and its rows-in-view report
+        // belongs to LIST BASE.
+        GuiListAct::Toggle(..)
+        | GuiListAct::Menu(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Header(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// The body's press selects the entry the Hero shows, through the same command
+/// the lettered list's press sends. A key the carried list no longer holds names
+/// no entry.
+fn body_select(list: &GuiFeedsList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::FeedsSelect {
+        row: row.id.clone(),
+    })
+}
+
+/// The body's play: the entry's own command, which the Workspace row's play
+/// gesture sends today.
+fn body_play(list: &GuiFeedsList, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    item_row(list, key).map(|row| GuiLibraryCommand::FeedsPlay {
+        item_id: row.id.clone(),
+    })
+}
+
+/// The body's hover controls: Play plays the entry and Enqueue appends it, and
+/// an entry is no collection, so it offers no Shuffle and no Delete.
+fn body_row_action(
+    list: &GuiFeedsList,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let row = item_row(list, key)?;
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::FeedsPlay {
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::FeedsQueue {
+            item_id: row.id.clone(),
+        }),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

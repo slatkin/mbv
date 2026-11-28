@@ -38,6 +38,7 @@ mod search;
 mod shows;
 
 pub use self::audiobooks::resolve as resolve_audiobooks;
+pub use self::audiobooks::resolve_hero as resolve_audiobooks_hero;
 pub use self::audiobooks::{
     GuiAudiobooksChapterRowFrame, GuiAudiobooksDetail, GuiAudiobooksHeroFrame, GuiAudiobooksList,
     GuiAudiobooksRowFrame, GuiAudiobooksWorkspaceFrame,
@@ -45,21 +46,26 @@ pub use self::audiobooks::{
 pub use self::collections::{ALL_KEY, GuiCollectionEntry, GuiCollections, GuiCollectionsFrame};
 pub use self::detail::GuiLibraryDetail;
 pub use self::emby::resolve as resolve_emby;
+pub use self::emby::resolve_hero as resolve_emby_hero;
 pub use self::emby::{
     GuiEmbyDetail, GuiEmbyHeroFrame, GuiEmbyList, GuiEmbyRowFrame, GuiEmbyRowKindFrame,
 };
 pub use self::entry_list::GuiEntryRowFrame;
 pub use self::favourites::resolve as resolve_favourites;
+pub use self::favourites::resolve_hero as resolve_favourites_hero;
 pub use self::favourites::{GuiFavouritesList, GuiFavouritesListContext};
 pub use self::feeds::resolve as resolve_feeds;
+pub use self::feeds::resolve_hero as resolve_feeds_hero;
 pub use self::feeds::{GuiFeedsDetail, GuiFeedsHeroFrame, GuiFeedsList};
 pub use self::home::resolve as resolve_home;
+pub use self::home::resolve_hero as resolve_home_hero;
 pub use self::home::{
     GuiHomeDetail, GuiHomeHeroFrame, GuiHomeItemRowFrame, GuiHomeList, GuiHomeRowFrame,
     GuiHomeRowIdFrame, GuiHomeRowKindFrame, home_row_key,
 };
 pub use self::list::{GuiDestinationList, GuiLibraryList};
 pub use self::music::resolve as resolve_music;
+pub use self::music::resolve_hero as resolve_music_hero;
 pub use self::music::{
     GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroFrame, GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicListContext,
@@ -67,9 +73,12 @@ pub use self::music::{
     gui_artist_row_id,
 };
 pub use self::podcasts::resolve as resolve_podcasts;
+pub use self::podcasts::resolve_hero as resolve_podcasts_hero;
 pub use self::podcasts::{GuiPodcastsDetail, GuiPodcastsHeroFrame, GuiPodcastsList};
+pub use self::search::resolve as resolve_search;
 pub use self::search::{GuiSearchFrame, GuiSearchRowFrame};
 pub use self::shows::resolve as resolve_shows;
+pub use self::shows::resolve_hero as resolve_shows_hero;
 pub use self::shows::{
     GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsHeroFrame, GuiShowsList, GuiShowsRowFrame,
     GuiShowsSeasonFrame, GuiShowsSeasonPillFrame, GuiShowsSeriesFrame, GuiShowsWorkspaceFrame,

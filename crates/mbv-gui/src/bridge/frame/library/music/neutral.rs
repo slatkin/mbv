@@ -87,12 +87,18 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// artist.
 const EMPTY_LIST_TEXT: &str = "No artists";
 
+/// The Hero's action ids (design D5, D7): the resolver matches these strings,
+/// so the id the frame mints and the command it means cannot drift.
+pub(super) const HERO_PLAY: &str = "play";
+pub(super) const HERO_SHUFFLE: &str = "shuffle";
+pub(super) const HERO_ENQUEUE: &str = "enqueue";
+
 /// The Hero's actions, in paint order (design D5): the stable id the core
 /// resolves and the label the control paints.
 const HERO_ACTIONS: [(&str, &str); 3] = [
-    ("play", "Play"),
-    ("shuffle", "Shuffle"),
-    ("enqueue", "Enqueue"),
+    (HERO_PLAY, "Play"),
+    (HERO_SHUFFLE, "Shuffle"),
+    (HERO_ENQUEUE, "Enqueue"),
 ];
 
 /// The word a Workspace body's header row names (design D4): the table's

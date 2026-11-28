@@ -11,19 +11,22 @@
 //! `None`, exactly as the window's own press, play, queue, and menu paths skip
 //! it.
 //!
-//! The Hero's body is the other Shows list, and its acts — the season dropdown
-//! and the episode rows — are the Hero acts of task 3.6. This module resolves
-//! the destination's own list only, so a `Choose` naming the body's season
-//! dropdown runs nothing here.
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6): the Hero's Play and
+//! Enqueue act on the selected season while the series Hero paints its episode
+//! body and on the selected row otherwise, its heart flips the item's favourite,
+//! and its body — the other Shows list — resolves the season dropdown and the
+//! episode rows. So a `Choose` naming the body's season dropdown runs nothing
+//! in [`resolve`], which resolves the destination's own list only.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::{GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView};
 
-use super::neutral::VIEW_CHOICE_ID;
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY, SEASONS_CHOICE_ID, VIEW_CHOICE_ID};
 use super::{
-    GuiShowsEpisodeRowFrame, GuiShowsList, GuiShowsRowFrame, GuiShowsSeasonFrame,
+    GuiShowsDetail, GuiShowsEpisodeRowFrame, GuiShowsList, GuiShowsRowFrame, GuiShowsSeasonFrame,
     GuiShowsSeriesFrame, gui_season_row_id, gui_series_row_id,
 };
 
@@ -234,5 +237,158 @@ fn list_row<'a>(list: &'a GuiShowsList, key: &GuiRowKey) -> Option<ShowsListRow<
         .map(ShowsListRow::Flat)
 }
 
+/// The command a Shows Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the action names no control the
+/// Hero paints, the Hero's target names no item (no selected row and no selected
+/// season), the body act names no episode or season of the carried workspace, or
+/// the act is one the Hero carries no control for.
+#[must_use]
+pub fn resolve_hero(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    act: &GuiHeroAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(list, detail, id),
+        GuiHeroAct::SetFavourite(favourite) => set_favourite(detail, *favourite),
+        GuiHeroAct::Body(act) => body_act(list, detail, act),
+    }
+}
+
+/// The Hero's action row (design D12): Play and Enqueue act on the item the Hero
+/// names.
+fn hero_action(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    id: &GuiHeroActionId,
+) -> Option<GuiLibraryCommand> {
+    let item_id = action_target(detail)?;
+    match id.as_str() {
+        HERO_PLAY => Some(play(list.lib_idx, &item_id)),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::ShowsQueue {
+            lib_idx: list.lib_idx,
+            item_id,
+        }),
+        _ => None,
+    }
+}
+
+/// The item the Hero's buttons act on (Q6 of the Hero look audit): the selected
+/// season on a series Hero, and the selected row on an episode Hero — a season
+/// is a folder, so the shared folder paths expand it.
+fn action_target(detail: &GuiShowsDetail) -> Option<String> {
+    match detail
+        .hero
+        .as_ref()
+        .and_then(|hero| hero.workspace.as_ref())
+    {
+        None => detail.selected.clone(),
+        Some(workspace) => workspace.selected_season.clone(),
+    }
+}
+
+/// The favourite heart (emby-favourites design D10): the write carries the state
+/// the act names, so the heart, the menu entry, and every held copy flip
+/// together. An item that supports no favourite paints no heart, so no press
+/// sends one.
+fn set_favourite(detail: &GuiShowsDetail, favourite: bool) -> Option<GuiLibraryCommand> {
+    let heart = detail.hero.as_ref()?.heart.as_ref()?;
+    Some(GuiLibraryCommand::SetFavourite {
+        item_id: heart.item_id.clone(),
+        favourite,
+    })
+}
+
+/// The Hero's body acts (design D5): the body is the selected season's episode
+/// Workspace, whose rows play and queue the episode they name and whose header
+/// carries the season dropdown. A press selects nothing — the Workspace keeps no
+/// cursor — and the body paints no row menu, no refresh, and no tree control.
+fn body_act(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Activate(key) => body_play(list, detail, key),
+        GuiListAct::RowAction(key, action) => body_row_action(list, detail, key, *action),
+        GuiListAct::Choose(id, key) => body_choose(list, detail, id, key),
+        // The Workspace keeps no cursor, so a press changes nothing; it paints
+        // no row menu and no header control, carries no open control and no
+        // rename draft, and its rows-in-view report belongs to LIST BASE.
+        GuiListAct::Press(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Menu(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Header(_)
+        | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// The body's play: the episode's own command, which the Workspace row's play
+/// gesture sends today.
+fn body_play(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    key: &GuiRowKey,
+) -> Option<GuiLibraryCommand> {
+    body_episode(detail, key).map(|episode_id| play(list.lib_idx, episode_id))
+}
+
+/// The body's hover controls: Play plays the episode, Enqueue appends it, and an
+/// episode is no collection, so it offers no Shuffle and no Delete.
+fn body_row_action(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let episode_id = body_episode(detail, key)?;
+    match action {
+        GuiRowActionId::Play => Some(play(list.lib_idx, episode_id)),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::ShowsQueue {
+            lib_idx: list.lib_idx,
+            item_id: episode_id.to_owned(),
+        }),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
+/// The body's header dropdown: the season selector sends the select-season
+/// command its entry names. A choice id the body paints no dropdown for, and a
+/// key that names no season of the carried workspace, run nothing.
+fn body_choose(
+    list: &GuiShowsList,
+    detail: &GuiShowsDetail,
+    id: &GuiChoiceId,
+    key: &GuiChoiceKey,
+) -> Option<GuiLibraryCommand> {
+    if id.as_str() != SEASONS_CHOICE_ID {
+        return None;
+    }
+    let workspace = detail.hero.as_ref()?.workspace.as_ref()?;
+    workspace
+        .seasons
+        .iter()
+        .any(|season| season.season_id == key.as_str())
+        .then(|| GuiLibraryCommand::ShowsSelectSeason {
+            lib_idx: list.lib_idx,
+            season_id: key.as_str().to_owned(),
+        })
+}
+
+/// The episode the Hero's body carries under `key` (design D5): the selected
+/// season's rows. A key the carried workspace no longer holds names no episode.
+fn body_episode<'a>(detail: &'a GuiShowsDetail, key: &GuiRowKey) -> Option<&'a str> {
+    let workspace = detail.hero.as_ref()?.workspace.as_ref()?;
+    workspace
+        .episodes
+        .iter()
+        .find(|episode| episode.episode_id == key.as_str())
+        .map(|episode| episode.episode_id.as_str())
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

@@ -81,9 +81,14 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// the episode list's headings keep today.
 const HEADING_KEY: &str = "podcasts-letter";
 
+/// The Hero's action ids (design D5, D7): the resolver matches these strings,
+/// so the id the frame mints and the command it means cannot drift.
+pub(super) const HERO_PLAY: &str = "play";
+pub(super) const HERO_ENQUEUE: &str = "enqueue";
+
 /// The Hero's actions, in paint order (design D5): the stable id the core
 /// resolves and the label the control paints.
-const HERO_ACTIONS: [(&str, &str); 2] = [("play", "Play"), ("enqueue", "Enqueue")];
+const HERO_ACTIONS: [(&str, &str); 2] = [(HERO_PLAY, "Play"), (HERO_ENQUEUE, "Enqueue")];
 
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";

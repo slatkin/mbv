@@ -18,7 +18,7 @@ use crate::bridge::frame::list::GuiHomeRowStateFrame;
 mod neutral;
 mod resolve;
 
-pub use self::resolve::resolve;
+pub use self::resolve::{resolve, resolve_hero};
 
 /// The Home destination's list part (design D8): whether the first fetch has
 /// landed, and the flat list's rows in paint order.

@@ -7,16 +7,23 @@
 //! The acts the window runs itself resolve to `None`: the open nodes of a
 //! `Toggle` or a parent row's `Activate`, the Expand all and Collapse all
 //! presses, and the row menu's position stay window list state (design D11).
+//!
+//! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play, Shuffle, and
+//! Enqueue follow the carried subject — the album branch acts on the album, and
+//! the artist branch on every album of the page — and its body rows are the
+//! tracklist's tracks, which resolve the track commands the list's own track
+//! rows resolve.
 
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryMenuRow;
 
 use super::super::collections::GuiCollectionsFrame as _;
-use super::neutral::COLLECTIONS_CHOICE_ID;
+use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 use super::{
-    GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicDetail,
+    GuiArtistKey, GuiMusicAlbumFrame, GuiMusicArtistFrame, GuiMusicArtistPageFrame, GuiMusicDetail,
     GuiMusicHeroSubjectFrame, GuiMusicList, GuiMusicTrackFrame, gui_album_row_id,
     gui_artist_row_id,
 };
@@ -246,5 +253,144 @@ fn list_row<'a>(list: &'a GuiMusicList, key: &GuiRowKey) -> Option<MusicListRow<
     None
 }
 
+/// The command a Music Hero act runs today (design D7, task 3.6).
+///
+/// `None` while the act runs no core command: the carried detail holds no Hero
+/// (the Hero's controls paint only while it does), the action id names no
+/// control the Hero paints, the body act names no track of the carried subject
+/// (an album label, a key a repaint no longer holds, or an act the tracklist
+/// runs in the window alone), or the act is the favourite toggle, which the
+/// Music Hero paints no heart for.
+#[must_use]
+pub fn resolve_hero(detail: &GuiMusicDetail, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiHeroAct::Action(id) => hero_action(detail, id),
+        // The Music Hero paints no favourite heart, so no press sends one.
+        GuiHeroAct::SetFavourite(_) => None,
+        GuiHeroAct::Body(act) => body_act(detail, act),
+    }
+}
+
+/// The Hero's action row (design D8, gui-music-artist-page design D6): the
+/// album branch acts on the picked album, and the artist branch on every album
+/// of the page in the page's order.
+fn hero_action(detail: &GuiMusicDetail, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
+    match &detail.hero.as_ref()?.subject {
+        GuiMusicHeroSubjectFrame::Album(album) => album_action(&album.album_id, id.as_str()),
+        GuiMusicHeroSubjectFrame::Artist(page) => artist_action(page, id.as_str()),
+    }
+}
+
+/// The album branch's actions: Play, Shuffle, and Enqueue over the album's own
+/// stable id.
+fn album_action(album_id: &str, id: &str) -> Option<GuiLibraryCommand> {
+    match id {
+        HERO_PLAY => Some(GuiLibraryCommand::Play {
+            item_id: album_id.to_owned(),
+        }),
+        HERO_SHUFFLE => Some(GuiLibraryCommand::Shuffle {
+            row: GuiLibraryMenuRow::Item(album_id.to_owned()),
+        }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::AddToQueue {
+            item_id: album_id.to_owned(),
+        }),
+        _ => None,
+    }
+}
+
+/// The artist branch's actions: Play, Shuffle, and Enqueue over every album of
+/// the page, in the page's order.
+fn artist_action(page: &GuiMusicArtistPageFrame, id: &str) -> Option<GuiLibraryCommand> {
+    let album_ids = || {
+        page.albums
+            .iter()
+            .map(|album| album.album_id.clone())
+            .collect::<Vec<_>>()
+    };
+    match id {
+        HERO_PLAY => Some(GuiLibraryCommand::PlayArtist {
+            album_ids: album_ids(),
+        }),
+        HERO_SHUFFLE => Some(GuiLibraryCommand::ShuffleArtist {
+            album_ids: album_ids(),
+        }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::AddArtistToQueue {
+            album_ids: album_ids(),
+        }),
+        _ => None,
+    }
+}
+
+/// The Hero's body acts (design D5): the body is the tracklist's tracks, which
+/// resolve the commands the list's own track rows resolve — the double-click
+/// and the hover Play play the track under the carried subject, the hover Add
+/// appends it, and the right press opens its menu. A press selects nothing in a
+/// tracklist, and an album label is no track.
+fn body_act(detail: &GuiMusicDetail, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Activate(key) => body_play(detail, key),
+        GuiListAct::RowAction(key, action) => body_row_action(detail, key, *action),
+        GuiListAct::Menu(key) => {
+            body_track(detail, key).map(|track_id| GuiLibraryCommand::RowMenu {
+                row: GuiLibraryMenuRow::Item(track_id.to_owned()),
+            })
+        }
+        // A tracklist keeps no cursor, so a press changes nothing, and the body
+        // carries no open control, no rename draft, no header control, no
+        // dropdown, and no rows-in-view report of its own.
+        GuiListAct::Press(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Header(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_) => None,
+    }
+}
+
+/// The body's play: the track's own command under the carried subject, which
+/// the list's track activate sends too.
+fn body_play(detail: &GuiMusicDetail, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    body_track(detail, key).map(|track_id| play_track(Some(detail), track_id))
+}
+
+/// The body's hover controls: Play plays the track, Enqueue appends it, and a
+/// track is no collection, so it offers no Shuffle and no Delete.
+fn body_row_action(
+    detail: &GuiMusicDetail,
+    key: &GuiRowKey,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    let track_id = body_track(detail, key)?;
+    match action {
+        GuiRowActionId::Play => Some(play_track(Some(detail), track_id)),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue {
+            item_id: track_id.to_owned(),
+        }),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
+/// The track the Hero's body carries under `key` (design D5): the album
+/// branch's tracklist, or the artist page's per-album tracks. An album label
+/// and a key the carried tracklists no longer hold name no track.
+fn body_track<'a>(detail: &'a GuiMusicDetail, key: &GuiRowKey) -> Option<&'a str> {
+    match &detail.hero.as_ref()?.subject {
+        GuiMusicHeroSubjectFrame::Album(album) => album
+            .tracks
+            .iter()
+            .flatten()
+            .find(|track| track.track_id == key.as_str())
+            .map(|track| track.track_id.as_str()),
+        GuiMusicHeroSubjectFrame::Artist(page) => page
+            .albums
+            .iter()
+            .flat_map(|album| album.tracks.iter().flatten())
+            .find(|track| track.track_id == key.as_str())
+            .map(|track| track.track_id.as_str()),
+    }
+}
+
+#[cfg(test)]
+mod hero_tests;
 #[cfg(test)]
 mod tests;

@@ -20,7 +20,7 @@ use crate::bridge::frame::list::GuiHomeRowStateFrame;
 mod neutral;
 mod resolve;
 
-pub use self::resolve::resolve;
+pub use self::resolve::{resolve, resolve_hero};
 
 /// The Shows destination's list part (add-gui-library-panel design D12, the
 /// USER-APPROVED GUI Shows design; `gui-change-driven-sections` design D8;
