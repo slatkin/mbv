@@ -256,3 +256,6 @@ fn list_notice(frame: &GuiPlaylistsProjection) -> Option<GuiListNoticeFrame> {
         text: text.to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;
