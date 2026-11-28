@@ -262,6 +262,71 @@ back after each window event (`restore_root_focus` in
 every keydown to the document's `<html>` element, which carries no Dioxus
 id, and no key of the window works at all.
 
+## Component architecture
+
+The window is a tree of levels under `src/window/components/`. Each level owns its
+interaction state, paints from the data it receives, and sends typed intents to the
+core. The core owns the data and resolves every intent. This section names the levels
+and the flow; "The Library section" below shows the flow on one surface.
+
+### The level tree
+
+Each level is a module under `src/window/components/`. A level's parts are private to
+its path. Only the level's entry component and its data types are `pub`. A child level
+is a submodule of its parent, so it can use the parent's parts, and nothing outside the
+parent can.
+
+The bases are: CONTROL (`control.rs`: button, icon button, text button, tab, pill,
+switch, checkbox, pick button, hover action), FIELD (`field.rs`: text input, draft,
+clear, commit and cancel keys, focus-while-open), POPUP (`popup.rs`: anchored card,
+open and close, outside press, with MENU `popup/menu/` and DIALOG `popup/dialog/`), BAR
+(`bar.rs`: lead, title, and trail slots as data), SETTINGS ROW (`settings_row.rs`),
+PANEL (`panel.rs`: frame, divider, fold, collapse), LIST (`list.rs`), HERO (`hero.rs`),
+and TOAST (`toast.rs`). LIST holds LIBRARY LIST (`list/library/`, with `flat/` and
+`tree/` children) and QUEUE (`list/queue/`) and WORKSPACE (`list/workspace/`). The
+LIBRARY composite (`library.rs`) composes BAR + LIST + HERO + BAR.
+
+Every base takes data, never an `Element`. A level passes the frame's values down; it
+does not pass painted output through.
+
+### Neutral frames and intents
+
+The core mints neutral frames and the window paints them. `GuiListId` is an opaque id
+the core mints per list instance; the window keys its list state by it and never reads
+its parts. `GuiListFrame` (`src/bridge/frame/list.rs`) carries the list's shape, header
+frame, row frames, letters, and notice. `GuiHeroFrame` (`src/bridge/frame/hero.rs`)
+carries the Hero. Rows stay behind `Arc`, so a repaint copies no section content.
+
+The window sends intents and the core resolves them. `GuiListIntent` and
+`GuiHeroIntent` (`src/bridge/intent.rs`) carry a `GuiListId` and an act: press,
+activate, toggle, menu, row action, rename, header act, choice, or the rows in view.
+Each projection module under `src/gui_core/` has a `resolve` function that maps an act
+for its lists to the command it runs. No list behaviour lives in the window.
+
+### The single input path
+
+Every press is a Dioxus handler on the node that painted the control. The handler sends
+`GuiPointerAct { target, gesture }` (`src/bridge/intent.rs`), whose target names what
+the node painted and whose gesture is a press, double click, context menu, wheel, or
+seek. The core runs the same per-target handling the old hit map reached. The GUI has
+no region registry and no hit map; `mbv-surfaces` keeps both for the TUI.
+
+A control that owns an overlay acts on a primary pointerdown and stops that event, so
+the press does not also close the overlay it opens. A press that lands on no target
+reaches the root, and the root sends `OutsidePress`, which closes the open overlay.
+
+The layout reporter still carries each list's whole-row capacity
+(`LayoutContribution.lists` in `src/window/layout.rs`), and the core uses it for page
+keys. "Layout reports" below owns that mechanism.
+
+### List state
+
+The window owns one `ListStates` map (`src/window/list_states.rs`), keyed by
+`GuiListId`. Each entry holds the list's scroll, its open tree nodes, its open header
+choice, and its filter text. The core keeps the selection, the marks, and the Queue's
+active row, as today. The window reports the Queue's rows in view, and the core uses
+that report for page keys and the wheel-follow rule.
+
 ## Layout reports
 
 `src/window/layout.rs` is the single layout registry. The root creates the
