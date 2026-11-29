@@ -1,6 +1,6 @@
 //! The drag gesture's state machine (design D9) and the Queue's pointer capture
 //! (design D4): the threshold that decides a press is a drag, the release that
-//! ends it, and the three ways it is cancelled. The store's signals and
+//! ends it, and the two ways it is cancelled. The store's signals and
 //! callbacks need a scope, so the root builds them and hands them over; the
 //! tests then drive the store directly. The two capture tests mount the Queue
 //! list headlessly and dispatch real Blitz pointer events, so the crossing
@@ -117,12 +117,14 @@ impl Fixture {
         self.gesture.arm(ORIGIN, self.handlers.clone());
     }
 
-    /// The window's `pointermove` at the point `dx` and `dy` from the origin.
+    /// The capturing element's `pointermove` at the point `dx` and `dy` from
+    /// the origin.
     fn move_by(&mut self, dx: f32, dy: f32) {
         self.gesture.pointer_move(at(dx, dy));
     }
 
-    /// The window's `pointerup` at the point `dx` and `dy` from the origin.
+    /// The capturing element's `pointerup` at the point `dx` and `dy` from the
+    /// origin.
     fn release_by(&mut self, dx: f32, dy: f32) {
         self.gesture.pointer_up(at(dx, dy));
     }
@@ -137,10 +139,6 @@ impl Fixture {
         match cause {
             Cause::NewPress => {
                 self.arm();
-                false
-            }
-            Cause::Leave => {
-                self.gesture.pointer_leave();
                 false
             }
             Cause::Escape => self.escape(),
@@ -247,12 +245,11 @@ fn the_release_ends_the_drag() {
     );
 }
 
-/// The cancel causes: a new press, the pointer leaving the window, and Esc.
-/// Each ends a started drag with exactly one cancel and no drop, and only Esc
-/// is consumed.
+/// The cancel causes: a new press and Esc. Each ends a started drag with
+/// exactly one cancel and no drop, and only Esc is consumed. A pointer that
+/// leaves the window is no cause: the drag continues outside it.
 #[rstest]
 #[case::new_press(Cause::NewPress)]
-#[case::leave(Cause::Leave)]
 #[case::escape(Cause::Escape)]
 fn a_cancel_cause_ends_the_started_drag(#[case] cause: Cause) {
     let mut fixture = built();
@@ -276,8 +273,6 @@ fn a_cancel_cause_ends_the_started_drag(#[case] cause: Cause) {
 enum Cause {
     /// A new press arms a new drag and cancels the armed one.
     NewPress,
-    /// The pointer left the window.
-    Leave,
     /// A bare Esc, before the window's keyboard router.
     Escape,
 }

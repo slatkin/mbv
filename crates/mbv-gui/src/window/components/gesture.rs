@@ -7,15 +7,14 @@
 //! the pointer's logical points.
 //!
 //! A drag that leaves its row keeps receiving the pointer because the
-//! capturing list element takes the pointer's capture when its motion crosses
-//! the threshold (design D4). The store keeps that capture, so the cancel path
-//! releases it. Until the shared window routing goes, the app root still owns
-//! the window's `pointermove`, `pointerup`, `pointerleave`, and
-//! `pointercancel`, and a capturing element drives its own drag beside it. A new
-//! press that arms a new drag cancels the drag already armed; the pointer
-//! leaving the window, a cancelled pointer, a lost capture, and Esc cancel it
-//! too. Esc is consumed here, before the window's keyboard router sees it, as
-//! the Queue surface consumes it today.
+//! capturing element takes the pointer's capture when its motion crosses the
+//! threshold (design D4). The store keeps that capture, so the cancel path
+//! releases it. The capturing element drives its own drag's motion and release;
+//! the window root drives none. A drag continues when the pointer leaves the
+//! window. A new press that arms a new drag cancels the drag already armed; a
+//! cancelled pointer, a lost capture, and Esc cancel it too. Esc is consumed
+//! here, before the window's keyboard router sees it, as the Queue surface
+//! consumes it today.
 //!
 //! Blitz raises a click on the release of a drag too, because a mouse drag is
 //! neither a selection drag nor a pan. The release that ended a started drag is
@@ -74,8 +73,8 @@ pub struct DragHandlers {
     pub on_move: Callback<DragPoint>,
     /// The release that drops the drag, at the pointer's logical point.
     pub on_drop: Callback<DragPoint>,
-    /// A cancel: a new press, the pointer leaving the window, a cancelled
-    /// pointer, or Esc. The drag has no effect.
+    /// A cancel: a new press, a cancelled pointer, a lost capture, or Esc. The
+    /// drag has no effect.
     pub on_cancel: Callback<()>,
 }
 
@@ -121,8 +120,8 @@ struct Capture {
 
 /// The window's drag store: the one armed drag, if any. The root creates it
 /// once (`use_hook`) and provides it as context; a component arms it on its
-/// press and the root drives it from the window's pointer and key handlers.
-/// At most one drag runs at a time.
+/// press and the element that captured the pointer drives it. At most one drag
+/// runs at a time.
 #[derive(Clone, Copy)]
 pub struct DragGesture {
     armed: Signal<Option<ArmedDrag>>,
@@ -233,9 +232,9 @@ impl DragGesture {
         });
     }
 
-    /// The root's `pointermove`: start the drag once the pointer is far enough
-    /// from the press, then report the motion. A move before the threshold
-    /// reports nothing and keeps the press a click.
+    /// The capturing element's `pointermove`: start the drag once the pointer
+    /// is far enough from the press, then report the motion. A move before the
+    /// threshold reports nothing and keeps the press a click.
     pub fn pointer_move(&mut self, at: DragPoint) {
         let Some(mut armed) = self.armed.cloned() else {
             return;
@@ -250,9 +249,9 @@ impl DragGesture {
         armed.handlers.on_move.call(at);
     }
 
-    /// The root's `pointerup`: end the drag. A release that never crossed the
-    /// threshold drops a click's arm and reports nothing; a started drag
-    /// reports its drop.
+    /// The capturing element's `pointerup`: end the drag. A release that never
+    /// crossed the threshold drops a click's arm and reports nothing; a started
+    /// drag reports its drop.
     pub fn pointer_up(&mut self, at: DragPoint) {
         // The release ends the capture by itself, so the store only drops its
         // handle: the pointer events go back to the node under the pointer.
@@ -265,12 +264,6 @@ impl DragGesture {
             self.took_release.set(true);
             armed.handlers.on_drop.call(at);
         }
-    }
-
-    /// The root's `pointerleave`: the window lost the pointer, so the drag
-    /// ends with no effect.
-    pub fn pointer_leave(&mut self) {
-        self.cancel();
     }
 
     /// Drop the armed drag without a drop. Only a started drag reports the

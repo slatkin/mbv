@@ -79,9 +79,8 @@ fn point(event: &PointerEvent) -> DragPoint {
 /// The level's root is also the element a row drag captures (design D4): a
 /// press arms the window's drag and captures nothing, the motion that crosses
 /// the threshold captures the pointer here, and the release or a lost capture
-/// ends the drag. Until the shared window routing goes, this root drives its
-/// own drag's motion and stops it there, so the window root does not drive the
-/// same motion twice.
+/// ends the drag. This root drives its own drag's motion and release, and stops
+/// the motion there.
 #[component]
 pub fn QueueView(
     queue: SectionRef<GuiQueue>,
@@ -96,7 +95,7 @@ pub fn QueueView(
     let gesture = try_consume_context::<DragGesture>();
     // The window's link to the core, `None` in a tree that provides none (a
     // headless test of the list alone reaches no core): the list reports the
-    // pointer activity the window root reports for every motion it forwards.
+    // pointer activity the root reports for every motion it forwards.
     let link = try_consume_context::<CoreLink>();
     // The element the drag captures the pointer on (design D4).
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
@@ -177,16 +176,15 @@ pub fn QueueView(
                     return;
                 };
                 if !gesture.armed() {
-                    // The release landed outside the list and the window's own
-                    // routing ended the drag: this list has none to drive.
+                    // The drag was cancelled while this list still claimed it:
+                    // there is none left to drive.
                     drag_here.set(false);
                     return;
                 }
                 let at = point(&event);
                 let starts = gesture.starts_at(at);
                 gesture.pointer_move(at);
-                // The window root drives the same motion when it reaches it;
-                // this list's drag is driven here, once (design D4). The
+                // This list's drag is driven here, once (design D4). The
                 // activity report the root makes for every motion it forwards
                 // is this list's to make for the motion it keeps.
                 if let Some(link) = &link {

@@ -420,7 +420,8 @@ pub fn App() -> Element {
     provide_context(widths_store.clone());
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
-    // root's pointer and key handlers below drive it.
+    // element that captured the pointer drives it. The root only clears the
+    // taken release on a press and consumes Esc on a keydown.
     let drag_gesture = use_hook(DragGesture::new);
     provide_context(drag_gesture);
     let link = consume_context::<CoreLink>();
@@ -593,13 +594,9 @@ pub fn App() -> Element {
     let wheel_link = CoreLink::clone(&link);
     let cancel_link = CoreLink::clone(&link);
     let leave_link = CoreLink::clone(&link);
-    // The drag gesture's handlers hold their own copies too: a `Signal` store
-    // is a handle, so every copy drives the one armed drag.
+    // The drag gesture's handlers hold their own copies: a `Signal` store is a
+    // handle, so both copies drive the one armed drag.
     let mut gesture_press = drag_gesture;
-    let mut gesture_up = drag_gesture;
-    let mut gesture_move = drag_gesture;
-    let mut gesture_cancel = drag_gesture;
-    let mut gesture_leave = drag_gesture;
     let mut gesture_key = drag_gesture;
 
     rsx! {
@@ -645,13 +642,15 @@ pub fn App() -> Element {
                     &press_link,
                 );
             },
-            onpointerup: move |event: PointerEvent| {
-                pointer::up(&mut gesture_up, &release_link, &event);
+            onpointerup: move |_event: PointerEvent| {
+                pointer::activity(&release_link);
             },
-            onpointermove: move |event: PointerEvent| {
-                pointer::moved(&mut gesture_move, &move_link, &event);
+            onpointermove: move |_event: PointerEvent| {
+                pointer::activity(&move_link);
             },
-            onwheel: move |_event: WheelEvent| { pointer::wheel(&wheel_link); },
+            // The wheel scrolls natively, since the panels scroll their own
+            // boxes in CSS pixels, so the window reports only the activity.
+            onwheel: move |_event: WheelEvent| { pointer::activity(&wheel_link); },
             oncontextmenu: move |event: MouseEvent| {
                 // The window's own context menu is turned off
                 // (add-tauri-gui-client D11); blitz already emits the right
@@ -659,10 +658,10 @@ pub fn App() -> Element {
                 input::on_contextmenu(&event);
             },
             onpointercancel: move |_event: PointerEvent| {
-                pointer::cancel(&mut gesture_cancel, &cancel_link);
+                pointer::activity(&cancel_link);
             },
             onpointerleave: move |_event: PointerEvent| {
-                pointer::leave(&mut gesture_leave, &leave_link);
+                pointer::activity(&leave_link);
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur

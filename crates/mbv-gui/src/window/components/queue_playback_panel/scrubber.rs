@@ -350,9 +350,8 @@ pub fn Scrubber() -> Element {
             hover.set(fraction);
         }
         // The captured drag's motion is this row's to drive (design D4): the
-        // capture sends it here wherever the pointer is, and the window root
-        // must not drive the same motion twice. The root reports the pointer
-        // activity of every motion it forwards, so this row reports the
+        // capture sends it here wherever the pointer is. The root reports the
+        // pointer activity of every motion it forwards, so this row reports the
         // activity of the motion it keeps.
         if drive_drag_move(gesture, &mut drag_here, activity_link.as_ref(), at) {
             event.stop_propagation();
@@ -388,9 +387,8 @@ pub fn Scrubber() -> Element {
             &mut drag_here,
         );
     };
-    // The release ends the drag. The window root still forwards every release
-    // until U2d removes the shared routing, and reports its pointer activity;
-    // this row ends the drag the capture delivered it.
+    // The release ends the drag. The root reports the release's pointer
+    // activity; this row ends the drag the capture delivered it.
     let on_pointerup = move |event: PointerEvent| {
         let point = event.data.client_coordinates();
         end_drag(
