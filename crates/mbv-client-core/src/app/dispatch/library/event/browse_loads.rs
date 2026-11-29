@@ -239,7 +239,14 @@ impl App {
             lib.library_total = Some(total);
         }
         if is_tv {
-            let mode = mbv_ui_model::sort_filter::resolve_tv_content_mode(total, None);
+            // An explicit mode outranks the first-load default: a Series
+            // landing stamps All before its list lands, and the default
+            // applies only while the library has no mode yet. Latest stays
+            // the default for an ordinary first open (user rule, 2026-10-11).
+            let mode = self.libs[lib_idx]
+                .tv_content_mode
+                .clone()
+                .unwrap_or_else(|| mbv_ui_model::sort_filter::resolve_tv_content_mode(total, None));
             let latest = mode == mbv_queue::TvContentMode::Latest;
             if let Some(lib) = self.libs.get_mut(lib_idx) {
                 lib.tv_content_mode = Some(mode.clone());

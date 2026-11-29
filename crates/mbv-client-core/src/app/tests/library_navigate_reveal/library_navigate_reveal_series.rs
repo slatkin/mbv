@@ -193,3 +193,94 @@ fn series_landing_miss_after_the_whole_library_load_flashes_and_clears() {
         "the root level stays untouched by a miss"
     );
 }
+
+/// A TV library with no root level yet, as a session's first item navigation
+/// finds it.
+fn app_with_unloaded_tv_library() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("TV", "CollectionFolder");
+    library.id = "lib-tv".into();
+    library.collection_type = "tvshows".into();
+    app.libs.push(LibraryTab::new(library));
+    app
+}
+
+/// The first All series page of the unloaded TV library: 100 rows of 114,
+/// `Community` among them.
+fn first_all_series_page() -> BrowseLevel {
+    let mut items: Vec<EmbyItem> = (0..99)
+        .map(|index| series_item(&format!("ser-{index:03}"), &format!("Show {index:03}")))
+        .collect();
+    items.insert(20, series_item("ser-community", "Community"));
+    BrowseLevel {
+        rows: ServerRows::loaded(items.len(), 114),
+        parent_id: "lib-tv".into(),
+        title: "TV".into(),
+        items,
+        resting: BrowseResting::new(0, 0),
+        item_types: Some("Series".into()),
+        unplayed_only: false,
+        sort_by: "SortName".into(),
+        sort_order: "Ascending".into(),
+        loading: false,
+        all_items: None,
+        letter_filter: None,
+        tv_content_mode: Some(mbv_queue::TvContentMode::All),
+        music_grouping: None,
+    }
+}
+
+/// Contract (user report 2026-11-29): a Series landing into a library whose
+/// first load is still in flight keeps the All series list. The first-load
+/// default mode (Latest) must not replace it, or the landing searches the
+/// episode list and flashes "Could not land on ...".
+#[test]
+fn series_landing_keeps_the_first_loads_all_list() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_unloaded_tv_library();
+    app.tab = TabSelection::Home;
+
+    app.handle_lib_event(
+        LibEvent::Browse(BrowseEvent::NavigateTo {
+            lib_idx: 0,
+            landing: NavigateLanding::Series {
+                reveal: Box::new(series_item("ser-community", "Community")),
+                episode_id: None,
+            },
+            switch_tab: true,
+        }),
+        None,
+    );
+    assert!(app.pending_series_landing.is_some());
+    assert_eq!(
+        app.libs[0].nav_stack[0].item_types.as_deref(),
+        Some("Series"),
+        "the landing stamps the All series fetch"
+    );
+
+    app.handle_lib_event(
+        LibEvent::Browse(BrowseEvent::Loaded {
+            lib_idx: 0,
+            parent_id: "lib-tv".into(),
+            level: Box::new(first_all_series_page()),
+        }),
+        None,
+    );
+
+    assert_eq!(
+        app.tab,
+        TabSelection::EmbyLibrary(0),
+        "the landing completed"
+    );
+    assert_eq!(
+        app.libs[0].tv_content_mode,
+        Some(mbv_queue::TvContentMode::All),
+        "the first-load default did not replace the All list"
+    );
+    let level = &app.libs[0].nav_stack[0];
+    assert_eq!(
+        level.items[level.resting().cursor()].id,
+        "ser-community",
+        "the cursor rests on the navigated show"
+    );
+}

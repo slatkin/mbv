@@ -455,6 +455,21 @@ impl App {
         if current == Some(mode) && !matches!(mode, mbv_queue::TvContentMode::Upcoming) {
             return;
         }
+        // A root that already holds or is fetching the All series list keeps
+        // its rows and its fetch: a Series landing stamps the mode on a first
+        // load that is still in flight, so the landing neither restarts the
+        // list it is waiting for nor loses a landed page. The stamp also stops
+        // the first-load default mode from replacing the All list.
+        if matches!(mode, mbv_queue::TvContentMode::All)
+            && level.item_types.as_deref() == Some("Series")
+            && level.letter_filter.is_none()
+        {
+            self.libs[lib_idx].tv_content_mode = Some(mode.clone());
+            if let Some(last) = self.libs[lib_idx].nav_stack.last_mut() {
+                last.tv_content_mode = Some(mode.clone());
+            }
+            return;
+        }
         self.libs[lib_idx].tv_content_mode = Some(mode.clone());
         if let Some(last) = self.libs[lib_idx].nav_stack.last_mut() {
             last.tv_content_mode = Some(mode.clone());

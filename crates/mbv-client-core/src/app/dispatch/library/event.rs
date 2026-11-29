@@ -495,6 +495,72 @@ impl App {
         }
     }
 
+    /// The Series landing (D1, D4, U2): put the library's root into the All
+    /// series list, land on the show, or arm the pending landing while its
+    /// corpus is not yet in hand. A miss against a complete corpus flashes
+    /// the library error and leaves the active tab unchanged (task 4.2).
+    fn land_series_navigation(
+        &mut self,
+        lib_idx: usize,
+        reveal: Box<EmbyItem>,
+        switch_tab: bool,
+        episode_id: Option<String>,
+    ) {
+        let name = reveal.name.clone();
+        if self.libs.get(lib_idx).is_none() {
+            self.flash_error(format!("Could not land on '{name}' in its library"));
+            return;
+        }
+        // A series lives in the All series list: a root level in the Latest
+        // or Upcoming mode holds episodes or premieres, so the series is
+        // absent from its corpus (and the whole-library prefetch would fetch
+        // the same wrong kind). Put the root into All first; a load it starts
+        // arms the pending landing below, which retries on the All list's
+        // drain.
+        self.ensure_series_root(lib_idx);
+        if self.activate_searched_series(lib_idx, &reveal) {
+            // D4: the landed root level (pill + cursor) is the saved position
+            // from now on; the fence in `handle_restored_library_position`
+            // then discards any stale pre-navigation restore.
+            self.save_default_library_position(lib_idx);
+            if switch_tab {
+                self.land_navigation_tab(lib_idx);
+            }
+            // The landing completed; the Model drain owes the detail hand-off
+            // (task 3.1, design D3).
+            self.pending_series_handoff = Some(PendingSeriesHandoff {
+                lib_idx,
+                reveal,
+                episode_id,
+            });
+        } else if !self.arm_pending_series_landing(lib_idx, reveal, switch_tab, episode_id) {
+            // Miss against a complete corpus (absent item, an unloadable
+            // library): flash the library-error path and leave the active tab
+            // unchanged (task 4.2's semantics). A satisfiable-but-not-yet
+            // corpus was armed above instead (U2 correction).
+            self.flash_error(format!("Could not land on '{name}' in its library"));
+        }
+    }
+
+    /// Put a TV library's root level into the All series list before a Series
+    /// landing (the `item-library-navigation` series rule): a root in the
+    /// Latest or Upcoming mode holds episodes or premieres, so the series
+    /// cannot be found there. A load the call starts arms the pending landing,
+    /// which retries on the All list's drain.
+    fn ensure_series_root(&mut self, lib_idx: usize) {
+        if self
+            .libs
+            .get(lib_idx)
+            .is_none_or(|lib| lib.library.collection_type != "tvshows")
+        {
+            return;
+        }
+        if self.libs[lib_idx].nav_stack.is_empty() {
+            self.ensure_lib_loaded_for(lib_idx);
+        }
+        self.apply_tv_letter_mode(lib_idx, &mbv_queue::TvContentMode::All);
+    }
+
     /// Switch to the library tab an item-targeted navigation landed on and
     /// record the landing for the Client (`App::take_navigated_library`).
     pub(in crate::app) fn land_navigation_tab(&mut self, lib_idx: usize) {
@@ -529,34 +595,7 @@ impl App {
                 }
             }
             NavigateLanding::Series { reveal, episode_id } => {
-                let name = reveal.name.clone();
-                if self.libs.get(lib_idx).is_none() {
-                    self.flash_error(format!("Could not land on '{name}' in its library"));
-                } else if self.activate_searched_series(lib_idx, &reveal) {
-                    // D4: the landed root level (pill + cursor) is the
-                    // saved position from now on; the fence in
-                    // `handle_restored_library_position` then discards
-                    // any stale pre-navigation restore.
-                    self.save_default_library_position(lib_idx);
-                    if switch_tab {
-                        self.land_navigation_tab(lib_idx);
-                    }
-                    // The landing completed; the Model drain owes the
-                    // detail hand-off (task 3.1, design D3).
-                    self.pending_series_handoff = Some(PendingSeriesHandoff {
-                        lib_idx,
-                        reveal,
-                        episode_id,
-                    });
-                } else if !self.arm_pending_series_landing(lib_idx, reveal, switch_tab, episode_id)
-                {
-                    // Miss against a complete corpus (absent item, an
-                    // unloadable library): flash the library-error
-                    // path and leave the active tab unchanged (task
-                    // 4.2's semantics). A satisfiable-but-not-yet
-                    // corpus was armed above instead (U2 correction).
-                    self.flash_error(format!("Could not land on '{name}' in its library"));
-                }
+                self.land_series_navigation(lib_idx, reveal, switch_tab, episode_id);
             }
             NavigateLanding::Album {
                 reveal,
