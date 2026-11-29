@@ -8,7 +8,7 @@
 //! per row role it paints (design D3), and the viewport places every row from
 //! those heights, so a level's row model carries no top edge and no height of
 //! its own. The window and the offset rules are the Library list's algorithm,
-//! made the base's (`window/library/list/geometry.rs`, `library_virtual_list`).
+//! made the base's (`library_virtual_list`).
 //!
 //! The scroll store belongs to the window (design D11): [`ListScroll`] is the
 //! value a list's state holds, [`set_scroll_top`] and [`measure`] are the two

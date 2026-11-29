@@ -3,7 +3,7 @@
 //! carries.
 //!
 //! The algorithm is the Library list's, made the base's
-//! (`window/library/list/geometry.rs`, `library_virtual_list`): only the rows
+//! (`library_virtual_list`): only the rows
 //! that intersect the measured viewport paint, and the two spacers the shell
 //! paints hold the scroll range of the rows outside it. The heights come from
 //! [`RowHeights`], keyed by the row's role (design D3), so a level's row model
