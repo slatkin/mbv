@@ -174,7 +174,7 @@ impl MbvNetProvider {
                             width,
                             height,
                         }));
-                        NetLoads::deliver(&loads, handler, resolved, Bytes::from(bytes));
+                        NetLoads::deliver(&loads, handler, resolved, bytes);
                     }
                     // A source whose header does not read cannot carry a size,
                     // so it answers as a miss — the same answer a miss gives,

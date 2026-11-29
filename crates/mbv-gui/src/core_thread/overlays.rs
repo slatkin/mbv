@@ -4,11 +4,8 @@
 //!
 //! The overlay's keyboard rules and its projections live in the Client core's
 //! `App` (`src/app/gui_client_state/`); this module is the window's half: it
-//! resolves the reported regions against the held overlay and hands the press
-//! to the `App` method the button's key hint would run.
-
-use mbv_surfaces::gesture::PointerGesture;
-use mbv_ui_msg::{PointerEvent, PointerKind, Position};
+//! reads the target the window's pointer act names against the held overlay
+//! and hands the press to the `App` method the button's key hint would run.
 
 use crate::bridge::layout::RegionTarget;
 use crate::core_thread::CoreThread;
@@ -16,8 +13,8 @@ use crate::core_thread::CoreThread;
 impl CoreThread {
     /// A press on a confirm button executes the button the index names; any
     /// other gesture on its region does nothing.
-    pub(super) fn confirm_button_press(&mut self, gesture: PointerGesture<Position>, index: usize) {
-        if matches!(gesture, PointerGesture::Click { .. }) {
+    pub(super) fn confirm_button_press(&mut self, pressed: bool, index: usize) {
+        if pressed {
             self.core.execute_gui_confirm_button(index);
         }
     }
@@ -26,23 +23,13 @@ impl CoreThread {
     /// choice the index names; any other gesture on its region does nothing.
     /// Returns whether the Client's run should end, which only the quit
     /// choice asks for.
-    pub(super) fn daemon_lost_button_press(
-        &mut self,
-        gesture: PointerGesture<Position>,
-        index: usize,
-    ) -> bool {
-        matches!(gesture, PointerGesture::Click { .. })
-            && self.core.execute_gui_daemon_lost_button(index)
+    pub(super) fn daemon_lost_button_press(&mut self, pressed: bool, index: usize) -> bool {
+        pressed && self.core.execute_gui_daemon_lost_button(index)
     }
 
-    /// Whether this press lands outside an open overlay's own targets — the
-    /// dismissal condition the caller applies.
-    pub(super) fn press_outside_open_overlay(&self, event: &PointerEvent) -> bool {
-        matches!(event.kind, PointerKind::Press | PointerKind::RightPress)
-            && self.core.gui_overlay_is_open()
-            && !self
-                .regions
-                .resolve(event.position)
-                .is_some_and(RegionTarget::owns_gui_overlay)
+    /// Whether a press on `target` lands outside an open overlay's own
+    /// targets: the dismissal condition the pointer act applies.
+    pub(super) fn target_outside_open_overlay(&self, target: RegionTarget) -> bool {
+        self.core.gui_overlay_is_open() && !target.owns_gui_overlay()
     }
 }

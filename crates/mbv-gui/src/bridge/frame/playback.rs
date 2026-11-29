@@ -79,17 +79,6 @@ pub struct GuiPlayerControls {
     pub can_start: bool,
 }
 
-/// The scrubber's hover preview (design D4): the position a move over the
-/// painted bar carried, resolved to the time it names.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GuiScrubberHover {
-    /// The pointer's fraction along the painted bar.
-    pub fraction: f64,
-    /// The time at the pointer's position, formatted by the TUI's shared
-    /// duration formatter. The window paints the text verbatim.
-    pub time_label: String,
-}
-
 /// One status indicator of the queue band's cluster, mirroring
 /// `mbv_render::indicators::StatusIndicator`: the uppercased label and the
 /// foreground role its text paints in.

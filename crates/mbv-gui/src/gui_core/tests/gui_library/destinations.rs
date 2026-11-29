@@ -103,7 +103,7 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Item("alb-ill".into()),
+            row: GuiLibraryMenuRow::Emby("alb-ill".into()),
         },
     );
 
@@ -118,6 +118,43 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     // (emby-favourites design D11): the destination is excluded from
     // favourites everywhere.
     assert_eq!(labels, ["Play", "Enqueue"]);
+}
+
+/// A destination row's menu resolves through the provider that painted the
+/// row, never the active destination (design D2): an Audiobooks row's menu is
+/// the Audiobookshelf builder's while an Emby library is the active
+/// destination, so a destination that changed under a stale frame cannot
+/// redirect the menu to another provider's store.
+#[test]
+fn an_audiobookshelf_row_menu_resolves_its_own_provider_under_an_emby_destination() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_two_music_libraries();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_abs_books_for_test(
+        0,
+        &[("book-a", "A Book", Some("An Author"), "Author", 60.0, None)],
+    );
+    app.set_panel_focus(PanelFocus::Library);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::RowMenu {
+            row: GuiLibraryMenuRow::Audiobookshelf("book-a".into()),
+        },
+    );
+
+    let menu = gui_library_row_menu(&mut app).expect("the book has a menu");
+    let expected = app.build_audiobookshelf_menu_entries(&[
+        mbv_ui_model::context_menu::AudiobookshelfMenuTarget::Book {
+            library_item_id: "book-a".to_string(),
+        },
+    ]);
+    assert_eq!(
+        menu.entries
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .collect::<Vec<_>>(),
+        expected.iter().map(|entry| entry.label).collect::<Vec<_>>(),
+    );
 }
 
 /// The opener the openUrl seam stages: it records the url the core handed

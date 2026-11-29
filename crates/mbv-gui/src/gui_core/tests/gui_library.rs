@@ -19,10 +19,15 @@ use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 mod artist_page;
+mod audiobooks_podcasts_feeds_resolve;
 mod destinations;
+mod home_emby_resolve;
 mod launch;
+mod music_resolve;
 mod projection;
 mod row_shuffle;
+mod search_hero_resolve;
+mod shows_resolve;
 
 const LIB_ID: &str = "lib-music";
 const HIPHOP: &str = "grp-hiphop";

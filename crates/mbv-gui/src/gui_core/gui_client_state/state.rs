@@ -89,6 +89,11 @@ pub struct GuiClientState {
     /// buttons design D5): the loader's report. Each report replaces the last,
     /// so a row that left the view leaves the report with it.
     pub(crate) shows_open_in_view: Option<GuiShowsOpenInView>,
+    /// The open Music album rows the tree last reported in view
+    /// (`gui-component-architecture`): the album ids the header's Refresh
+    /// reloads the tracks of. Each report replaces the last, so an album that
+    /// left the view leaves the set with it.
+    pub(crate) music_open_albums_in_view: Vec<String>,
     /// The series detail loads the Shows in-view loader started.
     pub(crate) shows_open_series_loads: std::collections::HashSet<String>,
     /// The season episode loads the Shows in-view loader started, by series and
@@ -211,6 +216,7 @@ impl GuiClientState {
             shows_flat_selection: None,
             library_views: std::collections::HashMap::new(),
             shows_open_in_view: None,
+            music_open_albums_in_view: Vec::new(),
             shows_open_series_loads: std::collections::HashSet::new(),
             shows_open_season_loads: std::collections::HashSet::new(),
             shows_new: std::collections::HashMap::new(),

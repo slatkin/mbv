@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
 use blitz_dom::Document as _;
+use bytes::Bytes;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use futures_channel::mpsc::unbounded;
@@ -115,7 +116,7 @@ fn found_artwork_gives_the_img_node_a_raster_and_reports_the_source_size() {
     assert_eq!(request.path, "card/abc");
     (request.reply)(ArtResponse::Found {
         mime: "image/png",
-        bytes: source_png(64, 48),
+        bytes: Bytes::from(source_png(64, 48)),
     });
     doc.inner_mut().handle_messages();
 

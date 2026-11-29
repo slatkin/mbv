@@ -1,0 +1,194 @@
+//! The Settings form well (`gui-component-architecture` design D1, D2, D10): the
+//! recessed box a section paints its forms in — the Feeds add/edit form and the
+//! two Service setup forms. One well paints the labels above its fields, the
+//! stack of fields, the captioned choice (the Feeds kind pick), an error or
+//! status line, and the form's own actions.
+//!
+//! The well takes its content as data (design D2): a mono identity line, a FIELD
+//! BASE field, a captioned pick, a notice line, or a run of action buttons. The
+//! form's state stays the section's (design D11): the well paints the values it
+//! is given and calls the acts it carries.
+//!
+//! The look lives in `assets/app.css`, keyed by the well's `data-settings-well`
+//! attribute (design D10): the well's own values are `--settings-well-*` tokens.
+
+use dioxus_native::prelude::*;
+
+use crate::window::components::control::pick_button::PickLook;
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
+use crate::window::components::settings_row::card::{SettingsActionData, SettingsNotice};
+use crate::window::components::settings_row::row::{SettingsInk, SettingsRowPick};
+use crate::window::components::settings_row::style::{self, ActionJustify};
+use crate::window::truncate::{TextStyle, Truncate};
+
+/// One form well, as data.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SettingsWellData {
+    /// The well's blocks, in paint order.
+    pub blocks: Vec<SettingsWellBlock>,
+    /// The form took the keyboard: the section's focus hold re-arms.
+    pub on_focus_in: Option<Callback<()>>,
+    /// The form lost the keyboard: the section's focus hold drops.
+    pub on_focus_out: Option<Callback<()>>,
+    /// The consumer's markers: the form the well paints.
+    pub attrs: Vec<Attribute>,
+}
+
+/// A block of a form well.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SettingsWellBlock {
+    /// A mono note: the edit's identity.
+    Text(SettingsWellText),
+    /// A FIELD BASE field.
+    Field(SettingsWellField),
+    /// A captioned pick control and its menu.
+    Choice(SettingsWellChoice),
+    /// A line of text at one ink.
+    Notice(SettingsNotice),
+    /// The form's actions, at the trailing edge.
+    Actions(Vec<SettingsActionData>),
+}
+
+/// A mono note in a well.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsWellText {
+    /// The line's text.
+    pub text: String,
+    /// The ink it paints.
+    pub ink: SettingsInk,
+}
+
+impl SettingsWellText {
+    /// The note at `ink`.
+    #[must_use]
+    pub fn new(text: impl Into<String>, ink: SettingsInk) -> Self {
+        Self {
+            text: text.into(),
+            ink,
+        }
+    }
+}
+
+/// One field of a form: the label above the input, the input's accessible name,
+/// its placeholder, its secret fact, and the draft's value and write.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsWellField {
+    /// The label above the input.
+    pub label: String,
+    /// The input's accessible name.
+    pub aria_label: String,
+    /// The input's placeholder, where it names one.
+    pub placeholder: Option<String>,
+    /// Whether the input holds a secret.
+    pub secret: bool,
+    /// The draft's value.
+    pub value: String,
+    /// The input's own markers: its `data-settings-field` name.
+    pub input_attrs: Vec<Attribute>,
+    /// A keystroke: the new draft text.
+    pub on_input: Callback<String>,
+    /// The input's mount event, which the form's first field uses to take the
+    /// keyboard.
+    pub on_mounted: Option<Callback<Event<MountedData>>>,
+}
+
+/// A well's captioned pick: the form's named choice and its values menu.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsWellChoice {
+    /// The caption above the control.
+    pub caption: String,
+    /// The control and its values menu.
+    pub pick: SettingsRowPick,
+}
+
+/// The props of the well.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct SettingsWellProps {
+    /// The well's content.
+    pub data: SettingsWellData,
+}
+
+/// The form well.
+#[component]
+pub fn SettingsWell(props: SettingsWellProps) -> Element {
+    let data = props.data;
+    let well_style = style::well_style();
+    let focus_in = data.on_focus_in;
+    let focus_out = data.on_focus_out;
+    rsx! {
+        div {
+            style: "{well_style}",
+            "data-settings-well": "",
+            onfocusin: move |_| {
+                if let Some(focus_in) = focus_in {
+                    focus_in.call(());
+                }
+            },
+            onfocusout: move |_| {
+                if let Some(focus_out) = focus_out {
+                    focus_out.call(());
+                }
+            },
+            ..data.attrs,
+            for block in data.blocks {
+                {block.paint()}
+            }
+        }
+    }
+}
+
+impl SettingsWellBlock {
+    fn paint(self) -> Element {
+        match self {
+            Self::Text(text) => {
+                let css = format!("{} color: {};", style::well_note_style(), text.ink.css());
+                rsx! {
+                    Truncate {
+                        text: text.text,
+                        class: "font-mono".to_owned(),
+                        style: TextStyle::mono(12.0, 400.0),
+                        css,
+                    }
+                }
+            }
+            Self::Field(field) => rsx! {
+                Field {
+                    look: FieldLook::Settings,
+                    label: Some(field.label),
+                    aria_label: field.aria_label,
+                    placeholder: field.placeholder,
+                    secret: field.secret,
+                    value: field.value,
+                    input_attrs: field.input_attrs,
+                    on_input: field.on_input,
+                    on_mounted: field.on_mounted,
+                }
+            },
+            Self::Choice(choice) => {
+                let caption_style = style::well_caption_style();
+                let control = choice.pick.paint_control(PickLook::Field);
+                rsx! {
+                    label {
+                        style: "{caption_style}",
+                        "{choice.caption}"
+                        div { class: "relative", {control} }
+                    }
+                }
+            }
+            Self::Notice(notice) => notice.paint(),
+            Self::Actions(actions) => {
+                let actions_style = style::actions_style(ActionJustify::End);
+                rsx! {
+                    div {
+                        class: "flex justify-end",
+                        style: "{actions_style}",
+                        for action in actions {
+                            {action.paint()}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

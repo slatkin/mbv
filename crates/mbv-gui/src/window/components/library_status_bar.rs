@@ -1,6 +1,7 @@
 //! The Library Status bar (`replace-tauri-with-blitz` task 7.1, the port of
 //! `LibraryStatusBar`; add-gui-library-panel design D10; design D9 of
-//! `move-playback-header-into-queue-footer`): one 40 px band under the Library
+//! `move-playback-header-into-queue-footer`; BAR BASE's `library-status` look,
+//! `gui-component-architecture` task 4.12): one 40 px band under the Library
 //! column, in the canvas's status-bar form — the canvas's mono type, 16 px
 //! side padding, its top border, and its list-column fill.
 //!
@@ -31,83 +32,69 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::chrome::GuiStatusBar;
-use crate::bridge::frame::library::{GuiLibraryDetail, GuiLibraryList, GuiLibraryTabFrame};
-use crate::window::components::prefix_badge::PrefixBadge;
-use crate::window::library::status::library_location;
+use crate::bridge::frame::library::GuiLibrarySection;
+use crate::window::components::bar::{
+    Bar, BarGap, BarGroup, BarInk, BarLook, BarPill, BarSlot, BarText,
+};
+use crate::window::components::control::pill::{PillKind, PillTone};
 use crate::window::sections::SectionRef;
 
 /// The props of the Library Status bar (the `LibraryStatusBar` props,
 /// in order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryStatusBarProps {
-    /// The presented destination tabs and the active one (design D2): the
-    /// location's first segment. While the Home content is present the
-    /// location's segments come from it.
-    pub tabs: Vec<GuiLibraryTabFrame>,
-    /// The active tab's position, or `None` while the active destination is
-    /// not one of the tabs.
-    pub current_tab: Option<usize>,
-    /// The Library list section (gui-change-driven-sections design D8): the
-    /// location's destination, the selected collections, and the selected
-    /// row's title. `None` while no destination is active. The handle is the
-    /// one the panel paints from (`share-gui-sections-by-rc` design D3), so
-    /// a bar repaint clones no list's rows.
+    /// The Library section: its location segments, which the core mints from
+    /// the active destination, so the bar names no destination itself. `None`
+    /// while no destination is active. The handle is the one the panel paints
+    /// from (`share-gui-sections-by-rc` design D3), so a bar repaint clones no
+    /// list's rows.
     #[props(default)]
-    pub list: Option<SectionRef<GuiLibraryList>>,
-    /// The active destination's detail part: the picked item's Hero title,
-    /// and the selected row the location names. `None` while no destination
-    /// is active, as the same one handle.
-    #[props(default)]
-    pub detail: Option<SectionRef<GuiLibraryDetail>>,
+    pub section: Option<SectionRef<GuiLibrarySection>>,
     /// The armed prefix (design D10): it paints at the bar's left edge while
     /// armed.
     pub status: GuiStatusBar,
 }
 
-/// The Library Status bar: the
-/// canvas status bar band, the armed prefix at the left edge, and the
-/// location flush at the right. The Search field it once led its left side
-/// with is the top bar's right end now (user request 2026-11-19).
+/// The Library Status bar: the canvas status bar band, the armed prefix at the
+/// left edge, and the location flush at the right. The Search field it once
+/// led its left side with is the top bar's right end now (user request
+/// 2026-11-19).
 #[component]
 pub fn LibraryStatusBar(props: LibraryStatusBarProps) -> Element {
-    let location = library_location(
-        &props.tabs,
-        props.current_tab,
-        props.list.as_deref(),
-        props.detail.as_deref(),
-    );
-
+    // The location line the canvas paints: the core's segments, joined by the
+    // canvas's separator.
+    let location = props
+        .section
+        .as_deref()
+        .map(|section| section.location.join(" › "))
+        .unwrap_or_default();
+    let prefix = if props.status.prefix_armed {
+        vec![BarSlot::Pill(
+            BarPill::new("PREFIX", PillKind::Label)
+                .tone(PillTone::Accent)
+                .attrs(vec![Attribute::new(
+                    "data-library-status-prefix",
+                    "",
+                    None,
+                    false,
+                )]),
+        )]
+    } else {
+        Vec::new()
+    };
+    let lead = vec![BarSlot::Group(BarGroup::new(prefix, BarGap::Md))];
+    let trail = vec![BarSlot::Text(BarText::ink(location, BarInk::Muted).attrs(
+        vec![
+            Attribute::new("class", "overflow-hidden", None, false),
+            Attribute::new("data-library-status-location", "", None, false),
+        ],
+    ))];
     rsx! {
-        div {
-            class: "flex flex-none items-center justify-between font-mono whitespace-nowrap",
-            style: "height: 40px; padding-inline: 16px; font-size: 13px; border-top: 1px solid var(--canvas-border); background: var(--canvas-library-panel);",
-            "data-library-status": "",
-            // The left side: the armed prefix while prefix mode is armed.
-            div {
-                class: "flex min-w-0 items-center",
-                style: "gap: 12px;",
-                span {
-                    class: "overflow-hidden",
-                    if props.status.prefix_armed {
-                        PrefixBadge {
-                            class: "font-bold",
-                            hook: "data-library-status-prefix",
-                        }
-                    }
-                }
-            }
-            // The location, flush at the right edge: the destination, the
-            // selected collections, and the picked item, joined by the
-            // canvas's separator.
-            span {
-                class: "overflow-hidden",
-                style: "color: var(--canvas-muted);",
-                "data-library-status-location": "",
-                "{location}"
-            }
+        Bar {
+            look: BarLook::LibraryStatus,
+            lead,
+            trail,
+            attrs: vec![Attribute::new("data-library-status", "", None, false)],
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

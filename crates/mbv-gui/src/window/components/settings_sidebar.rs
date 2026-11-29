@@ -10,57 +10,24 @@
 //! can leave without a key, as Esc from the sidebar does.
 //!
 //! the former client sidebar's `scrollIntoView` effect ports as the cursor row's own
-//! reveal ([`cursor_reveal`]): Blitz exposes no descendant query, so the row
-//! that paints `data-settings-cursor` keeps itself in view (D15).
+//! reveal, which CONTROL BASE's row control runs: Blitz exposes no descendant
+//! query, so the row that paints the cursor keeps itself in view (D15).
+//!
+//! The two pressable rows — Back and a section — are CONTROL BASE's row control
+//! (`gui-component-architecture` task 4.13): one press, one hover, and one
+//! cursor look serve them, and the section's icon is the row's leading glyph.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::window::components::cursor_reveal::cursor_reveal;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
 use crate::window::components::settings_screen::{
     section_label, section_wire, settings_section_view,
 };
-use crate::window::icons::{
-    ArrowLeft, Cast, Clock, IconProps, Keyboard, Library, ListOrdered, Monitor, Play, Rss, Server,
-    SquarePlay, Zap,
-};
 use crate::window::sections::Sections;
 use crate::window::settings::state::{SettingsPane, SettingsState};
-
-/// One section's sidebar icon: the
-/// closest icon to the artboard's custom path, because the GUI's rule stays
-/// Lucide only.
-type SectionIcon = fn(IconProps) -> Element;
-
-/// The props the sidebar's icons paint with.
-fn sidebar_icon_defaults() -> IconProps {
-    IconProps {
-        class: String::new(),
-        size: 16,
-        color: "currentColor".to_owned(),
-        fill: "none".to_owned(),
-        stroke_width: 2.0,
-        aria_hidden: false,
-    }
-}
-
-/// Each section's icon.
-fn section_icon(section: GuiSettingsSection) -> SectionIcon {
-    match section {
-        GuiSettingsSection::Services => Server,
-        GuiSettingsSection::Playback => Play,
-        GuiSettingsSection::Display => Monitor,
-        GuiSettingsSection::Session => Clock,
-        GuiSettingsSection::Library => Library,
-        GuiSettingsSection::Queue => ListOrdered,
-        GuiSettingsSection::Mpv => SquarePlay,
-        GuiSettingsSection::Feeds => Rss,
-        GuiSettingsSection::Actions => Zap,
-        GuiSettingsSection::Keys => Keyboard,
-        GuiSettingsSection::Sessions => Cast,
-    }
-}
 
 /// The one sidebar.
 #[component]
@@ -79,18 +46,15 @@ pub fn SettingsSidebar() -> Element {
             style: "background: var(--canvas-queue-column); border-right: 1px solid var(--canvas-border); padding: 20px 12px; gap: 2px;",
             "aria-label": "Settings sections",
             "data-settings-sidebar": "",
-            button {
-                "type": "button",
-                class: "flex flex-none items-center text-left",
-                style: "height: 32px; padding: 0 12px; gap: 8px; border: 0; border-radius: 8px; background: none; color: var(--canvas-muted); font-size: 14px;",
-                "data-settings-back": "",
-                onclick: move |_| back(&back_settings),
-                span {
-                    class: "flex flex-none items-center",
-                    "aria-hidden": "true",
-                    ArrowLeft { size: 16 }
-                }
-                "Back"
+            Row {
+                label: "Back".to_owned(),
+                look: RowLook::Word,
+                lead: Some(RowLead::Glyph {
+                    glyph: ControlGlyph::Back,
+                    spin: false,
+                }),
+                onpress: Some(Callback::new(move |()| back(&back_settings))),
+                attrs: vec![Attribute::new("data-settings-back", "", None, false)],
             }
             div {
                 class: "flex flex-none items-baseline",
@@ -135,68 +99,31 @@ fn SidebarRow(
     cursor: bool,
     onpress: Callback<()>,
 ) -> Element {
-    let label = section_label(section);
-    let icon = section_icon(section);
-    // The row that paints the cursor reveals itself: the former sidebar's
-    // `scrollIntoView` on its `[data-settings-cursor]` row (D15).
-    let mut reveal = cursor_reveal(cursor);
+    let mut attrs = vec![Attribute::new(
+        "data-settings-section",
+        section_wire(section),
+        None,
+        false,
+    )];
+    if current {
+        attrs.push(Attribute::new("aria-current", "page", None, false));
+    }
+    if cursor {
+        attrs.push(Attribute::new("data-settings-cursor", "", None, false));
+    }
     rsx! {
-        button {
-            "type": "button",
-            class: "flex w-full items-center text-left",
-            style: "height: 38px; padding: 0 12px; gap: 12px; border: 0; border-radius: 8px; font-size: 14px; background: {background(current, cursor)}; color: {ink_or_text(current)}; font-weight: {weight(current)};",
-            "aria-current": current.then_some("page"),
-            "data-settings-section": section_wire(section),
-            "data-settings-cursor": cursor.then_some(""),
-            onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
-            onclick: move |_| onpress.call(()),
-            span {
-                class: "flex flex-none items-center",
-                style: "color: {ink_or_muted(current)};",
-                "aria-hidden": "true",
-                { icon(IconProps {
-                    size: 16,
-                    ..sidebar_icon_defaults()
-                }) }
-            }
-            "{label}"
+        Row {
+            label: section_label(section),
+            look: RowLook::Nav,
+            lead: Some(RowLead::Glyph {
+                glyph: ControlGlyph::SettingsSection(section),
+                spin: false,
+            }),
+            state: RowState { current, cursor },
+            onpress: Some(onpress),
+            attrs,
         }
     }
-}
-
-/// The row's fill: the open section's accent, the cursor's selected tone, or
-/// none.
-fn background(current: bool, cursor: bool) -> &'static str {
-    if current {
-        "var(--canvas-accent)"
-    } else if cursor {
-        "var(--canvas-selected)"
-    } else {
-        "none"
-    }
-}
-
-/// The row's text colour: ink on the open section, the canvas text otherwise.
-fn ink_or_text(current: bool) -> &'static str {
-    if current {
-        "var(--canvas-ink)"
-    } else {
-        "var(--canvas-text)"
-    }
-}
-
-/// The row's icon colour: ink on the open section, the muted tone otherwise.
-fn ink_or_muted(current: bool) -> &'static str {
-    if current {
-        "var(--canvas-ink)"
-    } else {
-        "var(--canvas-muted)"
-    }
-}
-
-/// The row's weight: 600 on the open section, 400 otherwise.
-fn weight(current: bool) -> &'static str {
-    if current { "600" } else { "400" }
 }
 
 /// A press on a section row: the cursor

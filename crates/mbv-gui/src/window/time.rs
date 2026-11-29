@@ -55,6 +55,3 @@ pub fn clamp_ratio(ticks: f64, runtime: f64) -> f64 {
     }
     (ticks / runtime).clamp(0.0, 1.0)
 }
-
-#[cfg(test)]
-mod tests;

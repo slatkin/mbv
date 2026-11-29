@@ -19,7 +19,6 @@ use mbv_config::{load_gui_panel_widths, save_gui_panel_widths};
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
-use crate::bridge::pointer::DomPointerKind;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
@@ -27,10 +26,9 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
+use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
-use crate::window::components::panel_divider::{
-    DividerDrag, DividerName, DividerSide, PanelDivider,
-};
+use crate::window::components::panel::DividerDrag;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
@@ -38,18 +36,19 @@ use crate::window::layout::{
     LayoutEpoch, ViewportSize, note_presented_frame, track_container_size, use_container_size,
     use_layout_reporter,
 };
-use crate::window::library::keys::route_library_key;
-use crate::window::library::parts::{LibraryPair, library_pair};
-use crate::window::library::reset::reset_library_interaction;
+use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
+use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::Sections;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
-use render::{library_column, overlay_layer, queue_column};
+use render::{library_column, overlay_layer, queue_column, queue_divider};
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
 /// `assets/app.css` over the Rust sources, and the output is committed.
@@ -194,21 +193,11 @@ fn drain_queued(
     }
 }
 
-/// Fold one frame's `uiResetEpoch` into the width store (D14): the effect
-/// body the root runs, shared with the headless test that proves it
-/// settles. Reads the `panel` section only — a read of the width store's
-/// own `uiResetEpoch` signal here would re-queue the effect forever, since
-/// every signal write marks its subscribers (an equal value included).
-#[must_use]
-fn note_panel_ui_reset(store: &mut PanelWidthsStore, sections: &Sections) -> bool {
-    let panel = sections.panel.cloned();
-    store.note_ui_reset_epoch(panel.ui_reset_epoch)
-}
-
 /// The window content's key router (D8, tasks 6.2 and 8.1): the Settings
 /// steps and the Library steps answer a keydown before the forwarder sends
-/// the key to the core, in that order — the Settings screen paints in place
-/// of the panels while its frame section is present, so its steps run first.
+/// the key to the core, in that order — the window's screen gates run first
+/// ([`route_screen_key`]: the Settings and Playlists screens paint in place of
+/// the panels while their frame section is present, so their steps run first).
 /// The router owns its section stores and interaction stores, so the
 /// handler's `move` closure can hand the trait object up; the routing steps
 /// read the sections through `peek`, so a keydown copies none of their
@@ -221,17 +210,33 @@ fn window_key_router(
     library: LibraryState,
     settings: SettingsState,
     sections: Sections,
+    lists: ListStates,
+    link: CoreLink,
+    menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
     move |key| {
+        let pointer = pointer_target.peek();
+        if let Some(outcome) = route_screen_key(
+            key,
+            &sections,
+            &library,
+            Some(&settings),
+            &lists,
+            core_target(&pointer),
+        ) {
+            return outcome;
+        }
         route_library_key(
             key,
             Some(&sections),
             &library,
-            Some(&settings),
+            &lists,
+            &link,
+            menu_anchor,
             arrangement,
-            &pointer_target.peek(),
+            &pointer,
         )
     }
 }
@@ -332,16 +337,14 @@ pub(crate) struct HeaderFacts {
 /// Read the header's facts from the sections the frame carries.
 #[must_use]
 pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
-    let list = sections.library_list.cloned();
-    let detail = sections.library_detail.cloned();
+    let section = sections.library.cloned();
     HeaderFacts {
-        tabs: list
+        tabs: section
             .as_ref()
-            .map(|list| list.tabs.clone())
+            .map(|section| section.tabs.clone())
             .unwrap_or_default(),
-        current_tab: list.as_ref().and_then(|list| list.current_tab),
-        home_active: library_pair(list.as_deref(), detail.as_deref())
-            .is_some_and(|pair| matches!(pair, LibraryPair::Home(..))),
+        current_tab: section.as_ref().and_then(|section| section.current_tab),
+        home_active: section.as_ref().is_some_and(|section| section.home_active),
     }
 }
 
@@ -362,22 +365,6 @@ fn queue_column_class(two_columns: bool) -> &'static str {
         "flex h-full min-h-0 min-w-0 flex-col flex-none"
     } else {
         "flex h-full min-h-0 min-w-0 flex-col flex-1"
-    }
-}
-
-/// Fold one frame's `uiResetEpoch` into the window's presentation (D14, the
-/// port of `reset.ts`): a changed value resets the panel widths, the Library
-/// interaction stores, and the Settings interaction state on the same fact.
-fn note_ui_reset(
-    store: &mut PanelWidthsStore,
-    sections: &Sections,
-    library: &LibraryState,
-    settings: &SettingsState,
-) {
-    let reset = note_panel_ui_reset(store, sections);
-    if reset {
-        reset_library_interaction(library);
-        settings.reset_settings_ui();
     }
 }
 
@@ -408,6 +395,16 @@ pub fn App() -> Element {
     provide_context(fired);
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
+    // The window's list interaction state (gui-component-architecture design
+    // D11): one map keyed by a list instance's id, beside the per-destination
+    // stores the old painters still read.
+    let list_states = use_hook(ListStates::new);
+    provide_context(list_states.clone());
+    // The pointer point a right-press opens a menu at (design D7, D8): the
+    // window's own fact, because the core never sees a coordinate. A list row
+    // writes it, and the surface that paints the pointer-anchored menu reads it.
+    let menu_anchor = use_hook(MenuAnchor::new);
+    provide_context(menu_anchor);
     let clock = consume_context::<Arc<dyn Clock>>();
     // The playhead's clock and the Search debounce's clock (D10) are one
     // context value: the clone the playhead's hook moves keeps the original
@@ -424,6 +421,11 @@ pub fn App() -> Element {
     provide_context(widths_store.clone());
     let divider_drag = use_hook(DividerDrag::new);
     provide_context(divider_drag);
+    // The window's one drag gesture (gui-component-architecture design D9):
+    // the Queue's reorder and the scrubber's seek arm this store, and the
+    // root's pointer and key handlers below drive it.
+    let drag_gesture = use_hook(DragGesture::new);
+    provide_context(drag_gesture);
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections
@@ -483,12 +485,14 @@ pub fn App() -> Element {
     let mut reset_store = widths_store.clone();
     let reset_sections = sections.clone();
     let reset_library = library.clone();
+    let reset_lists = list_states.clone();
     let reset_settings = settings_state.clone();
     use_effect(move || {
-        note_ui_reset(
+        reset::note_ui_reset(
             &mut reset_store,
             &reset_sections,
             &reset_library,
+            &reset_lists,
             &reset_settings,
         );
         let frame = reset_sections.settings.cloned();
@@ -500,8 +504,7 @@ pub fn App() -> Element {
     // size into it before the frame that resolves at that size, and the effect
     // writes the measured one after each frame a change resolved; the
     // measurement reports to the core and hands to `Panel`, so the state the
-    // window paints and the capacity and hit map the core applies come from one
-    // size.
+    // window paints and the capacity the core applies come from one size.
     let viewport_size = use_hook(consume_context::<ViewportSize>);
     let container = use_container_size(viewport_size, &window);
 
@@ -535,7 +538,7 @@ pub fn App() -> Element {
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
-    let has_library_list = sections.library_list.read().is_some();
+    let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());
     let arrangement = library_arrangement(container_size, widths.queue);
@@ -546,7 +549,7 @@ pub fn App() -> Element {
     // window holds the active destination's content, whose painters the
     // panel mounts. The key router gates on the same fact. (`libraryShown`
     // of `lib/library/state.ts`; its port lands with task 6.1.)
-    let panel_shows = has_library_list || playlists_open;
+    let panel_shows = has_library_section || playlists_open;
     // The panel row's two columns (design D8): both in every arrangement but
     // Mini, which shows the Mini view's pick. The header's destination press
     // flips that pick while Mini holds; the Playlists screen is the Library
@@ -584,6 +587,10 @@ pub fn App() -> Element {
     // press anywhere in the window outside the collection dropdown closes it,
     // and the dropdown's own region stops the presses that land on it.
     let press_library = library.clone();
+    // The press path's list map: the neutral header dropdowns hold their open
+    // fact in `ListStates`, so the same press closes them (design D6).
+    let press_lists = list_states.clone();
+    let press_anchor = menu_anchor;
     let release_link = CoreLink::clone(&link);
     let move_link = CoreLink::clone(&link);
     let wheel_link = CoreLink::clone(&link);
@@ -593,13 +600,14 @@ pub fn App() -> Element {
     let mut drag_release = divider_drag;
     let mut drag_cancel = divider_drag;
     let drag_move = divider_drag;
-    // The drag's width callback (D14): every step clamps and saves, as the
-    // the former client `dragQueueWidth` did. It needs no layout bump: the step writes the
-    // width the tree paints, so the frame that resolves the new inline width
-    // reports the change and the measure follows (D9).
-    let mut drag_widths = widths_store.clone();
-    let mut reset_widths = widths_store;
-    let drag_container = container;
+    // The drag gesture's handlers hold their own copies too: a `Signal` store
+    // is a handle, so every copy drives the one armed drag.
+    let mut gesture_press = drag_gesture;
+    let mut gesture_up = drag_gesture;
+    let mut gesture_move = drag_gesture;
+    let mut gesture_cancel = drag_gesture;
+    let mut gesture_leave = drag_gesture;
+    let mut gesture_key = drag_gesture;
 
     rsx! {
         {root_style_element()}
@@ -610,6 +618,14 @@ pub fn App() -> Element {
             tabindex: 0,
             onmounted: move |event| root_mounted.set(Some(event)),
             onkeydown: move |event: KeyboardEvent| {
+                // An armed drag takes a bare Esc before the router sees it
+                // (gui-component-architecture design D9), as the Queue
+                // surface consumes it today.
+                let key = input::dom_key(&event.data);
+                if gesture_key.escape(&key) {
+                    event.prevent_default();
+                    return;
+                }
                 // Every keydown meets the window content's router first,
                 // which takes the keys it handles and lets the forwarder send
                 // the rest (add-gui-library-panel design D3). The Settings
@@ -619,55 +635,41 @@ pub fn App() -> Element {
                     library.clone(),
                     settings_state.clone(),
                     sections.clone(),
+                    list_states.clone(),
+                    key_link.clone(),
+                    menu_anchor,
                     arrangement,
                     pointer_target,
                 );
                 input::on_keydown(&event, &router, &key_link);
             },
-            onpointerdown: move |event: PointerEvent| {
-                // A press outside the collection dropdown closes it and clears
-                // its filter text, a press outside the view popover or
-                // the season dropdown closes it, and a press outside the
-                // collapsed Search control's panel closes it, wherever in the
-                // window the press lands (gui-collection-dropdown design D7,
-                // D8; gtds design D15; user request 2026-11-19). The control's
-                // own surface stops this handler, so a press inside acts on
-                // the control. The close changes no pointer fact, so the press
-                // still reaches the core.
-                press_library.close_popovers();
-                input::on_pointer(DomPointerKind::Press, &event.data, &press_link);
+            onpointerdown: move |_event: PointerEvent| {
+                pointer::press(
+                    &mut gesture_press,
+                    &press_library,
+                    &press_lists,
+                    press_anchor,
+                    &press_link,
+                );
             },
             onpointerup: move |event: PointerEvent| {
-                // A divider drag ends on the same release the core receives,
-                // as the window's `window` listener did.
-                drag_release.end();
-                input::on_pointer(DomPointerKind::Release, &event.data, &release_link);
+                pointer::up(&mut drag_release, &mut gesture_up, &release_link, &event);
             },
             onpointermove: move |event: PointerEvent| {
-                // A divider drag's moves report through the drag's callback
-                // before the move forwards to the core, as the former client
-                // `window` listener and the root's forwarder both did.
-                drag_move.pointer_move(event.data.client_coordinates().x);
-                input::on_pointer(DomPointerKind::Move, &event.data, &move_link);
+                pointer::moved(&mut gesture_move, &drag_move, &move_link, &event);
             },
-            onwheel: move |event: WheelEvent| {
-                let scale = window.scale_factor();
-                let viewport_height = f64::from(window.surface_size().height) / scale;
-                input::on_wheel(&event.data, viewport_height, &wheel_link);
-            },
+            onwheel: move |_event: WheelEvent| { pointer::wheel(&wheel_link); },
             oncontextmenu: move |event: MouseEvent| {
                 // The window's own context menu is turned off
                 // (add-tauri-gui-client D11); blitz already emits the right
                 // press (D8), so the handler only prevents the default.
                 input::on_contextmenu(&event);
             },
-            onpointercancel: move |event: PointerEvent| {
-                // The cancelled gesture drops the divider's drag too.
-                drag_cancel.end();
-                input::on_pointer_cancel(&event.data, &cancel_link);
+            onpointercancel: move |_event: PointerEvent| {
+                pointer::cancel(&mut drag_cancel, &mut gesture_cancel, &cancel_link);
             },
-            onpointerleave: move |event: PointerEvent| {
-                input::on_pointer_leave(&event.data, &leave_link);
+            onpointerleave: move |_event: PointerEvent| {
+                pointer::leave(&mut gesture_leave, &leave_link);
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur
@@ -712,27 +714,12 @@ pub fn App() -> Element {
                             {library_column(
                                 library_visible,
                                 playlists_open,
-                                has_library_list,
+                                has_library_section,
                                 arrangement,
                                 widths,
                             )}
                             if two_columns && !panel.collapsed {
-                                // The Queue panel's divider (design D4): dragging
-                                // it resizes the Queue column and, with it, the
-                                // Library column the arrangement measures; a
-                                // double-click returns the canvas width.
-                                PanelDivider {
-                                    side: DividerSide::Right,
-                                    name: DividerName::Queue,
-                                    width: widths.queue,
-                                    on_drag: move |width| {
-                                        drag_widths
-                                            .drag_queue_width(width, drag_container.cloned().width);
-                                    },
-                                    on_reset: move |()| {
-                                        reset_widths.reset_queue_width();
-                                    },
-                                }
+                                {queue_divider(widths.queue, widths_store.clone(), container)}
                             }
                             {queue_column(
                                 queue_visible,
@@ -761,7 +748,9 @@ pub fn App() -> Element {
     }
 }
 
+mod pointer;
 mod render;
+mod reset;
 
 #[cfg(test)]
 mod tests;

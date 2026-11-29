@@ -676,6 +676,64 @@ Playhead anchor:
 The position, runtime, paused state, and active slot that the *Client core* sends on a discontinuity. The window stamps the anchor when it receives it and predicts the position from it between anchors. A new reported sample that leaves the prediction past the tolerance re-anchors; a report without a new sample never moves the prediction.
 _Avoid_: progress tick, position update
 
+## GUI components
+
+List base:
+The GUI component level that owns every list mechanic once: the viewport and its virtual window, the rows and their roles, hover and the context menu, press and activate, the notices, and the optional capabilities. It is generic over a source that gives a key type and a level-owned extra type, so a Library row carries no Queue data. Its children are the *Library list*, the *Queue list*, and the *Workspace list*. The levels are `crates/mbv-gui/src/window/components/list.rs` and `list/`.
+_Avoid_: list component, list widget, row list
+
+Library list:
+The *List base* level for the *GUI Library panel*'s lists. It adds the row art scope, the filter and sort hookup, the letter headings and the *Letter rail*, the list header *Bar base*, and the Library key map. Its children are the *Flat list* and the *Tree list*. It is a list level, not the panel itself.
+_Avoid_: library list component, destination list, browse list
+
+Flat list:
+The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, Search, and the Shows New and Upcoming views use it.
+_Avoid_: flat row list, single-level list, simple list
+
+Tree list:
+The *Library list* level that adds expand and collapse, the guides and rails, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it.
+_Avoid_: nested list, hierarchy list, tree widget
+
+Queue list:
+The *List base* level for the Queue panel and the folded queue. It keys rows by `QueueSlotId`, and it adds the ordinal, the progress ring, the now-playing and marked fills, `reorder`, and `active_row`.
+_Avoid_: queue panel, queue rows component, queue widget
+
+Workspace list:
+The *List base* level for every Hero list band and the Music artist page. It adds the column grid, the header row, the playing bars in the number cell, and the `Heading` rows of a grouped body.
+_Avoid_: workspace table, detail table, track table
+
+Hero base:
+The GUI component level that paints one `GuiHeroFrame`: the header band, the detail block, the artwork, the overview, the cast, the actions, the favourite heart, the backdrop, and the optional *Workspace list* body. A Hero carries data only, never an `Element` or a child slot. It is `crates/mbv-gui/src/window/components/hero.rs` and `hero/`.
+_Avoid_: hero component, hero painter, hero frame (the frame is the data)
+
+Control base:
+The GUI component level that owns one press, hover, focus, and disabled look for a button, icon button, text button, tab, pill, switch, checkbox, pick button, and hover action. A consumer passes the control's data and its intent sink, never its own `button` markup.
+_Avoid_: button component, control widget, control kit
+
+Field base:
+The GUI component level that owns a text input, its draft, its clear control, its commit and cancel keys, and its focus while open. A consumer passes the field's data and its intent sink, never its own `input` markup.
+_Avoid_: input component, text field widget, textbox
+
+Popup base:
+The GUI component level that owns an anchored card, its open and close, and the outside press that dismisses it. Its children are *Menu* and *Dialog*. It paints above the window's other content.
+_Avoid_: overlay, popover component, modal widget
+
+Bar base:
+The GUI component level that paints one horizontal band from data: a lead slot, a title slot, and trail slots, at the bar's height and through its tokens. A consumer passes the slots as data, never its own bar markup.
+_Avoid_: header component, footer component, bar widget
+
+Settings row:
+The GUI component level that paints one Settings row: its label, its detail, and exactly one *Control base* control or *Field base* field. A Settings row is not a list row and holds no list mechanics.
+_Avoid_: settings row component, settings item, option row
+
+Panel base:
+The GUI component level that owns a framed region's frame, divider, fold, and collapse. It is not the TUI's *Panel*, which is a root-composed region; the GUI's use of it is a component level. The player panel and the collapsed rail and compact strip use it.
+_Avoid_: Panel (reserved for the TUI's root regions), pane, panel widget
+
+List intent:
+The window's neutral request over a list: a `GuiListIntent` pairs the list's opaque `GuiListId` with a `GuiListAct` keyed by the row's stable `GuiRowKey`, and the *Client core* resolves it to the destination's own behaviour. A `GuiHeroIntent` carries the Hero's list and a `GuiHeroAct` the same way. A `GuiPointerAct` carries the semantic `RegionTarget` and the gesture. The window names no destination in any of them.
+_Avoid_: list command, row command, pointer point
+
 ## Audiobookshelf
 
 Podcast:

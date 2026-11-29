@@ -1,10 +1,10 @@
 //! The layout reporter (`replace-tauri-with-blitz` D9, the port of
 //! `lib/bridge/layout.ts`): every mounted surface reports its list capacities
-//! and painted regions here, and the reporter sends the single merged
-//! `LayoutReport` the core expects — the core rebuilds its whole hit map from
-//! each report, so a surface must never send a partial one. Reports coalesce
-//! to one send per turn, and a report identical to the last one sends nothing:
-//! a frame that moves only the cursor moves no region, so it reports nothing.
+//! here, and the reporter sends the single merged `LayoutReport` the core
+//! expects — the core reads every list's capacity from each report, so a
+//! surface must never send a partial one. Reports coalesce to one send per
+//! turn, and a report identical to the last one sends nothing: a frame that
+//! moves only the cursor moves no list, so it reports nothing.
 //!
 //! `ResizeObserver` has no equivalent on Blitz, so the measurement reads the
 //! [`LayoutEpoch`]: a counter that bumps when a presented frame resolved a
@@ -24,8 +24,6 @@
 //! layout's viewport is the logical size) — the unit every threshold and report
 //! value names.
 
-pub mod region_set;
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -37,9 +35,7 @@ use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::*;
 use dioxus_native::winit::window::Window;
 
-use crate::bridge::layout::{
-    LayoutRect, LayoutRegion, LayoutReport, LayoutSize, ListRows, RegionTarget,
-};
+use crate::bridge::layout::{LayoutReport, LayoutSize, ListRows};
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
 
@@ -211,15 +207,11 @@ pub fn note_presented_frame(mut epoch: LayoutEpoch, changed: bool) {
     }
 }
 
-/// One surface's share of the merged report (D9): its list capacities and
-/// regions.
+/// One surface's share of the merged report (D9): its list capacities.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LayoutContribution {
     /// The whole visible rows of each list the surface painted.
     pub lists: Vec<ListRows>,
-    /// The painted regions, each with the semantic target a press on it
-    /// resolves to.
-    pub regions: Vec<LayoutRegion>,
 }
 
 /// A surface's report key (D9): one per component instance, held for the
@@ -242,8 +234,7 @@ impl LayoutKey {
 /// sent. The merge walks the contributions in key-insertion order — the
 /// TypeScript module's `Map` order, held in a `Vec` instead of a `HashMap`,
 /// whose iteration order is the process's hash order, not paint order — so
-/// a key registered later merges after an earlier key and its regions paint
-/// over them in the core's hit map (the hit map's last push wins).
+/// a key registered later merges after an earlier key's rows.
 #[derive(Clone, Debug)]
 pub struct LayoutReporter {
     link: CoreLink,
@@ -273,15 +264,13 @@ pub fn use_layout_reporter() -> LayoutReporter {
     use_effect(move || {
         let mut report = LayoutReport {
             lists: Vec::new(),
-            regions: Vec::new(),
             container_size: container_size.cloned(),
         };
         for (_, contribution) in contributions.read().iter() {
             report.lists.extend_from_slice(&contribution.lists);
-            report.regions.extend_from_slice(&contribution.regions);
         }
-        // A report that equals the last one sends nothing (D9): the core's
-        // hit map stays the one the last layout painted.
+        // A report that equals the last one sends nothing (D9): the core
+        // keeps the capacity the last layout painted.
         if last_sent.peek().as_ref() != Some(&report) {
             link.layout(report.clone());
             last_sent.set(Some(report));
@@ -301,8 +290,8 @@ impl LayoutReporter {
 
     /// Records the panel container's painted size and schedules the merged
     /// report (D9): the container's own measurement effect calls this, and the
-    /// report carries the size so the capacity and regions it merges stay
-    /// matched to the layout the size painted. An unchanged size is a no-op.
+    /// report carries the size so the capacity it merges stays matched to the
+    /// layout the size painted. An unchanged size is a no-op.
     pub fn report_container_size(&mut self, size: LayoutSize) {
         if self.container_size.cloned() != size {
             self.container_size.set(size);
@@ -334,7 +323,7 @@ impl LayoutReporter {
     }
 
     /// Removes a surface's contribution (D9): an unmounted surface owns no
-    /// regions, so the next merged report drops them.
+    /// rows, so the next merged report drops them.
     pub fn retract_layout(&mut self, key: LayoutKey) {
         self.contributions.write().retain(|(held, _)| *held != key);
     }
@@ -423,28 +412,6 @@ pub fn track_width(mounted: Signal<Option<Event<MountedData>>>, mut width: Signa
             }
         });
     });
-}
-
-/// One element's painted region (D9), `None` while the element is not
-/// mounted. The rect is the element's bounding box in window coordinates —
-/// already CSS pixels — and `target` is the semantic target a press on the
-/// region resolves to.
-pub async fn element_region(
-    mounted: &Event<MountedData>,
-    target: RegionTarget,
-) -> Option<LayoutRegion> {
-    let Ok(rect) = mounted.get_client_rect().await else {
-        return None;
-    };
-    Some(LayoutRegion {
-        rect: LayoutRect {
-            x: f32_from_f64(rect.origin.x),
-            y: f32_from_f64(rect.origin.y),
-            width: f32_from_f64(rect.width()),
-            height: f32_from_f64(rect.height()),
-        },
-        target,
-    })
 }
 
 #[cfg(test)]

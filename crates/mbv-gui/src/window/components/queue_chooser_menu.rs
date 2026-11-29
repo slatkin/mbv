@@ -1,4 +1,4 @@
-//! The Queue chooser's dropdown (task 8.3 of `gui-named-queues`; restyled by
+//! The Queue chooser's entry rows (task 8.3 of `gui-named-queues`; restyled by
 //! design D8 of `gui-queue-panel-redesign`): the local Owner's Named queues in
 //! queue order, then the connected peer Player owner, each with the marks and
 //! the slot count the frame carries, and the rename draft while one is open
@@ -8,13 +8,12 @@
 //! The window holds no open, cursor, or rename state: the frame's `queueChooser`
 //! section carries the core's cursor, the entries, and the draft, and a press
 //! forwards like every other pointer event — the core resolves it against the
-//! hit map. The dropdown is a child of the switcher's own anchor box, so its
+//! target the entry painted. The dropdown is a child of the switcher's own anchor box, so its
 //! leading edge is the switcher's and it drops four pixels under it (design D8).
-//! Its card and item chrome are the shared `ChooserMenu` and `ChooserRow` (change
-//! `gui-shared-chooser-menu`, D1–D3), which the target chooser paints too: a
-//! queue-row-height entry in the raised fill on the cursor and under the pointer.
-//! This module keeps the entry content: the marks, the count, and the rename
-//! draft.
+//! Its card and item chrome are MENU's chooser look, which the target chooser
+//! paints too: a queue-row-height entry in the raised fill on the cursor and
+//! under the pointer. This module keeps the entry content: the marks, the count,
+//! and the rename draft.
 //!
 //! Each row paints, in the design's order: the shown entry's check, the name —
 //! or the name open for edit — then at the trailing end the playing mark, the
@@ -25,30 +24,22 @@
 //! block caret the Queue filter's entry paints, because the core holds the text
 //! (design D8).
 //!
-//! The component is presentation-only. The surface that owns the dropdown marks
-//! its `[data-chooser-entry]` rows: `QueuePanel` passes one closure per painted
-//! row, from its region set's `mark_over` at the dropdown's position in its
-//! `rsx`, so the entries report under the panel's overlay key, after the queue's
-//! regions in the merged report, and win the hit map where the dropdown paints
-//! over a queue row beneath it (the hit map's last push wins). Reporting from
-//! the owner, not from this child's mount effect, keeps that order even when
-//! the first painted frame already carries the open chooser: a child's mount
-//! effect runs before the parent's, so a child-held key would land first and
-//! the entries would lose to the regions beneath them. `QueuePanel` builds the
-//! card and mounts it in the header's switcher anchor, which changes nothing
-//! about that order: the key belongs to the panel, not to where the card mounts.
+//! The rows are MENU data ([`chooser_entries`]), not a painter: BAR BASE's
+//! switcher paints them in the shared chooser card under its trigger
+//! (`bar/popup.rs`), so the dropdown has no card, item, or placement mechanic of
+//! its own. The surface that owns the dropdown names each `[data-chooser-entry]`
+//! row's act: `QueuePanel` passes one `row_targets` entry per painted row, so a
+//! press on an entry sends the act naming the identity the row painted (design
+//! D8) and stops at the row, and the core runs the per-target handling without
+//! resolving a point.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiQueueChooserEntry, GuiQueueChooserRename};
-use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
-use crate::window::components::chooser_menu::{ChooserKind, ChooserMenu, ChooserRow};
-use crate::window::icons::{AudioLines, Check};
-use crate::window::layout::region_set::MarkHandler;
-use crate::window::theme::{EfToken, ef_var};
-
-/// The current queue's mark: the dot's diameter in logical pixels.
-const CURRENT_MARK_PX: u16 = 8;
+use crate::window::brand_icons::TargetBrand;
+use crate::window::components::popup::menu::entry::{
+    MenuDraft, MenuEntry, MenuFlag, MenuMark, MenuTrail,
+};
 
 /// The open Queue chooser's dropdown facts, as the frame's overlay carries
 /// them: the core's cursor, the entries in paint order, and the rename draft
@@ -79,23 +70,6 @@ impl QueueChooserMenuState {
             _ => None,
         }
     }
-}
-
-/// The props of the Queue chooser's dropdown: the core's cursor, the frame's
-/// entries in paint order, the rename draft while one is open, and the marks of
-/// the rows the panel's entry regions read.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub struct QueueChooserMenuProps {
-    /// The core's cursor row.
-    pub cursor: usize,
-    /// The entries the frame carries: local queues in queue order, then the
-    /// peer.
-    pub entries: Vec<GuiQueueChooserEntry>,
-    /// The rename draft, while a name is open for edit.
-    pub renaming: Option<GuiQueueChooserRename>,
-    /// The painted rows' marks, in row order — the closures `QueuePanel`
-    /// produced with its region set's `mark_over`. A row takes its own entry.
-    pub row_marks: Vec<MarkHandler>,
 }
 
 /// One entry's paint facts: the text it paints, and whether that text is the
@@ -129,142 +103,56 @@ fn entry_key(entry: &GuiQueueChooserEntry) -> String {
         .map_or_else(|| "peer".to_owned(), |raw| raw.to_string())
 }
 
-/// The Queue chooser's dropdown: one entry per queue in the shared chooser
-/// card and row, the cursor row filled, the shown entry checked, the current
-/// queue dotted, the playing queue marked in aqua, the peer entry
-/// brand-marked, each with its slot count, and the rename draft's caret after
-/// the text it edits. It fills its positioning ancestor — the switcher's
-/// anchor — dropping four pixels under it with its leading edge on the
-/// switcher's (design D8).
-#[component]
-pub fn QueueChooserMenu(props: QueueChooserMenuProps) -> Element {
-    rsx! {
-        ChooserMenu { kind: ChooserKind::Queue, label: Some("Queue chooser"),
-            for (index, entry) in props.entries.iter().enumerate() {
-                {
-                    let paint = EntryPaint::of(entry, props.renaming.as_ref());
-                    let cursor = props.cursor == index;
-                    let label_align = if paint.draft {
-                        " justify-content: flex-end;"
-                    } else {
-                        ""
-                    };
-                    let label_style = if paint.selected {
-                        format!(
-                            "padding: 0 2px; border-radius: 2px; background: {}; color: {};",
-                            ef_var(EfToken::Green),
-                            ef_var(EfToken::BgDim)
-                        )
-                    } else {
-                        String::new()
-                    };
-                    let key = entry_key(entry);
-                    let label = entry.label.clone();
-                    let len = entry.len;
-                    let shown = entry.shown;
-                    let current = entry.current;
-                    let playing = entry.playing;
-                    let peer = entry.queue.is_none();
-                    let row_mark = props.row_marks.get(index).copied();
-                    rsx! {
-                        ChooserRow {
-                            entry: key,
-                            cursor,
-                            busy: false,
-                            label: Some(label),
-                            class: "justify-between".to_owned(),
-                            mark: row_mark,
-                            div {
-                                class: "flex min-w-0 items-center",
-                                style: "gap: 8px;",
-                                // The shown entry's check: the leading slot holds
-                                // every entry's mark, so the labels line up.
-                                span {
-                                    class: "flex w-4 shrink-0 justify-center",
-                                    "data-chooser-shown": "{shown}",
-                                    if shown {
-                                        Check {
-                                            size: 14,
-                                            color: ef_var(EfToken::Green).to_owned(),
-                                        }
-                                    }
-                                }
-                                // The entry's label, or the name open for edit:
-                                // highlighted while all of it is selected, else
-                                // with the filter's block caret after it. Plain
-                                // text, never `Truncate`: a content-sized
-                                // `Truncate` box keeps the cut of its first
-                                // measure, which cut a name as it was typed. A
-                                // draft aligns to the end, so a name longer than
-                                // the row keeps its caret in view.
-                                div {
-                                    class: "flex min-w-0 items-center overflow-hidden whitespace-nowrap",
-                                    style: "gap: 2px; font-size: 13px;{label_align}",
-                                    span {
-                                        class: "shrink-0",
-                                        style: "{label_style}",
-                                        "data-chooser-label": "",
-                                        "{paint.label}"
-                                    }
-                                    if paint.draft && !paint.selected {
-                                        span {
-                                            class: "inline-block w-px shrink-0",
-                                            style: format!(
-                                                "height: 14px; background: {};",
-                                                ef_var(EfToken::Fg)
-                                            ),
-                                            "data-caret": "",
-                                        }
-                                    }
-                                }
-                            }
-                            // The entry's marks and its slot count (design D8):
-                            // the playing queue's aqua mark, or the current
-                            // queue's dot, or the peer's brand, then the count in
-                            // mono.
-                            div {
-                                class: "flex shrink-0 items-center",
-                                style: "gap: 6px;",
-                                if playing {
-                                    span {
-                                        class: "flex items-center",
-                                        title: "Playing",
-                                        "data-chooser-playing": "",
-                                        AudioLines {
-                                            size: 14,
-                                            color: ef_var(EfToken::Aqua).to_owned(),
-                                        }
-                                    }
-                                } else if current {
-                                    span {
-                                        class: "inline-block rounded-full",
-                                        style: format!(
-                                            "width: {CURRENT_MARK_PX}px; height: {CURRENT_MARK_PX}px; background: {};",
-                                            ef_var(EfToken::Green)
-                                        ),
-                                        title: "Current queue",
-                                        "data-chooser-current": "",
-                                    }
-                                }
-                                // The peer entry's own mark: a peer owns no Named
-                                // queue, so it trails with the direct-peer brand
-                                // icon the playback-target chooser paints for it.
-                                if peer {
-                                    TargetBrandIcon { brand: TargetBrand::DirectPeer, size: 16 }
-                                }
-                                span {
-                                    style: format!(
-                                        "font-family: var(--font-mono); font-size: 11px; color: {};",
-                                        ef_var(EfToken::Grey2)
-                                    ),
-                                    "data-chooser-count": "",
-                                    "{len}"
-                                }
-                            }
-                        }
-                    }
-                }
+/// The Queue chooser's rows: one entry per queue in the shared menu card and row,
+/// the cursor row filled, the shown entry checked, the current queue dotted, the
+/// playing queue marked in aqua, the peer entry brand-marked, each with its slot
+/// count, and the rename draft's caret after the text it edits. The rows are
+/// MENU data; BAR BASE's switcher paints them under its trigger (`bar/popup.rs`).
+#[must_use]
+pub fn chooser_entries(state: &QueueChooserMenuState) -> Vec<MenuEntry> {
+    state
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let paint = EntryPaint::of(entry, state.renaming.as_ref());
+            let mut trails = Vec::new();
+            if entry.playing {
+                trails.push(MenuTrail::Playing);
+            } else if entry.current {
+                trails.push(MenuTrail::Current);
             }
-        }
-    }
+            // The peer entry's own mark: a peer owns no Named queue, so it
+            // trails with the direct-peer brand icon the playback-target
+            // chooser paints for it.
+            if entry.queue.is_none() {
+                trails.push(MenuTrail::Brand(TargetBrand::DirectPeer));
+            }
+            MenuEntry {
+                label: entry.label.clone(),
+                key: Some(entry_key(entry)),
+                mark: Some(MenuMark::Check(entry.shown)),
+                // The shown fact rides the mark's box, as the pre-MENU row
+                // carried it: the window's tests and the entry's paint read it.
+                mark_attrs: vec![Attribute::new(
+                    "data-chooser-shown",
+                    entry.shown.to_string(),
+                    None,
+                    false,
+                )],
+                trails,
+                shortcut: Some(entry.len.to_string()),
+                draft: paint.draft.then_some(MenuDraft {
+                    text: paint.label,
+                    selected: paint.selected,
+                }),
+                flags: if index == state.cursor {
+                    vec![MenuFlag::Current]
+                } else {
+                    Vec::new()
+                },
+                ..MenuEntry::default()
+            }
+        })
+        .collect()
 }

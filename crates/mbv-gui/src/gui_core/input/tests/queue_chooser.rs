@@ -12,7 +12,6 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::{
     GuiOverlay, GuiOverlayProjection, QueueChooserEntryProjection,
 };
-use crate::gui_core::input::GuiInput;
 use mbv_client_core::{
     emby_unified_state, make_items, make_local_daemon_app_stub_with_cmd_rx,
     transport_client_capabilities,
@@ -20,8 +19,8 @@ use mbv_client_core::{
 use mbv_ctrl::player::PlayerEvent;
 
 /// One routed key, delivered through the GUI entry.
-fn gui_key(core: &mut GuiCore, input: GuiInput) -> bool {
-    core.route_gui_input(input, None)
+fn gui_key(core: &mut GuiCore, key: KeyEvent) -> bool {
+    core.route_gui_input(key, None)
 }
 
 /// One surface message, delivered through the GUI entry.
@@ -72,7 +71,7 @@ fn app_with_queues() -> (GuiCore, Receiver<CtrlCmd>) {
 
 /// The `t` chord, the next key in a test's sequence.
 fn press(core: &mut GuiCore, key: KeyEvent) {
-    gui_key(core, GuiInput::Key(key));
+    gui_key(core, key);
 }
 
 /// The unmodified letter chord `c` presses.

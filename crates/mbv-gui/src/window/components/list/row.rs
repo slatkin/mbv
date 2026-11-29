@@ -1,0 +1,218 @@
+//! One row of a list level (design D2, D3): the neutral row the core minted,
+//! keyed by the level's own identity, with the level's own cells as a
+//! [`RowExtra`].
+//!
+//! The base paints the row's shared parts — the role's shape, the cell layout,
+//! the play mark, the art thumb, the fills, the hover actions (design D3) — and
+//! the level's [`RowExtra`] paints the cells that only it has: the Queue's
+//! ordinal and ring, the Workspace's column grid. The extra stays data; it is
+//! the level's own value, and the base never reaches inside it.
+
+use std::fmt::Debug;
+
+use dioxus_native::prelude::Element;
+
+use crate::bridge::frame::list::{
+    GuiHomeRowStateFrame, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
+};
+
+use super::host::RowHandlers;
+use super::private;
+use super::{ListCap, ListCaps};
+
+/// The facts one level row's own paint reads (design D2, D3): the neutral row,
+/// the window's state, the subtree facts, the row's height, the sender, the
+/// row's three acts, and the hover controls. A level whose rows keep their own
+/// look paints from it; the base's shared painter reads the same facts.
+#[derive(Clone, Debug)]
+pub struct LevelRow<'a, Extra: RowExtra> {
+    /// The row's neutral facts and the level's own cells.
+    pub row: &'a ListRow<GuiRowKey, Extra>,
+    /// The window's facts about the row (design D11).
+    pub state: RowState,
+    /// The row's height, from the level's own [`super::viewport::RowHeights`].
+    pub height: f32,
+    /// The row's three acts: the press, the double-click, and the right-press.
+    pub handlers: &'a RowHandlers,
+    /// The row's hover controls (design D3), `None` while the row offers
+    /// none. The level places them; the base's shared painter puts them beside
+    /// the row button.
+    pub actions: Option<Element>,
+    /// Whether the paint is the drag ghost's card rather than a painted row
+    /// (design D9, D10): a level whose ghost keeps its own cells paints from
+    /// this fact, and every other paint keeps the row's look.
+    pub ghost: bool,
+}
+
+/// The cells one level paints beside the shared ones (design D2, D3).
+pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
+    /// Paint the level's own cells for `cells`, or `None` when the level paints
+    /// none there — the Library list's `()`.
+    fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element>;
+}
+
+impl private::Sealed for () {}
+
+/// The Library list's rows carry no cells of their own beyond the shared ones.
+impl RowExtra for () {
+    fn paint(&self, _cells: &GuiRowCellsFrame) -> Option<Element> {
+        None
+    }
+}
+
+/// One row of a list level (design D2, D3, D6): the level's identity, the
+/// neutral facts the core minted, and the level's own cells.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListRow<Key, Extra> {
+    /// The level's stable identity for the row: the value a key act, a pointer
+    /// marker, and a reorder drop name.
+    pub key: Key,
+    /// The part the row plays in its list.
+    pub role: GuiRowRole,
+    /// The row's depth in a tree list; zero at a flat list's top level.
+    pub depth: usize,
+    /// The row's text cells.
+    pub cells: GuiRowCellsFrame,
+    /// The row's played or resume state, `None` on a list that carries none.
+    pub play: Option<GuiHomeRowStateFrame>,
+    /// Whether the playhead is on this row.
+    pub playing: bool,
+    /// The row's span on its item's timeline, `None` on every other row.
+    pub span: Option<GuiRowSpanFrame>,
+    /// The row's art thumb, `None` on a row that paints none.
+    pub art: Option<GuiRowThumbFrame>,
+    /// Whether the row opens to show children.
+    pub expandable: bool,
+    /// The hover controls the row offers.
+    pub hover_actions: GuiRowActionsFrame,
+    /// The level's own cells.
+    pub extra: Extra,
+}
+
+impl<Extra> ListRow<GuiRowKey, Extra> {
+    /// The row from one neutral row frame and the level's own cells: the
+    /// frame's key is the level's key, so a Library list names its rows by the
+    /// core's own key.
+    #[must_use]
+    pub fn from_frame(frame: GuiListRowFrame, extra: Extra) -> Self {
+        Self {
+            key: frame.key,
+            role: frame.role,
+            depth: frame.depth,
+            cells: frame.cells,
+            play: frame.play,
+            playing: frame.playing,
+            span: frame.span,
+            art: frame.art,
+            expandable: frame.expandable,
+            hover_actions: frame.hover_actions,
+            extra,
+        }
+    }
+}
+
+impl<Key, Extra> ListRow<Key, Extra> {
+    /// The same row under the core's key: the level maps its own key to a
+    /// [`GuiRowKey`] once, and the row host paints the mapped row without
+    /// knowing the level's key type.
+    #[must_use]
+    pub fn into_key<K2>(self, key: K2) -> ListRow<K2, Extra> {
+        ListRow {
+            key,
+            role: self.role,
+            depth: self.depth,
+            cells: self.cells,
+            play: self.play,
+            playing: self.playing,
+            span: self.span,
+            art: self.art,
+            expandable: self.expandable,
+            hover_actions: self.hover_actions,
+            extra: self.extra,
+        }
+    }
+}
+
+impl private::RowPainter for () {
+    fn paint_row(_paint: &LevelRow<'_, Self>) -> Option<Element> {
+        None
+    }
+}
+
+/// The one fill a row paints (design D3, D10): the state the row's level names,
+/// which picks one of the list's fill tokens. A row paints exactly one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowFill {
+    /// The row's level rest fill: the top-level or the nested one.
+    #[default]
+    Rest,
+    /// The window's selection marks the row: it paints the selection fill and,
+    /// on a nested row, the selection's corner radius and full-strength trail.
+    Selected,
+    /// The core's marks name the row: it paints the marked fill, which is the
+    /// same token as the selection's.
+    Marked,
+    /// The row is the active row the playhead is on: it paints the active fill
+    /// (the `ActiveRow` capability).
+    Active,
+    /// The row is an odd row of a striped list: it paints the striped fill.
+    Striped,
+}
+
+/// The window's own facts about one row (design D11): what the row's level
+/// state says about it, which the base paints as a fill and reveals as a
+/// cursor. The core's data selection, the Queue's marks, and the active row
+/// arrive as these facts; the base never reads a destination's state itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RowState {
+    /// The fill the row paints.
+    pub fill: RowFill,
+    /// The row is the list's keyboard cursor: it reveals itself when the
+    /// cursor lands on it.
+    pub cursor: bool,
+    /// The row's open state as a tree parent: `None` on a row that opens
+    /// nothing.
+    pub open: Option<bool>,
+}
+
+impl RowState {
+    /// Whether the window's selection marks the row: the nested selection's
+    /// corner radius and the parent trail's full-strength tone follow it.
+    #[must_use]
+    pub fn is_selected(self) -> bool {
+        self.fill == RowFill::Selected
+    }
+}
+
+/// The facts the base paints for `row` (design D3): a list that turns the
+/// `ActiveRow` capability on paints the row the playhead is on with the active
+/// fill, and every other list keeps the level's own facts. The level states the
+/// fact (the row is playing) and the base owns the mechanic, so the Queue's
+/// cursor row and its now-playing row cannot paint two different fills.
+#[must_use]
+pub fn painted_state<Key, Extra>(
+    row: &ListRow<Key, Extra>,
+    state: RowState,
+    caps: ListCaps,
+) -> RowState {
+    if caps.has(ListCap::ActiveRow) && row.playing {
+        RowState {
+            fill: RowFill::Active,
+            ..state
+        }
+    } else {
+        state
+    }
+}
+
+/// Whether a key acts on a row of `role` (design D3): a heading, a spacer, and
+/// a draft field paint no press, so their pointer marker names no row and a key
+/// over them acts on nothing.
+#[must_use]
+pub fn role_takes_press(role: GuiRowRole) -> bool {
+    !matches!(
+        role,
+        GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field
+    )
+}

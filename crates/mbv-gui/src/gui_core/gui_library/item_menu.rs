@@ -16,7 +16,6 @@ use mbv_ui_model::context_menu::ContextMenu;
 use mbv_ui_model::context_menu::ContextMenuEntry;
 use mbv_ui_model::settings::PanelFocus;
 
-use super::GuiDestinationKind;
 use super::GuiHomeRowId;
 use super::item_actions::GuiLibraryMenuTarget;
 use crate::gui_core::GuiCore;
@@ -25,14 +24,20 @@ use mbv_client_core::App;
 
 /// The row one Library menu names: the window sends it with `rowMenu` and
 /// echoes it back with `menuEntry`, so the App rebuilds the same entries the
-/// frame painted. A destination row keeps its stable Service id; a Home row
-/// keeps its own stable identity, because its menu resolves through the Home
-/// sources rather than the destination's stores.
+/// frame painted. A destination row keeps its stable Service id and the
+/// provider that painted it, so its menu resolves through that provider's own
+/// store and never through whichever destination happens to be active; a Home
+/// row keeps its own stable identity, because its menu resolves through the
+/// Home sources rather than a destination's store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiLibraryMenuRow {
-    /// A Library destination row (Music, Shows, a plain Emby library,
-    /// Audiobooks, Podcasts, or Feeds), by the row's Service id.
-    Item(String),
+    /// A row of an Emby destination (Music, Shows, Favourites, or a plain
+    /// Emby library), by the row's Service id.
+    Emby(String),
+    /// An Audiobooks or Podcasts row, by the row's Service id.
+    Audiobookshelf(String),
+    /// A Feeds row, by the row's Service id.
+    Feed(String),
     /// A Home row, by its stable identity.
     Home(GuiHomeRowId),
 }
@@ -268,18 +273,25 @@ fn library_menu_entries(
     }
 }
 
-/// The row a command named, resolved to its destination's menu target
-/// (design D2): the Home row's stable identity, or the Service id probed
-/// against the active destination first — the row the press named is the
-/// row the active list painted — then every store, so a press whose
-/// destination changed under a stale frame still addresses the row it
-/// painted.
+/// The row a command named, resolved to its provider's menu target (design
+/// D2): the row carries the provider that painted it, so each variant has one
+/// lookup and no fallback — a press whose destination changed under a stale
+/// frame still addresses the row it painted, and no active destination is
+/// read.
 fn menu_target(
     app: &App,
     gui: &GuiClientState,
     row: &GuiLibraryMenuRow,
 ) -> Option<GuiLibraryMenuTarget> {
     match row {
+        GuiLibraryMenuRow::Emby(item_id) => emby_target(app, gui, item_id),
+        GuiLibraryMenuRow::Audiobookshelf(item_id) => {
+            super::item_actions::audiobookshelf_target(app, item_id)
+                .map(GuiLibraryMenuTarget::Audiobookshelf)
+        }
+        GuiLibraryMenuRow::Feed(item_id) => {
+            super::feeds::feed_entry(app, gui, item_id).map(GuiLibraryMenuTarget::Feed)
+        }
         GuiLibraryMenuRow::Home(home) => {
             let target = home.clone().into_home_item_target();
             match app.home_stable_target(&target)? {
@@ -294,44 +306,11 @@ fn menu_target(
                 QueueItem::Twitch(_) => None,
             }
         }
-        GuiLibraryMenuRow::Item(item_id) => item_target(app, gui, item_id),
     }
-}
-
-/// The destination menu target for a Library row's Service id, active
-/// destination first.
-fn item_target(app: &App, gui: &GuiClientState, item_id: &str) -> Option<GuiLibraryMenuTarget> {
-    match super::tabs::active_destination(app) {
-        Some(GuiDestinationKind::Audiobooks { .. } | GuiDestinationKind::Podcasts { .. }) => {
-            if let Some(target) = super::item_actions::audiobookshelf_target(app, item_id) {
-                return Some(GuiLibraryMenuTarget::Audiobookshelf(target));
-            }
-        }
-        Some(GuiDestinationKind::Feeds) => {
-            if let Some(entry) = super::feeds::feed_entry(app, gui, item_id) {
-                return Some(GuiLibraryMenuTarget::Feed(entry));
-            }
-        }
-        _ => {
-            if let Some(target) = destination_target(app, gui, item_id) {
-                return Some(target);
-            }
-        }
-    }
-    destination_target(app, gui, item_id)
-        .or_else(|| {
-            super::item_actions::audiobookshelf_target(app, item_id)
-                .map(GuiLibraryMenuTarget::Audiobookshelf)
-        })
-        .or_else(|| super::feeds::feed_entry(app, gui, item_id).map(GuiLibraryMenuTarget::Feed))
 }
 
 /// An Emby Library row's menu target: the item's own library store.
-fn destination_target(
-    app: &App,
-    gui: &GuiClientState,
-    item_id: &str,
-) -> Option<GuiLibraryMenuTarget> {
+fn emby_target(app: &App, gui: &GuiClientState, item_id: &str) -> Option<GuiLibraryMenuTarget> {
     let (lib_idx, item) = super::item_actions::library_item(app, gui, item_id)?;
     Some(GuiLibraryMenuTarget::Library { lib_idx, item })
 }

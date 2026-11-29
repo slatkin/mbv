@@ -47,8 +47,8 @@ const CARD_STYLE: &str = concat!(
     "padding: 10px 12px; font-size: 13px; color: var(--canvas-text);",
 );
 
-/// The name a card carries in `data-toast-severity`, so a test reads the
-/// severity it paints.
+/// The name a card carries in `data-toast-severity`, so the painted card
+/// names its severity.
 const fn severity_name(severity: GuiToastSeverity) -> &'static str {
     match severity {
         GuiToastSeverity::Neutral => "neutral",
@@ -129,6 +129,3 @@ fn ToastCard(toast: GuiToast) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

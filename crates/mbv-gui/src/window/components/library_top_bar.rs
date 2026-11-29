@@ -1,6 +1,7 @@
 //! The window's global header (`replace-tauri-with-blitz` task 7.1, the port of
 //! `LibraryTopBar`; add-gui-library-panel design D2, D12; design D7 of
-//! `move-playback-header-into-queue-footer`): the root mounts it above the
+//! `move-playback-header-into-queue-footer`; BAR BASE's `top-bar` look,
+//! `gui-component-architecture` task 4.12): the root mounts it above the
 //! panel row, across the full window width, in every arrangement, and the
 //! Settings screen mounts none. It paints the canvas's Home icon, then one tab
 //! per presented destination in the frame's catalog order, with the active
@@ -28,22 +29,27 @@
 //! (add-gui-settings-screen design D11 *Mouse-centric*): a press opens the
 //! Settings screen at Services, so the pointer has its own way into the
 //! screen.
+//!
+//! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
+//! routes are icon controls, the tab strip is the bar's tab slot with its
+//! overflow window, the Mini dropdown is a menu slot, and the Search control is
+//! the bar's one stateful content slot.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
-use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::window::components::library_dropdown::{
-    LibraryDropdown, LibraryDropdownMarker, LibraryDropdownRow,
+use crate::window::components::bar::{
+    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSearch, BarSlot, BarTab, BarTabsProps,
 };
-use crate::window::components::library_search_control::LibrarySearchControl;
-use crate::window::icons::{ChevronLeft, ChevronRight, ListVideo, Settings};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
+use crate::window::components::library_dropdown::LibraryDropdownProps;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::layout::track_width;
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerZone;
-use crate::window::theme::{canvas_var, role_var};
 
 /// The bar width under which the Search control paints the icon-and-panel
 /// form (user request 2026-11-19): the bar's fixed controls alone — the Home
@@ -94,15 +100,29 @@ const DESTINATIONS_LABEL: &str = "Libraries";
 
 /// The destination dropdown's rows: one per tab, in the tabs' order, keyed by
 /// the destination's position, with the current tab selected.
-fn destination_rows(
-    tabs: &[GuiLibraryTabFrame],
-    current_tab: Option<usize>,
-) -> Vec<LibraryDropdownRow> {
+fn destination_rows(tabs: &[GuiLibraryTabFrame], current_tab: Option<usize>) -> Vec<MenuEntry> {
     tabs.iter()
-        .map(|tab| LibraryDropdownRow {
-            key: tab.position.to_string(),
-            label: tab.label.clone(),
-            selected: Some(tab.position) == current_tab,
+        .map(|tab| {
+            let selected = Some(tab.position) == current_tab;
+            MenuEntry {
+                label: tab.label.clone(),
+                key: Some(tab.position.to_string()),
+                mark: Some(MenuMark::Radio(selected)),
+                mark_attrs: vec![Attribute::new(
+                    "data-library-destinations-mark",
+                    "",
+                    None,
+                    false,
+                )],
+                flags: chosen_flags(selected),
+                attrs: vec![Attribute::new(
+                    "data-library-destinations-row",
+                    tab.position.to_string(),
+                    None,
+                    false,
+                )],
+                ..MenuEntry::default()
+            }
         })
         .collect()
 }
@@ -114,7 +134,7 @@ fn destinations_dropdown(
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
     on_destination_opened: Option<Callback<usize>>,
-) -> Element {
+) -> BarMenu {
     let label = tabs
         .iter()
         .find(|tab| Some(tab.position) == current_tab)
@@ -124,38 +144,34 @@ fn destinations_dropdown(
     let on_toggle = Callback::new(move |()| toggle_library.toggle_destinations_dropdown());
     let inside_library = library.clone();
     let on_inside_press = Callback::new(move |()| inside_library.close_library_row_menu());
-    let on_filter = Callback::new(move |_: String| {});
     let select_library = library.clone();
     let on_select = Callback::new(move |key: String| {
         select_library.close_destinations_dropdown();
-        if let Ok(position) = key.parse::<usize>() {
-            open_destination(&select_library, position, on_destination_opened);
-        }
+        let Ok(position) = key.parse::<usize>() else {
+            return;
+        };
+        open_destination(&select_library, position, on_destination_opened);
     });
-    rsx! {
-        div {
-            class: "flex items-center",
-            style: "flex: 1 1 0; min-width: 0; height: 56px; padding-left: 8px;",
-            "data-library-tabs-menu": "",
-            LibraryDropdown {
-                label,
-                open,
-                rows: destination_rows(tabs, current_tab),
-                marker: LibraryDropdownMarker::Radio,
-                aria_label: "Library destination",
-                trigger_attr: "data-library-destinations-trigger",
-                menu_attr: "data-library-destinations-menu",
-                row_attr: "data-library-destinations-row",
-                mark_attr: "data-library-destinations-mark",
-                filter: None,
-                on_toggle,
-                on_select,
-                on_filter,
-                on_inside_press,
-                align_end: false,
-            }
-        }
-    }
+    BarMenu::new(LibraryDropdownProps {
+        label,
+        open,
+        entries: destination_rows(tabs, current_tab),
+        aria_label: "Library destination",
+        trigger_attr: "data-library-destinations-trigger",
+        menu_attr: "data-library-destinations-menu",
+        filter: None,
+        on_toggle,
+        on_select,
+        on_inside_press,
+        align_end: false,
+    })
+    .kind(BarMenuKind::Tabs)
+    .attrs(vec![Attribute::new(
+        "data-library-tabs-menu",
+        "",
+        None,
+        false,
+    )])
 }
 
 /// Home's own position in the destination order (design D2): the Home icon
@@ -194,21 +210,49 @@ fn open_playlists(library: &LibraryState) {
     library.link.playlists(GuiPlaylistsCommand::Toggle);
 }
 
+/// The bar's route icon at `glyph`: the Home and Playlists marks share one
+/// look, and each marks itself current in the tab hue.
+fn route_icon(
+    glyph: ControlGlyph,
+    label: &str,
+    current: bool,
+    active_attr: &'static str,
+    onpress: Callback<()>,
+) -> BarSlot {
+    let mut attrs = vec![Attribute::new(active_attr, "", None, false)];
+    if current {
+        attrs.push(Attribute::new("aria-current", "page", None, false));
+    }
+    let look = if glyph == ControlGlyph::Home {
+        IconButtonLook::TopBarHome
+    } else {
+        IconButtonLook::TopBar
+    };
+    BarSlot::Icon(BarIcon {
+        glyph,
+        label: label.to_owned(),
+        title: Some(label.to_owned()),
+        look,
+        tone: if current {
+            IconButtonTone::Selected
+        } else {
+            IconButtonTone::Look
+        },
+        disabled: false,
+        spin: false,
+        onpress: Some(onpress),
+        attrs,
+    })
+}
+
 /// The window's global header.
 #[component]
 pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let library = consume_context::<LibraryState>();
 
-    // The tab strip's overflow window: the strip's measured width, and the
-    // first painted tab the chevrons step. The strip's basis is zero, so its
-    // width never depends on the tabs it holds.
-    let mut strip_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    let strip_width = use_signal(|| 0.0_f32);
-    let mut first_tab = use_signal(|| 0_usize);
-    track_width(strip_mounted, strip_width);
     // The bar's own measured width: the Search control's collapse decision
     // reads it (user request 2026-11-19), and the layout epoch re-measures it
-    // on every layout change, as the strip's re-measures do.
+    // on every layout change, as the tab strip's slot re-measures its own.
     let mut bar_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let bar_width = use_signal(|| 0.0_f32);
     track_width(bar_mounted, bar_width);
@@ -220,209 +264,97 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let collapsed = is_collapsed(bar_width.cloned());
     let collapse_library = library.clone();
     use_effect(move || collapse_library.set_search_collapsed(is_collapsed(bar_width.cloned())));
-    // A new current tab, a new tab list, or a new strip width scrolls the
-    // current tab into view. The held first tab reads through `peek`, so a
-    // chevron press is never undone by this effect.
-    use_effect(use_reactive(
-        (&props.tabs, &props.current_tab),
-        move |(tabs, current)| {
-            let width = strip_width.cloned();
-            let Some(current) =
-                current.and_then(|position| tabs.iter().position(|tab| tab.position == position))
-            else {
-                return;
-            };
-            let start =
-                tabs::start_showing(&tabs::tab_widths(&tabs), current, *first_tab.peek(), width);
-            if start != *first_tab.peek() && width > 0.0 {
-                first_tab.set(start);
-            }
-        },
-    ));
-    let tab_window = tabs::tab_window(
-        &tabs::tab_widths(&props.tabs),
-        first_tab.cloned(),
-        strip_width.cloned(),
-    );
 
-    // The current tab's run: the tab bar's underline role in both strokes.
-    let underline = role_var(GuiRole::TabSelectedUnderline);
-
-    // The Home icon's and the tabs' painted colours, resolved before the
-    // markup. The icon tabs mark active in
-    // mauve — the TabSelectedUnderline role — because the near-white
-    // heading colour reads too close to the muted resting grey
-    // (user request 2026-11-21).
-    let home_color = if props.home_active {
-        role_var(GuiRole::TabSelectedUnderline)
-    } else {
-        canvas_var("muted")
-    };
-
-    // The per-press handlers' own state handles (D4): every handler holds
-    // its own clone.
+    // The lead's two routes, each pressing its own destination or screen.
     let home_library = library.clone();
     let home_opened = props.on_destination_opened;
+    let home = route_icon(
+        ControlGlyph::Home,
+        "Home",
+        props.home_active,
+        "data-library-home",
+        Callback::new(move |()| open_destination(&home_library, HOME_POSITION, home_opened)),
+    );
+    let playlists_library = library.clone();
+    let playlists = route_icon(
+        ControlGlyph::Playlists,
+        "Playlists",
+        props.playlists_active,
+        "data-library-playlists",
+        Callback::new(move |()| open_playlists(&playlists_library)),
+    );
+
+    // The tab strip, or the Mini arrangement's destination dropdown.
+    let title = if props.mini {
+        BarSlot::Menu(destinations_dropdown(
+            &library,
+            &props.tabs,
+            props.current_tab,
+            props.on_destination_opened,
+        ))
+    } else {
+        BarSlot::Tabs(BarTabsProps {
+            tabs: props
+                .tabs
+                .iter()
+                .map(|tab| {
+                    let tab_library = library.clone();
+                    let tab_opened = props.on_destination_opened;
+                    let position = tab.position;
+                    BarTab {
+                        label: tab.label.clone(),
+                        current: Some(tab.position) == props.current_tab,
+                        onpress: Callback::new(move |()| {
+                            open_destination(&tab_library, position, tab_opened);
+                        }),
+                        attrs: vec![Attribute::new(
+                            "data-library-tab",
+                            position.to_string(),
+                            None,
+                            false,
+                        )],
+                    }
+                })
+                .collect(),
+            attrs: vec![Attribute::new("data-library-tabs", "", None, false)],
+        })
+    };
+
+    // The Search control, before the Settings control at the bar's right end
+    // (user request 2026-11-19): the responsive field-or-icon form. The
+    // control reads the Search section itself.
+    let search = BarSlot::Search(BarSearch { collapsed });
     let settings_library = library.clone();
+    let settings = BarSlot::Icon(BarIcon {
+        glyph: ControlGlyph::Settings,
+        label: "Settings".to_owned(),
+        title: None,
+        look: IconButtonLook::TopBarTrail,
+        tone: IconButtonTone::Look,
+        disabled: false,
+        spin: false,
+        onpress: Some(Callback::new(move |()| open_settings(&settings_library))),
+        attrs: vec![Attribute::new("data-library-settings", "", None, false)],
+    });
 
     rsx! {
-        nav {
-            class: "flex flex-none items-center",
-            "aria-label": "Libraries",
-            "data-library-region": "topBar",
-            // The bar's own measured width: the Search control's collapse
-            // decision reads it (user request 2026-11-19).
-            onmounted: move |event: Event<MountedData>| bar_mounted.set(Some(event)),
-            // The Library zone (design D7): the header is the Library's, so
-            // the keys pressed over it route as they do over the column.
-            "data-pointer-zone": PointerZone::Library.token(),
-            style: "height: 56px; gap: 2px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--canvas-border); background: var(--canvas-dim);",
-            // The canvas's Home icon, before the tabs (design D12): the
-            // current destination marker follows the tabs' `aria-current`
-            // rule while the Home content is present.
-            button {
-                "type": "button",
-                class: "flex flex-none items-center justify-center",
-                style: "width: 44px; height: 44px; color: {home_color}; cursor: pointer;",
-                title: "Home",
-                "aria-label": "Home",
-                "aria-current": props.home_active.then_some("page"),
-                "data-library-home": "",
-                onclick: move |_| open_destination(&home_library, HOME_POSITION, home_opened),
-                // The canvas's Home glyph, verbatim.
-                svg {
-                    width: "18",
-                    height: "18",
-                    view_box: "0 0 24 24",
-                    fill: "none",
-                    stroke: "currentColor",
-                    "stroke-width": "1.8",
-                    "stroke-linejoin": "round",
-                    "aria-hidden": "true",
-                    path { d: "M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" }
-                }
-            }
-            // The Playlists route: the icon beside Home opens the Playlists
-            // screen, as the `playlists_open` action's toggle.
-            {
-                let playlists_library = library.clone();
-                let playlists_color = if props.playlists_active {
-                    role_var(GuiRole::TabSelectedUnderline)
-                } else {
-                    canvas_var("muted")
-                };
-                rsx! {
-                    button {
-                        "type": "button",
-                        class: "flex flex-none items-center justify-center",
-                        style: "width: 44px; height: 44px; color: {playlists_color}; cursor: pointer;",
-                        title: "Playlists",
-                        "aria-label": "Playlists",
-                        "aria-current": props.playlists_active.then_some("page"),
-                        "data-library-playlists": "",
-                        onclick: move |_| open_playlists(&playlists_library),
-                        ListVideo { size: 18 }
-                    }
-                }
-            }
-            // The Mini arrangement's destination dropdown, in the strip's
-            // place (user request 2026-11-25).
-            if props.mini {
-                {destinations_dropdown(&library, &props.tabs, props.current_tab, props.on_destination_opened)}
-            }
-            // The tab strip: the tabs that fit, with a chevron at each edge
-            // that hides some. The chevrons step the first painted tab by
-            // one, as the TUI's tab bar scrolls its anchor.
-            if !props.mini {
-                div {
-                    class: "flex items-center",
-                    style: "flex: 1 1 0; min-width: 120px; height: 56px; gap: 2px; overflow: hidden;",
-                    "data-library-tabs": "",
-                    onmounted: move |event: Event<MountedData>| strip_mounted.set(Some(event)),
-                    if tab_window.left {
-                        button {
-                            "type": "button",
-                            class: "flex flex-none items-center justify-center",
-                            style: "width: 24px; height: 44px; border: 0; background: none; color: var(--canvas-muted); cursor: pointer;",
-                            "aria-label": "Previous tabs",
-                            "data-library-tabs-left": "",
-                            onclick: move |_| first_tab.set(tab_window.start.saturating_sub(1)),
-                            ChevronLeft { size: 16 }
-                        }
-                    }
-                    for tab in &props.tabs[tab_window.start..tab_window.end] {
-                        {
-                            let current = Some(tab.position) == props.current_tab;
-                            let position = tab.position;
-                            let label = tab.label.clone();
-                            let color = if current {
-                                canvas_var("heading")
-                            } else {
-                                canvas_var("muted")
-                            };
-                            let tab_library = library.clone();
-                            let tab_opened = props.on_destination_opened;
-                            rsx! {
-                                button {
-                                    key: "{position}",
-                                    "type": "button",
-                                    class: "flex items-center uppercase",
-                                    style: "height: 56px; padding: 0 12px; font-family: var(--font-mono); font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: {color};",
-                                    "aria-current": current.then_some("page"),
-                                    "data-library-tab": "{position}",
-                                    onclick: move |_| open_destination(&tab_library, position, tab_opened),
-                                    if current {
-                                        // The current tab's run: the canvas's two
-                                        // underline strokes around the label.
-                                        span {
-                                            class: "block",
-                                            style: "border-top: 2px solid {underline}; border-bottom: 2px solid {underline}; padding: 3px 1px 2px; line-height: 1;",
-                                            "{label}"
-                                        }
-                                    } else {
-                                        "{label}"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if tab_window.right {
-                        button {
-                            "type": "button",
-                            class: "flex flex-none items-center justify-center",
-                            style: "width: 24px; height: 44px; border: 0; background: none; color: var(--canvas-muted); cursor: pointer;",
-                            "aria-label": "Next tabs",
-                            "data-library-tabs-right": "",
-                            onclick: move |_| first_tab.set(tab_window.start + 1),
-                            ChevronRight { size: 16 }
-                        }
-                    }
-                }
-            }
-            // The Search control, before the Settings control at the bar's
-            // right end (user request 2026-11-19): the responsive field-or-
-            // icon form. The control reads the Search section itself.
-            LibrarySearchControl {
-                collapsed,
-            }
-            // The Settings control at the bar's right end (design D11
-            // *Mouse-centric*, the spec's *A Settings control in the top bar
-            // opens the screen*): a Lucide cog whose press opens the screen at
-            // Services. The global hover veil gives it its pointer feedback.
-            button {
-                "type": "button",
-                class: "flex flex-none items-center justify-center",
-                style: "width: 34px; height: 34px; border: 0; border-radius: 6px; background: none; color: var(--canvas-muted); cursor: pointer;",
-                "aria-label": "Settings",
-                "data-library-settings": "",
-                onclick: move |_| open_settings(&settings_library),
-                Settings { size: 18 }
-            }
+        Bar {
+            look: BarLook::TopBar,
+            lead: vec![home, playlists],
+            title,
+            trail: vec![search, settings],
+            onmount: Some(Callback::new(move |event| bar_mounted.set(Some(event)))),
+            attrs: vec![
+                Attribute::new("aria-label", "Libraries", None, false),
+                Attribute::new("role", "navigation", None, false),
+                Attribute::new("data-library-region", "topBar", None, false),
+                Attribute::new(
+                    "data-pointer-zone",
+                    PointerZone::Library.token(),
+                    None,
+                    false,
+                ),
+            ],
         }
     }
 }
-
-mod tabs;
-
-#[cfg(test)]
-mod tests;

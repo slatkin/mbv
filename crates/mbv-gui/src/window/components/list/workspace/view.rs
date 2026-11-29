@@ -1,0 +1,100 @@
+//! WORKSPACE's view (design D1, D2, D4, D6, D7, D10, D11): the level's one
+//! entry, over one neutral body frame.
+//!
+//! The view builds the table's data — its rows, its stripes, its heights, its
+//! sink — and paints the base's viewport with it, under the level's own header
+//! band. The scroll position comes from the window's list map (design D11,
+//! keyed by the body frame's own [`GuiListId`]), and the two DOM reports go
+//! back into it: the measured viewport and the native offset. The table
+//! reports no rows in view (its rows paint no art and open nothing), and it
+//! paints no filter, sort, or tree control — a body's header carries none.
+//!
+//! The sink is the consumer's (design D2): a table paints inside a HERO BASE
+//! body, whose send wraps every [`GuiListAct`] into the Hero's own
+//! `GuiHeroAct::Body` — the level never names its consumer.
+
+use std::sync::Arc;
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::intent::GuiListAct;
+use crate::bridge::intent::GuiListIntent;
+use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
+use crate::window::components::list::{ListRow, ListSink};
+use crate::window::list_states::ListStates;
+
+use super::header::workspace_header;
+use super::heights::workspace_heights;
+use super::source::{WorkspaceCells, WorkspaceSource};
+
+/// The level's look tokens (design D10): the heading values the artist page's
+/// album labels paint, and the frame divider's `0` — the column header row's
+/// own rule separates the band from the rows.
+const TOKENS: &str = "--list-frame-divider: 0; --list-heading-padding: 12px 8px 8px; --list-heading-family: var(--font-mono); --list-heading-size: 12px; --list-heading-weight: 400; --list-heading-spacing: 0.08em; --list-heading-transform: none; --list-heading-tone: var(--canvas-type-label);";
+
+/// One Workspace table (design D1, D4): the header band, the rows over the
+/// base's viewport, and no band of its own beyond them.
+#[component]
+pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Element {
+    let states = consume_context::<ListStates>();
+    let id = frame.id.clone();
+    let state = states.state(&id);
+    let heights = workspace_heights();
+
+    // The table's acts (design D7): the sink stamps the body list's identity
+    // into every act, and the consumer's send carries each one to the core.
+    let sink = ListSink::new(id.clone(), send, Callback::new(|key: GuiRowKey| key));
+
+    // The painted rows and the source over them (design D6, D11): the frame's
+    // rows, with the stripes the level's painter reads.
+    let built: Vec<ListRow<GuiRowKey, WorkspaceCells>> = frame
+        .rows
+        .iter()
+        .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells))
+        .collect();
+    let cached = ListRows::new(built, heights, None);
+    let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = Arc::clone(&cached.rows);
+    let source = WorkspaceSource::new(&frame, Arc::clone(&rows), sink.clone());
+
+    // The two DOM reports (design D11): the measured viewport and the native
+    // offset. The table keeps no pick, so no measurement scrolls a row back.
+    let measure_states = states.clone();
+    let measure_id = id.clone();
+    let measure_rows = Arc::clone(&rows);
+    let measure_heights = heights;
+    let on_measure = Callback::new(move |height: f32| {
+        measure_states.measure(&measure_id, &measure_rows, measure_heights, None, height);
+    });
+    let scroll_states = states.clone();
+    let scroll_id = id.clone();
+    let total = cached.layout.total();
+    let on_scroll = Callback::new(move |top: f32| {
+        scroll_states.set_scroll(&scroll_id, total, top);
+    });
+    let wiring = ViewportWiring {
+        source: &source,
+        cached: &cached,
+        heights,
+        scroll: states.scroll(&id),
+        store: states.store(&id),
+        padding: "2px 0 0",
+        on_measure,
+        on_scroll,
+        report_rows_in_view: false,
+    };
+
+    // The header band's acts: the frame's dropdowns send their chooses through
+    // the table's own sink, so every act names the body list.
+    let header_send = Callback::new(move |act: GuiListAct| sink.send(act));
+
+    rsx! {
+        div {
+            class: "flex min-h-0 min-w-0 flex-1 flex-col",
+            style: "{TOKENS}",
+            "data-workspace-list": "",
+            {workspace_header(&frame, &state, &states, header_send)}
+            {list_viewport(&wiring)}
+        }
+    }
+}

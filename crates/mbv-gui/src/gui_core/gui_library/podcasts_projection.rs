@@ -13,6 +13,9 @@
 //! (`AudiobookshelfBrowseState::visible_episodes`, `visible_episodes_from`),
 //! so the two Clients cannot drift; the projection reads `App` data only.
 
+pub(super) mod neutral;
+pub(super) mod resolve;
+
 use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfProgress, AudiobookshelfShow,
 };

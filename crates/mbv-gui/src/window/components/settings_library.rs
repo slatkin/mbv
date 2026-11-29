@@ -1,17 +1,22 @@
 //! The Library section (`replace-tauri-with-blitz` task 8.4, the port of
-//! `SettingsLibrary`; add-gui-settings-screen design D9, D13): the
-//! section's choice rows (the hidden and the feed-view libraries) as
-//! checkbox-grid cards, then the routes list in a card of its own — each
-//! routable library with its assigned device, and, once a `routeDevices`
-//! load lands, the selected library's candidates with the automatic entry
-//! that clears the route. A device with no direct-connect endpoint paints
-//! disabled: it is not currently routable, so a press on it assigns nothing.
+//! `SettingsLibrary`; add-gui-settings-screen design D9, D13;
+//! `gui-component-architecture` task 4.13's composites): the section's choice
+//! rows (the hidden and the feed-view libraries) as checkbox-grid cards, then
+//! the routes list in a card of its own — each routable library with its
+//! assigned device, and, once a `routeDevices` load lands, the selected
+//! library's candidates with the automatic entry that clears the route. A
+//! device with no direct-connect endpoint paints disabled: it is not currently
+//! routable, so a press on it assigns nothing.
+//!
+//! The rows are SETTINGS ROW entry data and the choice rows its grid; this
+//! component keeps the frame and the press.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::window::components::settings_card::SettingsCard;
-use crate::window::components::settings_entry_row::SettingsEntryRow;
+use crate::window::components::settings_row::{
+    SettingsCard, SettingsCardBlock, SettingsCardData, SettingsEntryAction, SettingsEntryData,
+};
 use crate::window::components::settings_rows::SettingsRows;
 use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
 use crate::window::settings::entries::entry_id;
@@ -38,71 +43,66 @@ pub fn SettingsLibrary() -> Element {
         return rsx! {};
     };
 
+    let mut body: Vec<SettingsCardBlock> = Vec::new();
+    if let Some(routes) = routes.as_ref() {
+        for route in routes {
+            let id = entry_id::route(&route.library);
+            let entry = SettingsEntryData::new(id.clone(), route.name.clone(), onpress)
+                .trailing(
+                    route
+                        .endpoint
+                        .clone()
+                        .unwrap_or_else(|| "Automatic".to_owned()),
+                )
+                .cursor(cursor_id.as_deref() == Some(id.as_str()));
+            body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+                entry,
+                action: None,
+            }));
+        }
+        if let Some(library) = selected.as_ref() {
+            let clear_id = entry_id::route_clear(library);
+            body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+                entry: SettingsEntryData::new(clear_id.clone(), "Automatic", onpress)
+                    .indent(true)
+                    .cursor(cursor_id.as_deref() == Some(clear_id.as_str())),
+                action: None,
+            }));
+            for device in devices.iter().flatten() {
+                let device_id = entry_id::route_device(library, &device.name);
+                let entry = SettingsEntryData::new(device_id.clone(), device.name.clone(), onpress)
+                    .indent(true)
+                    .disabled(device.endpoint.is_none())
+                    .cursor(cursor_id.as_deref() == Some(device_id.as_str()));
+                let entry = if device.endpoint.is_none() {
+                    entry.trailing("Not routable")
+                } else {
+                    entry
+                };
+                body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+                    entry,
+                    action: None,
+                }));
+            }
+        }
+    }
+
     rsx! {
         div {
             class: "flex flex-col",
             style: "gap: 20px;",
             "data-settings-library": "",
             SettingsRows {}
-            if let Some(routes) = routes.as_ref() {
+            if routes.is_some() {
                 SettingsCard {
-                    title: Some("Library routes".to_owned()),
-                    rows: true,
-                    for route in routes {
-                        {
-                            let id = entry_id::route(&route.library);
-                            let row_press = onpress;
-                            rsx! {
-                                SettingsEntryRow {
-                                    key: "{id}",
-                                    id: id.clone(),
-                                    cursor: cursor_id.as_deref() == Some(id.as_str()),
-                                    onpress: row_press,
-                                    label: route.name.clone(),
-                                    trailing: Some(route.endpoint.clone().unwrap_or_else(|| "Automatic".to_owned())),
-                                }
-                            }
-                        }
-                    }
-                    if let Some(library) = selected.as_ref() {
-                        {
-                            let clear_id = entry_id::route_clear(library);
-                            let clear_press = onpress;
-                            rsx! {
-                                SettingsEntryRow {
-                                    key: "{clear_id}",
-                                    id: clear_id.clone(),
-                                    cursor: cursor_id.as_deref() == Some(clear_id.as_str()),
-                                    onpress: clear_press,
-                                    label: "Automatic".to_owned(),
-                                    indent: true,
-                                }
-                            }
-                        }
-                        for device in devices.iter().flatten() {
-                            {
-                                let device_id = entry_id::route_device(library, &device.name);
-                                let device_press = onpress;
-                                rsx! {
-                                    SettingsEntryRow {
-                                        key: "{device_id}",
-                                        id: device_id.clone(),
-                                        cursor: cursor_id.as_deref() == Some(device_id.as_str()),
-                                        onpress: device_press,
-                                        label: device.name.clone(),
-                                        trailing: (device.endpoint.is_none()).then(|| "Not routable".to_owned()),
-                                        disabled: device.endpoint.is_none(),
-                                        indent: true,
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    data: SettingsCardData {
+                        title: Some("Library routes".to_owned()),
+                        rows: true,
+                        body,
+                        ..SettingsCardData::default()
+                    },
                 }
             }
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

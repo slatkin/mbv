@@ -10,6 +10,11 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
+/// The paint key the All row carries (design D6): no collection's stable
+/// Service id is empty, so the row keeps All and the entries in one key space
+/// and a press names one row's command.
+pub const ALL_KEY: &str = "";
+
 /// All, or the checked collections of one destination (design D1). `Checked`
 /// is never empty: the toggle and the retention rules fall back to [`Self::All`]
 /// when no collection stays checked, so every reader can match on the two
@@ -187,6 +192,18 @@ impl GuiCollectionNoun {
             Self::Folders => "folders",
         }
     }
+
+    /// The phrase the selector's filter row reads (design D6): the one noun in
+    /// the singular, after the field's verb.
+    #[must_use]
+    pub fn find_placeholder(self) -> &'static str {
+        match self {
+            Self::Groups => "Find a group",
+            Self::Shows => "Find a show",
+            Self::Subscriptions => "Find a subscription",
+            Self::Folders => "Find a folder",
+        }
+    }
 }
 
 /// One collection entry of a destination's dropdown (design D6): its stable
@@ -245,6 +262,22 @@ impl GuiCollections {
                 })
                 .collect(),
             noun,
+        }
+    }
+
+    /// The command a press on the row painted with `key` sends (design D5):
+    /// the All row selects All, and every other key toggles its collection.
+    #[must_use]
+    pub(crate) fn pressed(&self, key: &str) -> super::GuiLibraryCommand {
+        if key == ALL_KEY {
+            super::GuiLibraryCommand::CollectionAll {
+                target: self.target.clone(),
+            }
+        } else {
+            super::GuiLibraryCommand::CollectionToggle {
+                target: self.target.clone(),
+                key: key.to_owned(),
+            }
         }
     }
 

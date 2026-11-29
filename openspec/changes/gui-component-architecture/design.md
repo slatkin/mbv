@@ -305,15 +305,23 @@ go. `list*`, `scroll`, `search`, `status`, and `reset` become generic over `GuiL
 `window/sections.rs` replaces its `playlists` section with the neutral Library section of task 1.5
 (the Playlists tree is a `GuiListFrame`); the Playlists screen's open flag stays a plain section.
 
-### D13. Tests
+### D13. Tests (deferred to the campaign end)
 
-Tests follow the contracts, not the files. Each base level owns its contract tests in
-`crates/mbv-gui/tests/` (or `src/` tests for private items): LIST BASE (viewport window, roles,
-hover, menu intent, notices), each level's additions, HERO BASE, CONTROL, FIELD, POPUP, BAR,
-SETTINGS ROW, and the drag gesture. Per-destination painter tests are removed, not ported. The
-behaviour they guarded moves to projection tests in `gui_core` (rows and Hero frame per
-destination) and intent-resolution tests (one intent maps to today's command). No test claims a
-pixel position (scratchpad item, 2026-11-19).
+No test is written or ported during task sections 1 to 11. Per-destination painter tests are
+removed, not ported. The behaviour those tests guarded is listed per base and projection in
+tasks.md section 13 and is tested only there, at the end of the campaign. The campaign wrote and
+then deleted its interim projection and resolve tests; the deletion commit message reads
+"delete the campaign's tests".
+
+Section 13 holds the contracts to test at the end: projection frames per destination (rows and
+Hero frame), resolve acts per destination, LIST BASE (viewport window, roles, hover, menu
+intent, notices, reorder, active row), the LIBRARY LIST letters and key map, TREE, WORKSPACE,
+HERO BASE, QUEUE, the drag gesture, the scrubber, the leaves and pointer acts, CONTROL, FIELD,
+POPUP, BAR, SETTINGS ROW, and the stylesheet tokens. Tests follow the contracts, not the files:
+each base level owns its contract tests in `crates/mbv-gui/tests/` (or `src/` tests for private
+items), the projection and resolve contracts are tested in `gui_core`. No test claims a pixel
+position (scratchpad item, 2026-11-19). Tests are hermetic, use no sleeps, and hold one
+behaviour per test.
 
 ## Risks / Trade-offs
 

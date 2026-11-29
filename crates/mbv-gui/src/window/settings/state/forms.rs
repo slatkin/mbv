@@ -1,8 +1,8 @@
 //! The settings store's form methods (the port of `state.ts`'s form
-//! half): the drafts of the Services setup forms, the feed form, and the
-//! rename field, their field updates, and the submit and cancel that hold
-//! the keyboard (design D9, D11 step 3). The drafts live in
-//! [`super::SettingsUiState`]; these methods move them.
+//! half): the drafts of the Services setup forms and the feed form, their
+//! field updates, and the submit and cancel that hold the keyboard (design
+//! D9, D11 step 3). The drafts live in [`super::SettingsUiState`]; these
+//! methods move them.
 
 use dioxus_native::prelude::*;
 
@@ -11,10 +11,7 @@ use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiSetupService;
 use crate::bridge::settings::GuiSettingsCommand;
 
-use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, RenameDraft, SettingsForm,
-    SettingsState,
-};
+use super::{AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, SettingsForm, SettingsState};
 
 impl SettingsState {
     /// A form's text field holds the keyboard (`state.ts`'s
@@ -146,28 +143,6 @@ impl SettingsState {
         });
     }
 
-    /// Open the playlist rename field on `id`, seeded with the shown name
-    /// (`state.ts`'s `openRenameDraft`).
-    pub fn open_rename_draft(&self, id: &str, name: &str) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            ui.rename = Some(RenameDraft {
-                id: id.to_owned(),
-                name: name.to_owned(),
-            });
-        });
-    }
-
-    /// Change the rename draft's text (`state.ts`'s `setRenameDraft`).
-    pub fn set_rename_draft(&self, name: &str) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            if let Some(draft) = &mut ui.rename {
-                name.clone_into(&mut draft.name);
-            }
-        });
-    }
-
     /// Change one Emby setup field (the input's own event, `state.ts`'s
     /// `setEmbySetupDraft`).
     pub fn update_emby_setup(&self, update: impl FnOnce(&mut EmbySetupDraft)) {
@@ -260,28 +235,8 @@ impl SettingsState {
                     state.text_field = None;
                 });
             }
-            Some(SettingsForm::Rename) => self.submit_rename_draft(),
             None => {}
         }
-    }
-
-    /// Send the Playlists screen's rename draft and close its field: the
-    /// field's Enter. The draft and its keyboard hold live here with the other
-    /// text fields, so the router's one text-field step covers it.
-    pub fn submit_rename_draft(&self) {
-        let Some(draft) = self.ui.peek().rename.clone() else {
-            return;
-        };
-        self.link
-            .playlists(crate::bridge::playlists::GuiPlaylistsCommand::Rename {
-                id: draft.id,
-                name: draft.name,
-            });
-        let mut ui = self.ui;
-        ui.with_mut(|state| {
-            state.rename = None;
-            state.text_field = None;
-        });
     }
 
     /// Cancel the form that holds the keyboard (`state.ts`'s
@@ -301,11 +256,10 @@ impl SettingsState {
                     service: GuiSetupService::Audiobookshelf,
                 });
             }
-            Some(SettingsForm::Feed | SettingsForm::Rename) => {
+            Some(SettingsForm::Feed) => {
                 let mut ui = self.ui;
                 ui.with_mut(|state| {
                     state.feed_form = None;
-                    state.rename = None;
                     state.text_field = None;
                 });
             }

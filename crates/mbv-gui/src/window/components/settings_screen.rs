@@ -13,11 +13,11 @@
 //!
 //! The screen root owns the pointer press the former client `window` listener ran:
 //! it hides the settings cursor, and it closes the open pick menu — the
-//! press-outside close of `SettingsPickButton` (task 8.3's wiring
-//! requirement). The pick button and its menu stop the press's propagation,
-//! so a press that reaches this root is by construction outside them; their
-//! own handlers hide the cursor first (`settings_pick_button.rs`'s
-//! `press_inside`), because stopping alone would swallow the cursor hide.
+//! press-outside close of the pick row (task 8.3's wiring requirement). The
+//! pick control and its menu stop the press's propagation, so a press that
+//! reaches this root is by construction outside them; their own handlers hide
+//! the cursor first (`settings_rows.rs`'s `press_inside`), because stopping
+//! alone would swallow the cursor hide.
 //!
 //! the former client screen's two `scrollIntoView` effects (keep the walked cursor
 //! row in view) port as the cursor row's own reveal (D15's scroll rule):

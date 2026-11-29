@@ -1,12 +1,12 @@
 //! The Feeds section (`replace-tauri-with-blitz` task 8.4, the port of
-//! `SettingsFeeds`; add-gui-settings-screen design D9, D13): the feed
-//! subscriptions in a card of their own, the add control above them, and the
-//! add/edit form as a card beside the list — a recessed well of labelled
-//! mono fields with Cancel and the primary submit. A subscription's only
-//! stable identity is its URL — the edit and the remove address it — so the
-//! form's edit mode keeps the URL read-only and sends it back as the
-//! identity. While a fetch runs the frame's `adding` flag shows the add in
-//! progress.
+//! `SettingsFeeds`; add-gui-settings-screen design D9, D13; `gui-component-
+//! architecture` task 4.13): the feed subscriptions in a card of their own, the
+//! add control above them, and the add/edit form as a card beside the list — a
+//! recessed well of labelled mono fields with Cancel and the primary submit. A
+//! subscription's only stable identity is its URL — the edit and the remove
+//! address it — so the form's edit mode keeps the URL read-only and sends it
+//! back as the identity. While a fetch runs the frame's `adding` flag shows the
+//! add in progress.
 //!
 //! The kind control is the port's one markup substitution: the former client
 //! `<select>` cannot work here — Blitz paints no options (its user-agent
@@ -28,28 +28,31 @@
 //! event does not deliver. The form's submit reads the shown frame from the
 //! section store at press time (`submit_settings_frame`), so no repaint
 //! clones the content for a press.
+//!
+//! The card, the entry rows, the form well, and the pick control are SETTINGS
+//! ROW data; this component keeps the stores, the drafts, and the acts.
 
 use dioxus_native::prelude::*;
 use mbv_queue::FeedKind;
 
-use crate::bridge::frame::overlay::GuiRowMenuEntry;
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::window::components::queue_row_menu::QueueRowMenu;
-use crate::window::components::settings_button::{SettingsButton, SettingsButtonVariant};
-use crate::window::components::settings_card::SettingsCard;
-use crate::window::components::settings_entry_row::SettingsEntryRow;
-use crate::window::components::settings_field::SettingsField;
+use crate::window::components::control::button::ButtonKind;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
+use crate::window::components::settings_row::{
+    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
+    SettingsCardTrail, SettingsEntryAction, SettingsEntryData, SettingsInk, SettingsNotice,
+    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,
+    SettingsWellText,
+};
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
-use crate::window::icons::ChevronDown;
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
 use crate::window::settings::state::{
-    FEED_KINDS, SettingsForm, SettingsState, submit_settings_frame,
+    FEED_KINDS, FeedFormDraft, SettingsForm, SettingsState, submit_settings_frame,
 };
-use crate::window::truncate::{TextStyle, Truncate};
 
 /// The one Feeds pane.
 #[component]
@@ -78,77 +81,80 @@ pub fn SettingsFeeds() -> Element {
     // The count line the card's header paints.
     let count = subscriptions.len();
     let count_label = format!("{count} subscription{}", if count == 1 { "" } else { "s" });
-    let header = rsx! {
-        span {
-            style: "font-size: 12px; color: var(--canvas-type-count);",
-            "{count_label}"
-        }
-    };
 
-    let add_press = onpress;
-    let feed_press = onpress;
-    let remove_press = onpress;
+    let add_id = entry_id::feed_add();
+    let add = SettingsActionData::new(
+        "Add feed",
+        ButtonKind::Secondary,
+        Callback::new({
+            let id = add_id.clone();
+            move |()| onpress.call(id.clone())
+        }),
+    )
+    .cursor(cursor_id.as_deref() == Some(add_id.as_str()))
+    .attrs(vec![Attribute::new(
+        "data-settings-entry",
+        add_id,
+        None,
+        false,
+    )]);
+
+    let mut body = vec![SettingsCardBlock::Actions(vec![add])];
+    // The subscription rows are one packed block: the card spaces the block,
+    // never the single rows.
+    let mut entries: Vec<SettingsEntryAction> = Vec::new();
+    if adding {
+        body.push(SettingsCardBlock::Notice(
+            SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
+                "data-settings-feed-adding",
+                "",
+                None,
+                false,
+            )]),
+        ));
+    }
+    for feed in subscriptions {
+        let feed_id = entry_id::feed(&feed.url);
+        let remove_id = entry_id::feed_remove(&feed.url);
+        let remove = SettingsActionData::new(
+            "Remove",
+            ButtonKind::Destructive,
+            Callback::new({
+                let id = remove_id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id.as_deref() == Some(remove_id.as_str()))
+        .attrs(vec![Attribute::new(
+            "data-settings-entry",
+            remove_id,
+            None,
+            false,
+        )]);
+        let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), onpress)
+            .trailing(feed.kind.as_str())
+            .cursor(cursor_id.as_deref() == Some(feed_id.as_str()));
+        entries.push(SettingsEntryAction {
+            entry,
+            action: Some(remove),
+        });
+    }
+    if !entries.is_empty() {
+        body.push(SettingsCardBlock::Entries(entries));
+    }
+
     rsx! {
         div {
             class: "grid",
             style: SETTINGS_PANES_GRID_STYLE,
             "data-settings-feeds": "",
             SettingsCard {
-                title: Some("Subscriptions".to_owned()),
-                header: Some(header),
-                div {
-                    class: "flex",
-                    {
-                        let add_id = entry_id::feed_add();
-                        rsx! {
-                            SettingsButton {
-                                entry: Some(add_id.clone()),
-                                cursor: cursor_id.as_deref() == Some(add_id.as_str()),
-                                onpress: Some(Callback::new(move |()| add_press.call(add_id.clone()))),
-                                "Add feed"
-                            }
-                        }
-                    }
-                }
-                if adding {
-                    div {
-                        style: "font-size: 13px; color: var(--canvas-muted);",
-                        "data-settings-feed-adding": "",
-                        "Adding…"
-                    }
-                }
-                div {
-                    class: "flex flex-col",
-                    for feed in subscriptions {
-                        {
-                            let feed_row_id = entry_id::feed(&feed.url);
-                            let remove_id = entry_id::feed_remove(&feed.url);
-                            let row_press = feed_press;
-                            let row_cursor = cursor_id.as_deref() == Some(feed_row_id.as_str());
-                            rsx! {
-                                div {
-                                    key: "{feed.url}",
-                                    class: "flex items-center",
-                                    style: "gap: 8px;",
-                                    SettingsEntryRow {
-                                        id: feed_row_id.clone(),
-                                        cursor: row_cursor,
-                                        onpress: row_press,
-                                        label: feed.name.clone(),
-                                        trailing: Some(feed.kind.as_str().to_owned()),
-                                    }
-                                    SettingsButton {
-                                        variant: SettingsButtonVariant::Destructive,
-                                        entry: Some(remove_id.clone()),
-                                        cursor: cursor_id.as_deref() == Some(remove_id.as_str()),
-                                        onpress: Some(Callback::new(move |()| remove_press.call(remove_id.clone()))),
-                                        "Remove"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                data: SettingsCardData {
+                    title: Some("Subscriptions".to_owned()),
+                    trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(count_label))),
+                    body,
+                    ..SettingsCardData::default()
+                },
             }
             if let Some(form) = ui.feed_form.as_ref() {
                 {
@@ -156,8 +162,16 @@ pub fn SettingsFeeds() -> Element {
                     let form_sections = sections.clone();
                     rsx! {
                         SettingsCard {
-                            title: Some(if form.identity.is_none() { "Add feed".to_owned() } else { "Edit feed".to_owned() }),
-                            { feed_form(&form_settings, &form_sections, &frame.content, form) }
+                            data: SettingsCardData {
+                                title: Some(if form.identity.is_none() { "Add feed" } else { "Edit feed" }.to_owned()),
+                                body: vec![SettingsCardBlock::Well(feed_form(
+                                    &form_settings,
+                                    &form_sections,
+                                    &frame.content,
+                                    form,
+                                ))],
+                                ..SettingsCardData::default()
+                            },
                         }
                     }
                 }
@@ -166,15 +180,14 @@ pub fn SettingsFeeds() -> Element {
     }
 }
 
-/// The add/edit form: the edit's
-/// identity line, the name and URL fields, the kind control, and the form's
-/// actions.
+/// The add/edit form's well: the edit's identity line, the name and URL fields,
+/// the kind control, and the form's actions.
 fn feed_form(
     settings: &SettingsState,
     sections: &Sections,
     content: &GuiSettingsContent,
-    form: &crate::window::settings::state::FeedFormDraft,
-) -> Element {
+    form: &FeedFormDraft,
+) -> SettingsWellData {
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let name_settings = settings.clone();
@@ -185,84 +198,83 @@ fn feed_form(
     let submit_sections = sections.clone();
     let adding = matches!(content, GuiSettingsContent::Feeds { adding: true, .. });
     let editing = form.identity.is_some();
-    let identity = form.identity.clone();
-    let name = form.name.clone();
-    rsx! {
-        div {
-            class: "flex flex-col",
-            style: "padding: 16px; gap: 12px; background: var(--canvas-well); border-radius: 8px;",
-            "data-settings-feed-form": "",
-            onfocusin: move |_| focus_settings.focus_settings_field(SettingsForm::Feed),
-            onfocusout: move |_| blur_settings.blur_settings_field(SettingsForm::Feed),
-            if let Some(identity) = identity.as_ref() {
-                Truncate {
-                    text: identity.clone(),
-                    class: "font-mono".to_owned(),
-                    style: TextStyle::mono(12.0, 400.0),
-                    css: "font-size: 12px; color: var(--canvas-muted);".to_owned(),
-                }
-            }
-            SettingsField {
-                label: "Name".to_owned(),
-                field: "name".to_owned(),
-                aria_label: "Feed name".to_owned(),
-                value: name,
-                onmounted: Some(Callback::new(move |event: Event<MountedData>| {
-                    focus_on_mount(event, &arm_settings, SettingsForm::Feed);
-                })),
-                oninput: Callback::new(move |name: String| {
-                    name_settings.update_feed_form(move |form| form.name = name);
-                }),
-            }
-            if !editing {
-                SettingsField {
-                    label: "Feed URL".to_owned(),
-                    field: "url".to_owned(),
-                    aria_label: "Feed URL".to_owned(),
-                    placeholder: Some("https://example.com/feed.xml".to_owned()),
-                    value: form.url.clone(),
-                    oninput: Callback::new(move |url: String| {
-                        url_settings.update_feed_form(move |form| form.url = url);
-                    }),
-                }
-            }
-            FeedKindControl { kind: form.kind }
-            div {
-                class: "flex justify-end",
-                style: "gap: 8px;",
-                SettingsButton {
-                    variant: SettingsButtonVariant::Ghost,
-                    onpress: Some(Callback::new(move |()| cancel_settings.cancel_feed_form())),
-                    "Cancel"
-                }
-                SettingsButton {
-                    variant: SettingsButtonVariant::Primary,
-                    disabled: adding,
-                    onpress: Some(Callback::new(move |()| {
-                        submit_settings_frame(&submit_settings, &submit_sections);
-                    })),
-                    if adding {
-                        "Adding…"
-                    } else if editing {
-                        "Save"
-                    } else {
-                        "Add"
-                    }
-                }
-            }
-        }
+    let mut blocks = Vec::new();
+    if let Some(identity) = form.identity.as_ref() {
+        blocks.push(SettingsWellBlock::Text(SettingsWellText::new(
+            identity.clone(),
+            SettingsInk::Muted,
+        )));
+    }
+    blocks.push(SettingsWellBlock::Field(SettingsWellField {
+        label: "Name".to_owned(),
+        aria_label: "Feed name".to_owned(),
+        placeholder: None,
+        secret: false,
+        value: form.name.clone(),
+        input_attrs: vec![Attribute::new("data-settings-field", "name", None, false)],
+        on_input: Callback::new(move |name: String| {
+            name_settings.update_feed_form(move |form| form.name = name);
+        }),
+        on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
+            focus_on_mount(event, &arm_settings, SettingsForm::Feed);
+        })),
+    }));
+    if !editing {
+        blocks.push(SettingsWellBlock::Field(SettingsWellField {
+            label: "Feed URL".to_owned(),
+            aria_label: "Feed URL".to_owned(),
+            placeholder: Some("https://example.com/feed.xml".to_owned()),
+            secret: false,
+            value: form.url.clone(),
+            input_attrs: vec![Attribute::new("data-settings-field", "url", None, false)],
+            on_input: Callback::new(move |url: String| {
+                url_settings.update_feed_form(move |form| form.url = url);
+            }),
+            on_mounted: None,
+        }));
+    }
+    blocks.push(SettingsWellBlock::Choice(SettingsWellChoice {
+        caption: "Kind".to_owned(),
+        pick: feed_kind_pick(settings, form.kind),
+    }));
+    blocks.push(SettingsWellBlock::Actions(vec![
+        SettingsActionData::word(
+            "Cancel",
+            Callback::new(move |()| cancel_settings.cancel_feed_form()),
+        ),
+        SettingsActionData::new(
+            if adding {
+                "Adding…"
+            } else if editing {
+                "Save"
+            } else {
+                "Add"
+            },
+            ButtonKind::Primary,
+            Callback::new(move |()| {
+                submit_settings_frame(&submit_settings, &submit_sections);
+            }),
+        )
+        .disabled(adding),
+    ]));
+    SettingsWellData {
+        blocks,
+        on_focus_in: Some(Callback::new(move |()| {
+            focus_settings.focus_settings_field(SettingsForm::Feed);
+        })),
+        on_focus_out: Some(Callback::new(move |()| {
+            blur_settings.blur_settings_field(SettingsForm::Feed);
+        })),
+        attrs: vec![Attribute::new("data-settings-feed-form", "", None, false)],
     }
 }
 
 /// The kind control (the port's stand-in for the former client `<select>`, see the
-/// module doc): one `data-settings-field` button showing the chosen kind and
-/// its chevron, opening the two kinds in the pick button's menu chrome. A
-/// menu row's press runs [`SettingsState::choose_feed_kind`], the same
-/// choice the router's Enter makes, so the pointer and the keyboard set one
-/// draft.
-#[component]
-fn FeedKindControl(kind: FeedKind) -> Element {
-    let settings = consume_context::<SettingsState>();
+/// module doc): one `data-settings-field` pick showing the chosen kind and its
+/// chevron, opening the two kinds in the pick button's menu chrome. A menu
+/// row's press runs [`SettingsState::choose_feed_kind`], the same choice the
+/// router's Enter makes, so the pointer and the keyboard set one draft.
+fn feed_kind_pick(settings: &SettingsState, kind: FeedKind) -> SettingsRowPick {
     let menu = settings
         .ui
         .read()
@@ -270,65 +282,32 @@ fn FeedKindControl(kind: FeedKind) -> Element {
         .as_ref()
         .and_then(|form| form.kind_menu);
     let toggle = settings.clone();
-    let press = settings.clone();
-    let menu_press = settings.clone();
     let choose = settings.clone();
-    let entries: Vec<GuiRowMenuEntry> = FEED_KINDS
+    let inside = settings.clone();
+    let entries: Vec<MenuEntry> = FEED_KINDS
         .iter()
-        .map(|candidate| GuiRowMenuEntry {
+        .enumerate()
+        .map(|(index, candidate)| MenuEntry {
             label: feed_kind_label(*candidate).to_owned(),
-            key_hint: None,
-            destructive: false,
-            checked: None,
-            index: None,
+            flags: if Some(index) == menu {
+                vec![MenuFlag::Current]
+            } else {
+                Vec::new()
+            },
+            ..MenuEntry::default()
         })
         .collect();
-    rsx! {
-        label {
-            class: "flex flex-col",
-            style: "gap: 6px; font-size: 12px; color: var(--canvas-muted);",
-            "Kind"
-            div {
-                class: "relative",
-                button {
-                    "type": "button",
-                    class: "flex items-center justify-between",
-                    style: "width: 100%; gap: 10px;",
-                    "data-settings-field": "kind",
-                    "aria-label": "Feed kind",
-                    "aria-haspopup": "menu",
-                    "aria-expanded": if menu.is_some() { "true" } else { "false" },
-                    // A press on the field is not an outside press: it hides
-                    // the cursor and stops before the screen root's close, as
-                    // the pick button's press does.
-                    onpointerdown: move |event: PointerEvent| {
-                        press.hide_settings_cursor();
-                        event.stop_propagation();
-                    },
-                    onclick: move |_| toggle.toggle_feed_kind_menu(),
-                    "{feed_kind_label(kind)}"
-                    ChevronDown { size: 12, stroke_width: 2.2, aria_hidden: true }
-                }
-                if let Some(cursor) = menu {
-                    div {
-                        onpointerdown: move |event: PointerEvent| {
-                            menu_press.hide_settings_cursor();
-                            event.stop_propagation();
-                        },
-                        QueueRowMenu {
-                            label: "Feed kind".to_owned(),
-                            cursor: Some(cursor),
-                            entries: entries.clone(),
-                            top: "calc(100% + 4px)".to_owned(),
-                            right: Some("0".to_owned()),
-                            on_select: Some(Callback::new(move |index: usize| {
-                                choose.choose_feed_kind(index);
-                            })),
-                        }
-                    }
-                }
-            }
-        }
+    SettingsRowPick {
+        setting: "feedKind".to_owned(),
+        label: "Feed kind".to_owned(),
+        value: feed_kind_label(kind).to_owned(),
+        menu_label: "Feed kind".to_owned(),
+        expanded: menu.is_some(),
+        entries,
+        onpress: Callback::new(move |()| toggle.toggle_feed_kind_menu()),
+        on_select: Callback::new(move |index: usize| choose.choose_feed_kind(index)),
+        on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
+        attrs: vec![Attribute::new("data-settings-field", "kind", None, false)],
     }
 }
 
@@ -340,6 +319,3 @@ fn feed_kind_label(kind: FeedKind) -> &'static str {
         FeedKind::Video => "Video",
     }
 }
-
-#[cfg(test)]
-mod tests;

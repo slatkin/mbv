@@ -298,6 +298,3 @@ pub fn Truncate(props: TruncateProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

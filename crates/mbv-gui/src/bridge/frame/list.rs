@@ -1,0 +1,584 @@
+//! The neutral list vocabulary (design D6 of `gui-component-architecture`):
+//! the list identity, the row identity, the row's role, its cells, its hover
+//! actions, and one row frame. The core mints every value; the window paints
+//! it and sends the identity back in a `GuiListAct` (design D7). A row carries
+//! no destination fact: the destination lives in the core's projection, and
+//! the window keys its list state by `GuiListId` alone.
+
+use std::fmt;
+use std::sync::Arc;
+
+use mbv_feed::FeedPlatform;
+use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
+use mbv_ui_model::meta::{MetaKind, MetaSegment};
+
+use crate::art::GuiArtRef;
+use crate::gui_core::GuiListSortFrame;
+
+/// One typed segment of a meta row: `{ text, kind }` on the wire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiMetaSegmentFrame {
+    /// The segment's text.
+    pub text: String,
+    /// The data type the text carries, which picks its colour.
+    pub kind: GuiMetaKindFrame,
+}
+
+/// The data type of a meta segment, mirroring `mbv_ui_model::meta::MetaKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiMetaKindFrame {
+    Plain,
+    Time,
+    Date,
+    Count,
+    Label,
+    Secondary,
+    Role,
+}
+
+impl From<MetaKind> for GuiMetaKindFrame {
+    fn from(kind: MetaKind) -> Self {
+        match kind {
+            MetaKind::Plain => Self::Plain,
+            MetaKind::Time => Self::Time,
+            MetaKind::Date => Self::Date,
+            MetaKind::Count => Self::Count,
+            MetaKind::Label => Self::Label,
+            MetaKind::Secondary => Self::Secondary,
+            MetaKind::Role => Self::Role,
+        }
+    }
+}
+
+impl From<&MetaSegment> for GuiMetaSegmentFrame {
+    fn from(segment: &MetaSegment) -> Self {
+        Self {
+            text: segment.text.clone(),
+            kind: segment.kind.into(),
+        }
+    }
+}
+
+/// The wire segments of one typed text run, in paint order: the pills and
+/// the fact rows' values (`gui-hero-design-polish` design D1).
+#[must_use]
+pub fn gui_meta_segments(segments: &[MetaSegment]) -> Vec<GuiMetaSegmentFrame> {
+    segments.iter().map(GuiMetaSegmentFrame::from).collect()
+}
+
+/// One list instance's opaque identity (design D6): the core mints it per
+/// destination, view, and collection, and the window keys its list state by
+/// it. The window never reads its parts; it prints the id for the pointer
+/// marker (design D8).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiListId(String);
+
+impl GuiListId {
+    /// The id the core mints for one list instance.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+}
+
+impl fmt::Display for GuiListId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One row's stable identity (design D6): the id the core mints today, as the
+/// row's own id string. A `GuiListAct` names a row by this key, never by a
+/// position, so a press built from a stale paint addresses the row that paint
+/// showed or nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiRowKey(String);
+
+impl GuiRowKey {
+    /// The key the core mints for one row.
+    #[must_use]
+    pub fn new(key: impl Into<String>) -> Self {
+        Self(key.into())
+    }
+
+    /// The key's string form, which a projection matches against the core's
+    /// own row ids.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiRowKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The part a row plays in its list (design D3, D6): the row host paints one
+/// shape per role, and the level's own cells stay inside the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowRole {
+    /// A tree list's top-level row, or a flat list's only row kind.
+    Root,
+    /// A tree row that opens to show children.
+    Branch,
+    /// A tree row with no children, and a flat list's ordinary item row.
+    Leaf,
+    /// A grouped body's letter or section heading: it paints no press.
+    Heading,
+    /// The gap between two sections of a flat list, such as Home's: it paints
+    /// no cell, no press, and no art. It is a row so the frame carries the gap
+    /// the projection decides, and the level paints it at its own height.
+    Spacer,
+    /// A draft field row, such as the Playlists rename row.
+    Field,
+}
+
+/// The text cells one row paints (design D3): the number, the primary and
+/// secondary labels, the typed fact runs, and the typed trailing text. The art
+/// thumb rides the row frame's `art`, and the level's own cells stay inside
+/// the level.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiRowCellsFrame {
+    /// The number cell's text, `None` on a row that paints none.
+    pub number: Option<String>,
+    /// The row's primary label.
+    pub title: String,
+    /// The row's secondary label, `None` while the row paints one line.
+    pub subtitle: Option<String>,
+    /// The row's typed fact runs, in paint order.
+    pub facts: Vec<GuiMetaSegmentFrame>,
+    /// The row's trailing text and its data type, which picks its colour,
+    /// `None` while the row paints no gutter value.
+    pub trailing: Option<GuiMetaSegmentFrame>,
+}
+
+/// The media kind a row's thumb paints in place of an image (design D6): the
+/// icon the thumb shows while the row's source holds no image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowMediaKind {
+    /// The row's item is audio.
+    Audio,
+    /// The row's item is video.
+    Video,
+}
+
+/// One row's art thumb (design D6): the cached image with its fit, the fetch
+/// in flight, the source's answer of no image, or a row kind with no art
+/// source. The last two carry the media kind, because the thumb paints its
+/// icon in their place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiRowThumbFrame {
+    /// The row's cached image. `square` says the image shows whole instead of
+    /// cover-filling the thumb.
+    Image {
+        /// The image the window paints.
+        art: GuiArtRef,
+        /// Whether the image shows whole.
+        square: bool,
+    },
+    /// The row's image fetch is in flight or awaits its retry.
+    Loading,
+    /// The row's source answered with no image: final, and the thumb paints
+    /// the media kind's icon.
+    Missing(GuiRowMediaKind),
+    /// The row's kind declares no art source: final, and the thumb paints the
+    /// media kind's icon.
+    NoSource(GuiRowMediaKind),
+}
+
+/// One row action a hover control sends (design D7): the control runs the same
+/// path as the row's gesture or its menu entry, so it adds no new action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiRowActionId {
+    /// Play the row.
+    Play,
+    /// Add the row to the queue.
+    Enqueue,
+    /// Shuffle the row's items.
+    Shuffle,
+    /// Delete the row's item through the destination's confirmation
+    /// (`gui-component-architecture` design D7, task 3.5). Only a Playlists
+    /// playlist row offers it today; every other destination's row resolves it
+    /// to no command.
+    Delete,
+}
+
+/// The hover controls one row offers (design D3, D7): the actions in paint
+/// order, and whether the row is a tree parent whose control toggles it. The
+/// row's open state stays window list state (design D11), so it rides no
+/// frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiRowActionsFrame {
+    /// The row actions the row offers, in paint order.
+    pub actions: Vec<GuiRowActionId>,
+    /// Whether the row is a tree parent, whose hover control opens or closes
+    /// it.
+    pub toggle: bool,
+}
+
+/// One row's span on its item's timeline (design D5): the half-open interval
+/// `[start_ticks, end_ticks)`, in ticks, that the row covers. The window
+/// compares the playhead's predicted position against it, so a row whose span
+/// holds the position is the one playing there. An empty span holds no
+/// position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiRowSpanFrame {
+    /// The span's first tick, which the span holds.
+    pub start_ticks: i64,
+    /// The span's end tick, which the span does not hold.
+    pub end_ticks: i64,
+}
+
+/// One row of a neutral list (design D6): the identity, the role, the depth,
+/// the text cells, the play state, whether it plays at the playhead, the art
+/// thumb, whether the row opens, and the hover controls it offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListRowFrame {
+    /// The row's stable identity.
+    pub key: GuiRowKey,
+    /// The part the row plays in its list.
+    pub role: GuiRowRole,
+    /// The row's depth in a tree list; zero on a flat list's top level.
+    pub depth: usize,
+    /// The row's text cells.
+    pub cells: GuiRowCellsFrame,
+    /// The row's played or resume state, `None` on a list that carries none.
+    pub play: Option<GuiHomeRowStateFrame>,
+    /// Whether the row is the one playing at the playhead: the Workspace
+    /// paints its whole row as playing, with the playing mark in its number
+    /// cell, and the row's carried `play` state changes none of it.
+    pub playing: bool,
+    /// The row's span on its item's timeline (design D5), carried exactly
+    /// while the row's item plays at the playhead and the window's predicted
+    /// position picks which row of the body holds the playing mark — an
+    /// Audiobooks book's chapters. The window marks the row whose span holds
+    /// the position, so `playing` stays `false` on those rows. Every other
+    /// row carries `None`.
+    pub span: Option<GuiRowSpanFrame>,
+    /// The row's art thumb, `None` on a row that paints none (a nested row).
+    pub art: Option<GuiRowThumbFrame>,
+    /// Whether the row opens to show children: a tree parent, or a flat row
+    /// whose item the core expands.
+    pub expandable: bool,
+    /// The hover controls the row offers.
+    pub hover_actions: GuiRowActionsFrame,
+}
+
+/// The state one item row paints (design D6), from the shared
+/// `MediaSemanticState`: a resume state is `active` with the bounded
+/// percentage (`playing`'s resume position maps the same way), `played` is
+/// `played`, otherwise `ordinary`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiHomeRowStateFrame {
+    Ordinary,
+    Played,
+    Active {
+        /// The resume progress's bounded percentage, `None` when the
+        /// item's runtime is unknown.
+        progress: Option<u8>,
+    },
+}
+
+impl From<&MediaSemanticState> for GuiHomeRowStateFrame {
+    fn from(state: &MediaSemanticState) -> Self {
+        match state {
+            MediaSemanticState::Ordinary => Self::Ordinary,
+            MediaSemanticState::Played => Self::Played,
+            MediaSemanticState::Active { progress }
+            | MediaSemanticState::NowPlaying { progress } => Self::Active {
+                progress: progress.map(ActiveProgress::percent),
+            },
+        }
+    }
+}
+
+/// The shape a neutral list paints (design D6): a flat list of top-level
+/// rows, or a tree list whose rows open and close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListShape {
+    Flat,
+    Tree,
+}
+
+/// One list's header facts (design D6): the heading, the flat list's sort
+/// control, the dropdowns as choice data, the refresh control, and the tree
+/// list's Expand all and Collapse all controls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListHeaderFrame {
+    /// What the heading line paints at its left end.
+    pub heading: GuiListHeadingFrame,
+    /// The flat list's sort control, `None` on a list with no sort.
+    pub sort: Option<GuiListSortFrame>,
+    /// The dropdowns the heading line paints, in paint order (the collection
+    /// selector and the view selector, when the destination has them).
+    pub choices: Vec<GuiChoiceFrame>,
+    /// The `/` filter field the band paints under the heading line, `None` on a
+    /// list that paints no field (the Search results and a Hero body list).
+    pub filter: Option<GuiListFilterFrame>,
+    /// Whether the header paints its refresh control, and whether its glyph
+    /// spins.
+    pub refresh: GuiListRefreshFrame,
+    /// Whether the header paints its Expand all control: a tree list only.
+    pub expand_all: bool,
+    /// Whether the header paints its Collapse all control: a tree list only.
+    pub collapse_all: bool,
+}
+
+/// What a list header's refresh control paints (design D6;
+/// gui-list-header-buttons design D7): a header that paints no control, one
+/// that paints it idle, or one whose refresh is in flight and whose glyph
+/// spins. The last state carries the refreshing fact, which the section build
+/// fills from the active destination's own busy read, so no painter reads a
+/// second source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListRefreshFrame {
+    /// The header paints no refresh control.
+    None,
+    /// The header paints its refresh control, and no refresh is in flight.
+    Idle,
+    /// The list's refresh is in flight: the control's glyph spins while it
+    /// holds.
+    InFlight,
+}
+
+impl GuiListRefreshFrame {
+    /// Whether the header paints the refresh control at all.
+    #[must_use]
+    pub fn paints(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether the refresh is in flight, so the control's glyph spins.
+    #[must_use]
+    pub fn in_flight(self) -> bool {
+        matches!(self, Self::InFlight)
+    }
+
+    /// The same control's paint with the refresh's busy fact: a header that
+    /// paints no control keeps none.
+    #[must_use]
+    pub fn with_refreshing(self, refreshing: bool) -> Self {
+        if !self.paints() {
+            return Self::None;
+        }
+        if refreshing {
+            Self::InFlight
+        } else {
+            Self::Idle
+        }
+    }
+}
+
+/// The `/` filter field a list header paints (design D6, D4): the placeholder
+/// that names what the field narrows, which every destination words for
+/// itself, and the field's accessible name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListFilterFrame {
+    /// The field's placeholder, such as `Filter home`.
+    pub placeholder: String,
+    /// The field's accessible name, such as `Filter items`.
+    pub label: String,
+}
+
+/// What a list header paints at the left end of its heading line (design D6):
+/// a text title, or a Service mark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiListHeadingFrame {
+    /// A text title, as Home paints.
+    Title(String),
+    /// A Service mark, which the window maps to its own mark painter.
+    Mark(GuiServiceMarkFrame),
+}
+
+/// The Service mark a list header paints (design D6), as the core names it.
+/// The window maps each variant to its own brand mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiServiceMarkFrame {
+    /// Emby.
+    Emby,
+    /// Audiobookshelf.
+    Audiobookshelf,
+    /// A generic feed, painted with the RSS mark.
+    Rss,
+    /// A feed on a known Feed platform.
+    Feed(FeedPlatform),
+}
+
+/// One choice control's identity (design D7): the `Choose` act names it, and
+/// the core resolves it to the destination's own selector.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiChoiceId(String);
+
+impl GuiChoiceId {
+    /// The id the core mints for one choice control.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    /// The id's string form.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiChoiceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One choice entry's stable key (design D7): the `Choose` act names it, and
+/// the core resolves it to the destination's own choice.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuiChoiceKey(String);
+
+impl GuiChoiceKey {
+    /// The key the core mints for one choice entry.
+    #[must_use]
+    pub fn new(key: impl Into<String>) -> Self {
+        Self(key.into())
+    }
+
+    /// The key's string form.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for GuiChoiceKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The mark one dropdown entry paints on its leading edge (design D6): the
+/// multi-choice checkbox of a collection selector, or the single-choice radio
+/// of a view or season selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiChoiceMarkFrame {
+    /// A checkbox: every collection the selection holds is checked.
+    Checkbox,
+    /// A radio: exactly the chosen entry is marked.
+    Radio,
+}
+
+/// The filter row one dropdown's open menu paints above its entries (design
+/// D6): the collection selector narrows its collections by the typed text, and
+/// the phrase says what the field finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceFilterFrame {
+    /// The filter field's placeholder, such as `Find a show`.
+    pub placeholder: String,
+}
+
+/// One dropdown's data (design D6): the control's identity, its trigger
+/// label, the mark its entries paint, the filter row its open menu paints, and
+/// the entries themselves. The window paints the menu through MENU and sends a
+/// press back as `Choose` (design D7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceFrame {
+    /// The control's identity.
+    pub id: GuiChoiceId,
+    /// The trigger's label.
+    pub label: String,
+    /// The mark each entry paints.
+    pub mark: GuiChoiceMarkFrame,
+    /// The filter row the open menu paints above its entries, `None` on a
+    /// dropdown that narrows nothing.
+    pub filter: Option<GuiChoiceFilterFrame>,
+    /// The entries the open menu paints, in order.
+    pub entries: Vec<GuiChoiceEntryFrame>,
+}
+
+/// One entry of a dropdown's open menu (design D6): its stable key, its
+/// label, and whether the current selection checks it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiChoiceEntryFrame {
+    /// The entry's stable key.
+    pub key: GuiChoiceKey,
+    /// The entry's label.
+    pub label: String,
+    /// Whether the current selection checks the entry.
+    pub checked: bool,
+}
+
+/// The letters a lettered list's rail spans (design D6): A to Z, in the order
+/// the rail paints them. A `#` heading for a Service's non-alphabetic names
+/// stays off the rail, so it holds no entry.
+pub const GUI_RAIL_LETTERS: [char; 26] = [
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S',
+    'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
+];
+
+/// A list's A to Z rail (design D6): one entry per letter, with the first row
+/// under it. A letter no painted row carries holds no first row, so the rail
+/// paints it disabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLettersFrame {
+    /// The rail's letters, in order.
+    pub letters: Vec<GuiLetterFrame>,
+}
+
+/// One rail letter (design D6): the letter, and the first row under it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLetterFrame {
+    /// The rail letter.
+    pub letter: char,
+    /// The first row under the letter, `None` while no painted row carries
+    /// it.
+    pub first: Option<GuiRowKey>,
+}
+
+/// One list notice's kind (design D3, D6): the load line, the failure line,
+/// or the empty line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiListNoticeKind {
+    /// The list has not landed yet.
+    Loading,
+    /// The list's fetch failed.
+    Failed,
+    /// The list landed holding no row.
+    Empty,
+}
+
+/// The one notice a list paints above its rows (design D3, D6): the kind and
+/// the line's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListNoticeFrame {
+    /// Which line the notice paints.
+    pub kind: GuiListNoticeKind,
+    /// The line's text.
+    pub text: String,
+}
+
+/// One neutral list (design D6): the list instance's identity, its shape, its
+/// header, its pick, its rows, its letter rail, and its one notice. The rows
+/// ride one `Arc`, so a repaint copies no section content (the `gui-client`
+/// spec).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListFrame {
+    /// The list instance's identity, which the window keys its state by.
+    pub id: GuiListId,
+    /// The shape the list paints.
+    pub shape: GuiListShape,
+    /// The core's pick in this list (design D6, D11): the row the Hero shows,
+    /// so the row the window fills and the row the Hero paints cannot name two
+    /// rows. `None` on a list whose pick the window owns — the Search results'
+    /// highlight and the Playlists screen's pick — and on a Hero body list,
+    /// whose rows paint no pick.
+    pub selected: Option<GuiRowKey>,
+    /// The list's header facts. Boxed, so a list frame stays small enough
+    /// that `GuiHeroBodyFrame` holds it without boxing (design D5).
+    pub header: Box<GuiListHeaderFrame>,
+    /// The list's rows, in paint order.
+    pub rows: Arc<[GuiListRowFrame]>,
+    /// The list's letter rail, `None` on a list with no rail.
+    pub letters: Option<GuiLettersFrame>,
+    /// The list's one notice, `None` while the list paints no line.
+    pub notice: Option<GuiListNoticeFrame>,
+}

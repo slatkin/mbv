@@ -3,23 +3,25 @@
 //! `DaemonLostOverlay`; `App::raise_daemon_lost_modal`,
 //! `daemon-disconnect-handling`): the diagnostics and the recovery choices
 //! the frame's `daemonLost` overlay carries, painted window-modal over every
-//! panel in the [dialog frame](super::dialog_frame)'s chrome.
+//! panel in DIALOG's daemon look.
 //!
 //! The dialog blocks every other input until one of its choices runs: the
 //! core's overlay key rules bind its three chords (and nothing else, Esc
-//! included), and a press on a button forwards like every other pointer
-//! event — the core resolves it against the hit map and answers with the
-//! choice the index names.
+//! included), and a press on a button forwards as that button's pointer act —
+//! the core answers with the choice the index names.
 //!
-//! The buttons report their `daemonLost` regions under the frame's own report
-//! key, so the core's hit map names them while the dialog paints; the
-//! contribution retracts on unmount.
+//! The buttons report their `daemonLost` targets while the dialog paints, and
+//! a press outside them reaches the window root as its outside press, which
+//! the core does not answer with a dismissal: the recovery choice is the only
+//! way out.
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::overlay::GuiConfirmButton;
+use crate::bridge::frame::overlay::{GuiConfirmButton, GuiConfirmButtonTone};
 use crate::bridge::layout::{DaemonLostTargetId, RegionTarget};
-use crate::window::components::dialog_frame::{DialogFrame, DialogSizes};
+use crate::window::components::popup::dialog::body::{DialogBody, DialogLine, DialogLineTone};
+use crate::window::components::popup::dialog::button::{DialogButton, DialogButtonTone};
+use crate::window::components::popup::dialog::{Dialog, DialogLook};
 
 /// The dialog's props: the diagnostics and the recovery choices the
 /// `daemonLost` overlay carries.
@@ -50,9 +52,59 @@ impl std::fmt::Debug for DaemonLostOverlayProps {
     }
 }
 
-/// The dialog (task 4.2): its diagnostics and its sizes in the shared frame.
-/// The core raised it; the frame paints and reports, and the core resolves a
-/// press or chord.
+/// The dialog's body lines, in paint order: the heading, the was-playing line,
+/// the log path, and the last failure.
+fn lines(props: &DaemonLostOverlayProps) -> DialogBody {
+    let mut lines = vec![DialogLine {
+        text: "The local daemon connection was lost unexpectedly.".to_owned(),
+        tone: DialogLineTone::Heading,
+    }];
+    if let Some(title) = props.last_playing_title.as_ref() {
+        lines.push(DialogLine {
+            text: format!("Was playing: {title}"),
+            tone: DialogLineTone::Secondary,
+        });
+    }
+    lines.push(DialogLine {
+        text: format!("Daemon log: {}", props.daemon_log_path),
+        tone: DialogLineTone::Secondary,
+    });
+    if let Some(error) = props.restart_error.as_ref() {
+        lines.push(DialogLine {
+            text: format!("Restart failed: {error}"),
+            tone: DialogLineTone::Destructive,
+        });
+    }
+    DialogBody::Lines(lines)
+}
+
+/// The choices the dialog paints: the core's label, key hint, and tone, with the
+/// dialog's own button marker.
+fn choices(buttons: &[GuiConfirmButton]) -> Vec<DialogButton> {
+    buttons
+        .iter()
+        .enumerate()
+        .map(|(index, button)| DialogButton {
+            label: button.label.clone(),
+            keys: Some(button.keys.clone()),
+            tone: match button.tone {
+                GuiConfirmButtonTone::Affirmative => DialogButtonTone::Affirmative,
+                GuiConfirmButtonTone::Cancel => DialogButtonTone::Cancel,
+            },
+            icon: None,
+            attrs: vec![Attribute::new(
+                "data-daemon-lost-button",
+                index.to_string(),
+                None,
+                false,
+            )],
+        })
+        .collect()
+}
+
+/// The dialog (task 4.2): its diagnostics and its choices in DIALOG's daemon
+/// look. The core raised it; the dialog paints and reports, and the core
+/// resolves a press or chord.
 #[component]
 pub fn DaemonLostOverlay(props: DaemonLostOverlayProps) -> Element {
     let targets: Vec<RegionTarget> = (0..props.buttons.len())
@@ -60,41 +112,13 @@ pub fn DaemonLostOverlay(props: DaemonLostOverlayProps) -> Element {
         .collect();
 
     rsx! {
-        DialogFrame {
-            sizes: DialogSizes {
-                padding: 16,
-                gap: 12,
-                max_width: 420,
-                button_text: 12,
-            },
-            buttons: props.buttons.clone(),
-            targets,
-            marker: "data-daemon-lost-overlay",
-            button_marker: "data-daemon-lost-button",
+        Dialog {
+            look: DialogLook::Daemon,
             label: "The local daemon connection was lost",
-            p {
-                style: "font-size: 13px; color: var(--canvas-heading);",
-                "The local daemon connection was lost unexpectedly."
-            }
-            if let Some(title) = props.last_playing_title.as_ref() {
-                p {
-                    style: "font-size: 12px; color: var(--canvas-text-secondary);",
-                    "Was playing: {title}"
-                }
-            }
-            p {
-                style: "font-size: 12px; color: var(--canvas-text-secondary);",
-                "Daemon log: {props.daemon_log_path}"
-            }
-            if let Some(error) = props.restart_error.as_ref() {
-                p {
-                    style: "font-size: 12px; color: var(--canvas-destructive);",
-                    "Restart failed: {error}"
-                }
-            }
+            body: lines(&props),
+            buttons: choices(&props.buttons),
+            targets,
+            attrs: vec![Attribute::new("data-daemon-lost-overlay", "true", None, false)],
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,0 +1,146 @@
+//! WORKSPACE's source (design D2, D4, D6, D11): the Hero body's frame as the
+//! base's list data, the level's capabilities, its sink, and the zebra facts
+//! the table's rows paint.
+//!
+//! The source is the level's whole data, as LIST BASE's sealed [`ListSource`]
+//! requires: the body list's identity, its rows in paint order, the one
+//! capability the table turns on (the active row, whose fill the playing row
+//! paints), and where its acts go. The base reads it as data and paints it.
+//!
+//! The row facts are the window's own (design D11): the table keeps no cursor
+//! and no pick, so a row's only state is its stripe — every second data row
+//! paints the striped fill, counted over the body's data rows alone, the way
+//! the table's `ol` counted its rows before the level existed. The playing row
+//! is the base's `ActiveRow` mechanic, so the level states the fact (the row
+//! plays) and the base owns the fill.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use dioxus_native::prelude::Element;
+
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+};
+use crate::window::components::list::private;
+use crate::window::components::list::row::{LevelRow, RowFill, RowState};
+use crate::window::components::list::sink::ListSink;
+use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
+
+use super::row::workspace_row;
+
+/// The mechanics a Workspace table turns on: the playing row's active fill
+/// over its whole width (design D4).
+pub(super) const WORKSPACE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
+
+/// The level's own cells (design D2): a table row paints no cells beside the
+/// shared ones — the row's own painter replaces the shared cells, because the
+/// table's column grid is the level's look.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct WorkspaceCells;
+
+impl private::Sealed for WorkspaceCells {}
+
+impl RowExtra for WorkspaceCells {
+    fn paint(&self, _cells: &GuiRowCellsFrame) -> Option<Element> {
+        None
+    }
+}
+
+impl private::RowPainter for WorkspaceCells {
+    fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
+        Some(workspace_row(paint))
+    }
+}
+
+/// One Workspace table's data (design D2, D6).
+pub(super) struct WorkspaceSource {
+    /// The body list's identity, the one the core minted for the Hero body.
+    id: GuiListId,
+    /// The rows the table paints, in paint order.
+    rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]>,
+    /// The mechanics the level turns on.
+    caps: ListCaps,
+    /// Where the table's acts go.
+    sink: ListSink<GuiRowKey>,
+    /// The one notice the table paints above its rows: the body's loading line
+    /// while the frame carries one.
+    notice: Option<GuiListNoticeFrame>,
+    /// The keys of the rows that paint the striped fill: every second data
+    /// row of the body, counted over the data rows alone.
+    striped: HashSet<GuiRowKey>,
+}
+
+impl WorkspaceSource {
+    /// The source of one table: its body frame's rows, its stripes, its one
+    /// notice, and where its acts go. The stripes follow the rows' paint
+    /// order, counted over the data rows alone — a heading shifts no row's
+    /// parity.
+    #[must_use]
+    pub(super) fn new(
+        frame: &GuiListFrame,
+        rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]>,
+        sink: ListSink<GuiRowKey>,
+    ) -> Self {
+        let mut striped = HashSet::new();
+        let mut ordinal = 0usize;
+        for row in frame.rows.iter() {
+            if matches!(
+                row.role,
+                GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf
+            ) {
+                if !ordinal.is_multiple_of(2) {
+                    striped.insert(row.key.clone());
+                }
+                ordinal += 1;
+            }
+        }
+        Self {
+            id: frame.id.clone(),
+            rows,
+            caps: ListCaps::new(WORKSPACE_CAPS),
+            sink,
+            notice: frame.notice.clone(),
+            striped,
+        }
+    }
+}
+
+impl private::Sealed for WorkspaceSource {}
+
+impl ListSource for WorkspaceSource {
+    type Key = GuiRowKey;
+    type Extra = WorkspaceCells;
+
+    fn id(&self) -> &GuiListId {
+        &self.id
+    }
+
+    fn rows(&self) -> &[ListRow<GuiRowKey, WorkspaceCells>] {
+        &self.rows
+    }
+
+    fn caps(&self) -> ListCaps {
+        self.caps
+    }
+
+    fn sink(&self) -> ListSink<GuiRowKey> {
+        self.sink.clone()
+    }
+
+    fn row_state(&self, row: &ListRow<GuiRowKey, WorkspaceCells>) -> RowState {
+        RowState {
+            fill: if self.striped.contains(&row.key) {
+                RowFill::Striped
+            } else {
+                RowFill::Rest
+            },
+            cursor: false,
+            open: None,
+        }
+    }
+
+    fn notice(&self) -> Option<&GuiListNoticeFrame> {
+        self.notice.as_ref()
+    }
+}

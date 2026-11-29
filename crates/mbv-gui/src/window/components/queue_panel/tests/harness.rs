@@ -1,8 +1,7 @@
 //! The shared fixture of the Queue panel's headless tests: the context
 //! providers the root hands a mounted panel (the section stores, the
 //! playhead, the layout epoch, and the art painter's), the mock core pair,
-//! the frame builders, and the document wrapper's text, style, and report
-//! readers. The layout rules are the handful of utilities the queue tree
+//! the frame builders, and the document wrapper's text and style readers. The layout rules are the handful of utilities the queue tree
 //! sizes its cells with; the styles the assertions read are the component's
 //! inline ones.
 
@@ -24,15 +23,11 @@ use crate::bridge::frame::overlay::{
     GuiOverlayFrame, GuiQueueChooserEntry, GuiQueueChooserRename, GuiRowMenuEntry,
 };
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTargetChoice, GuiTargetKey,
-    GuiTransportAvailability,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::frame::queue::{
-    GuiMediaKind, GuiQueue, GuiQueueDrag, GuiQueueHeaderFacts, GuiQueueInsertion, GuiQueueRow,
-    GuiQueueSummary, GuiSemanticState, GuiTrailing,
+    GuiMediaKind, GuiQueue, GuiQueueHeaderFacts, GuiQueueRow, GuiQueueSummary, GuiSemanticState,
 };
-use crate::bridge::frame::theme::GuiTheme;
-use crate::bridge::layout::{LayoutReport, RegionTarget};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -40,9 +35,9 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
 use crate::window::layout::{LayoutEpoch, use_layout_reporter};
+use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::theme::theme_style_rule;
 
 pub(super) const SECOND: i64 = 10_000_000;
 
@@ -51,17 +46,15 @@ pub(super) const SECOND: i64 = 10_000_000;
 /// it with the shared formatter, so the assertion holds in every zone.
 pub(super) const WALL_MS: i64 = 1_700_000_000_000;
 
-/// A queue of `rows`, no cursor, marks, active slot, start slot, hover, or
-/// drag.
+/// A queue of `rows`, no cursor, marks, active slot, or start slot.
 pub(super) fn queue(rows: Vec<GuiQueueRow>) -> GuiQueue {
+    let empty = rows.is_empty();
     GuiQueue {
         rows,
+        empty,
         cursor: None,
         marks: Vec::new(),
         active: None,
-        hover: None,
-        drag: None,
-        scroll: None,
     }
 }
 
@@ -86,21 +79,6 @@ pub(super) fn summary() -> GuiQueueSummary {
             close_disabled: true,
             rename_disabled: true,
         },
-    }
-}
-
-/// The summary the header's "Several entries" contract paints (spec
-/// `gui-queue-chooser`): `Default` and `Kids` are the local Owner's queues and
-/// no peer connects, so the chooser shows and the close control acts.
-pub(super) fn several_entries() -> GuiQueueSummary {
-    GuiQueueSummary {
-        header: GuiQueueHeaderFacts {
-            shown_name: "Kids".to_owned(),
-            shown_len: 4,
-            close_disabled: false,
-            rename_disabled: false,
-        },
-        ..summary()
     }
 }
 
@@ -184,48 +162,6 @@ pub(super) fn item(slot: u64) -> GuiQueueRow {
     }
 }
 
-/// The item row with its title replaced.
-pub(super) fn renamed(mut row: GuiQueueRow, primary: &str) -> GuiQueueRow {
-    if let GuiQueueRow::Item { primary: field, .. } = &mut row {
-        *field = primary.to_owned();
-    }
-    row
-}
-
-/// The item row with its semantic state replaced.
-pub(super) fn in_state(mut row: GuiQueueRow, state: GuiSemanticState) -> GuiQueueRow {
-    if let GuiQueueRow::Item { state: field, .. } = &mut row {
-        *field = state;
-    }
-    row
-}
-
-/// The item row with its duration gone.
-pub(super) fn untimed(mut row: GuiQueueRow) -> GuiQueueRow {
-    if let GuiQueueRow::Item {
-        duration: field, ..
-    } = &mut row
-    {
-        *field = None;
-    }
-    row
-}
-
-/// The item row with a second line and a date gutter, which the canvas's
-/// one-liner row does not paint.
-pub(super) fn with_details(mut row: GuiQueueRow, secondary: &str, trailing: &str) -> GuiQueueRow {
-    if let GuiQueueRow::Item {
-        secondary: secondary_field,
-        trailing: trailing_field,
-        ..
-    } = &mut row
-    {
-        *secondary_field = Some(secondary.to_owned());
-        *trailing_field = Some(GuiTrailing::Gutter(trailing.to_owned()));
-    }
-    row
-}
-
 /// One row-menu entry (the TypeScript fixture's entries).
 pub(super) fn entry(label: &str, key_hint: Option<&str>, destructive: bool) -> GuiRowMenuEntry {
     GuiRowMenuEntry {
@@ -250,17 +186,6 @@ pub(super) fn row_menu() -> GuiOverlayFrame {
             entry("Go to episode", Some("g"), false),
             entry("Remove from queue", Some("dd"), true),
         ],
-    }
-}
-
-/// The row drag the fixture paints: slot 1 dragged, its ghost rebuilt by the
-/// caller, the insertion line anchored to slot 2.
-pub(super) fn drag(ghost: GuiQueueRow, insertion: GuiQueueInsertion) -> GuiQueueDrag {
-    GuiQueueDrag {
-        slot: 1,
-        ghost,
-        drop_index: 2,
-        insertion,
     }
 }
 
@@ -292,15 +217,6 @@ pub(super) fn anchor() -> GuiPlayhead {
     }
 }
 
-/// [`anchor`] with `slot` carrying the playhead: the playing row's ring then
-/// paints the playhead's predicted 30 percent.
-pub(super) fn anchor_on(slot: u64) -> GuiPlayhead {
-    GuiPlayhead {
-        active_slot: Some(slot),
-        ..anchor()
-    }
-}
-
 /// The contexts the root hands the test: the section stores, the playhead,
 /// and the layout epoch.
 pub(super) type FixtureHandles = (Sections, Playhead, LayoutEpoch);
@@ -323,6 +239,9 @@ pub(super) fn provide_fixture_contexts(
     let epoch = use_hook(LayoutEpoch::new);
     provide_context(epoch);
     let handle_epoch = epoch;
+    // The window's list interaction state (design D11): the mounted QUEUE
+    // level reads and writes its scroll there.
+    provide_context(use_hook(ListStates::new));
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -347,18 +266,6 @@ pub(super) fn queue_panel_app(props: FixtureProps) -> Element {
     let FixtureProps { sender, handle } = props;
     provide_fixture_contexts(sender, &handle);
     rsx! {
-        QueuePanel {}
-    }
-}
-
-/// The root of the theme-token contracts: the window's `:root` theme rule, as
-/// the `ThemeStyle` element writes it, beside the Queue panel.
-pub(super) fn themed_queue_panel_app(props: FixtureProps) -> Element {
-    let FixtureProps { sender, handle } = props;
-    provide_fixture_contexts(sender, &handle);
-    let rule = theme_style_rule(Some(&GuiTheme::current()));
-    rsx! {
-        style { "{rule}" }
         QueuePanel {}
     }
 }
@@ -390,28 +297,6 @@ pub(super) fn playing() -> GuiQueuePlayback {
     }
 }
 
-/// The open playback-target chooser: two choices, the first attached.
-pub(super) fn chooser() -> GuiOverlayFrame {
-    GuiOverlayFrame::TargetChooser {
-        cursor: 0,
-        refreshing: false,
-        choices: vec![
-            GuiTargetChoice {
-                key: GuiTargetKey::Emby("session-1".to_owned()),
-                label: "Living room".to_owned(),
-                is_active: true,
-                is_direct_peer: false,
-            },
-            GuiTargetChoice {
-                key: GuiTargetKey::Cast("receiver-1".to_owned()),
-                label: "Kitchen speaker".to_owned(),
-                is_active: false,
-                is_direct_peer: false,
-            },
-        ],
-    }
-}
-
 /// The root of the chooser's region-order contracts: the player panel's top
 /// block and the Queue panel under one reporter, as the expanded artboard
 /// composes them (`QueueFooter` joins with its port, task 5.6), beside the
@@ -430,7 +315,8 @@ pub(super) fn panel_tree_app(props: FixtureProps) -> Element {
 
 pub(super) struct Fixture {
     pub(super) doc: DioxusDocument,
-    pub(super) receiver: Receiver<CoreInput>,
+    /// The mock core pair's receiver, held so the link's sends land.
+    pub(super) _receiver: Receiver<CoreInput>,
     pub(super) sections: Sections,
     pub(super) playhead: Playhead,
     pub(super) epoch: LayoutEpoch,
@@ -497,24 +383,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The marker attribute each node the selector names carries, in tree
-    /// order: the first of `markers` the node sets, so a test reads the order a
-    /// bar paints its parts in.
-    pub(super) fn marker_order(&self, selector: &str, markers: &[&str]) -> Vec<String> {
-        let dom = self.doc.inner();
-        dom.query_selector_all(selector)
-            .expect("the selector is valid")
-            .into_iter()
-            .filter_map(|id| {
-                let node = dom.get_node(id)?;
-                markers
-                    .iter()
-                    .find(|marker| node.attr(blitz_dom::LocalName::from(**marker)).is_some())
-                    .map(|marker| (*marker).to_owned())
-            })
-            .collect()
-    }
-
     /// Poll the document until the effects have run and their re-renders
     /// landed (a fixed poll count with a tripwire: never an unbounded wait).
     pub(super) fn poll_until_idle(&mut self) {
@@ -531,28 +399,6 @@ impl Fixture {
     pub(super) fn in_runtime(&mut self, f: impl FnOnce() + 'static) {
         self.doc.vdom.in_runtime(f);
         self.poll_until_idle();
-    }
-
-    /// The region targets of the last merged layout report.
-    pub(super) fn last_reported_targets(&self) -> Vec<RegionTarget> {
-        crate::window::layout::region_set::last_reported_targets(&self.receiver)
-    }
-
-    /// The last merged layout report.
-    pub(super) fn last_report(&self) -> Option<LayoutReport> {
-        crate::window::layout::region_set::last_report(&self.receiver)
-    }
-
-    /// Lay the document out again at a new viewport size, as a window resize
-    /// does, and let the epoch's re-measures land.
-    pub(super) fn resize(&mut self, width: u32, height: u32) {
-        self.doc.inner.borrow_mut().set_viewport(Viewport::new(
-            width,
-            height,
-            1.0,
-            ColorScheme::Light,
-        ));
-        self.lay_out();
     }
 
     /// Resolve the document's style and layout, as the renderer's frame
@@ -670,7 +516,7 @@ fn built_at_with_css(
         .expect("the root handed the contexts over");
     let mut fixture = Fixture {
         doc,
-        receiver,
+        _receiver: receiver,
         sections,
         playhead,
         epoch,
@@ -687,22 +533,6 @@ pub(super) fn built_sized(app: fn(FixtureProps) -> Element) -> Fixture {
     built_at(app, 640, 900)
 }
 
-/// A fixture whose title measures the width its flex item really gets, with
-/// no fixture-only `.truncate { width: 100% }` crutch.
-pub(super) fn built_at_with_real_title_width(
-    app: fn(FixtureProps) -> Element,
-    width: u32,
-    height: u32,
-) -> Fixture {
-    built_at_with_css(app, width, height, BASE_FIXTURE_CSS)
-}
-
-/// A fixture whose document lays out into a zero viewport: every rect is
-/// zero, so the list's whole-row capacity is its zero-height value.
-pub(super) fn built_unsized(app: fn(FixtureProps) -> Element) -> Fixture {
-    built_at(app, 0, 0)
-}
-
 /// A fixture whose painted frame is `rows` under `summary` (and `overlay`
 /// when one is up).
 pub(super) fn built_with_frame(
@@ -713,18 +543,5 @@ pub(super) fn built_with_frame(
 ) -> Fixture {
     let mut fixture = built_sized(app);
     fixture.show(rows, summary, overlay);
-    fixture
-}
-
-/// A fixture whose painted frame is `rows` under `summary`, with the playhead
-/// anchored on `slot`.
-pub(super) fn built_with_anchor(
-    app: fn(FixtureProps) -> Element,
-    rows: GuiQueue,
-    summary: GuiQueueSummary,
-    slot: u64,
-) -> Fixture {
-    let mut fixture = built_sized(app);
-    fixture.show_with_anchor(rows, summary, None, anchor_on(slot));
     fixture
 }

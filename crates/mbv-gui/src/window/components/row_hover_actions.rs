@@ -21,26 +21,14 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::icons::{ChevronDown, ChevronUp, Play, Plus, Shuffle};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::hover_action::HoverAction;
 
 /// The square one hover control paints, in CSS pixels: the Queue row's own Play
-/// control reserves the same square (design D6).
+/// control reserves the same square (design D6). The control's look sets the
+/// same square in `assets/app.css`, so the Queue row's own sizing of the
+/// control cannot drift from the look.
 pub(crate) const ROW_HOVER_ACTION_PX: u16 = 24;
-
-/// The glyph size of one control, in CSS pixels.
-pub(crate) const ROW_HOVER_ACTION_GLYPH_PX: u16 = 14;
-
-/// The look of one hover control (design D6: the Queue row's Play control
-/// paints the same one): a square ghost button in the row's heading tone, with
-/// no fill of its own, so the shared pointer veil answers the pointer over it.
-/// The square comes from [`ROW_HOVER_ACTION_PX`], so the Queue row's own sizing
-/// of the control cannot drift from the look.
-#[must_use]
-pub(crate) fn action_style() -> String {
-    format!(
-        "width: {ROW_HOVER_ACTION_PX}px; height: {ROW_HOVER_ACTION_PX}px; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--canvas-heading); cursor: pointer;"
-    )
-}
 
 /// The props of the hover controls: one callback per control the row offers,
 /// and the node's open state for the toggle's glyph.
@@ -69,30 +57,16 @@ pub struct RowHoverActionsProps {
     pub row_name: Option<String>,
 }
 
-/// One control's button: the shared look, the control's label and hook, and
-/// the press that stops at the control before it runs `onpress`.
+/// One control: CONTROL BASE's hover action, at the control's label and hook,
+/// whose press stops at the control before it runs `onpress`.
 fn action_button(
     action: &'static str,
     label: &str,
-    style: &str,
     onpress: Callback<()>,
-    glyph: Element,
+    glyph: ControlGlyph,
 ) -> Element {
     rsx! {
-        button {
-            "type": "button",
-            class: "flex items-center justify-center",
-            "aria-label": "{label}",
-            title: "{label}",
-            style: "{style}",
-            "data-row-action": "{action}",
-            onclick: move |event: MouseEvent| {
-                event.stop_propagation();
-                onpress.call(());
-            },
-            ondoubleclick: move |event: MouseEvent| event.stop_propagation(),
-            {glyph}
-        }
+        HoverAction { action, label: label.to_owned(), glyph, onpress }
     }
 }
 
@@ -111,9 +85,6 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
         .row_name
         .as_deref()
         .map_or_else(|| "Play".to_owned(), |name| format!("Play {name}"));
-    // One look for every control the part paints, built once per paint.
-    let style = action_style();
-
     rsx! {
         div {
             class: "row-hover-actions",
@@ -121,65 +92,25 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
             "aria-label": "Row actions",
             "data-row-hover-actions": "",
             if let Some(on_play) = on_play {
-                {
-                    action_button(
-                        "play",
-                        &play_label,
-                        &style,
-                        on_play,
-                        rsx! {
-                            Play { size: ROW_HOVER_ACTION_GLYPH_PX, fill: "currentColor".to_owned(), stroke_width: 0.0 }
-                        },
-                    )
-                }
+                { action_button("play", &play_label, on_play, ControlGlyph::Play) }
             }
             if let Some(on_queue) = on_queue {
-                {
-                    action_button(
-                        "queue",
-                        "Enqueue",
-                        &style,
-                        on_queue,
-                        rsx! {
-                            Plus { size: ROW_HOVER_ACTION_GLYPH_PX }
-                        },
-                    )
-                }
+                { action_button("queue", "Enqueue", on_queue, ControlGlyph::Plus) }
             }
             if let Some(on_shuffle) = on_shuffle {
-                {
-                    action_button(
-                        "shuffle",
-                        "Shuffle",
-                        &style,
-                        on_shuffle,
-                        rsx! {
-                            Shuffle { size: ROW_HOVER_ACTION_GLYPH_PX }
-                        },
-                    )
-                }
+                { action_button("shuffle", "Shuffle", on_shuffle, ControlGlyph::Shuffle) }
             }
             if let Some(on_toggle) = on_toggle {
                 {
                     let label = if open { "Collapse" } else { "Expand" };
-                    action_button(
-                        "toggle",
-                        label,
-                        &style,
-                        on_toggle,
-                        rsx! {
-                            if open {
-                                ChevronUp { size: ROW_HOVER_ACTION_GLYPH_PX }
-                            } else {
-                                ChevronDown { size: ROW_HOVER_ACTION_GLYPH_PX }
-                            }
-                        },
-                    )
+                    let glyph = if open {
+                        ControlGlyph::ChevronUp
+                    } else {
+                        ControlGlyph::ChevronDown
+                    };
+                    action_button("toggle", label, on_toggle, glyph)
                 }
             }
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

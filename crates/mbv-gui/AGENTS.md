@@ -27,8 +27,16 @@ GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
   its image cache.
 - `src/sections.rs` + `src/sections/` — the section ledger, the mark rows, and
   the mark sources.
-- `src/leaves.rs` — the `GuiSurfaceLeaf` adapters that resolve reported
-  regions into the semantic `Msg`s the TUI's pointer path emits.
+- `src/leaves.rs` — the `GuiSurfaceLeaf` adapters that take the `RegionTarget` a
+  `GuiPointerAct` carries and run the per-target handling that emits `Msg`s. They
+  never resolve a point.
+- `src/window/components/` — the level tree. Each level is a module whose parts are
+  `pub(in <level path>)`; only the entry component and its data types are `pub`. The
+  bases are CONTROL, FIELD, POPUP (with MENU and DIALOG), BAR, SETTINGS ROW, PANEL,
+  LIST (with LIBRARY LIST flat/tree, QUEUE, WORKSPACE), and HERO; the LIBRARY
+  composite composes BAR + LIST + HERO + BAR, and TOAST has one owner. A child level
+  is a submodule of its parent, so it can use the parent's parts; nothing outside the
+  parent can.
 
 The GUI Client is a workspace member outside `default-members`: the default
 `cargo build` and nextest runs skip it, while `--workspace` clippy and fmt
@@ -45,11 +53,12 @@ handshake refuses an Owner with a different build id.
 - The window's event handlers never touch the `App`. They translate the input
   and push it into the core channel through `CoreLink`. A handler that needs a
   core answer sends the request and reads the next batch.
-- The GUI Library panel and the Settings screen own their interaction state in
-  the window (ADRs 0036 and 0037); the core supplies their data and their
-  actions. The Queue panel and the Status bar share Surface state with the TUI:
-  never reimplement an interaction rule here, and never hold a second copy of
-  a value the Surface state owns.
+- List interaction state (D11): the window owns scroll, hover, open tree nodes,
+  filter text, and the rename draft, generic over `GuiListId` in one `ListStates`
+  map; the Queue's viewport and drag gesture stay window-side too. The core owns
+  the data selection, the Queue's active row, marks, prefix mode, folds, and the
+  open menu. Never reimplement a core interaction rule here, and never hold a
+  second copy of a value the core owns.
 - A surface the GUI does not present stays absent: no stub, no placeholder.
   The design canvas is the reference, not the TUI.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
@@ -71,8 +80,11 @@ handshake refuses an Owner with a different build id.
 - Every action a pointer can reach keeps a key chord (the `gui-client` spec).
   A control whose TUI target the GUI has not ported is a documented no-op,
   never a wildcard.
-- A pointer target follows the pointer (ADR 0040). A leaf resolves gestures
-  against the regions the last frame reported; it never invents coordinates.
+- Dioxus handlers that send `GuiPointerAct { target: RegionTarget, gesture }` are
+  the only pointer input path. A component's handler sends the target it painted;
+  the core resolves it and runs the per-target handling. No component resolves a
+  point, and no core code reads a rectangle. Popups stack by DOM order: Blitz
+  hit-tests the topmost node.
 
 ## Sections and layout
 
@@ -81,9 +93,11 @@ handshake refuses an Owner with a different build id.
   differs from the one the window holds; an omitted section leaves the
   window's value alone. A gated section builds only while a mark names it, so a
   new drain that changes a gated source needs its mark row or mark source.
-- The window reports every mounted surface's regions through
-  `LayoutReporter`; the layout registry is the single place that names them.
-  A target id mirrors the shared hit-target enum variant for variant.
+- Lists are destination-neutral. The core mints `GuiListId` and `GuiRowKey` and
+  sends `GuiListFrame` and `GuiHeroFrame`; the window answers with
+  `GuiListIntent`/`GuiHeroIntent` acts that the core's projection `resolve`
+  functions map to behaviour. No window file names a destination, and there is
+  no per-destination frame or command.
 - The window has no `ResizeObserver` and no `requestAnimationFrame`. It reads
   client rectangles after a layout epoch changes and runs its timers through
   the `Clock` seam. No test sleeps.
@@ -103,8 +117,8 @@ handshake refuses an Owner with a different build id.
 ## Tests
 
 - The Rust tests in `tests/` mock the channel, the batch sink, and the Owner
-  steps. A test asserts a mapping the code owns: region to `Msg`, capacity
-  applied, a batch built. It never opens a window.
+  steps. A test asserts a mapping the code owns: `GuiPointerAct` to `Msg`,
+  capacity applied, a batch built. It never opens a window.
 - The window tests sit beside their modules in `src/window/**/tests.rs`. Each
   is stateless: it builds its input, calls once, and asserts on the return
   value or the painted output. A component test renders a fixture batch

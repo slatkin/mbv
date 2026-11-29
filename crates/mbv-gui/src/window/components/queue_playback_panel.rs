@@ -18,32 +18,37 @@
 //! second file, `queue_playback_panel/art_stage.rs` (`gui-art-player-overlay`
 //! design D1, D8): the stage is the visual slot's wrapper, the media box owns
 //! the clip, the top layer holds the track chips and the episode badge, and
-//! the bottom layer holds the solid scrim and the control row. The panel owns
-//! every mark of its one region set and reports them in one contribution.
+//! the bottom layer holds the solid scrim and the control row.
 //!
 //! The scrubber — the track, the played fill, the thumb, and the time tip —
 //! is this module's third file, `queue_playback_panel/scrubber.rs` (task
 //! 5.3; `gui-queue-panel-redesign` design D4): the component paints it as
-//! the control rows' seek row, and that row is the `seekbar` region of this
-//! panel's one report, so the panel marks it and hands the closure down.
+//! the control rows' seek row.
 //!
-//! A press on the bar or a button forwards like every other pointer event:
-//! the component interprets no gesture, it reports its regions and the core
-//! resolves the press against the hit map (design D4).
+//! Every press of the block sends its own act (design D8, task 10.5): the
+//! transport controls and the seekbar name the target they painted and the
+//! core runs the per-target handling, so no point is resolved for them. The
+//! panel reports no region; the stage's mounted event is kept for the control
+//! row's scale alone. A right press sends the context act, and the window keeps
+//! the press point in its menu anchor, so the player menu opens at the pointer
+//! as it did through the hit map.
 
 use dioxus_native::prelude::*;
 
 use mbv_client_core::NowPlayingMediaKind;
 
 use crate::art::GuiArtRef;
-use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiRowMenuEntry};
+use crate::bridge::frame::overlay::GuiOverlayFrame;
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::components::art_image::ArtEvents;
-use crate::window::components::queue_row_menu::QueueRowMenu;
+use crate::window::channel::{CoreLink, press_act};
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::input::f32_from_f64;
 use crate::window::layout::LayoutEpoch;
-use crate::window::layout::region_set::{MarkHandler, use_region_set};
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
@@ -92,9 +97,7 @@ fn stage_art(art: Option<&GuiArtRef>) -> Option<GuiArtRef> {
 /// The control row's scale (`gui-art-player-overlay` design D3, D4): the
 /// stage's measured height through [`player_scale`], re-read on the stage's
 /// mount and on every layout move, written only when the value moves. The
-/// panel keeps the stage's mounted event for this measure alone: the region
-/// set measures the stage for its `visualSlot` region and holds no scale, so
-/// the height the scale divides comes from the panel's own handle, as
+/// panel keeps the stage's mounted event for this measure alone, as
 /// `track_width` measures the box it sizes.
 fn track_stage_scale(mounted: Signal<Option<Event<MountedData>>>, mut scale: Signal<f32>) {
     let epoch = consume_context::<LayoutEpoch>();
@@ -127,47 +130,27 @@ fn track_stage_scale(mounted: Signal<Option<Event<MountedData>>>, mut scale: Sig
 }
 
 /// The player panel's top block (task 5.2). The block reads the `playback`
-/// and `overlay` sections and the playhead's anchor (the paused fact); the
-/// region set's one effect reports the marks its own render makes, and the
+/// and `overlay` sections and the playhead's anchor (the paused fact), and the
 /// layout epoch — the `ResizeObserver` the former effect watched (D9) —
-/// re-reports on every layout change. The artwork's own load answers subscribe
-/// too: its loaded natural size moves the rows below it, the fact the former
-/// client `ResizeObserver` on the art element watched.
+/// re-measures the stage on every layout change.
 #[component]
 pub fn QueuePlaybackPanel() -> Element {
     let sections = consume_context::<Sections>();
-    let art_events = consume_context::<ArtEvents>();
     let playhead = consume_context::<Playhead>();
+    // The window's link, the edge a press leaves through (design D8). A tree
+    // without one sends no act.
+    let link = try_consume_context::<CoreLink>();
+    // The window's pointer anchor: a right press keeps its point there for the
+    // menu's card, because the context act carries no point (design D8).
+    let anchor = try_consume_context::<MenuAnchor>();
 
     // The control row's scale (design D3): layout, not interaction state. The
     // panel measures the stage and writes it; the stage paints it as
     // `--player-scale`, so the rows take at most a third of the art. Its
-    // measure needs the stage's own mounted event, kept here beside the set.
+    // measure needs the stage's own mounted event, kept here.
     let stage_scale: Signal<f32> = use_signal(|| 1.0);
     let stage_handle: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     track_stage_scale(stage_handle, stage_scale);
-
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect watches the `playback` and `overlay` sections, the artwork's own
-    // load answers, and the layout epoch via the set's own read. The stage
-    // comes first, so a press on a control over the artwork lands on the
-    // control, not on the slot beneath it. The one overlay is the player
-    // menu's entries.
-    let watch_playback = sections.playback;
-    let watch_overlay = sections.overlay;
-    let region_set = use_region_set(1, move || {
-        let playback = watch_playback.cloned();
-        // The player menu opens and closes with the overlay section (the
-        // menu's overlay contribution retracts while none is open), so a batch
-        // that carries it re-reports.
-        let _overlay = watch_overlay.cloned();
-        // The art element's own resizes report (design D4) — the artwork's
-        // loaded size moves the rows beside it. The load answers ride the art
-        // store (D7), so subscribing to the painted URL's answer covers the
-        // load and the swap.
-        let src = playback.artwork.as_ref().and_then(GuiArtRef::src);
-        let _art = art_events.status(src.unwrap_or_default());
-    });
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the playhead anchor's fact (design
@@ -179,35 +162,34 @@ pub fn QueuePlaybackPanel() -> Element {
     // The block paints no control row when neither a title block nor a
     // startable transport paints.
     let controls_paint = title.is_some() || playback.controls.can_start;
-    // The marks, in the report's order (design D1): the stage first, then the
-    // transport controls and the seekbar, in the order the former effect
-    // pushed them. Only a painted element is marked, so a block that paints
-    // no control row and no stage reports neither.
+    // The stage's mounted event, kept for the control row's scale alone: the
+    // block reports no region, so the stage sends no mark.
     let mut stage_handle = stage_handle;
-    let stage_mounted = if title.is_some() && stage.is_some() {
-        let mark = region_set.mark(RegionTarget::QueuePlayback(
-            QueuePlaybackTargetId::VisualSlot,
-        ));
-        MarkHandler::new(move |event: Event<MountedData>| {
-            stage_handle.set(Some(event.clone()));
-            mark.call(event);
-        })
-    } else {
-        MarkHandler::default()
-    };
+    let stage_mounted = EventHandler::new(move |event: Event<MountedData>| {
+        stage_handle.set(Some(event));
+    });
     let rows = if controls_paint {
         ControlRowHandles {
-            play_pause: region_set.mark(RegionTarget::QueuePlayback(
-                QueuePlaybackTargetId::PlayPause,
-            )),
-            previous: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous)),
-            seek_back: region_set
-                .mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack)),
-            seek_forward: region_set.mark(RegionTarget::QueuePlayback(
-                QueuePlaybackTargetId::SeekForward,
-            )),
-            next: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next)),
-            seekbar: region_set.mark(RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar)),
+            play_pause: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+            ),
+            previous: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous),
+            ),
+            seek_back: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack),
+            ),
+            seek_forward: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward),
+            ),
+            next: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
+            ),
         }
     } else {
         ControlRowHandles::default()
@@ -254,14 +236,20 @@ pub fn QueuePlaybackPanel() -> Element {
     };
 
     // The open player menu (gui-player-overlay-menu): the core's cursor, the
-    // right-click's window anchor, and the entry the playback section's
+    // right press's window anchor, and the entry the playback section's
     // checked fact marks. The card paints in a fixed wrapper at the window's
     // origin, as the Library's right-click menu does, so the anchor addresses
-    // the window, not the panel's own box. Its presses resolve through the
-    // hit map: the panel marks the entry in its overlay contribution, and the
-    // core runs the entry's execution and closes the menu with it.
+    // the window, not the panel's own box. The context act carries no point,
+    // so the window's anchor is the press point the card paints at; the
+    // frame's own point stands while no anchor holds (a tree that opens the
+    // menu without a pointer). The entries send their own acts (design D8), so
+    // the panel reports no overlay region.
     let player_menu = match sections.overlay.cloned().as_ref() {
-        Some(GuiOverlayFrame::PlayerMenu { cursor, x, y }) => Some((*cursor, *x, *y)),
+        Some(GuiOverlayFrame::PlayerMenu { cursor, x, y }) => {
+            let point = anchor.and_then(|anchor| anchor.point());
+            let (x, y) = point.map_or((*x, *y), |point| (point.x, point.y));
+            Some((*cursor, x, y))
+        }
         _ => None,
     };
 
@@ -278,6 +266,24 @@ pub fn QueuePlaybackPanel() -> Element {
         div {
             class: "flex flex-col",
             style: "--player-scale: 1;",
+            // The block's right press (design D8): the context act names the
+            // visual slot, and the window keeps the press point in its anchor
+            // for the menu's card. The root's own handler only turns the
+            // browser menu off, so the press still reaches it.
+            oncontextmenu: move |event: MouseEvent| {
+                event.prevent_default();
+                let Some(link) = link.clone() else {
+                    return;
+                };
+                let coordinates = event.client_coordinates();
+                if let Some(anchor) = anchor {
+                    anchor.open(f32_from_f64(coordinates.x), f32_from_f64(coordinates.y));
+                }
+                link.pointer_act(GuiPointerAct {
+                    target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::VisualSlot),
+                    gesture: GuiPointerGesture::Context,
+                });
+            },
             if let Some(title) = title {
                 {art_section}
                 // The title block of the canvas's layering (design D2): the
@@ -345,28 +351,30 @@ pub fn QueuePlaybackPanel() -> Element {
             }
             if let Some((cursor, x, y)) = player_menu {
                 {
-                    let top = format!("{y}px");
-                    let left = format!("{x}px");
-                    let entries = vec![GuiRowMenuEntry {
+                    let placement = PopupPlacement {
+                        top: Some(format!("{y}px")),
+                        left: Some(format!("{x}px")),
+                        ..PopupPlacement::default()
+                    };
+                    let entries = vec![MenuEntry {
                         label: "Auto-hide controls".to_owned(),
-                        key_hint: Some("Enter".to_owned()),
-                        destructive: false,
-                        index: None,
-                        checked: Some(playback.controls.auto_hide),
+                        shortcut: Some("Enter".to_owned()),
+                        mark: Some(MenuMark::Checkbox(playback.controls.auto_hide)),
+                        flags: if cursor == 0 {
+                            vec![MenuFlag::Current]
+                        } else {
+                            Vec::new()
+                        },
+                        ..MenuEntry::default()
                     }];
-                    // The player menu's entries mark the set's one overlay, one
-                    // per painted row in row order (design D1): the entry's
-                    // region merges after the panel's and the queue's regions
-                    // and wins the hit map where the card paints over them,
-                    // and a closed menu marks none, so the overlay retracts.
-                    let row_marks = entries
+                    // The player menu's entries send their own act (design D8):
+                    // each painted row names the set's one menu entry, so the
+                    // menu reports no region and a closed menu leaves none.
+                    let row_targets = entries
                         .iter()
                         .map(|_| {
-                            region_set.mark_over(
-                                0,
-                                RegionTarget::QueuePlayback(
-                                    QueuePlaybackTargetId::PlayerMenuEntry,
-                                ),
+                            RegionTarget::QueuePlayback(
+                                QueuePlaybackTargetId::PlayerMenuEntry,
                             )
                         })
                         .collect::<Vec<_>>();
@@ -374,13 +382,12 @@ pub fn QueuePlaybackPanel() -> Element {
                         div {
                             class: "fixed",
                             style: "left: 0; top: 0; width: 0; height: 0;",
-                            QueueRowMenu {
-                                cursor: Some(cursor),
+                            Menu {
+                                look: MenuLook::RowActions,
+                                placement,
                                 entries,
-                                top,
-                                left: Some(left),
-                                label: "Player panel".to_owned(),
-                                row_marks,
+                                label: Some("Player panel".to_owned()),
+                                row_targets,
                             }
                         }
                     }

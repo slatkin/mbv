@@ -7,6 +7,10 @@
 //! never sets any of it — its Playlists sidebar keeps its own shell state.
 
 mod commands;
+pub(super) mod neutral;
+pub(super) mod resolve;
+
+pub use self::neutral::rename_field_key;
 
 use mbv_emby_model::EmbyItem;
 
@@ -120,8 +124,29 @@ impl GuiCore {
         }
     }
 
-    /// The screen's content, `None` while the screen is closed.
+    /// The Playlists screen's neutral list frame, `None` while the screen is
+    /// closed: the one tree the window paints.
     #[must_use]
+    pub fn gui_playlists_list_frame(&self) -> Option<crate::bridge::frame::list::GuiListFrame> {
+        self.gui_playlists().as_ref().map(neutral::list_frame)
+    }
+
+    /// The Playlists tree's list identity: the id a row act names.
+    #[must_use]
+    pub(crate) fn gui_playlists_list_id() -> crate::bridge::frame::list::GuiListId {
+        neutral::list_id()
+    }
+
+    /// The command one Playlists tree act runs: the screen's own command set,
+    /// resolved from the neutral act.
+    pub(crate) fn resolve_playlists_list(
+        &self,
+        act: &crate::bridge::intent::GuiListAct,
+    ) -> Option<GuiPlaylistsCommand> {
+        let projection = self.gui_playlists()?;
+        resolve::resolve(&projection, act)
+    }
+
     pub fn gui_playlists(&self) -> Option<GuiPlaylistsProjection> {
         self.gui
             .playlists_screen_open

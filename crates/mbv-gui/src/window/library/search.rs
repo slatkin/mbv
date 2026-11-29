@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiSearchFrame;
+use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::clock::TimerId;
 
@@ -164,18 +164,18 @@ impl LibraryState {
     /// rows compare by id, never object identity, so a new results frame
     /// keeps the held highlight whenever its id survives. An arrow with no
     /// results or no held id takes the end it walks from.
-    pub fn move_search_highlight(&self, step: i32, search: Option<&GuiSearchFrame>) {
+    pub fn move_search_highlight(&self, step: i32, search: Option<&GuiListFrame>) {
         let Some(search) = search else {
             return;
         };
-        let results = &search.results;
+        let results = &search.rows;
         if results.is_empty() {
             return;
         }
         let held = self.search.peek().highlight.clone();
         let at = results
             .iter()
-            .position(|row| Some(&row.id) == held.as_ref());
+            .position(|row| Some(row.key.as_str()) == held.as_deref());
         let next = match at {
             None => {
                 if step > 0 {
@@ -194,7 +194,7 @@ impl LibraryState {
             }
         };
         let row = &results[next];
-        self.set_search_highlight(Some(row.id.clone()));
+        self.set_search_highlight(Some(row.key.as_str().to_owned()));
     }
 
     /// Activate the found row (design D12, row 12.1): Enter on the highlight,
@@ -204,28 +204,30 @@ impl LibraryState {
     /// collapsed control's panel closes with it: the press lands inside the
     /// panel, so no outside-press rule can close it there (user request
     /// 2026-11-19).
-    pub fn activate_search_row(&self, id: &str, item_type: &str) {
+    pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
         self.cancel_search_send();
         self.close_search_panel();
-        self.link.library(GuiLibraryCommand::SearchActivate {
-            id: id.to_owned(),
-            item_type: item_type.to_owned(),
-        });
+        self.link.list(crate::bridge::intent::GuiListIntent::new(
+            list.clone(),
+            crate::bridge::intent::GuiListAct::Activate(
+                crate::bridge::frame::list::GuiRowKey::new(key),
+            ),
+        ));
     }
 
     /// Activate the highlighted result, if the carried results hold one
     /// (design D12, row 12.1). No highlight sends nothing.
-    pub fn activate_search_highlight(&self, search: Option<&GuiSearchFrame>) {
+    pub fn activate_search_highlight(&self, search: Option<&GuiListFrame>) {
         let Some(search) = search else {
             return;
         };
         let held = self.search.peek().highlight.clone();
         if let Some(row) = search
-            .results
+            .rows
             .iter()
-            .find(|row| Some(&row.id) == held.as_ref())
+            .find(|row| Some(row.key.as_str()) == held.as_deref())
         {
-            self.activate_search_row(&row.id, &row.item_type);
+            self.activate_search_row(&search.id, row.key.as_str());
         }
     }
 

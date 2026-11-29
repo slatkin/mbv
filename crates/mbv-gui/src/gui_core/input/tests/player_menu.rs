@@ -7,12 +7,11 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest};
 
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::{GuiOverlay, GuiOverlayProjection};
-use crate::gui_core::input::GuiInput;
 use mbv_client_core::make_app_stub;
 
 /// One key, delivered through the GUI entry with no focused leaf.
 fn gui_key(core: &mut GuiCore, key: Key) {
-    core.route_gui_input(GuiInput::Key(KeyEvent::new(key, KeyModifiers::NONE)), None);
+    core.route_gui_input(KeyEvent::new(key, KeyModifiers::NONE), None);
 }
 
 /// A playback request delivered through the GUI Client's entry, which runs the

@@ -11,10 +11,10 @@ use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
-use crate::window::components::library_panel::LibraryPanel;
-use crate::window::components::panel::Panel;
-use crate::window::components::playlists_panel::PlaylistsPanel;
-use crate::window::resize::PanelWidths;
+use crate::window::components::library::LibraryPanel;
+use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
+use crate::window::components::playlists::PlaylistsScreen;
+use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The Library panel's slot (design D8): the Playlists screen while it shows,
 /// the active destination's Library panel while the window holds one, and
@@ -30,7 +30,7 @@ pub(super) fn library_column(
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its right.
         rsx! {
-            PlaylistsPanel {
+            PlaylistsScreen {
                 arrangement,
                 list_width: widths.list,
                 library_column: widths.library_column,
@@ -46,6 +46,34 @@ pub(super) fn library_column(
         }
     } else {
         rsx! {}
+    }
+}
+
+/// The Queue panel's divider (design D4): dragging it resizes the Queue column
+/// and, with it, the Library column the arrangement measures; a double-click
+/// returns the canvas width. The width callback (D14) clamps and saves every
+/// step, as the former client `dragQueueWidth` did. It needs no layout bump: the
+/// step writes the width the tree paints, so the frame that resolves the new
+/// inline width reports the change and the measure follows (D9).
+pub(super) fn queue_divider(
+    width: f32,
+    widths: PanelWidthsStore,
+    container: Signal<LayoutSize>,
+) -> Element {
+    let mut drag_widths = widths.clone();
+    let mut reset_widths = widths;
+    rsx! {
+        PanelDivider {
+            side: DividerSide::Right,
+            name: DividerName::Queue,
+            width,
+            on_drag: move |width| {
+                drag_widths.drag_queue_width(width, container.cloned().width);
+            },
+            on_reset: move |()| {
+                reset_widths.reset_queue_width();
+            },
+        }
     }
 }
 

@@ -117,3 +117,44 @@ pub(in crate::gui_core::gui_library) fn picked_or_first(
 ) -> Option<String> {
     picked.filter(|picked| listed(picked)).or_else(first)
 }
+
+/// One entry row's neutral frame (design D6): a flat `Leaf` at depth zero that
+/// carries the entry's played or resume state, its gutter date as typed
+/// trailing text, its art thumb, and the hover controls an entry offers. The
+/// Podcasts and Feeds lists paint the same row, so this is the one mapping both
+/// read; a press, a play, and an enqueue name the row's stable identity.
+pub(super) fn neutral_row(row: &GuiEntryRow) -> crate::bridge::frame::list::GuiListRowFrame {
+    use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
+    use crate::bridge::frame::list::{
+        GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+        GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    };
+
+    GuiListRowFrame {
+        key: GuiRowKey::new(row.id.clone()),
+        role: GuiRowRole::Leaf,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: row.title.clone(),
+            subtitle: row.subtitle.clone(),
+            facts: Vec::new(),
+            trailing: row.date.as_ref().map(|date| GuiMetaSegmentFrame {
+                text: date.clone(),
+                kind: GuiMetaKindFrame::Date,
+            }),
+        },
+        play: Some(GuiHomeRowStateFrame::from(&row.state)),
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(
+            &GuiRowArtFrame::from(&row.art),
+            GuiRowMediaKindFrame::from(row.media),
+        )),
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+            toggle: false,
+        },
+    }
+}

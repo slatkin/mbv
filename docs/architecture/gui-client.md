@@ -1,7 +1,7 @@
 # GUI Client guide
 
 Read before any change to `crates/mbv-gui/`: the core thread, a bridge DTO, a
-window section, a leaf, a reported region, the theme, or the window. Term
+window section, a leaf, a pointer target, the theme, or the window. Term
 definitions live in `CONTEXT.md` and win any disagreement with this file. The
 `gui-client` spec owns the requirements. The design of the first GUI change
 (`add-tauri-gui-client`, Tauri) recorded the first decisions, and the ADRs
@@ -131,10 +131,11 @@ daemon-lost recovery dialog with its diagnostics and recovery choices), the
 Queue playback projection (`playback`, `GuiQueuePlayback`), the scrubber's
 hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 (`footer`, `GuiQueueFooter`), the Status bar projection (`status`,
-`GuiStatusBar`), the Library panel's three sections (`libraryList`, the destination tabs and
-the list part; `libraryDetail`, the detail part; and `rowMenu`, the open item
-menu; *The Library sections and their revisions* names them), the Search field's
-section (`search`, `Option<GuiSearchFrame>`), and the Settings screen's
+`GuiStatusBar`), the Library section (`library`, the active destination's list
+and Hero frames, the destination tabs, and the Status bar's location; *The
+Library section* names it), the open item menu (`rowMenu`), the Search field's
+section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
+(`playlists`, `Option<GuiListFrame>`), and the Settings screen's
 content (`settings`, `Option<GuiSettingsFrame>`; *The Settings screen* names
 it). The window picks the panel state from the `panel` section's toggles and
 its own measurement of the panel container; no section carries a breakpoint
@@ -143,7 +144,8 @@ class (design D10).
 A section's revision starts at 1 and grows by one for each built value that
 differs from the last built value. The compared sections build on every tick
 and compare with the last built value, so a build that matches sends
-nothing. The gated sections (`theme`, `library` for the three Library sections, `search`, `settings`) build
+nothing. The gated sections (`theme`, `library`, `search`, `settings`,
+`playlists`) build
 only while a mark names them (design D3): an input that resolved, a drain
 hook that reported work, a passed deadline, or a moved playhead. The
 pre-attach campaign (`src/attach.rs`) sends its own batches of the `attach`
@@ -171,55 +173,56 @@ bytes, so the section does not grow with the artwork. The net provider
 no entry sends `ArtEvent::Failed` for the URL, and the window asks again on its
 capped retry (*Clocks and frames*). The GUI attaches with `ImageDecode::SourceOnly`, so its image cache keeps
 only the server bytes and the size from the image header, and never decodes
-pixels; only the TUI decodes, for its terminal graphics. The panel
-reports the slot's `visualSlot` region (the TUI's hit target), and the art
-element's resizes report the regions a swapped bitmap moved. Inside one
-report the last region pushed wins, so the panel marks `visualSlot` first and
-the transport buttons and the seekbar follow it in mark order, while the chips
-and the footer's controls report from their own region sets after it — so a
-press on a control over the artwork lands
-on the control, not on the artwork. The section also carries the core's
+pixels; only the TUI decodes, for its terminal graphics. The visual slot is
+the stage's one pointer target (`QueuePlaybackTargetId::VisualSlot`): its
+press sends the act every other control's press sends. No surface reports
+regions and no core hit map resolves a point, so a control painted over the
+artwork is its own node and its press stops there — a press on a control over
+the artwork lands on the control, not on the artwork. The section also carries the core's
 `auto_hide` preference, the fact the stage's `data-auto-hide` attribute
 reads (below); the window derives the stage's `data-playing` fact from the
 playhead anchor.
 
-The scrubber's hover preview (`hover`) carries the pointer's fraction along
-the painted bar and the time it names (`GuiScrubberHover`); the covered
-chapter and the trickplay tile the old preview carried are gone
-(`gui-queue-panel-redesign` design D4, D5). A move away from the bar carries
-no hover.
+The scrubber's hover preview is the scrubber's own state: its row carries the
+pointer's fraction along the painted bar and paints the time it names; the
+covered chapter and the trickplay tile the old preview carried are gone
+(`gui-queue-panel-redesign` design D4, D5). A move away from the bar clears
+it, and no section carries the hover.
 
-The window reaches the core through six methods on `CoreLink`
-(`src/window/channel.rs`). Each only pushes into the core channel:
+The window reaches the core through the commands on `CoreLink`
+(`src/window/channel.rs`, which also holds the one `press_act` pointer-callback constructor). Each only pushes into the core channel:
 
-- `key(key, target)`: a neutral key with the panel target the pointer
-  resolved for it (ADR 0040). `src/window/input.rs` builds a `DomKey` from
+- `key(key, target)`: a neutral key with the key target the pointer zone
+  resolved (ADR 0040) — `Queue` while the Queue is under the pointer, `None`
+  otherwise. `src/window/input.rs` builds a `DomKey` from
   the Dioxus keyboard event, and `src/bridge/keys.rs` translates it to a
   neutral `KeyEvent`, following the TUI's crossterm
   edge: SHIFT folds an uppercase letter to lowercase, Shift+Tab is `BackTab`,
   Meta produces `Key::Null` (the neutral modifiers have no Meta bit), and a
   key the vocabulary cannot name is `Key::Null` too.
-- `pointer(PointerEvent)`: a neutral pointer event. `src/window/input.rs`
-  builds a `DomPointer` (kind: press, release, move, wheel, cancel; button;
-  held buttons; position in logical pixels; wheel deltas), and
-  `src/bridge/pointer.rs` translates it to `Option<PointerEvent>`, mirroring the
-  TUI's `neutral_pointer`: a move with the primary button held is the neutral
-  drag, the vertical delta's sign picks the wheel direction, and an event the
-  neutral vocabulary cannot represent drops. A `cancel` is the one kind no
-  button or position decides: the window sends it when the window loses the
-  gesture — a `pointercancel` or a `pointerleave` — and the core drops the
-  drag state and the double-click pair and sends no move. An element's blur
-  sends none: Blitz blurs the root on every click that moves the focus, and a
-  forwarded blur erased the double-click pair on each press.
-- `layout(LayoutReport)`: whole visible rows per list, the painted
-  regions with their semantic target ids, and the panel container's painted
-  size in logical pixels (`src/bridge/layout.rs`).
+- `pointer_activity()`: a pointer event that names no target — a move, a
+  release, a cancel, a leave, or a wheel. Its one effect is the prefix-mode
+  disarm every pointer event applies.
+- `outside_press()`: a press or right press the window root received and no
+  control claimed. It disarms prefix mode and closes an open overlay, if any,
+  without reaching what is painted beneath.
+- `layout(LayoutReport)`: the whole visible rows per list and the panel
+  container's painted size in logical pixels (`src/bridge/layout.rs`). It
+  carries no regions and no target ids.
 - `library(GuiLibraryCommand)`: the Library panel's one semantic request,
   pushed into the core channel as `CoreInput::Library` (*The Library panel*
   names the variants).
 - `settings(GuiSettingsCommand)`: the Settings screen's one semantic request,
   pushed into the core channel as `CoreInput::Settings` (*The Settings screen*
   names the variants).
+- `playlists(GuiPlaylistsCommand)`: the Playlists screen's semantic request,
+  pushed into the core channel as `CoreInput::Playlists`.
+- `list(GuiListIntent)` and `hero(GuiHeroIntent)`: one neutral list or Hero
+  act (design D7). The window sends the act and the row or control identity,
+  never a destination, and each projection module's `resolve` maps it to the
+  command the destination runs.
+- `pointer_act(GuiPointerAct)`: the component sends the semantic target it
+  painted (`RegionTarget`) and the gesture that landed on it, never a point.
 - `sync()`: the window asks for a full snapshot when its root mounts. The core pushes `CoreInput::Sync`, and
   the ledger releases every section the window holds, so the next batch
   carries every present section at its current revision. No batch can be lost
@@ -227,21 +230,26 @@ The window reaches the core through six methods on `CoreLink`
   root drains it. A `sync` marks no section.
 
 The window interprets no input apart from the Library panel's own keys and
-gestures (*The Library panel*). `src/window/input.rs` builds the `DomKey` and
-`DomPointer` values from the Dioxus events. It prevents the default action of
+gestures (*The Library panel*). `src/window/input.rs` builds the `DomKey`
+value from the Dioxus keyboard event and prevents the default action of
 every keydown that the window does not leave to a focused text field, so no
-browser-style default runs, and it converts a wheel delta in lines or pages to
-logical pixels before it sends. A keydown meets the window's key router first
+browser-style default runs. A keydown meets the window's key router first
 (the Settings screen's steps, then the Library panel's), and only a key the
-router leaves to the core reaches the `key` method. A lost gesture — a `pointercancel` or a
-`pointerleave` — forwards the `cancel` kind; a blur does not. The core's `PointerGestureState` recognizes
-the gesture; a recognized gesture's point resolves against the combined hit
-map of the last `LayoutReport`, and `App::route_gui_pointer` receives the
-surface that owns the region as its leaf. A point in no reported region
-resolves to nothing. The leaf adapters (`src/leaves.rs`: `QueueLeaf`,
-`PlaybackLeaf`, `StatusBarLeaf`) are built per routing call over the core's
-fields and emit the same semantic `Msg`s the TUI components' pointer paths
-emit.
+router leaves to the core reaches the `key` method. The wheel scrolls
+natively, so a wheel reports only the pointer activity the core's prefix
+disarm reads. Every press is a Dioxus handler on its own node: a control's
+handler sends its `pointer_act`, a control in or owning an overlay acts on
+pointerdown and stops propagation, and a press no control claimed reaches the
+root, whose handler sends `outside_press`. The core runs no gesture
+recogniser and keeps no hit map: `CoreThread::route_pointer_act`
+(`src/core_thread/pointer.rs`) builds the named target's leaf
+(`src/leaves.rs`: `QueueLeaf`, `PlaybackLeaf`), and the leaf emits the same
+semantic `Msg` the TUI components' pointer paths emit. The confirm and
+daemon-lost buttons are the core's own targets, and the pre-attach buttons
+are the attach campaign's, which resolves them itself. The window's one drag
+gesture (`src/window/components/gesture.rs`) is the state machine the Queue's
+row reorder and the scrubber's seek share; a `pointercancel`, a
+`pointerleave`, or Esc cancels it.
 
 Every key rests on one DOM fact: the document's focus sits on the root
 `main`, which carries the window's only `keydown` handler (`ROOT_ELEMENT_ID`
@@ -254,86 +262,107 @@ back after each window event (`restore_root_focus` in
 every keydown to the document's `<html>` element, which carries no Dioxus
 id, and no key of the window works at all.
 
-## Layout reports and the hit map
+## Component architecture
 
-`src/window/layout.rs` is the single layout registry. Every mounted
-surface reports through one region set (`src/window/layout/region_set.rs`),
-created once in its own body with `use_region_set` for a signal-driven
-surface or `use_region_set_for` for one that triggers through reactive
-props. The set holds the surface's report keys — one for its base
-contribution and one per overlay, made in that order — and the reporter
-merges every set's contribution of list capacities and painted regions into
-one `LayoutReport` and sends it through `LayoutReporter::report_layout`.
-Reports coalesce to one send per turn of the event loop, and a contribution
-identical to its last value sends nothing — a batch that moves only the
-active row moves no region.
+The window is a tree of levels under `src/window/components/`. Each level owns its
+interaction state, paints from the data it receives, and sends typed intents to the
+core. The core owns the data and resolves every intent. This section names the levels
+and the flow; "The Library section" below shows the flow on one surface.
 
-A set's `mark`, `mark_over`, and `mark_list` calls are the surface's whole
-report: each call records the region target or measured list it paints, and
-mark order is report order. Marks run only in the surface owner's own
-render — inline in its `rsx` or in `let`s before it — and each returns a
-`MarkHandler` (`EventHandler<Event<MountedData>>`) that the owner passes to
-the child component that owns the element as a prop; the queue header's
-controls, the playback stage's and scrubber's controls, and each popover's
-rows take theirs this way. A child never calls `mark`: Dioxus memoizes a
-child whose props compare equal and renders it after its parent, so a mark
-inside a child could be skipped while its element still paints, or land after
-the parent's own marks. Each render starts at the hook call, which clears
-the painted list, so one render's marks are the whole of what it reports.
+### The level tree
 
-One effect spawns one report task. It resolves the base contribution's
-painted targets in mark order and reports them under the base key, then does
-the same for each overlay in index order, so a popover's regions merge after
-the content beneath it (the hit map's last push wins) and an overlay with no
-marks retracts its key, which lets its next open push at the end again. A
-base with no marks still reports its empty contribution. The task keeps only
-the handles of the targets the latest render painted, so a row that scrolled
-away leaves no region behind; that prune replaced the popovers' per-row
-truncation, which is gone on purpose. The merge rule is unchanged: a key
-keeps its insertion position, a re-set updates in place, and the core's hit
-map rebuilds from each merged report. The set retracts every key in
-`use_drop`.
+Each level is a module under `src/window/components/`. A level's parts are private to
+its path. Only the level's entry component and its data types are `pub`. A child level
+is a submodule of its parent, so it can use the parent's parts, and nothing outside the
+parent can.
+
+The bases are: CONTROL (`control.rs`: button, icon button, text button, tab, pill,
+switch, checkbox, pick button, hover action), FIELD (`field.rs`: text input, draft,
+clear, commit and cancel keys, focus-while-open), POPUP (`popup.rs`: anchored card,
+open and close, outside press, with MENU `popup/menu/` and DIALOG `popup/dialog/`), BAR
+(`bar.rs`: lead, title, and trail slots as data), SETTINGS ROW (`settings_row.rs`),
+PANEL (`panel.rs`: frame, divider, fold, collapse), LIST (`list.rs`), HERO (`hero.rs`),
+and TOAST (`toast.rs`). LIST holds LIBRARY LIST (`list/library/`, with `flat/` and
+`tree/` children) and QUEUE (`list/queue/`) and WORKSPACE (`list/workspace/`). The
+LIBRARY composite (`library.rs`) composes BAR + LIST + HERO + BAR.
+
+Every base takes data, never an `Element`. A level passes the frame's values down; it
+does not pass painted output through.
+
+### Neutral frames and intents
+
+The core mints neutral frames and the window paints them. `GuiListId` is an opaque id
+the core mints per list instance; the window keys its list state by it and never reads
+its parts. `GuiListFrame` (`src/bridge/frame/list.rs`) carries the list's shape, header
+frame, row frames, letters, and notice. `GuiHeroFrame` (`src/bridge/frame/hero.rs`)
+carries the Hero. Rows stay behind `Arc`, so a repaint copies no section content.
+
+The window sends intents and the core resolves them. `GuiListIntent` and
+`GuiHeroIntent` (`src/bridge/intent.rs`) carry a `GuiListId` and an act: press,
+activate, toggle, menu, row action, rename, header act, choice, or the rows in view.
+Each projection module under `src/gui_core/` has a `resolve` function that maps an act
+for its lists to the command it runs. No list behaviour lives in the window.
+
+### The single input path
+
+Every press is a Dioxus handler on the node that painted the control. The handler sends
+`GuiPointerAct { target, gesture }` (`src/bridge/intent.rs`), whose target names what
+the node painted and whose gesture is a press, double click, context menu, wheel, or
+seek. The core runs the same per-target handling the old hit map reached. The GUI has
+no region registry and no hit map; `mbv-surfaces` keeps both for the TUI.
+
+A control that owns an overlay acts on a primary pointerdown and stops that event, so
+the press does not also close the overlay it opens. A press that lands on no target
+reaches the root, and the root sends `OutsidePress`, which closes the open overlay.
+
+The layout reporter still carries each list's whole-row capacity
+(`LayoutContribution.lists` in `src/window/layout.rs`), and the core uses it for page
+keys. "Layout reports" below owns that mechanism.
+
+### List state
+
+The window owns one `ListStates` map (`src/window/list_states.rs`), keyed by
+`GuiListId`. Each entry holds the list's scroll, its open tree nodes, its open header
+choice, and its filter text. The core keeps the selection, the marks, and the Queue's
+active row, as today. The window reports the Queue's rows in view, and the core uses
+that report for page keys and the wheel-follow rule.
+
+## Layout reports
+
+`src/window/layout.rs` is the single layout registry. The root creates the
+one `LayoutReporter` and provides it as context. A surface that reports
+holds one `LayoutKey` for its instance's life, and its contribution carries
+the whole visible rows of each list it paints (`LayoutContribution`). The
+reporter merges every present contribution in key-insertion order into one
+`LayoutReport` — the lists' whole rows and the panel container's painted
+size in logical pixels — and sends it through `CoreLink::layout`. Reports
+coalesce to one send per turn of the event loop, and a report identical to
+the last one sends nothing. An unmounted surface retracts its contribution
+(`LayoutReporter::retract_layout`), so a dead key carries nothing.
 
 A report marks no section and forces no batch (design D4): a layout change
 that moves a section's content moves it through the section's own compare,
-and a report that moves nothing sends nothing. The core rebuilds its whole
-hit map from each report, so a surface must
-never send a partial one: report on mount, report after each paint that
-moved a region, and retract on unmount. Even a surface with no
-interactive regions reports its (empty) contribution, so the merged report
-accounts for it.
+and a report that moves nothing sends nothing.
 
-The core's `apply_layout` (`src/core_thread.rs`) does three things: a list's
-`whole_rows` becomes the surface's viewport height (the paging stride and
-resting-scroll clamp — `QueueSurface::set_viewport_height`); the reported
-regions rebuild the combined `HitMap<RegionTarget>` (`hit_map` in
-`src/bridge/layout.rs`, in paint order); and the reported container size is
-stored as painted (design D10). The core does not classify the size. The window
-picks the panel state from the same measurement, and the reported capacity
-and regions already measure the layout that size painted (design D10). The
-`RegionTarget` ids mirror the surface hit-target enums variant
-for variant — `QueueTargetId` names `QueueHitTarget`,
-`QueuePlaybackTargetId` names `QueuePlaybackHitTarget`,
-`StatusBarTargetId` names `StatusBarHitTarget` — plus `ConfirmTargetId` and
-`DaemonLostTargetId`, the confirmation modal's and the daemon-lost
-dialog's buttons by index, and `AttachTargetId` for the pre-attach buttons.
-A confirm or daemon-lost button owns no surface: the core resolves its
-press itself (`App::execute_gui_confirm_button`,
-`App::execute_gui_daemon_lost_button`) and mounts no leaf for it.
+The core's `apply_layout` (`src/core_thread.rs`) does two things: a list's
+`whole_rows` becomes the Queue viewport's height (the paging stride and the
+resting scroll's clamp — `QueueSurface::set_viewport_height`), and the
+reported container size is stored as painted (design D10). The core does not
+classify the size. The window picks the panel state from the same
+measurement, and the reported capacity already measures the layout that size
+painted (design D10).
 
-A GUI list paints only the viewport: fixed-height rows, no native DOM
-scroll. The core's viewport decides which rows the `queue` section carries;
-wheel
-input goes to the core like any pointer event, so scroll follows the active
-row through the same Surface state rules as the TUI. The list's rows are 34
-logical pixels tall with 2 px gaps — a 36 px stride
-(`src/window/components/queue_panel/geometry.rs`) — and the window measures
-the list's height and reports whole rows as capacity: a box fits
-`floor((height + gap) / stride)` rows, so a stacked row starts one stride
-below its neighbour. `track_container_size`
+The lists scroll natively, and Blitz paints an overlay scroll bar on scroll.
+No surface reports regions, and no core hit map resolves a point: a press
+names its own target. The Queue is the QUEUE level over LIST BASE
+(`src/window/components/list/queue/`): the core sends every row, the window
+virtualizes over fixed-height rows, and the panel measures its list box after
+each layout epoch and reports its whole visible rows as capacity — a box
+fits `floor(height / row height)` rows, and the rows sit flush
+(`src/window/components/queue_panel.rs`). `track_container_size`
 (`src/window/layout.rs`) measures the panel container after each layout epoch
-and reports that size through the same reporter, so the state it paints and the
-capacity the core applies come from one measurement.
+and reports that size through the same reporter, so the state it paints and
+the capacity the core applies come from one measurement.
 
 ## Clocks, the stylesheet, and the ellipsis
 
@@ -520,8 +549,8 @@ It never comes from the window size, and the window holds no interaction
 state: the size is a measurement and the toggles are the Client core's.
 `track_container_size` measures the container after each layout epoch and
 reports the size through `LayoutReporter::report_container_size` — the same
-measurement `LayoutReport.container_size` carries to the core — so the painted state, the
-list capacity, and the hit map follow one size.
+measurement `LayoutReport.container_size` carries to the core — so the painted state and the
+list capacity follow one size.
 
 The `z` toggle (`GuiPanelToggles.collapsed`) applies only while the Library
 panel shows beside the panel (`Panel` masks it with `library_visible`, and
@@ -582,7 +611,7 @@ fills the panel's width and takes its height from the artwork's aspect, with
 no fixed pixel box.
 
 The stage (`queue_playback_panel/art_stage.rs`, design D1) is a `relative`
-wrapper with no clip, and it carries the `visualSlot` region for the whole
+wrapper with no clip, and it names the `VisualSlot` target for the whole
 box. It holds three siblings: the media box, the clipped one — so only the
 image is cut, and a track popover that hangs past the artwork's bottom
 paints in full — the absolute top layer, which holds the track chips at its
@@ -608,9 +637,8 @@ never `"false"` — and one rule set in `assets/app.css` acts on them:
 The controls show at all times by default. With auto-hide on, they hide
 while an item plays and the pointer is away from the artwork, and show while
 the pointer is over the artwork and while the playback is paused. The hidden
-bottom layer stays laid out, so its regions still report, and a press can
-reach a hidden control only with the pointer over the stage, where the rules
-show it. The pointer-driven `:hover` is Blitz's, and a pointer that leaves
+bottom layer stays laid out, and a press can reach a hidden control only
+with the pointer over the stage, where the rules show it. The pointer-driven `:hover` is Blitz's, and a pointer that leaves
 the window unhovers the chain, so the controls hide. Auto-hide never hides
 the top layer: the chips and the badge show at all times.
 
@@ -641,9 +669,8 @@ artwork or controls sends
 `PlaybackRequest::OpenPlayerMenu` with the pointer's whole-pixel anchor, the
 core opens its `PlayerMenu` overlay — the cursor over the one auto-hide entry
 plus the anchor — and the frame projects it. The panel paints the card in
-the shared menu-card face at the anchor, and it marks the entry in its
-overlay, which merges after the panel's own regions, so the card wins the hit
-map where it paints over the panel. A press on the entry sends
+the shared menu-card face at the anchor, above the panel, and the entry's
+press sends the entry's own target. A press on the entry sends
 `PlaybackRequest::PlayerMenuSelect`,
 which runs the same execution the menu's Enter applies — the shared toggle
 that flips the field and saves the prefs — and closes the menu with the
@@ -706,7 +733,7 @@ playhead's played fraction for the row whose slot is the anchor's active
 slot. mbv has no playback-rate fact, so the anchor has no rate and a rate
 change re-anchors only through the drift rule. The bottom layer's two rows
 split the controls (`gui-queue-panel-redesign` design D3): the seek row is
-the scrubber alone, and the whole row is the `seekbar` region; the
+the scrubber alone, and the whole row is the `Seekbar` target; the
 transport row holds play/pause, previous, back 10 s, forward 30 s, and
 next at its left and the elapsed and `−remaining` clocks at its right, all
 as solid Lucide shapes with the availability that the colour carries. The top layer's
@@ -749,9 +776,9 @@ keeps an 8 px trailing gap to the switcher so the two dropdowns do not
 crowd. A hover raises the fill and brightens the glyph, the enabled close
 control hovers the destructive fill and glyph, and the disabled close
 control keeps its opacity and claims no pointer. The header's controls and
-each row report their own region: the switcher, the filter, the new
-control, and the close control report their `queueChooser`, `filter`,
-`newQueue`, and `closeQueue` targets.
+each row name their own target: the switcher, the filter, the new control,
+and the close control send their `QueueChooser`, `Filter`, `NewQueue`, and
+`CloseQueue` acts.
 
 ### The Queue chooser
 
@@ -792,9 +819,9 @@ cannot be renamed.
 
 The chooser rides the `overlay` section as the `GuiOverlayFrame::QueueChooser`
 variant: the core's cursor, the entries, and the rename draft while one is
-open. Its entry rows are the panel's second overlay, marked after the row menu's
-overlay, naming each painted entry's own identity, so the dropdown wins the
-hit map over the queue rows beneath it.
+open. Its entry rows paint above the queue rows: each entry's press sends the
+entry's own target, and a press no chooser control claimed reaches the root
+and closes it.
 
 The shown entry decides which queue the panel shows and which owner the
 player panel follows (ADR 0041). While a local Named queue is shown, the
@@ -849,16 +876,16 @@ row a right-click acts on. A watched row takes the shared played look every row 
 (`RowPlay` and `PlayMark` in `play_mark.rs`): the `--ef-grey1` title at
 weight 400 and the played check mark in its right column, and a hovered
 watched row keeps the primary title. The looks need no focus fact, because the window holds none (ADR
-0040). The list paints no scrollbar column yet — the TUI
-reserves one only while the list is focused and overflows.
+0040). The list scrolls natively, and Blitz paints an overlay scroll bar on
+scroll.
 
-The row hover and the drag paint from the frame, and the window holds
-neither. `GuiQueue.hover` names the row the pointer rests on: that row paints
-the hover fill and a hover Play control at its trailing end, in place of the
-item's duration (user request 2026-11-23 retired the hover chrome — the
-six-dot grip and the actions button). The control is a sibling of the row
-button, a click on it plays that slot as the row's double-click does, and a
-right-click on it opens the row menu. The `rowMenu` overlay
+The row hover is the stylesheet's work on the row host's `:hover`, and the
+window holds no hover state: a hovered row paints the hover fill, and its
+shared Play control paints at its trailing end, in place of the item's
+duration (user request 2026-11-23 retired the hover chrome — the six-dot
+grip and the actions button). The control is a sibling of the row button, a
+press on it plays that slot as the row's double-click does, and a right-click
+over the row opens the row menu. The `rowMenu` overlay
 opens on a right-click over the row and
 on the context-menu chord, and its
 entries — Play now, Mark watched, Go to episode, Shuffle, Remove
@@ -883,19 +910,21 @@ raise of the TUI's `pending_overlay`. Its `Remove` names every marked slot
 and the core applies it as one Owner `UnifiedQueueRemoveSlots` edit; a
 selection that holds the now-playing slot defers to the confirmation modal,
 whose answer carries the removal. The menu anchors on the first marked
-slot. The drag begins on the first pointer motion after a press on a row —
-anywhere in the row, with no grip (user request 2026-11-23) — and a press
-with no motion arms none, so a plain click paints no drag chrome.
-`GuiQueue.drag` carries the
-dragged row's content as the ghost, the final index the drop leaves it at,
-and the insertion line's stable-slot anchor; the ghost floats at that line
-— with no ordinal and no right column, painted with the dragged row's ring
-and percent — and the dragged row keeps its in-place paint (the canvas keeps
-it lit). The core owns the
-gesture and the drop index, and it sends
-one move request to the Owner on release. `Alt+J` and `Alt+K` ask the core
-for the same move on the active row. A `cancel` pointer kind
-drops the drag, the row hover, and the scrubber hover without a move.
+slot. The drag is the window's one gesture store
+(`src/window/components/gesture.rs`), the mechanic LIST BASE's `Reorder`
+capability arms (design D9): the first pointer motion past the threshold
+after a press on a row — anywhere in the row, with no grip (user request
+2026-11-23) — starts it, and a press with no motion arms none, so a plain
+click paints no drag chrome. The base resolves each motion against the
+list's row boxes and paints the insertion line and the ghost card the drop
+would leave — with no ordinal and no right column, painted with the dragged
+row's ring and percent — and the dragged row keeps its in-place paint (the
+canvas keeps it lit). The release sends the drop as `GuiListAct::Reorder`,
+with the dragged row's key and the row the drop lands before or after, and
+the QUEUE level turns the drop into the move request it sends today.
+`Alt+J` and `Alt+K` ask the core for the same move on the selected row. A
+cancel — a `pointercancel`, a `pointerleave`, or Esc — leaves the drag with
+no effect.
 
 The shared confirmation modal (`src/window/components/confirm_overlay.rs`) paints window-modal
 over every panel on the `--canvas-modal-scrim` backdrop. `ask_confirm` holds
@@ -909,9 +938,10 @@ answer it through the shared `apply_confirm_action`. The modal owns the
 keyboard while it is up: Enter accepts, Esc cancels, the three-way
 dirty-playlist prompt also takes `d`, and every other chord is consumed with
 the modal still up. A press outside the modal answers Esc, so a staged
-transfer the prompt guarded unwinds. Each button reports a `confirm` region
-and the core executes the button's own key hint, so a press answers what the
-window painted; a press whose region outlived the modal executes nothing.
+transfer the prompt guarded unwinds. Each button's press sends the button's
+own target (`ConfirmTargetId`), and the core executes the button's own key
+hint, so a press answers what the window painted; a press whose target
+outlived the modal executes nothing.
 
 The daemon-lost recovery dialog (`src/window/components/daemon_lost_overlay.rs`) paints in that
 same window-modal language, on the same scrim, whenever the App raised the
@@ -924,8 +954,9 @@ recovery choices from the one table the dialog's chords read,
 `Restart and resume` (`r`), `Restart, don't resume` (`s`), and `Quit`
 (`q`). The dialog blocks every other input: Enter, Esc, and a press outside
 it all answer nothing, because the TUI binds only those three chords and
-the dialog must not be dismissed back to a dead Owner. Each button reports
-a `daemonLost` region, and a press and a chord run the same
+the dialog must not be dismissed back to a dead Owner. Each button's press
+sends the button's own target (`DaemonLostTargetId`), and a press and a
+chord run the same
 `App::apply_daemon_lost_intent`, so a failed restart leaves the dialog up
 with the restart's own diagnostic and the quit choice returns the run's
 quit decision to the core.
@@ -948,10 +979,10 @@ Queue header. The playback target control leads the Queue header, to the left
 of the Queue switcher (`queue_target_control.rs`, user request 2026-11-20): its
 glyph is the one the chooser paints for the attached choice (the local
 monitor, or the Cast, Emby, or direct-peer mark), never a fixed Cast glyph. Its
-press opens the target chooser as a popover hung under the control, in the
-control's overlay, which merges after its own regions, so a press on a
-popover row wins over the queue row beneath it (D4); the collapse control's
-press runs the same toggle as the `z` chord.
+press opens the target chooser as a popover hung under the control: a press
+on a popover row sends the row's own target, and a press no popover control
+claimed closes it (D4); the collapse control's press runs the same toggle as
+the `z` chord.
 No surface paints the now-playing status word (D5): the footer carries no
 status fact, and the `playback` section no longer carries one.
 
@@ -963,10 +994,9 @@ status fact, and the `playback` section no longer carries one.
 status line shows toasts: they show as floating cards from the `Toasts`
 section (`gui-toasts`), painted by `src/window/components/toast_stack.rs` at
 the bottom-right of the window, over every panel, the Settings screen, and
-the modal overlays, with no layout change and no pointer input. The line
-reports no regions: the source text paints but is no press target (the GUI
-presents no playlists surface), and a point anywhere on the line resolves to
-nothing. While the Library panel shows, the Library Status bar paints the
+the modal overlays, with no layout change and no pointer input. The line is
+no press target: the source text paints and no control on it acts (the GUI
+presents no playlists surface, and the GUI paints no volume or mute pill). While the Library panel shows, the Library Status bar paints the
 same armed state (`move-playback-header-`
 `into-queue-footer` D9): the armed prefix paints at its
 left edge and the location stays flush right; it paints no toast. The bar
@@ -981,7 +1011,7 @@ status bar.
 
 The GUI paints a Library panel in the column at the left window edge,
 beside the Queue panel in the column at the right window edge
-(`src/window/components/library_panel.rs`). It follows the design canvas's Library artboard, not
+(`src/window/components/library.rs`). It follows the design canvas's Library artboard, not
 the TUI: the GUI does not keep parity with the TUI, and the TUI does not change
 (ADR 0036). The panel's interaction state lives in the window content, and the
 Client holds the data selection and the actions (design D1): the shared core
@@ -1001,8 +1031,8 @@ frame carries it back, so the collection dropdown paints the core's set. The
 panel holds no cursor and no focus inside it: its keys go to the *Pointer
 target*, not by Panel focus (ADR 0040). The panel uses
 no TUI component, no `mbv-surfaces` Surface state, no `GuiSurfaceLeaf`, and no
-`[keys]` action, and its pointer input never reaches the core's gesture
-recogniser or hit map. The window's global header (`move-playback-header-`
+`[keys]` action, and its pointer input reaches the core only as the commands
+its controls send: the core runs no gesture recogniser and keeps no hit map. The window's global header (`move-playback-header-`
 `into-queue-footer` D7) is `LibraryTopBar` (`src/window/components/`
 `library_top_bar.rs`): the root mounts it in `src/window/app.rs`, above the
 panel row and across both columns or the collapsed rail, in every
@@ -1015,68 +1045,51 @@ The Search control sits at its right end, before the Settings control
 2026-11-19): the bar's measure decides the form — wide enough it paints the
 field inline; too narrow it paints the Search icon
 whose press opens a dropdown panel that carries the same field and
-results, which open downward. `src/window/components/library_panel.rs` paints the destination's list (`LibraryList` with
-`LibraryLetterRail` in Music; `LibraryHomeList` in Home;
-`LibraryShowsList` in Shows; and `LibraryLetteredList` in Emby, Audiobooks,
-Podcasts, and Feeds),
-the destination's Hero (`LibraryHero` with `LibraryTracklist` in Music;
-`LibraryHomeHero`, `LibraryShowsHero` with its Workspace,
-`LibraryEmbyHero`, `LibraryAudiobooksHero`, `LibraryPodcastsHero`, and
-`LibraryFeedsHero`), and `LibraryStatusBar`. The panel paints no selector
-row and no pills region between `LibraryTopBar` and the list. The lettered
-list is one component for the four destinations (`gui-tech-debt-simplification`
-design D4): the `LetteredDestination` trait (`src/window/library/lettered.rs`)
-names the parts a lettered list needs, and four zero-sized adapters
-(`EmbyList`, `AudiobooksList`, `PodcastsList`, and `FeedsList` in
-`src/window/library/lettered/adapters.rs`) fill them with each destination's
-carried row, its list and detail parts, its attribute word, its art scope, its
-pointer list, its header facts, its notice texts, and its row painter. The row
-model, the `LibraryState` filter, scroll, measure, and letter-jump methods, and
-the list's body over the shared column scaffold are then one generic component,
-`LibraryLetteredList<D>`
-(`src/window/components/library_lettered_list.rs`), and each destination keeps
-only its data; `play_next` defaults to no play-next, and only Emby overrides it.
-Home and Shows keep their own list modules (`src/window/library/home_list.rs`,
-`src/window/library/shows_list.rs`): Home's rows carry headings and spacers,
-and Shows' rows carry the New and Upcoming modes. A favourites view paints
-`LibraryFavouritesList` in the list column in place of the destination's own
+results, which open downward. `src/window/components/library.rs`
+(`LibraryPanel`, the LIBRARY composite) paints the column: one list and one
+Hero mount from the neutral section the core mints (design D6). The list is
+the LIBRARY LIST level's FLAT view or its TREE view, by the frame's own
+`GuiListShape` (`src/window/components/list/library/`), through LIST BASE
+(`src/window/components/list.rs`), and
+the Hero is `HeroView` through HERO BASE (`src/window/components/hero.rs`)
+from the section's `GuiHeroFrame`; `LibraryStatusBar` closes the column
+under both. The panel paints no selector row and no pills region between
+`LibraryTopBar` and the list. No per-destination list or Hero component
+exists: the core mints one neutral `GuiListFrame` and one `GuiHeroFrame`,
+the destination lives in the core's projection, and the window keys its list
+state by `GuiListId` alone. The letter rail, the headings, the header bar,
+the `/` filter, the sort control, and the notices are the LIBRARY LIST
+level's shared mechanics (`src/window/components/list/library/`); a
+favourites view paints in the list column in place of the destination's own
 list, for Shows and a plain Emby library alike — never for a Grouped Music
-destination, which is excluded from favourites everywhere (see *The Favourites
-view* below). Every list's column wiring
-goes through one scaffold, `library_list_column`
-(`src/window/components/library_list_column.rs`), beside the scroll shell
-`library_virtual_list`: the column's own hook, the header block, the notice
-lines, the shell's measure, scroll, and rows-in-view reports, and the row that
-holds the shell beside the letter rail. Each list keeps its own row model, its
-header facts, its notice texts, and its row painter, so the scaffold shares the
-wiring, not the list (`gui-tech-debt-simplification` design D14). A list's
-viewport report reaches its own scroll store through `measure_scroll_top`
-(`src/window/library/list/geometry.rs`): the store holds the offset inside the
-list's range, and a report that moves the viewport scrolls the destination's
-selected row — the row the core's detail part names — fully back into view when
-that row showed before the move, so a resize never hides the selection and
-never pulls the list back to a row the user had scrolled away. Each list
-paints its own header: `LibraryListHeader` paints the heading line — the
-destination's Service mark, or Home's text title alone, and one trailing
-control group — on that line (gui-list-header-buttons design D1). The group
-holds, in order, the refresh icon button, then the Expand all and Collapse
-all buttons while the list passes tree actions (Music always; Shows in its
-All view), then the dropdown or selection label where one applies, then the
-sort control where one applies; the three buttons share one 28 px
+destination, which is excluded from favourites everywhere (see *The
+Favourites view* below). A list's scroll store is the window's
+(`src/window/components/list/viewport/scroll.rs`), and
+`measure_scroll_top` scrolls the
+destination's selected row fully back into view when that row showed before
+the move, so a resize never hides the selection and never pulls the list
+back to a row the user had scrolled away. The list header paints its heading
+line — the destination's Service mark, or Home's text title alone, and one
+trailing control group — on that line (gui-list-header-buttons design D1).
+The group holds, in order, the refresh icon button, then the Expand all and
+Collapse all buttons while the list passes tree actions (Music always; Shows
+in its All view), then the dropdown or selection label where one applies,
+then the sort control where one applies; the buttons share one 28 px
 icon-button part with a per-instance label, and the Playlists screen's
 refresh paints the same part (design D2). A press on Expand all opens every
 painted top-level parent row — every artist in Music, every series in
 Shows — and Collapse all closes every open parent row; both change only the
 window's open-node state and send no command (design D4). Music,
-Podcasts, Feeds, and an Emby feed-group library paint
-`LibraryCollectionDropdown` with the collection frame; Shows paints its
-single-choice view dropdown over the same prop-driven presentation (no
+Podcasts, Feeds, and an Emby feed-group library paint their collection
+dropdown on the header line, over the shared `LibraryDropdown` presentation;
+Shows paints its single-choice view dropdown over the same presentation (no
 filter strip). A plain Emby, Audiobooks, or Home destination paints no
-dropdown. Every flat list that carries a sort frame paints
-`LibrarySortControl` last on that line (gui-flat-list-sort design D7): one
-single-choice segmented control over the frame's choices and its active
-sort, pointer-only and binding no key. The panel also
-paints the right-click item menu (`QueueRowMenu` under the panel), which a
+dropdown. Every flat list that carries a sort frame paints the sort control
+last on that line (gui-flat-list-sort design D7): one single-choice
+segmented control over the frame's choices and its active sort, pointer-only
+and binding no key. The panel also
+paints the right-click item menu (anchored at the pointer, `MenuAnchor`),
+which a
 right-press on a list row or a
 Hero tracklist row opens through the `rowMenu` command: the command names
 the row's destination identity (`GuiLibraryMenuRow` — a destination row's
@@ -1123,460 +1136,45 @@ A press outside it, a destination change, or Esc closes it and clears the
 filter text. The window owns the open state and the filter text (design D7);
 the core owns the checked set it paints back.
 
-### The Library sections and their revisions
+### The Library section
 
-The Library panel reads three window sections, and each one has its own
-revision: `libraryList` (`GuiLibraryList`, `src/bridge/frame/library/list.rs`),
-`libraryDetail` (`GuiLibraryDetail`, `src/bridge/frame/library/detail.rs`), and
-`rowMenu` (`GuiLibraryRowMenuFrame`, `src/bridge/frame/library.rs`). A Library
-list can hold thousands of rows, so each section carries its revision, and its
-value rides a batch only when that revision changes, as the visual slot's
-artwork does. The ledger compares each slot on its own. A pick therefore sends
-only `libraryDetail`, and a row-menu open sends only `rowMenu`. Each value is an
-`Option`, so a `null` clears its section. A window restart calls `sync`,
-which releases every section the window holds, so the next batch re-sends each
-present Library section at its current revision.
+The core mints one neutral Library section per paint (design D6). The section
+carries the active destination's one `GuiListFrame`
+(`src/bridge/frame/list.rs`) and one `GuiHeroFrame`
+(`src/bridge/frame/hero.rs`), the top bar's destination tabs, and the Status
+bar's location. The list frame names its list with a `GuiListId`, keys every
+row with a `GuiRowKey`, paints its rows by row role, and carries its header
+with its choices and its notices. The Hero frame carries the shown item's
+Hero. The window mounts one LIBRARY LIST (the FLAT or the TREE level) and one
+HERO from the section, whichever destination is active, and no window code
+names a destination. The section is gated (design D3): it rides a batch only
+when its value changed, as *The bridge contract* states.
 
-One gated Library pass (`src/sections/library.rs`) builds all three sections.
-The `library` mark (design D3) names the pass. The pass makes one projection
-call per destination, so the three slots share one build, and each slot keeps
-its own compare. A build that matches the slot's last built value sends nothing.
+Destinations differ only in what the core puts into the frames and how it
+resolves acts. Each destination's projection module
+(`src/gui_core/gui_library/<destination>/neutral.rs`) builds the frames from
+that destination's stores, and its `resolve.rs` maps each `GuiListIntent` and
+`GuiHeroIntent` to the command the destination runs today. The window sends
+intents only; it names no command and no destination.
 
-The frame path owns the destination's load order. The `GuiDestinationLoads`
-trait (`src/gui_core/gui_library/ensure.rs`) gives every destination the same three
-steps in one fixed order: the root list, then the selection, then the
-dependent content. A destination with no work for a step keeps the trait's
-default no-op; the driver's exhaustive match on the destination kind makes a
-new destination name its site. The driver,
-`GuiCore::ensure_gui_active_destination`, runs the steps for the active
-destination. Two callers reach it: `build` in
-`crates/mbv-gui/src/sections/library.rs`, which runs the pass before the parts
-are built, and the destination's open step (`open_gui_active_destination` in
-`src/gui_core/gui_library.rs`), which runs its user-action work first and then the
-driver. So every presented Library destination loads from the frame with no
-click.
+The Favourites view is not a separate component. A destination's view choice
+makes the same list and the same Hero paint the favourites store instead of
+the All list, and the list's `GuiListId` becomes `favourites:{lib}` over the
+library's index. The Emby and the Shows destinations share that projection,
+so a favourites list paints, scrolls, and resolves through the same window
+level and the same resolution as the All list.
 
-The window keeps one signal per section: `libraryList`, `libraryDetail`, and
-`rowMenu` in `src/window/sections.rs`. The four large sections (`library_list`,
-`library_detail`, `queue`, and `settings`) are held as `SectionRef` — a shared
-`Rc` handle — so a section update costs one copy of its content.
-`Sections::apply_batch` writes a signal only
-when the batch carries a revision the window does not hold. `src/window/components/library_panel.rs`
-narrows the list and the detail through `library_pair`
-(`src/window/library/parts.rs`). The pair narrows only when both `kind` tags
-match, so a mismatched pair paints nothing.
+The Playlists screen is a separate top-level screen. Its own section carries
+a `GuiListFrame` of the TREE shape, and its projection lives in
+`src/gui_core/gui_playlists/` beside the Library projections. The open
+playlist is window list state (design D11), not a core field.
 
-`search` is the Search section (design D12, row 12.1):
-`Option<GuiSearchFrame>`, present while the top bar's Search control
-field — the field the `Ctrl+K` chord arms — holds a query or its rows, and `None`
-while it is closed. It rides its own section beside the
-Library sections, never inside them, because Search is
-cross-destination: a result that lands between two content changes still
-reaches the window. `GuiSearchFrame`
-(`src/bridge/frame/library/search.rs`) carries `query` (the query the core is
-answering), `loading`, `failed`, and `results`, whose rows carry `id` and
-`item_type` (the stable Service identity the `searchActivate` command sends
-back), `title`, and `subtitle` (empty when the item has none).
-
-`libraryList` (`GuiLibraryList`) carries `tabs` (one tab per Service library
-destination, plus the feed tab while subscriptions are configured, in catalog
-order, each a `GuiLibraryTabFrame` with a `position` and a `label`; Home is not
-a tab, and the top bar's Home icon opens position 0), `currentTab` (the active
-tab's position; `null` for Home and for an active destination that no tab
-names), and `destination` (`GuiDestinationList`), the active destination's list
-part. `destination` is tagged by `kind`: `music`, `home`, `shows`, `emby`,
-`audiobooks`, `podcasts`, or `feeds`. Only one destination is active at a time,
-and the top bar's Home icon marks itself current exactly while `destination` is
-`home`.
-
-`libraryDetail` (`GuiLibraryDetail`) carries the active destination's detail
-part, tagged by the same seven `kind` values: the core's selection, the Hero,
-and the Workspace facts. `rowMenu` (`GuiLibraryRowMenuFrame`) carries `row`
-(the `GuiLibraryMenuRow` the command named) and the shared builder's
-`entries` while a row menu is open. Each destination
-keeps its list and detail parts in one file under `src/bridge/frame/library/`;
-`music.rs`, for example, defines `GuiMusicList` and `GuiMusicDetail`.
-
-`GuiHomeList` carries `loading` and `rows`: Home's flat list in the Music list
-slot, with no dropdown, no letter rail, and no Workspace. `rows` are the two
-sections' heading rows and item rows in paint order — `Continue watching`
-first, then `Recently added` — with a heading only above its rows, an empty
-section omitted, and the spacer only between two non-empty sections, the
-TUI's flat list's rules. The former `Latest episodes` and `Upcoming` sections
-are gone: those lists paint in the Shows destination (gui-collection-dropdown
-D9). An item row carries:
-`id` (`GuiHomeRowIdFrame`), the stable identity `App::home_stable_target`
-resolves — a `Continue` tag with the row's Emby item id, or a `Recent` tag
-with the queue item's content id (`provider`/`value`, never a position);
-`title` and `subtitle`, the split title parts the TUI's flat list paints;
-`date`, the gutter date as the shared projection's `day month` text
-(`fmt_publish_date_short` over the provider timestamp; `None` on a Continue
-row and on an undated item); `kind` (`collection` when the row targets a
-container the play path refuses, `media` on a playable leaf, mirroring the
-shared flat-list vocabulary); `state` (`ordinary`, `played`, or
-`{ active: { progress } }` with the Continue Watching resume percent);
-and `art` (`GuiArtRef | null`, the row's card art for Emby items only —
-the Audiobookshelf and Feed rows paint without art in Phase 2, and the
-window paints its own placeholder while `null`). `GuiHomeDetail`'s `selected`
-carries the core's selected row the select command last named — the first item row is
-the Hero default, so the Hero paints as soon as a section lands; a stale
-frame's selection resolves on its own rows or falls back without a hero.
-`GuiHomeDetail`'s `hero` carries `title`, `parent` (the feed or subscription
-name, or the series, show, or artist when the queue item has one), `facts`
-(the fact pills and fact rows), `cast`,
-`overview`, `art_shape` (`landscape`, `square`, or `portrait`, the artwork
-policy's declared arm), and `art` (the artwork policy chain's display
-encode for Emby items only, again `null` on the rows without art) — the
-shared hero producers' values, the same values the TUI paints for the same
-item, split into pills and rows by the GUI (gui-hero-design-polish D1).
-
-`GuiShowsList` (`src/bridge/frame/library/shows.rs`) carries `lib_idx` (the
-Shows library index the Shows commands name), `view` (the single-choice view
-frame: the active All, New, or Upcoming choice; the window paints the three
-labelled entries), `sort` (`Option<GuiListSortFrame>`, the New view's sort
-frame and `None` under All and Upcoming; gui-flat-list-sort designs D2, D7),
-`loading`, `series`, `upcoming_failed`, and `rows`
-(gui-collection-dropdown D8, D9).
-`GuiShowsDetail` carries `workspace_loading`, `selected`, and `hero` (design
-D14). All paints the series tree, its letter rail, and its Workspace. New
-paints the merged latest-episodes rows in the active sort — Newest by
-default, and under Title by show name, then season, then episode, over rows
-that carry `sort_letter` and so paint headings and the rail; Upcoming paints
-the merged premiere rows soonest first and takes no select. Both flat views
-reuse the old Home row types and data sources; there is no collection
-dropdown and no collection target for Shows. The TUI's Latest and Upcoming
-modes stay TUI-only.
-
-The list is the Music tree over the TUI's TV node kinds, and
-`GuiShowsList` carries it as `series`: each node holds `id`, `title`, `sort_letter`,
-`expandable`, and its `seasons`; each season holds `id`, `name`, and
-`episodes`, which are `null` until that season's load lands, so an open
-season asks the core for them. The window content owns the open and closed
-node keys, exactly as the Music tree's does, and builds the painted rows at
-the Music heights: series and seasons on the node row, episodes on the track
-row, the letter heading above the first series of each letter, and the `Series` header with no selection label and the
-`/` filter field. A series whose detail has not landed paints closed and
-expandable. `GuiShowsDetail`'s `selected` carries the core's selected series
-as the frame painted it — the series id — with the first node as the default,
-so the Hero paints as soon as a list lands, and a stored id the list no
-longer carries falls back to that first node. The `hero` is present exactly
-while a series is selected; the driver's Shows steps run in order — the root
-load, then the default series' detail, then the selected season's episodes —
-so the Workspace paints without a season press. `playing_episode_id` is the
-Emby id of the episode at the displayed playhead, or `null` while no episode of
-the series plays; a queued target that is not yet playing does not count. The
-window marks that episode's Workspace row as playing (gui-hero-design-polish D6).
-
-The All view drives one bounded in-view loader over the painted window
-(gui-list-header-buttons design D5): the list reports the open nodes in its
-window through the `ShowsOpenInView` command, and the GUI core's loader
-keeps at most four loads in flight — an open series whose detail is not
-cached starts the quiet series-detail fetch, and an open season whose
-series detail is cached and whose episodes are not starts the
-season-episodes fetch. A row that scrolls out of the window drops out of
-the report, so its load never starts; the New and Upcoming views report
-nothing, so a view change stops the loader. The quiet mark is core-owned
-(design D6): a loader-started series-detail fetch skips the first-season
-episode fetch that a detail landing normally starts, and a pick of that
-series removes the mark and still loads the first season.
-
-That hero carries the series producer's values as fact pills (the year range,
-else the release date, each genre, and the season count) and a Network fact
-row, `cast` when the series declares one, and the artwork policy's landscape
-arm — plus `workspace`: the
-detail's seasons (`season_id`, `name`, `selected`, painted as a dropdown), `selected_season`
-(the stored choice while the detail still holds it, else the first season,
-because the pills start on the first season and are never kept across a
-series change), and that season's `episodes`. The Workspace-focus overlay
-that swaps the facts for the selected episode's is recorded in D14 as a
-follow-up and is not carried. A Workspace episode row carries `episode_id`,
-`number`, `name`, `duration`, and `state` (the shared row state the Home rows
-carry). A landscape arm takes the
-larger share of the detail row beside the text column and drops above the text
-when the Hero is narrow; the portrait and square arms keep the canvas's 300 px
-box beside the text. A
-click or a double-click on a Workspace episode sends that episode's
-`episode_id` with `showsPlay`, and a right-press on a tree row opens the item
-menu at that row's stable Service id.
-
-`GuiEmbyList` (`src/bridge/frame/library/emby.rs`) carries `lib_idx` (the
-plain Emby-library index the Emby commands name), `collections` (the
-destination's collection dropdown frame; `Some` in the feed-group mode with
-All, every root folder in listing order, and the Folders noun; `None` in plain
-mode, whose letter rail replaces it, design D6), `collection_names` (the
-checked folders' names the Library Status bar's location reads; empty in plain
-mode, whose list is the whole library), `feed_group`, `sort`
-(`Option<GuiListSortFrame>`: the list's sort frame with the target, the
-active sort, and its choices; gui-flat-list-sort designs D2, D7), `loading`,
-`failed`, and `rows`. `GuiEmbyDetail` carries `selected` and `hero`. A plain
-Emby library (row 8.1: every Emby library that is neither a Grouped Music
-library nor a TV library) paints the plain mode: `feed_group` is `false`,
-the rows are the root-list store's full list in the server's `SortName`
-order, each with `sort_letter` over the article-stripped sort name (`#`
-past Z), the year or the runtime on `subtitle`, and no `date` — the letter
-rail replaces the TUI's letter-range pills, so no collection dropdown
-rides. A date sort orders the same rows by the date added and carries no
-`sort_letter` at all (design D6). A library in the feed-group mode
-(`feed_view_libraries`) paints `feed_group` `true` with a collection dropdown
-over All and each root folder whose video count is positive, in listing order
-(design D6). Its rows are the checked folders' items, or every folder's while
-All is selected, in the list's active sort — Newest by default, Newest first
-and Oldest last with undated rows last in both — with the production year in
-`date`, and `sort_letter` set exactly while the sort compares a name (design
-D6). In both modes the detail's `selected` carries the core's selected row as
-the frame painted it, with the first row as the default, so
-the Hero paints as soon as a list lands, and a stored id the list no longer
-carries falls back to that first row; a plain mode's fetch that failed
-carries `failed` and shows no row until the library opens again. The detail's `hero` is
-the selected row's shared Emby hero producer's values — `title`, `facts`
-(the year, each genre, the runtime, and the IMDb pill as a link), `cast`,
-`overview`, `art_shape` at the artwork policy's declared arm, and `art` — and
-carries no Workspace. The movie's Director and Studio appear as fact rows, and
-no progress row exists.
-
-`GuiAudiobooksList` (`src/bridge/frame/library/audiobooks.rs`) carries
-`lib_idx` (the Audiobooks library index the Audiobooks commands name),
-`sort` (`Option<GuiListSortFrame>`: the list's sort frame over the book
-catalog with the target, the active sort, and its choices Title, Author,
-Newest, and Oldest; gui-flat-list-sort designs D2, D7), `loading`, `failed` (the browse state's catalog states), and
-`rows`.
-`GuiAudiobooksDetail` carries `workspace_loading` (the selected book's detail
-fetch), `selected`, and `hero`. No collection dropdown rides here: the A-Z
-letter rail replaces the TUI's eight
-surname buckets, as it does for Shows and the plain Emby libraries. The rows
-are the catalog's books in the list's active sort — Author by default, then
-by title under Title, and by the added date under Newest and Oldest — each
-with `id` (the book's stable `library_item_id`), `title`, `subtitle` (the
-author display credit), `duration` (the book's total duration, the TUI row's
-duration gutter), and `sort_letter`, which is present exactly while the sort
-compares a name and takes the first letter of the key it compared (`#` for a
-digit- or symbol-led key; gui-flat-list-sort design D6). The detail's `selected`
-carries the core's selected book as the frame painted it, with the catalog's first book
-as the default, so the Hero paints as soon as the catalog lands, and a stale
-pick falls back to that first book.
-
-The detail's `hero` is the selected book's Hero: the shared
-`hero_content_abs_book`
-producer's values — `title`, `facts` (the duration pill), and the Author fact
-row, with no progress row, and
-no narrator, series, or description — `art_shape` at the book artwork
-policy's portrait arm, `art` (the cover through the Service-scoped book-cover
-chain, `null` while the book declares no cover or no server is configured),
-and `workspace`: the book's chapter rows in the TUI's `visible_rows` order.
-A chapter row carries `chapter` (the stable Service discriminator the TUI's
-chapter activation addresses — the chapter number, or the audio-part index
-on a `Part N` row, never a display position), `title`, `duration`, and the
-`start_ticks` and `end_ticks` span on the book's merged timeline. The window
-marks the row whose span holds the playhead while this book plays. An
-audio-part row carries no span, so it never lights.
-
-`GuiPodcastsList` (`src/bridge/frame/library/podcasts.rs`) carries `lib_idx`
-(the Podcasts library index the Podcasts commands name), `collections` (the
-destination's collection dropdown frame: All, every listed show in title
-order, and the Shows noun; design D6), `sort` (`Option<GuiListSortFrame>`: the
-list's sort frame with the target, the active sort, and the choices Title,
-Newest, and Oldest; gui-flat-list-sort designs D2, D7), `loading` (the show
-catalog's pages or the active view's own episode fetches), `failed` (the
-catalog's error), and `rows`. `GuiPodcastsDetail` carries `selected` and
-`hero`. The letter rail rides
-exactly while the sort compares a name: Title paints the headings and the
-rail, and a date sort paints neither. The rows are the checked shows'
-episodes: All merges every listed show's episodes, and a checked set merges
-the checked shows', in the active sort's order — Newest by default, with
-undated episodes last — exactly as the TUI's `visible_episodes` and
-`visible_episodes_from` order them. A row carries `id`
-— the episode's stable identity, the provider's `(library_item_id,
-episode_id)` pair encoded as one opaque string
-(`GuiPodcastEpisodeId::encode`: the show id's byte length, a `:`, then the
-show id and the episode id; `decode` is its only reader) — `title` (the
-episode), `subtitle` (the parent show's title), `date` (the `day month`
-gutter, `null` on an undated episode), `state` (`ordinary`, `played`, or
-`{ active: { progress } }`, the TUI podcast row's own arms), and
-`sort_letter`, present exactly while the sort compares a name. The detail's
-`selected` carries the core's picked episode as the frame painted it while the active
-list still holds it, else that list's first row, so the Hero paints as soon
-as a list lands; a checked show the published show list no longer carries
-falls back to `All`.
-
-The detail's `hero` is the selected episode's Hero: the shared
-`hero_content_abs_episode`
-producer's facts — `title` (the episode), `parent` (the show title), `facts`
-(the duration pill), and the Published fact row, with no progress row (the
-producer fills none for an episode) — the cleaned description as
-`overview`, `art_shape` at the episode artwork policy's Square arm, and `art`:
-the parent show's cover through the Service-scoped cover chain (`null` while
-the show declares no cover or no server is configured). There is no
-Workspace: a podcast Hero is episode information only.
-
-`GuiFeedsList` (`src/bridge/frame/library/feeds.rs`) carries `collections`
-(the destination's collection dropdown frame: All, every configured
-subscription in the tab's order, and the Subscriptions noun), `sort`
-(`Option<GuiListSortFrame>`: the list's sort frame with the target, the
-active sort, and the choices Title, Newest, and Oldest; gui-flat-list-sort
-designs D2, D7), `loading`, `failed`, and `rows`. `GuiFeedsDetail` carries
-`selected`, `playing_entry_id`, and `hero`. It carries no `libIdx`: a Client holds one feed tab,
-so the Feeds commands name no library. `playing_entry_id` is the encoded
-`(subscription url, guid)` of the entry at the displayed playhead, in the
-`GuiFeedEntryId` form the rows carry, or `null`; an entry without a feed id uses
-the rows' empty-feed fallback. A queued target does not count, and the window
-marks that row as playing (gui-hero-design-polish D6).
-The letter rail rides exactly while the sort compares a name — a date sort
-paints no heading and no rail — and there is no state filter.
-`failed` is always `false`, because the feed tab keeps no failure state: a
-failed subscription's fetch flashes the TUI's toast and keeps that
-subscription's previous entries. The rows are the checked subscriptions'
-entries: All merges every subscription's entries, and a checked subscription
-holds that one subscription's, in the active sort's order — Newest by
-default, with undated entries last — exactly as
-`FeedTabState::rebuild_all_entries` orders them. A row
-carries `id` — the entry's stable identity, its `(subscription url, guid)`
-pair encoded as one opaque string (`GuiFeedEntryId::encode`: the URL's byte
-length, a `:`, then the URL and the `guid`; `decode` is its only reader),
-because two
-subscriptions can publish the same `guid` — `title` (the entry), `subtitle`
-(the subscription's name, `null` when the tab no longer holds it), `date`
-(the `day month` gutter, `null` on an undated entry), and `state`
-(`ordinary`, `played`, or `{ active: { progress } }`, the TUI feed row's own
-arms), and `sort_letter`, present exactly while the sort compares a name. The detail's `selected` carries the core's picked entry as the frame painted
-it while the active list still holds it, else that list's first row, so the Hero
-paints as soon as a list lands; a checked subscription the tab no longer holds
-falls back to `All`.
-
-The detail's `hero` is the selected entry's Hero: the shared
-`hero_content_feed`
-producer's facts — `title` (the entry) and `parent` (the subscription
-name), `facts` (the duration pill when the entry declares one), and the Published
-fact row when the entry is dated, with no progress row (the producer fills none
-for an entry) — and
-`art_shape` at the feed artwork policy's arm: Square for a podcast feed
-(`FeedKind::Audio`), Landscape otherwise. No `overview`, no `art`, and no
-Workspace ride here: a feed entry has no artwork source and no description,
-so the Hero paints its placeholder in the reserved shape.
-
-`GuiMusicList` carries `lib_idx` (the Grouped Music library index the
-collection commands name), `collections` (the destination's collection
-dropdown frame: All, every group in the group level's order, and the Groups
-noun), `collection_names` (the checked groups' names the list
-header and the Library Status bar's location read), `loading`, `failure`
-(the failure line naming the selected groups whose album list failed), and
-`artists` (`artist_key`, `name`, `sort_letter`, and `albums`).
-`GuiMusicDetail` carries
-`hero`, `art`, and `playing_track_id` (the playhead's Emby track id, from the
-Queue panel's own authority, which the tracklist's playing row paints with the playing mark in its number
-cell, with no glyph beside the title; the library tree shows no playing marker). An album carries `album_id`,
-`name`, `year`, and its `tracks` and `total` when the cache holds them; a
-track carries `track_id`, `name`, `number`, and `duration`. `GuiMusicHeroFrame`
-carries `artist`, `collections`, `album_count`, `artist_tracks`, the picked
-`subject`, and the picked item's `menu` entries with `label`, `key_hint`, and
-`index` (the entry's index in the shared builder's order, so a window that
-paints only some entries still executes the one it painted). The `subject` is
-one `Album` or `Artist` arm. The `Artist` arm carries a
-`GuiMusicArtistPageFrame`: the artist's key, the union's albums of the artist
-with their cached tracklists, and the albums' year span. The page is the GUI's
-Artist page, and it is session state: the core keeps the picked artist's key
-per Music library and saves nothing, so a restart shows an album again. An
-artist row press sends `ShowArtist` (`libIdx`, `artistKey`). The page's Play
-and Enqueue controls send `PlayArtist` and `AddArtistToQueue`, each with
-the page's `albumIds`. A press, a double-click, or Enter on a page track
-sends `PlayArtistTrack` (`albumIds`, `trackId`). The `rowMenu` section
-(`GuiLibraryRowMenuFrame`) carries the row the `rowMenu` command named, with
-the TUI menu builder's full entries for it, which the right-click item menu
-paints. The Hero's art (`art`) is a `GuiArtRef`: the cached artwork as an `image`
-URL, the bundled placeholder as a `placeholder` URL, or `Loading` with no URL.
-The core never re-encodes artwork: the image fetch's 1280-pixel cap bounds the
-cached bytes (`infra/image_fetch/fetch/emby.rs` in the core), the `mbv-art` scheme
-answers them unchanged, and the window's `object-fit: cover` crops the Hero's
-art. The window fetches no Library image: every load goes through the
-`mbv-art` scheme to the core's image cache.
-
-The core warms that cache around the pick. Each destination's projection ends
-with `warm_hero_neighbours`
-(`src/gui_core/gui_library/artwork.rs`): it fetches the Hero art of the entries
-neighbouring the picked one in the painted order — one behind and three ahead,
-never the picked entry, whose art the Hero's own fetch covers — on the sources
-the same producers the Hero reads declare (`music_album_source`, the Emby
-policy, the Shows `Primary` poster). The window keeps the TUI's navigation-idle
-gate, so fast arrow traffic warms nothing, and the three select commands
-(`showDetail`, `embySelect`, `showsSelect`) stamp navigation on a real pick
-move. The Music window is the TUI's own rule
-(`openspec/specs/music-library-hero/spec.md`). An Audiobookshelf or Podcasts
-Hero keeps its Service-scoped cover key and is not warmed.
-
-### The Favourites view
-
-Every non-music Emby destination paints one single-choice view: All, New,
-Upcoming, Favourite Shows, and Favourite Episodes on Shows, All and Favourites
-on every plain Emby
-library, and nothing — no view dropdown at all — on a Grouped Music
-destination, which is excluded from favourites everywhere: no view, no menu
-entry on its rows, and no Hero heart (emby-favourites design D5, D9, D11). The type is `GuiLibraryView`
-(`src/gui_core/gui_library/library_view.rs`), with the store's one getter
-(`library_view`) and the `paints_favourites` predicate beside it; its choices are
-the destination's own (`GuiLibraryView::choices`), the store is keyed by library
-index (`GuiClientState::library_views`), and `librarySetView` is the one command
-that writes it — the dropdown's press. Entering Favourites starts that
-library's fetch, a first load while the store holds no list and an in-place
-refresh while it holds one (design D7), and pressing All paints the
-destination's All list again from its own stores: the All selection, the All
-scroll, and the All filter text are never written by the Favourites view. The
-launch location saves All only, so a stored Favourites restores as All
-(`GuiLaunchShowsView`), and only Shows persists a view.
-
-The core holds one favourites store per library id (`GuiClientState::favourites`,
-`src/gui_core/gui_library/favourites.rs`), in the New store's shape
-(`GuiSectionRequest`: absent, `Requesting`, `Landed`). A worker per fetch runs
-`EmbyClient::get_favourites`, which asks
-`Items?ParentId=<lib>&Recursive=true&Filters=IsFavorite` with the list fields and,
-for a music library, merges the `/Artists` listing by id — a fetch only a
-non-grouped music library can ever start, since a Grouped Music destination
-has no view to enter; the result lands as
-`LibraryFetchEvent::Favourites { library_id, result }`. The list drops an item
-that fails `supports_favourite()` — Emby can return a favourited Season — and
-orders the collections first, then the media items, each by `SortName` (design
-D6). The store holds the whole fetch; the projection filters it by the active
-view (design D9): the Shows destination's Favourite Shows view projects the
-Series rows and its Favourite Episodes view the Episode rows, as Emby's own TV
-Favorites tab keeps the two apart. A failed first
-load lands an empty list and a failed in-place refresh keeps the rows already
-held, so the list paints a loading line and no failure line. The projection
-carries the list's own pick per library id (`GuiClientState::favourites_picks`),
-which never writes the All list's `picked_row`, and the picked row's Hero.
-
-The list rides each of the three destinations' list parts as an optional part,
-`GuiFavouritesList` (`src/bridge/frame/library/favourites.rs`), holding
-`loading`, the `GuiEmbyRowFrame` rows, `selected`, and `hero`; while it is
-carried, that destination's own rows, selection, sort control, and Hero project
-as empty or absent. The Hero comes from that part, not from the destination's
-detail part: every favourite's Hero is built as the Home Hero builds an Emby
-item's — `hero_content_emby`, `hero_facts_emby`, the declared artwork, and the
-cast, with no `hero_item` gate — so a favourite series, boxset, album, or artist
-paints one though the plain library's gate excludes folders and non-movies.
-
-`LibraryFavouritesList` (`src/window/components/library_favourites_list.rs`)
-paints the part over the shared flat-row parts, with the destination's Emby mark
-and its view dropdown, the list's `/` filter field, and the loading and empty
-lines — and no letter heading, letter rail, tree button, collection dropdown, or
-sort control (design D5, D6). `LibraryFavouritesHero`
-(`src/window/components/library_favourites_hero.rs`) paints the picked
-favourite's Hero on the shared Hero frame, in the Wide pane and in the Narrow
-overlay alike. Its rows carry stable Service ids, so a press (`showDetail`), a
-double-click and the hover Play (`play`), the hover Add and `a` (`addToQueue`),
-and the right-click row menu (`rowMenu`) name the id, and the core resolves it
-through the one lookup the other destinations use
-(`item_actions::library_item`), extended to read the favourites store only while
-that library's view is Favourites (design D6): a favourite music artist row
-plays, shuffles, and enqueues its tracks through the `ArtistIds` fetch (design
-D8). The window keeps the list's own scroll and filter text per library
-(`LibraryState::favourites_views`, `src/window/library/favourites.rs`), so
-scrolling or filtering the Favourites list moves no store the All list paints.
-The header's Refresh button sends the destination's `refresh` command, which the
-core routes to the favourites refetch while the view is Favourites (design D5),
-and the rows in view report the `Favourites` row art scope so their thumbs fetch
-(gui-delineated-rows design D7). The list's scroller carries its own
-`PointerList::Favourites` marker, and the panel's keys route it uniformly
-(design D6): the rows carry stable Service ids, so the movements step the
-list's own scroll (`step_favourites_scroll`), Enter plays the row, and `a`
-queues it, whichever destination paints the view.
+List interaction state lives in the window's `ListStates` map
+(`src/window/list_states.rs`, design D11), one entry per `GuiListId`: the
+cursor-free scroll store, the open tree nodes, the open header choice, and
+the filter text. The core owns the rest: the frame carries the selected
+row's key and the marks, the window sends an intent, and the next section
+carries the core's answer back.
 
 ### The Hero heart
 
@@ -1903,9 +1501,9 @@ geometry the thresholds measure and the two never disagree. A divider takes
 no width in the row: its 6 px grab band overlays the seam through negative
 margins, so the columns meet directly. A double-click returns a divider to
 its default. The
-dividers are the window content's: they report no region to the core, which
-needs none, because the Queue panel's own resize observer re-reports the
-regions a drag moved.
+dividers are the window content's: they send no core command, because a
+drag paints the geometry the thresholds measure, and the next layout epoch
+re-measures the columns the drag moved.
 
 While the Settings screen is open it replaces the two columns
 (add-gui-settings-screen design D11): the sidebar sits at the left window
@@ -2104,8 +1702,9 @@ hello with this Client's; a different build identity alone no longer
 refuses, and the build identity is display only (the Settings rows show
 it). The refusal is `RemotePlayerErrorKind::OwnerMismatch`, code
 `remote-player.owner_mismatch`. The mismatch state
-answers key R (Restart) and key Q (Quit) and resolves presses on the
-reported `Attach` button regions against its own hit map. Dead-end states
+answers key R (Restart) and key Q (Quit), and a press on a Restart or Quit
+button reaches the campaign as a `GuiPointerAct` naming the button's own
+target (`AttachTargetId`), which the campaign resolves itself. Dead-end states
 park the window: they serve only `report_layout` (re-showing the state with
 its theme) and `Close`.
 
@@ -2140,10 +1739,10 @@ window, and the Client core supplies only its data and actions: the GUI
 Library panel is the first one
 ([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md),
 and `docs/architecture/interactive-surface-ledger.md` records it GUI-owned
-with no Surface state). Such a surface skips step 1, names no region in step
-3, mounts no leaf in step 4, and mounts only its `ComponentId` in step 5: its
-state is the window content's own, and the core supplies its data and its
-actions.
+with no Surface state). Such a surface skips step 1, names no `RegionTarget`
+in step 3, mounts no leaf in step 4, and mounts only its `ComponentId` in
+step 5: its state is the window content's own, and the core supplies its
+data and its actions.
 
 1. **Hold the interaction state once.** The surface's cursor, selection,
    viewport, and drafts live in `mbv-surfaces` as Surface state, shared by
@@ -2156,26 +1755,28 @@ actions.
    `GuiSectionBatch`, a `Section` variant, and — for a gated section — its
    mark row (`src/sections/marks.rs`) or its mark source. Keep text
 glyph-free.
-3. **Name its regions.** Add the target ids to `src/bridge/layout.rs`,
-   mirroring the surface's hit-target enum variant for variant, and a
-   `ListId` variant when the surface reports whole-row capacity.
-4. **Adapt the leaf.** Add a `GuiSurfaceLeaf` in `src/leaves.rs` that
-   resolves gestures against the reported regions and emits the same
-   semantic `Msg`s the TUI component's pointer path emits. A control whose
-   TUI target the GUI has not ported is a documented no-op, never a
+3. **Name its targets.** Add the target ids to `RegionTarget`
+   (`src/bridge/layout.rs`) when a pointer acts on the surface, and a
+   `ListId` variant when it reports whole-row capacity. There is no
+   region reporting and no core hit map: a press names its own target.
+4. **Adapt the leaf.** Add a `GuiSurfaceLeaf` in `src/leaves.rs` when the
+   core routes the surface's keys or pointer targets. The leaf emits the
+   same semantic `Msg`s the TUI component's pointer path emits. A control
+   whose TUI target the GUI has not ported is a documented no-op, never a
    wildcard.
 5. **Wire the core.** Mount the `ComponentId` in the core's `FocusStack`,
    hold the Surface state, adopt its projection once per emitted frame (as
-   `sync_queue_surface` does), and route keys and resolved gestures with
-   the leaf.
+   `sync_queue_surface` does), and route keys and pointer acts with the
+   leaf.
 6. **Paint it.** Add a component under `src/window/components/` that
-   paints the section, reports its list capacities and painted
-   regions through `LayoutReporter`, retracts on unmount, and mounts in
-   `src/window/app.rs`. Icons are Lucide only. Every control a pointer can reach
-   must keep a key chord (the `gui-client` spec: every action is reachable
-   from the keyboard).
+   paints the section, reports its list capacities through
+   `LayoutReporter` and retracts on unmount, and mounts in
+   `src/window/app.rs`. Every press is the control's own Dioxus handler,
+   which sends a `GuiPointerAct` naming the target it painted. Icons are
+   Lucide only. Every control a pointer can reach must keep a key chord
+   (the `gui-client` spec: every action is reachable from the keyboard).
 7. **Prove the contract.** Rust side, a nextest in `crates/mbv-gui/tests/`
-   for a mapping that is new (region-to-`Msg`, capacity applied). Window,
+   for a mapping that is new (target-to-`Msg`, capacity applied). Window,
    a headless test asserting the painted structure, not appearance.
 
 ## Tests and checks
@@ -2223,7 +1824,8 @@ one handling:
 ### Library Hero and list shared pieces
 
 Invariant 30 (`docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md`)
-governs these. `LibraryHeroFrame` is the only Hero layout, for Home, Music, Shows, Podcasts,
+governs these. The Hero's shared layout (`src/window/components/hero/frame.rs`)
+is the only Hero layout, for Home, Music, Shows, Podcasts,
 Audiobooks, Feeds, and Movies (gui-hero-design-polish D2). It paints, top to
 bottom: the backdrop layer, the header band, the detail block, and the bands.
 
@@ -2381,7 +1983,7 @@ on each projection without a fetch.
 
 The list reports the rows it paints through
 `GuiLibraryCommand::RowsInView { scope, ids }`
-(`crates/mbv-gui/src/window/library/list/geometry.rs`, `rows_in_view_ids`): the
+(`crates/mbv-gui/src/window/components/list/viewport/window.rs`, `rows_in_view_keys`): the
 painted
 window plus four rows of overscan either side, sent only when the set changes.
 `GuiRowArtScope` names the list the ids belong to — Home, Emby, Music,

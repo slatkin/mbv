@@ -1,0 +1,228 @@
+//! The glyphs a control paints (`gui-component-architecture` design D1, D2):
+//! the icon is data, never a consumer's `Element`, so a control cannot be
+//! handed its own markup. The glyph paints through the `window::icons` leaf
+//! parts, which stay where they are.
+//!
+//! A glyph's box and stroke are the two numbers an icon writes as its svg's
+//! `width`, `height`, and `stroke-width` attributes, which the window's icons
+//! resolve before usvg sees the subtree; no stylesheet token can carry them.
+//! Each look names its own [`GlyphPaint`], so the numbers live with the look
+//! that paints them and the stylesheet carries every other value.
+//!
+//! A glyph paints in the control's ink, and a look that paints its glyph apart
+//! from its label names the glyph's own token (`--control-glyph-ink`): the
+//! glyph rides in [`glyph_box`], which reads that token with the ink as its
+//! fallback.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::settings::GuiSettingsSection;
+use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
+use crate::window::icons::{
+    ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+    ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
+    Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw,
+    RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle, SkipBack,
+    SkipForward, SquarePen, SquarePlay, X, Zap,
+};
+
+/// A glyph's box and stroke: the svg attributes an icon paints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::window::components) struct GlyphPaint {
+    /// The svg's width and height, in CSS pixels.
+    pub size: u16,
+    /// The svg's stroke width, in the 24-unit view box.
+    pub stroke: f32,
+}
+
+/// The glyph a control paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlGlyph {
+    /// The list header's refresh.
+    Refresh,
+    /// The playback-target chooser's discovery refresh.
+    RefreshTargets,
+    /// The Library top bar's Home route.
+    Home,
+    /// The Library top bar's Playlists route.
+    Playlists,
+    /// The Library top bar's Settings route, and a Service mark's fallback.
+    Settings,
+    /// A text field's or the Queue filter's magnifier.
+    Search,
+    /// A queue's rename control.
+    Rename,
+    /// A single left chevron: a tab strip's previous-tabs control.
+    ChevronStepLeft,
+    /// A single right chevron: a tab strip's next-tabs control.
+    ChevronStepRight,
+    /// The Queue chooser's list mark, and a saved queue's source.
+    List,
+    /// A saved playlist's autosave-on indicator.
+    SaveOn,
+    /// A saved playlist's unsaved-changes mark.
+    SaveOff,
+    /// The attach screen's Restart control.
+    Restart,
+    /// The tree's Expand all.
+    ExpandAll,
+    /// The tree's Collapse all.
+    CollapseAll,
+    /// A field's clear control.
+    Close,
+    /// A filled Play.
+    Play,
+    /// A Shuffle.
+    Shuffle,
+    /// An Enqueue.
+    Plus,
+    /// A checkbox's check mark.
+    Check,
+    /// A closed node's toggle, and a pick button's menu mark.
+    ChevronDown,
+    /// An open node's toggle.
+    ChevronUp,
+    /// A fold control's left chevron.
+    ChevronLeft,
+    /// A fold control's right chevron.
+    ChevronsRight,
+    /// The player's Pause.
+    Pause,
+    /// The player's previous track.
+    SkipBack,
+    /// The player's next track.
+    SkipForward,
+    /// A stream chip's audio mark.
+    AudioLines,
+    /// A stream chip's video mark.
+    MonitorPlay,
+    /// A stream chip's subtitle mark.
+    ClosedCaption,
+    /// The local playback target's monitor.
+    Monitor,
+    /// A playback target's brand mark.
+    Brand(TargetBrand),
+    /// The Settings sidebar's Back control.
+    Back,
+    /// A Settings sidebar section's mark.
+    SettingsSection(GuiSettingsSection),
+}
+
+impl ControlGlyph {
+    /// The glyph, at `paint`'s box and stroke, with `class` merged into its svg
+    /// class list.
+    pub(in crate::window::components) fn paint(
+        self,
+        paint: GlyphPaint,
+        class: &'static str,
+    ) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::Refresh => rsx! { RefreshCcw { size, stroke_width: stroke, class } },
+            Self::RefreshTargets => {
+                rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
+            }
+            Self::Restart => rsx! { RotateCcw { size, stroke_width: stroke, class } },
+            Self::ExpandAll => rsx! { ChevronsUpDown { size, stroke_width: stroke, class } },
+            Self::CollapseAll => rsx! { ChevronsDownUp { size, stroke_width: stroke, class } },
+            Self::Close => rsx! { X { size, stroke_width: stroke, class } },
+            // A Play in this window is the filled triangle: its body takes the
+            // control's ink and its stroke adds nothing.
+            Self::Play => rsx! {
+                Play { size, stroke_width: 0.0, fill: "currentColor".to_owned(), class }
+            },
+            Self::Shuffle => rsx! { Shuffle { size, stroke_width: stroke, class } },
+            Self::Plus => rsx! { Plus { size, stroke_width: stroke, class } },
+            Self::Check => rsx! { Check { size, stroke_width: stroke, class } },
+            Self::ChevronDown => rsx! { ChevronDown { size, stroke_width: stroke, class } },
+            Self::ChevronUp => rsx! { ChevronUp { size, stroke_width: stroke, class } },
+            Self::ChevronLeft => rsx! { ChevronsLeft { size, stroke_width: stroke, class } },
+            Self::ChevronsRight => rsx! { ChevronsRight { size, stroke_width: stroke, class } },
+            // The player's glyphs are filled bodies drawn in the ink: the fill
+            // and the stroke paint the one colour.
+            Self::Pause => rsx! {
+                Pause { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::SkipBack => rsx! {
+                SkipBack { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::SkipForward => rsx! {
+                SkipForward { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            Self::AudioLines | Self::MonitorPlay | Self::ClosedCaption | Self::Monitor => {
+                self.media_glyph(paint, class)
+            }
+            Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
+            Self::Back => rsx! { ArrowLeft { size, stroke_width: stroke, class } },
+            Self::SettingsSection(section) => section_glyph(section, paint, class),
+            // The bars' routes, marks, and indicators paint their own family.
+            Self::Home
+            | Self::Playlists
+            | Self::Settings
+            | Self::Search
+            | Self::Rename
+            | Self::ChevronStepLeft
+            | Self::ChevronStepRight
+            | Self::List
+            | Self::SaveOn
+            | Self::SaveOff => self.band_glyph(paint, class),
+        }
+    }
+
+    /// The stream and playback-target marks.
+    fn media_glyph(self, paint: GlyphPaint, class: &'static str) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::AudioLines => rsx! { AudioLines { size, stroke_width: stroke, class } },
+            Self::MonitorPlay => rsx! { MonitorPlay { size, stroke_width: stroke, class } },
+            Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
+            _ => rsx! { Monitor { size, stroke_width: stroke, class } },
+        }
+    }
+
+    /// The bars' glyphs: the top bar's routes, the Queue header's marks, the
+    /// filter's magnifier, and the footer's save indicators.
+    fn band_glyph(self, paint: GlyphPaint, class: &'static str) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::Home => rsx! { House { size, stroke_width: stroke, class } },
+            Self::Playlists => rsx! { ListVideo { size, stroke_width: stroke, class } },
+            Self::Settings => rsx! { Settings { size, stroke_width: stroke, class } },
+            Self::Search => rsx! { Search { size, stroke_width: stroke, class } },
+            Self::Rename => rsx! { SquarePen { size, stroke_width: stroke, class } },
+            Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
+            Self::ChevronStepRight => rsx! { ChevronRight { size, stroke_width: stroke, class } },
+            Self::List => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+            Self::SaveOn => rsx! { SaveCheck { size, stroke_width: stroke, class } },
+            _ => rsx! { SaveOff { size, stroke_width: stroke, class } },
+        }
+    }
+}
+
+/// A glyph as a control paints it: the svg in the box the control gives it.
+/// The box carries the glyph's own ink where the look names one apart from the
+/// label's, and the control's ink otherwise.
+pub(super) fn glyph_box(glyph: Element) -> Element {
+    rsx! {
+        span { "data-control-glyph": "", {glyph} }
+    }
+}
+
+/// The Settings sidebar's section marks: the Lucide icon closest to each
+/// section, in the box the row hands it.
+fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static str) -> Element {
+    let GlyphPaint { size, stroke } = paint;
+    match section {
+        GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Session => rsx! { Clock { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Library => rsx! { Library { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Queue => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Mpv => rsx! { SquarePlay { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Feeds => rsx! { Rss { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Actions => rsx! { Zap { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Keys => rsx! { Keyboard { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Sessions => rsx! { Cast { size, stroke_width: stroke, class } },
+    }
+}

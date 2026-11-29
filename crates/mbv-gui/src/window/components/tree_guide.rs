@@ -22,9 +22,20 @@ use std::collections::HashSet;
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::list_row::{ROW_DIVIDER_PX, ROW_PADDING_PX, THUMB_WIDTH_PX};
 use crate::window::library::list::GeometryRow;
 use crate::window::theme::canvas_var;
+
+/// The top-level row's left and right padding, in logical pixels (design D2):
+/// the row host's own value, which the guide under a top-level parent follows.
+const ROW_PADDING_PX: f32 = 8.0;
+
+/// The thumb box's width in logical pixels (design D2): the top-level guide
+/// runs under the thumb's centre.
+const THUMB_WIDTH_PX: f32 = 72.0;
+
+/// The divider width under a top-level row, in logical pixels (design D3): a
+/// guide that starts on the row crosses it.
+const ROW_DIVIDER_PX: f32 = 1.0;
 
 /// A top-level parent's guide's left edge in the row box, in pixels (design
 /// D2): under the thumb's centre, so it follows the row padding and the thumb.

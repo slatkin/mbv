@@ -8,7 +8,6 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest, ShellRequest
 
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::{GuiOverlay, GuiOverlayProjection};
-use crate::gui_core::input::GuiInput;
 use mbv_client_core::{
     make_app_stub, make_items, make_remote_app_stub_with_cmd_rx, transport_client_capabilities,
 };
@@ -25,8 +24,8 @@ fn present_pending_modal(core: &mut GuiCore) {
 }
 
 /// One routed key, delivered through the GUI entry.
-fn gui_key(core: &mut GuiCore, input: GuiInput) -> bool {
-    core.route_gui_input(input, None)
+fn gui_key(core: &mut GuiCore, key: KeyEvent) -> bool {
+    core.route_gui_input(key, None)
 }
 
 /// One surface message, delivered through the GUI entry.
@@ -121,13 +120,13 @@ fn gui_context_z_toggles_the_panel_collapse() {
 
     assert!(!gui_key(
         &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('z'), KeyModifiers::NONE)),
+        KeyEvent::new(Key::Char('z'), KeyModifiers::NONE),
     ));
     assert!(core.gui.panel_toggles.collapsed);
 
     assert!(!gui_key(
         &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('z'), KeyModifiers::NONE)),
+        KeyEvent::new(Key::Char('z'), KeyModifiers::NONE),
     ));
     assert!(!core.gui.panel_toggles.collapsed);
 }
@@ -145,7 +144,7 @@ fn the_gui_panel_focus_chord_changes_no_panel_focus() {
 
     assert!(!gui_key(
         &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Right, KeyModifiers::CONTROL)),
+        KeyEvent::new(Key::Right, KeyModifiers::CONTROL),
     ));
 
     assert_eq!(core.app.effective_panel_focus(), PanelFocus::Queue);
@@ -161,7 +160,7 @@ fn gui_context_q_toggles_the_queue_fold() {
 
     assert!(!gui_key(
         &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('q'), KeyModifiers::NONE)),
+        KeyEvent::new(Key::Char('q'), KeyModifiers::NONE),
     ));
     assert!(core.gui.panel_toggles.queue_folded);
 }
@@ -186,7 +185,7 @@ fn gui_context_c_cycles_the_subtitle_track() {
 
     assert!(!gui_key(
         &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('c'), KeyModifiers::NONE)),
+        KeyEvent::new(Key::Char('c'), KeyModifiers::NONE),
     ));
 
     let after = core
@@ -203,7 +202,7 @@ fn gui_queue_filter_opens_types_and_closes() {
     let mut core = GuiCore::new(make_app_stub());
     core.app
         .set_client_capabilities_for_test(transport_client_capabilities());
-    let key = |c: char| GuiInput::Key(KeyEvent::new(Key::Char(c), KeyModifiers::NONE));
+    let key = |c: char| KeyEvent::new(Key::Char(c), KeyModifiers::NONE);
 
     gui_key(&mut core, key('/'));
     assert!(core.app.queue_filter_active());
@@ -212,16 +211,10 @@ fn gui_queue_filter_opens_types_and_closes() {
     gui_key(&mut core, key('b'));
     assert_eq!(core.app.queue_filter_text_for_test(), "ab");
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Backspace, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Backspace, KeyModifiers::NONE));
     assert_eq!(core.app.queue_filter_text_for_test(), "a");
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Esc, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Esc, KeyModifiers::NONE));
     assert!(!core.app.queue_filter_active());
     assert_eq!(core.app.queue_filter_text_for_test(), "");
 }
@@ -323,10 +316,7 @@ fn row_menu_enter_plays_the_cursor_row() {
         ))),
     );
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     assert_eq!(played_slot_ids(&cmd_rx), vec![row.raw()]);
     assert!(core.gui.overlay.is_none());
@@ -353,16 +343,10 @@ fn row_menu_two_stroke_dd_removes_the_row() {
         ))),
     );
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('d'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('d'), KeyModifiers::NONE));
     // The first stroke arms only.
     assert!(core.gui.overlay.is_some());
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('d'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('d'), KeyModifiers::NONE));
 
     let removed: Vec<u64> = cmd_rx
         .try_iter()
@@ -397,17 +381,11 @@ fn open_overlay_owns_the_keyboard() {
 
     // The GUI-only collapse chord is a menu-owned chord while the menu is
     // open: it drops, and the panel does not collapse.
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('z'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('z'), KeyModifiers::NONE));
     assert!(!core.gui.panel_toggles.collapsed);
     assert!(core.gui.overlay.is_some());
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Esc, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Esc, KeyModifiers::NONE));
     assert!(core.gui.overlay.is_none());
 }
 
@@ -436,14 +414,8 @@ fn track_popover_choose_sends_the_track_switch() {
     };
     assert_eq!(popover.cursor, 0, "the cursor starts on the chosen Off");
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Down, KeyModifiers::NONE)),
-    );
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Down, KeyModifiers::NONE));
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     let switched: Vec<i64> = cmd_rx
         .try_iter()
@@ -485,10 +457,7 @@ fn track_popover_drops_when_its_chips_disappear_review_u62_p2() {
     // The next chord reconciles the orphaned popover before the snapshot,
     // so it routes to its binding instead of being consumed by the open
     // overlay's key rules.
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('z'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('z'), KeyModifiers::NONE));
 
     assert!(core.gui.overlay.is_none());
     assert!(
@@ -512,14 +481,8 @@ fn seek_relative_request_matches_the_seek_chords() {
         .handle_playback_request(&PlaybackRequest::SeekRelative(-10.0));
     core.app
         .handle_playback_request(&PlaybackRequest::SeekRelative(30.0));
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char('['), KeyModifiers::NONE)),
-    );
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Char(']'), KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Char('['), KeyModifiers::NONE));
+    gui_key(&mut core, KeyEvent::new(Key::Char(']'), KeyModifiers::NONE));
 
     assert_eq!(seek_commands(&cmd_rx), vec![-10.0, 30.0, -10.0, 30.0]);
 }
@@ -542,7 +505,7 @@ fn gui_context_popover_chords_toggle_the_matching_popover() {
         status.sub_tracks = vec![(2, "Forced".to_string(), true)];
         status.sub_id = 0;
     });
-    let key = |c: char| GuiInput::Key(KeyEvent::new(Key::Char(c), KeyModifiers::NONE));
+    let key = |c: char| KeyEvent::new(Key::Char(c), KeyModifiers::NONE);
     let open_chip = |core: &GuiCore| match &core.gui.overlay {
         Some(GuiOverlay::TrackPopover(popover)) => Some(popover.chip),
         _ => None,
@@ -551,10 +514,7 @@ fn gui_context_popover_chords_toggle_the_matching_popover() {
     gui_key(&mut core, key('a'));
     assert_eq!(open_chip(&core), Some(TrackChipKind::Audio));
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Esc, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Esc, KeyModifiers::NONE));
     assert!(core.gui.overlay.is_none());
 
     gui_key(&mut core, key('s'));
@@ -592,10 +552,7 @@ fn queue_intent_clear_opens_the_confirm_overlay_and_enter_clears_the_queue() {
     assert_eq!(message, "Clear the queue?");
     assert_eq!(buttons.len(), 2);
 
-    gui_key(
-        &mut core,
-        GuiInput::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-    );
+    gui_key(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
 
     assert!(core.gui.overlay.is_none());
     let cleared = cmd_rx.try_recv().is_ok_and(|cmd| {
@@ -747,10 +704,7 @@ fn unannounced_loss_raises_the_gui_daemon_lost_dialog() {
     // rules bind no default answer, and Esc must not dismiss it back to a
     // dead Owner.
     for code in [Key::Esc, Key::Enter, Key::Char('x')] {
-        gui_key(
-            &mut core,
-            GuiInput::Key(KeyEvent::new(code, KeyModifiers::NONE)),
-        );
+        gui_key(&mut core, KeyEvent::new(code, KeyModifiers::NONE));
         assert!(core.gui.overlay_is_open(), "{code:?} left the dialog up");
     }
     // An outside press leaves it up too (the confirm modal's opposite: the

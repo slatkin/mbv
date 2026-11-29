@@ -5,18 +5,16 @@
 //! "unchanged". A section whose content can be absent carries an `Option`
 //! value, so `null` clears it.
 //!
-//! The Library list, detail, and row menu ride the batch as three gated
-//! sections, built in one Library pass (design D8).
+//! The Library section and its row menu ride the batch as two gated sections,
+//! built in one Library pass (design D6, D7).
 
 use super::frame::GuiAttachState;
 use super::frame::GuiPanelToggles;
 use super::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
-use super::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
-};
+use super::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
+use super::frame::list::GuiListFrame;
 use super::frame::overlay::GuiOverlayFrame;
-use super::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
-use super::frame::playlists::GuiPlaylistsFrame;
+use super::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use super::frame::queue::{GuiQueue, GuiQueueSummary};
 use super::frame::settings::GuiSettingsFrame;
 use super::frame::theme::GuiTheme;
@@ -53,12 +51,9 @@ pub struct GuiSectionBatch {
     pub panel: Option<GuiSection<GuiPanelToggles>>,
     /// The open menu or popover, `null` while none is open.
     pub overlay: Option<GuiSection<Option<GuiOverlayFrame>>>,
-    /// The transport band's facts, without the hover preview and without the
-    /// playhead facts (design D5: they ride the `playhead` anchor).
+    /// The transport band's facts, without the playhead facts (design D5:
+    /// they ride the `playhead` anchor).
     pub playback: Option<GuiSection<GuiQueuePlayback>>,
-    /// The scrubber's hover preview, `null` while the pointer is away from the
-    /// bar.
-    pub hover: Option<GuiSection<Option<GuiScrubberHover>>>,
     /// The Queue footer's status pills.
     pub footer: Option<GuiSection<GuiQueueFooter>>,
     /// The Status bar projection.
@@ -66,22 +61,19 @@ pub struct GuiSectionBatch {
     /// The live toasts the window paints as floating cards, oldest first
     /// (design D6 of `gui-floating-toasts`).
     pub toasts: Option<GuiSection<GuiToasts>>,
-    /// The Library list: the destination tabs and the active destination's list
-    /// part, `null` while no presented destination is active.
-    pub library_list: Option<GuiSection<Option<GuiLibraryList>>>,
-    /// The Library detail: the active destination's selection, Hero, Workspace,
-    /// and playing marks, `null` while no presented destination is active.
-    pub library_detail: Option<GuiSection<Option<GuiLibraryDetail>>>,
+    /// The Library section: the shown list's frame, the shown Hero, the
+    /// destination tabs, and the Status bar's location, `null` while no
+    /// destination presents one.
+    pub library: Option<GuiSection<Option<GuiLibrarySection>>>,
     /// The right-click item menu the window last opened, `null` while no
     /// destination is active or no row has named an item.
     pub row_menu: Option<GuiSection<Option<GuiLibraryRowMenuFrame>>>,
-    /// The Search section: the query the Library Status bar's field answers
-    /// and its rows, `null` while the field is closed.
-    pub search: Option<GuiSection<Option<GuiSearchFrame>>>,
+    /// The Search results' list frame, `null` while the field is closed.
+    pub search: Option<GuiSection<Option<GuiListFrame>>>,
     /// The Settings screen, `null` while the screen is closed.
     pub settings: Option<GuiSection<Option<GuiSettingsFrame>>>,
-    /// The Playlists screen, `null` while the screen is closed.
-    pub playlists: Option<GuiSection<Option<GuiPlaylistsFrame>>>,
+    /// The Playlists screen's list frame, `null` while the screen is closed.
+    pub playlists: Option<GuiSection<Option<GuiListFrame>>>,
     /// The playhead anchor (design D5): the position, runtime, paused state,
     /// and active slot at the send, from which the window predicts the
     /// position until the next anchor. The core sends one only on the anchor

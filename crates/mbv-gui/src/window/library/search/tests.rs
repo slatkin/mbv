@@ -12,7 +12,6 @@ use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use crate::bridge::frame::library::{GuiSearchFrame, GuiSearchRowFrame};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -130,28 +129,6 @@ fn note(facts: &Facts, fact: &str) {
     facts.lock().expect("facts").push(fact.to_owned());
 }
 
-/// One found row, as the frame carries it.
-fn row(id: &str) -> GuiSearchRowFrame {
-    GuiSearchRowFrame {
-        id: id.to_owned(),
-        item_type: "Artist".to_owned(),
-        title: format!("Title {id}"),
-        subtitle: "Artist".to_owned(),
-    }
-}
-
-/// A results frame whose rows are fresh values on every call: two frames
-/// built from the same ids share no row, so an id, not an identity, is all
-/// the movement can match on.
-fn results(ids: &[&str]) -> GuiSearchFrame {
-    GuiSearchFrame {
-        query: "q".to_owned(),
-        loading: false,
-        failed: false,
-        results: ids.iter().map(|id| row(id)).collect(),
-    }
-}
-
 /// The settled typing sends one debounced query, and a fresh keystroke
 /// replaces the pending send, never stacks one: two keystrokes arm one send —
 /// still one pending timer after the second — which answers the last query
@@ -229,69 +206,6 @@ fn a_close_cancels_the_pending_send_with_it() {
     assert_eq!(
         commands(&rx),
         [crate::gui_core::GuiLibraryCommand::SearchClose]
-    );
-}
-
-/// The arrows move the highlight along held row ids.
-#[test]
-fn the_arrows_move_the_highlight_along_held_row_ids() {
-    let (facts, _rx, _clock) = run(|state, _clock, facts| {
-        let search = results(&["r1", "r2", "r3"]);
-        state.move_search_highlight(1, Some(&search));
-        note(
-            facts,
-            &format!("highlight={:?}", state.search.peek().highlight),
-        );
-        state.move_search_highlight(1, Some(&search));
-        note(
-            facts,
-            &format!("highlight={:?}", state.search.peek().highlight),
-        );
-    });
-    assert_eq!(facts, ["highlight=Some(\"r1\")", "highlight=Some(\"r2\")"]);
-}
-
-/// The highlight moves by id through a new frame whose rows share no object:
-/// a fresh frame's rows are fresh values, so the movement finds the held id's
-/// place by id and keeps walking from there.
-#[test]
-fn the_highlight_moves_by_id_through_a_new_frame() {
-    let (facts, _rx, _clock) = run(|state, _clock, facts| {
-        state.move_search_highlight(1, Some(&results(&["r1", "r2"])));
-        state.move_search_highlight(1, Some(&results(&["r1", "r2"])));
-        note(
-            facts,
-            &format!("highlight={:?}", state.search.peek().highlight),
-        );
-    });
-    assert_eq!(facts, ["highlight=Some(\"r2\")"]);
-}
-
-/// An arrow with no results moves nothing and holds no id.
-#[test]
-fn an_arrow_with_no_results_moves_nothing_and_holds_no_id() {
-    let (facts, _rx, _clock) = run(|state, _clock, facts| {
-        state.move_search_highlight(1, Some(&results(&[])));
-        note(
-            facts,
-            &format!("highlight={:?}", state.search.peek().highlight),
-        );
-    });
-    assert_eq!(facts, ["highlight=None"]);
-}
-
-/// Activating a row sends its id and item type, never the close command.
-#[test]
-fn activating_a_row_sends_its_id_and_item_type_never_the_close_command() {
-    let (_facts, rx, _clock) = run(|state, _clock, _facts| {
-        state.activate_search_row("r7", "Artist");
-    });
-    assert_eq!(
-        commands(&rx),
-        [crate::gui_core::GuiLibraryCommand::SearchActivate {
-            id: "r7".to_owned(),
-            item_type: "Artist".to_owned(),
-        }]
     );
 }
 

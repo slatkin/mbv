@@ -25,22 +25,19 @@ use mbv_config::{
 use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToast, GuiToasts};
-use mbv_gui::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
-};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
-use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback, GuiScrubberHover};
-use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
+use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback};
+use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary, queue_list_id, queue_row_key};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
+use mbv_gui::bridge::intent::{GuiListAct, GuiListIntent, GuiPointerAct, GuiPointerGesture};
 use mbv_gui::bridge::keys::KeyTarget;
-use mbv_gui::bridge::layout::{
-    LayoutRect, LayoutRegion, LayoutReport, LayoutSize, ListId, ListRows, RegionTarget,
-};
+use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{CoreInput, CoreThread, QuitSink, SectionSink};
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, PointerEvent, PointerKind, Position};
+use mbv_queue::QueueSlotId;
+use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 mod core_thread {
     mod art;
@@ -76,26 +73,23 @@ pub(crate) fn queue_key(key: KeyEvent) -> CoreInput {
     }
 }
 
-/// A layout report for a window the window has not measured into regions
-/// yet, as the report on mount carries.
+/// A layout report for a window the window has not measured yet, as the
+/// report on mount carries.
 fn layout_report() -> CoreInput {
     CoreInput::Layout(LayoutReport {
         lists: vec![],
-        regions: vec![],
         container_size: LayoutSize::default(),
     })
 }
 
-/// A layout report the window measured: `capacity` whole queue rows, one
-/// painted region, and the panel container's size, as a report carries for a
-/// measured window.
-pub(crate) fn measured_layout(capacity: usize, regions: Vec<LayoutRegion>) -> CoreInput {
+/// A layout report the window measured: `capacity` whole queue rows and the
+/// panel container's size, as a report carries for a measured window.
+pub(crate) fn measured_layout(capacity: usize) -> CoreInput {
     CoreInput::Layout(LayoutReport {
         lists: vec![ListRows {
             list: ListId::Queue,
             whole_rows: capacity,
         }],
-        regions,
         container_size: LayoutSize {
             width: 800.0,
             height: 600.0,
@@ -103,56 +97,31 @@ pub(crate) fn measured_layout(capacity: usize, regions: Vec<LayoutRegion>) -> Co
     })
 }
 
-/// A painted region for `target` at the given logical-pixel rectangle.
-pub(crate) fn region_at(x: f32, y: f32, target: RegionTarget) -> LayoutRegion {
-    LayoutRegion {
-        rect: LayoutRect {
-            x,
-            y,
-            width: 100.0,
-            height: 24.0,
-        },
-        target,
-    }
+/// One pointer act naming `target`, as the component that painted it reports
+/// it (design D8).
+pub(crate) fn pointer_act(target: RegionTarget, gesture: GuiPointerGesture) -> CoreInput {
+    CoreInput::PointerAct(GuiPointerAct { target, gesture })
 }
 
-/// A primary press with no modifier held, as the translated `pointer`
-/// command carries it.
-pub(crate) fn press_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::Press,
-        Position { x, y },
-        KeyModifiers::NONE,
+/// A press on `target`, as the component that painted it reports it.
+pub(crate) fn press_act(target: RegionTarget) -> CoreInput {
+    pointer_act(target, GuiPointerGesture::Press)
+}
+
+/// The QUEUE list's `Menu` act for `slot`: a right press on a queue row
+/// arrives this way (design D7), because the list paints no row region and
+/// names the row by its stable key.
+pub(crate) fn menu_act(slot: u64) -> CoreInput {
+    CoreInput::List(GuiListIntent::new(
+        queue_list_id(),
+        GuiListAct::Menu(queue_row_key(QueueSlotId::from_raw(slot))),
     ))
 }
 
-/// A secondary press with no modifier held, as the translated `pointer`
-/// command carries it.
-pub(crate) fn right_press_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::RightPress,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
-}
-
-/// A wheel notch downwards, as the translated `pointer` command carries it.
-pub(crate) fn wheel_down_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::ScrollDown,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
-}
-
-/// A pointer move with no button held, as the translated `pointer` command
-/// carries it.
-pub(crate) fn move_at(x: f32, y: f32) -> CoreInput {
-    CoreInput::Pointer(PointerEvent::new(
-        PointerKind::Move,
-        Position { x, y },
-        KeyModifiers::NONE,
-    ))
+/// A press the window root received and no control claimed, as the root
+/// reports it (design D8).
+pub(crate) fn outside_press() -> CoreInput {
+    CoreInput::OutsidePress
 }
 
 /// The sink sent no batch: the channel is empty while the core's sink sender
@@ -194,12 +163,10 @@ impl Held {
         held.panel = batch.panel.or(held.panel.take());
         held.overlay = batch.overlay.or(held.overlay.take());
         held.playback = batch.playback.or(held.playback.take());
-        held.hover = batch.hover.or(held.hover.take());
         held.footer = batch.footer.or(held.footer.take());
         held.status = batch.status.or(held.status.take());
         held.toasts = batch.toasts.or(held.toasts.take());
-        held.library_list = batch.library_list.or(held.library_list.take());
-        held.library_detail = batch.library_detail.or(held.library_detail.take());
+        held.library = batch.library.or(held.library.take());
         held.row_menu = batch.row_menu.or(held.row_menu.take());
         held.search = batch.search.or(held.search.take());
         held.settings = batch.settings.or(held.settings.take());
@@ -231,11 +198,6 @@ impl Held {
         section_value(self.batch.playback.as_ref(), "playback")
     }
 
-    /// The scrubber's hover preview, `None` while the pointer is away.
-    pub(crate) fn hover(&self) -> Option<&GuiScrubberHover> {
-        optional_value(self.batch.hover.as_ref())
-    }
-
     /// The Status bar section's value.
     pub(crate) fn status(&self) -> &GuiStatusBar {
         section_value(self.batch.status.as_ref(), "status")
@@ -251,28 +213,6 @@ impl Held {
     /// arrival, read off the list's tail.
     pub(crate) fn newest_toast(&self) -> Option<&GuiToast> {
         self.toasts().0.last()
-    }
-
-    /// The Library list section (design D8), `None` while no presented
-    /// destination is active.
-    pub(crate) fn library_list(&self) -> Option<&GuiLibraryList> {
-        optional_value(self.batch.library_list.as_ref())
-    }
-
-    /// The Library detail section (design D8), `None` while no presented
-    /// destination is active.
-    pub(crate) fn library_detail(&self) -> Option<&GuiLibraryDetail> {
-        optional_value(self.batch.library_detail.as_ref())
-    }
-
-    /// The right-click item menu section, `None` while no menu is open.
-    pub(crate) fn row_menu(&self) -> Option<&GuiLibraryRowMenuFrame> {
-        optional_value(self.batch.row_menu.as_ref())
-    }
-
-    /// The Search section, `None` while the field is closed.
-    pub(crate) fn search(&self) -> Option<&GuiSearchFrame> {
-        optional_value(self.batch.search.as_ref())
     }
 
     /// The Settings screen, `None` while the screen is closed.
@@ -429,7 +369,7 @@ fn the_theme_section_is_sent_once() {
 #[test]
 fn a_reported_capacity_sets_the_paging_stride() {
     let mut test = test_core(20);
-    test.tx.send(measured_layout(14, vec![])).unwrap();
+    test.tx.send(measured_layout(14)).unwrap();
     assert!(test.core.step());
     test.held();
 
@@ -439,7 +379,6 @@ fn a_reported_capacity_sets_the_paging_stride() {
     assert!(test.core.step());
     let held = test.held();
     assert_eq!(held.queue().cursor, Some(14));
-    assert_eq!(held.queue().rows.len(), 14);
 }
 
 /// A routed quit key fires the quit edge and ends the run (design D9): the

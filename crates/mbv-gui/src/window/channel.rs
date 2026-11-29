@@ -9,11 +9,13 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
+use dioxus_native::prelude::Callback;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
-use mbv_ui_msg::{KeyEvent, PointerEvent};
+use mbv_ui_msg::KeyEvent;
 
+use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct, GuiPointerGesture};
 use crate::bridge::keys::KeyTarget;
-use crate::bridge::layout::LayoutReport;
+use crate::bridge::layout::{LayoutReport, RegionTarget};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
@@ -103,15 +105,22 @@ impl CoreLink {
         self.push(CoreInput::Key { key, target }, "key");
     }
 
-    /// The `pointer` command (D4): the already-translated neutral event. The
-    /// input layer (D8) sends only a pointer the neutral vocabulary can
-    /// represent; an unrepresentable one drops there.
-    pub fn pointer(&self, pointer: PointerEvent) {
-        self.push(CoreInput::Pointer(pointer), "pointer");
+    /// The pointer-activity command (D8): a pointer event that names no
+    /// target — a move, a release, a cancel, a leave, or a wheel. Its one
+    /// effect is the prefix-mode disarm every pointer event applies.
+    pub fn pointer_activity(&self) {
+        self.push(CoreInput::PointerActivity, "pointer_activity");
+    }
+
+    /// The outside-press command (D8): a press or right press the window root
+    /// received and no control claimed. It disarms prefix mode and closes an
+    /// open overlay, if any.
+    pub fn outside_press(&self) {
+        self.push(CoreInput::OutsidePress, "outside_press");
     }
 
     /// The `report_layout` command (D4): the report applies to the Surface
-    /// state's capacity and hit map; it marks no section and forces no batch.
+    /// state's capacity; it marks no section and forces no batch.
     pub fn layout(&self, report: LayoutReport) {
         self.push(CoreInput::Layout(report), "layout");
     }
@@ -144,6 +153,24 @@ impl CoreLink {
         );
     }
 
+    /// One neutral list act (design D7 of `gui-component-architecture`): the
+    /// window sends the list and the row identity, never a destination.
+    pub fn list(&self, intent: GuiListIntent) {
+        self.push(CoreInput::List(intent), "list");
+    }
+
+    /// One neutral Hero act (design D7): the window sends the Hero's list and
+    /// the act, never a destination.
+    pub fn hero(&self, intent: GuiHeroIntent) {
+        self.push(CoreInput::Hero(intent), "hero");
+    }
+
+    /// One pointer act (design D8): the component sends the semantic target
+    /// it painted and the gesture, never a point.
+    pub fn pointer_act(&self, act: GuiPointerAct) {
+        self.push(CoreInput::PointerAct(act), "pointer_act");
+    }
+
     /// The `sync` command (D4): the window asks for a full snapshot once its
     /// section listener is subscribed.
     pub fn sync(&self) {
@@ -160,4 +187,23 @@ impl CoreLink {
             );
         }
     }
+}
+
+/// The press one painted control sends (design D8, task 10.4): the control
+/// names the target it painted, and the core runs the per-target handling the
+/// hit map reaches today, so no point is resolved for it. A control that sends
+/// its act reports no region: the core has no dedupe, and a region beside the
+/// act would let the hit map dispatch the same press a second time. A tree with
+/// no link — a headless test paints none — sends nothing.
+pub(in crate::window) fn press_act(
+    link: Option<CoreLink>,
+    target: RegionTarget,
+) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
 }

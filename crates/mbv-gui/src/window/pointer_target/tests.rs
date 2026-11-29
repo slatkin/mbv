@@ -3,6 +3,7 @@
 //! sleeps, or reaches the core.
 
 use super::{PointerAncestor, PointerList, PointerTarget, PointerZone, pointer_target};
+use crate::bridge::frame::list::GuiListId;
 
 /// One ancestor of the hovered node, as its marker values.
 fn ancestor<'a>(
@@ -25,7 +26,7 @@ fn a_row_inside_a_list_inside_the_library_zone_names_all_three() {
     let chain = [
         plain(),
         ancestor(None, None, Some("artist-1")),
-        ancestor(None, Some("music"), None),
+        ancestor(None, Some("music-1"), None),
         ancestor(Some("library"), None, None),
         plain(),
     ];
@@ -34,7 +35,7 @@ fn a_row_inside_a_list_inside_the_library_zone_names_all_three() {
         pointer_target(&chain),
         PointerTarget {
             zone: Some(PointerZone::Library),
-            list: Some(PointerList::Music),
+            list: Some(PointerList::Neutral(GuiListId::new("music-1"))),
             row: Some("artist-1".to_owned()),
         }
     );
@@ -76,7 +77,7 @@ fn a_row_chrome_child_resolves_to_its_row() {
         plain(),
         plain(),
         ancestor(None, None, Some("track-2")),
-        ancestor(None, Some("tracklist"), None),
+        ancestor(None, Some("album-1-tracks"), None),
         ancestor(Some("library"), None, None),
     ];
 
@@ -84,7 +85,7 @@ fn a_row_chrome_child_resolves_to_its_row() {
         pointer_target(&chain),
         PointerTarget {
             zone: Some(PointerZone::Library),
-            list: Some(PointerList::Tracklist),
+            list: Some(PointerList::Neutral(GuiListId::new("album-1-tracks"))),
             row: Some("track-2".to_owned()),
         }
     );

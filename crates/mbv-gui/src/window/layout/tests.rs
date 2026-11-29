@@ -1,13 +1,12 @@
 //! Tests of the layout reporter's merge (D9): the port's ordering contract —
 //! the merged report carries the contributions in key-insertion order, the
-//! TypeScript module's `Map` order, so a key registered later paints over an
-//! earlier key's regions in the core's hit map (the hit map's last push
-//! wins) — and the re-set semantics: re-reporting an existing key updates it
-//! in place instead of moving it last. Headless documents whose root built
-//! the reporter over a recorded channel; no window, no sleep. The last four
-//! tests cover the re-measure (D9, D12): the window's own poll, resolve, and
-//! presented-frame sequence, run headless, must leave the measured size and the
-//! measured region at the values the window lays out — at the mount, after a
+//! TypeScript module's `Map` order, so a key registered later merges after an
+//! earlier key's rows — and the re-set semantics: re-reporting an existing key
+//! updates it in place instead of moving it last. Headless documents whose
+//! root built the reporter over a recorded channel; no window, no sleep. The
+//! last four tests cover the re-measure (D9, D12): the window's own poll,
+//! resolve, and presented-frame sequence, run headless, must leave the
+//! measured size at the value the window lays out — at the mount, after a
 //! resize, after a change no trigger names, when a frame resolved before the
 //! change, and never again once settled.
 
@@ -18,36 +17,27 @@ use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
+use bytes::Bytes;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::{
     LayoutContribution, LayoutEpoch, LayoutKey, LayoutReporter, carries_unresolved_change,
-    element_region, frame_carries_change, note_presented_frame, track_container_size,
-    use_layout_reporter,
+    frame_carries_change, note_presented_frame, track_container_size, use_layout_reporter,
 };
 use crate::art::ArtResponse;
-use crate::bridge::layout::{
-    LayoutRect, LayoutRegion, LayoutReport, LayoutSize, QueuePlaybackTargetId, QueueTargetId,
-    RegionTarget,
-};
+use crate::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::net::{MbvNetProvider, NetLoads};
 
-/// One region's contribution under a distinct target, so the assertions can
-/// tell the keys apart.
-fn contribution(target: RegionTarget) -> LayoutContribution {
+/// One Queue capacity contribution, so the assertions can tell the keys
+/// apart.
+fn contribution(whole_rows: usize) -> LayoutContribution {
     LayoutContribution {
-        lists: Vec::new(),
-        regions: vec![LayoutRegion {
-            rect: LayoutRect {
-                x: 0.0,
-                y: 0.0,
-                width: 10.0,
-                height: 10.0,
-            },
-            target,
+        lists: vec![ListRows {
+            list: ListId::Queue,
+            whole_rows,
         }],
     }
 }
@@ -123,62 +113,34 @@ fn last_layout(inputs: &mpsc::Receiver<CoreInput>) -> LayoutReport {
     last.expect("the reporter sent a layout report")
 }
 
-/// The merged report's targets, in merge order.
-fn merged_targets(report: &LayoutReport) -> Vec<RegionTarget> {
-    report.regions.iter().map(|region| region.target).collect()
+/// The merged report's Queue capacities, in merge order.
+fn merged_rows(report: &LayoutReport) -> Vec<usize> {
+    report.lists.iter().map(|rows| rows.whole_rows).collect()
 }
 
 /// Contract (D9): the merged report carries the contributions in
 /// key-insertion order — the TypeScript `Map`'s order, not the process's
 /// hash order — and a re-report of an existing key updates it in place
 /// instead of moving it last. The chooser's key is registered second and
-/// must keep merging last over the surface's regions, so a press on a
-/// chooser row resolves to the row, never to the region beneath it.
+/// must keep merging last over the surface's rows.
 #[test]
 fn the_merged_report_keeps_key_insertion_order_across_a_reset() {
     let (mut doc, mut reporter, inputs) = built_reporter();
 
     let surface = LayoutKey::next();
     let chooser = LayoutKey::next();
-    reporter.report_layout(
-        surface,
-        contribution(RegionTarget::QueuePlayback(
-            QueuePlaybackTargetId::VisualSlot,
-        )),
-    );
-    reporter.report_layout(
-        chooser,
-        contribution(RegionTarget::QueuePlayback(
-            QueuePlaybackTargetId::TargetChoice(0),
-        )),
-    );
+    reporter.report_layout(surface, contribution(3));
+    reporter.report_layout(chooser, contribution(5));
     poll_until_idle(&mut doc);
 
-    let report = last_layout(&inputs);
-    assert_eq!(
-        merged_targets(&report),
-        vec![
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::VisualSlot),
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(0)),
-        ]
-    );
+    assert_eq!(merged_rows(&last_layout(&inputs)), vec![3, 5]);
 
     // A re-set updates in place (the `Map`'s `set`): the surface key keeps
     // its position, so the chooser's rows still merge last.
-    reporter.report_layout(
-        surface,
-        contribution(RegionTarget::Queue(QueueTargetId::Slot(1))),
-    );
+    reporter.report_layout(surface, contribution(7));
     poll_until_idle(&mut doc);
 
-    let report = last_layout(&inputs);
-    assert_eq!(
-        merged_targets(&report),
-        vec![
-            RegionTarget::Queue(QueueTargetId::Slot(1)),
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(0)),
-        ]
-    );
+    assert_eq!(merged_rows(&last_layout(&inputs)), vec![7, 5]);
 }
 
 /// What the measuring root hands the test: the epoch the drain bumps, the
@@ -194,15 +156,14 @@ struct MeasureHandoff {
 #[derive(Clone)]
 struct MeasureProps {
     handoff: Rc<RefCell<MeasureHandoff>>,
-    regions: Rc<RefCell<Option<LayoutRegion>>>,
 }
 
 /// The measuring root: the window's own container effect over the window's own
-/// epoch, and a region effect shaped like every component's. The box fills the
-/// viewport; `half` is the fact a batch writes (a panel state, a destination, a
-/// row set), and it resizes both the box and its child.
+/// epoch. The box fills the viewport; `half` is the fact a batch writes (a
+/// panel state, a destination, a row set), and it resizes both the box and its
+/// child.
 fn measuring_app(props: MeasureProps) -> Element {
-    let MeasureProps { handoff, regions } = props;
+    let MeasureProps { handoff } = props;
     let epoch = use_hook(LayoutEpoch::new);
     provide_context(epoch);
     let container: Signal<LayoutSize> = use_signal(LayoutSize::default);
@@ -210,19 +171,6 @@ fn measuring_app(props: MeasureProps) -> Element {
     track_container_size(container_mounted, container);
     let half = use_signal(|| false);
     let mut child_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    let epoch_signal = epoch.0;
-    use_effect(move || {
-        let _epoch = epoch_signal.cloned();
-        let mounted = child_mounted.cloned();
-        let regions = Rc::clone(&regions);
-        spawn(async move {
-            let Some(mounted) = mounted else {
-                return;
-            };
-            let region = element_region(&mounted, RegionTarget::Queue(QueueTargetId::Filter)).await;
-            *regions.borrow_mut() = region;
-        });
-    });
     let mut handoff = handoff.borrow_mut();
     handoff.epoch.replace(epoch);
     handoff.container.replace(container);
@@ -246,14 +194,12 @@ fn measuring_app(props: MeasureProps) -> Element {
 }
 
 /// The measuring window: the document, the epoch its drain bumps, the container
-/// signal its effect writes, the batch's stand-in signal, and the child's
-/// measured region.
+/// signal its effect writes, and the batch's stand-in signal.
 struct MeasuringWindow {
     doc: DioxusDocument,
     epoch: LayoutEpoch,
     container: Signal<LayoutSize>,
     half: Signal<bool>,
-    regions: Rc<RefCell<Option<LayoutRegion>>>,
     /// Whether a viewport change landed since the last presented frame, as the
     /// launch copy tracks it.
     viewport_changed: bool,
@@ -265,13 +211,11 @@ impl MeasuringWindow {
     /// and the measure follows.
     fn built(width: u32, height: u32) -> Self {
         let handoff = Rc::new(RefCell::new(MeasureHandoff::default()));
-        let regions = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
                 measuring_app,
                 MeasureProps {
                     handoff: Rc::clone(&handoff),
-                    regions: Rc::clone(&regions),
                 },
             ),
             DocumentConfig {
@@ -287,7 +231,6 @@ impl MeasuringWindow {
                 .container
                 .expect("the root handed the container signal over"),
             half: taken.half.expect("the root handed the toggle over"),
-            regions,
             viewport_changed: false,
             doc,
         };
@@ -341,11 +284,6 @@ impl MeasuringWindow {
         self.doc.vdom.in_runtime(move || container.cloned())
     }
 
-    /// The child box's measured region.
-    fn region(&self) -> LayoutRegion {
-        (*self.regions.borrow()).expect("the region effect measured the child")
-    }
-
     /// Whether the tree still holds a change no frame has resolved.
     fn carries_a_change(&self) -> bool {
         carries_unresolved_change(&self.doc.inner.borrow())
@@ -353,10 +291,10 @@ impl MeasuringWindow {
 }
 
 /// Contract (live run of the resize defect, D9, D12): after a resize the
-/// container's measured size and its child's region are the values the window
-/// now lays out. Blitz applies the new viewport without touching the tree, so
-/// only the frame that resolved the change reports it; a measure taken on the
-/// viewport event itself reads the old layout and changes nothing.
+/// container's measured size is the value the window now lays out. Blitz
+/// applies the new viewport without touching the tree, so only the frame that
+/// resolved the change reports it; a measure taken on the viewport event
+/// itself reads the old layout and changes nothing.
 #[test]
 fn a_resize_leaves_the_measurements_at_the_resolved_size() {
     let mut window = MeasuringWindow::built(1200, 900);
@@ -378,8 +316,6 @@ fn a_resize_leaves_the_measurements_at_the_resolved_size() {
             height: 610.0
         }
     );
-    let region = window.region();
-    assert_eq!((region.rect.width, region.rect.height), (410.0, 610.0));
 }
 
 /// Contract (D9): a change no trigger names — a non-queue section batch, a
@@ -402,8 +338,6 @@ fn a_change_no_trigger_names_leaves_the_measurements_at_the_resolved_size() {
             height: 450.0
         }
     );
-    let region = window.region();
-    assert_eq!((region.rect.width, region.rect.height), (600.0, 450.0));
 }
 
 /// Contract (review of `f297509bb`, D12): a frame whose resolve predates a
@@ -590,7 +524,7 @@ impl ImageWindow {
         match self.core.try_recv() {
             Ok(CoreInput::Art(request)) => (request.reply)(ArtResponse::Found {
                 mime: "image/png",
-                bytes,
+                bytes: Bytes::from(bytes),
             }),
             other => panic!("the image load reached the core as an art request: {other:?}"),
         }
@@ -609,7 +543,7 @@ impl ImageWindow {
 /// the same resolve lays out again — so the change fact a frame reads before
 /// that resolve sees nothing; the net answer's own note is what makes the frame
 /// report the change and measure the new layout. Without it the `w-fit` slot
-/// keeps its pre-image rect, and its hit regions with it.
+/// keeps its pre-image rect.
 #[test]
 fn an_image_arrival_leaves_the_box_it_sizes_measured_at_its_size() {
     let mut window = ImageWindow::built();

@@ -22,16 +22,14 @@ use mbv_client_core::{
 use mbv_config::owner_lock_path;
 use mbv_daemon::{SignalOwnerError, signal_owner};
 use mbv_remote_player::RemotePlayerError;
-use mbv_surfaces::HitMap;
-use mbv_surfaces::gesture::{PointerGesture, PointerGestureState};
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, PointerEvent, Position};
+use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::theme::GuiTheme;
-use crate::bridge::layout::{AttachTargetId, RegionTarget, hit_map};
+use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use crate::bridge::layout::{AttachTargetId, RegionTarget};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use crate::core_thread::{CoreInput, QuitSink, SectionSink};
-use crate::leaves::gesture_point;
 use crate::sections::SentRevisions;
 
 /// The wait between the shutting-down Owner's polls, as the TUI's run waits
@@ -124,13 +122,6 @@ pub struct AttachCampaign<'a> {
     /// The wait between the shutting-down Owner's polls. Production keeps
     /// `OWNER_WAIT_POLL`; the tests zero it, so a poll step never blocks.
     poll_interval: Duration,
-    /// The recognized pointer gestures over the window's logical points, the
-    /// same recognizer the attached slice routes with (design D4). It lives
-    /// across the campaign so a double-click pair is one gesture.
-    gestures: PointerGestureState<Position>,
-    /// The painted regions of the last report the mismatch state received
-    /// (design D4): the Restart and Quit buttons a press resolves against.
-    regions: HitMap<RegionTarget>,
     /// The revisions the campaign has sent (design D4): the attach revision
     /// steps on each state change, and the theme revision steps when the
     /// palette differs from the last one sent.
@@ -155,8 +146,6 @@ impl<'a> AttachCampaign<'a> {
             quit,
             steps,
             poll_interval: OWNER_WAIT_POLL,
-            gestures: PointerGestureState::new(),
-            regions: HitMap::new(),
             sent: SentRevisions::default(),
             theme_value: None,
         }
@@ -278,11 +267,15 @@ impl<'a> AttachCampaign<'a> {
             Ok(
                 CoreInput::Layout(_)
                 | CoreInput::Key { .. }
-                | CoreInput::Pointer(_)
                 | CoreInput::Wake
+                | CoreInput::PointerActivity
+                | CoreInput::OutsidePress
                 | CoreInput::Library(_)
                 | CoreInput::Settings(_)
-                | CoreInput::Playlists(_),
+                | CoreInput::Playlists(_)
+                | CoreInput::List(_)
+                | CoreInput::Hero(_)
+                | CoreInput::PointerAct(_),
             )
             | Err(RecvTimeoutError::Timeout) => {}
         }
@@ -300,8 +293,8 @@ impl<'a> AttachCampaign<'a> {
     }
 
     /// Shows the mismatch state and waits for the user's Restart or Quit —
-    /// key R and key Q, or a press on the reported button regions (design
-    /// D9). Any other chord resolves to nothing: the window is not the TUI's
+    /// key R and key Q, or a press on a button the window names (design D9).
+    /// Any other chord resolves to nothing: the window is not the TUI's
     /// read-line prompt, where any other line quits.
     fn mismatch_prompt(
         &mut self,
@@ -314,17 +307,16 @@ impl<'a> AttachCampaign<'a> {
         self.show(&mismatch);
         loop {
             match self.rx.recv() {
-                Ok(CoreInput::Layout(report)) => {
-                    self.regions = hit_map(&report.regions);
-                }
                 Ok(CoreInput::Sync) => self.send(&mismatch),
                 Ok(CoreInput::Key { key, .. }) => {
                     if let Some(outcome) = mismatch_key(key) {
                         return self.prompt_outcome(outcome, restart_requested);
                     }
                 }
-                Ok(CoreInput::Pointer(event)) => {
-                    if let Some(outcome) = self.mismatch_pointer(event) {
+                // The window's own pointer act names the button it painted
+                // (design D8), so the campaign resolves no point for it.
+                Ok(CoreInput::PointerAct(act)) => {
+                    if let Some(outcome) = mismatch_pointer_act(act) {
                         return self.prompt_outcome(outcome, restart_requested);
                     }
                 }
@@ -334,10 +326,15 @@ impl<'a> AttachCampaign<'a> {
                 // responder is left open before the attach.
                 Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
                 Ok(
-                    CoreInput::Wake
+                    CoreInput::Layout(_)
+                    | CoreInput::Wake
+                    | CoreInput::PointerActivity
+                    | CoreInput::OutsidePress
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_),
+                    | CoreInput::Playlists(_)
+                    | CoreInput::List(_)
+                    | CoreInput::Hero(_),
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
@@ -371,32 +368,6 @@ impl<'a> AttachCampaign<'a> {
         }
     }
 
-    /// The prompt choice a pointer gesture makes (design D9): a press on a
-    /// reported Restart or Quit button region, resolved against the hit map
-    /// of the last report the mismatch state received. A press on no reported
-    /// region resolves to nothing (`client-interaction-core`: pointer targets
-    /// resolve from a semantic hit map).
-    fn mismatch_pointer(&mut self, event: PointerEvent) -> Option<PromptOutcome> {
-        let gesture =
-            self.gestures
-                .recognize(event.kind, event.modifiers, event.position, Instant::now())?;
-        let point = gesture_point(&gesture)?;
-        // A left press acts, the second press of a double-click pair
-        // included, exactly as the TUI's transport glyphs do; a right click
-        // and the wheel resolve to nothing.
-        if !matches!(
-            gesture,
-            PointerGesture::Click { .. } | PointerGesture::DoubleClick(_)
-        ) {
-            return None;
-        }
-        match self.regions.resolve(point) {
-            Some(RegionTarget::Attach(AttachTargetId::Restart)) => Some(PromptOutcome::Restart),
-            Some(RegionTarget::Attach(AttachTargetId::Quit)) => Some(PromptOutcome::Quit),
-            _ => None,
-        }
-    }
-
     /// Parks the window in a state that answers nothing (design D9): the run
     /// ends only when the window closes — the close arrives as a
     /// [`CoreInput::Close`], and a channel that ends without one means the
@@ -422,11 +393,15 @@ impl<'a> AttachCampaign<'a> {
                 Ok(
                     CoreInput::Layout(_)
                     | CoreInput::Key { .. }
-                    | CoreInput::Pointer(_)
                     | CoreInput::Wake
+                    | CoreInput::PointerActivity
+                    | CoreInput::OutsidePress
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_),
+                    | CoreInput::Playlists(_)
+                    | CoreInput::List(_)
+                    | CoreInput::Hero(_)
+                    | CoreInput::PointerAct(_),
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
@@ -476,9 +451,26 @@ impl std::fmt::Debug for AttachCampaign<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AttachCampaign")
             .field("poll_interval", &self.poll_interval)
-            .field("regions", &self.regions.len())
             .field("sent", &self.sent)
             .finish_non_exhaustive()
+    }
+}
+
+/// The prompt choice a pointer act makes (design D8): the component named the
+/// Restart or Quit button it painted. A left press acts, the second press of a
+/// double-click pair included; a right press, a wheel, and a seek resolve to
+/// nothing.
+fn mismatch_pointer_act(act: GuiPointerAct) -> Option<PromptOutcome> {
+    if !matches!(
+        act.gesture,
+        GuiPointerGesture::Press | GuiPointerGesture::DoubleClick
+    ) {
+        return None;
+    }
+    match act.target {
+        RegionTarget::Attach(AttachTargetId::Restart) => Some(PromptOutcome::Restart),
+        RegionTarget::Attach(AttachTargetId::Quit) => Some(PromptOutcome::Quit),
+        _ => None,
     }
 }
 

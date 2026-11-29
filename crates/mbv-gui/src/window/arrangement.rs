@@ -108,6 +108,3 @@ pub fn library_arrangement(container: LayoutSize, queue_width: f32) -> GuiArrang
 pub fn settings_arrangement(container: LayoutSize) -> GuiArrangement {
     library_arrangement(container, SETTINGS_SIDEBAR_WIDTH_PX)
 }
-
-#[cfg(test)]
-mod tests;

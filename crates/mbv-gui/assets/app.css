@@ -237,6 +237,1287 @@
 	--ef-red: var(--canvas-destructive); /* the parent line, a destructive entry */
 }
 
+/* The list's look tokens (gui-component-architecture design D10): one name
+   per repeated row mechanic, so LIST BASE paints a mechanic once and a level
+   changes only its value at the level root. The defaults are the Library's
+   values: the Library column's and the expanded subtree's rest fills, the
+   selection fill `RowLevel::selection_fill` paints today, no active, hover, or
+   striped fill of its own (a hovered Library row takes the shared hover veil
+   instead), and the `--canvas-border` divider the flat row paints. The base's
+   own viewport rule is `--list-frame-divider`, the 1 px line over the list's
+   first row, and the drag's three values are the insertion line, the ghost
+   card's fill, and its lift. The Queue's marked, now-playing, and hovered fills
+   become its overrides at `[data-queue-list]`; a Workspace table's playing row
+   and zebra stripe become its overrides at `[data-workspace-list]`. The
+   divider's width is not a token: the base owns `ROW_DIVIDER_PX`, and a
+   Workspace table passes it as 0 because it paints no divider. */
+:root {
+	--list-frame-divider: 1px solid var(--canvas-border); /* the rule over the list's first row */
+	--list-row-fill: var(--canvas-library-column); /* the rest fill of a top-level row */
+	--list-row-fill-nested: var(--canvas-tree-subtree); /* the rest fill of a nested tree row */
+	--list-row-fill-selected: var(--canvas-library-raise); /* the selection's fill: a selected Library row, a marked Queue row */
+	--list-row-fill-active: transparent; /* the row the playhead is on */
+	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */
+	--list-row-fill-striped: transparent; /* every second row of a striped list */
+	--list-row-divider: var(--canvas-border); /* the 1 px line under a row */
+	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
+	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
+	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
+	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
+	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
+	--list-heading-family: var(--font-mono); /* a heading's face */
+	--list-heading-size: 12px; /* a heading's size */
+	--list-heading-weight: 400; /* a heading's weight */
+	--list-heading-spacing: normal; /* a heading's letter spacing */
+	--list-heading-transform: none; /* a heading's text case */
+	--list-heading-tone: var(--canvas-type-label); /* a heading's ink */
+	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
+	--list-rail-letter-size: 11px; /* the rail letter's size */
+	--list-rail-letter-tone: var(--canvas-muted); /* an enabled rail letter's ink */
+	--list-rail-letter-tone-disabled: #4f5b58; /* a rail letter no row carries */
+}
+
+[data-queue-list] {
+	--list-row-fill-selected: var(--ef-bg3);
+	--list-row-fill-active: var(--ef-bg-green);
+	--list-row-fill-hover: var(--ef-bg0);
+}
+
+[data-workspace-list] {
+	--list-row-fill-active: var(--canvas-playing-row);
+	--list-row-fill-striped: var(--canvas-list-stripe);
+}
+
+/* The control's look tokens (gui-component-architecture design D10): one name
+   per repeated control mechanic, so CONTROL BASE paints one press, one hover,
+   one focus, and one disabled look, and each variant, kind, look, and state
+   sets only these values at its own root. The defaults are the block button's
+   secondary kind; the variant rules below override them. The control's inline
+   style (`control/style.rs`) names no colour, size, or radius of its own: it
+   reads these tokens. A glyph's box and stroke are not tokens: an icon paints
+   them as svg attributes, so `control/glyph.rs` carries the two numbers. */
+:root {
+	--control-width: auto; /* the box's width */
+	--control-min-width: 0; /* the box's least width */
+	--control-height: 36px; /* the box's height */
+	--control-padding: 0 14px; /* the label's inline padding */
+	--control-gap: 6px; /* the glyph-to-label space */
+	--control-justify: flex-start; /* the content's alignment */
+	--control-flex: 0 1 auto; /* the box in its flex row */
+	--control-radius: 6px; /* the corner */
+	--control-fill: var(--canvas-library-raise); /* the rest fill */
+	--control-border: 1px solid var(--canvas-library-control); /* the rest border */
+	--control-ink: var(--canvas-text); /* the label's colour */
+	--control-font-family: var(--font-sans); /* the label's face */
+	--control-font-size: 13px; /* the label's size */
+	--control-font-weight: 400; /* the label's weight */
+	--control-tracking: normal; /* the label's letter spacing */
+	--control-transform: none; /* the label's case */
+	--control-detail-ink: var(--canvas-muted); /* a row's trailing value */
+	--control-lead-width: auto; /* a row's mark box */
+	--control-mark-ink: var(--canvas-muted); /* a row's mark */
+	--control-indent: 0; /* an indented row's label inset */
+}
+
+/* The one control: an inline box that centres its content across its height,
+   so it shrinks to its label where it sits and blockifies to a flex item where
+   a flex row holds it. A pressable control answers the pointer; a disabled one is
+   unavailable and takes no press. The hover look is the shared pointer veil
+   (`button:not(:disabled):hover`), and a control that paints its own pointer
+   look sets `--hover-veil: transparent` at its root. */
+[data-control] {
+	display: inline-flex;
+	align-items: center;
+}
+
+button[data-control] {
+	cursor: pointer;
+}
+
+[data-control]:disabled {
+	--control-ink: var(--canvas-ordinal);
+	opacity: 0.7;
+	cursor: default;
+}
+
+/* The keyboard cursor's ring: the control the Settings screen's cursor rests
+   on while its pane holds the keyboard. */
+[data-control][data-control-cursor] {
+	outline: 2px solid var(--canvas-accent);
+	outline-offset: -2px;
+}
+
+/* A control's glyph box: the svg paints in the glyph's own ink where the look
+   names one apart from the label's, and in the control's ink otherwise. */
+[data-control-glyph] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	color: var(--control-glyph-ink, var(--control-ink));
+}
+
+/* The block button: the Settings screen's labelled control. The secondary kind
+   is the base's default; the primary kind takes the accent fill and the ink
+   text, the destructive kind the destructive outline and text. */
+[data-control="button"] {
+	--control-height: 36px;
+	--control-padding: 0 14px;
+	--control-radius: 6px;
+	--control-justify: center;
+	--control-font-size: 13px;
+	--control-flex: none;
+	white-space: nowrap;
+}
+
+[data-control="button"][data-control-kind="primary"] {
+	--control-padding: 0 16px;
+	--control-fill: var(--canvas-accent);
+	--control-border: 0;
+	--control-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="button"][data-control-kind="destructive"] {
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-destructive-border);
+	--control-ink: var(--canvas-destructive);
+}
+
+[data-control="button"][data-control-kind="chord"] {
+	--control-font-family: var(--font-mono);
+}
+
+/* The text button: the Settings screen's ghost kind, an action that reads as a
+   word rather than as a box. */
+[data-control="text"] {
+	--control-height: 36px;
+	--control-padding: 0 14px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+	white-space: nowrap;
+}
+
+/* The transport row's skip controls: the amount they seek, in the mono face,
+   in a square that scales with the player. */
+[data-control="text"][data-control-kind="toolbar"] {
+	--control-width: calc(30px * var(--player-scale));
+	--control-height: calc(30px * var(--player-scale));
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-ink: var(--mbv-textPrimary);
+	--control-font-family: var(--font-mono);
+	--control-font-size: calc(11px * var(--player-scale));
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
+/* The icon button: a glyph alone in a square box. The header look is the list
+   headers' bordered control; the field look is the small clear control a text
+   field carries while it holds text. */
+[data-control="icon"] {
+	--control-width: 28px;
+	--control-height: 28px;
+	--control-padding: 0;
+	--control-justify: center;
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-border);
+	--control-ink: var(--canvas-muted);
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="field"] {
+	--control-width: 20px;
+	--control-height: 20px;
+	--control-radius: 4px;
+	--control-border: 0;
+}
+
+/* The transport row's two glyph controls: the previous and next squares, which
+   scale with the player. */
+[data-control="icon"][data-control-kind="toolbar"] {
+	--control-width: calc(30px * var(--player-scale));
+	--control-height: calc(30px * var(--player-scale));
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
+/* The play circle at the transport row's leading edge: the accent fill, in the
+   ink that reads on it. */
+[data-control="icon"][data-control-kind="play"] {
+	--control-width: calc(44px * var(--player-scale));
+	--control-height: calc(44px * var(--player-scale));
+	--control-padding: 0;
+	--control-radius: 9999px;
+	--control-fill: var(--ef-green);
+	--control-border: 0;
+	--control-ink: var(--mbv-textOnAccent);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+/* The collapsed rail's and the compact strip's play circle, on the rail's
+   raised fill. */
+[data-control="icon"][data-control-kind="rail"] {
+	--control-width: 24px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 9999px;
+	--control-fill: var(--mbv-secondary);
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
+/* The collapsed rail's and the compact strip's next control: the glyph alone,
+   with no box of its own. */
+[data-control="icon"][data-control-kind="rail-next"] {
+	--control-width: 18px;
+	--control-height: 18px;
+	--control-padding: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
+/* A fold control's chevron: the glyph in a small square. */
+[data-control="icon"][data-control-kind="chevron"] {
+	--control-width: 24px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 4px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
+/* The Queue footer's fold control: the 28 px square the band's other controls
+   keep. */
+[data-control="icon"][data-control-kind="collapse"] {
+	--control-width: 28px;
+	--control-height: 28px;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: none;
+}
+
+/* The player's glyph inks: the transport's glyphs paint in the primary role
+   while their control acts and muted while it does not, the collapsed rail's
+   next control paints strong, and the play circle's glyph takes the accent
+   while paused and the focus accent while it plays. */
+[data-control="icon"][data-control-tone="primary"] {
+	--control-ink: var(--mbv-textPrimary);
+}
+
+[data-control="icon"][data-control-tone="strong"] {
+	--control-ink: var(--mbv-textStrong);
+}
+
+[data-control="icon"][data-control-tone="muted"] {
+	--control-ink: var(--mbv-textMuted);
+}
+
+[data-control="icon"][data-control-tone="accent"] {
+	--control-ink: var(--mbv-accent);
+}
+
+[data-control="icon"][data-control-tone="focus"] {
+	--control-ink: var(--mbv-textFocusAccent);
+}
+
+[data-control="icon"][data-control-tone="on-accent"] {
+	--control-ink: var(--mbv-textOnAccent);
+}
+
+/* The Library top bar's routes and the Queue header's controls. The top bar
+   icons sit in the header's 56 px band: the Home and Playlists marks in a
+   44 px box, the Settings cog in a 34 px one. The Queue header's controls are
+   the header's own 32 px squares on the queue's `--ef-*` palette, with its
+   raised pointer fill. The bar that holds them sets `--hover-veil:
+   transparent`, so the shared veil never washes these pairs. */
+[data-control="icon"][data-control-kind="top-bar"],
+[data-control="icon"][data-control-kind="top-bar-home"] {
+	--control-width: 44px;
+	--control-height: 44px;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="top-bar-trail"] {
+	--control-width: 34px;
+	--control-height: 34px;
+	--control-padding: 0;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="queue-header"] {
+	--control-width: 32px;
+	--control-height: 32px;
+	--control-padding: 0;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--ef-grey2);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-kind="queue-header"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg3);
+	--control-ink: var(--ef-fg);
+}
+
+[data-control="icon"][data-control-kind="queue-header"]:disabled {
+	opacity: 0.4;
+}
+
+[data-close-queue]:not(:disabled):hover {
+	--control-fill: var(--ef-bg-red);
+	--control-ink: var(--ef-red);
+}
+
+/* A tab strip's edge chevron: the glyph alone in the box the strip reserves. */
+[data-control="icon"][data-control-kind="tabs-chevron"] {
+	--control-width: 24px;
+	--control-height: 44px;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-justify: center;
+	--control-flex: none;
+}
+
+[data-control="icon"][data-control-tone="selected"] {
+	--control-ink: var(--mbv-tabSelectedUnderline);
+}
+
+/* The tab: a destination tab on the top bar, and a segment of a segmented
+   control. The current bar tab carries the canvas's two underline strokes
+   around its label; the current segment takes the selected fill and the
+   heading tone, and every segment after the first draws the divider its
+   neighbour needs. */
+[data-control="tab"][data-control-kind="bar"] {
+	--control-height: 56px;
+	--control-padding: 0 12px;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 14px;
+	--control-font-weight: 600;
+	--control-tracking: 0.08em;
+	--control-transform: uppercase;
+}
+
+[data-control="tab"][data-control-kind="bar"][data-control-current] {
+	--control-ink: var(--canvas-heading);
+}
+
+[data-control="tab"][data-control-kind="bar"][data-control-current] [data-control-run] {
+	display: block;
+	padding: 3px 1px 2px;
+	line-height: 1;
+	border-top: 2px solid var(--mbv-tabSelectedUnderline);
+	border-bottom: 2px solid var(--mbv-tabSelectedUnderline);
+}
+
+[data-control="tab"][data-control-kind="segment"] {
+	--control-height: 100%;
+	--control-padding: 0 10px;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 12px;
+}
+
+[data-control="tab"][data-control-kind="segment"][data-control-current] {
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-font-weight: 600;
+}
+
+[data-control="tab"][data-control-kind="segment"] + [data-control="tab"][data-control-kind="segment"] {
+	border-left: 1px solid var(--canvas-border);
+}
+
+/* The segmented control's box: the tab strip a consumer composes from segment
+   tabs. It is one consumer's own box, so its look lives here rather than in a
+   token. */
+[data-control-group="segmented"] {
+	display: flex;
+	align-items: center;
+	flex: none;
+	height: 28px;
+	border: 1px solid var(--canvas-border);
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+/* The pill: the Hero's and the player panel's action pills, a status bar's
+   state badge, and the bare word a status bar paints. */
+[data-control="pill"][data-control-kind="action"] {
+	--control-height: 34px;
+	--control-padding: 0 12px;
+	--control-radius: 17px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+	--control-flex: none;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="accent"] {
+	--control-padding: 0 14px 0 11px;
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="raised"] {
+	--control-fill: var(--canvas-library-raise);
+	--control-border: 1px solid var(--canvas-library-control);
+}
+
+[data-control="pill"][data-control-kind="action"][data-control-tone="destructive"] {
+	--control-border: 1px solid var(--canvas-destructive-border);
+	--control-ink: var(--canvas-destructive);
+}
+
+/* The player panel's stream chips: the mono label with its role mark in a
+   rounded outline, on the raised fill; an open chip takes the canvas's action
+   fill and its open border. The chip's mark paints its own role hue, so the
+   tone names the mark's ink rather than the label's. */
+[data-control="pill"][data-control-kind="chip"] {
+	--control-height: auto;
+	--control-padding: 2px 8px;
+	--control-radius: 9999px;
+	--control-gap: calc(var(--mbv-cell-col) / 2);
+	--control-fill: var(--mbv-secondary);
+	--control-border: 1px solid var(--mbv-border);
+	--control-ink: var(--mbv-textPrimary);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 12px;
+	--control-flex: 0 1 auto;
+}
+
+[data-control="pill"][data-control-kind="chip"][aria-expanded="true"] {
+	--control-fill: var(--canvas-action);
+	--control-border: 1px solid var(--canvas-open-border);
+}
+
+[data-control="pill"][data-control-kind="chip"][data-control-tone="resolution"] {
+	--control-glyph-ink: var(--mbv-indicatorResolutionFg);
+}
+
+[data-control="pill"][data-control-kind="chip"][data-control-tone="audio"] {
+	--control-glyph-ink: var(--mbv-indicatorAudioFg);
+}
+
+[data-control="pill"][data-control-kind="chip"][data-control-tone="subtitles"] {
+	--control-glyph-ink: var(--mbv-textMuted);
+}
+
+/* The Queue header's playback-target control: a bordered dropdown trigger with
+   the output's mark, the host's name, and a chevron, in the local or the
+   remote role. Its rest fill and border, its pointer pair, and its open pair
+   are the Queue header's `--ef-*` values, in the 26 px box the header's
+   controls keep beside it. The name clips where the box ends, so the trigger
+   shrinks with the bar and never moves its own edge. */
+[data-control="pill"][data-control-kind="nav"] {
+	--control-height: 26px;
+	--control-padding: 0 8px 0 10px;
+	--control-gap: 6px;
+	--control-radius: 6px;
+	--control-fill: var(--ef-bg2);
+	--control-border: 1px solid var(--ef-bg4);
+	--control-ink: var(--mbv-playbackTargetLocalFg);
+	--control-font-size: 13px;
+	--control-font-weight: 600;
+	--control-flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="nav"] [data-control-label] {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="nav"][data-control-tone="remote"] {
+	--control-ink: var(--mbv-playbackTargetRemoteFg);
+}
+
+/* The trigger answers the pointer with the raised fill and the brighter
+   border. The open pair follows this rule, so an open trigger keeps its own
+   fill and border while the pointer crosses it. */
+[data-control="pill"][data-control-kind="nav"]:hover {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-bg5);
+}
+
+[data-control="pill"][data-control-kind="nav"][aria-expanded="true"] {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-grey0);
+}
+
+/* The Library list header's dropdown trigger: the active choice's label in the
+   accent outline with a trailing chevron. The label clips where the box ends, so
+   the trigger never moves its own edge. */
+[data-control="pill"][data-control-kind="trigger"] {
+	--control-height: 28px;
+	--control-padding: 0 12px;
+	--control-gap: 6px;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-accent);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-accent);
+	--control-font-size: 14px;
+	--control-flex: none;
+	max-width: 18rem;
+}
+
+[data-control="pill"][data-control-kind="trigger"] [data-control-label] {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="badge"] {
+	--control-height: 24px;
+	--control-padding: 0 10px;
+	--control-radius: 12px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 12px;
+	--control-font-weight: 500;
+	--control-flex: none;
+}
+
+/* The Settings screen's Service state tones: the Ready state takes the success
+   fill in the accent, and the other states paint their own hue as text. */
+[data-control="pill"][data-control-kind="badge"][data-control-tone="success"] {
+	--control-fill: var(--canvas-success-fill);
+	--control-ink: var(--canvas-accent);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="source"] {
+	--control-ink: var(--canvas-source);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="partial"] {
+	--control-ink: var(--canvas-partial);
+}
+
+[data-control="pill"][data-control-kind="badge"][data-control-tone="destructive"] {
+	--control-ink: var(--canvas-destructive);
+}
+
+
+[data-control-dot] {
+	width: 7px;
+	height: 7px;
+	border-radius: 4px;
+	background: currentColor;
+}
+
+[data-control="pill"][data-control-kind="label"] {
+	--control-height: auto;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-family: var(--font-mono);
+	--control-font-weight: 700;
+	--control-flex: none;
+}
+
+[data-control="pill"][data-control-kind="label"][data-control-tone="accent"] {
+	--control-ink: var(--mbv-accent);
+}
+
+/* The Queue header's switcher: the shown queue's name in the header's raised
+   pair, its slot count in the canvas's chip, and the chevron at its trailing
+   edge. Its pointer and open pairs are the Queue's own `--ef-*` values, so an
+   open switcher keeps its fill and border while the pointer crosses it. */
+[data-control="pill"][data-control-kind="switcher"] {
+	--control-height: 32px;
+	--control-padding: 0 6px 0 8px;
+	--control-gap: 6px;
+	--control-radius: 6px;
+	--control-fill: var(--ef-bg2);
+	--control-border: 1px solid var(--ef-bg4);
+	--control-ink: var(--ef-fg);
+	--control-glyph-ink: var(--ef-grey2);
+	--control-font-size: 13px;
+	--control-font-weight: 600;
+	--control-flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="switcher"] [data-control-label] {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="switcher"] [data-control-count] {
+	flex-shrink: 0;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: var(--ef-bg1);
+	color: var(--ef-grey2);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 16px;
+}
+
+[data-control="pill"][data-control-kind="switcher"]:hover {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-bg5);
+}
+
+[data-control="pill"][data-control-kind="switcher"][aria-expanded="true"] {
+	--control-fill: var(--ef-bg3);
+	--control-border: 1px solid var(--ef-grey0);
+}
+
+/* The switch: a 44 by 24 track with an 18 px knob, the accent fill while it is
+   on. */
+[data-control="switch"] {
+	--control-width: 44px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 12px;
+	--control-fill: var(--canvas-segment-active);
+	--control-border: 0;
+	--control-flex: none;
+	position: relative;
+	transition: background 120ms;
+}
+
+[data-control="switch"][aria-checked="true"] {
+	--control-fill: var(--canvas-accent);
+}
+
+[data-control-knob] {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 18px;
+	height: 18px;
+	border-radius: 9px;
+	background: var(--canvas-text);
+	transition: left 120ms;
+}
+
+[data-control="switch"][aria-checked="true"] [data-control-knob] {
+	left: 23px;
+	background: var(--canvas-ink);
+}
+
+/* The checkbox: the square that leads a checkbox row, the accent fill with the
+   check mark while it is checked. The grid look is the Settings grid's 16 px
+   box; the menu look is the row menu's 14 px box beside its label; the
+   collections look is the Library collection dropdown's 14 px box. */
+[data-control="checkbox"] {
+	--control-padding: 0;
+	--control-justify: center;
+	--control-flex: none;
+	box-sizing: border-box;
+}
+
+[data-control="checkbox"][data-control-kind="grid"] {
+	--control-width: 16px;
+	--control-height: 16px;
+	--control-radius: 4px;
+	--control-fill: transparent;
+	--control-border: 1.5px solid var(--canvas-ordinal);
+}
+
+[data-control="checkbox"][data-control-kind="menu"] {
+	--control-width: 14px;
+	--control-height: 14px;
+	--control-radius: 4px;
+	--control-fill: transparent;
+	--control-border: 1.5px solid var(--canvas-ordinal);
+	margin-right: 8px;
+}
+
+[data-control="checkbox"][data-control-kind="collections"] {
+	--control-width: 14px;
+	--control-height: 14px;
+	--control-radius: 3px;
+	--control-fill: none;
+	--control-border: 1px solid var(--canvas-border);
+	--control-ink: var(--canvas-menu);
+}
+
+[data-control="checkbox"][data-control-current] {
+	--control-fill: var(--canvas-accent);
+	--control-border: 1.5px solid var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+}
+
+[data-control="checkbox"][data-control-kind="collections"][data-control-current] {
+	--control-border: 1px solid var(--canvas-accent);
+	--control-ink: var(--canvas-menu);
+}
+
+/* The pick button: the row's value and the chevron that opens its values. */
+[data-control="pick"] {
+	--control-height: 34px;
+	--control-min-width: 140px;
+	--control-padding: 0 10px 0 12px;
+	--control-gap: 10px;
+	--control-justify: space-between;
+	--control-fill: var(--canvas-library-raise);
+	--control-border: 1px solid var(--canvas-library-control);
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+}
+
+/* The hover action: the small ghost control a row paints at its trailing end
+   while the pointer is over it. */
+[data-control="hover-action"] {
+	--control-width: 24px;
+	--control-height: 24px;
+	--control-padding: 0;
+	--control-radius: 4px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-heading);
+	--control-justify: center;
+}
+
+/* The row button: the Settings screen's rows. The bare-word look is the
+   sidebar's Back control, the nav look is its section list, the entry look is an
+   activatable entry row, and the choice look is a checkbox grid's box. Each look
+   sets only the control tokens' values; a row's state — the open section, a
+   marked entry, a checked box, the keyboard cursor — is the same tokens at
+   another value. */
+[data-control="row"] {
+	--control-width: auto;
+	--control-flex: none;
+	--control-height: 32px;
+	--control-padding: 0 12px;
+	--control-gap: 8px;
+	--control-radius: 8px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-muted);
+	--control-font-size: 14px;
+	text-align: start;
+}
+
+[data-control="row"][data-control-kind="nav"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 38px;
+	--control-gap: 12px;
+	--control-ink: var(--canvas-text);
+	--control-glyph-ink: var(--canvas-muted);
+}
+
+[data-control="row"][data-control-kind="nav"][data-control-cursor] {
+	--control-fill: var(--canvas-selected);
+	outline: none;
+}
+
+[data-control="row"][data-control-kind="nav"][data-control-current] {
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-ink);
+	--control-glyph-ink: var(--canvas-ink);
+	--control-font-weight: 600;
+}
+
+[data-control="row"][data-control-kind="entry"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 36px;
+	--control-padding: 0;
+	--control-gap: 8px;
+	--control-radius: 0;
+	--control-ink: var(--canvas-text);
+	--control-glyph-ink: var(--control-ink);
+	--control-lead-width: 18px;
+	--control-indent: 16px;
+}
+
+[data-control="row"][data-control-kind="entry"][data-control-cursor] {
+	--control-fill: var(--canvas-selected);
+	outline: none;
+}
+
+[data-control="row"][data-control-kind="entry"][data-control-current] {
+	--control-mark-ink: var(--canvas-accent);
+}
+
+[data-control="row"][data-control-kind="choice"] {
+	--control-height: 36px;
+	--control-padding: 0 10px;
+	--control-gap: 10px;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 1px solid transparent;
+	--control-ink: var(--canvas-text);
+	--control-font-size: 13px;
+}
+
+[data-control="row"][data-control-kind="choice"][data-control-current] {
+	--control-fill: var(--canvas-success-fill);
+	--control-border: 1px solid var(--canvas-success-border);
+	--control-ink: var(--canvas-heading);
+}
+
+/* A Settings form's pick: the Feeds kind control's field box, over the well, in
+   the mono face. The values are the ones the field look paints. */
+[data-control="pick"][data-control-kind="field"] {
+	--control-width: 100%;
+	--control-min-width: auto;
+	--control-height: 38px;
+	--control-padding: 0 12px;
+	--control-gap: 10px;
+	--control-justify: space-between;
+	--control-radius: 6px;
+	--control-fill: var(--canvas-library-panel);
+	--control-border: 1px solid var(--canvas-menu-border);
+	--control-ink: var(--canvas-heading);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 13px;
+}
+
+/* The bar's look tokens (`gui-component-architecture` design D10, task 4.12):
+   one name per repeated bar mechanic, so BAR BASE paints one band and a bar
+   changes only these values at its own `[data-bar]` root. The band's inline
+   style names no colour, size, or radius of its own: it reads these tokens
+   (`bar/style.rs`). */
+:root {
+	--bar-height: 40px; /* the band's height */
+	--bar-padding: 0 16px; /* the band's inline padding */
+	--bar-gap: 2px; /* the space between the band's own groups */
+	--bar-lead-gap: 12px; /* the space inside the leading group */
+	--bar-trail-gap: 12px; /* the space inside the trailing group */
+	--bar-title-gap: 12px; /* the space inside the title group */
+	--bar-fill: none; /* the band's fill */
+	--bar-border-top: 0; /* the band's top rule */
+	--bar-border-bottom: 0; /* the band's bottom rule */
+	--bar-font-family: var(--font-sans); /* the band's type */
+	--bar-font-size: 13px;
+	--bar-ink: var(--canvas-text);
+	--bar-title-flex: none; /* the title's share of the band */
+	--bar-title-min-width: 0;
+	--bar-title-justify: flex-start;
+	--bar-title-padding: 0;
+	--bar-title-overflow: visible;
+}
+
+[data-bar] {
+	display: flex;
+	align-items: center;
+	flex: none;
+	white-space: nowrap;
+	height: var(--bar-height);
+	padding: var(--bar-padding);
+	gap: var(--bar-gap);
+	background: var(--bar-fill);
+	border-top: var(--bar-border-top);
+	border-bottom: var(--bar-border-bottom);
+	font-family: var(--bar-font-family);
+	font-size: var(--bar-font-size);
+	color: var(--bar-ink);
+}
+
+[data-bar] > [data-bar-lead],
+[data-bar] > [data-bar-title],
+[data-bar] > [data-bar-trail] {
+	display: flex;
+	align-items: center;
+	gap: var(--bar-title-gap);
+	min-width: 0;
+}
+
+[data-bar] > [data-bar-lead] {
+	flex: 0 1 auto;
+	gap: var(--bar-lead-gap);
+}
+
+[data-bar] > [data-bar-title] {
+	flex: var(--bar-title-flex);
+	min-width: var(--bar-title-min-width);
+	justify-content: var(--bar-title-justify);
+	padding: var(--bar-title-padding);
+	overflow: var(--bar-title-overflow);
+}
+
+[data-bar] > [data-bar-trail] {
+	flex: none;
+	gap: var(--bar-trail-gap);
+	margin-inline-start: auto;
+}
+
+[data-bar-group] {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	gap: var(--bar-gap-xs);
+}
+
+[data-bar-group][data-bar-gap="xs"] {
+	gap: 6px;
+}
+
+[data-bar-group][data-bar-gap="sm"] {
+	gap: 8px;
+}
+
+[data-bar-group][data-bar-gap="md"] {
+	gap: 12px;
+}
+
+[data-bar-group][data-bar-gap="lg"] {
+	gap: 16px;
+}
+
+/* The Library top bar: the global header above the panel row, in the canvas's
+   dim fill, with the current routes marked in the tab hue. */
+[data-bar="top-bar"] {
+	--bar-height: 56px;
+	--bar-padding: 0 12px 0 8px;
+	--bar-gap: 2px;
+	--bar-lead-gap: 2px;
+	--bar-trail-gap: 2px;
+	--bar-fill: var(--canvas-dim);
+	--bar-border-bottom: 1px solid var(--canvas-border);
+	--bar-title-flex: 1 1 0;
+}
+
+/* The Library list's heading line: the destination's mark or title at the
+   leading edge, and its trailing control group at the other. The filter field
+   under it is FIELD BASE's (`library_list_header.rs`). The heading text is the
+   window's one 14 px heading run, and the selection label beside the controls is
+   the canvas's mono detail line. */
+[data-bar="list-header"] {
+	--bar-height: 28px;
+	/* The heading's container (`library_list_header.rs`) owns the line's 16 px
+	   inset: the band itself keeps no padding, as the line it replaces had
+	   none. */
+	--bar-padding: 0;
+	--bar-gap: 12px;
+	--bar-trail-gap: 6px;
+	--bar-fill: none;
+}
+
+[data-library-list-title] {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+[data-library-selection-label] {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+/* The Queue header: the queue column's own bar, on the `--ef-*` palette, with
+   the box's two-column inset. Every control in it paints its own pointer pair,
+   so the band turns the shared veil off. */
+[data-bar="queue-header"] {
+	--bar-height: var(--canvas-queue-header-height);
+	--bar-padding: 0 8px;
+	--bar-gap: 2px;
+	--bar-lead-gap: 2px;
+	--bar-trail-gap: 2px;
+	--bar-fill: var(--ef-bg1);
+	--bar-border-bottom: 1px solid var(--ef-bg3);
+	--hover-veil: transparent;
+	margin-inline: calc(var(--mbv-cell-col) * -2);
+}
+
+/* The Library Status bar: the canvas's mono band under the Library column. */
+[data-bar="library-status"] {
+	--bar-height: 40px;
+	--bar-fill: var(--canvas-library-panel);
+	--bar-border-top: 1px solid var(--canvas-border);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 13px;
+	--bar-ink: var(--canvas-muted);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 12px;
+}
+
+[data-bar="library-status"] > [data-bar-lead],
+[data-bar="library-status"] > [data-bar-trail] {
+	overflow: hidden;
+}
+
+/* The Settings screen's status line: the canvas's smaller status band. */
+[data-bar="settings-status"] {
+	--bar-height: 36px;
+	--bar-fill: var(--canvas-library-panel);
+	--bar-border-top: 1px solid var(--canvas-border);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 12px;
+	--bar-ink: var(--canvas-muted);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 12px;
+}
+
+[data-bar="settings-status"] > [data-bar-lead],
+[data-bar="settings-status"] > [data-bar-trail] {
+	overflow: hidden;
+}
+
+/* The Queue footer: the queue column's floor, in its own `--ef-*` band. Its
+   centre carries the armed prefix badge and nothing else. */
+[data-bar="queue-footer"] {
+	--bar-height: 40px;
+	--bar-fill: var(--ef-bg0);
+	--bar-border-top: 1px solid var(--ef-bg3);
+	--bar-font-family: var(--font-mono);
+	--bar-font-size: 12px;
+	--bar-ink: var(--canvas-type-secondary);
+	--bar-lead-gap: 12px;
+	--bar-trail-gap: 16px;
+	--bar-title-flex: 1 1 0;
+	--bar-title-justify: center;
+	--bar-title-padding: 0 16px;
+	position: relative;
+	overflow: hidden;
+}
+
+/* The Queue header's switcher box: the dropdown's own anchor, so the open
+   chooser's card hangs under the switcher with its leading edge on the
+   switcher's. The box clips nothing of its own — the title keeps that — so the
+   card is free to hang below the band over the rows. */
+[data-bar-switcher] {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+/* The Library top bar's tab strip: the tabs that fit the strip's measured
+   width, with a chevron at each edge that hides some. */
+[data-bar-tabs] {
+	display: flex;
+	align-items: center;
+	flex: 1 1 0;
+	min-width: 120px;
+	height: 56px;
+	gap: 2px;
+	overflow: hidden;
+}
+
+/* The Mini arrangement's destination dropdown, in the tab strip's place. */
+[data-bar-menu="tabs"] {
+	display: flex;
+	align-items: center;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 56px;
+	padding-left: 8px;
+}
+
+/* The Queue header's filter control: the magnifier with the filter's text and
+   the block caret while the entry holds the keyboard. */
+[data-bar-filter] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	height: 32px;
+	padding-inline: 6px;
+	border-radius: 6px;
+	gap: 4px;
+	font-size: 12px;
+}
+
+/* The panel's look tokens (`gui-component-architecture` design D10, task 4.14):
+   one name per repeated panel mechanic — the box a shape paints, the compact
+   strip's still and progress line, the rail's ring, and the divider's band — so
+   PANEL BASE paints the frame, the rail, the strip, and the divider once and a
+   state changes only these values at its own `[data-panel]` root. The defaults
+   are the frame's: the column a state paints its content in. The level's inline
+   styles (`panel/style.rs`) name no colour, size, or radius of their own: they
+   read these tokens. The rail's width and the divider band's width are not
+   tokens: they are the numbers `arrangement.rs` and `resize.rs` compute with. */
+:root {
+	--panel-direction: column; /* the box's main axis */
+	--panel-align: stretch; /* the box's cross-axis alignment */
+	--panel-height: 100%; /* the box's height */
+	--panel-min-height: 0; /* the box's least height in its column */
+	--panel-shrink: 1; /* the box in its flex row */
+	--panel-padding: 0; /* the box's inner space */
+	--panel-gap: 0; /* the space between the box's children */
+	--panel-fill: none; /* the box's fill */
+	--panel-still-width: 96px; /* the compact strip's still */
+	--panel-still-height: 54px;
+	--panel-still-radius: calc(var(--radius) * 0.6); /* the still's corner */
+	--panel-strip-line-gap: calc(var(--mbv-cell-row) / 4); /* the strip's title, meta, and line space */
+	--panel-art-fill: var(--mbv-textMuted); /* the artwork's fill while none loads */
+	--panel-progress-height: 2px; /* the strip's progress line */
+	--panel-progress-radius: 9999px;
+	--panel-progress-track: var(--mbv-progressTrack); /* the line's track */
+	--panel-progress-fill: var(--mbv-accent); /* the line's played fraction */
+	--panel-ring-track: var(--mbv-progressTrack); /* the rail ring's track */
+	--panel-ring-arc: var(--mbv-accent); /* the rail ring's played arc */
+	--panel-divider-fill: transparent; /* the divider band at rest */
+	--panel-divider-fill-active: var(--canvas-border); /* the band hovered or dragged */
+	--panel-divider-cursor: col-resize; /* the band's pointer affordance */
+}
+
+/* The collapsed rail: the 72 px column at the window edge, its ring and
+   transport centred over the dim canvas fill. Its width is
+   `QUEUE_RAIL_WIDTH_PX`, the collapsed width the arrangement measures the
+   Library column against. */
+[data-panel="rail"] {
+	--panel-align: center;
+	--panel-shrink: 0;
+	--panel-padding: var(--mbv-cell-row) 0;
+	--panel-gap: var(--mbv-cell-row);
+	--panel-fill: var(--canvas-dim);
+}
+
+/* The compact strip: one row across the column's top over the playback band's
+   fill. */
+[data-panel="strip"] {
+	--panel-direction: row;
+	--panel-align: center;
+	--panel-height: auto;
+	--panel-padding: var(--mbv-cell-row) calc(var(--mbv-cell-col) * 2);
+	--panel-gap: calc(var(--mbv-cell-col) * 2);
+	--panel-fill: var(--mbv-queuePlaybackBand);
+}
+
+/* The divider band lights while hovered or dragged: the one look its two
+   pointer states share. The state names the fill token, not the background, so
+   the band's inline `background: var(--panel-divider-fill)` resolves to the
+   active value. */
+[data-panel="divider"]:hover,
+[data-panel="divider"][data-panel-divider-dragging] {
+	--panel-divider-fill: var(--panel-divider-fill-active);
+}
+
+/* The Settings row's look tokens (`gui-component-architecture` design D10,
+   task 4.13): one name per repeated Settings mechanic — the setting row, the
+   card that holds rows, the form well, and the loose lines a section paints
+   between them. SETTINGS ROW paints one row, one card, and one well, and a
+   section changes only these values at its own root. The level's inline styles
+   (`settings_row/style.rs`) name no colour, size, or radius of their own: they
+   read these tokens. */
+:root {
+	--settings-row-height: 60px; /* a setting row's height */
+	--settings-row-gap: 16px; /* the label-to-control and control-to-control space */
+	--settings-row-margin: 0 -12px; /* the row's reach past the card's row padding */
+	--settings-row-padding: 0 12px; /* the row's inner side space */
+	--settings-row-radius: 6px; /* the row's picked fill corner */
+	--settings-row-font-size: 14px; /* the label's size */
+	--settings-row-font-weight: 400; /* the label's weight */
+	--settings-row-fill: none; /* the rest fill */
+	--settings-row-border: 0; /* the rest rule */
+	--settings-row-divider: 1px solid var(--canvas-border); /* the divider under a row */
+	--settings-card-fill: var(--canvas-library-panel); /* the card's fill */
+	--settings-card-border: 1px solid var(--canvas-border); /* the card's border */
+	--settings-card-radius: 10px; /* the card's corner */
+	--settings-card-padding: 20px; /* the card's inner space */
+	--settings-card-gap: 16px; /* the space between the card's blocks */
+	--settings-card-heading-gap: 12px; /* the heading's own gap */
+	--settings-card-heading-foot: 0; /* the heading's foot space */
+	--settings-card-heading-ink: var(--canvas-heading); /* the heading's colour */
+	--settings-card-heading-size: 16px; /* the heading's size */
+	--settings-card-heading-weight: 600; /* the heading's weight */
+	--settings-card-count-ink: var(--canvas-type-count); /* the count line's colour */
+	--settings-card-count-size: 12px; /* the count line's size */
+	--settings-notice-size: 13px; /* a loose line's size */
+	--settings-notice-foot: 6px; /* a refusal line's foot space */
+	--settings-actions-gap: 8px; /* the space between a run's buttons */
+	--settings-entry-gap: 8px; /* the space between an entry row and its action */
+	--settings-grid-gap: 6px; /* the space between a choice grid's boxes */
+	--settings-well-padding: 16px; /* the well's inner space */
+	--settings-well-gap: 12px; /* the space between the well's blocks */
+	--settings-well-fill: var(--canvas-well); /* the well's fill */
+	--settings-well-radius: 8px; /* the well's corner */
+	--settings-well-caption-gap: 6px; /* the caption's space above its control */
+	--settings-well-caption-size: 12px; /* the caption's size */
+	--settings-well-caption-ink: var(--canvas-muted); /* the caption's colour */
+	--settings-well-note-size: 12px; /* the identity note's size */
+}
+
+/* The setting row: its height, side space, divider, and picked fill. The state
+   values are the same tokens: the cursor's row takes the selected fill and
+   hides its divider, and the compact look is the Keys section's 36 px row. */
+[data-settings-row] {
+	--settings-row-fill: none;
+	--settings-row-border: 0;
+}
+
+[data-settings-row][data-settings-divider] {
+	--settings-row-border: var(--settings-row-divider);
+}
+
+[data-settings-row][data-settings-cursor] {
+	--settings-row-fill: var(--canvas-selected);
+	--settings-row-border: 0;
+}
+
+[data-settings-row="key"] {
+	--settings-row-height: 36px;
+	--settings-row-gap: 8px;
+	--settings-row-margin: 0;
+	--settings-row-padding: 0;
+	--settings-row-radius: 0;
+	--settings-row-divider: 0;
+}
+
+/* The Settings card: the raised box a section groups its rows in. A card of
+   rows takes the canvas's row-list padding, so each row's divider spans the
+   card's inner width. */
+[data-settings-card][data-settings-card-rows] {
+	--settings-card-gap: 0;
+}
+
+[data-settings-card][data-settings-card-rows][data-settings-card-headed] {
+	--settings-card-padding: 20px 20px 8px;
+	--settings-card-heading-foot: 12px;
+}
+
+[data-settings-card][data-settings-card-rows]:not([data-settings-card-headed]) {
+	--settings-card-padding: 8px 20px;
+}
+
 @theme inline {
 	--font-sans: 'IBM Plex Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', monospace;
@@ -303,10 +1584,122 @@
 	border-radius: 0;
 }
 
-/* The Settings forms' one field look (add-gui-settings-screen design D13,
-   the canvas field inside a Service's well): the raised fill over the well,
-   the control border, the mono face, and a 38 px box. Each form wraps it in a
-   labelled field; this rule owns the box, so no form repeats it inline. */
+/* The field's look tokens (gui-component-architecture design D10, D1): one
+   name per repeated text-field mechanic, so FIELD BASE paints one frame, one
+   input, one clear control, and one focus rule for every text field in the
+   window, and each look sets only these values at its own root. The defaults
+   are the Library list's `/` filter — the bordered box under a list heading —
+   and the `search`, `menu`, and `settings` looks below override them. The
+   field's inline styles (`field/style.rs`) name no colour, size, or radius of
+   their own: they read these tokens. The frame's bottom border is its own token
+   because a menu popover's filter row paints a divider and no other edge. */
+:root {
+	--field-direction: row; /* the label's place beside the input */
+	--field-align: center; /* the label's cross-axis alignment */
+	--field-width: auto; /* the frame's width */
+	--field-min-width: auto; /* the frame's least width */
+	--field-height: 32px; /* the frame's height */
+	--field-padding: 0 10px; /* the frame's inner padding */
+	--field-gap: 8px; /* the label, input, and clear space */
+	--field-fill: var(--canvas-library-column); /* the frame's fill */
+	--field-border: 1px solid var(--canvas-border); /* the frame's border */
+	--field-border-bottom: 1px solid var(--canvas-border); /* its bottom edge */
+	--field-radius: 6px; /* the frame's corner */
+	--field-ink: var(--canvas-muted); /* the frame's and the label's colour */
+	--field-font-size: 12px; /* the label's size */
+	--field-flex: none; /* the frame in its flex row */
+	--field-input-width: auto; /* the input's width */
+	--field-input-min-width: 0; /* the input's least width */
+	--field-input-height: auto; /* the input's height */
+	--field-input-padding: 0; /* the input's inner padding */
+	--field-input-flex: 1 1 0%; /* the input in the frame */
+	--field-input-fill: none; /* the input's fill */
+	--field-input-border: 0; /* the input's border */
+	--field-input-radius: 0; /* the input's corner */
+	--field-input-ink: var(--canvas-heading); /* the typed text's colour */
+	--field-input-font-family: var(--font-sans); /* the typed text's face */
+	--field-input-font-size: 14px; /* the typed text's size */
+	--field-clear-position: static; /* the clear control's slot in the row */
+	--field-clear-right: auto; /* an overlaid slot's right edge */
+	--field-clear-top: auto; /* an overlaid slot's top edge */
+	--field-clear-transform: none; /* an overlaid slot's centring */
+}
+
+/* The Search field: the top bar's smaller box, with its clear control overlaid
+   at the box's trailing end. An overlaid slot anchors to the consumer's own
+   positioned box — the top bar's control, and the collapsed panel's card — so
+   the field paints no position of its own. */
+[data-field="search"] {
+	--field-width: 100%;
+	--field-min-width: 0;
+	--field-height: auto;
+	--field-padding: 0;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 0;
+	--field-radius: 0;
+	--field-flex: 1 1 auto;
+	--field-input-width: 100%;
+	--field-input-min-width: auto;
+	--field-input-height: 28px;
+	--field-input-padding: 0 28px 0 8px;
+	--field-input-flex: 0 1 auto;
+	--field-input-fill: var(--canvas-library-column);
+	--field-input-border: 1px solid var(--canvas-border);
+	--field-input-radius: 6px;
+	--field-input-font-size: 13px;
+	--field-clear-position: absolute;
+	--field-clear-right: 4px;
+	--field-clear-top: 50%;
+	--field-clear-transform: translateY(-50%);
+}
+
+/* A menu popover's filter row: the taller row with a divider under it. */
+[data-field="menu"] {
+	--field-height: 40px;
+	--field-padding: 0 12px;
+	--field-gap: 10px;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 1px solid var(--canvas-menu-border);
+	--field-radius: 0;
+}
+
+/* A Settings form's field: the canvas's taller mono box over the well, under a
+   muted label. The values are the ones `[data-settings-field]` painted before
+   FIELD BASE owned the form fields; the rule below keeps that look for the
+   surfaces that still paint the marker without the field (the Playlists rename
+   field, which task 7.4 moves, and the Feeds kind pick button). */
+[data-field="settings"] {
+	--field-direction: column;
+	--field-align: stretch;
+	--field-height: auto;
+	--field-min-width: auto;
+	--field-padding: 0;
+	--field-gap: 6px;
+	--field-fill: none;
+	--field-border: 0;
+	--field-border-bottom: 0;
+	--field-radius: 0;
+	--field-flex: 0 1 auto;
+	--field-input-height: 38px;
+	--field-input-padding: 0 12px;
+	--field-input-min-width: auto;
+	--field-input-flex: 0 1 auto;
+	--field-input-fill: var(--canvas-library-panel);
+	--field-input-border: 1px solid var(--canvas-menu-border);
+	--field-input-radius: 6px;
+	--field-input-ink: var(--canvas-heading);
+	--field-input-font-family: var(--font-mono);
+	--field-input-font-size: 13px;
+}
+
+/* The field box a surface still paints without FIELD BASE (add-gui-settings-
+   screen design D13, the canvas field inside a Service's well): the Playlists
+   rename field and the Feeds kind pick button carry the marker, and task 7.4
+   moves the rename field onto the base. FIELD BASE's own input paints every one
+   of these properties inline through the Settings look's tokens above, so this
+   rule's values stand only for the surfaces that have not moved. */
 [data-settings-field] {
 	height: 38px;
 	box-sizing: border-box;
@@ -318,6 +1711,639 @@
 	font-family: var(--font-mono);
 	font-size: 13px;
 	outline: none;
+}
+
+/* The popup's look tokens (gui-component-architecture design D10, D1): one
+   name per anchored-card mechanic, so POPUP BASE paints one placement, one
+   chrome, and one inside press for every menu, dialog, and screen in the window,
+   and each look sets only these values at its own `data-popup` root. The
+   defaults are the canvas menu card — the row menu, the Library dropdown, and
+   the two dialogs — and the `dropdown`, `chooser`, `popover`, `modal`, and
+   `screen` looks below override them. The card's inline style
+   (`popup/style.rs`) names no colour, size, or radius of its own: it reads these
+   tokens. */
+:root {
+	--popup-position: absolute; /* the card's position scheme */
+	--popup-z: 20; /* the card's stacking order */
+	--popup-top: auto; /* the card's top edge */
+	--popup-right: auto; /* the card's right edge */
+	--popup-bottom: auto; /* the card's bottom edge */
+	--popup-left: auto; /* the card's left edge */
+	--popup-margin-top: 0; /* the card's drop below its anchor */
+	--popup-width: auto; /* the card's width */
+	--popup-min-width: auto; /* the card's least width */
+	--popup-max-width: none; /* the card's greatest width */
+	--popup-height: auto; /* the card's height */
+	--popup-direction: column; /* the card's children's direction */
+	--popup-align: stretch; /* the card's cross-axis alignment */
+	--popup-justify: flex-start; /* the card's main-axis alignment */
+	--popup-padding: 0; /* the card's inner padding */
+	--popup-gap: 0; /* the card's children's gap */
+	--popup-fill: var(--canvas-menu); /* the card's fill */
+	--popup-border: 1px solid var(--canvas-menu-border); /* the card's border */
+	--popup-radius: 8px; /* the card's corner */
+	--popup-shadow: var(--canvas-menu-shadow); /* the card's lift */
+	--popup-veil: var(--canvas-hover-veil); /* the pointer veil over the card */
+}
+
+/* The one anchored card: the window's menu, dialog, and screen frame. A card
+   that closes on an outside press stops the press itself (popup/press.rs), and
+   its children are MENU's or DIALOG's. */
+[data-popup] {
+	position: var(--popup-position);
+	z-index: var(--popup-z);
+	top: var(--popup-top);
+	right: var(--popup-right);
+	bottom: var(--popup-bottom);
+	left: var(--popup-left);
+	margin-top: var(--popup-margin-top);
+	width: var(--popup-width);
+	min-width: var(--popup-min-width);
+	max-width: var(--popup-max-width);
+	height: var(--popup-height);
+	display: flex;
+	flex-direction: var(--popup-direction);
+	align-items: var(--popup-align);
+	justify-content: var(--popup-justify);
+	padding: var(--popup-padding);
+	gap: var(--popup-gap);
+	background: var(--popup-fill);
+	border: var(--popup-border);
+	border-radius: var(--popup-radius);
+	box-shadow: var(--popup-shadow);
+	--hover-veil: var(--popup-veil);
+}
+
+/* The canvas menu card: the row menus, the player menu, and the Settings and
+   Playlist menus. */
+[data-popup='menu'] {
+	--popup-width: 230px;
+	--popup-padding: 6px;
+	--popup-gap: 2px;
+}
+
+/* A Library dropdown's popover: under its trigger, 20 rem wide, cut to the
+   window's own width. */
+[data-popup='dropdown'] {
+	--popup-top: 34px;
+	--popup-width: 20rem;
+	--popup-max-width: calc(100vw - 48px);
+}
+
+/* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser and
+   the playback-target chooser, dropped under their switcher. */
+[data-popup='chooser'] {
+	--popup-top: calc(100% + 4px);
+	--popup-left: 0;
+	--popup-min-width: 260px;
+	--popup-max-width: 28rem;
+	--popup-padding: 4px;
+	--popup-fill: var(--ef-bg2);
+	--popup-border: 1px solid var(--ef-bg4);
+	--popup-shadow: none;
+	--popup-veil: transparent;
+}
+
+/* The player panel's track popover: above the panel's content and the queue
+   rows below it, as the stage's top layer paints. */
+[data-popup='popover'] {
+	--popup-top: 100%;
+	--popup-right: 0;
+	--popup-margin-top: 4px;
+	--popup-z: 30;
+	--popup-width: 260px;
+	--popup-padding: 6px;
+	--popup-gap: 2px;
+	--popup-fill: var(--canvas-popover);
+	--popup-border: 1px solid var(--canvas-popover-border);
+	--popup-shadow: var(--canvas-popover-shadow);
+}
+
+/* A window-modal dialog's scrim: the window over every panel, its card centred
+   in it. */
+[data-popup='modal'] {
+	--popup-z: 30;
+	--popup-top: 0;
+	--popup-right: 0;
+	--popup-bottom: 0;
+	--popup-left: 0;
+	--popup-direction: row;
+	--popup-align: center;
+	--popup-justify: center;
+	--popup-fill: var(--canvas-modal-scrim);
+	--popup-border: 0;
+	--popup-radius: 0;
+	--popup-shadow: none;
+}
+
+/* The Owner attach screen: the window's own surface in place of the panels,
+   with no scrim and no card chrome. */
+[data-popup='screen'] {
+	--popup-position: static;
+	--popup-width: 100%;
+	--popup-height: 100%;
+	--popup-direction: row;
+	--popup-align: center;
+	--popup-justify: center;
+	--popup-fill: none;
+	--popup-border: 0;
+	--popup-radius: 0;
+	--popup-shadow: none;
+}
+
+/* The menu's look tokens: one name per menu-entry mechanic, so MENU paints one
+   row, one mark, one shortcut, and one trailing mark for every menu in the
+   window, and each look sets only these values at its own `data-menu` root. The
+   defaults are the canvas row menu; the `dropdown`, `chooser`, and `popover`
+   looks below override them. */
+:root {
+	--menu-list-padding: 0; /* the row list's padding */
+	--menu-list-gap: 2px; /* the rows' gap */
+	--menu-entry-height: 34px; /* a row's height */
+	--menu-entry-padding: 0 10px; /* a row's inner padding */
+	--menu-entry-gap: 0; /* a row's children's gap */
+	--menu-entry-radius: 4px; /* a row's corner */
+	--menu-entry-fill: none; /* a row's rest fill */
+	--menu-entry-ink: var(--canvas-text); /* a row's rest ink */
+	--menu-entry-font-size: 13px; /* a row's label size */
+	--menu-entry-font-weight: 400; /* a row's label weight */
+	--menu-entry-fill-current: var(--canvas-selected); /* the cursor row's fill */
+	--menu-entry-ink-current: var(--canvas-heading); /* the cursor row's ink */
+	--menu-entry-fill-chosen: none; /* the chosen row's fill */
+	--menu-entry-ink-chosen: inherit; /* the chosen row's ink */
+	--menu-entry-font-weight-chosen: 400; /* the chosen row's weight */
+	--menu-entry-ink-destructive: var(--canvas-destructive); /* a destructive row's ink */
+	--menu-entry-ink-busy: inherit; /* a busy row's ink */
+	--menu-entry-opacity-busy: 1; /* a busy row's opacity */
+	--menu-entry-space-below: 8px; /* a row's extra space below */
+	--menu-entry-label-overflow: visible; /* the label box's overflow */
+	--menu-entry-label-wrap: normal; /* the label box's wrapping */
+	--menu-entry-mark-width: auto; /* a leading check's slot */
+	--menu-entry-mark-size: 14px; /* a radio ring's size */
+	--menu-entry-mark-radius: 9999px; /* a radio ring's corner */
+	--menu-entry-mark-border: 1px solid var(--canvas-border); /* an unchecked ring's border */
+	--menu-entry-mark-border-checked: 1px solid var(--canvas-accent); /* a checked ring's border */
+	--menu-entry-mark-fill: none; /* an unchecked ring's fill */
+	--menu-entry-mark-fill-checked: var(--canvas-accent); /* a checked ring's fill */
+	--menu-entry-mark-dot-size: 4px; /* a checked ring's centre */
+	--menu-entry-mark-dot-fill: var(--canvas-menu); /* a checked ring's centre fill */
+	--menu-entry-mark-ink: var(--ef-green); /* a leading check's ink */
+	--menu-entry-trail-gap: 0; /* the trailing marks' gap */
+	--menu-entry-trail-check-ink: var(--canvas-accent); /* a trailing check's ink */
+	--menu-entry-trail-playing-ink: var(--ef-aqua); /* the playing mark's ink */
+	--menu-entry-trail-current-size: 8px; /* the current queue's dot */
+	--menu-entry-trail-current-fill: var(--ef-green); /* the current queue's dot fill */
+	--menu-entry-shortcut-size: 11px; /* a key hint's size */
+	--menu-entry-shortcut-ink: var(--canvas-muted); /* a key hint's ink */
+	--menu-entry-tag-size: 11px; /* a tag's size */
+	--menu-entry-tag-ink: var(--canvas-muted); /* a tag's ink */
+	--menu-entry-caret-fill: var(--ef-fg); /* a draft's caret */
+	--menu-entry-draft-fill: var(--ef-green); /* a selected draft's fill */
+	--menu-entry-draft-ink: var(--ef-bg-dim); /* a selected draft's ink */
+	--menu-entry-divider: var(--canvas-menu-border); /* a destructive row's divider */
+	--menu-entry-divider-size: 1px; /* the divider's width */
+	--menu-entry-divider-margin: 4px 0; /* the divider's space */
+}
+
+/* The menu's rows: one column, the look's padding and gap. */
+[data-menu-list] {
+	display: flex;
+	flex-direction: column;
+	padding: var(--menu-list-padding);
+	gap: var(--menu-list-gap);
+	flex: 0 0 auto;
+}
+
+/* One row: the look's box, fill, ink, and face. The hover look is the shared
+   pointer veil, which the card's `--hover-veil` value can silence. */
+[data-menu-row] {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	height: var(--menu-entry-height);
+	padding: var(--menu-entry-padding);
+	gap: var(--menu-entry-gap);
+	border-radius: var(--menu-entry-radius);
+	background: var(--menu-entry-fill);
+	color: var(--menu-entry-ink);
+	font-size: var(--menu-entry-font-size);
+	font-weight: var(--menu-entry-font-weight);
+	text-align: left;
+}
+
+[data-menu-row][data-menu-entry-current] {
+	background: var(--menu-entry-fill-current);
+	color: var(--menu-entry-ink-current);
+}
+
+[data-menu-row][data-menu-entry-chosen] {
+	background: var(--menu-entry-fill-chosen);
+	color: var(--menu-entry-ink-chosen);
+	font-weight: var(--menu-entry-font-weight-chosen);
+}
+
+[data-menu-row][data-menu-entry-tone='destructive'] {
+	color: var(--menu-entry-ink-destructive);
+}
+
+[data-menu-row][data-menu-entry-busy] {
+	color: var(--menu-entry-ink-busy);
+	opacity: var(--menu-entry-opacity-busy);
+}
+
+[data-menu-row][data-menu-entry-space-below] {
+	margin-bottom: var(--menu-entry-space-below);
+}
+
+/* The label block: the label, an optional tag, and a draft's caret. A draft
+   aligns to the end so its caret stays in view. */
+[data-menu-label] {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 0%;
+	overflow: var(--menu-entry-label-overflow);
+	white-space: var(--menu-entry-label-wrap);
+}
+
+[data-menu-row][data-menu-entry-draft] [data-menu-label] {
+	justify-content: flex-end;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-menu-label-text] {
+	flex: none;
+}
+
+[data-menu-draft] {
+	padding: 0 2px;
+	border-radius: 2px;
+	background: var(--menu-entry-draft-fill);
+	color: var(--menu-entry-draft-ink);
+}
+
+[data-menu-caret] {
+	display: inline-block;
+	width: 1px;
+	height: 14px;
+	flex: none;
+	background: var(--menu-entry-caret-fill);
+}
+
+[data-menu-tag] {
+	flex: none;
+	margin-left: 6px;
+	font-family: var(--font-mono);
+	font-size: var(--menu-entry-tag-size);
+	color: var(--menu-entry-tag-ink);
+}
+
+[data-menu-shortcut] {
+	flex: none;
+	font-family: var(--font-mono);
+	font-size: var(--menu-entry-shortcut-size);
+	color: var(--menu-entry-shortcut-ink);
+	font-variant-numeric: tabular-nums;
+}
+
+[data-menu-trails] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--menu-entry-trail-gap);
+}
+
+[data-menu-icon] {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+
+[data-menu-submenu] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	color: var(--menu-entry-shortcut-ink);
+}
+
+/* The single-choice ring: the unchecked border, the checked accent fill and its
+   centre dot. */
+[data-menu-mark='radio'] {
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--menu-entry-mark-size);
+	height: var(--menu-entry-mark-size);
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--menu-entry-mark-radius);
+	border: var(--menu-entry-mark-border);
+	background: var(--menu-entry-mark-fill);
+}
+
+[data-menu-mark='radio'][data-menu-mark-checked='true'] {
+	border: var(--menu-entry-mark-border-checked);
+	background: var(--menu-entry-mark-fill-checked);
+}
+
+[data-menu-mark='radio'] [data-menu-mark-dot] {
+	width: var(--menu-entry-mark-dot-size);
+	height: var(--menu-entry-mark-dot-size);
+	border-radius: var(--menu-entry-mark-radius);
+	background: var(--menu-entry-mark-dot-fill);
+}
+
+[data-menu-mark='radio'][data-menu-mark-checked='false'] [data-menu-mark-dot] {
+	display: none;
+}
+
+/* The played green check a chooser's shown entry paints, in the fixed slot that
+   lines the labels up. */
+[data-menu-mark='check'] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--menu-entry-mark-width);
+}
+
+[data-menu-divider] {
+	height: var(--menu-entry-divider-size);
+	margin: var(--menu-entry-divider-margin);
+	background: var(--menu-entry-divider);
+}
+
+/* A Library dropdown's rows: 14 px labels over the shared row box, with the
+   collection All row's extra space below it. */
+[data-menu='dropdown'] {
+	--menu-list-padding: 6px;
+	--menu-list-gap: 0;
+	--menu-entry-height: 32px;
+	--menu-entry-gap: 10px;
+	--menu-entry-font-size: 14px;
+	--menu-entry-fill-current: none;
+	--menu-entry-ink-current: inherit;
+	--menu-entry-fill-chosen: var(--canvas-selected);
+	--menu-entry-ink-chosen: var(--canvas-heading);
+	--menu-entry-font-weight-chosen: 600;
+	--menu-entry-mark-width: 14px;
+}
+
+/* A chooser's rows: the Queue column's raised cursor fill, its 40 px rows, and
+   its busy dim. */
+[data-menu='chooser'] {
+	--menu-list-padding: 0;
+	--menu-list-gap: 0;
+	--menu-entry-height: 40px;
+	--menu-entry-padding: 0 8px;
+	--menu-entry-gap: 8px;
+	--menu-entry-radius: 5px;
+	--menu-entry-ink: var(--ef-fg);
+	--menu-entry-font-weight: 500;
+	--menu-entry-fill-current: var(--ef-bg3);
+	--menu-entry-ink-current: var(--ef-fg);
+	--menu-entry-fill-chosen: none;
+	--menu-entry-ink-chosen: inherit;
+	--menu-entry-font-weight-chosen: 500;
+	--menu-entry-ink-busy: var(--ef-grey1);
+	--menu-entry-opacity-busy: 0.6;
+	--menu-entry-label-overflow: hidden;
+	--menu-entry-label-wrap: nowrap;
+	--menu-entry-mark-width: 16px;
+	--menu-entry-trail-gap: 6px;
+	--menu-entry-shortcut-ink: var(--ef-grey2);
+}
+
+/* The track popover's rows: the chosen choice filled and checked, the cursor
+   row in the accent ink. */
+[data-menu='popover'] {
+	--menu-list-padding: 0;
+	--menu-list-gap: 2px;
+	--menu-entry-height: 36px;
+	--menu-entry-gap: 0;
+	--menu-entry-font-size: 13px;
+	--menu-entry-fill-current: none;
+	--menu-entry-ink-current: var(--mbv-textFocusAccent);
+	--menu-entry-fill-chosen: var(--canvas-selected);
+	--menu-entry-ink-chosen: var(--canvas-heading);
+}
+
+/* The dialog's look tokens: one name per dialog mechanic, so DIALOG paints one
+   card, one body, and one button row for the two modals and the attach screen,
+   and each look sets only these values at its own `data-dialog` root. */
+:root {
+	--dialog-card-width: auto; /* the card's width */
+	--dialog-card-height: auto; /* the card's height */
+	--dialog-card-padding: 19px; /* the card's inner padding */
+	--dialog-card-gap: 14px; /* the card's children's gap */
+	--dialog-card-max-width: 398px; /* the card's greatest width */
+	--dialog-card-align: stretch; /* the card's cross-axis alignment */
+	--dialog-card-justify: flex-start; /* the card's main-axis alignment */
+	--dialog-card-fill: var(--canvas-menu); /* the card's fill */
+	--dialog-card-border: 1px solid var(--canvas-menu-border); /* the card's border */
+	--dialog-card-radius: 8px; /* the card's corner */
+	--dialog-card-shadow: var(--canvas-menu-shadow); /* the card's lift */
+	--dialog-body-gap: var(--dialog-card-gap); /* the body lines' gap */
+	--dialog-heading-size: 14px; /* the heading line's size */
+	--dialog-body-size: 12px; /* a secondary line's size */
+	--dialog-plain-size: 14px; /* a plain or error line's size */
+	--dialog-error-size: 12px; /* a failure line's size */
+	--dialog-line-text-align: left; /* a line's alignment */
+	--dialog-line-max-width: none; /* a line's greatest width */
+	--dialog-line-leading: normal; /* a line's leading */
+	--dialog-line-whitespace: normal; /* a line's wrapping */
+	--dialog-wait-gap: 0; /* the wait's glyph-to-text gap */
+	--dialog-wait-ink: var(--mbv-textSecondary); /* the wait's text ink */
+	--dialog-wait-size: 14px; /* the wait's text size */
+	--dialog-wait-weight: 500; /* the wait's text weight */
+	--dialog-wait-glyph-ink: var(--mbv-textMuted); /* the wait's glyph ink */
+	--dialog-actions-gap: 9px; /* the choices' gap */
+	--dialog-actions-justify: flex-end; /* the choices' alignment */
+	--dialog-button-width: auto; /* a choice's width */
+	--dialog-button-height: auto; /* a choice's height */
+	--dialog-button-padding: 4px 12px; /* a choice's inner padding */
+	--dialog-button-gap: 7px; /* a choice's label-to-keys gap */
+	--dialog-button-border: 0; /* a choice's border */
+	--dialog-button-radius: 5px; /* a choice's corner */
+	--dialog-button-fill: var(--canvas-well); /* a choice's fill */
+	--dialog-button-ink: var(--canvas-text); /* a choice's ink */
+	--dialog-button-font-family: var(--font-sans); /* a choice's face */
+	--dialog-button-font-size: 14px; /* a choice's size */
+	--dialog-button-font-weight: 400; /* a choice's weight */
+	--dialog-button-keys-family: var(--font-mono); /* a key hint's face */
+	--dialog-button-keys-size: 12px; /* a key hint's size */
+	--dialog-button-keys-ink: currentColor; /* a key hint's ink */
+	--dialog-button-icon-ink: currentColor; /* a choice's leading icon */
+}
+
+/* The shared confirmation modal: the 398 px card at 19 px padding and its 14 px
+   choices. */
+[data-dialog='confirm'] {
+	--dialog-card-padding: 19px;
+	--dialog-card-gap: 14px;
+	--dialog-card-max-width: 398px;
+	--dialog-heading-size: 14px;
+	--dialog-actions-gap: 9px;
+	--dialog-button-padding: 4px 12px;
+	--dialog-button-gap: 7px;
+	--dialog-button-radius: 5px;
+	--dialog-button-font-size: 14px;
+	--dialog-button-keys-size: 12px;
+}
+
+/* The daemon-lost recovery dialog: the 420 px card at 16 px padding and its
+   12 px choices. */
+[data-dialog='daemon'] {
+	--dialog-card-padding: 16px;
+	--dialog-card-gap: 12px;
+	--dialog-card-max-width: 420px;
+	--dialog-heading-size: 13px;
+	--dialog-body-size: 12px;
+	--dialog-error-size: 12px;
+	--dialog-body-gap: 12px;
+	--dialog-actions-gap: 8px;
+	--dialog-button-padding: 4px 10px;
+	--dialog-button-gap: 6px;
+	--dialog-button-radius: 4px;
+	--dialog-button-font-size: 12px;
+	--dialog-button-keys-size: 11px;
+}
+
+/* The Owner attach screen: the window's own surface, its content centred in it,
+   and its pill choices. */
+[data-dialog='screen'] {
+	--dialog-card-width: 100%;
+	--dialog-card-height: 100%;
+	--dialog-card-padding: 0 calc(var(--mbv-cell-col) * 2);
+	--dialog-card-gap: var(--mbv-cell-col);
+	--dialog-card-max-width: none;
+	--dialog-card-align: center;
+	--dialog-card-justify: center;
+	--dialog-card-fill: none;
+	--dialog-card-border: 0;
+	--dialog-card-radius: 0;
+	--dialog-card-shadow: none;
+	--dialog-body-gap: var(--mbv-cell-col);
+	--dialog-line-text-align: center;
+	--dialog-line-max-width: 65ch;
+	--dialog-line-leading: 1.625;
+	--dialog-line-whitespace: pre-line;
+	--dialog-wait-gap: var(--mbv-cell-col);
+	--dialog-actions-gap: calc(var(--mbv-cell-col) / 2);
+	--dialog-actions-justify: center;
+	--dialog-button-padding: 6px 12px;
+	--dialog-button-gap: 6px;
+	--dialog-button-border: 1px solid var(--mbv-border);
+	--dialog-button-radius: 9999px;
+	--dialog-button-fill: var(--mbv-secondary);
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-font-size: 12px;
+	--dialog-button-font-weight: 500;
+	--dialog-button-keys-size: 12px;
+	--dialog-button-keys-ink: var(--mbv-textMuted);
+}
+
+/* A dialog's body: the wait's column, or the lines in the look's gap. */
+[data-dialog-body] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--dialog-body-gap);
+}
+
+[data-dialog-line] {
+	max-width: var(--dialog-line-max-width);
+	text-align: var(--dialog-line-text-align);
+	line-height: var(--dialog-line-leading);
+	white-space: var(--dialog-line-whitespace);
+}
+
+[data-dialog-line='heading'] {
+	font-size: var(--dialog-heading-size);
+	color: var(--canvas-heading);
+}
+
+[data-dialog-line='secondary'] {
+	font-size: var(--dialog-body-size);
+	color: var(--canvas-text-secondary);
+}
+
+[data-dialog-line='destructive'] {
+	font-size: var(--dialog-error-size);
+	color: var(--canvas-destructive);
+}
+
+[data-dialog-line='error'] {
+	font-size: var(--dialog-plain-size);
+	color: var(--mbv-statusError);
+}
+
+[data-dialog-line='plain'] {
+	font-size: var(--dialog-plain-size);
+	color: var(--mbv-textPrimary);
+}
+
+[data-dialog-wait-text] {
+	font-size: var(--dialog-wait-size);
+	font-weight: var(--dialog-wait-weight);
+	color: var(--dialog-wait-ink);
+}
+
+/* The dialog's button row and one choice's chrome. */
+[data-dialog-actions] {
+	display: flex;
+	justify-content: var(--dialog-actions-justify);
+	gap: var(--dialog-actions-gap);
+}
+
+[data-dialog-button] {
+	display: inline-flex;
+	align-items: center;
+	width: var(--dialog-button-width);
+	height: var(--dialog-button-height);
+	padding: var(--dialog-button-padding);
+	gap: var(--dialog-button-gap);
+	border: var(--dialog-button-border);
+	border-radius: var(--dialog-button-radius);
+	background: var(--dialog-button-fill);
+	color: var(--dialog-button-ink);
+	font-family: var(--dialog-button-font-family);
+	font-size: var(--dialog-button-font-size);
+	font-weight: var(--dialog-button-font-weight);
+}
+
+[data-dialog-button][data-dialog-tone='affirmative'] {
+	--dialog-button-ink: var(--canvas-accent);
+}
+
+[data-dialog-button][data-dialog-tone='cancel'] {
+	--dialog-button-ink: var(--canvas-destructive);
+}
+
+[data-dialog-button][data-dialog-tone='restart'] {
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-icon-ink: var(--mbv-accent);
+}
+
+[data-dialog-button][data-dialog-tone='quit'] {
+	--dialog-button-ink: var(--mbv-textPrimary);
+	--dialog-button-icon-ink: var(--mbv-statusError);
+}
+
+[data-dialog-icon] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	color: var(--dialog-button-icon-ink);
+}
+
+[data-dialog-keys] {
+	font-family: var(--dialog-button-keys-family);
+	font-size: var(--dialog-button-keys-size);
+	color: var(--dialog-button-keys-ink);
+	font-variant-numeric: tabular-nums;
 }
 
 /* Every interactive control answers the pointer (design D16): one rule, so a
@@ -357,35 +2383,14 @@ button:not(:disabled):hover,
 	) !important;
 }
 
-/* The Queue header's controls and the Queue chooser's items paint their own
-   hover (gui-queue-panel-redesign design D7, D8): the switcher and the
-   playback target control (one pill look) take a raised fill and a brighter
-   border, each icon button a raised fill and a brighter
-   glyph, the enabled close the destructive pair, and each chooser item the
-   raised fill its cursor row paints. The colours read the `--ef-*` palette
-   through `window/theme.rs::ef_var`, so the rules live here rather than in
-   `hover:` utilities whose class names a scanner must see as literals. */
-[data-queue-header] button {
-	color: var(--ef-grey2);
-}
-[data-queue-header] button:not(:disabled):hover {
-	background-color: var(--ef-bg3);
-	color: var(--ef-fg);
-}
-[data-queue-header] [data-queue-chooser],
-[data-queue-header] [data-target='playbackTarget'] {
-	background-color: var(--ef-bg2);
-	border-color: var(--ef-bg4);
-}
-[data-queue-header] [data-queue-chooser]:hover,
-[data-queue-header] [data-target='playbackTarget']:hover {
-	background-color: var(--ef-bg3);
-	border-color: var(--ef-bg5);
-}
-[data-queue-header] [data-close-queue]:not(:disabled):hover {
-	background-color: var(--ef-bg-red);
-	color: var(--ef-red);
-}
+/* The Queue header's controls paint their own rest, pointer, open, and
+   destructive pairs from their CONTROL BASE tokens (`[data-control="icon"]
+   [data-control-kind="queue-header"]`, the switcher pill, and the close
+   control's own token rule), so no rule names the header's buttons: the bar
+   sets `--hover-veil: transparent` and its controls read the `--ef-*` palette
+   through those tokens instead. The Queue chooser's items keep one rule here
+   (gui-queue-panel-redesign design D8): each chooser item paints the raised
+   fill its cursor row paints. */
 [data-chooser-menu='queue'] [data-chooser-entry]:hover {
 	background-color: var(--ef-bg3);
 }
@@ -430,14 +2435,14 @@ button:disabled {
 /* The bottom layer's glyphs take the control rows' measured scale (design
    D3): the icons carry `width` and `height` presentation attributes, which
    these rules override. The play control's 22 px glyph and the transport
-   controls' 20 px glyphs scale through the bottom layer's
-   `--player-scale`; the no-image column paints the same rows outside the
-   stage, so it keeps the attributes' full size. */
-.stage > .bottom .player-play-glyph {
+   controls' 20 px glyphs scale through the bottom layer's `--player-scale`;
+   the no-image column paints the same rows outside the stage, so it keeps the
+   attributes' full size. */
+.stage > .bottom [data-control-kind="play"] [data-control-glyph] svg {
 	width: calc(22px * var(--player-scale));
 	height: calc(22px * var(--player-scale));
 }
-.stage > .bottom .player-glyph {
+.stage > .bottom [data-control-kind="toolbar"] [data-control-glyph] svg {
 	width: calc(20px * var(--player-scale));
 	height: calc(20px * var(--player-scale));
 }
@@ -472,7 +2477,12 @@ button:disabled {
    (`row-hover-face`) only while the pointer is over that button, so the host's
    `:hover` carries it to the button and to the part's cover together: the row
    reads as one hovered row, whichever of its two boxes the pointer is on. The
-   Workspace table's rows paint no fill, so they take no veil of their own. */
+   Workspace table's rows paint no fill, so they take no veil of their own.
+
+   The part's inset is `--list-row-hover-inset`, so a level whose rows carry
+   their own inset sets it at its root (the Queue's rows, whose controls align
+   with the row's cells). A row that paints its own hover fill and no veil
+   (the Queue's rows) carries no `row-hover-row` class. */
 .row-hover-host {
 	position: relative;
 }
@@ -485,7 +2495,7 @@ button:disabled {
 	z-index: 1;
 	align-items: center;
 	gap: 2px;
-	padding-inline: 4px;
+	padding-inline: var(--list-row-hover-inset);
 	background: var(--row-fill, transparent);
 }
 .row-hover-host:hover .row-hover-actions {
@@ -500,6 +2510,26 @@ button:disabled {
 		var(--hover-veil, var(--canvas-hover-veil)),
 		var(--hover-veil, var(--canvas-hover-veil))
 	) !important;
+}
+
+/* The Queue rows' hover (gui-component-architecture task 10.2): the level root
+   names the resting fill (`--row-fill`), and a resting row names none of its
+   own, so the pointer's `:hover` here replaces it with the Queue's hovered
+   fill — the part's cover reads the same property and stays flush. A
+   now-playing or marked row's inline `--row-fill` outranks this rule, so the
+   stronger fact stays under the pointer, as the old queue's one look did. The
+   hover also releases the right column's width and grows the trailing pad for
+   the Play control (the level's `--queue-row-pad-end`), and repaints a played
+   row's grey title in the primary text: the pointer outranks the watched row. */
+[data-queue-list] .row-hover-host:hover {
+	--row-fill: var(--list-row-fill-hover);
+}
+[data-queue-list] .row-hover-host:hover .row-hover-face {
+	--queue-row-pad-end: var(--queue-row-hover-pad-end);
+	--queue-right-col: auto;
+}
+[data-queue-list] .row-hover-host:hover [data-list-title] {
+	--queue-title-tone: var(--ef-fg);
 }
 
 @layer base {

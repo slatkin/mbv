@@ -1,9 +1,9 @@
 //! The open overlay's pointer contracts (add-tauri-gui-client row 6.5, and
 //! the review of row 6.4): a press outside the open menu, popover, or chooser
-//! dismisses it without reaching the surface beneath, and a chooser or
-//! popover row's press addresses the choice the last emitted frame painted —
-//! a list change between the paint and the press selects that choice or
-//! nothing, never the neighbour the index would name against a fresh read.
+//! dismisses it without reaching the surface beneath, and a chooser or popover
+//! row's press addresses the choice the last emitted frame painted — a list
+//! change between the paint and the press selects that choice or nothing,
+//! never the neighbour the index would name against a fresh read.
 
 use std::sync::mpsc::Receiver;
 
@@ -12,11 +12,11 @@ use mbv_client_core::{
     stub_app_with_cast_target, stub_app_with_track_choices,
 };
 use mbv_config::TestStateDirGuard;
-use mbv_gui::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
+use mbv_gui::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use mbv_gui::core_thread::CoreInput;
 use rstest::rstest;
 
-use crate::{measured_layout, press_at, region_at, right_press_at, test_core, test_core_with};
-use mbv_gui::core_thread::CoreInput;
+use crate::{measured_layout, menu_act, outside_press, press_act, test_core, test_core_with};
 
 /// Which overlay a dismissal case opens.
 #[derive(Debug, Clone, Copy)]
@@ -35,25 +35,17 @@ fn overlay_core(kind: Overlay) -> crate::TestCore {
     }
 }
 
-/// The region whose press opens the case's overlay. The row menu opens on a
-/// right-click over a row (the window paints no actions button); the popover
-/// and the chooser open on a left press over their controls.
-fn opener_region(kind: Overlay) -> RegionTarget {
+/// The opener act for `kind`: the row menu's list act, every other overlay's
+/// left press over its control.
+fn opener_act(kind: Overlay) -> CoreInput {
     match kind {
-        Overlay::RowMenu => RegionTarget::Queue(QueueTargetId::Slot(2)),
-        Overlay::TrackPopover => RegionTarget::QueuePlayback(QueuePlaybackTargetId::AudioChip),
-        Overlay::TargetChooser => {
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget)
-        }
-    }
-}
-
-/// The opener press for `kind`: the row menu's right-click, every other
-/// overlay's left press.
-fn opener_press(kind: Overlay, x: f32, y: f32) -> CoreInput {
-    match kind {
-        Overlay::RowMenu => right_press_at(x, y),
-        Overlay::TrackPopover | Overlay::TargetChooser => press_at(x, y),
+        Overlay::RowMenu => menu_act(2),
+        Overlay::TrackPopover => press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::AudioChip,
+        )),
+        Overlay::TargetChooser => press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::PlaybackTarget,
+        )),
     }
 }
 
@@ -66,24 +58,16 @@ fn opener_press(kind: Overlay, x: f32, y: f32) -> CoreInput {
 #[case::target_chooser(Overlay::TargetChooser)]
 fn an_outside_press_dismisses_the_open_overlay(#[case] kind: Overlay) {
     let mut test = overlay_core(kind);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![
-                region_at(0.0, 0.0, opener_region(kind)),
-                region_at(0.0, 100.0, RegionTarget::Queue(QueueTargetId::Slot(3))),
-            ],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
-    test.tx.send(opener_press(kind, 10.0, 10.0)).unwrap();
+    test.tx.send(opener_act(kind)).unwrap();
     assert!(test.core.step());
     let opened = test.held();
     assert!(opened.overlay().is_some(), "the opener opened its overlay");
 
-    test.tx.send(press_at(10.0, 110.0)).unwrap();
+    test.tx.send(outside_press()).unwrap();
     assert!(test.core.step());
     assert!(
         test.held().overlay().is_none(),
@@ -97,23 +81,15 @@ fn an_outside_press_dismisses_the_open_overlay(#[case] kind: Overlay) {
 #[test]
 fn the_dismissing_press_does_not_activate_the_row_beneath() {
     let mut test = test_core(4);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![
-                region_at(0.0, 0.0, RegionTarget::Queue(QueueTargetId::Slot(2))),
-                region_at(0.0, 100.0, RegionTarget::Queue(QueueTargetId::Slot(3))),
-            ],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
-    test.tx.send(right_press_at(10.0, 10.0)).unwrap();
+    test.tx.send(menu_act(2)).unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_some());
 
-    test.tx.send(press_at(10.0, 110.0)).unwrap();
+    test.tx.send(outside_press()).unwrap();
     assert!(test.core.step());
     let frame = test.held();
     assert!(frame.overlay().is_none());
@@ -161,39 +137,22 @@ fn subtitle_switches(cmd_rx: &Receiver<mbv_ctrl::CtrlCmd>) -> Vec<i64> {
 fn a_chooser_press_selects_the_painted_choice_after_the_list_grows() {
     let (app, cmd_rx) = stub_app_with_cast_target();
     let mut test = test_core_with(app);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                0.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
-            )],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
     // The chooser opens over the local row and the one receiver the frame
-    // paints; the receiver's row (index 1) is reported as painted.
-    test.tx.send(press_at(10.0, 10.0)).unwrap();
-    assert!(test.core.step());
-    test.held();
+    // paints; the receiver's row (index 1) is what the window painted.
     test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                50.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(1)),
-            )],
-        ))
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::PlaybackTarget,
+        )))
         .unwrap();
     assert!(test.core.step());
     test.held();
 
     // A receiver arrives ahead of the painted one; the window has painted
-    // neither it nor a new region yet.
+    // neither it nor a new row yet.
     set_cast_receivers_for_test(test.core.app_mut(), vec![BEDROOM, LIVING_ROOM]);
     // Nothing is active on the Owner by the press (#1031: the stub's unset
     // endpoint is the local Owner), so the selection skips the hand-off question.
@@ -201,7 +160,11 @@ fn a_chooser_press_selects_the_painted_choice_after_the_list_grows() {
         .app_mut()
         .edit_player_status_for_test(|status| status.active = false);
 
-    test.tx.send(press_at(10.0, 60.0)).unwrap();
+    test.tx
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::TargetChoice(1),
+        )))
+        .unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_none());
     assert_eq!(
@@ -217,38 +180,25 @@ fn a_chooser_press_selects_the_painted_choice_after_the_list_grows() {
 fn a_chooser_press_selects_nothing_when_the_painted_choice_is_gone() {
     let (app, cmd_rx) = stub_app_with_cast_target();
     let mut test = test_core_with(app);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                0.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
-            )],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
-    test.tx.send(press_at(10.0, 10.0)).unwrap();
-    assert!(test.core.step());
-    test.held();
     test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                50.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TargetChoice(0)),
-            )],
-        ))
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::PlaybackTarget,
+        )))
         .unwrap();
     assert!(test.core.step());
     test.held();
 
     set_cast_receivers_for_test(test.core.app_mut(), vec![]);
 
-    test.tx.send(press_at(10.0, 60.0)).unwrap();
+    test.tx
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::TargetChoice(0),
+        )))
+        .unwrap();
     assert!(test.core.step());
     test.held();
     assert_eq!(cast_selections(&cmd_rx), Vec::<String>::new());
@@ -264,31 +214,14 @@ fn a_popover_press_selects_the_painted_track_after_the_list_grows() {
     let (mut app, cmd_rx) = stub_app_with_track_choices();
     set_subtitle_tracks_for_test(&mut app, vec![(7, "Old".to_string(), false)]);
     let mut test = test_core_with(app);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                0.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SubtitleChip),
-            )],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
-    test.tx.send(press_at(10.0, 10.0)).unwrap();
-    assert!(test.core.step());
-    test.held();
     test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                50.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(1)),
-            )],
-        ))
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::SubtitleChip,
+        )))
         .unwrap();
     assert!(test.core.step());
     test.held();
@@ -300,7 +233,11 @@ fn a_popover_press_selects_the_painted_track_after_the_list_grows() {
         vec![(8, "New".to_string(), false), (7, "Old".to_string(), false)],
     );
 
-    test.tx.send(press_at(10.0, 60.0)).unwrap();
+    test.tx
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::TrackPopoverChoice(1),
+        )))
+        .unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_none());
     assert_eq!(
@@ -317,38 +254,25 @@ fn a_popover_press_switches_nothing_when_the_painted_track_is_gone() {
     let (mut app, cmd_rx) = stub_app_with_track_choices();
     set_subtitle_tracks_for_test(&mut app, vec![(7, "Old".to_string(), false)]);
     let mut test = test_core_with(app);
-    test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                0.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SubtitleChip),
-            )],
-        ))
-        .unwrap();
+    test.tx.send(measured_layout(4)).unwrap();
     assert!(test.core.step());
     test.held();
 
-    test.tx.send(press_at(10.0, 10.0)).unwrap();
-    assert!(test.core.step());
-    test.held();
     test.tx
-        .send(measured_layout(
-            4,
-            vec![region_at(
-                0.0,
-                50.0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(1)),
-            )],
-        ))
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::SubtitleChip,
+        )))
         .unwrap();
     assert!(test.core.step());
     test.held();
 
     set_subtitle_tracks_for_test(test.core.app_mut(), vec![]);
 
-    test.tx.send(press_at(10.0, 60.0)).unwrap();
+    test.tx
+        .send(press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::TrackPopoverChoice(1),
+        )))
+        .unwrap();
     assert!(test.core.step());
     test.held();
     assert_eq!(subtitle_switches(&cmd_rx), Vec::<i64>::new());

@@ -106,7 +106,7 @@ fn a_folder_rows_shuffle_runs_its_shuffle_folder_entry() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Item(FOLDER_ID.to_string()),
+            row: GuiLibraryMenuRow::Emby(FOLDER_ID.to_string()),
         },
     );
 
@@ -131,7 +131,7 @@ fn a_rows_menu_without_a_shuffle_entry_changes_nothing() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Item("movie-1".to_string()),
+            row: GuiLibraryMenuRow::Emby("movie-1".to_string()),
         },
     );
 

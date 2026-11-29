@@ -1,0 +1,462 @@
+//! The window's list interaction state (design D11 of
+//! `gui-component-architecture`): one map keyed by a list instance's
+//! [`GuiListId`], so a list level keeps no state of its own and no destination
+//! owns a second copy of it.
+//!
+//! A list's entry holds what only the window knows: the native scroll offset
+//! with its measured viewport, the hovered row, the open tree nodes, the
+//! picked row, the `/` filter text with its field's open fact, the open header
+//! dropdown, and the rename draft. Design D11 names the scroll, the hover, the
+//! open nodes, the filter text, and the rename draft. Three more facts sit
+//! beside them because no other owner exists: the filter field's and the
+//! header dropdown's *open* facts are the interaction state of the FIELD and
+//! MENU the list paints (the old Library store keeps them the same way), and
+//! the *picked* row is the window's own only where the core picks none — the
+//! Search results' highlight, the Playlists screen's pick, and the
+//! display-only Upcoming rows. Every other list fills the row the core's frame
+//! carries as its pick (design D6), so the fill names the row the Hero shows.
+//!
+//! The scroll position lives in a [`Signal`] of its own per list, so LIST
+//! BASE's drag reads the offset live while a wheel moves it, and a write that
+//! changes nothing marks no subscriber. The signal belongs to the app's root
+//! scope, so it outlives the list component that paints it and keeps a
+//! destination's scroll across a tab switch.
+//!
+//! The core owns the data selection the window writes here from: a press sends
+//! a [`GuiListAct`](crate::bridge::intent::GuiListAct) naming the row, and the
+//! window writes the picked row it painted. Nothing here mirrors a section
+//! value. The scroll and offset rules themselves are the base's
+//! ([`LIST BASE`](crate::window::components::list)): this module holds the
+//! values and calls them.
+
+use std::collections::HashMap;
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
+use crate::window::components::list::ListRow;
+use crate::window::components::list::viewport::{
+    ListMove, ListScroll, RowHeights, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
+    scroll_step, scroll_top_to_show_cursor,
+};
+
+/// One list's rename draft (design D11): the row whose name is being edited,
+/// and the text the FIELD paints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenameDraft {
+    /// The row the draft renames.
+    pub key: GuiRowKey,
+    /// The draft text the field paints.
+    pub draft: String,
+}
+
+/// One list instance's interaction state (design D11), the scroll position
+/// aside: the facts the window owns for one [`GuiListId`].
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ListState {
+    /// The row under the pointer, `None` while it is over no row.
+    pub hover: Option<GuiRowKey>,
+    /// The row the window picked, `None` while it picked none. It paints the
+    /// fill of the lists whose pick the core does not own, and it scrolls a
+    /// pressed row into view; a list whose frame carries the core's pick fills
+    /// that row instead (design D6, D11).
+    pub selected: Option<GuiRowKey>,
+    /// The tree nodes the user opened, in the order they opened.
+    pub open: Vec<GuiRowKey>,
+    /// The tree nodes the user closed while the `/` filter narrowed the rows:
+    /// they override the filter's auto-open, so a press still closes a node
+    /// under a filter. The TREE level owns the rule (design D11); this is the
+    /// value.
+    pub filter_closed: Vec<GuiRowKey>,
+    /// The `/` filter's text: the list paints the rows whose title contains
+    /// it, without case.
+    pub filter: String,
+    /// Whether the filter field holds the keyboard and paints.
+    pub filter_open: bool,
+    /// The header dropdown whose popover paints, `None` while none does.
+    pub choice: Option<GuiChoiceId>,
+    /// The open header dropdown's filter text: the collection selector narrows
+    /// its entries by it, and a close clears it by construction.
+    pub choice_filter: String,
+    /// The rename draft, `None` while no row is being renamed.
+    pub rename: Option<RenameDraft>,
+    /// Whether the list's Hero's More-actions menu paints (design D11): the
+    /// open fact is the window's, keyed by the list the Hero paints for, as
+    /// the old Library store keyed the item menu.
+    pub hero_menu: bool,
+}
+
+/// One list's entry in the map: its live scroll store and its other facts.
+#[derive(Clone)]
+struct ListSlot {
+    /// The list's native scroll offset and the measured viewport, in a signal
+    /// of its own so a drag reads it live.
+    scroll: Signal<ListScroll>,
+    /// The list's other facts.
+    facts: ListState,
+}
+
+/// The window's list state store (design D11): every list instance's
+/// interaction state, keyed by its [`GuiListId`]. The root creates it once and
+/// provides it as context; a list level reads its own entry and writes it
+/// through these methods.
+#[derive(Clone)]
+pub struct ListStates {
+    /// The per-list entries.
+    lists: Signal<HashMap<GuiListId, ListSlot>>,
+}
+
+impl std::fmt::Debug for ListStates {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListStates")
+            .field("lists", &self.lists.read().len())
+            .finish()
+    }
+}
+
+impl Default for ListStates {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ListStates {
+    /// The store a window start builds: no list has painted yet, so every
+    /// entry starts empty.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            lists: Signal::new(HashMap::new()),
+        }
+    }
+
+    /// Drop every list's entry: the Reset UI State's write, so every list
+    /// starts unscrolled, unfiltered, with no pick, no open node, and no open
+    /// dropdown — the value a freshly mounted window holds.
+    pub fn reset(&self) {
+        let mut lists = self.lists;
+        lists.with_mut(HashMap::clear);
+    }
+
+    /// Whether one of `painted`'s lists holds an open `/` field, or a rename
+    /// draft (design D11): a field a level paints opens on its own fact, and it
+    /// types wherever the pointer is, so the router asks the map rather than
+    /// one list. Only the lists the carried frames paint count, so an entry a
+    /// list that left the screen held can never take the keys. One field is
+    /// open at a time, because a focus move closes the one it left.
+    #[must_use]
+    pub fn any_filter_open(&self, painted: &[GuiListId]) -> bool {
+        let lists = self.lists.peek();
+        painted.iter().any(|id| {
+            lists
+                .get(id)
+                .is_some_and(|slot| slot.facts.filter_open || slot.facts.rename.is_some())
+        })
+    }
+
+    /// Whether the list's Hero's More-actions menu paints (design D11).
+    #[must_use]
+    pub fn hero_menu_open(&self, id: &GuiListId) -> bool {
+        self.state(id).hero_menu
+    }
+
+    /// Open or close the list's Hero's More-actions menu (design D11).
+    pub fn set_hero_menu(&self, id: &GuiListId, open: bool) {
+        self.write(id, |state| state.hero_menu = open);
+    }
+
+    /// Close every list's Hero's More-actions menu, and whether one painted
+    /// (design D11): only one Hero paints at a time, so the Esc close asks the
+    /// map and closes what it held.
+    #[must_use]
+    pub fn close_hero_menus(&self) -> bool {
+        let open = self.any_hero_menu_open();
+        let ids: Vec<GuiListId> = self.lists.peek().keys().cloned().collect();
+        for id in ids {
+            self.set_hero_menu(&id, false);
+        }
+        open
+    }
+
+    /// Whether any list's Hero's More-actions menu paints (design D11).
+    #[must_use]
+    pub fn any_hero_menu_open(&self) -> bool {
+        self.lists.peek().values().any(|slot| slot.facts.hero_menu)
+    }
+
+    /// One list's facts: its entry, or the empty state while the list has not
+    /// painted.
+    #[must_use]
+    pub fn state(&self, id: &GuiListId) -> ListState {
+        self.lists
+            .read()
+            .get(id)
+            .map(|slot| slot.facts.clone())
+            .unwrap_or_default()
+    }
+
+    /// One list's live scroll store: the entry's own signal, created on the
+    /// first read so the drag, the keys, and the measurement share one value.
+    /// The signal belongs to the app's root scope, so it outlives this paint.
+    #[must_use]
+    pub fn store(&self, id: &GuiListId) -> Signal<ListScroll> {
+        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
+        if let Some(scroll) = held {
+            return scroll;
+        }
+        let scroll = Signal::new_in_scope(initial_list_scroll(), ScopeId::APP);
+        let mut lists = self.lists;
+        lists.with_mut(|lists| {
+            lists.entry(id.clone()).or_insert(ListSlot {
+                scroll,
+                facts: ListState::default(),
+            });
+        });
+        // A slot another paint created first owns its own store.
+        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
+        held.unwrap_or(scroll)
+    }
+
+    /// One list's current scroll position and measured viewport.
+    #[must_use]
+    pub fn scroll(&self, id: &GuiListId) -> ListScroll {
+        *self.store(id).read()
+    }
+
+    /// Change one list's facts, marking its readers only when a value changed.
+    fn write(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
+        self.update(id, change);
+    }
+
+    /// Change one list's facts through the level that owns them (design D11):
+    /// the expansion machine's and the rename draft's rules are the TREE
+    /// level's; the map holds the values. The write marks its readers only
+    /// when a value changed.
+    pub fn update(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
+        let held = self.state(id);
+        let mut next = held.clone();
+        change(&mut next);
+        if next == held {
+            return;
+        }
+        let scroll = self.store(id);
+        let mut lists = self.lists;
+        lists.with_mut(|lists| {
+            lists
+                .entry(id.clone())
+                .or_insert_with(|| ListSlot {
+                    scroll,
+                    facts: ListState::default(),
+                })
+                .facts = next;
+        });
+    }
+
+    /// One list's facts without following the store: the read a frame mirror
+    /// makes, so an effect that mirrors a frame into the store follows the
+    /// frame it reads, not the store it writes.
+    #[must_use]
+    pub fn peek_state(&self, id: &GuiListId) -> ListState {
+        self.lists
+            .peek()
+            .get(id)
+            .map(|slot| slot.facts.clone())
+            .unwrap_or_default()
+    }
+
+    /// Change one list's facts the way [`ListStates::update`] does, without
+    /// following the store's readers (design D11): a frame mirror's write —
+    /// the Playlists screen's pick repair, whose pick falls back to the first
+    /// playlist while it names no row the frame carries — must not subscribe
+    /// its effect to the store, or a store write the frame has not answered
+    /// yet re-runs the mirror and reads the stale frame back over it. The
+    /// screen's close clear writes through the same unfollowed path.
+    pub fn mirror(&self, id: &GuiListId, change: impl FnOnce(&mut ListState)) {
+        let held = self.peek_state(id);
+        let mut next = held.clone();
+        change(&mut next);
+        if next == held {
+            return;
+        }
+        let scroll = self.store(id);
+        let mut lists = self.lists;
+        lists.with_mut(|lists| {
+            lists
+                .entry(id.clone())
+                .or_insert_with(|| ListSlot {
+                    scroll,
+                    facts: ListState::default(),
+                })
+                .facts = next;
+        });
+    }
+
+    /// Write a scroll position into a list's store, marking its readers only
+    /// when a value changed.
+    fn write_scroll(&self, id: &GuiListId, next: ListScroll) {
+        let mut store = self.store(id);
+        if *store.peek() != next {
+            store.set(next);
+        }
+    }
+
+    /// Write a scroll offset into a list's store, held inside the list's range:
+    /// the settle a native scroll report shares, so the store never holds an
+    /// offset its rows cannot paint. `total` is the list's painted height, which
+    /// the caller reads from the layout it already holds, so a scroll report
+    /// walks no row.
+    pub fn set_scroll(&self, id: &GuiListId, total: f32, scroll_top: f32) {
+        let held = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: clamp_scroll_top_to(total, scroll_top, held.viewport_height),
+            viewport_height: held.viewport_height,
+        };
+        self.write_scroll(id, settled);
+    }
+
+    /// Report a list's measured viewport height: the rows in view follow it,
+    /// the offset stays inside the narrower range, and `selected` scrolls back
+    /// into view when the measurement moved it.
+    pub fn measure<Key: PartialEq, Extra>(
+        &self,
+        id: &GuiListId,
+        rows: &[ListRow<Key, Extra>],
+        heights: RowHeights,
+        selected: Option<&Key>,
+        viewport_height: f32,
+    ) {
+        let held = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: measure_scroll_top(rows, heights, selected, held, viewport_height),
+            viewport_height,
+        };
+        self.write_scroll(id, settled);
+    }
+
+    /// Scroll a list so `key` shows whole: the offset a rail press, a reveal,
+    /// or a key that moves the list to a row leaves.
+    pub fn reveal<Key: PartialEq, Extra>(
+        &self,
+        id: &GuiListId,
+        rows: &[ListRow<Key, Extra>],
+        heights: RowHeights,
+        key: &Key,
+    ) {
+        let held = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: scroll_top_to_show_cursor(
+                rows,
+                heights,
+                Some(key),
+                held.scroll_top,
+                held.viewport_height,
+            ),
+            viewport_height: held.viewport_height,
+        };
+        self.write_scroll(id, settled);
+    }
+
+    /// Scroll a list by one movement key: Up and Down by the row at the list's
+    /// top edge, Page Up and Page Down by the measured viewport, and Home and
+    /// End to the list's ends. The offset stays inside the list's range, so a
+    /// key never scrolls past the rows the filter left.
+    pub fn step<Key, Extra>(
+        &self,
+        id: &GuiListId,
+        rows: &[ListRow<Key, Extra>],
+        heights: RowHeights,
+        mv: ListMove,
+    ) {
+        let held = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: scroll_step(rows, heights, held, mv),
+            viewport_height: held.viewport_height,
+        };
+        self.write_scroll(id, settled);
+    }
+
+    /// Pick one row, or clear the pick with `None`.
+    pub fn select(&self, id: &GuiListId, key: Option<GuiRowKey>) {
+        self.write(id, |state| state.selected = key);
+    }
+
+    /// Open or close one tree node.
+    pub fn set_open(&self, id: &GuiListId, key: &GuiRowKey, open: bool) {
+        self.write(id, |state| {
+            state.open.retain(|held| held != key);
+            if open {
+                state.open.push(key.clone());
+            }
+        });
+    }
+
+    /// Replace the `/` filter's text.
+    pub fn set_filter(&self, id: &GuiListId, text: String) {
+        self.write(id, |state| state.filter = text);
+    }
+
+    /// Open the filter field: `/` arms it, and it takes the keyboard.
+    pub fn open_filter(&self, id: &GuiListId) {
+        self.write(id, |state| state.filter_open = true);
+    }
+
+    /// Accept the filter: the field closes and the list keeps the text.
+    pub fn accept_filter(&self, id: &GuiListId) {
+        self.write(id, |state| state.filter_open = false);
+    }
+
+    /// Close the filter with Esc: the text goes with it, so a closed filter
+    /// narrows nothing.
+    pub fn close_filter(&self, id: &GuiListId) {
+        self.write(id, |state| {
+            state.filter_open = false;
+            state.filter.clear();
+        });
+    }
+
+    /// Open one header dropdown's popover, or close the open one with `None`.
+    /// Opening or closing drops the filter text, so a popover always opens
+    /// empty and a close leaves nothing behind.
+    pub fn set_choice(&self, id: &GuiListId, choice: Option<GuiChoiceId>) {
+        self.write(id, |state| {
+            if state.choice != choice {
+                state.choice_filter.clear();
+            }
+            state.choice = choice;
+        });
+    }
+
+    /// Open `choice`'s popover when it is closed, and close it when it is the
+    /// open one.
+    pub fn toggle_choice(&self, id: &GuiListId, choice: &GuiChoiceId) {
+        self.write(id, |state| {
+            let opening = state.choice.as_ref() != Some(choice);
+            state.choice_filter.clear();
+            state.choice = opening.then(|| choice.clone());
+        });
+    }
+
+    /// Replace the open dropdown's filter text: the popover paints the entries
+    /// the text keeps.
+    pub fn set_choice_filter(&self, id: &GuiListId, text: String) {
+        self.write(id, |state| state.choice_filter = text);
+    }
+
+    /// Close every list's open header dropdown, and its filter text with it
+    /// (design D6): the window's every-press close, so a press outside the
+    /// dropdown leaves no popover open. The dropdown's own surface stops the
+    /// root press, so a press on its trigger or inside its popover keeps it
+    /// open, as the legacy dropdowns' close does. A list with no open dropdown
+    /// writes nothing.
+    pub fn close_choices(&self) {
+        let ids: Vec<GuiListId> = self.lists.peek().keys().cloned().collect();
+        for id in ids {
+            self.set_choice(&id, None);
+        }
+    }
+
+    /// Open or clear the rename draft.
+    pub fn set_rename(&self, id: &GuiListId, draft: Option<RenameDraft>) {
+        self.write(id, |state| state.rename = draft);
+    }
+}

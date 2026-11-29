@@ -26,8 +26,11 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod library_view;
+mod list_notice;
 mod list_sort;
 pub(crate) mod marks;
+mod music;
+mod neutral_common;
 pub(crate) mod podcasts;
 mod podcasts_projection;
 mod projection;
@@ -35,6 +38,7 @@ pub(crate) mod refresh;
 mod request;
 mod rows_in_view;
 mod search;
+pub(crate) mod section;
 mod shows;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
@@ -51,7 +55,7 @@ pub use self::audiobooks_projection::{
     GuiAudiobooksWorkspace,
 };
 pub use self::collection::{
-    GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
+    ALL_KEY, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
     GuiCollectionTarget, GuiCollections, GuiDateOrder, compare_gui_date_order,
 };
 use self::collection_command::CollectionOp;
@@ -166,6 +170,36 @@ pub enum GuiRowArtScope {
     Feeds,
 }
 
+/// What a press on a Library row asks for (design D2, D12): the three verbs a
+/// row's keys, its hover controls, and the Hero's actions share, so one
+/// command shape serves every destination's list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GuiRowVerb {
+    /// Show the row in the Hero.
+    Select,
+    /// Play the row, replacing the queue under the Owner's admission rule.
+    Play,
+    /// Add the row to the queue.
+    Queue,
+}
+
+/// The destination list a row belongs to (design D2, D12): the list that
+/// painted the row and the library it addresses, so a row act resolves against
+/// the row's own provider and never against whichever destination is active.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GuiRowDestination {
+    /// The Shows All or New list of the TV library at `lib_idx`.
+    Shows { lib_idx: usize },
+    /// A plain Emby library's list.
+    Emby { lib_idx: usize },
+    /// The Audiobooks list of the Audiobookshelf library at `lib_idx`.
+    Abs { lib_idx: usize },
+    /// The Podcasts list of the Audiobookshelf library at `lib_idx`.
+    Podcasts { lib_idx: usize },
+    /// The one feed tab the Client holds.
+    Feeds,
+}
+
 /// One request from the GUI Library panel's window content (design D2): the
 /// `library` command carries it into the Client core, and
 /// [`GuiCore::apply_gui_library_command`] applies it. Item identities are stable
@@ -258,37 +292,29 @@ pub enum GuiLibraryCommand {
     /// TUI menu builder's entries for it, and a chosen entry runs through the
     /// same `MenuEntry` command as the Hero's menu carries.
     RowMenu { row: GuiLibraryMenuRow },
+    /// Close the row menu: the window's Esc close clears the row the frame
+    /// carried, so the next right-press opens clean.
+    RowMenuClose,
     /// Shuffle the row (gui-row-hover-actions design D4): the row's hover
     /// Shuffle control runs the row menu's own shuffle entry, so the two
     /// cannot disagree. A row whose menu carries no shuffle entry changes
     /// nothing.
     Shuffle { row: GuiLibraryMenuRow },
-    /// Select a Home row (design D2, D12, the USER-APPROVED GUI Home design):
-    /// the row the Hero shows. The core owns the selection, as the Music
-    /// collection groups own their pick (`showDetail`), so the hero re-arms
-    /// to its first item row when the frame's row has left the list.
-    HomeSelect { row: home::GuiHomeRowId },
-    /// Play a Home row (design D12): Enter on the row plays it through the
-    /// Home flat list's play path, whose resume behaviour the row's
-    /// Continue Watching membership decides.
-    HomePlay { row: home::GuiHomeRowId },
-    /// Enqueue a Home row (design D12): `a` on the row, through the Home
-    /// flat list's enqueue path.
-    HomeQueue { row: home::GuiHomeRowId },
-    /// Select a Shows row (design D12, D8): the series the Hero shows, whose
-    /// select runs the series-detail load. A row the series list no longer
-    /// holds changes nothing.
-    ShowsSelect { lib_idx: usize, row: String },
+    /// Act on a Home row (design D2, D12, the USER-APPROVED GUI Home design):
+    /// Select shows the row in the Hero — the core owns the selection, as the
+    /// Music collection groups own their pick (`showDetail`), so the hero
+    /// re-arms to its first item row when the frame's row has left the list —
+    /// Play runs the Home flat list's play path, whose resume behaviour the
+    /// row's Continue Watching membership decides, and Queue runs its enqueue
+    /// path.
+    HomeRow {
+        verb: GuiRowVerb,
+        row: home::GuiHomeRowId,
+    },
     /// Select the season whose episodes the Hero's Workspace shows (design
     /// D12): the season-episodes load starts when the cache does not hold
     /// them.
     ShowsSelectSeason { lib_idx: usize, season_id: String },
-    /// Play a Shows episode (design D12): Enter on the row, or the
-    /// double-click a window sends with this same command. The shared
-    /// library play path runs, so the Owner owns the queue.
-    ShowsPlay { lib_idx: usize, item_id: String },
-    /// Add a Shows episode to the queue (design D12): the shared add path.
-    ShowsQueue { lib_idx: usize, item_id: String },
     /// Report the open Shows rows the All view paints, in paint order (design
     /// D5): the source id of each open series row and the `(series_id,
     /// source_id)` pair of each open season row. Each report replaces the last,
@@ -299,6 +325,12 @@ pub enum GuiLibraryCommand {
         series: Vec<String>,
         seasons: Vec<(String, String)>,
     },
+    /// Report the open Music album rows the tree paints in view
+    /// (`gui-component-architecture`): the album ids the header's Refresh
+    /// reloads the tracks of. Each report replaces the last, so an album that
+    /// left the view leaves the set with it. A report while the active
+    /// destination is not Music is an ignored command.
+    MusicOpenInView { album_ids: Vec<String> },
     /// Refresh the active destination (gui-list-header-buttons design D7): the
     /// destination's own content reloads in place, and a tree list also
     /// reloads the children of its open rows in view. `album_ids` are the open
@@ -306,26 +338,21 @@ pub enum GuiLibraryCommand {
     /// it; every other destination passes an empty list. The F5 key stays
     /// TUI-only, so the GUI has no key for this command.
     Refresh { album_ids: Vec<String> },
-    /// Select a plain Emby-library row (design D12, row 8.1): the row the
-    /// Hero shows. A row the active list no longer holds changes nothing.
-    EmbySelect { lib_idx: usize, row: String },
-    /// Play a plain Emby-library row (design D12, row 8.1): Enter on the
-    /// row, or the double-click a window sends with this same command.
-    /// A folder or a boxset plays through the TUI's folder-play rule, so no
-    /// nested list opens.
-    EmbyPlay { lib_idx: usize, item_id: String },
-    /// Add a plain Emby-library row to the queue (design D12, row 8.1): the
-    /// shared add path.
-    EmbyQueue { lib_idx: usize, item_id: String },
-    /// Select an Audiobooks book (design D12, row 9.1): the book the Hero
-    /// shows, whose select runs the TUI's own detail loader. A book the
-    /// published catalog no longer carries changes nothing.
-    AbsSelect { lib_idx: usize, row: String },
-    /// Play an Audiobooks book (design D12, row 9.1): Enter on the book row,
-    /// or the double-click a window sends with this same command. The
-    /// queue is replaced with the book at its saved position, through the
-    /// TUI's book play path and the Owner's Audiobookshelf admission.
-    AbsPlay { lib_idx: usize, item_id: String },
+    /// Act on a destination row (design D12, rows 8.1, 9.1, 10.1, 11.1):
+    /// `dest` is the list that painted the row and `id` the row's stable
+    /// Service identity, so the verb resolves against the row's own provider
+    /// and never against the active destination. Select shows the row in the
+    /// Hero (for Shows, the series whose select runs the series-detail load),
+    /// Play runs the destination's play path — a Shows episode's shared
+    /// library play, a folder's or boxset's TUI folder-play rule, a book's or
+    /// an episode's Audiobookshelf admission, a feed entry's feed play — and
+    /// Queue runs the destination's enqueue path. A row the destination's
+    /// data no longer holds changes nothing.
+    Row {
+        dest: GuiRowDestination,
+        verb: GuiRowVerb,
+        id: String,
+    },
     /// Play or seek from an Audiobooks chapter (design D12, row 9.1): Enter
     /// on a Workspace chapter row, or the double-click a window sends
     /// with this same command. The TUI's chapter-activation rule runs: a seek
@@ -336,33 +363,6 @@ pub enum GuiLibraryCommand {
         book_id: String,
         chapter: usize,
     },
-    /// Add an Audiobooks book to the queue (design D12, row 9.1): the TUI's
-    /// enqueue path, through the Owner's Audiobookshelf admission.
-    AbsQueue { lib_idx: usize, item_id: String },
-    /// Select the Podcasts episode the Hero shows (design D12, row 10.1): a
-    /// press on the row. The row id is the frame's opaque episode identity, so
-    /// a stale frame's row changes nothing.
-    PodcastsSelect { lib_idx: usize, row: String },
-    /// Play a Podcasts episode (design D12, row 10.1): Enter on the row, or the
-    /// double-click a window sends with this same command. The queue is
-    /// replaced with the episode through the TUI's episode play path and the
-    /// Owner's Audiobookshelf admission.
-    PodcastsPlay { lib_idx: usize, item_id: String },
-    /// Add a Podcasts episode to the queue (design D12, row 10.1): the TUI's
-    /// enqueue path, through the Owner's Audiobookshelf admission.
-    PodcastsQueue { lib_idx: usize, item_id: String },
-    /// Select the Feeds entry the Hero shows (design D12, row 11.1): a press
-    /// on the row. The row id is the frame's opaque entry identity, so a stale
-    /// frame's row changes nothing.
-    FeedsSelect { row: String },
-    /// Play a Feeds entry (design D12, row 11.1): Enter on the row, or the
-    /// double-click a window sends with this same command. The queue is
-    /// replaced with the entry through the TUI's feed play path, whose
-    /// no-playable-source guard flashes the TUI's toast.
-    FeedsPlay { item_id: String },
-    /// Add a Feeds entry to the queue (design D12, row 11.1): the TUI's
-    /// enqueue path.
-    FeedsQueue { item_id: String },
     /// Send the Search field's query (design D12, row 12.1): the TUI's own
     /// search worker answers it, and the Client's tick host drains the result
     /// into the store the frame carries. An empty query clears the results.
@@ -491,34 +491,22 @@ impl GuiCore {
             GuiLibraryCommand::RowMenu { row } => {
                 self.gui.library_row_menu_target = Some(row);
             }
+            GuiLibraryCommand::RowMenuClose => {
+                self.gui.library_row_menu_target = None;
+            }
             GuiLibraryCommand::Shuffle { row } => {
                 self.shuffle_gui_library_row(&row);
             }
-            // The Home rows and every command after them are the second
-            // pass's arms: the dispatch names them here, one per variant, so
-            // a new variant is a compile error rather than a silent handover.
-            GuiLibraryCommand::HomeSelect { .. }
-            | GuiLibraryCommand::HomePlay { .. }
-            | GuiLibraryCommand::HomeQueue { .. }
-            | GuiLibraryCommand::ShowsSelect { .. }
+            // The row acts and every command after them are the second pass's
+            // arms: the dispatch names them here, one per variant, so a new
+            // variant is a compile error rather than a silent handover.
+            GuiLibraryCommand::HomeRow { .. }
+            | GuiLibraryCommand::Row { .. }
             | GuiLibraryCommand::ShowsSelectSeason { .. }
-            | GuiLibraryCommand::ShowsPlay { .. }
-            | GuiLibraryCommand::ShowsQueue { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
+            | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }
-            | GuiLibraryCommand::EmbySelect { .. }
-            | GuiLibraryCommand::EmbyPlay { .. }
-            | GuiLibraryCommand::EmbyQueue { .. }
-            | GuiLibraryCommand::AbsSelect { .. }
-            | GuiLibraryCommand::AbsPlay { .. }
             | GuiLibraryCommand::AbsPlayChapter { .. }
-            | GuiLibraryCommand::AbsQueue { .. }
-            | GuiLibraryCommand::PodcastsSelect { .. }
-            | GuiLibraryCommand::PodcastsPlay { .. }
-            | GuiLibraryCommand::PodcastsQueue { .. }
-            | GuiLibraryCommand::FeedsSelect { .. }
-            | GuiLibraryCommand::FeedsPlay { .. }
-            | GuiLibraryCommand::FeedsQueue { .. }
             | GuiLibraryCommand::SearchQuery { .. }
             | GuiLibraryCommand::SearchActivate { .. }
             | GuiLibraryCommand::SearchClose

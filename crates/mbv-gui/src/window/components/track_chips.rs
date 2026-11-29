@@ -22,34 +22,24 @@
 //! paints the order it is given. There is no subtitle-offset control and no
 //! video popover (the D4a rulings).
 //!
-//! The audio chip reports `audioChip` and the subtitle chip `subtitleChip`;
-//! the video chip is label-only (the D4a ruling) and reports no region. The
-//! row owns one region set: the two chips are its base contribution, and the
-//! open popover's rows report their `trackPopoverChoice` indices under its one
-//! overlay key, first inserted when the popover opens, so the rows land after
-//! the row's own regions and after every key created before them in the merged
-//! report — the hit map's last push wins where a row paints over the transport
-//! band beneath it. The row marks in its own render and passes the row closures
-//! to the presentation-only popover as props: the report re-runs on the row's
-//! props and on the layout epoch, as the former `use_reactive` effect did. A
-//! closed popover marks no row, so the overlay retracts and a stale row never
-//! keeps swallowing presses on the surfaces beneath it. A press on a
-//! chip or a row forwards `pointer` like every other pointer event; the
-//! core resolves it against the hit map.
+//! The audio chip sends `audioChip` and the subtitle chip `subtitleChip`; the
+//! video chip is label-only (the D4a ruling) and sends no act. Each press sends
+//! its own `GuiPointerAct` naming the target it painted (design D8, task 10.4):
+//! a chip sends its chip target through CONTROL BASE's pill, and a popover row
+//! sends its `trackPopoverChoice` index through MENU's row targets. The core
+//! runs the per-target handling, so no point is resolved against a hit map and
+//! the row reports no region: a closed popover cannot leave a stale region
+//! swallowing presses on the surfaces beneath it.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiTrackChipKind, GuiTrackPopoverChoice};
 use crate::bridge::frame::playback::{GuiTrackChip, GuiTrackChips};
-use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::icons::{AudioLines, Check, ClosedCaption, MonitorPlay};
-use crate::window::layout::region_set::{MarkHandler, RegionSet, use_region_set_for};
-use crate::window::theme::{canvas_var, role_var};
-use crate::window::truncate::{TextStyle, Truncate};
-
-#[cfg(test)]
-mod tests;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuTrail};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 
 /// The props the `QueuePlaybackPanel` call site passes.
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -79,20 +69,6 @@ fn open_popover(overlay: Option<&GuiOverlayFrame>) -> OpenPopover {
         }) => Some((*chip, *cursor, choices.clone())),
         _ => None,
     }
-}
-
-/// The open popover's row marks (design D1, D2): the set's one overlay, one
-/// mark per painted row in row order — each row's `trackPopoverChoice` index is
-/// its region target. A closed popover marks none, so its overlay retracts.
-fn mark_popover_rows(region_set: &RegionSet, count: usize) -> Vec<MarkHandler> {
-    (0..count)
-        .map(|index| {
-            region_set.mark_over(
-                0,
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(index)),
-            )
-        })
-        .collect()
 }
 
 /// The label a chip paints: the chosen choice's label; `Off` while the
@@ -126,17 +102,10 @@ fn audio_chip_text(chips: &GuiTrackChips) -> String {
 /// The track chips row, centred under the transport as the canvas draws it:
 /// video label, audio chip, subtitle chip — one chip-height row in the
 /// chips' mono face with tabular figures (the spec's chips type rule).
-/// The chips report their regions each paint that moved one, and the layout
-/// epoch re-reports on every layout change (D9).
+/// Each chip and each popover row sends its own press act (design D8), so the
+/// row reports no region.
 #[component]
 pub fn TrackChips(props: TrackChipsProps) -> Element {
-    // Each paint that moved a region reports (design D1): the region set's one
-    // effect re-runs on the same dependency tuple the row gave `use_reactive`
-    // — the chips and the overlay frame — and on the layout epoch through the
-    // set's own read. The two chips are the base contribution; the open
-    // popover's rows are overlay 0, so they land last in the merged report.
-    let region_set = use_region_set_for(1, (&props.chips.clone(), &props.overlay.clone()));
-
     let popover = open_popover(props.overlay.as_ref());
 
     // The chips carry no data while the local player is inactive: the row
@@ -151,44 +120,22 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
         return rsx! {
             div {
                 class: "flex items-center justify-center font-mono text-xs tabular-nums",
-                span {
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: var(--mbv-border); background: var(--mbv-secondary); color: {role_var(GuiRole::TextPrimary)};",
-                    "data-chip": "codec",
-                    AudioLines { size: 12, color: role_var(GuiRole::IndicatorResolutionFg) }
-                    span { "{codec}" }
+                Pill {
+                    label: codec.clone(),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Resolution,
+                    glyph: Some(ControlGlyph::AudioLines),
+                    attrs: vec![Attribute::new("data-chip", "codec", None, false)],
                 }
             }
         };
     }
-    // The marks, in the report's order (design D1): the two chips first, as
-    // the former effect pushed them.
-    let audio_mark = region_set.mark(RegionTarget::QueuePlayback(
-        QueuePlaybackTargetId::AudioChip,
-    ));
-    let subtitle_mark = region_set.mark(RegionTarget::QueuePlayback(
-        QueuePlaybackTargetId::SubtitleChip,
-    ));
     let audio_open = popover
         .as_ref()
         .is_some_and(|(chip, _, _)| *chip == GuiTrackChipKind::Audio);
     let subtitles_open = popover
         .as_ref()
         .is_some_and(|(chip, _, _)| *chip == GuiTrackChipKind::Subtitles);
-    let chip_border = |open: bool| {
-        if open {
-            canvas_var("open-border")
-        } else {
-            "var(--mbv-border)".to_owned()
-        }
-    };
-    let chip_fill = |open: bool| {
-        if open {
-            canvas_var("action")
-        } else {
-            "var(--mbv-secondary)".to_owned()
-        }
-    };
 
     rsx! {
         div {
@@ -197,32 +144,34 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
             if let Some(video) = chips.video.as_ref() {
                 // The video chip: the resolved stream label only — the D4a
                 // ruling gives it no popover, so it is a label, not a button.
-                span {
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: var(--mbv-border); background: var(--mbv-secondary); color: {role_var(GuiRole::TextPrimary)};",
-                    "data-chip": "video",
-                    MonitorPlay { size: 12, color: role_var(GuiRole::IndicatorResolutionFg) }
-                    span { "{video}" }
+                Pill {
+                    label: video.clone(),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Resolution,
+                    glyph: Some(ControlGlyph::MonitorPlay),
+                    attrs: vec![Attribute::new("data-chip", "video", None, false)],
                 }
             }
             div {
                 class: "relative",
-                button {
-                    "type": "button",
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: {chip_border(audio_open)}; background: {chip_fill(audio_open)}; color: {role_var(GuiRole::TextPrimary)};",
-                    "aria-expanded": "{audio_open}",
-                    "data-chip": "audio",
-                    onmounted: move |event| audio_mark.call(event),
-                    AudioLines { size: 12, color: role_var(GuiRole::IndicatorAudioFg) }
-                    span { "{audio_chip_text(chips)}" }
+                Pill {
+                    label: audio_chip_text(chips),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Audio,
+                    glyph: Some(ControlGlyph::AudioLines),
+                    target: Some(RegionTarget::QueuePlayback(
+                        QueuePlaybackTargetId::AudioChip,
+                    )),
+                    attrs: vec![
+                        Attribute::new("data-chip", "audio", None, false),
+                        Attribute::new("aria-expanded", audio_open.to_string(), None, false),
+                    ],
                 }
                 if audio_open {
                     if let Some((kind, cursor, choices)) = popover.clone() {
                         {
-                            let row_marks = mark_popover_rows(&region_set, choices.len());
                             rsx! {
-                                TrackPopoverList { kind, cursor, choices, row_marks }
+                                { track_popover(kind, cursor, &choices) }
                             }
                         }
                     }
@@ -230,22 +179,24 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
             }
             div {
                 class: "relative",
-                button {
-                    "type": "button",
-                    class: "flex items-center rounded-full border px-2 py-0.5",
-                    style: "gap: calc(var(--mbv-cell-col) / 2); border-color: {chip_border(subtitles_open)}; background: {chip_fill(subtitles_open)}; color: {role_var(GuiRole::TextPrimary)};",
-                    "aria-expanded": "{subtitles_open}",
-                    "data-chip": "subtitles",
-                    onmounted: move |event| subtitle_mark.call(event),
-                    ClosedCaption { size: 12, color: role_var(GuiRole::TextMuted) }
-                    span { "{chip_label(&chips.subtitles, GuiTrackChipKind::Subtitles)}" }
+                Pill {
+                    label: chip_label(&chips.subtitles, GuiTrackChipKind::Subtitles),
+                    kind: PillKind::Chip,
+                    tone: PillTone::Subtitles,
+                    glyph: Some(ControlGlyph::ClosedCaption),
+                    target: Some(RegionTarget::QueuePlayback(
+                        QueuePlaybackTargetId::SubtitleChip,
+                    )),
+                    attrs: vec![
+                        Attribute::new("data-chip", "subtitles", None, false),
+                        Attribute::new("aria-expanded", subtitles_open.to_string(), None, false),
+                    ],
                 }
                 if subtitles_open {
                     if let Some((kind, cursor, choices)) = popover.clone() {
                         {
-                            let row_marks = mark_popover_rows(&region_set, choices.len());
                             rsx! {
-                                TrackPopoverList { kind, cursor, choices, row_marks }
+                                { track_popover(kind, cursor, &choices) }
                             }
                         }
                     }
@@ -255,115 +206,55 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
     }
 }
 
-/// The track popover list's props: the chip kind the dialog names, the
-/// core's cursor row, the live choice list, and the marks of the rows the row
-/// reports.
-#[derive(Props, Clone, PartialEq)]
-struct TrackPopoverProps {
-    /// Which chip's popover this is: the dialog's aria label names it.
+/// The track popover (the Menus artboard): the core's live choice list in MENU's
+/// popover look below the chip, right-aligned, the chosen choice filled and
+/// checked at the row's trailing edge, and the cursor row's text highlighted.
+/// Each row's press sends its own `trackPopoverChoice` index as its target
+/// (design D8). The look's above-panel stacking tier
+/// (`gui-art-player-overlay` D1) hangs the card past the artwork and paints it
+/// over the panel's content and the queue rows, never under them.
+fn track_popover(
     kind: GuiTrackChipKind,
-    /// The core's cursor row.
     cursor: usize,
-    /// The chip's choices, in the frame's order (the subtitle popover lists
-    /// Off first).
-    choices: Vec<GuiTrackPopoverChoice>,
-    /// The painted rows' marks, in row order — the closures the row that owns
-    /// the popover produced with its region set's `mark_over`. A row takes its
-    /// own entry when the vector reaches it.
-    #[props(default)]
-    row_marks: Vec<MarkHandler>,
-}
-
-impl std::fmt::Debug for TrackPopoverProps {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TrackPopoverProps")
-            .field("kind", &matches!(self.kind, GuiTrackChipKind::Audio))
-            .field("cursor", &self.cursor)
-            .field("choices", &self.choices)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The track popover (the Menus artboard): the core's live choice list in
-/// the canvas dialog below the chip, right-aligned, the chosen choice
-/// filled and checked at the row's trailing edge, and the cursor row's text
-/// highlighted. Each row reports its `trackPopoverChoice` index on mount,
-/// through the mark the row that owns the popover handed down.
-#[component]
-fn TrackPopoverList(props: TrackPopoverProps) -> Element {
-    let dialog_label = match props.kind {
+    choices: &[GuiTrackPopoverChoice],
+) -> Element {
+    let dialog_label = match kind {
         GuiTrackChipKind::Audio => "Audio",
         GuiTrackChipKind::Subtitles => "Subtitles",
     };
-    rsx! {
-        div {
-            // The above-panel stacking tier (`gui-art-player-overlay` D1):
-            // the popover hangs past the artwork and paints over the panel's
-            // content and the queue rows, never under them.
-            class: "absolute top-full right-0 z-30 mt-1 flex flex-col",
-            role: "dialog",
-            "aria-label": "{dialog_label}",
-            style: "width: 260px; padding: 6px; gap: 2px; background: {canvas_var(\"popover\")}; border: 1px solid {canvas_var(\"popover-border\")}; border-radius: 8px; box-shadow: {canvas_var(\"popover-shadow\")};",
-            for (index, choice) in props.choices.iter().enumerate() {
-                {
-                    let row_fill = if choice.chosen {
-                        canvas_var("selected")
-                    } else {
-                        "none".to_owned()
-                    };
-                    let row_color = if choice.chosen {
-                        canvas_var("heading")
-                    } else if index == props.cursor {
-                        role_var(GuiRole::TextFocusAccent)
-                    } else {
-                        canvas_var("text")
-                    };
-                    // A forced row keeps its tag right after the label, so its
-                    // label is sized by its text; any other row's label fills the
-                    // room.
-                    let label_class = if choice.forced { "min-w-0" } else { "min-w-0 flex-1" };
-                    rsx! {
-                        button {
-                            "type": "button",
-                            class: "flex items-center justify-between text-left",
-                            style: "height: 36px; padding: 0 10px; border-radius: 4px; font-size: 13px; background: {row_fill}; color: {row_color};",
-                            "data-popover-row": "{index}",
-                            onmounted: {
-                                let row_mark = props.row_marks.get(index).copied();
-                                move |event| {
-                                    // The row that owns the popover marks this
-                                    // row: the closure records the handle its
-                                    // overlay region reads.
-                                    if let Some(mark) = row_mark {
-                                        mark.call(event);
-                                    }
-                                }
-                            },
-                            span {
-                                class: "flex min-w-0 flex-1 items-center",
-                                // The 13 px the row's style sets is the label's
-                                // inherited size and weight: the box carries no
-                                // style of its own.
-                                Truncate {
-                                    text: choice.label.clone(),
-                                    class: label_class.to_owned(),
-                                    style: TextStyle::sans(13.0, 400.0),
-                                }
-                                if choice.forced {
-                                    span {
-                                        class: "shrink-0 font-mono",
-                                        style: "margin-left: 6px; font-size: 11px; color: {canvas_var(\"muted\")};",
-                                        "forced"
-                                    }
-                                }
-                            }
-                            if choice.chosen {
-                                Check { size: 14, stroke_width: 2.5, color: canvas_var("accent") }
-                            }
-                        }
-                    }
-                }
+    let entries = choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            let mut flags = vec![MenuFlag::Truncate];
+            if choice.chosen {
+                flags.push(MenuFlag::Chosen);
             }
+            if index == cursor {
+                flags.push(MenuFlag::Current);
+            }
+            MenuEntry {
+                label: choice.label.clone(),
+                tag: choice.forced.then(|| "forced".to_owned()),
+                trails: if choice.chosen {
+                    vec![MenuTrail::Check]
+                } else {
+                    Vec::new()
+                },
+                flags,
+                ..MenuEntry::default()
+            }
+        })
+        .collect();
+    let row_targets = (0..choices.len())
+        .map(|index| RegionTarget::QueuePlayback(QueuePlaybackTargetId::TrackPopoverChoice(index)))
+        .collect();
+    rsx! {
+        Menu {
+            look: MenuLook::Popover,
+            label: Some(dialog_label.to_owned()),
+            entries,
+            row_targets,
         }
     }
 }

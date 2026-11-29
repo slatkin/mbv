@@ -28,21 +28,17 @@ use std::time::{Duration, Instant};
 use crate::gui_core::GuiCore;
 use mbv_client_core::QueuePlaybackProjection;
 use mbv_surfaces::queue::QueueSurface;
-use mbv_surfaces::queue_playback::QueuePlaybackSurface;
 
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
-use crate::bridge::frame::library::{
-    GuiLibraryDetail, GuiLibraryList, GuiLibraryRowMenuFrame, GuiSearchFrame,
-};
+use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
+use crate::bridge::frame::list::GuiListFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiScrubberHover, card_artwork_ref,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, card_artwork_ref,
 };
-use crate::bridge::frame::playlists::GuiPlaylistsFrame;
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
-use crate::bridge::frame::scrubber_hover;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -60,7 +56,6 @@ pub enum Section {
     Panel,
     Overlay,
     Playback,
-    Hover,
     Footer,
     Status,
     Toasts,
@@ -92,9 +87,8 @@ pub struct SentRevisions {
 }
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
-/// projections the sections carry (and whose gated builds start their loads),
-/// the Queue Surface state, the Queue playback Surface state
-/// (for the scrubber hover), and the Queue viewport's whole rows.
+/// projections the sections carry (and whose gated builds start their loads)
+/// and the Queue Surface state.
 #[derive(Debug)]
 pub struct SectionSources<'a> {
     /// The GUI Client's core the sections read.
@@ -102,11 +96,6 @@ pub struct SectionSources<'a> {
     /// The Queue Surface state. The caller has already adopted the Queue
     /// projection into it for this tick.
     pub queue: &'a QueueSurface,
-    /// The Queue playback Surface state: the scrubber hover the last pointer
-    /// move resolved.
-    pub playback_surface: &'a QueuePlaybackSurface,
-    /// The whole Queue rows the viewport fits.
-    pub viewport_rows: usize,
     /// The tick's clock: the deadline reads compare against it (design D3 rule
     /// 3).
     pub now: Instant,
@@ -203,20 +192,20 @@ pub struct SectionLedger {
     panel: Slot<GuiPanelToggles>,
     overlay: Slot<Option<GuiOverlayFrame>>,
     playback: Slot<GuiQueuePlayback>,
-    hover: Slot<Option<GuiScrubberHover>>,
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
     toasts: Slot<GuiToasts>,
-    /// The `libraryList` section (design D8): the tabs and the list part. One
-    /// gated Library pass builds it with `library_detail` and `row_menu`.
-    library_list: Slot<Option<GuiLibraryList>>,
-    /// The `libraryDetail` section (design D8): the detail part.
-    library_detail: Slot<Option<GuiLibraryDetail>>,
+    /// The Library section (design D6): the shown list and Hero, the
+    /// destination tabs, and the Status bar's location. One gated Library pass
+    /// builds it with `row_menu`.
+    library: Slot<Option<GuiLibrarySection>>,
     /// The `rowMenu` section: the right-click item menu.
     row_menu: Slot<Option<GuiLibraryRowMenuFrame>>,
-    search: Slot<Option<GuiSearchFrame>>,
+    /// The Search results' list frame, `None` while the field is closed.
+    search: Slot<Option<GuiListFrame>>,
     settings: Slot<Option<GuiSettingsFrame>>,
-    playlists: Slot<Option<GuiPlaylistsFrame>>,
+    /// The Playlists screen's list frame, `None` while the screen is closed.
+    playlists: Slot<Option<GuiListFrame>>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
     /// carries, and whether the window holds it. A trigger adopts a new
     /// anchor; the window predicts the position between anchors.
@@ -248,12 +237,10 @@ impl Default for SectionLedger {
             panel: Slot::default(),
             overlay: Slot::default(),
             playback: Slot::default(),
-            hover: Slot::default(),
             footer: Slot::default(),
             status: Slot::default(),
             toasts: Slot::default(),
-            library_list: Slot::default(),
-            library_detail: Slot::default(),
+            library: Slot::default(),
             row_menu: Slot::default(),
             search: Slot::default(),
             settings: Slot::default(),
@@ -269,7 +256,27 @@ impl Default for SectionLedger {
     }
 }
 
+/// The frames the window holds (design D7 of `gui-component-architecture`):
+/// the Library section, whose list and Hero ids name the lists a neutral intent
+/// may address. A neutral intent resolves against this, so an act that names a
+/// list no section carries runs nothing.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PaintedFrames<'a> {
+    /// The Library section: the shown list's frame and its Hero.
+    pub(crate) library: Option<&'a GuiLibrarySection>,
+}
+
 impl SectionLedger {
+    /// The frames the window holds (design D7 of `gui-component-architecture`),
+    /// for a neutral intent to resolve against. A section the ledger never
+    /// built, or built as `None`, reads as absent: an intent it would name
+    /// runs nothing.
+    pub(crate) fn painted_frames(&self) -> PaintedFrames<'_> {
+        PaintedFrames {
+            library: self.library.value.as_ref().and_then(Option::as_ref),
+        }
+    }
+
     /// Mark one section for the next collect. A gated section builds then; a
     /// compared section builds on every collect anyway.
     pub fn mark(&mut self, section: Section) {
@@ -321,12 +328,10 @@ impl SectionLedger {
         self.panel.release();
         self.overlay.release();
         self.playback.release();
-        self.hover.release();
         self.footer.release();
         self.status.release();
         self.toasts.release();
-        self.library_list.release();
-        self.library_detail.release();
+        self.library.release();
         self.row_menu.release();
         self.search.release();
         self.settings.release();
@@ -339,17 +344,11 @@ impl SectionLedger {
     /// the window does not hold, or `None` when it holds all of them. Consumes
     /// the marks.
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
-        let SectionSources {
-            core,
-            queue,
-            playback_surface,
-            viewport_rows,
-            now,
-        } = sources;
+        let SectionSources { core, queue, now } = sources;
         let mut marked = std::mem::take(&mut self.marked);
         // One playback projection read feeds the playback section, the overlay,
-        // the hover's tick, the settings build, and the target-choice compare,
-        // so they cannot disagree.
+        // the settings build, and the target-choice compare, so they cannot
+        // disagree.
         let playback = core.app().queue_playback_projection();
         self.deadlines.sample(core, &playback, now, &mut marked);
         // The frame's reset counter is read before the core's longer read
@@ -368,8 +367,7 @@ impl SectionLedger {
         // The attached core clears the pre-attach state (design D4): `null`
         // rides the first batch, and no later build changes it.
         self.attach.adopt(None);
-        self.queue
-            .adopt(GuiQueue::from_surface(queue, viewport_rows, &summary));
+        self.queue.adopt(GuiQueue::from_surface(queue, &summary));
         self.summary
             .adopt(GuiQueueSummary::build(summary, &offsets, &header));
         self.panel.adopt(GuiPanelToggles::new(
@@ -381,8 +379,6 @@ impl SectionLedger {
                 .as_ref()
                 .map(GuiOverlayFrame::from),
         );
-        self.hover
-            .adopt(scrubber_hover(playback_surface.scrubber_hover(), &playback));
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
         let app = core.app();
         // The GUI-only facts (gui-art-player-overlay design D5, D7): the
@@ -432,14 +428,11 @@ impl SectionLedger {
         }
         if !marked.contains(&Section::Library) {
             let pass = library::build(core);
-            audit_clean(Section::Library, &self.library_list, &pass.list);
-            audit_clean(Section::Library, &self.library_detail, &pass.detail);
+            audit_clean(Section::Library, &self.library, &pass.neutral);
             audit_clean(Section::Library, &self.row_menu, &pass.row_menu);
         }
         if !marked.contains(&Section::Search) {
-            let search = core
-                .gui_search_projection()
-                .map(GuiSearchFrame::from_projection);
+            let search = core.gui_search_list_frame();
             audit_clean(Section::Search, &self.search, &search);
         }
         if !marked.contains(&Section::Settings) {
@@ -447,7 +440,7 @@ impl SectionLedger {
             audit_clean(Section::Settings, &self.settings, &settings);
         }
         if !marked.contains(&Section::Playlists) {
-            let playlists = GuiPlaylistsFrame::build(core);
+            let playlists = core.gui_playlists_list_frame();
             audit_clean(Section::Playlists, &self.playlists, &playlists);
         }
     }
@@ -464,32 +457,25 @@ impl SectionLedger {
             self.theme.adopt(GuiTheme::current());
         }
         if marked.contains(&Section::Library) {
-            let before = (self.library_list.revision, self.library_detail.revision);
+            let before = self.library.revision;
             let pass = library::build(core);
-            self.library_list.adopt(pass.list);
-            self.library_detail.adopt(pass.detail);
+            self.library.adopt(pass.neutral);
             self.row_menu.adopt(pass.row_menu);
-            let after = (self.library_list.revision, self.library_detail.revision);
-            if after != before {
+            if self.library.revision != before {
                 library::log_built(
-                    after.0,
-                    after.1,
-                    self.library_list.value.as_ref().and_then(Option::as_ref),
-                    self.library_detail.value.as_ref().and_then(Option::as_ref),
+                    self.library.revision,
+                    self.library.value.as_ref().and_then(Option::as_ref),
                 );
             }
         }
         if marked.contains(&Section::Search) {
-            self.search.adopt(
-                core.gui_search_projection()
-                    .map(GuiSearchFrame::from_projection),
-            );
+            self.search.adopt(core.gui_search_list_frame());
         }
         if marked.contains(&Section::Settings) {
             self.settings.adopt(GuiSettingsFrame::build(core, playback));
         }
         if marked.contains(&Section::Playlists) {
-            self.playlists.adopt(GuiPlaylistsFrame::build(core));
+            self.playlists.adopt(core.gui_playlists_list_frame());
         }
     }
 
@@ -504,12 +490,10 @@ impl SectionLedger {
             panel: self.panel.take(),
             overlay: self.overlay.take(),
             playback: self.playback.take(),
-            hover: self.hover.take(),
             footer: self.footer.take(),
             status: self.status.take(),
             toasts: self.toasts.take(),
-            library_list: self.library_list.take(),
-            library_detail: self.library_detail.take(),
+            library: self.library.take(),
             row_menu: self.row_menu.take(),
             search: self.search.take(),
             settings: self.settings.take(),

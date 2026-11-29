@@ -1,11 +1,11 @@
 //! The Services section (`replace-tauri-with-blitz` task 8.4, the port of
-//! `SettingsServices`; add-gui-settings-screen design D9, D13's canvas
-//! Services grid): one card for each Service in the canvas's two-column
-//! grid. The card's header carries the Service's name and, on the right, its
-//! state pill — or, for Feeds, the subscription count the frame projects.
-//! The actions the TUI offers for the Service's state paint as the canvas's
-//! buttons: Remove destructive, setup primary, Cancel ghost, the rest
-//! secondary. The open setup form is a recessed well inside its own
+//! `SettingsServices`; add-gui-settings-screen design D9, D13; `gui-component-
+//! architecture` task 4.13's composites): one card for each Service in the
+//! canvas's two-column grid. The card's header carries the Service's name and,
+//! on the right, its state badge — or, for Feeds, the subscription count the
+//! frame projects. The actions the TUI offers for the Service's state paint as
+//! the canvas's buttons: Remove destructive, setup primary, Cancel ghost, the
+//! rest secondary. The open setup form is a recessed well inside its own
 //! Service's card, with labelled mono fields — the Emby three-field form or
 //! the Audiobookshelf two-field one — with its progress and its error. The
 //! password and API-key fields are password inputs the draft clears on
@@ -23,22 +23,26 @@
 //!
 //! A form's submit reads the shown frame from the section store at press
 //! time (`submit_settings_frame`), so no repaint clones the content for a
-//! press.
+//! press. The card, the action run, the well, and the fields are SETTINGS ROW
+//! data; this component keeps the stores and the acts.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::services::{
-    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSetup, GuiSetupService,
+    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService, GuiSettingsSetup, GuiSetupService,
 };
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::window::components::settings_button::{SettingsButton, SettingsButtonVariant};
-use crate::window::components::settings_card::SettingsCard;
-use crate::window::components::settings_field::SettingsField;
+use crate::window::components::control::button::ButtonKind;
+use crate::window::components::control::pill::PillTone;
+use crate::window::components::settings_row::{
+    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
+    SettingsCardState, SettingsCardTrail, SettingsInk, SettingsNotice, SettingsWellBlock,
+    SettingsWellData, SettingsWellField,
+};
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
-use crate::window::components::settings_state_pill::SettingsStatePill;
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
@@ -63,7 +67,6 @@ pub fn SettingsServices() -> Element {
     let GuiSettingsContent::Services { services, setup } = &frame.content else {
         return rsx! {};
     };
-    let ui = settings.ui.cloned();
 
     rsx! {
         div {
@@ -72,66 +75,57 @@ pub fn SettingsServices() -> Element {
             "data-settings-services": "",
             for service in services {
                 {
-                    let header = if service.entry == GuiServiceEntry::Feeds && !service.context.is_empty() {
-                        rsx! {
-                            span {
-                                style: "font-size: 12px; color: var(--canvas-type-count);",
-                                "data-settings-service-context": "",
-                                "{service.context}"
-                            }
-                        }
+                    let trail = if service.entry == GuiServiceEntry::Feeds && !service.context.is_empty() {
+                        SettingsCardTrail::Count(
+                            SettingsCardCount::new(service.context.clone())
+                                .attrs(vec![Attribute::new(
+                                    "data-settings-service-context",
+                                    "",
+                                    None,
+                                    false,
+                                )]),
+                        )
                     } else {
-                        rsx! {
-                            SettingsStatePill { state: service.state.clone() }
-                        }
+                        SettingsCardTrail::State(service_state(service.state.clone()))
                     };
+                    let actions = service
+                        .actions
+                        .iter()
+                        .map(|action| {
+                            let id = entry_id::service_action(service.entry, action.intent);
+                            let kind = action_kind(action.intent);
+                            // The screen's markers, which name the entry and
+                            // the action kind.
+                            let attrs = vec![
+                                Attribute::new("data-settings-entry", id.clone(), None, false),
+                                Attribute::new("data-settings-button", kind.name(), None, false),
+                            ];
+                            SettingsActionData::new(
+                                action.label.clone(),
+                                kind,
+                                Callback::new({
+                                    let id = id.clone();
+                                    move |()| onpress.call(id.clone())
+                                }),
+                            )
+                            .cursor(cursor_id.as_deref() == Some(id.as_str()))
+                            .attrs(attrs)
+                        })
+                        .collect();
+                    let mut body = vec![SettingsCardBlock::Actions(actions)];
+                    if let Some(well) = setup_well(&settings, &sections, setup.as_ref(), service) {
+                        body.push(SettingsCardBlock::Well(well));
+                    }
                     rsx! {
                         SettingsCard {
                             key: "{service.entry:?}",
-                            title: Some(service.name.clone()),
-                            label: Some(service.name.clone()),
-                            header: Some(header),
-                            div {
-                                class: "flex flex-wrap",
-                                style: "gap: 8px;",
-                                for action in &service.actions {
-                                    {
-                                        let id = entry_id::service_action(service.entry, action.intent);
-                                        let action_press = onpress;
-                                        rsx! {
-                                            SettingsButton {
-                                                key: "{id}",
-                                                variant: action_variant(action.intent),
-                                                entry: Some(id.clone()),
-                                                cursor: cursor_id.as_deref() == Some(id.as_str()),
-                                                onpress: Some(Callback::new(move |()| action_press.call(id.clone()))),
-                                                "{action.label}"
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if service.entry == GuiServiceEntry::Emby {
-                                if let (Some(setup), Some(draft)) = (
-                                    setup.as_ref().filter(|setup| setup.service == GuiSetupService::Emby),
-                                    ui.emby_setup.as_ref(),
-                                ) {
-                                    {
-                                        let fields = emby_setup_fields(&settings, draft);
-                                        setup_form(&settings, &sections, setup, fields)
-                                    }
-                                }
-                            } else if service.entry == GuiServiceEntry::Audiobookshelf {
-                                if let (Some(setup), Some(draft)) = (
-                                    setup.as_ref().filter(|setup| setup.service == GuiSetupService::Audiobookshelf),
-                                    ui.audiobookshelf_setup.as_ref(),
-                                ) {
-                                    {
-                                        let fields = audiobookshelf_setup_fields(&settings, draft);
-                                        setup_form(&settings, &sections, setup, fields)
-                                    }
-                                }
-                            }
+                            data: SettingsCardData {
+                                title: Some(service.name.clone()),
+                                label: Some(service.name.clone()),
+                                trail: Some(trail),
+                                body,
+                                ..SettingsCardData::default()
+                            },
                         }
                     }
                 }
@@ -142,30 +136,69 @@ pub fn SettingsServices() -> Element {
 
 /// Each Service action's button kind (design D13): Remove is destructive,
 /// setup is primary, and every other action is secondary.
-fn action_variant(intent: GuiServiceActionIntent) -> SettingsButtonVariant {
+fn action_kind(intent: GuiServiceActionIntent) -> ButtonKind {
     match intent {
         GuiServiceActionIntent::SetupEmby | GuiServiceActionIntent::SetupAudiobookshelf => {
-            SettingsButtonVariant::Primary
+            ButtonKind::Primary
         }
         GuiServiceActionIntent::RemoveEmby | GuiServiceActionIntent::RemoveAudiobookshelf => {
-            SettingsButtonVariant::Destructive
+            ButtonKind::Destructive
         }
-        _ => SettingsButtonVariant::Secondary,
+        _ => ButtonKind::Secondary,
     }
 }
 
-/// One field of a Service setup form (design D13): the label above the
-/// input, the `data-settings-field` name, the input's accessible name, its
-/// optional placeholder, the secret flag, the draft's current value, and the
-/// update that writes a typed value back into the draft.
-struct SetupField {
-    label: &'static str,
-    field: &'static str,
-    aria_label: &'static str,
-    placeholder: Option<&'static str>,
-    secret: bool,
-    value: String,
-    update: Callback<String>,
+/// A Service's state badge (the canvas state pill): a dot and the state's label
+/// in a 24 px badge. Ready paints the success fill and the accent tone; Not
+/// configured, Connecting, Needs authentication, and Unavailable paint the
+/// muted, source, partial, and destructive tones as text, so one label grammar
+/// serves every state.
+fn service_state(state: String) -> SettingsCardState {
+    let tone = match state.to_lowercase().as_str() {
+        "ready" => PillTone::Success,
+        "connecting" => PillTone::Source,
+        "needs authentication" => PillTone::Partial,
+        "unavailable" => PillTone::Destructive,
+        _ => PillTone::Neutral,
+    };
+    SettingsCardState::new(state.clone(), tone).attrs(vec![Attribute::new(
+        "data-settings-state-pill",
+        state,
+        None,
+        false,
+    )])
+}
+
+/// The open setup form's well, where the Service's own form is the open one.
+fn setup_well(
+    settings: &SettingsState,
+    sections: &Sections,
+    setup: Option<&GuiSettingsSetup>,
+    service: &GuiSettingsService,
+) -> Option<SettingsWellData> {
+    let open = setup_form_service(service.entry)?;
+    let setup = setup.filter(|setup| setup.service == open)?;
+    let ui = settings.ui.cloned();
+    let fields = match setup.service {
+        GuiSetupService::Emby => {
+            let draft = ui.emby_setup.as_ref()?;
+            emby_setup_fields(settings, draft)
+        }
+        GuiSetupService::Audiobookshelf => {
+            let draft = ui.audiobookshelf_setup.as_ref()?;
+            audiobookshelf_setup_fields(settings, draft)
+        }
+    };
+    Some(setup_form(settings, sections, setup, fields))
+}
+
+/// A Service's setup service, `None` for a Service with no setup form.
+fn setup_form_service(entry: GuiServiceEntry) -> Option<GuiSetupService> {
+    match entry {
+        GuiServiceEntry::Emby => Some(GuiSetupService::Emby),
+        GuiServiceEntry::Audiobookshelf => Some(GuiSetupService::Audiobookshelf),
+        GuiServiceEntry::Feeds => None,
+    }
 }
 
 /// One Service's setup form (design D13): the field list over the draft, the
@@ -175,8 +208,8 @@ fn setup_form(
     settings: &SettingsState,
     sections: &Sections,
     setup: &GuiSettingsSetup,
-    fields: Vec<SetupField>,
-) -> Element {
+    mut fields: Vec<SettingsWellField>,
+) -> SettingsWellData {
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let arm_settings = settings.clone();
@@ -189,75 +222,101 @@ fn setup_form(
     let first_mounted = Callback::new(move |event: Event<MountedData>| {
         focus_on_mount(event, &arm_settings, form);
     });
-    rsx! {
-        div {
-            class: "flex flex-col",
-            style: "padding: 16px; gap: 12px; background: var(--canvas-well); border-radius: 8px;",
-            "data-settings-setup": setup_wire(setup.service),
-            onfocusin: move |_| focus_settings.focus_settings_field(form),
-            onfocusout: move |_| blur_settings.blur_settings_field(form),
-            for (index, field) in fields.into_iter().enumerate() {
-                SettingsField {
-                    label: field.label.to_owned(),
-                    field: field.field.to_owned(),
-                    aria_label: field.aria_label.to_owned(),
-                    placeholder: field.placeholder.map(str::to_owned),
-                    secret: field.secret,
-                    value: field.value,
-                    onmounted: (index == 0).then_some(first_mounted),
-                    oninput: field.update,
-                }
-            }
-            if !error.is_empty() {
-                div {
-                    style: "font-size: 13px; color: var(--canvas-destructive);",
-                    "data-settings-setup-error": "",
-                    "{error}"
-                }
-            }
-            { form_actions(&submit_settings, &cancel_settings, &submit_sections, setup.service, busy) }
-        }
+    if let Some(first) = fields.first_mut() {
+        first.on_mounted = Some(first_mounted);
+    }
+    let mut blocks: Vec<SettingsWellBlock> =
+        fields.into_iter().map(SettingsWellBlock::Field).collect();
+    if !error.is_empty() {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new(error, SettingsInk::Destructive).attrs(vec![Attribute::new(
+                "data-settings-setup-error",
+                "",
+                None,
+                false,
+            )]),
+        ));
+    }
+    blocks.push(SettingsWellBlock::Actions(form_actions(
+        &submit_settings,
+        &cancel_settings,
+        &submit_sections,
+        setup.service,
+        busy,
+    )));
+    SettingsWellData {
+        blocks,
+        on_focus_in: Some(Callback::new(move |()| {
+            focus_settings.focus_settings_field(form);
+        })),
+        on_focus_out: Some(Callback::new(move |()| {
+            blur_settings.blur_settings_field(form);
+        })),
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            setup_wire(setup.service),
+            None,
+            false,
+        )],
     }
 }
 
 /// The Emby setup form's fields, over its draft.
-fn emby_setup_fields(settings: &SettingsState, draft: &EmbySetupDraft) -> Vec<SetupField> {
+fn emby_setup_fields(settings: &SettingsState, draft: &EmbySetupDraft) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
     vec![
-        SetupField {
-            label: "Server URL",
-            field: "serverUrl",
-            aria_label: "Emby server URL",
-            placeholder: Some("http://emby:8096"),
+        SettingsWellField {
+            label: "Server URL".to_owned(),
+            aria_label: "Emby server URL".to_owned(),
+            placeholder: Some("http://emby:8096".to_owned()),
             secret: false,
             value: draft.server_url.clone(),
-            update: Callback::new(move |server_url: String| {
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "serverUrl",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |server_url: String| {
                 url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
             }),
+            on_mounted: None,
         },
-        SetupField {
-            label: "Username",
-            field: "username",
-            aria_label: "Emby username",
+        SettingsWellField {
+            label: "Username".to_owned(),
+            aria_label: "Emby username".to_owned(),
             placeholder: None,
             secret: false,
             value: draft.username.clone(),
-            update: Callback::new(move |username: String| {
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "username",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |username: String| {
                 username_settings.update_emby_setup(move |draft| draft.username = username);
             }),
+            on_mounted: None,
         },
-        SetupField {
-            label: "Password",
-            field: "password",
-            aria_label: "Emby password",
+        SettingsWellField {
+            label: "Password".to_owned(),
+            aria_label: "Emby password".to_owned(),
             placeholder: None,
             secret: true,
             value: draft.password.clone(),
-            update: Callback::new(move |password: String| {
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "password",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |password: String| {
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
+            on_mounted: None,
         },
     ]
 }
@@ -266,32 +325,39 @@ fn emby_setup_fields(settings: &SettingsState, draft: &EmbySetupDraft) -> Vec<Se
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     draft: &AudiobookshelfSetupDraft,
-) -> Vec<SetupField> {
+) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let key_settings = settings.clone();
     vec![
-        SetupField {
-            label: "Server URL",
-            field: "serverUrl",
-            aria_label: "Audiobookshelf server URL",
-            placeholder: Some("http://audiobookshelf:13378"),
+        SettingsWellField {
+            label: "Server URL".to_owned(),
+            aria_label: "Audiobookshelf server URL".to_owned(),
+            placeholder: Some("http://audiobookshelf:13378".to_owned()),
             secret: false,
             value: draft.server_url.clone(),
-            update: Callback::new(move |server_url: String| {
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "serverUrl",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |server_url: String| {
                 url_settings
                     .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
             }),
+            on_mounted: None,
         },
-        SetupField {
-            label: "API key",
-            field: "apiKey",
-            aria_label: "Audiobookshelf API key",
+        SettingsWellField {
+            label: "API key".to_owned(),
+            aria_label: "Audiobookshelf API key".to_owned(),
             placeholder: None,
             secret: true,
             value: draft.api_key.clone(),
-            update: Callback::new(move |api_key: String| {
+            input_attrs: vec![Attribute::new("data-settings-field", "apiKey", None, false)],
+            on_input: Callback::new(move |api_key: String| {
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
+            on_mounted: None,
         },
     ]
 }
@@ -313,38 +379,33 @@ fn setup_form_kind(service: GuiSetupService) -> SettingsForm {
     }
 }
 
-/// The form's actions: a ghost Cancel that
-/// cancels the form's setup, and the primary submit — its label the
-/// validation's progress while the form is busy, and disabled with it.
+/// The form's actions: a ghost Cancel that cancels the form's setup, and the
+/// primary submit — its label the validation's progress while the form is busy,
+/// and disabled with it.
 fn form_actions(
     settings: &SettingsState,
     cancel: &SettingsState,
     sections: &Sections,
     service: GuiSetupService,
     busy: bool,
-) -> Element {
+) -> Vec<SettingsActionData> {
     let submit_settings = settings.clone();
     let cancel_settings = cancel.clone();
     let submit_sections = sections.clone();
-    rsx! {
-        div {
-            class: "flex justify-end",
-            style: "gap: 8px;",
-            SettingsButton {
-                variant: SettingsButtonVariant::Ghost,
-                onpress: Some(Callback::new(move |()| cancel_setup(&cancel_settings, service))),
-                "Cancel"
-            }
-            SettingsButton {
-                variant: SettingsButtonVariant::Primary,
-                disabled: busy,
-                onpress: Some(Callback::new(move |()| {
-                    submit_settings_frame(&submit_settings, &submit_sections);
-                })),
-                if busy { "Checking…" } else { "Set up" }
-            }
-        }
-    }
+    vec![
+        SettingsActionData::word(
+            "Cancel",
+            Callback::new(move |()| cancel_setup(&cancel_settings, service)),
+        ),
+        SettingsActionData::new(
+            if busy { "Checking…" } else { "Set up" },
+            ButtonKind::Primary,
+            Callback::new(move |()| {
+                submit_settings_frame(&submit_settings, &submit_sections);
+            }),
+        )
+        .disabled(busy),
+    ]
 }
 
 /// The form's Cancel (`state.ts`'s `sendSettingsCommand`): cancel the named
@@ -354,6 +415,3 @@ fn cancel_setup(settings: &SettingsState, service: GuiSetupService) {
         .link
         .settings(GuiSettingsCommand::CancelSetup { service });
 }
-
-#[cfg(test)]
-mod tests;

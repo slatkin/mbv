@@ -29,10 +29,10 @@ pub use self::gui_client_state::{
 };
 pub use self::gui_library::client_events::{ClientEventLanding, install_client_event};
 pub use self::gui_library::{
-    GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
-    GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection, GuiEntryRow,
-    GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId, GuiHomeRowKind,
-    compare_gui_date_order,
+    ALL_KEY, GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection,
+    GuiCollectionSet, GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection,
+    GuiEntryRow, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId,
+    GuiHomeRowKind, compare_gui_date_order,
 };
 pub use self::gui_library::{
     GuiAudiobooksChapterRow, GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow,
@@ -54,15 +54,16 @@ pub use self::gui_library::{
     GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
 };
 pub use self::gui_library::{
-    GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowMediaKind, GuiRowSource,
-    artist_rows_in_view_id, hero_facts_abs_book, hero_facts_abs_episode, hero_facts_emby,
-    hero_facts_feed, hero_facts_queue, hero_facts_series, playing_track_id_for_shell,
+    GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowDestination, GuiRowMediaKind, GuiRowSource,
+    GuiRowVerb, artist_rows_in_view_id, hero_facts_abs_book, hero_facts_abs_episode,
+    hero_facts_emby, hero_facts_feed, hero_facts_queue, hero_facts_series,
+    playing_track_id_for_shell,
 };
 #[cfg(test)]
 pub(crate) use self::gui_library::{gui_active_destination, gui_library_tabs};
 pub use self::gui_playlists::{
     GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
-    GuiPlaylistsCommand, GuiPlaylistsProjection,
+    GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,
 };
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,
@@ -73,7 +74,7 @@ pub use self::gui_settings::{
     GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsState, GuiSetupService,
     SetupSecret,
 };
-pub use self::input::{GuiInput, GuiSurfaceLeaf};
+pub use self::input::GuiSurfaceLeaf;
 
 use mbv_client_core::App;
 use mbv_client_core::dispatch::notify::ToastSeverity;

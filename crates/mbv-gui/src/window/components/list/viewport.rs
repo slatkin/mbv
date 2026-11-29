@@ -1,0 +1,41 @@
+//! LIST BASE's viewport (design D3, D11): the native scroll, the virtual window
+//! over fixed-height rows, the spacers that hold the scroll range of the rows
+//! outside it, and the two facts only the DOM holds — the measured viewport
+//! height and the native scroll offset — which the list reports to its own
+//! scroll store.
+//!
+//! The row geometry is keyed by role ([`RowHeights`]): a level names one height
+//! per row role it paints (design D3), and the viewport places every row from
+//! those heights, so a level's row model carries no top edge and no height of
+//! its own. The window and the offset rules are the Library list's algorithm,
+//! made the base's (`library_virtual_list`).
+//!
+//! The scroll store belongs to the window (design D11): [`ListScroll`] is the
+//! value a list's state holds, [`set_scroll_top`] and [`measure`] are the two
+//! writes its keys, its native scroll, and its measurement share, and the shell
+//! reads that value and reports the DOM's two facts back into it.
+//!
+//! The `Reorder` capability is the viewport's drag (design D9): a row press arms
+//! the window's one gesture over the level's row boxes, and the shell paints the
+//! insertion line and the ghost card inside the anchored row's box (`reorder`).
+
+mod cached;
+mod heights;
+mod reorder;
+mod scroll;
+mod shell;
+#[cfg(test)]
+mod tests;
+mod window;
+
+pub use cached::{ListRows, use_list_rows};
+pub use heights::RowHeights;
+pub use scroll::{
+    ListMove, ListScroll, clamp_scroll_top, clamp_scroll_top_to, initial_list_scroll,
+    measure_scroll_top, measure_viewport, reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
+    set_scroll_top,
+};
+pub use shell::{ViewportWiring, list_viewport};
+pub use window::{
+    ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, row_span, rows_height, rows_in_view_keys,
+};

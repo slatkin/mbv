@@ -9,6 +9,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bytes::Bytes;
+
 use super::{BackdropRequest, backdrop_jpeg};
 use crate::art::{ArtReply, ArtResponse};
 
@@ -51,11 +53,11 @@ impl BackdropCache {
 struct BackdropReply(Option<ArtReply>);
 
 impl BackdropReply {
-    fn answer(&mut self, jpeg: &[u8]) {
+    fn answer(&mut self, jpeg: Arc<[u8]>) {
         if let Some(reply) = self.0.take() {
             reply(ArtResponse::Found {
                 mime: "image/jpeg",
-                bytes: jpeg.to_vec(),
+                bytes: Bytes::from_owner(jpeg),
             });
         }
     }
@@ -96,7 +98,7 @@ impl BackdropWorker {
             .spawn(move || {
                 for mut job in inbox {
                     if let Some(jpeg) = encode_once(&worker_cache, &job) {
-                        job.reply.answer(&jpeg);
+                        job.reply.answer(jpeg);
                     }
                     // No JPEG: the guard's drop answers `Missing`.
                 }

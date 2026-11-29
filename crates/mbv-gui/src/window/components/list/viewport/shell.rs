@@ -1,0 +1,369 @@
+//! LIST BASE's scroll shell (design D3, D11): the virtual window over the rows,
+//! the spacers that hold the scroll range of the rows outside it, and the three
+//! reports only the DOM can make — the measured viewport height, the native
+//! scroll offset, and the rows in view.
+//!
+//! The shell is a plain render function, not a component, for the reason its
+//! predecessor (`library_virtual_list`) is: its hooks attach to the calling
+//! list's own scope, and a Dioxus component boundary would skip the repaint the
+//! rows' own state reads need.
+//!
+//! The viewport is the Library list's algorithm, made the base's (design D3):
+//! only the rows that intersect the measured viewport paint, and the two
+//! spacers hold the range of the rest. The row heights are the level's own
+//! ([`RowHeights`], keyed by role), so the shell paints each row's box at the
+//! height the window measured it at.
+//!
+//! Every row paints through the base's [`RowHost`], which owns the row's shape,
+//! its cells, its fills, its play mark, its guides, and its hover actions. A
+//! row's `li` box, its height, and its pointer marker are the viewport's own, so
+//! the marker and the window always agree, and the host paints no second height.
+//!
+//! The `Reorder` and `ActiveRow` capabilities (design D3, D9) paint here: a row
+//! press arms the window's one drag over the list's row boxes, and the anchored
+//! row paints the drag's insertion line and ghost card (`reorder`), while a list
+//! that turns `ActiveRow` on paints the row the playhead is on with the active
+//! fill.
+
+use dioxus_html::geometry::PixelsVector2D;
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::GuiListAct;
+use crate::window::components::list::host::{RowHost, subtree_facts};
+use crate::window::components::list::notice::list_notice;
+use crate::window::components::list::private::RowPainter;
+use crate::window::components::list::viewport::cached::ListRows;
+use crate::window::components::list::viewport::heights::RowHeights;
+use crate::window::components::list::viewport::reorder::{
+    ReorderCapability, ReorderMarker, RowDrag,
+};
+use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
+use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
+use crate::window::components::list::{
+    ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
+};
+use crate::window::input::f32_from_f64;
+use crate::window::layout::LayoutEpoch;
+use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
+
+/// The viewport's inputs (design D3, D11): the list it scrolls, the level's
+/// heights, the scroll position the list's state holds, the store that position
+/// lives in, its padding, and the two DOM facts it reports back.
+#[derive(Debug, Clone, Copy)]
+pub struct ViewportWiring<'a, S: ListSource> {
+    /// The list the viewport paints: its identity, its capabilities, its sink,
+    /// and its row facts.
+    pub source: &'a S,
+    /// The level's rows and their layout, from the level's cache of them.
+    pub cached: &'a ListRows<S::Key, S::Extra>,
+    /// The level's heights, keyed by row role.
+    pub heights: RowHeights,
+    /// The list's scroll position, from the state that owns it.
+    pub scroll: ListScroll,
+    /// The list's scroll store, which a drag reads live: a wheel while a row
+    /// drags moves the offset the pointer resolves against.
+    pub store: Signal<ListScroll>,
+    /// The scroller's padding.
+    pub padding: &'static str,
+    /// The measured viewport height, reported to the list's scroll store.
+    pub on_measure: Callback<f32>,
+    /// The native scroll offset, reported to the list's scroll store.
+    pub on_scroll: Callback<f32>,
+    /// Whether the list reports its rows in view to the core, through its sink.
+    pub report_rows_in_view: bool,
+}
+
+/// The list's scroll shell over its rows (design D3): the list's notice line,
+/// the window, the spacers, the measured height, the native offset, and the
+/// rows-in-view report. Every row paints through the base's [`RowHost`], and a
+/// list whose level turned the `Reorder` capability on arms the window's drag
+/// from each row's press and paints the drop's parts (design D9).
+pub fn list_viewport<S>(wiring: &ViewportWiring<'_, S>) -> Element
+where
+    S: ListSource,
+    S::Extra: RowPainter,
+{
+    let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    let rows: &[ListRow<S::Key, S::Extra>] = &wiring.cached.rows;
+    let layout = &wiring.cached.layout;
+    let heights = wiring.heights;
+    let notice = wiring.source.notice().cloned();
+    let view = wiring.scroll;
+    let padding = wiring.padding;
+    let sink = wiring.source.sink();
+    let caps = wiring.source.caps();
+
+    // The `Reorder` capability's facts (design D9): every row's box, which a
+    // press resolves its drop against, and the drag the list paints. The
+    // marker belongs to this list's scope, so a motion repaints the rows it
+    // anchors on; the viewport's top edge comes from the measurement below.
+    let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
+    let viewport_top: Signal<f32> = use_signal(|| 0.0);
+    let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
+    let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
+    let drag = reorder.drag();
+
+    // The rows in view: only these paint, so a long list stays fast. The
+    // window's keys and the open parents in view are the one report, sent once
+    // when it changes.
+    let scrolled = layout.window(view.scroll_top, view.viewport_height);
+    let painted = &rows[scrolled.start..scrolled.end];
+    let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
+    let report_sink = report.then(|| sink.clone());
+    use_rows_in_view_report(report_sink, keys, open_parents);
+
+    // The list's whole painted height, and the spacers that hold its scroll
+    // range while only the rows in view paint.
+    let total = layout.total();
+    let above = layout.top(scrolled.start);
+    let below = total - layout.top(scrolled.end);
+
+    use_measured_height(mounted, viewport_top, wiring.on_measure);
+    use_scroll_mirror(mounted, view.scroll_top);
+    use_cursor_reveal(
+        wiring.store,
+        total,
+        cursor_span(rows, layout, wiring.source),
+        view.viewport_height > 0.0,
+    );
+
+    // The scroller's own hooks: the neutral viewport hook the stylesheet and the
+    // structure tests read, and the list marker, whose token is the list
+    // instance's id (design D8).
+    let list_attrs = vec![
+        Attribute::new("data-list-viewport", "", None, false),
+        Attribute::new(LIST_ATTRIBUTE, sink.list().to_string(), None, false),
+    ];
+    let on_scroll = wiring.on_scroll;
+
+    rsx! {
+        div {
+            class: "flex min-h-0 flex-1 flex-col",
+            if let Some(notice) = notice {
+                {list_notice(&notice)}
+            }
+            ol {
+                class: "min-h-0 flex-1",
+                // The scroller is the window's own scroll box: Blitz paints its
+                // overlay scroll bar from the stylesheet's `scrollbar-color`
+                // and `scrollbar-width` rules, so the list paints one bar for
+                // every row it holds and hides none (design D3).
+                style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
+                onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
+                onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
+                ..list_attrs,
+                li {
+                    style: "height: {above}px;",
+                    "aria-hidden": "true",
+                }
+                for (offset, row) in painted.iter().enumerate() {
+                    {
+                        let index = scrolled.start + offset;
+                        let state = painted_state(row, wiring.source.row_state(row), caps);
+                        let subtree = subtree_facts(rows, index, state.open);
+                        let height = heights.height(row.role);
+                        let key = sink.row_key(row.key.clone());
+                        let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
+                            vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
+                        } else {
+                            Vec::new()
+                        };
+                        let id = key.to_string();
+                        let host_row = row.clone().into_key(key);
+                        let sender = sink.sender();
+                        let RowDrag { press, art } =
+                            reorder.row(boxes, drag.as_ref(), &sender, &host_row, height);
+                        rsx! {
+                            li {
+                                key: "{id}",
+                                style: "position: relative; height: {height}px;",
+                                onpointerdown: move |event: PointerEvent| {
+                                    if let Some(press) = press.as_ref() {
+                                        press.arm(&event);
+                                    }
+                                },
+                                ..row_attrs,
+                                RowHost::<S::Extra> {
+                                    row: host_row,
+                                    state,
+                                    subtree,
+                                    height,
+                                    sender,
+                                }
+                                if let Some(art) = art {
+                                    {art}
+                                }
+                            }
+                        }
+                    }
+                }
+                li {
+                    style: "height: {below}px;",
+                    "aria-hidden": "true",
+                }
+            }
+        }
+    }
+}
+
+/// Report the list's measured height and top edge (design D3, D9): the rows in
+/// view follow the height, and a drag resolves its drop against the top edge.
+/// The effect reads the layout epoch — the `ResizeObserver` the earlier client
+/// effect watched — and the mounted handle; it writes no signal it reads, so it
+/// never re-runs itself.
+fn use_measured_height(
+    mounted: Signal<Option<Event<MountedData>>>,
+    top: Signal<f32>,
+    on_measure: Callback<f32>,
+) {
+    let epoch = consume_context::<LayoutEpoch>();
+    use_effect(move || {
+        let _epoch = epoch.0.cloned();
+        let mounted = mounted.cloned();
+        let mut top = top;
+        spawn(async move {
+            let Some(event) = mounted else {
+                return;
+            };
+            if let Ok(rect) = event.get_client_rect().await {
+                top.set(f32_from_f64(rect.origin.y));
+                on_measure.call(f32_from_f64(rect.height()));
+            }
+        });
+    });
+}
+
+/// The list's keyboard cursor row and its span (task 10 correction): the row the
+/// source marks as the cursor, with its top edge and its height, so the base
+/// reveals it from the heights whether or not the window paints it. No list but
+/// the Queue marks a cursor row, and a list that marks none names no row.
+fn cursor_span<S: ListSource>(
+    rows: &[ListRow<S::Key, S::Extra>],
+    layout: &RowLayout,
+    source: &S,
+) -> Option<(S::Key, (f32, f32))> {
+    let cursor = source.cursor()?;
+    let index = rows.iter().position(|row| &row.key == cursor)?;
+    let span = layout.span(index)?;
+    Some((cursor.clone(), span))
+}
+
+/// Keep the cursor row whole in the viewport, from the base (task 10
+/// correction): the row-mounted reveal fires only on the row that paints
+/// `cursor: true`, and the window paints only its rows plus its overscan rows
+/// either side, so a key that jumps farther — First
+/// or Last, or any jump across a queue longer than twice the overscan — lands on
+/// a row that never mounts, and nothing scrolls. The base therefore writes the
+/// offset the cursor's span needs into the list's scroll store, which moves the
+/// window onto the row. The effect follows the cursor row and the arrival of the
+/// first measurement (the moment the offset can be computed at all), and not a
+/// later measurement, so a cursor the user scrolled away from stays away.
+fn use_cursor_reveal<Key: Clone + PartialEq + 'static>(
+    store: Signal<ListScroll>,
+    total: f32,
+    cursor: Option<(Key, (f32, f32))>,
+    measured: bool,
+) {
+    use_effect(use_reactive(
+        &(cursor, measured),
+        move |(cursor, _measured)| {
+            let Some((_key, span)) = cursor else {
+                return;
+            };
+            reveal_span(store, total, span);
+        },
+    ));
+}
+
+/// Mirror the list's scroll store onto the element (design D3): a key that moved
+/// the offset set it, and the element follows it. A user scroll already wrote
+/// the offset back, so this write is a no-op for it.
+fn use_scroll_mirror(mounted: Signal<Option<Event<MountedData>>>, scroll_top: f32) {
+    use_effect(use_reactive(&(scroll_top,), move |(scroll_top,)| {
+        let Some(event) = mounted.cloned() else {
+            return;
+        };
+        spawn(async move {
+            // The offset's round trip through the store's `f32` keeps sub-pixel
+            // noise from re-scrolling an element the user just scrolled; a real
+            // difference is at least a fraction of a row.
+            if let Ok(offset) = event.get_scroll_offset().await
+                && (offset.y - f64::from(scroll_top)).abs() > 0.001
+            {
+                let _ = event
+                    .scroll(
+                        PixelsVector2D::new(0.0, f64::from(scroll_top)),
+                        ScrollBehavior::Instant,
+                    )
+                    .await;
+            }
+        });
+    }));
+}
+
+/// The rows-in-view report's parts (design D7, widened by
+/// `gui-component-architecture`): whether the list reports at all, the window's
+/// row keys, and the open parent keys beside them. The row art set the core
+/// fetches is the window plus the overscan either side; the open parents are
+/// the painted window's expandable rows the source holds open. A list reports
+/// while it paints row art or any expandable row, so a tree whose rows carry
+/// no art still reports its open parents.
+fn in_view_report<S: ListSource>(
+    rows: &[ListRow<S::Key, S::Extra>],
+    painted: &[ListRow<S::Key, S::Extra>],
+    scrolled: ListWindow,
+    wiring: &ViewportWiring<'_, S>,
+    sink: &ListSink<S::Key>,
+) -> (bool, Vec<GuiRowKey>, Vec<GuiRowKey>) {
+    let report = wiring.report_rows_in_view || rows.iter().any(|row| row.expandable);
+    let keys = if report {
+        rows_in_view_keys(rows, scrolled, sink)
+    } else {
+        Vec::new()
+    };
+    let open_parents = if report {
+        open_parent_keys(painted, wiring.source, sink)
+    } else {
+        Vec::new()
+    };
+    (report, keys, open_parents)
+}
+
+/// The keys of the window's open parent rows (`gui-component-architecture`):
+/// the expandable rows the window paints, whose painted open fact the source
+/// holds — a tree's open nodes in view, whose children the core keeps loaded
+/// and whose children a refresh reloads. A flat list's rows name none.
+fn open_parent_keys<S: ListSource>(
+    painted: &[ListRow<S::Key, S::Extra>],
+    source: &S,
+    sink: &ListSink<S::Key>,
+) -> Vec<GuiRowKey> {
+    painted
+        .iter()
+        .filter(|row| row.expandable && source.row_state(row).open == Some(true))
+        .map(|row| sink.row_key(row.key.clone()))
+        .collect()
+}
+
+/// Report the rows in view (design D7) once their set changes, through the
+/// list's sink: the row art the core fetches, and for the Queue the rows its
+/// page keys and wheel follow act on; beside it the open parent rows in view
+/// (`gui-component-architecture`), whose children the core keeps loaded. Two
+/// acts, because each resolves to one command of its own.
+fn use_rows_in_view_report<Key: 'static>(
+    sink: Option<ListSink<Key>>,
+    keys: Vec<GuiRowKey>,
+    open_parents: Vec<GuiRowKey>,
+) {
+    use_effect(use_reactive(
+        &(keys, open_parents),
+        move |(keys, open_parents)| {
+            let Some(sink) = sink.clone() else {
+                return;
+            };
+            sink.send(GuiListAct::RowsInView(keys));
+            sink.send(GuiListAct::OpenRowsInView(open_parents));
+        },
+    ));
+}

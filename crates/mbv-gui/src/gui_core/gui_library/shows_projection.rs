@@ -8,6 +8,28 @@
 //! detail fetch requests), episodes by `IndexNumber`.
 
 pub(super) mod hero;
+pub(super) mod neutral;
+pub(super) mod resolve;
+
+/// The row key of a series node (design D6): the stable row id the tree's open
+/// nodes, the rail, and a neutral act share.
+#[must_use]
+pub(crate) fn series_row_id(series_id: &str) -> String {
+    format!("shows-series:{series_id}")
+}
+
+/// The row key of a season node: the series is part of the key, so two series
+/// that share a season id cannot collide.
+#[must_use]
+pub(crate) fn season_row_id(series_id: &str, season_id: &str) -> String {
+    format!("shows-season:{series_id}:{season_id}")
+}
+
+/// The row key of an episode leaf.
+#[must_use]
+pub(crate) fn episode_row_id(episode_id: &str) -> String {
+    format!("shows-episode:{episode_id}")
+}
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::{QueueItem, TvContentMode};

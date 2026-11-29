@@ -17,17 +17,34 @@
 //! own that rule, so no painter restates it. A nested tree row paints no
 //! progress mark, so it keeps its play mark.
 //!
-//! A sibling module of `list_row` and not a part of it, because the queue and
-//! the Workspace table use the same rule and `list_row` is the Library and
-//! Playlists row vocabulary.
+//! A shared leaf part of its own, because the queue and the Workspace table
+//! use the same rule the Library and Playlists rows use.
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::GuiHomeRowStateFrame;
+use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::icons::Check;
-use crate::window::library::episode::{episode_progress, is_played_episode};
 use crate::window::theme::{EfToken, ef_var};
+
+/// Whether a row paints the played state: a played episode without a resume
+/// position (the shared row state the Home rows carry). The two helpers below
+/// are the derivation's own reads; the old `window/library/episode.rs` named
+/// them, and they move here because the row host, the flat row, and the old
+/// Workspace table all read them beside this module's own (task 7.3).
+#[must_use]
+pub fn is_played_episode(state: &GuiHomeRowStateFrame) -> bool {
+    matches!(state, GuiHomeRowStateFrame::Played)
+}
+
+/// The resume percent an active episode row paints, or `None`.
+#[must_use]
+pub fn episode_progress(state: &GuiHomeRowStateFrame) -> Option<u8> {
+    match state {
+        GuiHomeRowStateFrame::Active { progress } => *progress,
+        _ => None,
+    }
+}
 
 /// The mark slot's width and height in logical pixels (design D1): the larger
 /// of the two marks, so the trailing text never moves when the state changes.

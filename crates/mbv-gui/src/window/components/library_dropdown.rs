@@ -1,18 +1,23 @@
 //! The Library dropdown's shared presentation (gui-collection-dropdown design
-//! D6, D8): the accent-outlined trigger, the popover under it, and the rows
-//! that name one choice. The collection dropdown and the view dropdown
-//! supply the label, the rows, the marker kind, and the handlers; this
-//! component owns no destination vocabulary and no selection rule. The
-//! collection dropdown keeps its filter field; the view dropdown omits
-//! it, so a view press replaces the active entry and closes the popover.
+//! D6, D8): the accent-outlined trigger in CONTROL BASE's trigger pill and the
+//! MENU popover under it. The collection dropdown, the view dropdown, the Mini
+//! arrangement's destination dropdown, and the Shows Hero's season dropdown
+//! supply the label, the entries, the hooks, and the callbacks; this component
+//! owns no destination vocabulary and no selection rule. The collection
+//! dropdown keeps its filter; the others omit it, so a view press replaces the
+//! active entry and closes the popover.
+//!
+//! The trigger measures itself so a trailing-anchored popover shifts right when
+//! its leading edge would leave the window; the measured shift rides the MENU's
+//! placement and never a second popover.
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::checkbox_box::{CheckboxBox, CheckboxBoxElement};
-use crate::window::components::clear_field_button::ClearFieldButton;
-use crate::window::components::menu_card::MENU_CARD_STYLE;
-use crate::window::components::use_focus_while::use_focus_while;
-use crate::window::icons::{ChevronDown, ChevronUp};
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::{Menu, MenuFilter, MenuLook};
 use crate::window::input::f32_from_f64;
 
 /// The popover's width in logical pixels (`20rem` at the 16 px root).
@@ -29,28 +34,6 @@ fn trailing_shift(trigger_right: f32) -> f32 {
     (MENU_EDGE_PX - (trigger_right - MENU_WIDTH_PX)).max(0.0)
 }
 
-/// One row of an open Library dropdown: the key its press sends, its label,
-/// and whether it is the active choice.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LibraryDropdownRow {
-    /// The stable key the press sends to the caller.
-    pub key: String,
-    /// The row's painted label.
-    pub label: String,
-    /// Whether this row is the active choice.
-    pub selected: bool,
-}
-
-/// The leading mark a dropdown row paints: a collection checkbox or a
-/// single-choice view radio.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LibraryDropdownMarker {
-    /// A square checkbox, used by the multi-choice collection dropdown.
-    Check,
-    /// A round radio mark, used by the single-choice view dropdown.
-    Radio,
-}
-
 /// The props of the one dropdown presentation.
 #[derive(Props, Clone, PartialEq)]
 pub struct LibraryDropdownProps {
@@ -59,40 +42,20 @@ pub struct LibraryDropdownProps {
     /// Whether the popover paints.
     pub open: bool,
     /// The rows the open popover paints, in display order.
-    pub rows: Vec<LibraryDropdownRow>,
-    /// The leading mark's kind.
-    pub marker: LibraryDropdownMarker,
+    pub entries: Vec<MenuEntry>,
     /// The dropdown's accessible name and the menu's accessible name.
     pub aria_label: &'static str,
     /// The trigger's test attribute.
     pub trigger_attr: &'static str,
     /// The popover's test attribute.
     pub menu_attr: &'static str,
-    /// A row's test attribute; the row's key is its value.
-    pub row_attr: &'static str,
-    /// The leading mark's test attribute.
-    pub mark_attr: &'static str,
-    /// An optional attribute on the first row, used by the All row.
+    /// The filter row when the dropdown paints one.
     #[props(default)]
-    pub first_row_attr: Option<&'static str>,
-    /// Whether the first row takes an extra gap below it.
-    #[props(default)]
-    pub first_row_gap: bool,
-    /// The filter text when the dropdown paints a filter field.
-    #[props(default)]
-    pub filter: Option<String>,
-    /// The filter field's placeholder, when one paints.
-    #[props(default)]
-    pub filter_placeholder: Option<&'static str>,
-    /// The filter field's test attribute.
-    #[props(default)]
-    pub filter_attr: Option<&'static str>,
+    pub filter: Option<MenuFilter>,
     /// Open or close the popover.
     pub on_toggle: Callback<()>,
     /// Select the row whose key the callback carries.
     pub on_select: Callback<String>,
-    /// Type into the filter field. The view passes a no-op callback.
-    pub on_filter: Callback<String>,
     /// A press that landed on the dropdown's own surface.
     pub on_inside_press: Callback<()>,
     /// Whether the trigger sits at the wrapper's trailing edge and the popover
@@ -103,64 +66,6 @@ pub struct LibraryDropdownProps {
     pub align_end: bool,
 }
 
-/// One row's look: the selected band and bold name the artboard carries, for
-/// both the checkbox and the radio marker.
-fn row_style(selected: bool, first_row_gap: bool) -> String {
-    let selected_style = if selected {
-        "font-weight: 600; color: var(--canvas-heading); background: var(--canvas-selected);"
-    } else {
-        "font-weight: 400; color: var(--canvas-text); background: none;"
-    };
-    format!(
-        "height: 32px; padding: 0 10px; gap: 10px; border-radius: 4px; font-size: 14px;{}{}",
-        if first_row_gap {
-            " margin-bottom: 8px;"
-        } else {
-            ""
-        },
-        selected_style
-    )
-}
-
-/// A collection row's square checkbox.
-fn checkbox_mark(selected: bool) -> Element {
-    rsx! {
-        CheckboxBox {
-            checked: selected,
-            element: CheckboxBoxElement::Div,
-            style: if selected {
-                "width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--canvas-accent); background: var(--canvas-accent);".to_owned()
-            } else {
-                "width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--canvas-border); background: none;".to_owned()
-            },
-            size: 10,
-            stroke_width: 2.0,
-            color: "var(--canvas-menu)".to_owned(),
-            collections_marker: true,
-        }
-    }
-}
-
-/// A single-choice view row's radio mark: a ring with a filled centre while
-/// the entry is active.
-fn radio_mark(selected: bool) -> Element {
-    rsx! {
-        span {
-            class: "flex flex-none items-center justify-center",
-            style: if selected {
-                "width: 14px; height: 14px; border-radius: 999px; border: 1px solid var(--canvas-accent); background: var(--canvas-accent);"
-            } else {
-                "width: 14px; height: 14px; border-radius: 999px; border: 1px solid var(--canvas-border); background: none;"
-            },
-            if selected {
-                span {
-                    style: "width: 4px; height: 4px; border-radius: 999px; background: var(--canvas-menu);",
-                }
-            }
-        }
-    }
-}
-
 /// The callbacks carry no painted fact, so the debug form names only the
 /// values the dropdown paints.
 impl std::fmt::Debug for LibraryDropdownProps {
@@ -168,8 +73,7 @@ impl std::fmt::Debug for LibraryDropdownProps {
         f.debug_struct("LibraryDropdownProps")
             .field("label", &self.label)
             .field("open", &self.open)
-            .field("rows", &self.rows)
-            .field("marker", &self.marker)
+            .field("entries", &self.entries)
             .field("align_end", &self.align_end)
             .finish_non_exhaustive()
     }
@@ -178,36 +82,10 @@ impl std::fmt::Debug for LibraryDropdownProps {
 /// The one trigger, popover, and row presentation.
 #[component]
 pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
-    let LibraryDropdownProps {
-        label,
-        open,
-        rows,
-        marker,
-        aria_label,
-        trigger_attr,
-        menu_attr,
-        row_attr,
-        mark_attr,
-        first_row_attr,
-        first_row_gap,
-        filter,
-        filter_placeholder,
-        filter_attr,
-        on_toggle,
-        on_select,
-        on_filter,
-        on_inside_press,
-        align_end,
-    } = props;
-
-    let has_filter = filter.is_some();
-    let mut filter_mounted = use_focus_while(move || open && has_filter);
-    // A trailing-anchored popover hangs left of the trigger's right edge; in a
-    // narrow Library column that edge is left of the window's, so the popover
-    // measures the trigger as it opens and shifts right, over the other
-    // columns.
     let mut anchor: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let mut shift = use_signal(|| 0.0_f32);
+    let open = props.open;
+    let align_end = props.align_end;
     use_effect(use_reactive(
         &(open, align_end),
         move |(open, align_end)| {
@@ -234,137 +112,96 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
     ));
     // `0.0 - shift`, not `-shift`: a rest shift of zero paints `0`, not `-0`.
     let right = 0.0 - shift.cloned();
-
-    // One flag paints both alignments: the wrapper justifies the trigger to
-    // the flag's edge, and the popover anchors there — hung off the trigger's
-    // right edge by `{right}px`, or led from the wrapper's edge at `0`.
-    let (side, justify) = if align_end {
-        ("right", "justify-end")
+    let placement = if align_end {
+        PopupPlacement {
+            right: Some(format!("{right}px")),
+            ..PopupPlacement::default()
+        }
     } else {
-        ("left", "justify-start")
+        PopupPlacement {
+            left: Some("0".to_owned()),
+            ..PopupPlacement::default()
+        }
     };
-
-    let toggle_attrs = vec![Attribute::new(trigger_attr, "", None, false)];
-    let menu_attrs = vec![Attribute::new(menu_attr, "", None, false)];
-    let filter_attrs = filter_attr.map_or(Vec::new(), |name| {
-        vec![Attribute::new(name, "", None, false)]
+    // One flag paints both alignments: the wrapper justifies the trigger to the
+    // flag's edge, and the popover anchors there — hung off the trigger's right
+    // edge by `right` px, or led from the wrapper's edge at `0`.
+    let justify = if align_end {
+        "justify-end"
+    } else {
+        "justify-start"
+    };
+    let keys: Vec<String> = props
+        .entries
+        .iter()
+        .map(|entry| entry.key.clone().unwrap_or_default())
+        .collect();
+    let on_select = props.on_select;
+    let select = Callback::new(move |index: usize| {
+        if let Some(key) = keys.get(index) {
+            on_select.call(key.clone());
+        }
     });
-
+    let on_toggle = props.on_toggle;
+    let on_inside_press = props.on_inside_press;
+    let chevron = if open {
+        ControlGlyph::ChevronUp
+    } else {
+        ControlGlyph::ChevronDown
+    };
+    let trigger_attrs = vec![
+        Attribute::new(props.trigger_attr, "", None, false),
+        Attribute::new(
+            "aria-label",
+            format!("Select {}", props.aria_label),
+            None,
+            false,
+        ),
+        Attribute::new("aria-haspopup", "menu", None, false),
+        Attribute::new("aria-expanded", open.to_string(), None, false),
+    ];
+    let menu_attrs = vec![Attribute::new(props.menu_attr, "", None, false)];
+    let label = props.label;
+    let aria_label = props.aria_label;
+    let entries = props.entries;
+    let filter = props.filter;
     rsx! {
         div {
             class: "relative flex min-w-0 flex-1 items-center {justify}",
             role: "group",
             "aria-label": "{aria_label}",
             style: "gap: 12px;",
-            onpointerdown: move |event: PointerEvent| {
-                event.stop_propagation();
-                on_inside_press.call(());
-            },
             div {
                 class: "relative flex min-w-0 items-center",
                 style: "gap: 6px;",
                 onmounted: move |event: Event<MountedData>| anchor.set(Some(event)),
-                button {
-                    "type": "button",
-                    class: "flex flex-none items-center",
-                    style: "height: 28px; max-width: 18rem; padding: 0 12px; gap: 6px; border-radius: 6px; font-size: 14px; border: 1px solid var(--canvas-accent); background: none; color: var(--canvas-heading);",
-                    "aria-label": "Select {aria_label}",
-                    "aria-haspopup": "menu",
-                    "aria-expanded": "{open}",
-                    onclick: move |_| on_toggle.call(()),
-                    ..toggle_attrs,
-                    span {
-                        style: "min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                        "{label}"
-                    }
-                    if open {
-                        ChevronUp {
-                            size: 14,
-                            color: "var(--canvas-accent)".to_owned(),
-                        }
-                    } else {
-                        ChevronDown {
-                            size: 14,
-                            color: "var(--canvas-accent)".to_owned(),
-                        }
-                    }
+                // A press on the dropdown's own surface never reaches the root's
+                // every-press close: the trigger's own press would otherwise
+                // close the popover and the click reopen it. It still runs the
+                // consumer's inside press, as the wrapper did, so a trigger press
+                // closes the Library row menu an open popover left behind.
+                onpointerdown: move |event: PointerEvent| {
+                    event.stop_propagation();
+                    on_inside_press.call(());
+                },
+                Pill {
+                    label,
+                    kind: PillKind::Trigger,
+                    tone: PillTone::Neutral,
+                    trail: Some(chevron),
+                    press: Some(on_toggle),
+                    attrs: trigger_attrs,
                 }
-                if open {
-                    div {
-                        class: "absolute z-20 flex flex-col",
-                        role: "menu",
-                        "aria-label": "{aria_label}",
-                        style: format!(
-                            "top: 34px; {side}: {right}px; width: 20rem; max-width: calc(100vw - 48px); {MENU_CARD_STYLE}"
-                        ),
-                        ..menu_attrs,
-                        if let Some(filter) = filter {
-                            label {
-                                class: "flex flex-none items-center",
-                                style: "height: 40px; padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--canvas-menu-border); color: var(--canvas-muted);",
-                                input {
-                                    "type": "text",
-                                    class: "min-w-0 flex-1",
-                                    style: "background: none; border: 0; outline: none; color: var(--canvas-heading); font-size: 14px;",
-                                    placeholder: filter_placeholder.unwrap_or_default(),
-                                    "aria-label": "Filter the choices",
-                                    value: "{filter}",
-                                    onmounted: move |event: Event<MountedData>| filter_mounted.set(Some(event)),
-                                    oninput: move |event: FormEvent| on_filter.call(event.value()),
-                                    ..filter_attrs,
-                                }
-                                if !filter.is_empty() {
-                                    ClearFieldButton {
-                                        label: "Clear filter",
-                                        on_clear: move |()| on_filter.call(String::new()),
-                                    }
-                                }
-                            }
-                        }
-                        div {
-                            class: "flex flex-col flex-none",
-                            style: "padding: 6px;",
-                            for (position, row) in rows.into_iter().enumerate() {
-                                {
-                                    let first = position == 0;
-                                    let selected = row.selected;
-                                    let key = row.key.clone();
-                                    let attrs = vec![Attribute::new(row_attr, key.clone(), None, false)];
-                                    let mark_attrs = vec![Attribute::new(mark_attr, "", None, false)];
-                                    let first_attrs = if first {
-                                        first_row_attr.map_or(Vec::new(), |name| {
-                                            vec![Attribute::new(name, "", None, false)]
-                                        })
-                                    } else {
-                                        Vec::new()
-                                    };
-                                    let select = on_select;
-                                    rsx! {
-                                        button {
-                                            "type": "button",
-                                            class: "flex flex-none items-center text-left",
-                                            role: if marker == LibraryDropdownMarker::Radio { "menuitemradio" } else { "menuitemcheckbox" },
-                                            style: row_style(selected, first && first_row_gap),
-                                            "aria-checked": "{selected}",
-                                            onclick: move |_| select.call(key.clone()),
-                                            ..attrs,
-                                            ..first_attrs,
-                                            div {
-                                                class: "flex flex-none items-center justify-center",
-                                                ..mark_attrs,
-                                                if marker == LibraryDropdownMarker::Check {
-                                                    { checkbox_mark(selected) }
-                                                } else {
-                                                    { radio_mark(selected) }
-                                                }
-                                            }
-                                            span { "{row.label}" }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Menu {
+                    look: MenuLook::Dropdown,
+                    open,
+                    placement,
+                    label: Some(aria_label.to_owned()),
+                    entries,
+                    filter,
+                    on_select: Some(select),
+                    on_press: Some(on_inside_press),
+                    attrs: menu_attrs,
                 }
             }
         }

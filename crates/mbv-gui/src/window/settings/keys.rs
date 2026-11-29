@@ -16,12 +16,12 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::settings::GuiSettingsFrame;
+use crate::bridge::frame::settings::{GuiSettingsFrame, GuiSettingsSection};
 use crate::bridge::keys::{DomKey, KeyTarget};
-use crate::window::input::KeyOutcome;
-use crate::window::library::keys_shared::{bare, cursor_move};
-use crate::window::library::list::ListMove;
+use crate::window::components::list::viewport::ListMove;
+use crate::window::input::{KeyOutcome, bare, list_move};
 
+use super::entries::SettingsEntry;
 use super::state::{
     SettingsPane, SettingsState, SettingsUiState, current_settings_entries, focused_settings_entry,
     space_activates,
@@ -40,128 +40,220 @@ pub fn route_settings_key(
     target: KeyTarget,
 ) -> KeyOutcome {
     let ui = state.ui.peek().clone();
-    // (2) An active capture takes every key: Esc cancels, and any other key
-    // is the candidate chord `keysCapture` carries. A sent capture swallows
-    // the keys until the frame's answer ends it.
-    if let Some(capture) = &ui.capture {
-        if !capture.sent {
-            if key.key == "Escape" && bare(key) {
-                state.cancel_keys_capture();
-            } else {
-                state.send_keys_capture(capture.target.clone(), key.clone());
-            }
-        }
+    // (2) An active capture takes every key.
+    if capture_key(key, &ui, state) {
         return KeyOutcome::Handled;
     }
-    // (3) The feed form's open kind menu takes its own keys, ahead of the
-    // text-field hold: the form's first field focuses on mount, so the hold
-    // is armed while the menu is open. Up and Down walk the two kinds, Enter
-    // sets the draft's, and Esc closes the menu with no change. Any other
-    // key closes it and falls through, as the pick menu does.
+    // (3) The feed form's open kind menu takes its own keys.
     if let Some(outcome) = kind_menu_key(key, &ui, state) {
         return outcome;
     }
-    // (4) A focused text field takes the key: Esc cancels the form, Enter
-    // submits it, and every other key types into the field — the `text`
-    // answer lets the input's own default run and sends nothing to the core.
-    // Tab's default walks the form's fields and buttons.
-    if ui.text_field.is_some() {
-        if key.key == "Escape" && bare(key) {
-            state.cancel_settings_form();
-            return KeyOutcome::Handled;
-        }
-        if key.key == "Enter" && bare(key) {
-            state.submit_settings_form(&settings.content);
-            return KeyOutcome::Handled;
-        }
-        return KeyOutcome::Text;
+    // (4) A focused text field takes the key.
+    if let Some(outcome) = text_field_key(key, &ui, settings, state) {
+        return outcome;
     }
     // A screen key shows the cursor; a pointer press hides it again (the
     // `keyboard` fact in `state.rs`).
     state.show_settings_cursor();
-    // (5) An open pick menu takes its own keys (design D13): Up and Down walk
-    // its values, Enter sends `setValue` for the cursor value, and Esc closes
-    // it with no change. Any other key closes it and falls through, so the
-    // screen's own keys keep acting and the menu never outlives them. The
-    // read binds before the branch: a scrutinee temporary would hold the
-    // signal's read lock through the store calls below.
-    let menu = state.pick_menu.peek().clone();
-    if let Some(menu) = menu {
-        if key.key == "Escape" && bare(key) {
-            state.close_pick_menu();
-            return KeyOutcome::Handled;
-        }
-        if key.key == "Enter" && bare(key) {
-            state.select_pick_value(menu.cursor);
-            return KeyOutcome::Handled;
-        }
-        let pick_move = cursor_move(&key.key);
-        if matches!(pick_move, Some(ListMove::Up | ListMove::Down)) && bare(key) {
-            state.move_pick_menu_cursor(if pick_move == Some(ListMove::Up) {
-                -1
-            } else {
-                1
-            });
-            return KeyOutcome::Handled;
-        }
-        state.close_pick_menu();
+    // (5) An open pick menu takes its own keys.
+    if let Some(outcome) = pick_menu_key(key, state) {
+        return outcome;
     }
     // (6) The screen keys run.
-    if key.key == "Escape" && bare(key) {
-        state.settings_escape(settings);
-        return KeyOutcome::Handled;
+    if let Some(outcome) = navigation_key(key, &ui, settings, state) {
+        return outcome;
     }
-    if key.key == "Tab" && !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key {
-        state.switch_settings_pane();
-        return KeyOutcome::Handled;
-    }
-    if let Some(mv) = cursor_move(&key.key)
-        && bare(key)
-    {
-        let count = if ui.pane == SettingsPane::Sidebar {
-            settings.sections.len()
-        } else {
-            current_settings_entries(&settings.content, &ui).len()
-        };
-        state.move_settings_cursor(mv, count);
-        return KeyOutcome::Handled;
-    }
-    if key.key == "Enter" && bare(key) {
-        if ui.pane == SettingsPane::Sidebar {
-            let section = settings
-                .sections
-                .get(
-                    ui.sidebar_cursor
-                        .min(settings.sections.len().saturating_sub(1)),
-                )
-                .copied();
-            if let Some(section) = section {
-                state.select_settings_section(section);
-            }
-            return KeyOutcome::Handled;
-        }
-        if let Some(entry) = focused_settings_entry(&settings.content, &ui) {
-            state.activate_settings_entry(&entry);
-        }
-        return KeyOutcome::Handled;
-    }
-    if key.key == " " && bare(key) {
-        // Space activates a focused toggle or a choice mark; on the sidebar
-        // and on every other entry it is the core's play and pause (the
-        // spec's *Global keys keep working behind the screen*).
-        if ui.pane == SettingsPane::Content {
-            let entry = focused_settings_entry(&settings.content, &ui);
-            if space_activates(entry.as_ref()) {
-                if let Some(entry) = entry {
-                    state.activate_settings_entry(&entry);
-                }
-                return KeyOutcome::Handled;
-            }
-        }
-        return KeyOutcome::Core(target);
+    if let Some(outcome) = activation_key(key, &ui, settings, state) {
+        return outcome;
     }
     // (7) Every other key goes to the core's keyboard router.
     KeyOutcome::Core(target)
+}
+
+/// (2) An active capture takes every key: Esc cancels, and any other key
+/// is the candidate chord `keysCapture` carries. A sent capture swallows
+/// the keys until the frame's answer ends it. `true` while a capture is
+/// active, whatever the key did.
+fn capture_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> bool {
+    let Some(capture) = &ui.capture else {
+        return false;
+    };
+    if !capture.sent {
+        if key.key == "Escape" && bare(key) {
+            state.cancel_keys_capture();
+        } else {
+            state.send_keys_capture(capture.target.clone(), key.clone());
+        }
+    }
+    true
+}
+
+/// (4) A focused text field takes the key: Esc cancels the form, Enter
+/// submits it, and every other key types into the field — the `text`
+/// answer lets the input's own default run and sends nothing to the core.
+/// Tab's default walks the form's fields and buttons. `None` while no text
+/// field holds focus.
+fn text_field_key(
+    key: &DomKey,
+    ui: &SettingsUiState,
+    settings: &GuiSettingsFrame,
+    state: &SettingsState,
+) -> Option<KeyOutcome> {
+    ui.text_field.as_ref()?;
+    if key.key == "Escape" && bare(key) {
+        state.cancel_settings_form();
+        return Some(KeyOutcome::Handled);
+    }
+    if key.key == "Enter" && bare(key) {
+        state.submit_settings_form(&settings.content);
+        return Some(KeyOutcome::Handled);
+    }
+    Some(KeyOutcome::Text)
+}
+
+/// What a key does to an open menu: Esc closes it, Enter chooses the cursor
+/// value, Up and Down move the cursor, and any other key closes it and falls
+/// through.
+enum MenuKey {
+    Close,
+    Choose,
+    Move(isize),
+    Other,
+}
+
+/// The menu action a key names.
+fn menu_key(key: &DomKey) -> MenuKey {
+    if !bare(key) {
+        return MenuKey::Other;
+    }
+    match (key.key.as_str(), list_move(&key.key)) {
+        ("Escape", _) => MenuKey::Close,
+        ("Enter", _) => MenuKey::Choose,
+        (_, Some(ListMove::Up)) => MenuKey::Move(-1),
+        (_, Some(ListMove::Down)) => MenuKey::Move(1),
+        _ => MenuKey::Other,
+    }
+}
+
+/// (5) An open pick menu takes its own keys (design D13): Up and Down walk
+/// its values, Enter sends `setValue` for the cursor value, and Esc closes
+/// it with no change. Any other key closes it and falls through, so the
+/// screen's own keys keep acting and the menu never outlives them. The
+/// read binds before the branch: a scrutinee temporary would hold the
+/// signal's read lock through the store calls below. `None` while no pick
+/// menu is open.
+fn pick_menu_key(key: &DomKey, state: &SettingsState) -> Option<KeyOutcome> {
+    let menu = state.pick_menu.peek().clone()?;
+    match menu_key(key) {
+        MenuKey::Close => state.close_pick_menu(),
+        MenuKey::Choose => state.select_pick_value(menu.cursor),
+        MenuKey::Move(step) => state.move_pick_menu_cursor(step),
+        MenuKey::Other => {
+            state.close_pick_menu();
+            return None;
+        }
+    }
+    Some(KeyOutcome::Handled)
+}
+
+/// (6) The screen's navigation keys: Esc walks the ladder, Tab and
+/// Shift+Tab switch panes, and the movements walk the focused pane. `None`
+/// when the key is none of these.
+fn navigation_key(
+    key: &DomKey,
+    ui: &SettingsUiState,
+    settings: &GuiSettingsFrame,
+    state: &SettingsState,
+) -> Option<KeyOutcome> {
+    if key.key == "Escape" && bare(key) {
+        state.settings_escape(settings);
+        return Some(KeyOutcome::Handled);
+    }
+    if pane_tab(key) {
+        state.switch_settings_pane();
+        return Some(KeyOutcome::Handled);
+    }
+    if let Some(mv) = list_move(&key.key)
+        && bare(key)
+    {
+        let count = pane_entry_count(ui, settings);
+        state.move_settings_cursor(mv, count);
+        return Some(KeyOutcome::Handled);
+    }
+    None
+}
+
+/// (6) The screen's activation keys: Enter opens the focused sidebar
+/// section or activates the focused content entry, and Space activates a
+/// focused toggle or a choice mark. `None` for Space on the sidebar and on
+/// every other entry, where it is the core's play and pause (the spec's
+/// *Global keys keep working behind the screen*).
+fn activation_key(
+    key: &DomKey,
+    ui: &SettingsUiState,
+    settings: &GuiSettingsFrame,
+    state: &SettingsState,
+) -> Option<KeyOutcome> {
+    if key.key == "Enter" && bare(key) {
+        if ui.pane == SettingsPane::Sidebar {
+            if let Some(section) = focused_settings_section(ui, settings) {
+                state.select_settings_section(section);
+            }
+            return Some(KeyOutcome::Handled);
+        }
+        if let Some(entry) = focused_settings_entry(&settings.content, ui) {
+            state.activate_settings_entry(&entry);
+        }
+        return Some(KeyOutcome::Handled);
+    }
+    if key.key == " "
+        && bare(key)
+        && let Some(entry) = space_entry(ui, settings)
+    {
+        state.activate_settings_entry(&entry);
+        return Some(KeyOutcome::Handled);
+    }
+    None
+}
+
+/// The sidebar section under the cursor, clamped to the last section.
+fn focused_settings_section(
+    ui: &SettingsUiState,
+    settings: &GuiSettingsFrame,
+) -> Option<GuiSettingsSection> {
+    settings
+        .sections
+        .get(
+            ui.sidebar_cursor
+                .min(settings.sections.len().saturating_sub(1)),
+        )
+        .copied()
+}
+
+/// The focused content entry when Space activates it; `None` on the sidebar
+/// and on every entry Space does not activate.
+fn space_entry(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> Option<SettingsEntry> {
+    if ui.pane != SettingsPane::Content {
+        return None;
+    }
+    let entry = focused_settings_entry(&settings.content, ui)?;
+    space_activates(Some(&entry)).then_some(entry)
+}
+
+/// Tab and Shift+Tab switch panes; a Tab with any modifier is not the
+/// screen's.
+fn pane_tab(key: &DomKey) -> bool {
+    key.key == "Tab" && !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key
+}
+
+/// The number of rows a movement walks: the sidebar's sections or the
+/// focused content pane's entries.
+fn pane_entry_count(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> usize {
+    if ui.pane == SettingsPane::Sidebar {
+        settings.sections.len()
+    } else {
+        current_settings_entries(&settings.content, ui).len()
+    }
 }
 
 /// The feed form's open kind menu's step: Esc
@@ -170,23 +262,14 @@ pub fn route_settings_key(
 /// key back to the rest of the router. `None` while no kind menu is open.
 fn kind_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> Option<KeyOutcome> {
     let cursor = ui.feed_form.as_ref().and_then(|form| form.kind_menu)?;
-    if key.key == "Escape" && bare(key) {
-        state.close_feed_kind_menu();
-        return Some(KeyOutcome::Handled);
+    match menu_key(key) {
+        MenuKey::Close => state.close_feed_kind_menu(),
+        MenuKey::Choose => state.choose_feed_kind(cursor),
+        MenuKey::Move(step) => state.move_feed_kind_menu_cursor(step),
+        MenuKey::Other => {
+            state.close_feed_kind_menu();
+            return None;
+        }
     }
-    if key.key == "Enter" && bare(key) {
-        state.choose_feed_kind(cursor);
-        return Some(KeyOutcome::Handled);
-    }
-    let kind_move = cursor_move(&key.key);
-    if matches!(kind_move, Some(ListMove::Up | ListMove::Down)) && bare(key) {
-        state.move_feed_kind_menu_cursor(if kind_move == Some(ListMove::Up) {
-            -1
-        } else {
-            1
-        });
-        return Some(KeyOutcome::Handled);
-    }
-    state.close_feed_kind_menu();
-    None
+    Some(KeyOutcome::Handled)
 }

@@ -14,15 +14,11 @@ use mbv_client_core::{
     stub_app_with_playing_queue, stub_app_with_queue, transport_client_capabilities,
 };
 use mbv_gui::bridge::keys::KeyTarget;
-use mbv_gui::bridge::layout::{QueueTargetId, RegionTarget};
 use mbv_gui::core_thread::CoreInput;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 
-use crate::{
-    TEST_URL, TestCore, layout_report, measured_layout, press_at, region_at, test_core,
-    test_core_with,
-};
+use crate::{TEST_URL, TestCore, test_core_with};
 
 /// A key press with no modifier held, with no Queue target: the Settings
 /// screen replaces both panels, so the pointer resolves no panel zone.
@@ -222,57 +218,6 @@ fn the_clear_queue_chord_opens_no_prompt_behind_the_screen() {
         test.core.gui_settings_section_for_test(),
         Some(mbv_gui::gui_core::GuiSettingsSection::Services),
         "the screen stays open"
-    );
-}
-
-/// A press at a former queue-row point runs no queue action while the screen
-/// is open (the spec's *A press does not act behind the screen*, design D11
-/// *Pointer contract*): the Queue panel reported its rows, then unmounted and
-/// retracted its regions, so the hit map holds nothing at that point and the
-/// press resolves to no core surface. The screen stays open and the queue
-/// cursor stays where it was.
-#[test]
-fn a_press_at_a_retracted_queue_row_runs_no_queue_action() {
-    let mut test = test_core(3);
-    // The mounted Queue panel reported its rows: the point is slot 2's row.
-    test.tx
-        .send(measured_layout(
-            3,
-            vec![region_at(
-                0.0,
-                0.0,
-                RegionTarget::Queue(QueueTargetId::Slot(2)),
-            )],
-        ))
-        .unwrap();
-    assert!(test.core.step());
-    test.held();
-
-    test.tx
-        .send(press(Key::Function(2), KeyModifiers::NONE))
-        .unwrap();
-    assert!(test.core.step());
-    assert!(test.held().settings().is_some(), "the screen opened");
-
-    // The screen unmounted the panels, so the window reported no regions.
-    test.tx.send(layout_report()).unwrap();
-    assert!(test.core.step());
-    let before = test.held().queue().cursor;
-
-    test.tx.send(press_at(50.0, 10.0)).unwrap();
-    assert!(test.core.step());
-
-    let frame = test.held();
-    assert_eq!(
-        frame.queue().cursor,
-        before,
-        "the press at the former row point ran no queue action"
-    );
-    assert!(frame.settings().is_some(), "the screen stays open");
-    assert_eq!(
-        test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services),
-        "the Settings focus stays on the shown section"
     );
 }
 

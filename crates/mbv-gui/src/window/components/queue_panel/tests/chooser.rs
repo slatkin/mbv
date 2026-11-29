@@ -1,23 +1,22 @@
 //! The Queue chooser's dropdown contracts (gui-named-queues task 8.3, restyled
 //! by design D8 of `gui-queue-panel-redesign`, spec `gui-queue-chooser` "The
 //! chooser lists local queues and connected peers"): the local queues in queue
-//! order then the peer, each entry its own pointer region under the identity it
-//! paints; the shown, current, and peer marks; every entry's slot count; and the
+//! order then the peer, each entry its own act under the identity it paints;
+//! the shown, current, and peer marks; every entry's slot count; and the
 //! inline rename entry's draft text with its caret.
 
 use blitz_dom::LocalName;
 
 use super::harness::*;
 use crate::bridge::frame::overlay::GuiQueueChooserRename;
-use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
 
 /// Contract (spec `gui-queue-chooser` "The chooser lists local queues and
 /// connected peers"): the dropdown paints the local Owner's queues in queue
-/// order and then the connected peer, and each entry reports its own region
-/// last — the decision of `Default` and `Kids` lands on the queue the entry
-/// painted, and the peer entry names the peer rather than a queue.
+/// order and then the connected peer — the decision of `Default` and `Kids`
+/// lands on the queue the entry painted, and the peer entry names the peer
+/// rather than a queue.
 #[test]
-fn the_chooser_lists_the_local_queues_then_the_peer_and_reports_each_entry() {
+fn the_chooser_lists_the_local_queues_then_the_peer() {
     let fixture = built_with_frame(
         queue_panel_app,
         queue(Vec::new()),
@@ -26,30 +25,16 @@ fn the_chooser_lists_the_local_queues_then_the_peer_and_reports_each_entry() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"1\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"1\"] [data-menu-label-text]"),
         "Default"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         "Kids"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"peer\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"peer\"] [data-menu-label-text]"),
         "living-room"
-    );
-    assert_eq!(
-        fixture.last_reported_targets(),
-        vec![
-            RegionTarget::Queue(QueueTargetId::QueueChooser),
-            RegionTarget::Queue(QueueTargetId::NewQueue),
-            RegionTarget::Queue(QueueTargetId::CloseQueue),
-            RegionTarget::Queue(QueueTargetId::RenameQueue),
-            RegionTarget::Queue(QueueTargetId::Filter),
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget),
-            RegionTarget::Queue(QueueTargetId::QueueChooserEntry(1)),
-            RegionTarget::Queue(QueueTargetId::QueueChooserEntry(2)),
-            RegionTarget::Queue(QueueTargetId::QueueChooserPeer),
-        ]
     );
 }
 
@@ -66,15 +51,15 @@ fn the_chooser_marks_the_queue_that_plays_in_place_of_the_current_dot() {
     );
 
     assert!(
-        fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-playing]"),
+        fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"playing\"]"),
         "the playing queue carries the playing mark"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-current]"),
+        !fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"]"),
         "the playing mark replaces the current dot"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"2\"] [data-chooser-playing]"),
+        !fixture.presents("[data-chooser-entry=\"2\"] [data-menu-trail=\"playing\"]"),
         "a resting queue is not marked as playing"
     );
 }
@@ -100,11 +85,11 @@ fn the_chooser_marks_the_shown_and_current_queues_and_the_peer() {
         "the shown queue carries the check"
     );
     assert!(
-        fixture.presents("[data-chooser-entry=\"1\"] [data-chooser-current]"),
+        fixture.presents("[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"]"),
         "the queue that holds the playhead carries the current mark"
     );
     assert!(
-        !fixture.presents("[data-chooser-entry=\"2\"] [data-chooser-current]"),
+        !fixture.presents("[data-chooser-entry=\"2\"] [data-menu-trail=\"current\"]"),
         "the shown resting queue is not current"
     );
     assert!(
@@ -127,20 +112,21 @@ fn the_chooser_paints_each_entrys_slot_count_after_its_mark() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"1\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"1\"] [data-menu-shortcut]"),
         "26"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-shortcut]"),
         "4"
     );
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"peer\"] [data-chooser-count]"),
+        fixture.text_of("[data-chooser-entry=\"peer\"] [data-menu-shortcut]"),
         "9"
     );
     assert!(
-        fixture
-            .presents("[data-chooser-entry=\"1\"] [data-chooser-current] + [data-chooser-count]"),
+        fixture.presents(
+            "[data-chooser-entry=\"1\"] [data-menu-trail=\"current\"] + [data-menu-shortcut]"
+        ),
         "the count follows the current queue's mark"
     );
 }
@@ -162,14 +148,14 @@ fn the_chooser_paints_the_rename_draft_with_a_caret() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         "Kid"
     );
     assert!(
-        fixture.presents("[data-chooser-entry=\"2\"] [data-caret]"),
+        fixture.presents("[data-chooser-entry=\"2\"] [data-menu-caret]"),
         "the draft carries the block caret"
     );
-    assert!(!fixture.presents("[data-chooser-entry=\"peer\"] [data-caret]"));
+    assert!(!fixture.presents("[data-chooser-entry=\"peer\"] [data-menu-caret]"));
 }
 
 /// Contract (user request 2026-11-17): a draft whose whole name is selected
@@ -190,14 +176,12 @@ fn a_selected_draft_paints_highlighted_and_is_never_cut() {
     );
 
     assert_eq!(
-        fixture.text_of("[data-chooser-entry=\"2\"] [data-chooser-label]"),
+        fixture.text_of("[data-chooser-entry=\"2\"] [data-menu-label-text]"),
         name
     );
     assert!(
-        fixture
-            .style_of("[data-chooser-entry=\"2\"] [data-chooser-label]")
-            .contains("background"),
-        "the selected name paints highlighted"
+        fixture.presents("[data-chooser-entry=\"2\"] [data-menu-draft]"),
+        "the selected name paints the draft's highlight"
     );
-    assert!(!fixture.presents("[data-chooser-entry=\"2\"] [data-caret]"));
+    assert!(!fixture.presents("[data-chooser-entry=\"2\"] [data-menu-caret]"));
 }

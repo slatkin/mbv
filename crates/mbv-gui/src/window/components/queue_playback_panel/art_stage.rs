@@ -3,14 +3,13 @@
 //! the clipped media box, the top layer with the track chips and the episode
 //! badge, and the bottom layer with its scrim and the control rows.
 //!
-//! The stage is the visual slot: a `relative` wrapper with no clip that
-//! carries the `visualSlot` region, so the panel reports one region for the
-//! whole box. The media box is the stage's clipped sibling, so a chip popover
-//! that hangs past the artwork is never cut. The top and bottom layers are
-//! absolute siblings over the media box; a press on a control lands on the
-//! control's own region, which the panel's region set marks after the stage's
-//! (design D1, D4). The panel owns every mark and hands the closures down as
-//! props: a child never marks (design D1).
+//! The stage is the visual slot: a `relative` wrapper with no clip. The media
+//! box is the stage's clipped sibling, so a chip popover that hangs past the
+//! artwork is never cut. The top and bottom layers are absolute siblings over
+//! the media box; a press on a control reaches that control's own handler, so
+//! it never reaches the stage beneath (design D8). The stage reports no region:
+//! the panel keeps its mounted event for the control row's scale alone, and
+//! hands every handler down as a prop.
 //!
 //! The control rows are one component ([`ControlRow`]) because two
 //! arrangements paint them: the stage's bottom layer, and the no-image column
@@ -32,19 +31,16 @@ use dioxus_native::prelude::*;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{GuiTrackChips, GuiTransportAvailability};
-use crate::bridge::frame::theme::GuiRole;
 use crate::window::components::art_image::ArtImage;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
+use crate::window::components::control::text_button::{TextButton, TextButtonKind};
 use crate::window::components::track_chips::TrackChips;
-use crate::window::icons::{Pause, Play, SkipBack, SkipForward};
-use crate::window::layout::region_set::MarkHandler;
 use crate::window::playhead::Playhead;
-use crate::window::theme::{EfToken, ef_var, glyph_color, role_var};
+use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
-
-#[cfg(test)]
-mod tests;
 
 /// The transport row's height at scale 1.0 (design D3): the play/pause
 /// circle's 44 px, the row's tallest control.
@@ -82,24 +78,27 @@ pub(super) fn player_scale(stage_height: f32) -> f32 {
     (stage_height / 3.0 / BOTTOM_FULL_HEIGHT_PX).min(1.0)
 }
 
-/// The marks the control row carries: the panel's region set marks each
-/// control and hands the same closures to the stage and to the no-image column
-/// (design D1, D8), so one report covers both arrangements. A block that paints
-/// no control row passes the default set, whose handlers record nothing.
+/// The handlers the control row carries: the panel builds each transport
+/// control's press and hands the same set to the stage and to the no-image
+/// column (design D1, D8), so one set covers both arrangements. A block that
+/// paints no control row passes the default set, whose handlers send and
+/// record nothing.
+///
+/// Every control reports no region: its press sends a `GuiPointerAct` naming
+/// the target it painted (design D8, task 10.5), so the core resolves no point
+/// for it and the hit map would dispatch the same press a second time.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct ControlRowHandles {
-    /// The play/pause button.
-    pub play_pause: MarkHandler,
-    /// The previous button.
-    pub previous: MarkHandler,
-    /// The back-10 s button.
-    pub seek_back: MarkHandler,
-    /// The forward-30 s button.
-    pub seek_forward: MarkHandler,
-    /// The next button.
-    pub next: MarkHandler,
-    /// The scrubber's slider box.
-    pub seekbar: MarkHandler,
+    /// A press on the play/pause button.
+    pub play_pause: Option<Callback<()>>,
+    /// A press on the previous button.
+    pub previous: Option<Callback<()>>,
+    /// A press on the back-10 s button.
+    pub seek_back: Option<Callback<()>>,
+    /// A press on the forward-30 s button.
+    pub seek_forward: Option<Callback<()>>,
+    /// A press on the next button.
+    pub next: Option<Callback<()>>,
 }
 
 /// The stage's props: the artwork, the two overlay layers' facts, and the
@@ -127,10 +126,10 @@ pub struct ArtStageProps {
     /// The control row's scale (design D3): the measured stage height's
     /// one-third share of the rows' full height, never above 1.0.
     pub scale: f32,
-    /// The stage's mark: the handler that records its mounted event as the
-    /// `visualSlot` region.
-    pub stage_mounted: MarkHandler,
-    /// The control row's marks.
+    /// The stage's mounted event: the panel measures its height for the
+    /// control row's scale from it. The stage reports no region.
+    pub stage_mounted: EventHandler<Event<MountedData>>,
+    /// The control row's handlers.
     pub rows: ControlRowHandles,
 }
 
@@ -247,6 +246,16 @@ pub fn ChipsAndBadge(props: ChipsAndBadgeProps) -> Element {
     }
 }
 
+/// The glyph tone a transport control's availability gives it: the primary role
+/// while it acts, the muted role while it does not.
+fn availability_tone(available: bool) -> IconButtonTone {
+    if available {
+        IconButtonTone::Primary
+    } else {
+        IconButtonTone::Muted
+    }
+}
+
 /// The control row's props.
 #[derive(Props, Clone, PartialEq)]
 pub struct ControlRowProps {
@@ -254,7 +263,7 @@ pub struct ControlRowProps {
     pub paused: bool,
     /// Which transport controls are actionable.
     pub availability: GuiTransportAvailability,
-    /// The row's region handles.
+    /// The row's handlers.
     pub rows: ControlRowHandles,
 }
 
@@ -279,8 +288,10 @@ impl std::fmt::Debug for ControlRowProps {
 #[component]
 pub fn ControlRow(props: ControlRowProps) -> Element {
     let playhead = consume_context::<Playhead>();
-    let glyph = glyph_color(props.availability.previous, GuiRole::TextPrimary);
-    let next_glyph = glyph_color(props.availability.next, GuiRole::TextPrimary);
+    // The transport's glyphs paint in the primary role while their control
+    // acts, and muted while it does not.
+    let previous_tone = availability_tone(props.availability.previous);
+    let next_tone = availability_tone(props.availability.next);
     // The clocks are the playhead's prediction (design D5 of
     // `gui-art-player-overlay`); the remaining label dims slightly (0.85) to
     // stay secondary, as it did on the scrubber's clock line.
@@ -299,53 +310,41 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
         div {
             class: "flex items-center",
             style: "gap: calc(4px * var(--player-scale));",
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale));",
-                "data-target": "previous",
-                "aria-label": "Previous",
-                onmounted: props.rows.previous,
-                SkipBack {
-                    class: "player-glyph",
-                    size: 20,
-                    fill: "{glyph}",
-                    color: "{glyph}",
-                }
+            IconButton {
+                glyph: ControlGlyph::SkipBack,
+                label: "Previous".to_owned(),
+                look: IconButtonLook::Toolbar,
+                tone: previous_tone,
+                onpress: props.rows.previous,
+                attrs: vec![Attribute::new("data-target", "previous", None, false)],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center font-mono",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale)); font-size: calc(11px * var(--player-scale));",
-                "data-target": "seekBack",
-                "aria-label": "Back 10 seconds",
-                title: "Back 10 s",
-                onmounted: props.rows.seek_back,
-                "−10"
+            TextButton {
+                label: "−10".to_owned(),
+                kind: TextButtonKind::Toolbar,
+                title: Some("Back 10 s".to_owned()),
+                onpress: props.rows.seek_back,
+                attrs: vec![
+                    Attribute::new("data-target", "seekBack", None, false),
+                    Attribute::new("aria-label", "Back 10 seconds", None, false),
+                ],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center font-mono",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale)); font-size: calc(11px * var(--player-scale));",
-                "data-target": "seekForward",
-                "aria-label": "Forward 30 seconds",
-                title: "Forward 30 s",
-                onmounted: props.rows.seek_forward,
-                "+30"
+            TextButton {
+                label: "+30".to_owned(),
+                kind: TextButtonKind::Toolbar,
+                title: Some("Forward 30 s".to_owned()),
+                onpress: props.rows.seek_forward,
+                attrs: vec![
+                    Attribute::new("data-target", "seekForward", None, false),
+                    Attribute::new("aria-label", "Forward 30 seconds", None, false),
+                ],
             }
-            button {
-                "type": "button",
-                class: "flex items-center justify-center",
-                style: "width: calc(30px * var(--player-scale)); height: calc(30px * var(--player-scale));",
-                "data-target": "next",
-                "aria-label": "Next",
-                onmounted: props.rows.next,
-                SkipForward {
-                    class: "player-glyph",
-                    size: 20,
-                    fill: "{next_glyph}",
-                    color: "{next_glyph}",
-                }
+            IconButton {
+                glyph: ControlGlyph::SkipForward,
+                label: "Next".to_owned(),
+                look: IconButtonLook::Toolbar,
+                tone: next_tone,
+                onpress: props.rows.next,
+                attrs: vec![Attribute::new("data-target", "next", None, false)],
             }
         }
     };
@@ -353,35 +352,21 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
         div {
             class: "flex flex-col",
             style: "{column_style}",
-            Scrubber { seekbar_mounted: props.rows.seekbar }
+            Scrubber {}
             div {
                 class: "flex items-center",
                 style: "{transport_style} gap: calc(8px * var(--player-scale));",
-                button {
-                    "type": "button",
-                    class: "flex flex-none items-center justify-center rounded-full",
-                    style: format!(
-                        "width: calc(44px * var(--player-scale)); height: calc(44px * var(--player-scale)); background: {};",
-                        ef_var(EfToken::Green)
-                    ),
-                    "data-target": "playPause",
-                    "aria-label": if props.paused { "Play" } else { "Pause" },
-                    onmounted: props.rows.play_pause,
-                    if props.paused {
-                        Play {
-                            class: "player-play-glyph",
-                            size: 22,
-                            fill: role_var(GuiRole::TextOnAccent),
-                            color: role_var(GuiRole::TextOnAccent),
-                        }
+                IconButton {
+                    glyph: if props.paused {
+                        ControlGlyph::Play
                     } else {
-                        Pause {
-                            class: "player-play-glyph",
-                            size: 22,
-                            fill: role_var(GuiRole::TextOnAccent),
-                            color: role_var(GuiRole::TextOnAccent),
-                        }
-                    }
+                        ControlGlyph::Pause
+                    },
+                    label: (if props.paused { "Play" } else { "Pause" }).to_owned(),
+                    look: IconButtonLook::Play,
+                    tone: IconButtonTone::OnAccent,
+                    onpress: props.rows.play_pause,
+                    attrs: vec![Attribute::new("data-target", "playPause", None, false)],
                 }
                 {transport}
                 div {

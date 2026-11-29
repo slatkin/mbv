@@ -3757,6 +3757,7 @@ dependencies = [
  "blitz-paint",
  "blitz-shell",
  "blitz-traits",
+ "bytes",
  "criterion",
  "dioxus-native",
  "futures-channel",

@@ -1,18 +1,16 @@
 mod settings_screen;
 
 use mbv_client_core::{
-    App, stub_app_with_playing_items, stub_app_with_playing_queue, stub_app_with_queue,
-    stub_app_with_unsaved_queue, transport_client_capabilities,
+    App, stub_app_with_playing_queue, stub_app_with_queue, stub_app_with_unsaved_queue,
+    transport_client_capabilities,
 };
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::GuiQueueFooter;
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
-use mbv_gui::bridge::frame::playback::{GuiQueuePlayback, GuiScrubberHover};
-use mbv_gui::bridge::frame::queue::{
-    GuiQueue, GuiQueueRow, GuiQueueScroll, GuiQueueSummary, GuiSemanticState,
-};
+use mbv_gui::bridge::frame::playback::GuiQueuePlayback;
+use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueRow, GuiQueueSummary, GuiSemanticState};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
 use mbv_gui::bridge::frame::theme::GuiRole;
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -20,12 +18,8 @@ use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::{stub_app_with_open_row_menu, stub_app_with_track_popover};
 use mbv_gui::sections::{SectionLedger, SectionSources};
 use mbv_queue::QueueItem;
-use mbv_surfaces::queue::{QueueCursorUpdate, QueueSurface};
-use mbv_surfaces::queue_playback::QueuePlaybackSurface;
+use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::queue_rows::queue_media_rows;
-
-/// The Queue viewport height, in rows, that the frame tests paint with.
-const VIEWPORT_ROWS: usize = 10;
 
 /// The sections one ledger collect built (design D1). Each accessor reads the
 /// section that owns the fact a test asserts.
@@ -63,10 +57,6 @@ impl Built {
         value(self.0.playback.as_ref())
     }
 
-    fn hover(&self) -> Option<&GuiScrubberHover> {
-        optional(self.0.hover.as_ref())
-    }
-
     fn footer(&self) -> &GuiQueueFooter {
         value(self.0.footer.as_ref())
     }
@@ -93,7 +83,7 @@ fn adopted_queue(app: &mut App) -> QueueSurface {
 /// The sections one ledger collect builds for `app` (design D2). The first
 /// collect holds nothing, and the gated sections carry their marks, so the
 /// batch carries every section.
-fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -> Built {
+fn built(app: &mut App, queue: &QueueSurface) -> Built {
     let mut ledger = SectionLedger::default();
     ledger.mark_all_gated();
     let mut core = GuiCore::new(std::mem::replace(app, stub_app_with_queue(0)));
@@ -104,8 +94,6 @@ fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -
     let batch = ledger.collect(SectionSources {
         core: &mut core,
         queue,
-        playback_surface: playback,
-        viewport_rows: VIEWPORT_ROWS,
         now: std::time::Instant::now(),
     });
     core.publish_seeded_gui_state_for_test();
@@ -113,18 +101,11 @@ fn built(app: &mut App, queue: &QueueSurface, playback: &QueuePlaybackSurface) -
     Built(batch.expect("the first collect builds every section"))
 }
 
-/// The sections of `app` with `playback` as the Queue playback Surface state:
-/// the variant the scrubber hover tests use.
-fn frame_with_playback_surface(app: &mut App, playback: &QueuePlaybackSurface) -> Built {
-    let queue = adopted_queue(app);
-    built(app, &queue, playback)
-}
-
 /// The sections of `app` after one tick. The Queue Surface state adopts the
 /// projection's rows and cursor, as the TUI's Queue component does.
 fn frame_after_tick(app: &mut App) -> Built {
     let queue = adopted_queue(app);
-    built(app, &queue, &QueuePlaybackSurface::new())
+    built(app, &queue)
 }
 
 /// The sections of `app` after routing `keys` through the GUI Client's routing
@@ -135,7 +116,7 @@ fn frame_after_keys(app: &mut App, keys: &[mbv_ui_msg::Key]) -> Built {
         let key = mbv_ui_msg::KeyEvent::new(*code, mbv_ui_msg::KeyModifiers::NONE);
         let mut core = GuiCore::new(std::mem::replace(app, stub_app_with_queue(0)));
         core.take_seeded_gui_state_for_test();
-        let _ = core.route_gui_input(mbv_gui::gui_core::GuiInput::Key(key), None);
+        let _ = core.route_gui_input(key, None);
         core.publish_seeded_gui_state_for_test();
         *app = core.into_app();
     }
@@ -150,81 +131,6 @@ fn playing_queue_frame_carries_rows_and_active_slot() {
     let frame = frame_after_tick(&mut app);
     assert_eq!(frame.queue().rows.len(), 3);
     assert_eq!(frame.queue().active, Some(1));
-}
-
-/// The row ordinal is the slot's 1-based position in the canonical queue, not
-/// its index in the painted viewport (audit/main.md 19): a viewport scrolled
-/// to its second row still numbers the visible rows by queue position.
-#[test]
-fn a_scrolled_viewport_numbers_rows_by_queue_position() {
-    let items: Vec<QueueItem> = (0..4)
-        .map(|i| slot_item(&format!("Item {i}"), 10 * TICKS_PER_SECOND, 0, false))
-        .collect();
-    let mut app = stub_app_with_playing_items(items);
-    let projection = app.queue_surface_projection();
-    let mut queue = QueueSurface::new();
-    queue.list_mut().set_content(queue_media_rows(
-        projection.slots.as_deref().unwrap_or_default(),
-        projection.playback,
-        projection.pending_slot,
-    ));
-    queue.set_cursor(&QueueCursorUpdate::Set(2));
-
-    let frame = GuiQueue::from_surface(&queue, 2, &app.queue_summary_projection(&[]));
-
-    let painted: Vec<(&str, usize)> = frame
-        .rows
-        .iter()
-        .filter_map(|row| match row {
-            GuiQueueRow::Item {
-                ordinal, primary, ..
-            } => Some((primary.as_str(), *ordinal)),
-            GuiQueueRow::Heading { .. } | GuiQueueRow::Spacer => None,
-        })
-        .collect();
-    assert_eq!(painted, [("Item 1", 2), ("Item 2", 3)]);
-}
-
-/// The queue frame carries the list's scroll position while the rows outrun
-/// the viewport (user request 2026-11-17): the window draws its scroll bar
-/// from it. A viewport scrolled to its second row of four reads offset 1.
-#[test]
-fn a_long_queue_frame_carries_its_scroll_position() {
-    let frame = scrolled_queue_frame(2);
-
-    assert_eq!(
-        frame.scroll,
-        Some(GuiQueueScroll {
-            offset: 1,
-            visible: 2,
-            total: 4,
-        })
-    );
-}
-
-/// A queue whose rows all fit the viewport carries no scroll position, so the
-/// window paints no bar.
-#[test]
-fn a_queue_frame_that_fits_carries_no_scroll_position() {
-    assert_eq!(scrolled_queue_frame(10).scroll, None);
-}
-
-/// The frame of a four-item queue with the cursor on its third item, painted
-/// through a viewport `viewport_rows` tall.
-fn scrolled_queue_frame(viewport_rows: usize) -> GuiQueue {
-    let items: Vec<QueueItem> = (0..4)
-        .map(|i| slot_item(&format!("Item {i}"), 10 * TICKS_PER_SECOND, 0, false))
-        .collect();
-    let mut app = stub_app_with_playing_items(items);
-    let projection = app.queue_surface_projection();
-    let mut queue = QueueSurface::new();
-    queue.list_mut().set_content(queue_media_rows(
-        projection.slots.as_deref().unwrap_or_default(),
-        projection.playback,
-        projection.pending_slot,
-    ));
-    queue.set_cursor(&QueueCursorUpdate::Set(2));
-    GuiQueue::from_surface(&queue, viewport_rows, &app.queue_summary_projection(&[]))
 }
 
 /// An empty queue's frame carries no rows and no active slot, and its
@@ -433,6 +339,18 @@ fn queue_filter_narrows_projected_rows_only() {
         })
         .collect();
     assert_eq!(slots, [2]);
+    // The kept row keeps its canonical queue position: the ordinal counts the
+    // item rows of the whole list, not the rows the filter left.
+    let ordinals: Vec<usize> = frame
+        .queue()
+        .rows
+        .iter()
+        .filter_map(|row| match row {
+            GuiQueueRow::Item { ordinal, .. } => Some(*ordinal),
+            GuiQueueRow::Heading { .. } | GuiQueueRow::Spacer => None,
+        })
+        .collect();
+    assert_eq!(ordinals, [2]);
     // The filter's narrowing is the projection's: the summary still counts
     // both slots after the playhead, so no Owner edit rode the typed
     // characters — the canonical queue keeps its three slots.
@@ -502,43 +420,4 @@ fn track_popover_frame_marks_the_playing_audio_track() {
             chosen: true,
         }]
     );
-}
-
-/// The scrubber's hover preview rides the frame (add-tauri-gui-client row
-/// 6.4, design D4): the Surface state's hover fraction projects with the
-/// time it names at the position.
-#[test]
-fn the_scrubber_hover_projects_its_time() {
-    let item = slot_item("Playing", 20 * 60 * TICKS_PER_SECOND, 0, false);
-    let mut app = stub_app_with_playing_items(vec![item]);
-    let mut playback = QueuePlaybackSurface::new();
-    playback.set_scrubber_hover(Some(0.75));
-
-    let frame = frame_with_playback_surface(&mut app, &playback);
-
-    let hover = frame.hover().expect("the frame carries the hover");
-    assert_eq!(hover.fraction, 0.75);
-    // The frame carries the hover's time formatted by the TUI's shared
-    // duration formatter, not the raw ticks.
-    assert_eq!(hover.time_label, "15:00");
-}
-
-/// The hover preview names the time under the pointer, and it carries no tile
-/// while the App holds no cached sheet for that position (task 6.7). A pointer
-/// off the bar carries no hover at all.
-#[test]
-fn the_scrubber_hover_names_its_time_without_a_cached_sheet() {
-    let item = slot_item("Playing", 20 * 60 * TICKS_PER_SECOND, 0, false);
-    let mut app = stub_app_with_playing_items(vec![item]);
-    let mut playback = QueuePlaybackSurface::new();
-    playback.set_scrubber_hover(Some(0.25));
-    let queue = adopted_queue(&mut app);
-    let hover = built(&mut app, &queue, &playback)
-        .hover()
-        .cloned()
-        .expect("the hover rides the section");
-    assert_eq!(hover.fraction, 0.25);
-
-    let away = QueuePlaybackSurface::new();
-    assert!(built(&mut app, &queue, &away).hover().is_none());
 }
