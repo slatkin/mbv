@@ -321,8 +321,8 @@ A short map; `docs/architecture/gui-client.md` owns the detail.
 - Sections: one signal per section (`src/window/sections.rs`), written only
   when the batch's revision differs from the held one.
 - The root (`src/window/app.rs`) provides the contexts: `Sections`, the
-  `Clock`, the `LayoutEpoch`, `ArtEvents`, `PanelWidthsStore`, `DividerDrag`,
-  the pointer target, `ViewportSize`, `CoreLink`.
+  `Clock`, the `LayoutEpoch`, `ArtEvents`, `PanelWidthsStore`, the pointer
+  target, `ViewportSize`, `CoreLink`.
 - The launch copy (`src/window/launch.rs`) is a vendored copy of
   `dioxus-native`'s `launch_cfg_with_props`, marked `This crate:` at every
   difference. The pinned crate source is the authority for it.

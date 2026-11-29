@@ -248,8 +248,8 @@ semantic `Msg` the TUI components' pointer paths emit. The confirm and
 daemon-lost buttons are the core's own targets, and the pre-attach buttons
 are the attach campaign's, which resolves them itself. The window's one drag
 gesture (`src/window/components/gesture.rs`) is the state machine the Queue's
-row reorder and the scrubber's seek share; a `pointercancel`, a
-`pointerleave`, or Esc cancels it.
+row reorder and the scrubber's seek share; a `pointercancel`, a lost
+capture, or Esc cancels it.
 
 Every key rests on one DOM fact: the document's focus sits on the root
 `main`, which carries the window's only `keydown` handler (`ROOT_ELEMENT_ID`
@@ -915,7 +915,14 @@ slot. The drag is the window's one gesture store
 capability arms (design D9): the first pointer motion past the threshold
 after a press on a row — anywhere in the row, with no grip (user request
 2026-11-23) — starts it, and a press with no motion arms none, so a plain
-click paints no drag chrome. The base resolves each motion against the
+click paints no drag chrome. The press arms the drag with no capture; the
+motion that crosses the threshold captures the pointer at the Queue list
+root. The capturing element drives its own moves, releases, and lost
+captures — the app root no longer routes drag moves, releases, or leaves to
+the gesture, and its handlers that do other work stay — so a drag continues
+outside the window and ends on the release there. The scrubber captures on
+the bar press, and each divider captures on its own press; each drives its
+own gesture the same way. The base resolves each motion against the
 list's row boxes and paints the insertion line and the ghost card the drop
 would leave — with no ordinal and no right column, painted with the dragged
 row's ring and percent — and the dragged row keeps its in-place paint (the
@@ -923,8 +930,8 @@ canvas keeps it lit). The release sends the drop as `GuiListAct::Reorder`,
 with the dragged row's key and the row the drop lands before or after, and
 the QUEUE level turns the drop into the move request it sends today.
 `Alt+J` and `Alt+K` ask the core for the same move on the selected row. A
-cancel — a `pointercancel`, a `pointerleave`, or Esc — leaves the drag with
-no effect.
+cancel — a `pointercancel`, a lost capture, or Esc — leaves the drag with
+no effect; a pointer leave no longer cancels.
 
 The shared confirmation modal (`src/window/components/confirm_overlay.rs`) paints window-modal
 over every panel on the `--canvas-modal-scrim` backdrop. `ask_confirm` holds
@@ -1484,7 +1491,8 @@ row, collection selection, or picked item, because those live in the window
 content and the core.
 
 Both columns are resizable (`src/window/resize.rs`). A drag on either
-divider (`src/window/components/panel_divider.rs`) reports the sized column's new width in
+divider (`src/window/components/panel_divider.rs`) captures the pointer on
+the divider's own press and reports the sized column's new width in
 pixels — the Queue panel's column, or the Wide arrangement's list column —
 and the window content keeps it for the session. A width survives tab and
 breakpoint changes because the store is module state, and every drag is saved
