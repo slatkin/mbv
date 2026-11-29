@@ -12,11 +12,14 @@
 //! `--list-row-ghost-shadow` token values (design D10). The QUEUE level turns
 //! the drop into the move request it sends today.
 //!
-//! The pointer's y resolves against the list's content: the scroller's top edge
-//! the shell measures and the offset the level's scroll store holds at that
-//! motion turn the window point into a content point, and the row boxes turn
-//! that into the anchor row and its side. A point past either end anchors on the
-//! end row, so a drop outside the rows still lands somewhere sensible.
+//! The pointer's y resolves against the list's content: the scroller's box the
+//! shell measures and the offset the level's scroll store holds at that motion
+//! turn the window point into a content point, and the row boxes turn that into
+//! the anchor row and its side. A point past either end of the rows anchors on
+//! the end row, so a drop inside the list but past its rows still lands
+//! somewhere sensible. A motion outside the scroller's box keeps the insertion
+//! point the drag last showed (design D4), so a release outside the window
+//! drops there.
 
 use std::sync::Arc;
 
@@ -60,6 +63,54 @@ pub(super) struct RowBox {
 /// Every row's box, in paint order: the table one drag resolves its drop
 /// against. The list builds it once per paint and every row's press shares it.
 pub(super) type RowBoxes = Arc<[RowBox]>;
+
+/// The list's visible box in the window's client pixels (design D4): the
+/// scroller's left, top, width, and height, measured by the shell. A motion
+/// outside it keeps the insertion point the drag last showed, and a release
+/// outside it drops at that point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ListBox {
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+}
+
+impl ListBox {
+    /// The box the shell measured for the scroller.
+    pub(super) fn new(left: f32, top: f32, width: f32, height: f32) -> Self {
+        Self {
+            left,
+            top,
+            width,
+            height,
+        }
+    }
+
+    /// Whether `at` lies inside the box. A box the shell has not measured yet
+    /// holds every point, so a drag before the first measure resolves as it
+    /// did without the box.
+    fn contains(&self, at: DragPoint) -> bool {
+        if self.width <= 0.0 || self.height <= 0.0 {
+            return true;
+        }
+        at.x >= self.left
+            && at.x <= self.left + self.width
+            && at.y >= self.top
+            && at.y <= self.top + self.height
+    }
+
+    /// The content y a window point names, from the list's scroll offset.
+    fn content_y(&self, at: DragPoint, scroll_top: f32) -> f32 {
+        at.y - self.top + scroll_top
+    }
+}
+
+impl Default for ListBox {
+    fn default() -> Self {
+        Self::new(0.0, 0.0, 0.0, 0.0)
+    }
+}
 
 /// Which side of the anchor row the drop lands on (design D9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,9 +217,9 @@ pub(super) struct ReorderPress<Extra> {
     marker: Signal<Option<ReorderMarker<Extra>>>,
     /// Every row's box, shared by every row's press.
     boxes: RowBoxes,
-    /// The scroller's top edge in the window's client pixels, measured with the
-    /// viewport height.
-    viewport_top: Signal<f32>,
+    /// The scroller's box in the window's client pixels, measured with the
+    /// viewport height: a motion outside it keeps the last insertion point.
+    viewport: Signal<ListBox>,
     /// The list's scroll store, read at every motion and at the drop so a wheel
     /// during the drag moves the content under the pointer.
     store: Signal<ListScroll>,
@@ -202,25 +253,41 @@ impl<Extra: RowExtra> ReorderPress<Extra> {
     /// Each holds owned copies of the facts, so the drag outlives this paint.
     fn handlers(&self) -> DragHandlers {
         let boxes = Arc::clone(&self.boxes);
-        let viewport_top = self.viewport_top;
+        let viewport = self.viewport;
         let store = self.store;
         let dragged = self.row.clone();
         let mut moved = self.marker;
         let on_move = Callback::new(move |at: DragPoint| {
-            let drop = resolve(&boxes, viewport_top, store, at);
+            // A motion outside the list keeps the insertion point the drag last
+            // showed (design D4): a release outside the window drops there.
+            if !viewport.peek().contains(at) {
+                return;
+            }
+            let drop = resolve(&boxes, viewport, store, at);
             moved.set(Some(ReorderMarker {
                 row: dragged.clone(),
                 drop,
             }));
         });
         let boxes = Arc::clone(&self.boxes);
-        let viewport_top = self.viewport_top;
+        let viewport = self.viewport;
         let dragged = self.row.key.clone();
         let sender = self.sender.clone();
         let mut dropped = self.marker;
         let on_drop = Callback::new(move |at: DragPoint| {
+            let shown = dropped
+                .peek()
+                .as_ref()
+                .and_then(|marker| marker.drop.clone());
             dropped.set(None);
-            if let Some(drop) = resolve(&boxes, viewport_top, store, at) {
+            // A release outside the list drops at the last insertion point the
+            // drag showed; a release inside it resolves at the release.
+            let drop = if viewport.peek().contains(at) {
+                resolve(&boxes, viewport, store, at)
+            } else {
+                shown
+            };
+            if let Some(drop) = drop {
                 sender.send(drop.act(&dragged));
             }
         });
@@ -241,9 +308,9 @@ pub(super) struct ReorderCapability<Extra> {
     /// The drag the list paints, which every motion, the drop, and a cancel
     /// write.
     marker: Signal<Option<ReorderMarker<Extra>>>,
-    /// The scroller's top edge in the window's client pixels, measured with the
+    /// The scroller's box in the window's client pixels, measured with the
     /// viewport height.
-    viewport_top: Signal<f32>,
+    viewport: Signal<ListBox>,
     /// The list's scroll store, which the drag reads live: a wheel during the
     /// drag moves the offset the pointer's window point resolves against.
     store: Signal<ListScroll>,
@@ -265,13 +332,13 @@ impl<Extra: RowExtra + RowPainter> ReorderCapability<Extra> {
     /// gesture when the tree provides one.
     pub(super) fn new(
         marker: Signal<Option<ReorderMarker<Extra>>>,
-        viewport_top: Signal<f32>,
+        viewport: Signal<ListBox>,
         store: Signal<ListScroll>,
     ) -> Self {
         Self {
             gesture: try_consume_context::<DragGesture>(),
             marker,
-            viewport_top,
+            viewport,
             store,
         }
     }
@@ -303,7 +370,7 @@ impl<Extra: RowExtra + RowPainter> ReorderCapability<Extra> {
             gesture,
             marker: self.marker,
             boxes: Arc::clone(boxes),
-            viewport_top: self.viewport_top,
+            viewport: self.viewport,
             store: self.store,
             sender: sender.clone(),
             row: row.clone(),
@@ -316,17 +383,16 @@ impl<Extra: RowExtra + RowPainter> ReorderCapability<Extra> {
 }
 
 /// Resolve a window point against every row's box (design D9): the scroller's
-/// top edge and the offset the list's scroll store holds right now make the
+/// box and the offset the list's scroll store holds right now make the
 /// pointer's content y.
 fn resolve(
     boxes: &[RowBox],
-    viewport_top: Signal<f32>,
+    viewport: Signal<ListBox>,
     store: Signal<ListScroll>,
     at: DragPoint,
 ) -> Option<RowDrop> {
-    let top = *viewport_top.peek();
     let scroll_top = store.peek().scroll_top;
-    drop_at(boxes, at.y - top + scroll_top)
+    drop_at(boxes, viewport.peek().content_y(at, scroll_top))
 }
 
 /// The drag's painted parts, inside the anchored row's box (design D9): the

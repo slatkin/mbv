@@ -1,7 +1,8 @@
 //! The shared fixture of the Queue panel's headless tests: the context
 //! providers the root hands a mounted panel (the section stores, the
-//! playhead, the layout epoch, and the art painter's), the mock core pair,
-//! the frame builders, and the document wrapper's text and style readers. The layout rules are the handful of utilities the queue tree
+//! playhead, and the art painter's), the mock core pair, the frame builders,
+//! and the document wrapper's text and style readers. The layout rules are the
+//! handful of utilities the queue tree
 //! sizes its cells with; the styles the assertions read are the component's
 //! inline ones.
 
@@ -34,10 +35,11 @@ use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
-use crate::window::layout::{LayoutEpoch, use_layout_reporter};
+use crate::window::layout::use_layout_reporter;
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::{SectionRef, Sections};
+use crate::window::test_fixture::poll_until_idle;
 
 pub(super) const SECOND: i64 = 10_000_000;
 
@@ -217,9 +219,8 @@ pub(super) fn anchor() -> GuiPlayhead {
     }
 }
 
-/// The contexts the root hands the test: the section stores, the playhead,
-/// and the layout epoch.
-pub(super) type FixtureHandles = (Sections, Playhead, LayoutEpoch);
+/// The contexts the root hands the test: the section stores and the playhead.
+pub(super) type FixtureHandles = (Sections, Playhead);
 
 #[derive(Clone)]
 pub(super) struct FixtureProps {
@@ -236,9 +237,6 @@ pub(super) fn provide_fixture_contexts(
     provide_context(CoreLink::new(sender));
     let reporter = use_layout_reporter();
     provide_context(reporter);
-    let epoch = use_hook(LayoutEpoch::new);
-    provide_context(epoch);
-    let handle_epoch = epoch;
     // The window's list interaction state (design D11): the mounted QUEUE
     // level reads and writes its scroll there.
     provide_context(use_hook(ListStates::new));
@@ -256,9 +254,7 @@ pub(super) fn provide_fixture_contexts(
     provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
     provide_context(art_clock);
-    handle
-        .borrow_mut()
-        .replace((sections, playhead, handle_epoch));
+    handle.borrow_mut().replace((sections, playhead));
 }
 
 /// The root: paints the Queue panel, as the expanded artboard composes it.
@@ -319,7 +315,6 @@ pub(super) struct Fixture {
     pub(super) _receiver: Receiver<CoreInput>,
     pub(super) sections: Sections,
     pub(super) playhead: Playhead,
-    pub(super) epoch: LayoutEpoch,
 }
 
 impl Fixture {
@@ -386,12 +381,7 @@ impl Fixture {
     /// Poll the document until the effects have run and their re-renders
     /// landed (a fixed poll count with a tripwire: never an unbounded wait).
     pub(super) fn poll_until_idle(&mut self) {
-        for _ in 0..8 {
-            if !self.doc.poll(None) {
-                return;
-            }
-        }
-        panic!("document did not become idle");
+        poll_until_idle(&mut self.doc);
     }
 
     /// Run `f` inside the document's runtime, as the drain task does: a
@@ -403,11 +393,9 @@ impl Fixture {
 
     /// Resolve the document's style and layout, as the renderer's frame
     /// would, so the mounted rects are the laid-out ones, and let the
-    /// re-measures the epoch bump drives land.
+    /// `onresize` writes land.
     pub(super) fn lay_out(&mut self) {
         self.doc.inner.borrow_mut().resolve(0.0);
-        let mut epoch = self.epoch;
-        self.doc.vdom.in_runtime(move || epoch.bump());
         self.poll_until_idle();
     }
 
@@ -510,7 +498,7 @@ fn built_at_with_css(
         config,
     );
     doc.initial_build();
-    let (sections, playhead, epoch) = handle
+    let (sections, playhead) = handle
         .borrow_mut()
         .take()
         .expect("the root handed the contexts over");
@@ -519,7 +507,6 @@ fn built_at_with_css(
         _receiver: receiver,
         sections,
         playhead,
-        epoch,
     };
     fixture.doc.inner.borrow_mut().resolve(0.0);
     fixture.poll_until_idle();

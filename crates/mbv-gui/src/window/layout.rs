@@ -6,30 +6,22 @@
 //! turn, and a report identical to the last one sends nothing: a frame that
 //! moves only the cursor moves no list, so it reports nothing.
 //!
-//! `ResizeObserver` has no equivalent on Blitz, so the measurement reads the
-//! [`LayoutEpoch`]: a counter that bumps when a presented frame resolved a
-//! change that can move a measured rect. The measure never runs on the fact
-//! itself, only after the resolve ([`note_presented_frame`]): Blitz applies a
-//! viewport in its own window-event handler and our DOM changes after the poll
-//! that runs the effects, so a measure taken on the fact reads the layout from
-//! before the frame that resolves it — the container keeps its old size, the
-//! write is the no-op the reporter's dedup expects, and nothing measures
-//! again. So the launch copy, which is the one place that knows a resolve
-//! happened, carries the fact on the frame ([`frame_carries_change`]): the
-//! drain bumps the epoch for exactly the frames that resolved a change, a
-//! viewport change, or a resolve a hit test needed early. A measure that finds
-//! nothing new writes nothing, so the next frame carries no change and the
-//! window settles. Each container's effect reads the epoch and measures its box
-//! through `MountedData`'s client rect, which is already CSS pixels (the taffy
-//! layout's viewport is the logical size) — the unit every threshold and report
-//! value names.
+//! Blitz has no `ResizeObserver` object, but it observes a box that carries an
+//! `onresize` listener: the resolve that changes the box's border box queues an
+//! event, and `resolve_and_settle` dispatches it before it paints. So each box
+//! whose size the window reads attaches a handler — [`container_resize`],
+//! [`width_resize`], `Truncate`'s cut, and the LIST BASE measures — and writes
+//! the border-box size it gets, in CSS pixels (the taffy layout's viewport is
+//! the logical size) — the unit every threshold and report value names. The
+//! first event comes from the first resolve that lays the box out, so no
+//! zero-rect first measure is possible.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use blitz_dom::{BaseDocument, Document as _};
+use blitz_dom::Document as _;
 use blitz_traits::shell::Viewport;
 use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::*;
@@ -38,36 +30,6 @@ use dioxus_native::winit::window::Window;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListRows};
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
-
-/// The layout epoch (D9): a counter the root bumps on every fact that can
-/// change a measured rect. Every measurement effect reads it, so a bump
-/// re-measures the rects the change can move.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LayoutEpoch(pub Signal<u64>);
-
-impl LayoutEpoch {
-    /// The epoch at zero: no viewport, drag, or state change has landed yet.
-    #[must_use]
-    pub fn new() -> Self {
-        Self(Signal::new(0))
-    }
-
-    /// One layout fact landed (D9): every measurement effect re-measures.
-    pub fn bump(&mut self) {
-        *self.0.write() += 1;
-    }
-}
-
-/// Whether the document holds a tree change no resolve has applied yet (D9,
-/// gap `G-Hit`): every mutation inserts damage on the changed node's parent and
-/// flags the ancestors (`Node::mark_damaged`), and a resolve rebuilds the paint
-/// trees of the damaged subtrees and clears both, so the root's flags are the
-/// document's own record of an applied-but-unresolved change.
-#[must_use]
-pub fn carries_unresolved_change(document: &BaseDocument) -> bool {
-    let root = document.root_node();
-    root.has_damaged_descendants() || root.damage().is_some_and(|damage| !damage.is_empty())
-}
 
 /// The layout size a window shows at `surface` physical pixels and `scale`, in
 /// CSS pixels: the size every threshold in [`crate::window::arrangement`] and
@@ -145,7 +107,7 @@ impl ViewportSize {
 /// The root's layout-size signal (D9): the one value the window picks its panel
 /// states, its arrangement, and its column widths from. The launch copy writes a
 /// resize into it through [`ViewportSize`] ([`apply_viewport_size`]), and
-/// [`track_container_size`] writes the box it measures. The first render seeds it
+/// [`container_resize`] writes the box it measures. The first render seeds it
 /// from the window the root opened, because the shell's first resize can land
 /// before the tree builds.
 #[must_use]
@@ -165,46 +127,11 @@ pub fn use_container_size(viewport: ViewportSize, window: &Arc<dyn Window>) -> S
 /// before this resolve, so they run first, and the size is written after them;
 /// the frame that carries the change then measures the resolved layout, and the
 /// measured container keeps reporting the same size through
-/// [`track_container_size`].
+/// [`container_resize`].
 pub fn apply_viewport_size(document: &mut DioxusDocument, size: ViewportSize, layout: LayoutSize) {
     document.poll(None);
     document.vdom.in_runtime(move || size.set(layout));
     document.poll(None);
-}
-
-/// Whether the frame that is about to resolve carries a change no measurement
-/// has read (D9, D12), the launch copy's frame fact.
-///
-/// A frame must bump the [`LayoutEpoch`] exactly when its own resolve applies
-/// something a measure has not seen — never when it was merely presented, and
-/// never on a standing request, because a request armed after a frame's resolve
-/// would be taken by that frame and the change it stood for would never be
-/// measured. The three facts are the document's unresolved tree change (every
-/// mutation, from a section batch, a divider step, a width reset, a remount, or
-/// a net answer that reaches the tree), a viewport change ([`super::channel::
-/// WindowEvent::Viewport`], which Blitz applies without touching the tree), and
-/// a resolve the hit-test gap needed early (`G-Hit`), which applied a change no
-/// frame has reported yet.
-#[must_use]
-pub fn frame_carries_change(
-    document: &BaseDocument,
-    viewport_changed: bool,
-    resolved_early: bool,
-) -> bool {
-    viewport_changed || resolved_early || carries_unresolved_change(document)
-}
-
-/// One presented frame's layout facts (D10, D12): the launch copy reports
-/// whether the frame's resolve applied a change ([`frame_carries_change`]), and
-/// a frame that did bumps the epoch once, so every measurement effect re-reads
-/// its box against the layout this frame painted. A frame that resolved nothing
-/// new bumps nothing: a measure that finds no change writes nothing, so the
-/// next frame carries no change and an idle window's frames stop costing
-/// measures.
-pub fn note_presented_frame(mut epoch: LayoutEpoch, changed: bool) {
-    if changed {
-        epoch.bump();
-    }
 }
 
 /// One surface's share of the merged report (D9): its list capacities.
@@ -329,12 +256,12 @@ impl LayoutReporter {
     }
 }
 
-/// The container-size effect (D9): the port of the container's
-/// `ResizeObserver`. Call it from the container component's body with the box's
-/// `onmounted` data and the container's size signal; the effect reads the
-/// [`LayoutEpoch`], measures the box's client rect, and writes the size into
-/// the signal and the merged report. The effect runs after the render, so the
-/// rect is the laid-out one.
+/// The container's `onresize` handler (D9, D5): attach it to the box whose
+/// border box is the panel container's size. It writes the container's size
+/// signal and the layout reporter's container size — the field the merged
+/// report carries — from the border box the event names. It replaces the old
+/// measurement effect's `get_client_rect` read; the border box is already CSS
+/// pixels.
 ///
 /// The size signal is also the one [`apply_viewport_size`] writes at a resize
 /// (D9), so the window picks its arrangement from the new size on the first
@@ -344,74 +271,58 @@ impl LayoutReporter {
 /// the refinement changes nothing that paints; it keeps the reporter's size the
 /// measured one.
 ///
-/// The first measure runs before any resolve has placed the box, so it reads a
-/// zero rect and writes nothing (the size signal's default). The frame that
-/// resolves the mount's mutations carries the change, so its bump measures the
-/// laid-out box; no mount-time request is needed for it.
-pub fn track_container_size(
-    mounted: Signal<Option<Event<MountedData>>>,
-    mut size: Signal<LayoutSize>,
-) {
-    let Some(LayoutEpoch(epoch)) = try_consume_context::<LayoutEpoch>() else {
-        tracing::debug!(
-            target: "gui_layout",
-            "no layout epoch is provided; the container's size stays unmeasured"
-        );
-        return;
-    };
-    let reporter = try_consume_context::<LayoutReporter>();
-    let report_size = reporter.as_ref().map(|reporter| reporter.container_size);
-    use_effect(move || {
-        // Reading the epoch subscribes the re-measure to every layout change
-        // (D9): a resize, a divider drag, or a panel state change re-measures.
-        let _epoch = epoch.cloned();
-        let mounted = mounted.cloned();
-        spawn(async move {
-            let Some(event) = mounted else {
-                return;
-            };
-            let Ok(rect) = event.get_client_rect().await else {
-                return;
-            };
-            let measured = LayoutSize {
-                width: f32_from_f64(rect.width()),
-                height: f32_from_f64(rect.height()),
-            };
-            if size.cloned() != measured {
-                size.set(measured);
-            }
-            if let Some(mut report_size) = report_size {
-                report_size.set(measured);
-            }
-        });
-    });
+/// A change of half a pixel or less writes nothing (D5): a fractional re-layout
+/// that moves no threshold is not a resize the window acts on.
+pub fn container_resize(mut size: Signal<LayoutSize>) -> impl FnMut(Event<ResizeData>) + 'static {
+    let report_size =
+        try_consume_context::<LayoutReporter>().map(|reporter| reporter.container_size);
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let measured = LayoutSize {
+            width: f32_from_f64(border.width),
+            height: f32_from_f64(border.height),
+        };
+        if size_moved(size.cloned(), measured) {
+            size.set(measured);
+        }
+        if let Some(mut report_size) = report_size
+            && size_moved(report_size.cloned(), measured)
+        {
+            report_size.set(measured);
+        }
+    }
 }
 
-/// The width-only measure effect: the same re-measure as
-/// [`track_container_size`] (a [`LayoutEpoch`] subscription, the box's client
-/// rect, a 0.5 px dedupe) for a box whose width alone matters — the top bar
-/// and its tab strip. It writes only `width`, never the layout reporter's
-/// container size. Without a [`LayoutEpoch`] the box is measured once, at
-/// mount.
-pub fn track_width(mounted: Signal<Option<Event<MountedData>>>, mut width: Signal<f32>) {
-    let epoch = try_consume_context::<LayoutEpoch>().map(|epoch| epoch.0);
-    use_effect(move || {
-        // Reading the epoch re-measures the box on every layout change.
-        let _epoch = epoch.as_ref().map(Signal::cloned);
-        let mounted = mounted.cloned();
-        spawn(async move {
-            let Some(event) = mounted else {
-                return;
-            };
-            let Ok(rect) = event.get_client_rect().await else {
-                return;
-            };
-            let measured = f32_from_f64(rect.width());
-            if (*width.peek() - measured).abs() > 0.5 {
-                width.set(measured);
-            }
-        });
-    });
+/// The width-only `onresize` handler (D5): the same border-box read as
+/// [`container_resize`] for a box whose width alone matters — the top bar and
+/// its tab strip. It writes only `width`, never the layout reporter's container
+/// size, and dedupes a change of half a pixel or less.
+pub fn width_resize(mut width: Signal<f32>) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let measured = f32_from_f64(border.width);
+        if length_moved(Some(*width.peek()), measured) {
+            width.set(measured);
+        }
+    }
+}
+
+/// Whether `measured` differs from the last length a measure reported by more
+/// than the 0.5 px dedupe (D5). `held` is `None` before the first measure, so
+/// the first measure always moves.
+#[must_use]
+pub fn length_moved(held: Option<f32>, measured: f32) -> bool {
+    held.is_none_or(|held| (held - measured).abs() > 0.5)
+}
+
+/// Whether `measured` differs from `held` by more than the 0.5 px dedupe (D5).
+fn size_moved(held: LayoutSize, measured: LayoutSize) -> bool {
+    length_moved(Some(held.width), measured.width)
+        || length_moved(Some(held.height), measured.height)
 }
 
 #[cfg(test)]

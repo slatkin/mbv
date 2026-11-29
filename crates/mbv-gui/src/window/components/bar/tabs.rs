@@ -17,7 +17,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::control::tab::{Tab, TabKind};
-use crate::window::layout::track_width;
+use crate::window::layout::width_resize;
 use crate::window::truncate::{TextStyle, text_width};
 
 /// The width a chevron button takes in the strip, in CSS pixels.
@@ -128,10 +128,9 @@ fn start_showing(widths: &[f32], current: usize, start: usize, avail: f32) -> us
 /// hides some.
 #[component]
 pub fn BarTabs(props: BarTabsProps) -> Element {
-    let mut strip_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let strip_width = use_signal(|| 0.0_f32);
+    let strip_resize = width_resize(strip_width);
     let mut first_tab = use_signal(|| 0_usize);
-    track_width(strip_mounted, strip_width);
     // A new current tab, a new tab list, or a new strip width scrolls the
     // current tab into view. The held first tab reads through `peek`, so a
     // chevron press is never undone by this effect.
@@ -153,7 +152,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
     rsx! {
         div {
             class: "flex items-center",
-            onmounted: move |event: Event<MountedData>| strip_mounted.set(Some(event)),
+            onresize: strip_resize,
             ..attrs,
             if window.left {
                 IconButton {

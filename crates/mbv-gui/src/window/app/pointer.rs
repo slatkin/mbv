@@ -1,15 +1,12 @@
 //! The window root's pointer forwarding (D4 of `add-tauri-gui-client`, D9 of
-//! `gui-component-architecture`): the press, release, motion, wheel, cancel,
-//! and leave handlers of the root element. Each hands the window's own gesture
-//! stores their event first and then reports the pointer activity the core's
-//! prefix disarm reads, in that order — the order the former client `window`
-//! listeners kept.
-
-use dioxus_native::prelude::*;
+//! `gui-component-architecture`): the press handler that begins a gesture and
+//! closes the pointer-anchored surfaces, and the one activity report the other
+//! pointer events make. The root drives no drag: a drag belongs to the element
+//! that captured the pointer, which receives the motion, the release, and the
+//! lost capture itself.
 
 use crate::window::channel::CoreLink;
-use crate::window::components::gesture::{DragGesture, DragPoint};
-use crate::window::components::panel::DividerDrag;
+use crate::window::components::gesture::DragGesture;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -49,56 +46,12 @@ pub(super) fn press(
     link.outside_press();
 }
 
-/// A release on the root (design D9): a divider drag ends on the same release
-/// the core receives, as the window's `window` listener did, and the one drag
-/// gesture drops wherever in the window the pointer is.
-pub(super) fn up(
-    divider: &mut DividerDrag,
-    gesture: &mut DragGesture,
-    link: &CoreLink,
-    event: &PointerEvent,
-) {
-    divider.end();
-    let coordinates = event.data.client_coordinates();
-    gesture.pointer_up(DragPoint::from_client(coordinates.x, coordinates.y));
-    link.pointer_activity();
-}
-
-/// Motion over the root (design D9): a divider drag's moves report through the
-/// drag's callback before the move forwards to the core, as the former client
-/// `window` listener and the root's forwarder both did. The drag gesture reads
-/// the same motion: Blitz has no pointer capture, so a drag that leaves its row
-/// still reaches the root by bubbling.
-pub(super) fn moved(
-    gesture: &mut DragGesture,
-    divider: &DividerDrag,
-    link: &CoreLink,
-    event: &PointerEvent,
-) {
-    let coordinates = event.data.client_coordinates();
-    gesture.pointer_move(DragPoint::from_client(coordinates.x, coordinates.y));
-    divider.pointer_move(coordinates.x);
-    link.pointer_activity();
-}
-
-/// A wheel over the root: the wheel scrolls natively, since the panels scroll
-/// their own boxes in CSS pixels, so the window reports only the pointer
-/// activity the core's prefix disarm reads.
-pub(super) fn wheel(link: &CoreLink) {
-    link.pointer_activity();
-}
-
-/// A cancelled pointer on the root: the cancelled gesture drops the divider's
-/// drag and the drag gesture's too.
-pub(super) fn cancel(divider: &mut DividerDrag, gesture: &mut DragGesture, link: &CoreLink) {
-    divider.end();
-    gesture.cancel();
-    link.pointer_activity();
-}
-
-/// The pointer leaving the window: the drag gesture ends with no effect, as it
-/// does today (design D9).
-pub(super) fn leave(gesture: &mut DragGesture, link: &CoreLink) {
-    gesture.pointer_leave();
+/// The pointer's activity over the root, in any of its pointer events: a
+/// motion, a release, the wheel, a cancelled pointer, or the pointer leaving
+/// the window. The core's prefix disarm reads it. A drag under way is the
+/// capturing element's, so the root only reports the activity: a pointer that
+/// leaves the window keeps the drag alive, and a captured drag keeps receiving
+/// the pointer wherever it goes.
+pub(super) fn activity(link: &CoreLink) {
     link.pointer_activity();
 }

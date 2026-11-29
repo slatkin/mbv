@@ -38,18 +38,6 @@ pub enum WindowEvent {
     /// A timer the clock (D10) passed: the id routes it to the surface that
     /// asked for it.
     Timer(TimerId),
-    /// One presented frame (D10), sent after each `RedrawRequested` the shell
-    /// resolved. `changed` is the launch copy's frame fact
-    /// ([`crate::window::layout::frame_carries_change`]): whether that
-    /// resolve applied a change no measurement has read, so the drain bumps
-    /// the layout epoch for exactly the frames that did. While frames are
-    /// wanted the report also paces the frame loop; a paused window still
-    /// presents one for every redraw it needs, which is what a change that no
-    /// frame has resolved yet waits for.
-    Frame {
-        /// Whether this frame's resolve applied a change.
-        changed: bool,
-    },
     /// The window resized or its scale factor changed (D5, D9): the scale
     /// factor the art caps divide by (D7) is the drain's. The layout size does
     /// not travel here — the launch copy writes it into the tree before the

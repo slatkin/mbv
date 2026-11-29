@@ -2,17 +2,20 @@
 //! seek row's chrome (track, played fill, thumb), its hover time tip, and
 //! its clock-free bar. The rows are painted inside the
 //! control rows, as the panel paints them, so the elapsed and `−remaining`
-//! clocks of the transport row are covered here too. The presses are not
-//! ported: they are the root input layer's contract (`window/input.rs`),
-//! which the scrubber forwards to untouched. The clocks are the injected
+//! clocks of the transport row are covered here too. The bar's drag is its
+//! own (`upgrade-dioxus-alpha4` design D4): the capture on the bar's press
+//! sends the pointer's motion and release to the bar, so the one mounted drag
+//! test dispatches real Blitz pointer events. The clocks are the injected
 //! recorders (D10); no test waits.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use blitz_dom::Document as _;
+use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -25,9 +28,15 @@ use super::{DragPoint, admit_scrub, press_answer};
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
+use crate::bridge::intent::GuiPointerGesture;
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
 use crate::window::clock::Clock;
+use crate::window::components::gesture::DragGesture;
+use crate::window::input::f32_from_f64;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::Sections;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// One second in Emby ticks (`mbv_emby_model::TICKS_PER_SECOND`).
 const SECOND: i64 = 10_000_000;
@@ -84,6 +93,8 @@ fn playing() -> GuiQueuePlayback {
 struct FixtureProps {
     /// The wall clock the playhead's finish times read.
     wall_ms: i64,
+    /// The core channel the scrubber's acts leave through.
+    core: Sender<CoreInput>,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
@@ -94,9 +105,15 @@ type FixtureHandles = (Sections, Playhead);
 /// clocks, and paints the control rows, as the panel paints them inside its
 /// controls block at full scale.
 fn scrubber_app(props: FixtureProps) -> Element {
-    let FixtureProps { wall_ms, handle } = props;
+    let FixtureProps {
+        wall_ms,
+        core,
+        handle,
+    } = props;
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
+    provide_context(use_hook(DragGesture::new));
+    provide_context(CoreLink::new(core));
     let clock: Arc<dyn Clock> = Arc::new(crate::window::clock::RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FakeTimes {
         wall_ms: Mutex::new(wall_ms),
@@ -118,6 +135,7 @@ struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     playhead: Playhead,
+    core: Receiver<CoreInput>,
 }
 
 impl Fixture {
@@ -138,12 +156,7 @@ impl Fixture {
     /// Poll the document until the effects have run and their re-renders
     /// landed.
     fn poll_until_idle(&mut self) {
-        for _ in 0..8 {
-            if !self.doc.poll(None) {
-                return;
-            }
-        }
-        panic!("document did not become idle");
+        poll_until_idle(&mut self.doc);
     }
 
     /// Write the `playback` section, as the drain task would, and let the
@@ -163,23 +176,61 @@ impl Fixture {
         self.doc.vdom.in_runtime(move || playhead.stamp(anchor));
         self.poll_until_idle();
     }
+
+    /// The node's client rectangle, in the window's logical pixels.
+    fn rect(&self, selector: &str) -> (f32, f32, f32, f32) {
+        let node = self
+            .doc
+            .inner()
+            .query_selector(selector)
+            .expect("the selector is valid")
+            .expect("the node is painted");
+        let rect = self
+            .doc
+            .inner()
+            .get_client_bounding_rect(node)
+            .expect("the node is laid out");
+        (
+            f32_from_f64(rect.x),
+            f32_from_f64(rect.y),
+            f32_from_f64(rect.width),
+            f32_from_f64(rect.height),
+        )
+    }
+
+    /// Dispatch one Blitz pointer event at `x`/`y`.
+    fn pointer(&mut self, kind: PointerKind, x: f32, y: f32) {
+        self.doc
+            .handle_ui_event(pointer(kind, x, y, kind.buttons()));
+    }
+
+    /// The inputs the core channel has received so far.
+    fn inputs(&self) -> Vec<CoreInput> {
+        self.core.try_iter().collect()
+    }
 }
 
 fn built() -> Fixture {
     // The wall clock at 20:57:40 local, so a 200 s item at its 60th second
     // finishes at exactly 21:00 (the test's TEST_WALL).
     let handle = Rc::new(RefCell::new(None));
+    let (core, core_receiver) = channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             scrubber_app,
             FixtureProps {
                 wall_ms: wall_ms_at_local(20 * 3600 + 57 * 60 + 40),
+                core,
                 handle: Rc::clone(&handle),
             },
         ),
-        DocumentConfig::default(),
+        DocumentConfig {
+            viewport: Some(Viewport::new(400, 400, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        },
     );
     doc.initial_build();
+    doc.inner.borrow_mut().resolve(0.0);
     let (sections, playhead) = handle
         .borrow()
         .clone()
@@ -188,7 +239,10 @@ fn built() -> Fixture {
         doc,
         sections,
         playhead,
+        core: core_receiver,
     };
+    fixture.poll_until_idle();
+    fixture.doc.inner.borrow_mut().resolve(0.0);
     fixture.poll_until_idle();
     fixture
 }
@@ -263,4 +317,46 @@ fn a_drag_seeks_only_while_it_is_on_the_bar(
     let admitted = admit_scrub(bar(), point(origin_x), point(at_x), None, Instant::now());
 
     assert_eq!(admitted, expected);
+}
+
+/// Contract (design D4, task 2.2): the bar captures the pointer on its press,
+/// so a motion past the bar still reaches the bar's drag — the pointer activity
+/// report is that motion's — and `admit_scrub` admits no scrub off the bar. The
+/// press's seek is the only seek the drag sends.
+#[test]
+fn a_drag_off_the_bar_seeks_only_at_the_press() {
+    let mut fixture = built();
+    fixture.set_playback(playing());
+    let (x, y, width, height) = fixture.rect("[data-target=\"seekbar\"]");
+    let centre_x = x + width / 2.0;
+    let centre_y = y + height / 2.0;
+
+    fixture.pointer(PointerKind::Down, centre_x, centre_y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + width + 40.0, centre_y);
+    fixture.pointer(PointerKind::Up, x + width + 40.0, centre_y);
+    fixture.poll_until_idle();
+
+    let inputs = fixture.inputs();
+    let seeks: Vec<f64> = inputs
+        .iter()
+        .filter_map(|input| match input {
+            CoreInput::PointerAct(act) => match act.gesture {
+                GuiPointerGesture::Seek(fraction) => Some(f64::from(fraction)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seeks.len(), 1, "only the press seeks: {seeks:?}");
+    assert!(
+        (seeks[0] - 0.5).abs() < 1e-3,
+        "the press seeks its column: {seeks:?}"
+    );
+    assert!(
+        inputs
+            .iter()
+            .any(|input| matches!(input, CoreInput::PointerActivity)),
+        "the captured motion past the bar reached the bar's drag"
+    );
 }

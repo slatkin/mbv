@@ -4,12 +4,12 @@
 //! one process-wide parley context holding the seven bundled faces, and writes
 //! a cut text that ends in `…` when the full text does not fit.
 //!
-//! A box mounts unmeasured: its first measure can read the layout from before
-//! its insertion, a zero width, and then keeps its whole text. The mount is a
-//! tree change, so the frame that resolves it reports the change and bumps the
-//! [`LayoutEpoch`] once — after the resolve — which re-runs this box's measure
-//! against the layout that holds it. No request is needed: the frame that
-//! resolves any change re-measures every box.
+//! The box reports its own width: it attaches an `onresize` handler, and the
+//! first resolve that lays the box out queues the event (Blitz reports a box
+//! that has not reported yet). The handler writes the border-box width, and the
+//! cut re-runs on that width, on the text, and on the style. A box that has not
+//! reported yet holds a zero width, so it keeps its whole text and its
+//! `truncate` class clips it.
 
 use std::borrow::Cow;
 use std::sync::{LazyLock, Mutex};
@@ -19,7 +19,6 @@ use dioxus_native::prelude::*;
 use parley::style::{FontFamily, FontWeight, StyleProperty};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::window::layout::LayoutEpoch;
 use crate::window::net::font_bytes;
 
 /// The text style a call site measures (D12): the family, size, weight, and
@@ -252,34 +251,20 @@ impl std::fmt::Debug for TruncateProps {
 #[component]
 pub fn Truncate(props: TruncateProps) -> Element {
     let mut display = use_signal(|| props.text.clone());
-    let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    // A missing epoch provider never re-measures on a layout change: the
-    // full text still paints, and the box's `truncate` class still clips it.
-    let epoch = try_consume_context::<LayoutEpoch>().map(|epoch| epoch.0);
+    // The box's measured width, in CSS pixels (D12): the `onresize` handler
+    // writes the border-box width, and the cut re-runs on it, on the text, and
+    // on the style.
+    let mut width = use_signal(|| 0.0_f64);
     use_effect(use_reactive(
         (&props.text, &props.style),
         move |(text, style)| {
-            let event = mounted();
-            // Reading the epoch subscribes the re-measure to every layout change
-            // (D12): a resize, a divider drag, or a panel state change re-measures
-            // the box.
-            let _epoch = epoch.as_ref().map(Signal::cloned);
-            spawn(async move {
-                let Some(event) = event else {
-                    return;
-                };
-                let Ok(rect) = event.get_client_rect().await else {
-                    return;
-                };
-                // The client rect is already CSS pixels: it reads the taffy
-                // layout, whose viewport is the logical (physical / scale) size.
-                let width = rect.width();
-                let cut = fit_text(&text, &style, width);
-                // A peek, so the write below cannot re-trigger this effect.
-                if cut != display.peek().clone() {
-                    display.set(cut);
-                }
-            });
+            // Reading the width subscribes the cut to every resize of the box.
+            let measured = width.cloned();
+            let cut = fit_text(&text, &style, measured);
+            // A peek, so the write below cannot re-trigger this effect.
+            if cut != display.peek().clone() {
+                display.set(cut);
+            }
         },
     ));
 
@@ -292,7 +277,15 @@ pub fn Truncate(props: TruncateProps) -> Element {
         div {
             class: "{class}",
             style: "{props.css}",
-            onmounted: move |event| mounted.set(Some(event)),
+            onresize: move |event: Event<ResizeData>| {
+                let Ok(border) = event.data().get_border_box_size() else {
+                    return;
+                };
+                let measured = border.width;
+                if (*width.peek() - measured).abs() > 0.5 {
+                    width.set(measured);
+                }
+            },
             ..props.attrs,
             "{display}"
         }

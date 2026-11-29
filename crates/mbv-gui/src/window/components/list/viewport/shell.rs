@@ -1,7 +1,8 @@
 //! LIST BASE's scroll shell (design D3, D11): the virtual window over the rows,
-//! the spacers that hold the scroll range of the rows outside it, and the three
-//! reports only the DOM can make — the measured viewport height, the native
-//! scroll offset, and the rows in view.
+//! the spacers that hold the scroll range of the rows outside it, and the
+//! reports only the DOM can make — the measured viewport height, the scroll
+//! content's height (the two `onresize` events the cursor reveal follows, D5),
+//! the native scroll offset, and the rows in view.
 //!
 //! The shell is a plain render function, not a component, for the reason its
 //! predecessor (`library_virtual_list`) is: its hooks attach to the calling
@@ -36,7 +37,7 @@ use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
-    ReorderCapability, ReorderMarker, RowDrag,
+    ListBox, ReorderCapability, ReorderMarker, RowDrag,
 };
 use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
@@ -44,7 +45,7 @@ use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
 };
 use crate::window::input::f32_from_f64;
-use crate::window::layout::LayoutEpoch;
+use crate::window::layout::length_moved;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
@@ -97,11 +98,11 @@ where
     // The `Reorder` capability's facts (design D9): every row's box, which a
     // press resolves its drop against, and the drag the list paints. The
     // marker belongs to this list's scope, so a motion repaints the rows it
-    // anchors on; the viewport's top edge comes from the measurement below.
+    // anchors on; the scroller's box comes from the measurement below.
     let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
-    let viewport_top: Signal<f32> = use_signal(|| 0.0);
+    let viewport: Signal<ListBox> = use_signal(ListBox::default);
     let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
-    let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
+    let reorder = ReorderCapability::new(marker, viewport, wiring.store);
     let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The
@@ -119,14 +120,9 @@ where
     let above = layout.top(scrolled.start);
     let below = total - layout.top(scrolled.end);
 
-    use_measured_height(mounted, viewport_top, wiring.on_measure);
+    let (measured_resize, content_resize) =
+        use_reveal_on_resize(wiring, mounted, viewport, rows, layout, total);
     use_scroll_mirror(mounted, view.scroll_top);
-    use_cursor_reveal(
-        wiring.store,
-        total,
-        cursor_span(rows, layout, wiring.source),
-        view.viewport_height > 0.0,
-    );
 
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
     // structure tests read, and the list marker, whose token is the list
@@ -143,95 +139,183 @@ where
             if let Some(notice) = notice {
                 {list_notice(&notice)}
             }
-            ol {
+            div {
                 class: "min-h-0 flex-1",
                 // The scroller is the window's own scroll box: Blitz paints its
                 // overlay scroll bar from the stylesheet's `scrollbar-color`
                 // and `scrollbar-width` rules, so the list paints one bar for
-                // every row it holds and hides none (design D3).
-                style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
+                // every row it holds and hides none (design D3). Its border box
+                // is the viewport the shell measures (design D5).
+                style: "overflow-y: auto; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
                 onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
+                onresize: measured_resize,
                 onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
                 ..list_attrs,
-                li {
-                    style: "height: {above}px;",
-                    "aria-hidden": "true",
-                }
-                for (offset, row) in painted.iter().enumerate() {
-                    {
-                        let index = scrolled.start + offset;
-                        let state = painted_state(row, wiring.source.row_state(row), caps);
-                        let subtree = subtree_facts(rows, index, state.open);
-                        let height = heights.of(row);
-                        let key = sink.row_key(row.key.clone());
-                        let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
-                            vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
-                        } else {
-                            Vec::new()
-                        };
-                        let id = key.to_string();
-                        let host_row = row.clone().into_key(key);
-                        let sender = sink.sender();
-                        let RowDrag { press, art } =
-                            reorder.row(boxes, drag.as_ref(), &sender, &host_row, height);
-                        rsx! {
-                            li {
-                                key: "{id}",
-                                style: "position: relative; height: {height}px;",
-                                onpointerdown: move |event: PointerEvent| {
-                                    if let Some(press) = press.as_ref() {
-                                        press.arm(&event);
+                // The scroll content: the spacers and the rows, whose height is
+                // the list's whole painted height. Its own `onresize` re-runs
+                // the cursor reveal when the content changes height under a
+                // viewport that did not resize (design D5).
+                ol {
+                    style: "list-style: none; margin: 0; padding: 0;",
+                    onresize: content_resize,
+                    li {
+                        style: "height: {above}px;",
+                        "aria-hidden": "true",
+                    }
+                    for (offset, row) in painted.iter().enumerate() {
+                        {
+                            let index = scrolled.start + offset;
+                            let state = painted_state(row, wiring.source.row_state(row), caps);
+                            let subtree = subtree_facts(rows, index, state.open);
+                            let height = heights.of(row);
+                            let key = sink.row_key(row.key.clone());
+                            let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
+                                vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
+                            } else {
+                                Vec::new()
+                            };
+                            let id = key.to_string();
+                            let host_row = row.clone().into_key(key);
+                            let sender = sink.sender();
+                            let RowDrag { press, art } =
+                                reorder.row(boxes, drag.as_ref(), &sender, &host_row, height);
+                            rsx! {
+                                li {
+                                    key: "{id}",
+                                    style: "position: relative; height: {height}px;",
+                                    onpointerdown: move |event: PointerEvent| {
+                                        if let Some(press) = press.as_ref() {
+                                            press.arm(&event);
+                                        }
+                                    },
+                                    ..row_attrs,
+                                    RowHost::<S::Extra> {
+                                        row: host_row,
+                                        state,
+                                        subtree,
+                                        height,
+                                        sender,
                                     }
-                                },
-                                ..row_attrs,
-                                RowHost::<S::Extra> {
-                                    row: host_row,
-                                    state,
-                                    subtree,
-                                    height,
-                                    sender,
-                                }
-                                if let Some(art) = art {
-                                    {art}
+                                    if let Some(art) = art {
+                                        {art}
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                li {
-                    style: "height: {below}px;",
-                    "aria-hidden": "true",
+                    li {
+                        style: "height: {below}px;",
+                        "aria-hidden": "true",
+                    }
                 }
             }
         }
     }
 }
 
-/// Report the list's measured height and top edge (design D3, D9): the rows in
-/// view follow the height, and a drag resolves its drop against the top edge.
-/// The effect reads the layout epoch — the `ResizeObserver` the earlier client
-/// effect watched — and the mounted handle; it writes no signal it reads, so it
-/// never re-runs itself.
-fn use_measured_height(
+/// Report the list's measured box (design D3, D4, D5): the rows in view follow
+/// the height, and a drag resolves its drop against the box and keeps the last
+/// insertion point outside it. This is the scroller's `onresize` handler: the
+/// border box the event names is the viewport's size, and the box's origin —
+/// the one fact a resize event does not carry — comes from the mounted
+/// handle's client rect, re-read on the same event. The box the drag resolves
+/// against is that size at that origin on every resize — a width-only resize
+/// from a divider drag moves the box too — while the height reaches the list's
+/// scroll store and the cursor reveal re-runs (D5) only when the height moves
+/// by more than half a pixel (D5).
+fn measured_height_resize(
     mounted: Signal<Option<Event<MountedData>>>,
-    top: Signal<f32>,
+    viewport: Signal<ListBox>,
     on_measure: Callback<f32>,
-) {
-    let epoch = consume_context::<LayoutEpoch>();
-    use_effect(move || {
-        let _epoch = epoch.0.cloned();
+    mut reveal: Signal<u64>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
+    let mut last_width: Signal<Option<f32>> = use_signal(|| None);
+    let mut last_height: Signal<Option<f32>> = use_signal(|| None);
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let width = f32_from_f64(border.width);
+        let height = f32_from_f64(border.height);
+        let width_moved = length_moved(last_width.cloned(), width);
+        let height_moved = length_moved(last_height.cloned(), height);
+        if !width_moved && !height_moved {
+            return;
+        }
+        if width_moved {
+            last_width.set(Some(width));
+        }
+        if height_moved {
+            last_height.set(Some(height));
+            on_measure.call(height);
+            *reveal.write() += 1;
+        }
         let mounted = mounted.cloned();
-        let mut top = top;
+        let mut viewport = viewport;
         spawn(async move {
             let Some(event) = mounted else {
                 return;
             };
-            if let Ok(rect) = event.get_client_rect().await {
-                top.set(f32_from_f64(rect.origin.y));
-                on_measure.call(f32_from_f64(rect.height()));
-            }
+            let Ok(rect) = event.get_client_rect().await else {
+                return;
+            };
+            viewport.set(ListBox::new(
+                f32_from_f64(rect.origin.x),
+                f32_from_f64(rect.origin.y),
+                width,
+                height,
+            ));
         });
-    });
+    }
+}
+
+/// The cursor reveal's two re-run events (design D5): a layout change moves the
+/// cursor row out of view only when the viewport resizes or the scroll content
+/// changes height, so the reveal follows the two `onresize` handlers beside the
+/// cursor row. The handlers are the shell's scroller and scroll-content
+/// handlers, returned for it to attach.
+fn use_reveal_on_resize<S: ListSource>(
+    wiring: &ViewportWiring<'_, S>,
+    mounted: Signal<Option<Event<MountedData>>>,
+    viewport: Signal<ListBox>,
+    rows: &[ListRow<S::Key, S::Extra>],
+    layout: &RowLayout,
+    total: f32,
+) -> (
+    impl FnMut(Event<ResizeData>) + 'static,
+    impl FnMut(Event<ResizeData>) + 'static,
+) {
+    let trigger: Signal<u64> = use_signal(|| 0);
+    let measured = measured_height_resize(mounted, viewport, wiring.on_measure, trigger);
+    let content = content_height_resize(trigger);
+    use_cursor_reveal(
+        wiring.store,
+        total,
+        cursor_span(rows, layout, wiring.source),
+        trigger(),
+    );
+    (measured, content)
+}
+
+/// The scroll content's `onresize` handler (design D5): the spacers and rows
+/// grow or shrink when a row is inserted or removed, so the cursor row can
+/// leave the viewport under a viewport that never resized. The event re-runs
+/// the cursor reveal, and a height that moves by half a pixel or less bumps
+/// nothing (D5). The handler reads the border box for the dedupe only; the
+/// reveal reads the rows' own heights.
+fn content_height_resize(mut reveal: Signal<u64>) -> impl FnMut(Event<ResizeData>) + 'static {
+    let mut last_height: Signal<Option<f32>> = use_signal(|| None);
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let height = f32_from_f64(border.height);
+        if !length_moved(last_height.cloned(), height) {
+            return;
+        }
+        last_height.set(Some(height));
+        *reveal.write() += 1;
+    }
 }
 
 /// The list's keyboard cursor row and its span (task 10 correction): the row the
@@ -256,24 +340,22 @@ fn cursor_span<S: ListSource>(
 /// or Last, or any jump across a queue longer than twice the overscan — lands on
 /// a row that never mounts, and nothing scrolls. The base therefore writes the
 /// offset the cursor's span needs into the list's scroll store, which moves the
-/// window onto the row. The effect follows the cursor row and the arrival of the
-/// first measurement (the moment the offset can be computed at all), and not a
-/// later measurement, so a cursor the user scrolled away from stays away.
+/// window onto the row. The effect follows the cursor row and the reveal
+/// trigger (design D5): the shell bumps it when the viewport or the scroll
+/// content resizes, because either can move the cursor row out of view under
+/// an unchanged span.
 fn use_cursor_reveal<Key: Clone + PartialEq + 'static>(
     store: Signal<ListScroll>,
     total: f32,
     cursor: Option<(Key, (f32, f32))>,
-    measured: bool,
+    reveal: u64,
 ) {
-    use_effect(use_reactive(
-        &(cursor, measured),
-        move |(cursor, _measured)| {
-            let Some((_key, span)) = cursor else {
-                return;
-            };
-            reveal_span(store, total, span);
-        },
-    ));
+    use_effect(use_reactive(&(cursor, reveal), move |(cursor, _reveal)| {
+        let Some((_key, span)) = cursor else {
+            return;
+        };
+        reveal_span(store, total, span);
+    }));
 }
 
 /// Mirror the list's scroll store onto the element (design D3): a key that moved

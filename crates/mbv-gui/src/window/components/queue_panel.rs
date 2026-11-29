@@ -50,7 +50,7 @@ use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
 use crate::window::input::f32_from_f64;
-use crate::window::layout::{LayoutContribution, LayoutEpoch, LayoutKey, LayoutReporter};
+use crate::window::layout::{LayoutContribution, LayoutKey, LayoutReporter, length_moved};
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
@@ -111,13 +111,43 @@ fn whole_rows(height: f32) -> usize {
     usize::try_from(rows).unwrap_or(0)
 }
 
+/// The list box's `onresize` handler (task 10.5, D5): the border box the event
+/// names is the box the rows fill, so its whole rows are the capacity the
+/// core's page keys read. It replaces the epoch-driven effect's client-rect
+/// read; the border box is already CSS pixels, and a height that moves by half
+/// a pixel or less reports nothing (D5).
+fn capacity_resize(
+    key: LayoutKey,
+    mut reporter: LayoutReporter,
+    mut last_height: Signal<Option<f32>>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let height = f32_from_f64(border.height);
+        if !length_moved(last_height.cloned(), height) {
+            return;
+        }
+        last_height.set(Some(height));
+        reporter.report_layout(
+            key,
+            LayoutContribution {
+                lists: vec![ListRows {
+                    list: ListId::Queue,
+                    whole_rows: whole_rows(height),
+                }],
+            },
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests;
 
 /// The Queue panel (task 5.5). The panel reads the `queue`, `summary`,
 /// and `overlay` sections, and its one layout contribution carries the list
-/// box's capacity; the layout epoch — the `ResizeObserver` the former effect
-/// watched (D9) — re-measures on every layout change.
+/// box's capacity; the box's own `onresize` handler re-measures it (D5).
 #[component]
 pub fn QueuePanel() -> Element {
     let sections = consume_context::<Sections>();
@@ -126,36 +156,13 @@ pub fn QueuePanel() -> Element {
 
     // The list box's capacity (task 10.5): the rows the box fits reach the core
     // through the layout reporter's own contribution — the panel reports no
-    // region set — and the effect re-measures on every layout change, as the
-    // set's epoch read did. The box's mounted handle is the only fact the
-    // measure needs, and an unmounted panel retracts the contribution.
-    let epoch = consume_context::<LayoutEpoch>();
+    // region set — and the box's `onresize` handler reports it again on every
+    // change of the box's border box. An unmounted panel retracts the
+    // contribution.
     let mut reporter = consume_context::<LayoutReporter>();
     let capacity_key = use_hook(LayoutKey::next);
-    let mut box_mounted = use_signal(|| None::<Event<MountedData>>);
-    let effect_reporter = reporter.clone();
-    use_effect(move || {
-        let _epoch = epoch.0.cloned();
-        let mounted = box_mounted.cloned();
-        let mut reporter = effect_reporter.clone();
-        spawn(async move {
-            let Some(event) = mounted else {
-                return;
-            };
-            let Ok(rect) = event.get_client_rect().await else {
-                return;
-            };
-            reporter.report_layout(
-                capacity_key,
-                LayoutContribution {
-                    lists: vec![ListRows {
-                        list: ListId::Queue,
-                        whole_rows: whole_rows(f32_from_f64(rect.height())),
-                    }],
-                },
-            );
-        });
-    });
+    let capacity_height: Signal<Option<f32>> = use_signal(|| None);
+    let capacity_resize = capacity_resize(capacity_key, reporter.clone(), capacity_height);
     use_drop(move || reporter.retract_layout(capacity_key));
 
     // The queue section travels as one handle (`share-gui-sections-by-rc`
@@ -277,9 +284,7 @@ pub fn QueuePanel() -> Element {
                 div {
                     class: "relative flex min-h-0 flex-1 flex-col",
                     style: "margin-top: {LIST_TOP_GAP_PX}px;",
-                    onmounted: move |event: Event<MountedData>| {
-                        box_mounted.set(Some(event));
-                    },
+                    onresize: capacity_resize,
                     QueueView {
                         queue: queue.clone(),
                         id: queue_list_id(),

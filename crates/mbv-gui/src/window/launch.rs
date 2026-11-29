@@ -1,10 +1,8 @@
 //! The launch copy (D5 of `replace-tauri-with-blitz`): the body of
-//! `launch_cfg_with_props` from `dioxus-native` 0.8.0-alpha.3, with this
+//! `launch_cfg_with_props` from `dioxus-native` 0.8.0-alpha.4, with this
 //! crate's window attributes, the `BlitzShellProxy` as a root context, the
-//! window event handler wrapped for `WindowEvent::Viewport` (D9) and
-//! `WindowEvent::Frame` (D10), the frame's change fact the drain's re-measure
-//! reads (D12), the resolve that keeps hit testing off a removed node (gap
-//! `G-Hit`), and — `This crate:` — the pointer target the window reads from
+//! window event handler wrapped for `WindowEvent::Viewport` (D9), the net-load
+//! frames (D12), and — `This crate:` — the pointer target the window reads from
 //! Blitz's hover node after each event (`gui-pointer-target-interaction`
 //! design D1). The pinned crate source is the authority
 //! for the copy; the spike's launch copy at commit
@@ -18,13 +16,10 @@
 //! `DioxusDocument` moved into a view cannot be reached from outside. The
 //! differences from the pinned source are marked `This crate:` at each site.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
-use std::time::Instant;
 
-use blitz_dom::{BaseDocument, Document as _};
+use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
     BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig,
     create_default_event_loop,
@@ -45,10 +40,7 @@ use crate::core_thread::CoreInput;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
 use crate::window::clock::Clock;
-use crate::window::layout::{
-    ViewportSize, apply_viewport_size, carries_unresolved_change, frame_carries_change,
-    viewport_layout_size,
-};
+use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
@@ -77,74 +69,8 @@ fn window_attributes() -> WindowAttributes {
         ))
 }
 
-/// Whether Blitz answers `event` by hit testing (gap `G-Hit`):
-/// `blitz_shell::View::handle_winit_event` resolves each of these through
-/// `BaseDocument::hit`, which walks `Node::paint_children` down to the node
-/// under the point. Every other window event reaches no hit test.
-fn hit_tests(event: &WinitWindowEvent) -> bool {
-    matches!(
-        event,
-        WinitWindowEvent::PointerMoved { .. }
-            | WinitWindowEvent::PointerButton { .. }
-            | WinitWindowEvent::PointerLeft { .. }
-            | WinitWindowEvent::MouseWheel { .. }
-    )
-}
-
-/// The animation clock the launch copy's pre-hit resolves pass (gap `G-Hit`).
-///
-/// Blitz-shell starts its own clock when it creates the window's surfaces
-/// (`View::resume`), and stylo dates a transition it starts from the resolve
-/// time it is given and clamps the transition's progress to zero while the
-/// resolve time is before that date (`style`'s `Transition::calculate_value`).
-/// A clock that ran ahead of the shell's would therefore freeze every
-/// transition the pre-hit resolve started until a frame's resolve caught up
-/// with it, so this one is anchored after `View::resume` and only ever trails
-/// the shell's. It reports 0.0 until then, as the shell's own clock does.
-#[derive(Default)]
-struct AnimationClock {
-    started: Option<Instant>,
-}
-
-impl AnimationClock {
-    /// The shell created the window's surfaces, which started its clock: this
-    /// one starts after that point, so the two agree to within the window's
-    /// setup time.
-    fn shell_started(&mut self) {
-        self.started = Some(Instant::now());
-    }
-
-    /// The time a resolve passes, in seconds since the shell created the
-    /// window's surfaces.
-    fn time(&self) -> f64 {
-        self.started
-            .map_or(0.0, |started| started.elapsed().as_secs_f64())
-    }
-}
-
-/// Resolve the document before an input event reaches hit testing (gap
-/// `G-Hit`): `paint_children` refreshes only at resolve, so between a DOM
-/// change and the next frame it still names the nodes the change removed, and
-/// a hit test over them unwraps a missing node id and panics (blitz-dom
-/// `node.rs`, `Node::hit_inner`). The frame's own resolve follows within a
-/// frame; this one is gated on the document's damage so mouse movement over an
-/// unchanged tree costs one flag read. Returns whether it resolved, so the next
-/// frame carries the change this resolve applied and its measure re-runs
-/// (D12).
-fn resolve_before_hit_testing(
-    document: &Rc<RefCell<BaseDocument>>,
-    animation: &AnimationClock,
-) -> bool {
-    let mut document = document.borrow_mut();
-    if !carries_unresolved_change(&document) {
-        return false;
-    }
-    document.resolve(animation.time());
-    true
-}
-
 /// The dioxus-native application, owned by this crate (D5): the copy of
-/// `DioxusNativeApplication` (`dioxus-native` 0.8.0-alpha.3
+/// `DioxusNativeApplication` (`dioxus-native` 0.8.0-alpha.4
 /// `src/dioxus_application.rs`), so the window's views are reachable and a
 /// resize can be rendered into the tree before the frame that resolves at it.
 ///
@@ -154,8 +80,8 @@ fn resolve_before_hit_testing(
 /// and this window registers no winit event handler — nothing here calls
 /// `use_window_event` or `use_back_button`), `add_window` (this window opens
 /// exactly one, which `new` carries as the pending window), and the hooks the
-/// window half adds (D9 size application, gap `G-Hit` resolve, D10 frames, and
-/// the pointer target of `gui-pointer-target-interaction` D1).
+/// window half adds (D9 size application, D10 frames, and the pointer target of
+/// `gui-pointer-target-interaction` D1).
 /// The window events the window half consumes report after the shell has
 /// handled them (D9, D10).
 struct MbvApplication {
@@ -165,27 +91,12 @@ struct MbvApplication {
     /// queue. `This crate:` the source keeps it private, and the viewport
     /// handling below reads `inner.windows` directly.
     inner: BlitzApplication<DioxusNativeWindowRenderer>,
-    /// The document, shared with the shell's copy (gap `G-Hit`): the launch
-    /// copy resolves it before a hit-testing event.
-    document: Rc<RefCell<BaseDocument>>,
-    /// The animation clock those resolves pass (gap `G-Hit`): anchored when
-    /// the shell created its surfaces, so it never runs ahead of the clock the
-    /// shell dates its own resolves with.
-    animation: AnimationClock,
     /// The document's id, so a net answer requests the frame it needs (D12).
     doc_id: usize,
     events: WindowEventSender,
     /// `This crate:` the root's layout-size signal, written at every resize
     /// before the frame that resolves at it (D9).
     viewport_size: ViewportSize,
-    /// Whether a viewport change has landed since the last presented frame
-    /// (D9): the frame fact reports it so the measure follows the frame that
-    /// resolves at the new size, even when the resize changed no markup.
-    viewport_changed: bool,
-    /// Whether the pre-hit resolve applied a change since the last presented
-    /// frame (gap `G-Hit`, D12): that resolve is not a frame, so the next frame
-    /// reports the change and the measure re-runs.
-    resolved_early: bool,
     /// The net answers the document has fetched since the last presented frame
     /// (D7, D12): Blitz applies a font or an image inside a resolve and lays out
     /// again in the same pass, so both change measured rects with no tree change
@@ -203,13 +114,12 @@ struct MbvApplication {
 }
 
 impl MbvApplication {
-    /// `This crate:` the source's `new`, over the document the window half also
-    /// holds.
+    /// `This crate:` the source's `new`, over the event slot, viewport size,
+    /// net loads, and pointer target the window half adds.
     fn new(
         proxy: BlitzShellProxy,
         event_queue: Receiver<BlitzShellEvent>,
         config: WindowConfig<DioxusNativeWindowRenderer>,
-        document: Rc<RefCell<BaseDocument>>,
         doc_id: usize,
         events: WindowEventSender,
         viewport_size: ViewportSize,
@@ -219,13 +129,9 @@ impl MbvApplication {
         Self {
             pending_window: Some(config),
             inner: BlitzApplication::new(proxy, event_queue),
-            document,
-            animation: AnimationClock::default(),
             doc_id,
             events,
             viewport_size,
-            viewport_changed: false,
-            resolved_early: false,
             loads,
             load_framed: false,
             pointer_target,
@@ -233,9 +139,8 @@ impl MbvApplication {
     }
 
     /// Present the frame a net answer needs (D12): the answer arrives outside
-    /// any frame, and the frame that reports it resolves the layout it changed
-    /// and bumps the layout epoch. One frame per answer; the frame takes the
-    /// flag.
+    /// any frame, and the frame that takes it resolves the layout it changed.
+    /// One frame per answer; the frame takes the flag.
     fn present_load_frame(&mut self) {
         if !self.loads.pending() {
             self.load_framed = false;
@@ -350,10 +255,6 @@ impl ApplicationHandler for MbvApplication {
         }
 
         self.inner.can_create_surfaces(event_loop);
-        // `This crate:` the shell created the window and resolved it for the
-        // first time, so its animation clock has started: anchor ours after it
-        // (gap `G-Hit`).
-        self.animation.shell_started();
     }
 
     fn window_event(
@@ -368,36 +269,22 @@ impl ApplicationHandler for MbvApplication {
             &event,
             WinitWindowEvent::SurfaceResized(_) | WinitWindowEvent::ScaleFactorChanged { .. }
         );
-        if viewport {
-            self.viewport_changed = true;
-        }
         let redraw = matches!(event, WinitWindowEvent::RedrawRequested);
-        // Gap `G-Hit`: the hit test runs inside the shell's handler, so the
-        // resolve that makes `paint_children` current runs before it.
-        if hit_tests(&event) && resolve_before_hit_testing(&self.document, &self.animation) {
-            self.resolved_early = true;
+        // The frame takes the pending net answer before the shell resolves
+        // (D12): that resolve applies the answer and lays out again, and the
+        // take lets the next answer request its own frame.
+        if redraw {
+            let _ = self.loads.take();
         }
-        // The frame fact is read before the shell resolves (D12): a change
-        // resolved after it — a batch or a pointer event the drain applies in
-        // the same turn — must not be consumed by this frame, or its own frame
-        // would report nothing and no measure would follow the resolve.
-        let changed = if redraw {
-            let loads_landed = self.loads.take();
-            frame_carries_change(
-                &self.document.borrow(),
-                self.viewport_changed,
-                self.resolved_early,
-            ) || loads_landed
-        } else {
-            false
-        };
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).
         self.inner.window_event(event_loop, window_id, event);
         // `This crate:` D8. A click Blitz clears the DOM focus of, and the
         // removal of a focused node, would otherwise leave the window with no
         // keyboard at all (see [`restore_root_focus`]).
-        restore_root_focus(&mut self.document.borrow_mut());
+        if let Some(view) = self.inner.windows.get_mut(&window_id) {
+            restore_root_focus(&mut view.doc.inner_mut());
+        }
         // `This crate:` `gui-pointer-target-interaction` D1. Blitz resolved the
         // hovered node inside the shell's handler (a frame resolves and
         // refreshes it, a scroll too), so the pointer target is read after it
@@ -406,16 +293,6 @@ impl ApplicationHandler for MbvApplication {
         self.apply_pointer_target(window_id);
         if viewport {
             self.apply_viewport(window_id);
-        }
-        // `This crate:` D12. Every presented frame reports its change fact: a
-        // change no frame has resolved yet is answered by a frame's bump. An
-        // idle window presents none: nothing here asks for one, and
-        // blitz-shell's poll asks for a redraw on its own when the tree or a
-        // net answer gives it work.
-        if redraw {
-            self.viewport_changed = false;
-            self.resolved_early = false;
-            let _ = self.events.unbounded_send(WindowEvent::Frame { changed });
         }
     }
 
@@ -480,18 +357,16 @@ impl MbvApplication {
     /// The node under the pointer is Blitz's own: `BaseDocument::resolve`
     /// refreshes the hovered node from the last pointer position, so the walk
     /// below reads the row that shows the `:hover` look even after a scroll
-    /// under a still pointer. The chain is read from the document the shell
-    /// shares with this copy, and the value is written from the vdom's runtime
-    /// only when it changed, as a resize writes the viewport size (D9).
+    /// under a still pointer. The chain is read from the window's document, and
+    /// the value is written from the vdom's runtime only when it changed, as a
+    /// resize writes the viewport size (D9).
     fn apply_pointer_target(&mut self, window_id: WindowId) {
-        let target = {
-            let document = self.document.borrow();
-            pointer_target(&hover_chain(&document))
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
         };
-        if let Some(view) = self.inner.windows.get_mut(&window_id) {
-            let doc = view.downcast_doc_mut::<DioxusDocument>();
-            self.pointer_target.set(&doc.vdom, target);
-        }
+        let target = pointer_target(&hover_chain(&view.doc.inner()));
+        let doc = view.downcast_doc_mut::<DioxusDocument>();
+        self.pointer_target.set(&doc.vdom, target);
     }
 
     /// `This crate:` apply a resize to the window's tree (D9).
@@ -505,8 +380,8 @@ impl MbvApplication {
     /// presents every frame instead of holding them for a channel hop that lands
     /// a turn late.
     fn apply_viewport(&mut self, window_id: WindowId) {
-        let size = viewport_layout_size(self.document.borrow().viewport());
         if let Some(view) = self.inner.windows.get_mut(&window_id) {
+            let size = viewport_layout_size(view.doc.inner().viewport());
             let doc = view.downcast_doc_mut::<DioxusDocument>();
             apply_viewport_size(doc, self.viewport_size.clone(), size);
         }
@@ -572,11 +447,11 @@ pub fn launch(
             net_provider: Some(net_provider), // D7
             navigation_provider: None,        // D5: no navigation provider
             font_ctx: None,                   // D5
+            style_threading: StyleThreading::Parallel,
             ..Default::default()
         },
     );
     let doc_id = doc.id();
-    let document = Rc::clone(&doc.inner);
     let renderer = DioxusNativeWindowRenderer::with_options(RendererOptions {
         base_color: None,
         alpha_mode: None,
@@ -589,7 +464,6 @@ pub fn launch(
         proxy,
         event_queue,
         config,
-        document,
         doc_id,
         events,
         viewport_size,

@@ -144,10 +144,10 @@ pub struct BarProps {
     /// the Queue header keeps its trailing controls at the far edge with it.
     #[props(default)]
     pub spacer: bool,
-    /// The band's mounted hook: a bar that measures its own width records it
-    /// here.
+    /// The band's resize hook: a bar that measures its own width records the
+    /// border box it gets here.
     #[props(default)]
-    pub onmount: Option<EventHandler<Event<MountedData>>>,
+    pub onresize: Option<EventHandler<Event<ResizeData>>>,
     /// The consumer's own attributes: its hooks, its zone, and its name.
     #[props(default)]
     pub attrs: Vec<Attribute>,
@@ -157,7 +157,7 @@ pub struct BarProps {
 #[component]
 pub fn Bar(props: BarProps) -> Element {
     let look = props.look;
-    let onmount = props.onmount;
+    let onresize = props.onresize;
     let mut attrs = style::band_attrs(look);
     attrs.extend(props.attrs.iter().cloned());
     let lead = props.lead;
@@ -167,9 +167,9 @@ pub fn Bar(props: BarProps) -> Element {
     rsx! {
         div {
             style: style::band_style(),
-            onmounted: move |event: Event<MountedData>| {
-                if let Some(onmount) = onmount {
-                    onmount.call(event);
+            onresize: move |event: Event<ResizeData>| {
+                if let Some(onresize) = onresize {
+                    onresize.call(event);
                 }
             },
             ..attrs,
