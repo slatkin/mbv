@@ -8,7 +8,7 @@
 //! The window holds no open, cursor, or rename state: the frame's `queueChooser`
 //! section carries the core's cursor, the entries, and the draft, and a press
 //! forwards like every other pointer event — the core resolves it against the
-//! hit map. The dropdown is a child of the switcher's own anchor box, so its
+//! target the entry painted. The dropdown is a child of the switcher's own anchor box, so its
 //! leading edge is the switcher's and it drops four pixels under it (design D8).
 //! Its card and item chrome are MENU's chooser look, which the target chooser
 //! paints too: a queue-row-height entry in the raised fill on the cursor and

@@ -2,9 +2,8 @@
 //! `AttachScreen`): the state the window shows while the core thread's
 //! attach campaign has no slice to paint — one body per `GuiAttachState`,
 //! with the text the campaign carries. The mismatch state paints the Restart
-//! and Quit buttons and reports their regions through the shared layout
-//! reporter — before attach the core thread resolves them itself against the
-//! hit map. Every other state answers nothing and paints no regions.
+//! and Quit buttons and sends a `GuiPointerAct` target on a press. Every other state answers
+//! nothing and paints no buttons.
 //!
 //! The screen paints through DIALOG's screen look, so the window's one dialog
 //! level owns its card, body, and button row. The component interprets no key

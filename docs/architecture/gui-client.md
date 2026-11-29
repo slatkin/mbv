@@ -190,7 +190,7 @@ covered chapter and the trickplay tile the old preview carried are gone
 it, and no section carries the hover.
 
 The window reaches the core through the commands on `CoreLink`
-(`src/window/channel.rs`). Each only pushes into the core channel:
+(`src/window/channel.rs`, which also holds the one `press_act` pointer-callback constructor). Each only pushes into the core channel:
 
 - `key(key, target)`: a neutral key with the key target the pointer zone
   resolved (ADR 0040) — `Queue` while the Queue is under the pointer, `None`
@@ -1065,7 +1065,7 @@ list, for Shows and a plain Emby library alike — never for a Grouped Music
 destination, which is excluded from favourites everywhere (see *The
 Favourites view* below). A list's scroll store is the window's
 (`src/window/components/list/viewport/scroll.rs`), and
-`measure_scroll_top` (`src/window/library/list/geometry.rs`) scrolls the
+`measure_scroll_top` scrolls the
 destination's selected row fully back into view when that row showed before
 the move, so a resize never hides the selection and never pulls the list
 back to a row the user had scrolled away. The list header paints its heading
@@ -1983,7 +1983,7 @@ on each projection without a fetch.
 
 The list reports the rows it paints through
 `GuiLibraryCommand::RowsInView { scope, ids }`
-(`crates/mbv-gui/src/window/library/list/geometry.rs`, `rows_in_view_ids`): the
+(`crates/mbv-gui/src/window/components/list/viewport/window.rs`, `rows_in_view_keys`): the
 painted
 window plus four rows of overscan either side, sent only when the set changes.
 `GuiRowArtScope` names the list the ids belong to — Home, Emby, Music,

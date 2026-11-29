@@ -83,7 +83,7 @@ own rsx to a shared part. Every earlier partial migration passed through an
   TREE (`list/library/tree.rs`), QUEUE (`list/queue.rs`, `list/queue/`),
   WORKSPACE (`list/workspace.rs`, `list/workspace/`), HERO BASE
   (`hero.rs`, `hero/`), the LIBRARY composite (`library.rs`, `library/`),
-  and TOAST (`toast.rs`, `toast_stack.rs`). A child level paints through
+  and TOAST (`toast_stack.rs`). A child level paints through
   its parent's viewport and parts and adds only its own; nothing outside a
   level composes its parts.
 - The destinations paint through the levels: the Library destinations and
