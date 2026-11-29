@@ -62,19 +62,23 @@ enum AncestorLookup {
 }
 
 impl App {
-    /// True when `self.player` is remote for a reason other than library
-    /// routing (#223): a non-library-route direct-remote/local-daemon
-    /// connection. Library routing must never engage -- for play or enqueue --
-    /// while this is true, since it would otherwise swap `self.player` out
-    /// from under a connection it doesn't own. Still lets library routing run
-    /// when `active_route` is already `Some(..)` (so it can re-evaluate, swap,
-    /// or restore -- that's its job); only skips it when the current remote
-    /// state belongs to a different, non-library-route mechanism.
+    /// True when the current attachment is a non-library-route remote (#223):
+    /// a Sessions-panel direct remote (including a reattached peer), never
+    /// the local Owner. Library routing must never engage -- for play or
+    /// enqueue -- while this is true, since it would otherwise swap
+    /// `self.player` out from under a connection it doesn't own. A local
+    /// attachment is not thin-client: routing must engage from cold local
+    /// playback, so "the player is remote" cannot be the test -- the local
+    /// Owner is a remote player too since the owner-process split. Still lets
+    /// library routing run when `active_route` is already `Some(..)` (so it
+    /// can re-evaluate, swap, or restore -- that's its job); only skips it
+    /// when the current remote state belongs to a different, non-library-route
+    /// mechanism.
     /// Consolidated from three call sites (`play_item`, `play_items_routed`,
     /// `enqueue_route_conflict`) that previously duplicated this condition
     /// verbatim.
     pub(in crate::app) fn in_non_library_thin_client_mode(&self) -> bool {
-        self.active_route.is_none()
+        self.active_route.is_none() && self.direct_remote_connected
     }
 
     /// Resolves the configured library route for a library name (#256):

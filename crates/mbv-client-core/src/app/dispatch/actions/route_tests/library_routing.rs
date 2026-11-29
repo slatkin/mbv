@@ -167,7 +167,9 @@ fn enqueue_route_conflict_allows_enqueue_while_on_a_non_route_direct_remote() {
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
     app.player_rx = remote_rx;
     // active_route stays None: this is a Sessions-panel direct-remote
-    // connection, not a library route.
+    // connection, not a library route. The attachment fact is what keeps
+    // library routing out of the way.
+    app.seed_direct_remote_connected_for_test();
     assert!(!app.enqueue_route_conflict(Some(&"music".to_string())));
 }
 
@@ -404,4 +406,69 @@ fn tv_episode_play_queues_only_that_episode_when_autoload_is_off() {
         Some((vec!["episode-2".to_string()], Some(0))),
         "autoload off plays the activated episode alone"
     );
+}
+
+/// A local-daemon app with one Music library selected, as a cold launch
+/// attaches before any route is active.
+fn local_daemon_music_app() -> App {
+    let (mut app, _commands) =
+        crate::app::tests::make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let mut library = make_item("Music", "CollectionFolder");
+    library.id = "lib-music".into();
+    library.collection_type = "music".into();
+    app.libs.push(LibraryTab::new(library));
+    app.tab = TabSelection::EmbyLibrary(0);
+    app
+}
+
+/// Regression (#223 / aggregate-libraries D7): a cold local play with a
+/// configured library route reaches route initiation. The local Owner is a
+/// remote player too, so "the player is remote" must not read as a
+/// non-library thin client.
+#[test]
+fn a_cold_local_play_initiates_its_library_route() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = local_daemon_music_app();
+    app.library_routes
+        .insert("music".into(), "tcp://127.0.0.1:9200".into());
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    app.play_item(make_item("Song", "Audio"), Some(0));
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert_eq!(
+        CONNECTED_ENDPOINTS.lock().unwrap().as_slice(),
+        ["tcp://127.0.0.1:9200".to_string()],
+        "the configured route connects from cold local playback"
+    );
+    assert_eq!(app.active_route.as_deref(), Some("music"));
+}
+
+/// A Sessions-panel direct remote still bypasses library routing: the route
+/// must never swap the player out from under a connection it does not own.
+#[test]
+fn a_direct_remote_attachment_bypasses_library_routing() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = local_daemon_music_app();
+    app.library_routes
+        .insert("music".into(), "tcp://127.0.0.1:9200".into());
+    app.seed_direct_remote_for_test(
+        mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
+        "sess-peer".into(),
+        "Peer".into(),
+    );
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    app.play_item(make_item("Song", "Audio"), Some(0));
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert!(
+        CONNECTED_ENDPOINTS.lock().unwrap().is_empty(),
+        "a direct remote owns the player; the library route never connects"
+    );
+    assert_eq!(app.active_route, None);
 }
