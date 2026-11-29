@@ -211,6 +211,28 @@ impl Default for GuiClientState {
 }
 
 impl GuiClientState {
+    /// Clear one destination's selection state, by its lead library index:
+    /// the collection selections, the group and union picks, and the artist
+    /// page. Every lead-keyed selection map is cleared here, so a new one
+    /// joins this list beside its field.
+    pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
+        self.library_groups.remove(&lead);
+        self.emby_library_sets.remove(&lead);
+        self.library_picks
+            .retain(|(lib_idx, _), _| *lib_idx != lead);
+        self.music_union_picks.remove(&lead);
+        self.music_artist_pages.remove(&lead);
+    }
+
+    /// Clear every destination's selection state, as a UI reset does.
+    pub(crate) fn clear_all_destination_selections(&mut self) {
+        self.library_groups.clear();
+        self.emby_library_sets.clear();
+        self.library_picks.clear();
+        self.music_union_picks.clear();
+        self.music_artist_pages.clear();
+    }
+
     /// The state a fresh `App` starts with, with the auto-hide preference it
     /// reads from the Client prefs.
     pub(crate) fn new(player_auto_hide: bool) -> Self {

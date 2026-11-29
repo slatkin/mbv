@@ -226,11 +226,7 @@ fn clear_destination_state(
     members: &[usize],
     live_members: &HashSet<String>,
 ) {
-    gui.library_groups.remove(&lead);
-    gui.emby_library_sets.remove(&lead);
-    gui.library_picks.retain(|(lib_idx, _), _| *lib_idx != lead);
-    gui.music_union_picks.remove(&lead);
-    gui.music_artist_pages.remove(&lead);
+    gui.clear_destination_selections(lead);
     for member in members {
         if let Some(id) = app.emby_library_id(*member).map(str::to_string)
             && !live_members.contains(&id)
