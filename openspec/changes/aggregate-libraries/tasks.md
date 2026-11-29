@@ -32,7 +32,7 @@
 
 ## 6. Launch state
 
-- [ ] 6.1 Name an aggregate destination in the GUI launch file by its lead member's library ID; discard a saved ID that names a non-lead member, and reset a saved selection that names a non-member to All. Verify with tests for a non-lead ID opening defaults, a stale selection falling back to All, and a one-library destination restoring as before.
+- [x] 6.1 Name an aggregate destination in the GUI launch file by its lead member's library ID; discard a saved ID that names a non-lead member, and reset a saved selection that names a non-member to All. Verify with tests for a non-lead ID opening defaults, a stale selection falling back to All, and a one-library destination restoring as before.
 
 ## 7. Docs and gates
 
