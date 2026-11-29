@@ -167,6 +167,9 @@ pub struct ListRow<Key, Extra> {
     pub expandable: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
+    /// The painted pixels the level adds to the role's height (design D3): a
+    /// tree leaf's well gaps, and zero on every other row.
+    pub extra_height: f32,
     /// The level's own cells.
     pub extra: Extra,
 }
@@ -188,6 +191,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             art: frame.art,
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
+            extra_height: 0.0,
             extra,
         }
     }
@@ -210,6 +214,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             art: self.art,
             expandable: self.expandable,
             hover_actions: self.hover_actions,
+            extra_height: self.extra_height,
             extra: self.extra,
         }
     }

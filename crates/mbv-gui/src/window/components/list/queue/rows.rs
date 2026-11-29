@@ -73,6 +73,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 actions: vec![GuiRowActionId::Play],
                 toggle: false,
             },
+            extra_height: 0.0,
             extra: QueueCells {
                 slot: QueueSlotId::from_raw(*slot),
                 state: state.clone(),
@@ -99,6 +100,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 actions: Vec::new(),
                 toggle: false,
             },
+            extra_height: 0.0,
             extra: QueueCells {
                 slot: structural_key(index),
                 state: GuiSemanticState::Ordinary,
@@ -125,6 +127,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 actions: Vec::new(),
                 toggle: false,
             },
+            extra_height: 0.0,
             extra: QueueCells {
                 slot: structural_key(index),
                 state: GuiSemanticState::Ordinary,

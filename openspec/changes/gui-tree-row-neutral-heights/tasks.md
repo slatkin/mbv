@@ -11,12 +11,12 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 - [x] 1.1a In `list/library/tree.rs` and `list/library/tree/paint.rs`, drop the role restatement from
   `TreeExtra::{Branch,Leaf}`: the painter reads `row.role`. Update `list/library/tree/tests.rs`
   expectations only. Verify: `make test PKG=mbv-gui`.
-- [ ] 1.1b In `list/library/keys.rs`, merge the two `states.step(...)` arms into one call. Verify:
+- [x] 1.1b In `list/library/keys.rs`, merge the two `states.step(...)` arms into one call. Verify:
   `make test PKG=mbv-gui`.
 
 ## 2. Neutral height (finding 1)
 
-- [ ] 2.1a In `list/row.rs`, add `extra_height: f32` (default `0.0`) to `ListRow`; set it in
+- [x] 2.1a In `list/row.rs`, add `extra_height: f32` (default `0.0`) to `ListRow`; set it in
   `from_frame` and in every `ListRow` constructor (`rg -n "ListRow \{" crates/mbv-gui/src`). In
   `list/library/tree/paint.rs`, set it on a leaf to the well's top plus bottom gap. Verify: compiles.
 - [ ] 2.1b In `list/viewport/heights.rs`, make `of(row)` read `row.extra_height`, with no `RowExtra`

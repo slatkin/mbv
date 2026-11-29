@@ -67,9 +67,15 @@ fn row_open(state: &ListState, narrowing: bool, kept: bool, key: &GuiRowKey) -> 
 fn close_run(rows: &mut [ListRow<GuiRowKey, TreeExtra>], run: &mut Vec<usize>) {
     let len = run.len();
     for (index, &slot) in run.iter().enumerate() {
-        rows[slot].extra = TreeExtra::Item {
+        let well = WellEdge::of(index, len);
+        let row = &mut rows[slot];
+        // The well's gaps are part of the row's painted height (design D1,
+        // D3): the viewport reads the fact, and the leaf's strip keeps the
+        // gaps inside the row it paints.
+        row.extra_height = well.top_gap() + well.bottom_gap();
+        row.extra = TreeExtra::Item {
             sibling: None,
-            well: Some(WellEdge::of(index, len)),
+            well: Some(well),
         };
     }
     run.clear();
