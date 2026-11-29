@@ -30,6 +30,7 @@
 mod branch;
 mod cells;
 mod hover_actions;
+mod leaf;
 mod rails;
 mod thumb;
 
@@ -48,9 +49,7 @@ use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
-use crate::window::components::tree_row::{
-    LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT, TREE_ROW_FONT_PX,
-};
+use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
@@ -59,7 +58,8 @@ use crate::window::theme::canvas_var;
 pub(super) use rails::{SubtreeFacts, subtree_facts};
 
 use branch::branch;
-use cells::{flat_title_block, leaf_title, number_cell, plain_trail, trail_class};
+use cells::{flat_title_block, plain_trail, trail_class};
+use leaf::leaf;
 
 /// The row box's left and right padding, in logical pixels (design D3).
 const ROW_PADDING_PX: f32 = 8.0;
@@ -73,10 +73,6 @@ const ROW_GAP_PX: f32 = 12.0;
 
 /// The gap between a nested row's parts, in logical pixels.
 const NESTED_GAP_PX: f32 = 8.0;
-
-/// The selection's corner radius on a nested row, in logical pixels (design
-/// D3): a top-level row keeps square corners.
-const SELECTED_RADIUS_PX: f32 = 4.0;
 
 /// One row's host: the row's neutral facts, the window's state, the two subtree
 /// facts, the row's height, and the level's sender.
@@ -126,7 +122,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 None if row.role == GuiRowRole::Branch => {
                     branch(&row, state, subtree, reveal, &handlers, actions)
                 }
-                None => nested(&row, state, subtree, reveal, &handlers, actions),
+                None => leaf(&row, state, subtree, reveal, &handlers, actions),
             }
         }
     }
@@ -248,82 +244,6 @@ fn flat<Extra: RowExtra>(
                 ..row_markers(row, state),
                 {thumb}
                 {title}
-                if let Some(trail) = trail {
-                    {trail}
-                }
-                {extra}
-                {rail}
-            }
-            {actions}
-        }
-    }
-}
-
-/// A nested leaf row (design D3): a number cell, a mono title, and a runtime. A
-/// row that closes an open subtree paints the divider its parent gave up; the
-/// group rail follows the row's depth.
-fn nested<Extra: RowExtra>(
-    row: &ListRow<GuiRowKey, Extra>,
-    state: RowState,
-    subtree: SubtreeFacts,
-    reveal: Signal<Option<Event<MountedData>>>,
-    handlers: &RowHandlers,
-    actions: Option<Element>,
-) -> Element {
-    let divider = if subtree.tail { ROW_DIVIDER_PX } else { 0.0 };
-    let fill = row_fill(state, true);
-    let radius = if state.is_selected() {
-        SELECTED_RADIUS_PX
-    } else {
-        0.0
-    };
-    let border = if subtree.tail {
-        format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
-    } else {
-        String::new()
-    };
-    let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; {border} border-radius: {radius}px; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
-    );
-    let row_class = face_class(row.expandable);
-    let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
-    let (title_css, title_weight) = cells::title(play, &canvas_var("muted"), LEAF_ROW_FONT_WEIGHT);
-    let class = trail_class(paints_actions(&row.hover_actions));
-    let text_class = if row_play.is_some() {
-        trail_class(false)
-    } else {
-        class
-    };
-    let tone = trail_tone(row_play);
-    let trail = plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
-        .map(|text| cluster(row_play, row_play, class, text));
-    let number = number_cell(&row.cells);
-    let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
-    let body: Element = rsx! {
-        {number}
-        {title}
-    };
-    let rail = rails::row_rails(row.role, row.depth, subtree.shows_children);
-    let extra = row.extra.paint(&row.cells);
-    let mut reveal = reveal;
-    let press = handlers.press;
-    let double = handlers.double;
-    let context = handlers.context;
-    rsx! {
-        div {
-            class: "row-hover-host row-hover-row",
-            style: "{row_host_style(&fill, divider)}",
-            button {
-                "type": "button",
-                class: "{row_class}",
-                style: "{row_style}",
-                onclick: move |event: MouseEvent| press.call(event),
-                ondoubleclick: move |_| double.call(()),
-                oncontextmenu: move |event: MouseEvent| context.call(event),
-                onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
-                ..row_markers(row, state),
-                {body}
                 if let Some(trail) = trail {
                     {trail}
                 }
