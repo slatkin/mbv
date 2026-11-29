@@ -38,7 +38,7 @@
 
 - [x] 7.1 Add *Aggregate destination* and *Member library* to `CONTEXT.md` with *Avoid* lines and extend the *Collection dropdown* entry. Verify by reading the entries against the spec's words.
 - [x] 7.2 Verify `git diff main --stat` lists no path under `crates/mbv-tui/`, and that `make test PKG=mbv-tui` passes with no TUI test changed.
-- [ ] 7.3 Run `make format`, `make checks`, `make test` and `make check-code-file-lines`; fix every red gate.
+- [x] 7.3 Run `make format`, `make checks`, `make test` and `make check-code-file-lines`; fix every red gate.
 
 ## Workflow follow-up
 
