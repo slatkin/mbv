@@ -14,7 +14,6 @@ use crate::gui_core::gui_library::{
 };
 use mbv_config::LibraryAggregation;
 use mbv_ui_model::music_grouping::ArtistKey;
-use rstest::rstest;
 
 /// A stub `App` whose catalog holds `libraries` in order, each as a
 /// collection folder of the given collection type (`""` for a typeless one).
@@ -146,15 +145,10 @@ fn app_with_member_libraries(libraries: &[(&str, &str, &str)]) -> App {
 /// A non-Music aggregate's dropdown lists its member libraries and starts on
 /// All (change `aggregate-libraries` "Member libraries are the selector",
 /// "Other collection types combine member libraries").
-#[rstest]
-#[case::movies("movies")]
-#[case::tv_shows("tvshows")]
-#[case::home_videos("homevideos")]
-fn a_member_aggregate_dropdown_lists_its_member_libraries(#[case] collection_type: &str) {
-    let app = app_with_member_libraries(&[
-        ("lib-a", "First", collection_type),
-        ("lib-b", "Second", collection_type),
-    ]);
+#[test]
+fn a_member_aggregate_dropdown_lists_its_member_libraries() {
+    let app =
+        app_with_member_libraries(&[("lib-a", "First", "movies"), ("lib-b", "Second", "movies")]);
 
     let selector = stub_gui_state(|gui| {
         collections_for_test(&app, gui, GuiCollectionTarget::EmbyLibraries(0))

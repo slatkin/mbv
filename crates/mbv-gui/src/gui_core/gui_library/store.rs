@@ -11,6 +11,7 @@ use mbv_emby_model::EmbyItem;
 use super::aggregate::{aggregate_members, member_scopes};
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
+use super::emby_aggregate::member_keys;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
@@ -154,11 +155,8 @@ fn collection_reject_reason(app: &App, lib_idx: usize, group_id: &str) -> Option
     if let Some(reason) = library_collection_target_reject_reason(app, lib_idx) {
         return Some(reason);
     }
-    if let Some(members) = aggregate_members(app, lib_idx) {
-        return if members
-            .iter()
-            .any(|member| app.emby_library_id(*member) == Some(group_id))
-        {
+    if aggregate_members(app, lib_idx).is_some() {
+        return if member_keys(app, lib_idx).contains(&group_id) {
             None
         } else {
             Some("the library is not one of the aggregate's members")
@@ -297,11 +295,8 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
         // A single library's groups, or an aggregate destination's member
         // libraries (design D3): the keys a group id or a member library id.
-        let keys: Vec<&str> = if let Some(members) = aggregate_members(app, self.0) {
-            members
-                .into_iter()
-                .filter_map(|member| app.emby_library_id(member))
-                .collect()
+        let keys: Vec<&str> = if aggregate_members(app, self.0).is_some() {
+            member_keys(app, self.0)
         } else {
             let level = super::launch::music_group_level(app, self.0)?;
             if level.loading {

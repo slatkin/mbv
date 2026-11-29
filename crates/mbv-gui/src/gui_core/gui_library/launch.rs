@@ -573,8 +573,13 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
 /// The destination kind one Emby library's index names (design D1, D2, D12):
 /// a Grouped Music library is the Music destination, a TV library the Shows
 /// one, and every other library the plain Emby-library destination. For an
-/// aggregate, `lib_idx` is the lead member's index.
-fn emby_destination_kind(app: &App, lib_idx: usize) -> GuiDestinationKind {
+/// aggregate, `lib_idx` is the lead member's index. The active destination's
+/// kind and the presented destinations' kinds both read this one owner, so a
+/// new kind is a compile error here rather than a silent fallback.
+pub(in crate::gui_core::gui_library) fn emby_destination_kind(
+    app: &App,
+    lib_idx: usize,
+) -> GuiDestinationKind {
     if app.is_grouped_music_library(lib_idx) {
         GuiDestinationKind::Music { lib_idx }
     } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {

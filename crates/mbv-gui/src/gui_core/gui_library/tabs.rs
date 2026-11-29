@@ -159,13 +159,7 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
             // so an aggregate's non-lead member is the aggregate destination
             // and never a destination of its own.
             let lead = super::aggregate::destination_of(app, lib_idx)?;
-            if app.is_grouped_music_library(lead) {
-                Some(GuiDestinationKind::Music { lib_idx: lead })
-            } else if app.emby_library_collection_type(lead) == Some("tvshows") {
-                Some(GuiDestinationKind::Shows { lib_idx: lead })
-            } else {
-                Some(GuiDestinationKind::Library { lib_idx: lead })
-            }
+            Some(super::launch::emby_destination_kind(app, lead))
         }
         TabSelection::AudiobookshelfLibrary(index)
             if index < app.audiobookshelf_libraries().len() =>
