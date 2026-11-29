@@ -223,27 +223,35 @@ impl ListStates {
     /// The signal belongs to the app's root scope, so it outlives this paint.
     #[must_use]
     pub fn store(&self, id: &GuiListId) -> Signal<ListScroll> {
-        self.slot(id).scroll
+        self.signals(id).0
     }
 
-    /// One list's entry, created on the first read so its two live signals share
-    /// the slot: the scroll store and the painted-facts store. Both signals
-    /// belong to the app's root scope, so they outlive this paint.
-    fn slot(&self, id: &GuiListId) -> ListSlot {
+    /// One list's two live signals, created on the first read so every reader
+    /// shares one value: the scroll store and the painted-facts store. Both
+    /// belong to the app's root scope, so they outlive this paint. The facts are
+    /// not copied here: a scroll read runs on every tick, so it must not clone
+    /// the open set beside it.
+    fn signals(&self, id: &GuiListId) -> (Signal<ListScroll>, Signal<Option<PaintedLayout>>) {
         if let Some(slot) = self.lists.peek().get(id) {
-            return slot.clone();
+            return (slot.scroll, slot.painted);
         }
-        let created = ListSlot {
-            scroll: Signal::new_in_scope(initial_list_scroll(), ScopeId::APP),
-            painted: Signal::new_in_scope(None, ScopeId::APP),
-            facts: ListState::default(),
-        };
+        let created = (
+            Signal::new_in_scope(initial_list_scroll(), ScopeId::APP),
+            Signal::new_in_scope(None, ScopeId::APP),
+        );
         let mut lists = self.lists;
         lists.with_mut(|lists| {
-            lists.entry(id.clone()).or_insert_with(|| created.clone());
+            lists.entry(id.clone()).or_insert_with(|| ListSlot {
+                scroll: created.0,
+                painted: created.1,
+                facts: ListState::default(),
+            });
         });
         // A slot another paint created first owns its own signals.
-        self.lists.peek().get(id).cloned().unwrap_or(created)
+        self.lists
+            .peek()
+            .get(id)
+            .map_or(created, |slot| (slot.scroll, slot.painted))
     }
 
     /// One list's current scroll position and measured viewport.
@@ -268,7 +276,7 @@ impl ListStates {
         if next == held {
             return;
         }
-        let _ = self.slot(id);
+        let _ = self.signals(id);
         let mut lists = self.lists;
         lists.with_mut(|lists| {
             if let Some(slot) = lists.get_mut(id) {
@@ -303,7 +311,7 @@ impl ListStates {
         if next == held {
             return;
         }
-        let _ = self.slot(id);
+        let _ = self.signals(id);
         let mut lists = self.lists;
         lists.with_mut(|lists| {
             if let Some(slot) = lists.get_mut(id) {
@@ -341,7 +349,7 @@ impl ListStates {
     /// compare-and-write guard would walk the layout's whole edge vector for no
     /// reader. The slot holds the latest publish only.
     pub fn publish_painted(&self, id: &GuiListId, painted: PaintedLayout) {
-        let mut store = self.slot(id).painted;
+        let mut store = self.signals(id).1;
         store.set(Some(painted));
     }
 
@@ -349,7 +357,7 @@ impl ListStates {
     /// published no painted facts or its row opens nothing.
     #[must_use]
     pub fn painted_open(&self, id: &GuiListId, key: &GuiRowKey) -> Option<bool> {
-        let painted = self.slot(id).painted;
+        let painted = self.signals(id).1;
         let held = painted.peek();
         held.as_ref()?.open.as_ref()?.get(key).copied()
     }
@@ -359,7 +367,7 @@ impl ListStates {
     /// to scroll, else one [`scroll_step`] over the published layout, written
     /// into the list's scroll store.
     pub fn step_painted(&self, id: &GuiListId, mv: ListMove) {
-        let painted = self.slot(id).painted;
+        let painted = self.signals(id).1;
         let held = painted.peek();
         let Some(painted) = held.as_ref() else {
             return;
