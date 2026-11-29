@@ -10,10 +10,12 @@
 //! measured, and the track grows with the tip. A press on the row sends its
 //! own seek act (design D8, task 10.5): the component derives the fraction from
 //! the bar it measured, so the press no longer needs a region report. A drag is the window's one gesture
-//! (`gui-component-architecture` design D9): a press on the row arms it,
-//! motion past the threshold starts it, and every admitted motion sends the
-//! seek act. The bar's scrub rule is `admit_scrub`'s, moved here with the
-//! gesture.
+//! (`gui-component-architecture` design D9): a press on the row arms it and
+//! captures the pointer on the row (`upgrade-dioxus-alpha4` design D4), motion
+//! past the threshold starts it, and every admitted motion sends the seek act.
+//! The bar's scrub rule is `admit_scrub`'s, moved here with the gesture: a drag
+//! seeks only while the pointer is inside the bar's measured box, so a drag
+//! off the bar stops seeking.
 
 use std::time::Instant;
 
@@ -117,6 +119,144 @@ fn position(point: DragPoint) -> Position {
     }
 }
 
+/// Arm the scrub drag at the press's `origin` (design D4): every admitted
+/// motion sends the seek act through `link`, and the release and cancel leave
+/// the bar as they are because each admitted motion has already sent its seek.
+fn arm_scrub_drag(
+    gesture: &mut DragGesture,
+    bar: Signal<Option<HitRegion>>,
+    origin: DragPoint,
+    last_scrub: Signal<Option<Instant>>,
+    link: CoreLink,
+) {
+    let on_move = Callback::new(move |at: DragPoint| {
+        let Some(bar) = bar.cloned() else {
+            return;
+        };
+        let mut last_scrub = last_scrub;
+        let now = Instant::now();
+        let admitted = admit_scrub(bar, origin, at, *last_scrub.peek(), now);
+        let Some(fraction) = admitted else {
+            return;
+        };
+        last_scrub.set(Some(now));
+        link.pointer_act(GuiPointerAct {
+            target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
+            gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
+        });
+    });
+    // The release ends the drag and a cancel leaves it with no effect: every
+    // admitted motion has already sent its seek, as the canvas drag's motions
+    // did.
+    let on_drop = Callback::new(|_: DragPoint| {});
+    let on_cancel = Callback::new(|()| {});
+    gesture.arm(origin, DragHandlers::new(on_move, on_drop, on_cancel));
+}
+
+/// Drive the captured drag's motion (design D4): the bar captured the pointer
+/// on its press, so the motion is this row's wherever the pointer is. Returns
+/// whether this row kept the motion, so the caller stops the window root from
+/// driving it again.
+fn drive_drag_move(
+    gesture: Option<DragGesture>,
+    drag_here: &mut Signal<bool>,
+    activity_link: Option<&CoreLink>,
+    at: DragPoint,
+) -> bool {
+    if !*drag_here.peek() {
+        return false;
+    }
+    let Some(mut gesture) = gesture else {
+        return false;
+    };
+    if !gesture.armed() {
+        // The release landed and ended the drag without this row seeing it:
+        // this row has none to drive.
+        drag_here.set(false);
+        return false;
+    }
+    gesture.pointer_move(at);
+    if let Some(link) = activity_link {
+        link.pointer_activity();
+    }
+    true
+}
+
+/// The scrubber's own signals: the bar the row measured, the clock of the last
+/// admitted scrub, and the row's mounted handle the drag captures the pointer
+/// through.
+#[derive(Clone, Copy)]
+struct ScrubSignals {
+    bar: Signal<Option<HitRegion>>,
+    last_scrub: Signal<Option<Instant>>,
+    mounted: Signal<Option<Event<MountedData>>>,
+}
+
+/// Answer one press on the bar (design D4, D9): send its seek, then arm the
+/// window's drag and capture the pointer on the row through `signals`' mounted
+/// handle. A press with an overlay open sends its seek but arms no drag, and a
+/// press that does not move stays a click.
+fn press_scrub(
+    event: &PointerEvent,
+    gesture: Option<DragGesture>,
+    link: Option<CoreLink>,
+    sections: Option<&Sections>,
+    signals: ScrubSignals,
+    drag_here: &mut Signal<bool>,
+) {
+    if !matches!(
+        event.data.trigger_button(),
+        Some(dioxus_html::input_data::MouseButton::Primary)
+    ) {
+        return;
+    }
+    // A new press cancels a drag already under way (design D4): the capture
+    // sends the press here, and this row's press arms the new drag.
+    if let Some(mut gesture) = gesture
+        && gesture.captured()
+    {
+        gesture.cancel();
+    }
+    let Some(link) = link else {
+        return;
+    };
+    let point = event.data.client_coordinates();
+    let origin = DragPoint::from_client(point.x, point.y);
+    let overlay_open = sections.is_some_and(|sections| sections.overlay.peek().is_some());
+    let answer = press_answer(signals.bar.cloned(), origin, overlay_open);
+    if let Some(fraction) = answer.seek {
+        link.pointer_act(GuiPointerAct {
+            target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
+            gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
+        });
+    }
+    if !answer.arms_drag {
+        return;
+    }
+    let Some(mut gesture) = gesture else {
+        return;
+    };
+    arm_scrub_drag(&mut gesture, signals.bar, origin, signals.last_scrub, link);
+    // The bar has no child control that needs the click, so the capture starts
+    // with the press (design D4): every motion and the release then reach this
+    // row wherever the pointer goes.
+    if let Some(mounted) = signals.mounted.cloned() {
+        gesture.capture(mounted, event.pointer_id());
+        drag_here.set(true);
+    }
+}
+
+/// End the captured drag on the release: the row has none left to drive.
+fn end_drag(gesture: Option<DragGesture>, drag_here: &mut Signal<bool>, at: DragPoint) {
+    if !*drag_here.peek() {
+        return;
+    }
+    drag_here.set(false);
+    if let Some(mut gesture) = gesture {
+        gesture.pointer_up(at);
+    }
+}
+
 /// The time the pointer's `fraction` along the bar names, from the track
 /// runtime the playhead holds: the same conversion the frame's hover section
 /// ran (`bridge::frame::scrubber_hover`), so the tip's text is unchanged.
@@ -157,6 +297,11 @@ pub fn Scrubber() -> Element {
     // The row's own hover fraction (design D8): the pointer's place along the
     // bar the row measured. `None` while the pointer is away from the row.
     let hover: Signal<Option<f64>> = use_signal(|| None);
+    // Whether the press under way captured the pointer on this row (design
+    // D4): only the row that captured drives its own drag's motion, release,
+    // and lost capture. The capture applies on the press, so the row's
+    // handlers keep receiving the pointer wherever it goes.
+    let mut drag_here: Signal<bool> = use_signal(|| false);
     use_bar_region(mounted, bar);
 
     // The played fraction of the row, clamped to `[0, 1]`: the playhead's
@@ -192,6 +337,7 @@ pub fn Scrubber() -> Element {
     // bar: the tip follows the pointer and the track grows while it is on the
     // bar. A move the bar does not hold, and the pointer's leave, clear the
     // preview.
+    let activity_link = link.clone();
     let on_pointermove = move |event: PointerEvent| {
         let mut hover = hover;
         let point = event.data.client_coordinates();
@@ -202,6 +348,14 @@ pub fn Scrubber() -> Element {
             .and_then(|bar| seek_fraction(bar, at.x));
         if hover.cloned() != fraction {
             hover.set(fraction);
+        }
+        // The captured drag's motion is this row's to drive (design D4): the
+        // capture sends it here wherever the pointer is, and the window root
+        // must not drive the same motion twice. The root reports the pointer
+        // activity of every motion it forwards, so this row reports the
+        // activity of the motion it keeps.
+        if drive_drag_move(gesture, &mut drag_here, activity_link.as_ref(), at) {
+            event.stop_propagation();
         }
     };
     let on_pointerleave = move |_: PointerEvent| {
@@ -220,56 +374,38 @@ pub fn Scrubber() -> Element {
     // consumes the seek — but arms no drag: the motions after the dismissal
     // would otherwise arrive as seeks the dismissal no longer covers.
     let on_pointerdown = move |event: PointerEvent| {
-        if !matches!(
-            event.data.trigger_button(),
-            Some(dioxus_html::input_data::MouseButton::Primary)
-        ) {
-            return;
-        }
-        let Some(link) = link.clone() else {
-            return;
+        let signals = ScrubSignals {
+            bar,
+            last_scrub,
+            mounted,
         };
+        press_scrub(
+            &event,
+            gesture,
+            link.clone(),
+            sections.as_ref(),
+            signals,
+            &mut drag_here,
+        );
+    };
+    // The release ends the drag. The window root still forwards every release
+    // until U2d removes the shared routing, and reports its pointer activity;
+    // this row ends the drag the capture delivered it.
+    let on_pointerup = move |event: PointerEvent| {
         let point = event.data.client_coordinates();
-        let origin = DragPoint::from_client(point.x, point.y);
-        let overlay_open = sections
-            .as_ref()
-            .is_some_and(|sections| sections.overlay.peek().is_some());
-        let answer = press_answer(bar.cloned(), origin, overlay_open);
-        if let Some(fraction) = answer.seek {
-            link.pointer_act(GuiPointerAct {
-                target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
-                gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
-            });
+        end_drag(
+            gesture,
+            &mut drag_here,
+            DragPoint::from_client(point.x, point.y),
+        );
+    };
+    // A capture the system takes away ends the drag with no effect (design D4):
+    // the cancel path releases the capture when the store still holds one.
+    let on_lost_pointer_capture = move |_: PointerEvent| {
+        drag_here.set(false);
+        if let Some(mut gesture) = gesture {
+            gesture.cancel();
         }
-        if !answer.arms_drag {
-            return;
-        }
-        let Some(mut gesture) = gesture else {
-            return;
-        };
-        let move_link = link.clone();
-        let on_move = Callback::new(move |at: DragPoint| {
-            let Some(bar) = bar.cloned() else {
-                return;
-            };
-            let mut last_scrub = last_scrub;
-            let now = Instant::now();
-            let admitted = admit_scrub(bar, origin, at, *last_scrub.peek(), now);
-            let Some(fraction) = admitted else {
-                return;
-            };
-            last_scrub.set(Some(now));
-            move_link.pointer_act(GuiPointerAct {
-                target: RegionTarget::QueuePlayback(QueuePlaybackTargetId::Seekbar),
-                gesture: GuiPointerGesture::Seek(f32_from_f64(fraction)),
-            });
-        });
-        // The release ends the drag and a cancel leaves it with no effect:
-        // every admitted motion has already sent its seek, as the canvas
-        // drag's motions did.
-        let on_drop = Callback::new(|_: DragPoint| {});
-        let on_cancel = Callback::new(|()| {});
-        gesture.arm(origin, DragHandlers::new(on_move, on_drop, on_cancel));
     };
     let track_style = format!(
         "top: calc({track_top_px}px * var(--player-scale)); height: calc({track_px}px * var(--player-scale)); background: {}; opacity: {TRACK_OPACITY}; border-radius: calc({track_radius_px}px * var(--player-scale));",
@@ -301,7 +437,9 @@ pub fn Scrubber() -> Element {
             },
             onpointerdown: on_pointerdown,
             onpointermove: on_pointermove,
+            onpointerup: on_pointerup,
             onpointerleave: on_pointerleave,
+            onlostpointercapture: on_lost_pointer_capture,
             if let Some(fraction) = hover_fraction {
                 // The time tip at the pointer's position. No frame and no
                 // chapter name ride it (design D4).
