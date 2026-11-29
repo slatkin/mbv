@@ -50,7 +50,7 @@ use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::queue_chooser_menu::QueueChooserMenuState;
 use crate::window::components::queue_header::QueueHeader;
 use crate::window::input::f32_from_f64;
-use crate::window::layout::{LayoutContribution, LayoutKey, LayoutReporter};
+use crate::window::layout::{LayoutContribution, LayoutKey, LayoutReporter, length_moved};
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
@@ -114,21 +114,28 @@ fn whole_rows(height: f32) -> usize {
 /// The list box's `onresize` handler (task 10.5, D5): the border box the event
 /// names is the box the rows fill, so its whole rows are the capacity the
 /// core's page keys read. It replaces the epoch-driven effect's client-rect
-/// read; the border box is already CSS pixels.
+/// read; the border box is already CSS pixels, and a height that moves by half
+/// a pixel or less reports nothing (D5).
 fn capacity_resize(
     key: LayoutKey,
     mut reporter: LayoutReporter,
+    mut last_height: Signal<Option<f32>>,
 ) -> impl FnMut(Event<ResizeData>) + 'static {
     move |event: Event<ResizeData>| {
         let Ok(border) = event.data().get_border_box_size() else {
             return;
         };
+        let height = f32_from_f64(border.height);
+        if !length_moved(last_height.cloned(), height) {
+            return;
+        }
+        last_height.set(Some(height));
         reporter.report_layout(
             key,
             LayoutContribution {
                 lists: vec![ListRows {
                     list: ListId::Queue,
-                    whole_rows: whole_rows(f32_from_f64(border.height)),
+                    whole_rows: whole_rows(height),
                 }],
             },
         );
@@ -154,7 +161,8 @@ pub fn QueuePanel() -> Element {
     // contribution.
     let mut reporter = consume_context::<LayoutReporter>();
     let capacity_key = use_hook(LayoutKey::next);
-    let capacity_resize = capacity_resize(capacity_key, reporter.clone());
+    let capacity_height: Signal<Option<f32>> = use_signal(|| None);
+    let capacity_resize = capacity_resize(capacity_key, reporter.clone(), capacity_height);
     use_drop(move || reporter.retract_layout(capacity_key));
 
     // The queue section travels as one handle (`share-gui-sections-by-rc`

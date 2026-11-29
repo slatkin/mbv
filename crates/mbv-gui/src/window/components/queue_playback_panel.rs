@@ -47,6 +47,7 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMar
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::input::f32_from_f64;
+use crate::window::layout::length_moved;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
@@ -96,8 +97,12 @@ fn stage_art(art: Option<&GuiArtRef>) -> Option<GuiArtRef> {
 /// The control row's scale (`gui-art-player-overlay` design D3, D4): the
 /// stage's measured height through [`player_scale`], written only when the
 /// value moves. This is the stage's `onresize` handler (D5): the border box
-/// the event names is the height the art takes, in CSS pixels.
-fn stage_scale_resize(mut scale: Signal<f32>) -> impl FnMut(Event<ResizeData>) + 'static {
+/// the event names is the height the art takes, in CSS pixels, and a height
+/// that moves by half a pixel or less writes nothing (D5).
+fn stage_scale_resize(
+    mut scale: Signal<f32>,
+    mut last_height: Signal<Option<f32>>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
     move |event: Event<ResizeData>| {
         let Ok(border) = event.data().get_border_box_size() else {
             return;
@@ -111,6 +116,10 @@ fn stage_scale_resize(mut scale: Signal<f32>) -> impl FnMut(Event<ResizeData>) +
         if stage_height <= 0.0 {
             return;
         }
+        if !length_moved(last_height.cloned(), stage_height) {
+            return;
+        }
+        last_height.set(Some(stage_height));
         let measured = player_scale(stage_height);
         if scale.peek().total_cmp(&measured).is_ne() {
             scale.set(measured);
@@ -138,7 +147,8 @@ pub fn QueuePlaybackPanel() -> Element {
     // the stage paints it as `--player-scale`, so the rows take at most a third
     // of the art.
     let stage_scale: Signal<f32> = use_signal(|| 1.0);
-    let stage_resize = stage_scale_resize(stage_scale);
+    let stage_height: Signal<Option<f32>> = use_signal(|| None);
+    let stage_resize = stage_scale_resize(stage_scale, stage_height);
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the playhead anchor's fact (design

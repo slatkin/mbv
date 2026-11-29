@@ -29,6 +29,7 @@ use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::channel::CoreLink;
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::input::f32_from_f64;
+use crate::window::layout::length_moved;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
@@ -468,7 +469,8 @@ pub fn Scrubber() -> Element {
 /// box. The border box the event names is the bar's size; the box's origin is
 /// the one fact a resize event does not carry, so the handler re-reads the
 /// mounted handle's client rect for it (D5's position non-goal keeps that read
-/// for the position). A row without a mounted handle stays unmeasured.
+/// for the position). A size that moves by half a pixel or less writes nothing
+/// (D5), and a row without a mounted handle stays unmeasured.
 fn bar_resize(
     mounted: Signal<Option<Event<MountedData>>>,
     mut bar: Signal<Option<HitRegion>>,
@@ -479,6 +481,12 @@ fn bar_resize(
         };
         let width = f32_from_f64(border.width);
         let height = f32_from_f64(border.height);
+        if let Some(held) = bar.cloned()
+            && !length_moved(Some(held.width), width)
+            && !length_moved(Some(held.height), height)
+        {
+            return;
+        }
         let mounted = mounted.cloned();
         spawn(async move {
             let Some(event) = mounted else {

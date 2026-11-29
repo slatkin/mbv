@@ -376,15 +376,24 @@ pub fn width_resize(mut width: Signal<f32>) -> impl FnMut(Event<ResizeData>) + '
             return;
         };
         let measured = f32_from_f64(border.width);
-        if (*width.peek() - measured).abs() > 0.5 {
+        if length_moved(Some(*width.peek()), measured) {
             width.set(measured);
         }
     }
 }
 
+/// Whether `measured` differs from the last length a measure reported by more
+/// than the 0.5 px dedupe (D5). `held` is `None` before the first measure, so
+/// the first measure always moves.
+#[must_use]
+pub fn length_moved(held: Option<f32>, measured: f32) -> bool {
+    held.is_none_or(|held| (held - measured).abs() > 0.5)
+}
+
 /// Whether `measured` differs from `held` by more than the 0.5 px dedupe (D5).
 fn size_moved(held: LayoutSize, measured: LayoutSize) -> bool {
-    (held.width - measured.width).abs() > 0.5 || (held.height - measured.height).abs() > 0.5
+    length_moved(Some(held.width), measured.width)
+        || length_moved(Some(held.height), measured.height)
 }
 
 #[cfg(test)]

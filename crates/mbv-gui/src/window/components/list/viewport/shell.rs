@@ -44,6 +44,7 @@ use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
 };
 use crate::window::input::f32_from_f64;
+use crate::window::layout::length_moved;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
@@ -214,18 +215,24 @@ where
 /// the one fact a resize event does not carry — comes from the mounted
 /// handle's client rect, re-read on the same event. The height reaches the
 /// list's scroll store, and the box the drag resolves against is that size at
-/// that origin.
+/// that origin. A height that moves by half a pixel or less writes nothing
+/// (D5).
 fn measured_height_resize(
     mounted: Signal<Option<Event<MountedData>>>,
     viewport: Signal<ListBox>,
     on_measure: Callback<f32>,
 ) -> impl FnMut(Event<ResizeData>) + 'static {
+    let mut last_height: Signal<Option<f32>> = use_signal(|| None);
     move |event: Event<ResizeData>| {
         let Ok(border) = event.data().get_border_box_size() else {
             return;
         };
         let width = f32_from_f64(border.width);
         let height = f32_from_f64(border.height);
+        if !length_moved(last_height.cloned(), height) {
+            return;
+        }
+        last_height.set(Some(height));
         on_measure.call(height);
         let mounted = mounted.cloned();
         let mut viewport = viewport;
