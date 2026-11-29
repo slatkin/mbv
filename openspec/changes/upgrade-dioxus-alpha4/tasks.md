@@ -101,7 +101,7 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
   `rg -n LayoutEpoch crates/mbv-gui/src` prints nothing, and `make checks PKG=mbv-gui` and
   `make test PKG=mbv-gui` pass. Add no test: the reveal asserts a position, which the test rules
   leave to the live check.
-- [ ] 3.5 In `docs/architecture/gui-client.md`'s gap table, remove "No `ResizeObserver`" and make
+- [x] 3.5 In `docs/architecture/gui-client.md`'s gap table, remove "No `ResizeObserver`" and make
   the container-query sentence name beta.6. In the skill's gap table, do the same and fix the
   root-context list (no `LayoutEpoch`). Verify: `rg -n -i 'ResizeObserver' docs
   .agents/skills/dioxus-native-blitz` shows no gap row.
