@@ -21,6 +21,17 @@ pub(crate) enum PointerKind {
     Up,
 }
 
+impl PointerKind {
+    /// The button this kind says is held: the primary button on a press, and
+    /// none on a motion or a release.
+    pub(crate) fn buttons(self) -> MouseEventButtons {
+        match self {
+            PointerKind::Move | PointerKind::Up => MouseEventButtons::None,
+            PointerKind::Down => MouseEventButtons::Primary,
+        }
+    }
+}
+
 /// The pointer event the shell builds for `x`/`y` in client coordinates, with
 /// the button `buttons` says is held.
 pub(crate) fn pointer(kind: PointerKind, x: f32, y: f32, buttons: MouseEventButtons) -> UiEvent {

@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use blitz_dom::Document as _;
-use blitz_traits::events::{MouseEventButtons, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
@@ -120,23 +119,14 @@ impl Fixture {
 
     /// Dispatch one Blitz pointer event at `x`/`y`.
     fn pointer(&mut self, kind: PointerKind, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer_event(kind, x, y));
+        self.doc
+            .handle_ui_event(pointer(kind, x, y, kind.buttons()));
     }
 
     /// The Queue column's saved width, as the drag's callback left it.
     fn saved_queue_width(&self) -> Option<f32> {
         self.store.dragged().queue
     }
-}
-
-/// The pointer event the shell builds for `x`/`y`, with the button the kind
-/// says is held.
-fn pointer_event(kind: PointerKind, x: f32, y: f32) -> UiEvent {
-    let buttons = match kind {
-        PointerKind::Move | PointerKind::Up => MouseEventButtons::None,
-        PointerKind::Down => MouseEventButtons::Primary,
-    };
-    pointer(kind, x, y, buttons)
 }
 
 /// One mounted divider on a container of the fixture's width.
