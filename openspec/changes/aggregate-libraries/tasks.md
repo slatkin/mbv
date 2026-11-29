@@ -1,5 +1,7 @@
 # Tasks
 
+**Guard: the TUI is out of scope.** No task touches `crates/mbv-tui/`, and no task adds or edits a TUI test. A core change must leave TUI behaviour identical: new core intents are inert unless the GUI calls them. If a task seems to need a TUI change, stop and report it; do not make it.
+
 ## 1. Config
 
 - [ ] 1.1 In `crates/mbv-config`, add the per-type aggregation setting (`aggregate_libraries` default true, `aggregate_name` default none) to `Config`, parse it from `[library.<type>]` in `parse.rs`, and write it in `save.rs` only when it differs from the default. Verify with `make test PKG=mbv-config`: an absent section yields the defaults, and a set value round-trips through save and parse.
@@ -35,7 +37,8 @@
 ## 7. Docs and gates
 
 - [ ] 7.1 Add *Aggregate destination* and *Member library* to `CONTEXT.md` with *Avoid* lines and extend the *Collection dropdown* entry. Verify by reading the entries against the spec's words.
-- [ ] 7.2 Run `make format`, `make checks`, `make test` and `make check-code-file-lines`; fix every red gate.
+- [ ] 7.2 Verify `git diff main --stat` lists no path under `crates/mbv-tui/`, and that `make test PKG=mbv-tui` passes with no TUI test changed.
+- [ ] 7.3 Run `make format`, `make checks`, `make test` and `make check-code-file-lines`; fix every red gate.
 
 ## Workflow follow-up
 
