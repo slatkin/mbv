@@ -1,0 +1,91 @@
+# Proposal
+
+## Why
+
+The GUI Client won. The TUI Client stays as a parked artifact: it must still build and run, but this
+repository no longer develops it. Carrying it costs four crates, the TuiRealm, ratatui, crossterm,
+ratatui-image, and tui-scrollbar dependency trees, the pinned-panel and Pin swap machinery in the
+Owner, a TUI half in about 40 specs, and a TUI gate in every make target and CI job. None of that
+serves the GUI. The TUI moves to its own repository, where it depends on this repository's crates at
+a pinned revision and updates only when it wants to.
+
+## What Changes
+
+- **BREAKING (packaging)**: the release no longer ships `mbv-tui`. The tarball, the `.deb`, and the
+  Arch packages carry `mbv`, `mbv-owner`, and `mbvd`.
+- New: a separate repository `mbv-tui` holds the crates `mbv-tui`, `mbv-components`, `mbv-render`, and
+  `mbv-tui-support`, with their history. It depends on this repository's crates by git revision. This
+  change creates it as a local checkout. Publishing it is not part of this change.
+- Removed from this repository: those four crates, their docs (`docs/architecture/tui-frontend.md`,
+  `interactive-tui-component-map.md`, `interactive-surface-ledger.md`, `crates/mbv-tui/AGENTS.md`),
+  and the TUI-only specs.
+- **BREAKING (wire)**: the ctrl protocol bumps from v10 to v11. Pin swap leaves the wire: the
+  `swap-panel` Owner action, the `SwapPrepare` and `SwapQuit` events, the `SwapPrepared` command, and
+  the `pin-swap` and `pinned-surface` Hello capabilities. A TUI built against v10 cannot attach to a
+  v11 Owner. It updates its pin.
+- Removed from the Owner and the Tray: Pin swap, Unpin, the pinned-panel toggle on a Tray left click,
+  and the Owner's hold on a sibling `mbv-tui` program. The Open launch (Tray Open, which starts `mbv`)
+  stays, on the same launch slot and admission token.
+- Removed: the CLI of a Client from this repository. The flags `-q`, `--pin`, `--toggle`,
+  `--swap-panel`, `--open`, and `--help` belong to the TUI repository. `mbv` and `mbv-owner` gain no
+  flag. The Owner keeps accepting an Owner-action connection for `open`.
+- Removed from configuration: the TUI-only `[panel]` keys `width`, `width_expanded`, `terminal`, and
+  `pin_terminal`, the TUI launch state, and the TUI UI-state reset. Saving the config keeps keys it
+  does not own.
+- Changed: specs, `CONTEXT.md`, `AGENTS.md`, `README.md`, the Makefile, CI, and the packaging files
+  stop naming the TUI as a Client of this repository.
+- Not changed: `mbv-client-core`, `mbv-surfaces`, `mbv-ui-model`, `mbv-ui-msg`, and the geometry types
+  in them. They keep their TUI-shaped items until a later change reshapes them around the GUI. The
+  census of those items is in `design.md`.
+
+Depends on: `add-gui-pin-window` lands first. It gives the GUI its own dock, so the repository never
+has a release without a way to pin. It also keeps the `[panel]` keys `side`, `reserve`, the gutters,
+and the accent, which this change does not remove.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+Every entry is a delta spec under `specs/`. The exact removed and modified requirement headers are
+in each delta. The capabilities that leave whole are marked (whole).
+
+- `pin-swap` (whole): Pin, Unpin, and `--swap-panel` leave. Open keeps its launch rules and moves to
+  `owner-actions`.
+- `panel-mode` (whole): the terminal Panel modes leave.
+- `tui-launch-state` (whole) and `tui-state-reset` (whole): the TUI snapshot and its reset leave.
+- `interactive-component-framework` (whole) and `mouse-input` (whole): the TuiRealm component
+  framework and terminal mouse capture leave.
+- `pill-selector-presentation` (whole), `dimmed-backdrop-images` (whole), `library-list-columns`
+  (whole), `library-hero-overlay` (whole), `queue-artwork-title-overlay` (whole), and
+  `right-panel-arrangements` (whole): terminal presentation that the GUI restates in `gui-client`.
+- `pinned-launch`: the pinwin program launch, `--pin`, `--toggle`, and the TUI-only `[panel]` keys
+  leave. The `mbv.desktop` rule stays.
+- `owner-actions`: the `mbv-tui` CLI flags leave. The Open action, the connection rule, and the Tray
+  rule stay.
+- `owner-program`: the Owner launches only `mbv`, and ships beside `mbv` and `mbvd`.
+- `local-daemon-tray`: the left click does nothing.
+- `ctrl-protocol` and `ctrl-protocol-conformance`: the v11 bump and the removed Pin swap wire items.
+- `daemon-lifecycle`: the TUI wording, the Pin swap admission exception, and the `-d` and
+  `--connect-daemon` flag scenarios leave. The Open launch keeps its exception.
+- About 60 more specs that name the TUI as a Client or describe a terminal presentation: reworded,
+  trimmed, or removed by the spec sweep in `design.md` (D11). `spec-sweep.md` holds its input.
+
+## Impact
+
+- Code: `crates/mbv-tui`, `crates/mbv-components`, `crates/mbv-render`, and `crates/mbv-tui-support`
+  are removed. `crates/mbv-owner`, `crates/mbv-daemon`, `crates/mbv-desktop`, `crates/mbv-ctrl`,
+  `crates/mbv-remote-player`, `crates/mbv-config`, and `crates/mbv-client-core` lose their Pin swap,
+  pinned-panel, and TUI-launch code.
+- Protocol: `protocol/ctrl/v11/` opens. `protocol/ctrl/v10/` stays as the record of v10.
+- Dependencies: the lockfile drops `ratatui`, `crossterm`, `tuirealm`, `ratatui-image`, and
+  `tui-scrollbar`.
+- Build: `Cargo.toml` members and default members, the Makefile install, uninstall, run, and build
+  targets, `.github/workflows/build.yml`, `PKGBUILD`, `PKGBUILD-git`, and `contrib/`.
+- Docs: `CONTEXT.md` terms for the TUI Client, Pin swap, the Pinned panel, Pin terminal, Panel gutter,
+  Panel mode, and TUI launch state; `AGENTS.md`; `README.md`; `docs/recipes.md`; the ADRs stay as
+  history.
+- Users: the next release has no `mbv-tui`. Anyone who wants it builds the TUI repository.
