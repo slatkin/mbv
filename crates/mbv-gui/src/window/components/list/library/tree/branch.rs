@@ -10,8 +10,8 @@
 //! from the row's own [`TreeExtra::Item`], so a filter's re-count reaches the
 //! paint without a second walk. The row's fill lives on the hover host as
 //! `--row-fill` (gui-row-hover-actions design D2), so the row button and the
-//! controls that cover its trailing end paint the same fill, with the
-//! precedence picked, open, and group (design D7). The group's last row paints
+//! controls that cover its trailing end paint the same fill, with the shared
+//! fill precedence; an open row paints no fill of its own (design D7). The group's last row paints
 //! the divider its parent gave up (design D2).
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the

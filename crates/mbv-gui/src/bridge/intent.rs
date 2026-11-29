@@ -60,7 +60,8 @@ pub enum GuiListAct {
     Press(GuiRowKey),
     /// A double-click on the row: it runs the row's activate path.
     Activate(GuiRowKey),
-    /// A press on the row's open control, with the state the window wants.
+    /// A press on the row's open control or a double-click on a tree parent,
+    /// with the state the window wants.
     Toggle(GuiRowKey, bool),
     /// A right press on the row: it opens the row's context menu.
     Menu(GuiRowKey),
