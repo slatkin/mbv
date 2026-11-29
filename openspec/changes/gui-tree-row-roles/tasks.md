@@ -132,14 +132,14 @@ carries over.
 
 ## 7. Docs
 
-- [ ] 7.1 In `docs/architecture/gui-client.md`, replace the tree-row and guide text with the
+- [x] 7.1 In `docs/architecture/gui-client.md`, replace the tree-row and guide text with the
   rails, the group, the branch row and its swatch, the leaf well, and the host painters that
   paint them, for the Music, Shows, and Playlists trees. Add a row to the "Blitz gaps" table: an
   inset `box-shadow` averages the corner radii and needs an alpha colour for a soft edge;
   handling: solid 1 px edge lines (design R1). Verify: `rg -n "Leaf well|averages"
   docs/architecture/gui-client.md` prints the new text, and `rg -n "indent guide" docs` prints
   nothing.
-- [ ] 7.2 In `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`, replace
+- [x] 7.2 In `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`, replace
   `TreeGuide` in the shared-part list with `TreeRail`, and in
   `docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md` replace any `TreeRow` or
   `TreeGuide` with the host painters. In `CONTEXT.md`, add one sentence to *Tree list* that names
