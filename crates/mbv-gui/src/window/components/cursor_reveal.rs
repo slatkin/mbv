@@ -8,27 +8,19 @@
 //!
 //! the former client effects queried the pane for its cursor row; Blitz exposes no
 //! descendant query, so the mounted row reveals itself. The effect reads the
-//! cursor fact, the layout epoch (the `ResizeObserver` the former effect
-//! watched), and the mounted handle, and writes no signal it reads.
+//! cursor fact and the mounted handle, and writes no signal it reads: a row
+//! reveals itself on mount and whenever the cursor lands on it.
 
 use dioxus_native::prelude::*;
 
-use crate::window::layout::LayoutEpoch;
-
 /// Hand one cursor-painting row its mounted handle and keep it in view: the
 /// `use_effect` scrolls the row to `block: 'nearest', inline: 'nearest'`
-/// whenever the cursor lands on it or the layout changes, as the former client
-/// `row.scrollIntoView({ block: 'nearest' })` did. A test host provides no
-/// [`LayoutEpoch`], and the reveal then follows the mount and the cursor
-/// alone.
+/// whenever the cursor lands on it, as the former client
+/// `row.scrollIntoView({ block: 'nearest' })` did.
 #[must_use]
 pub fn cursor_reveal(cursor: bool) -> Signal<Option<Event<MountedData>>> {
     let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    let epoch = try_consume_context::<LayoutEpoch>().map(|epoch| epoch.0);
     use_effect(use_reactive(&(cursor,), move |(cursor,)| {
-        if let Some(epoch) = epoch {
-            let _epoch = epoch.cloned();
-        }
         if !cursor {
             return;
         }
