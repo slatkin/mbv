@@ -50,7 +50,7 @@ use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 
 mod branch;
-mod geometry;
+pub(super) mod geometry;
 mod leaf;
 mod paint;
 mod rows;

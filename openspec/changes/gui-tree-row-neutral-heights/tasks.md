@@ -29,7 +29,7 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 
 ## 3. Tree look leaves the base (finding 2)
 
-- [ ] 3.1a Create `list/library/tree/geometry.rs` (branch 42, leaf 28, swatch size); point
+- [x] 3.1a Create `list/library/tree/geometry.rs` (branch 42, leaf 28, swatch size); point
   `list/library/heights.rs` at it. Verify: `rg -n "LEAF_BUTTON_PX|TREE_(BRANCH|LEAF)_ROW_HEIGHT"` prints
   only `geometry.rs` and its uses.
 - [x] 3.1b Move `list/host/branch.rs` to `list/library/tree/branch.rs`, reading `geometry.rs` and
