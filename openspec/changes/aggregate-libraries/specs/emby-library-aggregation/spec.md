@@ -6,6 +6,13 @@ Lets the GUI Client present several Emby libraries of one collection type as one
 
 ## ADDED Requirements
 
+### Requirement: The TUI Client is unchanged
+The TUI Client SHALL keep one tab per Emby library and SHALL ignore the aggregation settings. Aggregation SHALL apply to the GUI Client only.
+
+#### Scenario: TUI ignores the settings
+- **WHEN** two Music libraries are visible and aggregation for Music is on
+- **THEN** the TUI shows one tab per library, as before this change
+
 ### Requirement: Aggregation settings per collection type
 Each Emby collection type's `[library.<type>]` config section SHALL accept `aggregate_libraries` (a boolean, default on) and `aggregate_name` (text, default the collection type name). An absent or unreadable value SHALL take its default. The settings SHALL be written back with the other library settings.
 
@@ -18,15 +25,11 @@ Each Emby collection type's `[library.<type>]` config section SHALL accept `aggr
 - **THEN** Movies libraries are not aggregated
 
 ### Requirement: Membership
-In the GUI Client, a type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. A library with no collection type SHALL NOT aggregate. With one visible eligible library the setting SHALL have no effect: that library keeps its own tab and its own name.
+In the GUI Client, a type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library with no collection type SHALL NOT aggregate.
 
 #### Scenario: Two music libraries aggregate
 - **WHEN** two visible Music libraries exist and aggregation for Music is on
 - **THEN** one Music destination holds both
-
-#### Scenario: One library is unaffected
-- **WHEN** one visible Movies library exists and aggregation for Movies is on
-- **THEN** that library keeps its own tab and name
 
 #### Scenario: A hidden library is not a member
 - **WHEN** a Music library is named in `hidden_libraries`
@@ -36,13 +39,20 @@ In the GUI Client, a type's libraries SHALL form one aggregate destination only 
 - **WHEN** two mixed-content libraries have no collection type
 - **THEN** each keeps its own tab
 
-#### Scenario: Membership changes at runtime
-- **WHEN** the user hides one of two aggregated libraries while mbv runs
-- **THEN** the destination reverts to that one library's own tab and shows no member selector, with no manual refresh
-
 #### Scenario: Aggregation off keeps one tab per library
 - **WHEN** aggregation for Music is off and two Music libraries are visible
 - **THEN** each library has its own tab as before this change
+
+### Requirement: Single and feed-view libraries are unaffected
+A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. With one visible eligible library of a type the setting SHALL have no effect: that library keeps its own tab and its own name. A membership change while mbv runs SHALL take effect without a manual refresh.
+
+#### Scenario: One library is unaffected
+- **WHEN** one visible Movies library exists and aggregation for Movies is on
+- **THEN** that library keeps its own tab and name
+
+#### Scenario: Membership changes at runtime
+- **WHEN** the user hides one of two aggregated libraries while mbv runs
+- **THEN** the destination reverts to that one library's own tab and shows no member selector
 
 ### Requirement: One tab per aggregate destination
 An aggregate destination SHALL have one tab in the GUI, labelled with the type's `aggregate_name`. The tab SHALL sit at the position of its first member library in the Emby library order. The tab strip and the Mini destination dropdown SHALL show the aggregate name and no member library name. Tab positions SHALL stay count-aware, so Emby, Audiobookshelf and Feeds positions never collide.

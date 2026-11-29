@@ -21,6 +21,9 @@ by library ID. An album-only library is already one implicit group (commit
 - Leave the core's tab model, tab count and tab positions untouched.
 
 **Non-Goals:**
+- **The TUI.** No file under `crates/mbv-tui/` changes, no TUI test is added or
+  edited, and no core change may alter TUI behaviour. A core intent added for the
+  GUI is inert unless the GUI calls it.
 - No Settings screen entries for the two keys; they are config-file keys.
 - No change to Audiobookshelf or Feeds destinations.
 

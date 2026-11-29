@@ -11,6 +11,9 @@ album-only config shows one pill named after the library.
 
 ## What Changes
 
+- **Out of scope: the TUI.** The TUI Client is unchanged. No `mbv-tui` file, no
+  TUI test and no TUI behaviour changes in this change. The TUI keeps one tab per
+  library and ignores the new settings.
 - Add two settings to each Emby collection type's section `[library.<type>]`:
   `aggregate_libraries` (default `true`) and `aggregate_name` (default: the
   collection type, for example `music`).
@@ -56,6 +59,7 @@ album-only config shows one pill named after the library.
 - `mbv-config`: parse, save and defaults for the new keys.
 - `mbv-gui`: destination membership, tab frames, the Collection dropdown for
   aggregated destinations, the union projection, launch identity.
+- `mbv-tui`: no change, by design.
 - `mbv-client-core`: only the Client-neutral intents the GUI needs (a
   per-library album-only music shape, route by the item's own library, the
   item's own library as the navigation target). No tab or tab-count change.
