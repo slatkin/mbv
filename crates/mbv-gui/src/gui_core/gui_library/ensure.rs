@@ -196,7 +196,7 @@ impl GuiDestinationLoads for MusicLoads {
     /// pass that opened a member ends here, so the members' album fetches
     /// start on later passes, one at a time.
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if super::aggregate::members(app, self.lib_idx).len() <= 1 {
+        if super::aggregate::aggregate_members(app, self.lib_idx).is_none() {
             return GuiStepOutcome::Continue;
         }
         let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
@@ -285,10 +285,15 @@ impl GuiDestinationLoads for ShowsLoads {
             // Each checked member settles its own All series root, one member
             // per pass, so two member roots never load together and a member
             // whose root already rests in All is left alone.
-            if super::shows_aggregate::ensure_checked_member_root(app, gui, self.lib_idx) {
-                return GuiStepOutcome::LoadStarted;
-            }
-            return GuiStepOutcome::Continue;
+            return if super::shows_aggregate::ensure_checked_member_shows_root(
+                app,
+                gui,
+                self.lib_idx,
+            ) {
+                GuiStepOutcome::LoadStarted
+            } else {
+                GuiStepOutcome::Continue
+            };
         }
         if super::shows_projection::shows_root_needs_load(app, self.lib_idx) {
             super::tv::load_shows_root(app, self.lib_idx);

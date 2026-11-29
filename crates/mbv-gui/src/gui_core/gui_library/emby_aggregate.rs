@@ -97,7 +97,7 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
 /// library has no members to select.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn is_member_aggregate(app: &App, lead: usize) -> bool {
-    aggregate::members(app, lead).len() > 1
+    aggregate::aggregate_members(app, lead).is_some()
         && app.emby_library_collection_type(lead) != Some("music")
 }
 
@@ -120,6 +120,20 @@ pub(in crate::gui_core::gui_library) fn checked_members(
                     .is_some_and(|id| keys.iter().any(|key| key == id))
             })
             .collect(),
+    }
+}
+
+/// The libraries the destination at `lead` reads (design D4): the checked
+/// members of an aggregate, else the destination's own library.
+pub(in crate::gui_core::gui_library) fn scope_members(
+    app: &App,
+    gui: &GuiClientState,
+    lead: usize,
+) -> Vec<usize> {
+    if is_member_aggregate(app, lead) {
+        checked_members(app, gui, lead)
+    } else {
+        vec![lead]
     }
 }
 

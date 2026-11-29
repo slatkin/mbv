@@ -336,8 +336,7 @@ struct MusicSource<'a> {
 /// landed or the library holds no group — selects nothing, so the frame path
 /// starts no fetch until the list lands.
 fn music_sources<'a>(app: &'a App, lib_idx: usize, set: &GuiCollectionSet) -> Vec<MusicSource<'a>> {
-    let members = super::aggregate::members(app, lib_idx);
-    if members.len() > 1 {
+    if let Some(members) = super::aggregate::aggregate_members(app, lib_idx) {
         return members
             .into_iter()
             .filter_map(|member| {

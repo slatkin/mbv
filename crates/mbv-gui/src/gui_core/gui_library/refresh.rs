@@ -99,11 +99,7 @@ impl GuiCore {
 /// destination, else the destination's own library. The single-library answer
 /// is the one-element list every refresh path has always used.
 fn refreshed_members(app: &App, gui: &GuiClientState, lib_idx: usize) -> Vec<usize> {
-    if emby_aggregate::is_member_aggregate(app, lib_idx) {
-        emby_aggregate::checked_members(app, gui, lib_idx)
-    } else {
-        vec![lib_idx]
-    }
+    emby_aggregate::scope_members(app, gui, lib_idx)
 }
 
 /// The Shows destination's refresh busy fact (design D7): the All view's

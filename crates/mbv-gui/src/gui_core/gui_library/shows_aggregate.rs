@@ -53,18 +53,14 @@ pub(in crate::gui_core::gui_library) fn shelf_new_loading(
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> bool {
-    match shelf_library_ids(app, gui, lib_idx) {
-        None => app.emby_library_id(lib_idx).is_some_and(|library_id| {
-            !gui.shows_new
-                .get(library_id)
-                .is_some_and(GuiSectionRequest::is_landed)
-        }),
-        Some(ids) => ids.iter().any(|library_id| {
-            !gui.shows_new
-                .get(library_id)
-                .is_some_and(GuiSectionRequest::is_landed)
-        }),
-    }
+    let ids = shelf_library_ids(app, gui, lib_idx)
+        .or_else(|| app.emby_library_id(lib_idx).map(|id| vec![id.to_string()]))
+        .unwrap_or_default();
+    ids.iter().any(|library_id| {
+        !gui.shows_new
+            .get(library_id)
+            .is_some_and(GuiSectionRequest::is_landed)
+    })
 }
 
 /// Start the next checked member's All series root load (design D4, task 5.2):
@@ -79,7 +75,7 @@ pub(in crate::gui_core::gui_library) fn shelf_new_loading(
 /// member's state neither blocks nor re-asks another. One member starts per
 /// pass, in catalog order, so two member roots never load together. Returns
 /// whether a member's load started.
-pub(in crate::gui_core::gui_library) fn ensure_checked_member_root(
+pub(in crate::gui_core::gui_library) fn ensure_checked_member_shows_root(
     app: &mut App,
     gui: &GuiClientState,
     lead: usize,

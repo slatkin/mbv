@@ -7,7 +7,6 @@
 
 use mbv_config::GuiGroupPick;
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::browse::BrowseLevel;
 
 use super::aggregate::{aggregate_members, member_scopes};
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
@@ -282,26 +281,6 @@ fn spawn_group_albums_fetch(
 /// its groups (change `aggregate-libraries` design D3).
 pub(super) struct GuiMusicCollectionSite(pub(super) usize);
 
-/// One Music destination's collection catalog (design D3): a single library's
-/// groups, or an aggregate destination's member libraries.
-enum MusicCatalog<'a> {
-    Groups(&'a BrowseLevel),
-    Libraries { app: &'a App, members: Vec<usize> },
-}
-
-impl MusicCatalog<'_> {
-    /// Whether the catalog holds the collection `key`: a group id or a member
-    /// library id.
-    fn holds(&self, key: &str) -> bool {
-        match self {
-            Self::Groups(level) => level.items.iter().any(|group| group.id == key),
-            Self::Libraries { app, members } => members
-                .iter()
-                .any(|member| app.emby_library_id(*member).is_some_and(|id| id == key)),
-        }
-    }
-}
-
 impl GuiCollectionSite for GuiMusicCollectionSite {
     fn noun(&self) -> GuiCollectionNoun {
         GuiCollectionNoun::Groups
@@ -316,16 +295,21 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        let catalog = if let Some(members) = aggregate_members(app, self.0) {
-            MusicCatalog::Libraries { app, members }
+        // A single library's groups, or an aggregate destination's member
+        // libraries (design D3): the keys a group id or a member library id.
+        let keys: Vec<&str> = if let Some(members) = aggregate_members(app, self.0) {
+            members
+                .into_iter()
+                .filter_map(|member| app.emby_library_id(member))
+                .collect()
         } else {
             let level = super::launch::music_group_level(app, self.0)?;
             if level.loading {
                 return None;
             }
-            MusicCatalog::Groups(level)
+            level.items.iter().map(|group| group.id.as_str()).collect()
         };
-        Some(move |key: &str| catalog.holds(key))
+        Some(move |key: &str| keys.contains(&key))
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {

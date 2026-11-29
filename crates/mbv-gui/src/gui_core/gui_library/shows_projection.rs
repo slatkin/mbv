@@ -383,12 +383,11 @@ impl GuiCore {
         lib_idx: usize,
         view: GuiLibraryView,
     ) -> Option<GuiCollections> {
-        let aggregate = super::emby_aggregate::is_member_aggregate(&self.app, lib_idx);
         let scoped = matches!(
             view,
             GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming
         );
-        (aggregate && scoped).then(|| {
+        (scoped && super::emby_aggregate::is_member_aggregate(&self.app, lib_idx)).then(|| {
             super::collection_command::collections(
                 &self.app,
                 &self.gui,
@@ -620,16 +619,12 @@ pub(crate) fn shows_root_holds_series(
 /// are never fabricated from an absent level; an unchecked member's state
 /// never holds the list back.
 fn shows_list_loading(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
-    if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
-        return super::emby_aggregate::checked_members(app, gui, lib_idx)
-            .into_iter()
-            .any(|member| {
-                app.emby_library_level(member)
-                    .is_none_or(|level| level.loading)
-            });
-    }
-    app.emby_library_level(lib_idx)
-        .is_none_or(|level| level.loading)
+    super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .any(|member| {
+            app.emby_library_level(member)
+                .is_none_or(|level| level.loading)
+        })
 }
 
 /// The series the Shows Hero shows (design D12): the stored selection while
@@ -710,13 +705,10 @@ pub(crate) fn shows_item(
         GuiLibraryView::Upcoming => return None,
         GuiLibraryView::All => {}
     }
-    if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
-        for member in super::emby_aggregate::checked_members(app, gui, lib_idx) {
-            if let Some(item) = nav_stack_item(app, member, item_id) {
-                return Some(item.clone());
-            }
-        }
-    } else if let Some(item) = nav_stack_item(app, lib_idx, item_id) {
+    if let Some(item) = super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .find_map(|member| nav_stack_item(app, member, item_id))
+    {
         return Some(item.clone());
     }
     // A season is a folder item the Hero's season buttons name: the shared
