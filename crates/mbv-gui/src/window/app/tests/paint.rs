@@ -454,6 +454,10 @@ fn non_finite_geometry(scene: &Scene) -> Vec<String> {
                 finite_affine(&mut fault, "transform", cmd.transform);
                 finite_path(&mut fault, "clip", &cmd.clip);
             }
+            RenderCommand::PushMaskLayer(cmd) => {
+                finite_affine(&mut fault, "transform", cmd.transform);
+                finite_path(&mut fault, "clip", &cmd.clip);
+            }
             RenderCommand::PopLayer => {}
             RenderCommand::Stroke(cmd) => {
                 finite_affine(&mut fault, "transform", cmd.transform);
@@ -491,11 +495,17 @@ fn non_finite_geometry(scene: &Scene) -> Vec<String> {
             }
             RenderCommand::BoxShadow(cmd) => {
                 finite_affine(&mut fault, "transform", cmd.transform);
-                finite(&mut fault, "rect x0", cmd.rect.x0);
-                finite(&mut fault, "rect y0", cmd.rect.y0);
-                finite(&mut fault, "rect x1", cmd.rect.x1);
-                finite(&mut fault, "rect y1", cmd.rect.y1);
-                finite(&mut fault, "radius", cmd.radius);
+                finite(&mut fault, "rect x0", cmd.box_shape.rect.x0);
+                finite(&mut fault, "rect y0", cmd.box_shape.rect.y0);
+                finite(&mut fault, "rect x1", cmd.box_shape.rect.x1);
+                finite(&mut fault, "rect y1", cmd.box_shape.rect.y1);
+                let radii = cmd.box_shape.radii;
+                finite_vec(&mut fault, "top left radius", radii.top_left);
+                finite_vec(&mut fault, "top right radius", radii.top_right);
+                finite_vec(&mut fault, "bottom right radius", radii.bottom_right);
+                finite_vec(&mut fault, "bottom left radius", radii.bottom_left);
+                finite_vec(&mut fault, "offset", cmd.offset);
+                finite(&mut fault, "spread", cmd.spread);
                 finite(&mut fault, "std dev", cmd.std_dev);
             }
         }
@@ -508,6 +518,7 @@ fn kind(command: &RenderCommand) -> &'static str {
     match command {
         RenderCommand::PushLayer(_) => "PushLayer",
         RenderCommand::PushClipLayer(_) => "PushClipLayer",
+        RenderCommand::PushMaskLayer(_) => "PushMaskLayer",
         RenderCommand::PopLayer => "PopLayer",
         RenderCommand::Stroke(_) => "Stroke",
         RenderCommand::Fill(_) => "Fill",

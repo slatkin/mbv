@@ -16,8 +16,8 @@
 //! write is the no-op the reporter's dedup expects, and nothing measures
 //! again. So the launch copy, which is the one place that knows a resolve
 //! happened, carries the fact on the frame ([`frame_carries_change`]): the
-//! drain bumps the epoch for exactly the frames that resolved a change, a
-//! viewport change, or a resolve a hit test needed early. A measure that finds
+//! drain bumps the epoch for exactly the frames that resolved a change or a
+//! viewport change. A measure that finds
 //! nothing new writes nothing, so the next frame carries no change and the
 //! window settles. Each container's effect reads the epoch and measures its box
 //! through `MountedData`'s client rect, which is already CSS pixels (the taffy
@@ -58,15 +58,22 @@ impl LayoutEpoch {
     }
 }
 
-/// Whether the document holds a tree change no resolve has applied yet (D9,
-/// gap `G-Hit`): every mutation inserts damage on the changed node's parent and
-/// flags the ancestors (`Node::mark_damaged`), and a resolve rebuilds the paint
-/// trees of the damaged subtrees and clears both, so the root's flags are the
-/// document's own record of an applied-but-unresolved change.
+/// Whether the document holds a tree change no resolve has applied yet (D9):
+/// every mutation inserts damage on the changed node's parent and flags the
+/// ancestors (`Node::mark_damaged`), and an attribute a restyle owns (`style`,
+/// `class`, a CSS custom property) only flags the ancestors dirty for the
+/// style traversal (`Node::mark_ancestors_dirty`). A resolve rebuilds the paint
+/// trees of the damaged subtrees and clears both flags as it visits them, so
+/// the root's flags are the document's own record of an
+/// applied-but-unresolved change.
 #[must_use]
 pub fn carries_unresolved_change(document: &BaseDocument) -> bool {
     let root = document.root_node();
-    root.has_damaged_descendants() || root.damage().is_some_and(|damage| !damage.is_empty())
+    root.has_damaged_descendants()
+        || root.damage().is_some_and(|damage| !damage.is_empty())
+        || document
+            .try_root_element()
+            .is_some_and(blitz_dom::Node::has_dirty_descendants)
 }
 
 /// The layout size a window shows at `surface` physical pixels and `scale`, in
@@ -181,17 +188,11 @@ pub fn apply_viewport_size(document: &mut DioxusDocument, size: ViewportSize, la
 /// would be taken by that frame and the change it stood for would never be
 /// measured. The three facts are the document's unresolved tree change (every
 /// mutation, from a section batch, a divider step, a width reset, a remount, or
-/// a net answer that reaches the tree), a viewport change ([`super::channel::
-/// WindowEvent::Viewport`], which Blitz applies without touching the tree), and
-/// a resolve the hit-test gap needed early (`G-Hit`), which applied a change no
-/// frame has reported yet.
+/// a net answer that reaches the tree) and a viewport change ([`super::channel::
+/// WindowEvent::Viewport`], which Blitz applies without touching the tree).
 #[must_use]
-pub fn frame_carries_change(
-    document: &BaseDocument,
-    viewport_changed: bool,
-    resolved_early: bool,
-) -> bool {
-    viewport_changed || resolved_early || carries_unresolved_change(document)
+pub fn frame_carries_change(document: &BaseDocument, viewport_changed: bool) -> bool {
+    viewport_changed || carries_unresolved_change(document)
 }
 
 /// One presented frame's layout facts (D10, D12): the launch copy reports

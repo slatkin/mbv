@@ -259,7 +259,7 @@ impl MeasuringWindow {
     fn present_frame(&mut self) {
         let changed = {
             let document = self.doc.inner.borrow();
-            frame_carries_change(&document, self.viewport_changed, false)
+            frame_carries_change(&document, self.viewport_changed)
         };
         self.viewport_changed = false;
         self.doc.inner.borrow_mut().resolve(0.0);
@@ -507,7 +507,7 @@ impl ImageWindow {
     fn present_frame(&mut self) {
         let changed = {
             let document = self.doc.inner.borrow();
-            frame_carries_change(&document, false, false) || self.loads.take()
+            frame_carries_change(&document, false) || self.loads.take()
         };
         self.doc.inner.borrow_mut().resolve(0.0);
         let epoch = self.epoch;
