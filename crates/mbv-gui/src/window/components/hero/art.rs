@@ -3,7 +3,8 @@
 //! artboard's dark bezel with its rounded corners — and a landscape box takes
 //! the larger share of the row beside the text column, dropping above the
 //! text when the Hero is too narrow (the detail block's wrap rule, kept).
-//! Square and portrait keep their 300 px box.
+//! Square and portrait keep their 300 px width. Once art paints, it fills
+//! that width instead of shrinking to the image file's own pixel count.
 //!
 //! `attr` names the destination's own attributes (`data-library-shows-hero-art`),
 //! so a destination's tests keep their hook.
@@ -16,25 +17,24 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
-use crate::window::natural_size::NaturalSizeBounds;
 use crate::window::theme::canvas_var;
 
 /// The canvas's box width, in CSS pixels: the Music Hero's 300 px side,
 /// which the portrait and square arms keep.
 const ART_WIDTH: f32 = 300.0;
 
-/// The box height per arm, in CSS pixels: the aspect the artwork shape gives
-/// a 300 px side. A landscape arm ignores it, painting its flex share
-/// instead.
+/// The box height per arm while art loads, in CSS pixels: the aspect the
+/// artwork shape reserves. Paintable art takes its height from its own aspect
+/// at the arm's width.
 const ART_HEIGHT: [f32; 3] = [
     169.0, // landscape
     300.0, // square
     450.0, // portrait
 ];
 
-/// The tallest a landscape still paints, in CSS pixels: its box hugs the
-/// 16:9 aspect up to this height, so a wide window never grows the still
-/// without bound.
+/// The tallest a landscape reserve grows while art loads, in CSS pixels. The
+/// cap holds only the empty reserve; a painted still fills its arm's width and
+/// takes its height from the image's aspect.
 const BAND_MAX_HEIGHT: f32 = 360.0;
 
 /// The landscape box's flex basis, in CSS pixels: the larger share of the row
@@ -90,11 +90,10 @@ fn band(shape: GuiArtShapeFrame) -> bool {
     shape == GuiArtShapeFrame::Landscape
 }
 
-/// Whether a loaded image sizes its own box: the frame hugs the image (never
-/// above its natural size) instead of holding a fixed art box around a
-/// smaller picture, so the bezel stays a thin, even stroke on every side. A
-/// landscape box keeps its 16:9 flex share only while no image is loaded.
-fn hugs(art: Option<&GuiArtRef>) -> bool {
+/// Whether the reference names paintable art: an image or the placeholder
+/// fills the box the shape reserves. Only a loading reference keeps the
+/// empty reserve box.
+fn paintable(art: Option<&GuiArtRef>) -> bool {
     art.is_some_and(|art| *art != GuiArtRef::Loading)
 }
 
@@ -125,7 +124,7 @@ fn box_attrs(
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
     let band = band(props.shape);
-    let hugs = hugs(props.art.as_ref());
+    let paintable = paintable(props.art.as_ref());
     let art_height = ART_HEIGHT[height_index(props.shape)];
 
     // The root's placement in the detail block's wrapped row (design D2): the
@@ -137,21 +136,25 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         "position: relative; flex: none;".to_owned()
     };
 
-    // The inset frame's width (design D2): the landscape frame fills its
-    // flex share; the square and portrait frames wrap their box.
+    // The inset frame's width: the landscape frame fills its flex share; the
+    // square and portrait frames keep the 300 px art width plus their 2 px
+    // bezel on both sides. A loaded image fills this frame instead of stopping
+    // at its own pixel count, so a low-resolution still does not shrink inside
+    // the Hero.
     let mut frame = FRAME_STYLE.to_owned();
-    if hugs {
-        let _ = write!(frame, " width: fit-content; max-width: 100%;");
-    } else if band {
+    if band {
         let _ = write!(frame, " width: 100%;");
+    } else {
+        let _ = write!(frame, " width: {}px; max-width: 100%;", ART_WIDTH + 4.0);
     }
 
-    // The art area's own sizing inside the frame: the landscape area holds
-    // the 16:9 aspect up to the band's height cap; a square or portrait area
-    // keeps its fixed box, or hugs the image.
+    // The art area's own sizing inside the frame. While art loads, the area
+    // reserves the shape's box. Once art paints, it fills the frame's width and
+    // takes its height from the image's own aspect: a landscape still uses the
+    // Hero share it was given, and a poster or cover uses its 300 px arm.
     let mut area = "overflow: hidden; border-radius: 8px;".to_owned();
-    if hugs {
-        let _ = write!(area, " width: fit-content; max-width: 100%;");
+    if paintable {
+        let _ = write!(area, " width: 100%; height: auto;");
     } else if band {
         let _ = write!(
             area,
@@ -166,17 +169,6 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         canvas_var("library-raise")
     );
 
-    let bounds = if band {
-        NaturalSizeBounds {
-            width: None,
-            height: Some(BAND_MAX_HEIGHT),
-        }
-    } else {
-        NaturalSizeBounds {
-            width: Some(ART_WIDTH),
-            height: Some(art_height),
-        }
-    };
     let placeholder = props
         .placeholder
         .unwrap_or_else(|| DEFAULT_PLACEHOLDER.to_owned());
@@ -196,7 +188,8 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
                         art: props.art.clone(),
                         alt: props.title.clone(),
                         class: "block".to_owned(),
-                        bounds: Some(bounds),
+                        uncapped: true,
+                        style: "width: 100%; height: auto;".to_owned(),
                         fallback: Some(rsx! {
                             span {
                                 class: "font-mono",
@@ -210,3 +203,6 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
