@@ -41,7 +41,7 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
     ListMove, ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
-    scroll_step, scroll_top_to_show_cursor,
+    scroll_step,
 };
 
 #[cfg(test)]
@@ -400,8 +400,10 @@ impl ListStates {
         self.write_scroll(id, settled);
     }
 
-    /// Scroll a list so `key` shows whole: the offset a rail press, a reveal,
-    /// or a key that moves the list to a row leaves.
+    /// Scroll a list so `key` sits at the top of the viewport: the offset a
+    /// rail press leaves, clamped inside the list's range, so a letter near the
+    /// end of the list rests as high as the range allows. A key no row carries
+    /// leaves the offset as it is.
     pub fn reveal<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
@@ -410,14 +412,13 @@ impl ListStates {
         key: &Key,
     ) {
         let held = self.scroll(id);
+        let top = rows
+            .iter()
+            .position(|row| &row.key == key)
+            .and_then(|index| layout.span(index))
+            .map_or(held.scroll_top, |(top, _)| top);
         let settled = ListScroll {
-            scroll_top: scroll_top_to_show_cursor(
-                rows,
-                layout,
-                Some(key),
-                held.scroll_top,
-                held.viewport_height,
-            ),
+            scroll_top: clamp_scroll_top_to(layout.total(), top, held.viewport_height),
             viewport_height: held.viewport_height,
         };
         self.write_scroll(id, settled);
