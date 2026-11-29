@@ -42,6 +42,7 @@ mod rows_in_view;
 mod search;
 pub(crate) mod section;
 mod shows;
+mod shows_aggregate;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;

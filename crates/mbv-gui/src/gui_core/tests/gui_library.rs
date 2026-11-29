@@ -19,6 +19,7 @@ use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 mod aggregate_music;
+mod aggregate_shows_loads;
 mod aggregate_union;
 mod aggregate_union_loads;
 mod artist_page;

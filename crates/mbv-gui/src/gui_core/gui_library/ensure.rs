@@ -268,13 +268,28 @@ impl GuiDestinationLoads for MusicLoads {
 /// series list when the library holds none, the selection step starts the
 /// default series' detail, and the dependents step starts the selected
 /// season's episodes once that detail is cached.
+///
+/// An aggregate Shows destination takes its root step over the checked
+/// members instead (change `aggregate-libraries` design D4): each member
+/// settles its own All series root through the same activation and All-mode
+/// path, one member per pass. The selection and dependent steps stay the
+/// lead's until the union projection lands.
 #[derive(Debug)]
 struct ShowsLoads {
     lib_idx: usize,
 }
 
 impl GuiDestinationLoads for ShowsLoads {
-    fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
+    fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
+            // Each checked member settles its own All series root, one member
+            // per pass, so two member roots never load together and a member
+            // whose root already rests in All is left alone.
+            if super::shows_aggregate::ensure_checked_member_root(app, gui, self.lib_idx) {
+                return GuiStepOutcome::LoadStarted;
+            }
+            return GuiStepOutcome::Continue;
+        }
         if super::shows_projection::shows_root_needs_load(app, self.lib_idx) {
             super::tv::load_shows_root(app, self.lib_idx);
             return GuiStepOutcome::LoadStarted;
