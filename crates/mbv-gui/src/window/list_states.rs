@@ -20,7 +20,10 @@
 //! BASE's drag reads the offset live while a wheel moves it, and a write that
 //! changes nothing marks no subscriber. The signal belongs to the app's root
 //! scope, so it outlives the list component that paints it and keeps a
-//! destination's scroll across a tab switch.
+//! destination's scroll across a tab switch. Beside it sits the list's painted
+//! facts ([`PaintedLayout`]): the layout the view built and a tree's open facts,
+//! published once per render, so a movement key measures against the rows the
+//! user sees without building a row.
 //!
 //! The core owns the data selection the window writes here from: a press sends
 //! a [`GuiListAct`](crate::bridge::intent::GuiListAct) naming the row, and the
@@ -30,15 +33,19 @@
 //! values and calls them.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::viewport::{
-    ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
-    scroll_top_to_show_cursor,
+    ListMove, ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
+    scroll_step, scroll_top_to_show_cursor,
 };
 use crate::window::components::list::{ListRow, RowExtra};
+
+#[cfg(test)]
+mod tests;
 
 /// One list's rename draft (design D11): the row whose name is being edited,
 /// and the text the FIELD paints.
@@ -86,12 +93,28 @@ pub struct ListState {
     pub hero_menu: bool,
 }
 
-/// One list's entry in the map: its live scroll store and its other facts.
+/// One list's painted facts (design D3): the layout the view built for the rows
+/// it paints, and a tree's painted open facts. The key router measures against
+/// these without building a row, so a movement key costs one store read and
+/// O(log n) geometry.
+#[derive(Debug, Clone)]
+pub struct PaintedLayout {
+    /// The painted rows' layout, as the view built it.
+    pub layout: RowLayout,
+    /// The tree's painted open facts, `None` on a flat list.
+    pub open: Option<Arc<HashMap<GuiRowKey, bool>>>,
+}
+
+/// One list's entry in the map: its live scroll store, its painted facts, and
+/// its other facts.
 #[derive(Clone)]
 struct ListSlot {
     /// The list's native scroll offset and the measured viewport, in a signal
     /// of its own so a drag reads it live.
     scroll: Signal<ListScroll>,
+    /// The layout and open facts the view last published, `None` until the
+    /// list paints.
+    painted: Signal<Option<PaintedLayout>>,
     /// The list's other facts.
     facts: ListState,
 }
@@ -200,21 +223,27 @@ impl ListStates {
     /// The signal belongs to the app's root scope, so it outlives this paint.
     #[must_use]
     pub fn store(&self, id: &GuiListId) -> Signal<ListScroll> {
-        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
-        if let Some(scroll) = held {
-            return scroll;
+        self.slot(id).scroll
+    }
+
+    /// One list's entry, created on the first read so its two live signals share
+    /// the slot: the scroll store and the painted-facts store. Both signals
+    /// belong to the app's root scope, so they outlive this paint.
+    fn slot(&self, id: &GuiListId) -> ListSlot {
+        if let Some(slot) = self.lists.peek().get(id) {
+            return slot.clone();
         }
-        let scroll = Signal::new_in_scope(initial_list_scroll(), ScopeId::APP);
+        let created = ListSlot {
+            scroll: Signal::new_in_scope(initial_list_scroll(), ScopeId::APP),
+            painted: Signal::new_in_scope(None, ScopeId::APP),
+            facts: ListState::default(),
+        };
         let mut lists = self.lists;
         lists.with_mut(|lists| {
-            lists.entry(id.clone()).or_insert(ListSlot {
-                scroll,
-                facts: ListState::default(),
-            });
+            lists.entry(id.clone()).or_insert_with(|| created.clone());
         });
-        // A slot another paint created first owns its own store.
-        let held = self.lists.peek().get(id).map(|slot| slot.scroll);
-        held.unwrap_or(scroll)
+        // A slot another paint created first owns its own signals.
+        self.lists.peek().get(id).cloned().unwrap_or(created)
     }
 
     /// One list's current scroll position and measured viewport.
@@ -239,16 +268,12 @@ impl ListStates {
         if next == held {
             return;
         }
-        let scroll = self.store(id);
+        let _ = self.slot(id);
         let mut lists = self.lists;
         lists.with_mut(|lists| {
-            lists
-                .entry(id.clone())
-                .or_insert_with(|| ListSlot {
-                    scroll,
-                    facts: ListState::default(),
-                })
-                .facts = next;
+            if let Some(slot) = lists.get_mut(id) {
+                slot.facts = next;
+            }
         });
     }
 
@@ -278,16 +303,12 @@ impl ListStates {
         if next == held {
             return;
         }
-        let scroll = self.store(id);
+        let _ = self.slot(id);
         let mut lists = self.lists;
         lists.with_mut(|lists| {
-            lists
-                .entry(id.clone())
-                .or_insert_with(|| ListSlot {
-                    scroll,
-                    facts: ListState::default(),
-                })
-                .facts = next;
+            if let Some(slot) = lists.get_mut(id) {
+                slot.facts = next;
+            }
         });
     }
 
@@ -311,6 +332,44 @@ impl ListStates {
             scroll_top: clamp_scroll_top_to(total, scroll_top, held.viewport_height),
             viewport_height: held.viewport_height,
         };
+        self.write_scroll(id, settled);
+    }
+
+    /// Publish one list's painted facts for this render (design D3): the layout
+    /// the view built, and a tree's painted open facts. The write is
+    /// unconditional: nothing subscribes to it (its readers `peek`), so a
+    /// compare-and-write guard would walk the layout's whole edge vector for no
+    /// reader. The slot holds the latest publish only.
+    pub fn publish_painted(&self, id: &GuiListId, painted: PaintedLayout) {
+        let mut store = self.slot(id).painted;
+        store.set(Some(painted));
+    }
+
+    /// The painted open fact of one row (design D3), `None` while the list
+    /// published no painted facts or its row opens nothing.
+    #[must_use]
+    pub fn painted_open(&self, id: &GuiListId, key: &GuiRowKey) -> Option<bool> {
+        let painted = self.slot(id).painted;
+        let held = painted.peek();
+        held.as_ref()?.open.as_ref()?.get(key).copied()
+    }
+
+    /// Scroll a list by one movement key against the rows it last painted
+    /// (design D3): a no-op while none is published, because nothing is visible
+    /// to scroll, else one [`scroll_step`] over the published layout, written
+    /// into the list's scroll store.
+    pub fn step_painted(&self, id: &GuiListId, mv: ListMove) {
+        let painted = self.slot(id).painted;
+        let held = painted.peek();
+        let Some(painted) = held.as_ref() else {
+            return;
+        };
+        let scroll = self.scroll(id);
+        let settled = ListScroll {
+            scroll_top: scroll_step(&painted.layout, scroll, mv),
+            viewport_height: scroll.viewport_height,
+        };
+        drop(held);
         self.write_scroll(id, settled);
     }
 

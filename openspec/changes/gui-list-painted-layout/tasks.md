@@ -47,7 +47,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
 
 ## 3. Painted-layout seam and consumers (design D3, D4, D5)
 
-- [ ] 3.1a In `list_states.rs`: add `PaintedLayout { layout: RowLayout, open: Option<Arc<HashMap<
+- [x] 3.1a In `list_states.rs`: add `PaintedLayout { layout: RowLayout, open: Option<Arc<HashMap<
   GuiRowKey, bool>>> }`; add the per-slot `painted: Signal<Option<PaintedLayout>>` created in the
   root scope beside the slot's scroll store; add `publish_painted` (unconditional write — document
   why no compare: readers only `peek`, and a `PartialEq` compare costs O(n)),
