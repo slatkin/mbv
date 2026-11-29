@@ -35,8 +35,11 @@ behaviour.
 keyed by its *lead* member: the first member in Emby order. `Tab::EmbyLibrary(i)`
 keeps meaning "index into `libs`", and for an aggregate `i` is the lead's index.
 The core adds one read model, `aggregate_members(lead) -> &[usize]` (the member
-`libs` indexes, lead first), built when `libs` is built. Every state key that
-exists today (positions, `library_groups`, picks) stays keyed by the lead index.
+`libs` indexes, lead first), built when `libs` is built. Index-keyed state
+(`library_groups`, picks) stays keyed by the lead index. Saved Library positions
+are keyed by library ID today, not index (`library_position.rs`), and stay keyed
+by the lead member's library ID; they are never re-keyed by position, because
+the library rebuild preserves state by ID.
 A single-library destination is a one-member aggregate, so no code path forks.
 - *Alternative:* a new `EmbyDestination` list and `Tab::EmbyLibrary(destination)`.
   Cleaner, but it re-keys every index site (about 12 `EmbyLibrary(` sites and
@@ -46,13 +49,20 @@ A single-library destination is a one-member aggregate, so no code path forks.
 destination dropdown and tab cycling skip non-lead members. A reverse lookup
 `destination_of(lib_idx) -> lead` maps any library index to its lead. Any
 caller that holds an item's library (Go to library, Search activation, library
-routes) calls it first.
+routes) calls it first. Launch restore (`resolve_launch_service_tab`) finds the
+saved library ID by position in `libs`; a saved ID that names a non-lead member
+is discarded to defaults, never landed on as a tab-less index.
 
 **D3. Membership is decided once, at library load.** After `hidden_libraries`
 filters the Emby views, libraries are grouped by collection type. A group with
 two or more members that are not named in `feed_view_libraries`, with
 `aggregate_libraries` on, becomes an aggregate. The label is `aggregate_name`
-(default: the collection type). Order: the lead's position.
+(default: the collection type). Order: the lead's position. A library with no collection type (mixed content)
+never aggregates. The library list rebuilds on every home fetch and on runtime
+edits of `hidden_libraries` or `feed_view_libraries`, so membership is
+recomputed then; a membership change clears the affected nav stacks, as the
+feed-view commit does (`settings.rs` `nav_stack.clear()`), so a dissolved or
+newly formed aggregate shows its correct selector without a manual refresh.
 
 **D4. Music: the group root lists the members.** `install_implicit_music_group_root`
 today builds one synthetic group (the library). For an aggregate it builds one
@@ -87,7 +97,11 @@ selection that names a non-member resets to All. Old pre-change positions have
 no fingerprint for a destination that is now an aggregate, so they discard.
 Single-library destinations keep a one-member fingerprint and restore as before.
 
-**D7. Go to library.** The target lookup becomes "find the library whose item ID
+**D7. Go to library.** Which item field names the item's library is not settled
+by the code: `navigation.rs` says collection-folder IDs never appear in an
+item's ancestors, while `fetch_ancestor_library` relies on finding one. The
+resolution mechanism is fixed from Emby's API documentation and OSS clients, not
+a live probe, in task 5.2 before the lookup is built. The target lookup becomes "find the library whose item ID
 is the item's library ID, then `destination_of`", and the landing checks only
 that member in the selector. Today's "first library whose collection type is
 music" lookup is removed.
@@ -98,6 +112,12 @@ per-type map on `Config` (`library_aggregation: BTreeMap<String, AggregateSettin
 with `aggregate_libraries: bool` (default true) and `aggregate_name: Option<String>`.
 `save.rs` writes the keys only when they differ from the default, so existing
 files stay unchanged.
+
+**D10. Playback routing follows the item.** A library-scoped view resolves its
+`[library_routes]` route from the active navigation library. An aggregate's
+union list holds items of several member libraries, so play and enqueue inside
+an aggregate destination resolve the route from the item's own library (the
+ancestor path cross-library views already use), never from the lead.
 
 **D9. Glossary.** `CONTEXT.md` gains *Aggregate destination* and *Member library*.
 The *Collection dropdown* entry gains "member libraries" beside Music groups.
