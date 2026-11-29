@@ -53,7 +53,7 @@ use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
 use crate::window::components::settings_screen::SettingsScreen;
-use crate::window::layout::{LayoutEpoch, use_layout_reporter};
+use crate::window::layout::use_layout_reporter;
 use crate::window::library::state::LibraryState;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::resize::PanelWidthsStore;
@@ -233,7 +233,6 @@ fn root(props: RootProps) -> Element {
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     provide_context(use_layout_reporter());
-    provide_context(use_hook(LayoutEpoch::new));
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());

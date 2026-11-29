@@ -15,18 +15,13 @@
 //! the logical size) — the unit every threshold and report value names. The
 //! first event comes from the first resolve that lays the box out, so no
 //! zero-rect first measure is possible.
-//!
-//! The [`LayoutEpoch`] remains for the readers a later task moves (the LIST
-//! BASE viewport height, the player scale, and the cursor reveal), and the
-//! launch copy still bumps it on every frame that resolved a change
-//! ([`note_presented_frame`], [`frame_carries_change`]).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use blitz_dom::{BaseDocument, Document as _};
+use blitz_dom::Document as _;
 use blitz_traits::shell::Viewport;
 use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::*;
@@ -35,43 +30,6 @@ use dioxus_native::winit::window::Window;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListRows};
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
-
-/// The layout epoch (D9): a counter the root bumps on every fact that can
-/// change a measured rect. The measures not yet moved to `onresize` read it,
-/// so a bump re-measures the rects the change can move.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LayoutEpoch(pub Signal<u64>);
-
-impl LayoutEpoch {
-    /// The epoch at zero: no viewport, drag, or state change has landed yet.
-    #[must_use]
-    pub fn new() -> Self {
-        Self(Signal::new(0))
-    }
-
-    /// One layout fact landed (D9): every measurement effect re-measures.
-    pub fn bump(&mut self) {
-        *self.0.write() += 1;
-    }
-}
-
-/// Whether the document holds a tree change no resolve has applied yet (D9):
-/// every mutation inserts damage on the changed node's parent and flags the
-/// ancestors (`Node::mark_damaged`), and an attribute a restyle owns (`style`,
-/// `class`, a CSS custom property) only flags the ancestors dirty for the
-/// style traversal (`Node::mark_ancestors_dirty`). A resolve rebuilds the paint
-/// trees of the damaged subtrees and clears both flags as it visits them, so
-/// the root's flags are the document's own record of an
-/// applied-but-unresolved change.
-#[must_use]
-pub fn carries_unresolved_change(document: &BaseDocument) -> bool {
-    let root = document.root_node();
-    root.has_damaged_descendants()
-        || root.damage().is_some_and(|damage| !damage.is_empty())
-        || document
-            .try_root_element()
-            .is_some_and(blitz_dom::Node::has_dirty_descendants)
-}
 
 /// The layout size a window shows at `surface` physical pixels and `scale`, in
 /// CSS pixels: the size every threshold in [`crate::window::arrangement`] and
@@ -174,35 +132,6 @@ pub fn apply_viewport_size(document: &mut DioxusDocument, size: ViewportSize, la
     document.poll(None);
     document.vdom.in_runtime(move || size.set(layout));
     document.poll(None);
-}
-
-/// Whether the frame that is about to resolve carries a change no measurement
-/// has read (D9, D12), the launch copy's frame fact.
-///
-/// A frame must bump the [`LayoutEpoch`] exactly when its own resolve applies
-/// something a measure has not seen — never when it was merely presented, and
-/// never on a standing request, because a request armed after a frame's resolve
-/// would be taken by that frame and the change it stood for would never be
-/// measured. The three facts are the document's unresolved tree change (every
-/// mutation, from a section batch, a divider step, a width reset, a remount, or
-/// a net answer that reaches the tree) and a viewport change ([`super::channel::
-/// WindowEvent::Viewport`], which Blitz applies without touching the tree).
-#[must_use]
-pub fn frame_carries_change(document: &BaseDocument, viewport_changed: bool) -> bool {
-    viewport_changed || carries_unresolved_change(document)
-}
-
-/// One presented frame's layout facts (D10, D12): the launch copy reports
-/// whether the frame's resolve applied a change ([`frame_carries_change`]), and
-/// a frame that did bumps the epoch once, so every measurement effect re-reads
-/// its box against the layout this frame painted. A frame that resolved nothing
-/// new bumps nothing: a measure that finds no change writes nothing, so the
-/// next frame carries no change and an idle window's frames stop costing
-/// measures.
-pub fn note_presented_frame(mut epoch: LayoutEpoch, changed: bool) {
-    if changed {
-        epoch.bump();
-    }
 }
 
 /// One surface's share of the merged report (D9): its list capacities.

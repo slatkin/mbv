@@ -148,7 +148,6 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::Quit => "quit",
         WindowEvent::Art(_) => "art",
         WindowEvent::Timer(_) => "timer",
-        WindowEvent::Frame { .. } => "frame",
         WindowEvent::Viewport => "viewport",
     }
 }

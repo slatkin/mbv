@@ -30,7 +30,6 @@ use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::list::QueueView;
 use crate::window::input::f32_from_f64;
-use crate::window::layout::LayoutEpoch;
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::SectionRef;
@@ -360,7 +359,6 @@ fn list_app(props: ListProps) -> Element {
         handle,
     } = props;
     provide_context(use_hook(ListStates::new));
-    provide_context(use_hook(LayoutEpoch::new));
     let gesture = use_hook(DragGesture::new);
     provide_context(gesture);
     handle.borrow_mut().replace(gesture);

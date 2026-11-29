@@ -1,9 +1,8 @@
 //! The launch copy (D5 of `replace-tauri-with-blitz`): the body of
 //! `launch_cfg_with_props` from `dioxus-native` 0.8.0-alpha.4, with this
 //! crate's window attributes, the `BlitzShellProxy` as a root context, the
-//! window event handler wrapped for `WindowEvent::Viewport` (D9) and
-//! `WindowEvent::Frame` (D10), the frame's change fact the drain's re-measure
-//! reads (D12), and — `This crate:` — the pointer target the window reads from
+//! window event handler wrapped for `WindowEvent::Viewport` (D9), the net-load
+//! frames (D12), and — `This crate:` — the pointer target the window reads from
 //! Blitz's hover node after each event (`gui-pointer-target-interaction`
 //! design D1). The pinned crate source is the authority
 //! for the copy; the spike's launch copy at commit
@@ -41,9 +40,7 @@ use crate::core_thread::CoreInput;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
 use crate::window::clock::Clock;
-use crate::window::layout::{
-    ViewportSize, apply_viewport_size, frame_carries_change, viewport_layout_size,
-};
+use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
@@ -100,10 +97,6 @@ struct MbvApplication {
     /// `This crate:` the root's layout-size signal, written at every resize
     /// before the frame that resolves at it (D9).
     viewport_size: ViewportSize,
-    /// Whether a viewport change has landed since the last presented frame
-    /// (D9): the frame fact reports it so the measure follows the frame that
-    /// resolves at the new size, even when the resize changed no markup.
-    viewport_changed: bool,
     /// The net answers the document has fetched since the last presented frame
     /// (D7, D12): Blitz applies a font or an image inside a resolve and lays out
     /// again in the same pass, so both change measured rects with no tree change
@@ -139,7 +132,6 @@ impl MbvApplication {
             doc_id,
             events,
             viewport_size,
-            viewport_changed: false,
             loads,
             load_framed: false,
             pointer_target,
@@ -147,9 +139,8 @@ impl MbvApplication {
     }
 
     /// Present the frame a net answer needs (D12): the answer arrives outside
-    /// any frame, and the frame that reports it resolves the layout it changed
-    /// and bumps the layout epoch. One frame per answer; the frame takes the
-    /// flag.
+    /// any frame, and the frame that takes it resolves the layout it changed.
+    /// One frame per answer; the frame takes the flag.
     fn present_load_frame(&mut self) {
         if !self.loads.pending() {
             self.load_framed = false;
@@ -278,24 +269,13 @@ impl ApplicationHandler for MbvApplication {
             &event,
             WinitWindowEvent::SurfaceResized(_) | WinitWindowEvent::ScaleFactorChanged { .. }
         );
-        if viewport {
-            self.viewport_changed = true;
-        }
         let redraw = matches!(event, WinitWindowEvent::RedrawRequested);
-        // The frame fact is read before the shell resolves (D12): a change
-        // resolved after it — a batch or a pointer event the drain applies in
-        // the same turn — must not be consumed by this frame, or its own frame
-        // would report nothing and no measure would follow the resolve.
-        let changed = if redraw {
-            let loads_landed = self.loads.take();
-            let tree_changed =
-                self.inner.windows.get(&window_id).is_some_and(|view| {
-                    frame_carries_change(&view.doc.inner(), self.viewport_changed)
-                });
-            tree_changed || loads_landed
-        } else {
-            false
-        };
+        // The frame takes the pending net answer before the shell resolves
+        // (D12): that resolve applies the answer and lays out again, and the
+        // take lets the next answer request its own frame.
+        if redraw {
+            let _ = self.loads.take();
+        }
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).
         self.inner.window_event(event_loop, window_id, event);
@@ -313,15 +293,6 @@ impl ApplicationHandler for MbvApplication {
         self.apply_pointer_target(window_id);
         if viewport {
             self.apply_viewport(window_id);
-        }
-        // `This crate:` D12. Every presented frame reports its change fact: a
-        // change no frame has resolved yet is answered by a frame's bump. An
-        // idle window presents none: nothing here asks for one, and
-        // blitz-shell's poll asks for a redraw on its own when the tree or a
-        // net answer gives it work.
-        if redraw {
-            self.viewport_changed = false;
-            let _ = self.events.unbounded_send(WindowEvent::Frame { changed });
         }
     }
 

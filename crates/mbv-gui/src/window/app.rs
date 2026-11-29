@@ -32,8 +32,7 @@ use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
 use crate::window::layout::{
-    LayoutEpoch, ViewportSize, container_resize, note_presented_frame, use_container_size,
-    use_layout_reporter,
+    ViewportSize, container_resize, use_container_size, use_layout_reporter,
 };
 use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
@@ -74,11 +73,9 @@ fn root_style_element() -> Element {
 }
 
 /// Apply one batch the drain task received (D6): the sections write in one
-/// pass and the playhead stamps the batch's anchor. No layout epoch bumps here
-/// (D9): the batch's rows and panel states reach the document only after this
-/// poll's render, so a bump now would measure the layout from before them. The
-/// frame that resolves the change carries it and bumps then, whatever section
-/// the batch touched.
+/// pass and the playhead stamps the batch's anchor. The batch's rows and panel
+/// states reach the document in this poll's render, and the boxes they resize
+/// report through their own `onresize` handlers (D5).
 fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSectionBatch) {
     sections.apply_batch(batch);
     if let Some(anchor) = &batch.playhead {
@@ -92,7 +89,6 @@ fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSect
 struct Drain {
     proxy: BlitzShellProxy,
     window_id: WindowId,
-    epoch: LayoutEpoch,
     art_events: ArtEvents,
     fired: FiredTimers,
     sections: Sections,
@@ -123,15 +119,6 @@ impl Drain {
                 self.playhead.on_timer(timer);
                 self.library.on_search_timer(timer);
                 self.fired.push(timer);
-            }
-            // A presented frame carries the frame's change fact (D12): a frame whose resolve
-            // applied a tree change, a viewport change, or a font bumps the
-            // epoch once, so every measurement effect re-reads its box against
-            // the layout this frame painted — before any effect or render body
-            // of the bump's own turn reads it. A frame that resolved nothing
-            // new bumps nothing.
-            WindowEvent::Frame { changed } => {
-                note_presented_frame(self.epoch, changed);
             }
             // A section batch writes the stores (D6).
             WindowEvent::Batch(batch) => {
@@ -386,8 +373,6 @@ pub fn App() -> Element {
     let window = use_window();
     let window_id = window.id();
     let slot = use_hook(consume_context::<EventSlot>);
-    let epoch = use_hook(LayoutEpoch::new);
-    provide_context(epoch);
     let art_events = use_hook(ArtEvents::new);
     provide_context(art_events);
     let fired = use_hook(FiredTimers::new);
@@ -512,7 +497,6 @@ pub fn App() -> Element {
         Drain {
             proxy: use_hook(consume_context::<BlitzShellProxy>),
             window_id,
-            epoch,
             art_events,
             fired,
             sections: sections.clone(),
