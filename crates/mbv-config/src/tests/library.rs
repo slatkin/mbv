@@ -2,8 +2,8 @@
 use crate::tests::SYS_ENV_LOCK;
 #[cfg(test)]
 use crate::{
-    EmbySetup, FeedKind, TestStateDirGuard, config_path, load_config, load_queue_state,
-    parse_config, save_config_settings, save_emby_setup,
+    EmbySetup, FeedKind, LibraryAggregation, TestStateDirGuard, config_path, load_config,
+    load_queue_state, parse_config, save_config_settings, save_emby_setup,
 };
 #[cfg(test)]
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -132,6 +132,45 @@ url = "https://example.com/feed/"
 
     crate::remove_test_env_var("XDG_CONFIG_HOME");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn save_config_settings_writes_library_aggregation_only_when_not_default() {
+    let _guard = TestStateDirGuard::new();
+    std::fs::write(config_path(), "[server]\nurl = \"http://localhost:8096\"\n").unwrap();
+
+    let mut cfg = load_config().unwrap();
+    cfg.library_aggregation.insert(
+        "movies".to_string(),
+        LibraryAggregation {
+            aggregate_libraries: false,
+            aggregate_name: Some("Films".to_string()),
+        },
+    );
+    cfg.library_aggregation
+        .insert("music".to_string(), LibraryAggregation::default());
+    save_config_settings(&cfg).unwrap();
+
+    let saved = std::fs::read_to_string(config_path()).unwrap();
+    assert!(saved.contains("aggregate_libraries = false"), "{saved}");
+    assert!(saved.contains("aggregate_name = \"Films\""), "{saved}");
+    assert!(
+        !saved.contains("[library.music]"),
+        "a default entry writes no section:\n{saved}"
+    );
+    let reparsed = parse_config(&saved).unwrap();
+    let movies = reparsed.aggregation_for("movies");
+    assert!(!movies.aggregate_libraries);
+    assert_eq!(movies.aggregate_name.as_deref(), Some("Films"));
+    assert!(reparsed.aggregation_for("music").aggregate_libraries);
+
+    // Returning a setting to its default clears the stored key.
+    cfg.library_aggregation
+        .insert("movies".to_string(), LibraryAggregation::default());
+    save_config_settings(&cfg).unwrap();
+    let saved = std::fs::read_to_string(config_path()).unwrap();
+    assert!(!saved.contains("aggregate_libraries"), "{saved}");
+    assert!(!saved.contains("aggregate_name"), "{saved}");
 }
 
 // ── Service-independent startup tests (tasks 1.1–1.4) ────────────────────

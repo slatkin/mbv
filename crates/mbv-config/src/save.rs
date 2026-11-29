@@ -1,4 +1,4 @@
-use super::{Config, ConfigError, config_path};
+use super::{Config, ConfigError, LibraryAggregation, config_path};
 
 fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     match std::fs::read_to_string(path) {
@@ -160,6 +160,64 @@ fn write_library_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &
                     .collect(),
             ),
         );
+    }
+
+    write_library_aggregation(library, cfg);
+}
+
+/// Writes `[library.<type>]` aggregation keys only where a setting differs
+/// from its default, and clears a key that returned to its default. Every
+/// sub-table in the file is visited, so a stored non-default value cannot
+/// outlive the in-memory setting.
+fn write_library_aggregation(library: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
+    let mut type_keys: std::collections::BTreeSet<String> = library
+        .iter()
+        .filter(|(_, value)| value.is_table())
+        .map(|(key, _)| key.clone())
+        .collect();
+    type_keys.extend(cfg.library_aggregation.keys().cloned());
+
+    for collection_type in type_keys {
+        let settings = cfg
+            .library_aggregation
+            .get(&collection_type)
+            .cloned()
+            .unwrap_or_default();
+        if !library
+            .get(&collection_type)
+            .is_some_and(toml::Value::is_table)
+        {
+            if settings.is_default() {
+                continue;
+            }
+            library.insert(
+                collection_type.clone(),
+                toml::Value::Table(toml::map::Map::new()),
+            );
+        }
+        write_aggregation_settings(section(library, &collection_type), &settings);
+    }
+}
+
+fn write_aggregation_settings(
+    type_section: &mut toml::map::Map<String, toml::Value>,
+    settings: &LibraryAggregation,
+) {
+    if settings.aggregate_libraries {
+        type_section.remove("aggregate_libraries");
+    } else {
+        type_section.insert(
+            "aggregate_libraries".to_string(),
+            toml::Value::Boolean(false),
+        );
+    }
+    if let Some(name) = &settings.aggregate_name {
+        type_section.insert(
+            "aggregate_name".to_string(),
+            toml::Value::String(name.clone()),
+        );
+    } else {
+        type_section.remove("aggregate_name");
     }
 }
 
