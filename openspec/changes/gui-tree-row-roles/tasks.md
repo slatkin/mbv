@@ -148,7 +148,7 @@ carries over.
 
 ## 8. Integration gates
 
-- [ ] 8.1 Run `make format-check`, `make checks`, `make test`, and `make check-code-file-lines`
+- [x] 8.1 Run `make format-check`, `make checks`, `make test`, and `make check-code-file-lines`
   for the workspace. Fix each failure at its cause. Verify: all four exit 0.
 
 ## Workflow follow-up
