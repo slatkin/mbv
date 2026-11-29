@@ -18,7 +18,7 @@
 //! the list's [`GuiListId`] and each node's key, and a destination change mints
 //! a new id, so a tree starts closed. The machine's rules are the level's:
 //! [`write_toggle`], [`write_expand_all`], and [`write_collapse_all`] below.
-//! The row build carries each painted row's open fact, so the base's guides,
+//! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
 
 use std::collections::HashMap;
@@ -163,7 +163,7 @@ pub(super) struct TreeSource {
     /// The row the list fills, `None` while it fills none.
     selected: Option<GuiRowKey>,
     /// The painted open fact of each row that opens — an expandable row, and
-    /// the rename draft's `Field` row, whose guide follows its parent's. The
+    /// the rename draft's `Field` row, whose rail follows its parent's. The
     /// row build computed the facts (the machine's answer), so the source
     /// hands the base the facts without rebuilding the frame's walk.
     open: HashMap<GuiRowKey, bool>,

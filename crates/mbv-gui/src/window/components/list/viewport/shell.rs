@@ -15,7 +15,7 @@
 //! height the window measured it at.
 //!
 //! Every row paints through the base's [`RowHost`], which owns the row's shape,
-//! its cells, its fills, its play mark, its guides, and its hover actions. A
+//! its cells, its fills, its play mark, its rails, and its hover actions. A
 //! row's `li` box, its height, and its pointer marker are the viewport's own, so
 //! the marker and the window always agree, and the host paints no second height.
 //!

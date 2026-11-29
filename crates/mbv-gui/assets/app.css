@@ -172,18 +172,10 @@
 	/* The Hero's part values (gui-hero-design-polish design D2): the inset
 	   frame's thin bezel around the Hero's art. */
 	--canvas-art-frame: #1c2226; /* the inset frame around the Hero's art */
-	/* The GUI trees' indent guides (gui-tree-indent-guides design D5): the
-	   neutral tone a top-level parent's guide paints in — Everforest bg5, the
-	   nearest palette value to the mockup's #4f5862, which reads as a rule and
-	   not as content — and the accent tone a nested parent's guide paints in,
-	   the mockup's #83c092 default accent. */
-	--canvas-tree-guide: #4f5b58; /* a top-level parent's guide: the neutral tone */
-	--canvas-tree-guide-nested: var(--canvas-insertion); /* a nested parent's guide: the accent tone */
-	/* An open parent's expanded area (user mockup 2026-11-21): its season,
-	   episode, album, and track rows paint one step lighter than the list
-	   column's raised fill (#2d353b, +4 per channel, the mockup's step), so
-	   the subtree reads as one block. */
-	--canvas-tree-subtree: #313940; /* the expanded area's fill */
+	/* An open parent's expanded area: the branch group's fill (gui-tree-row-roles
+	   design D6), 5/8 of the way from the panel to the root fill, the mockup's
+	   step, so the subtree reads as one block. */
+	--canvas-tree-subtree: #293136; /* the branch group's fill */
 	/* The tree rows' role tokens (gui-tree-row-roles design D6): the two rail
 	   tones, the branch's open fills, the leaf well's fills and edges, the
 	   branch facts tone, and the five branch swatch colours. Values follow the

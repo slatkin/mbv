@@ -44,7 +44,6 @@ pub mod settings_sidebar;
 pub mod settings_status_bar;
 pub mod toast_stack;
 pub mod track_chips;
-pub mod tree_guide;
 pub mod tree_rail;
 pub mod tree_row;
 pub mod typed_text;
