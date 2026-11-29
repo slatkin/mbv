@@ -35,7 +35,7 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
   `window/app/tests/art.rs`. Change no production behaviour. Verify: `make checks PKG=mbv-gui`
   and `make test PKG=mbv-gui` pass. If a headless test fails because Blitz #1792 now dispatches
   queued events in `Document::poll`, fix that test's setup, not the production code.
-- [ ] 1.5 Amend ADR 0039 under `docs/adr/README.md`'s rules (design D7: alpha on beta, the
+- [x] 1.5 Amend ADR 0039 under `docs/adr/README.md`'s rules (design D7: alpha on beta, the
   `vello-gpu` name). In `.agents/skills/dioxus-native-blitz/SKILL.md`, update the version table,
   the registry paths, and the renderer name. Verify: `rg -n 'alpha\.3|beta\.4|vello-hybrid'
   docs/adr/0039-*.md .agents/skills/dioxus-native-blitz/SKILL.md` prints only the amendment's
