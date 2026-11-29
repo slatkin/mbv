@@ -108,7 +108,7 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
 
 ## 4. Integration
 
-- [ ] 4.1 Run `make format`, `make checks`, `make test`, and `make check-code-file-lines`.
+- [x] 4.1 Run `make format`, `make checks`, `make test`, and `make check-code-file-lines`.
   Verify: each passes.
 
 ## Workflow follow-up
