@@ -36,6 +36,11 @@ The Queue row drag, the scrubber seek drag, and the two divider drags SHALL foll
 - **WHEN** the user drags a divider and moves the pointer outside the window
 - **THEN** the column width keeps following the pointer inside its allowed range, and the release ends the drag and saves the width
 
+#### Scenario: The pointer leaves the window during a drag
+
+- **WHEN** the pointer leaves the window while a drag is armed
+- **THEN** the drag continues to follow the pointer, and the release ends it
+
 #### Scenario: Esc cancels a Queue drag
 
 - **WHEN** the user presses Esc while a Queue row drag is armed
