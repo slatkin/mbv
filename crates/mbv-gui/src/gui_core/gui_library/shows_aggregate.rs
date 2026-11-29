@@ -21,15 +21,15 @@ use crate::gui_core::gui_client_state::GuiClientState;
 /// list they have always shown. It reads only the core's catalog and the
 /// destination's stored set, so the projection, the Hero, and the row commands
 /// share it.
-pub(in crate::gui_core::gui_library) fn shelf_library_ids(
-    app: &App,
+pub(in crate::gui_core::gui_library) fn shelf_library_ids<'a>(
+    app: &'a App,
     gui: &GuiClientState,
     lib_idx: usize,
-) -> Option<Vec<String>> {
+) -> Option<Vec<&'a str>> {
     super::emby_aggregate::is_member_aggregate(app, lib_idx).then(|| {
         super::emby_aggregate::checked_members(app, gui, lib_idx)
             .into_iter()
-            .filter_map(|member| app.emby_library_id(member).map(str::to_string))
+            .filter_map(|member| app.emby_library_id(member))
             .collect()
     })
 }
@@ -38,10 +38,10 @@ pub(in crate::gui_core::gui_library) fn shelf_library_ids(
 /// every library for a single destination, and only the checked members for an
 /// aggregate.
 pub(in crate::gui_core::gui_library) fn shelf_holds(
-    shelf: Option<&[String]>,
+    shelf: Option<&[&str]>,
     library_id: &str,
 ) -> bool {
-    shelf.is_none_or(|ids| ids.iter().any(|id| id == library_id))
+    shelf.is_none_or(|ids| ids.contains(&library_id))
 }
 
 /// Whether the New list has not landed (design D9, D4): a single
@@ -54,11 +54,11 @@ pub(in crate::gui_core::gui_library) fn shelf_new_loading(
     lib_idx: usize,
 ) -> bool {
     let ids = shelf_library_ids(app, gui, lib_idx)
-        .or_else(|| app.emby_library_id(lib_idx).map(|id| vec![id.to_string()]))
+        .or_else(|| app.emby_library_id(lib_idx).map(|id| vec![id]))
         .unwrap_or_default();
     ids.iter().any(|library_id| {
         !gui.shows_new
-            .get(library_id)
+            .get(*library_id)
             .is_some_and(GuiSectionRequest::is_landed)
     })
 }
