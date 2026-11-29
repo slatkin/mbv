@@ -8,7 +8,7 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 
 ## 1. One derive step (finding 3, 5)
 
-- [ ] 1.1a In `list/library/tree.rs` and `list/library/tree/paint.rs`, drop the role restatement from
+- [x] 1.1a In `list/library/tree.rs` and `list/library/tree/paint.rs`, drop the role restatement from
   `TreeExtra::{Branch,Leaf}`: the painter reads `row.role`. Update `list/library/tree/tests.rs`
   expectations only. Verify: `make test PKG=mbv-gui`.
 - [ ] 1.1b In `list/library/keys.rs`, merge the two `states.step(...)` arms into one call. Verify:

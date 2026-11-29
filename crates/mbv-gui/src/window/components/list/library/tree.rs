@@ -65,18 +65,18 @@ mod tests;
 pub(super) enum TreeExtra {
     /// The row paints the shared cells alone.
     None,
-    /// The row is a branch: it opens to show children, and it carries its
-    /// painted sibling position (design D4).
-    Branch {
+    /// A painted tree item's place (design D3, D4): the sibling position its
+    /// branch painter reads and the well edge its leaf painter reads. The
+    /// row's own role says which fact the row has.
+    Item {
         /// The 0-based count of the painted `Branch` rows under the row's
-        /// root: a filter re-counts it, and a scroll never changes it.
-        sibling: usize,
-    },
-    /// The row is a leaf: it carries its place in its painted run (design
-    /// D3), which sets the well's gaps above and below the row.
-    Leaf {
-        /// The leaf's place in its run.
-        well: WellEdge,
+        /// root — a branch row's fact, and `None` on every other row. A
+        /// filter re-counts it, and a scroll never changes it.
+        sibling: Option<usize>,
+        /// The leaf's place in its painted run — a nested leaf's fact, and
+        /// `None` on every other row. It sets the well's gaps above and below
+        /// the row.
+        well: Option<WellEdge>,
     },
     /// The row is the rename draft's: the input paints the draft's text, and
     /// its commit and cancel return to the view.
@@ -96,9 +96,14 @@ pub(super) enum TreeExtra {
 impl RowExtra for TreeExtra {
     fn tree_facts(&self) -> Option<TreeRowFacts> {
         match self {
-            Self::Branch { sibling } => Some(TreeRowFacts::Branch { sibling: *sibling }),
-            Self::Leaf { well } => Some(TreeRowFacts::Leaf { well: *well }),
-            Self::None | Self::Rename { .. } => None,
+            Self::Item {
+                sibling: Some(sibling),
+                ..
+            } => Some(TreeRowFacts::Branch { sibling: *sibling }),
+            Self::Item {
+                well: Some(well), ..
+            } => Some(TreeRowFacts::Leaf { well: *well }),
+            Self::None | Self::Item { .. } | Self::Rename { .. } => None,
         }
     }
 

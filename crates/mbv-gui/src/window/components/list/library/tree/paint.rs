@@ -67,8 +67,9 @@ fn row_open(state: &ListState, narrowing: bool, kept: bool, key: &GuiRowKey) -> 
 fn close_run(rows: &mut [ListRow<GuiRowKey, TreeExtra>], run: &mut Vec<usize>) {
     let len = run.len();
     for (index, &slot) in run.iter().enumerate() {
-        rows[slot].extra = TreeExtra::Leaf {
-            well: WellEdge::of(index, len),
+        rows[slot].extra = TreeExtra::Item {
+            sibling: None,
+            well: Some(WellEdge::of(index, len)),
         };
     }
     run.clear();
@@ -96,8 +97,9 @@ fn item_extra(
             close_run(rows, run);
             let painted_sibling = *sibling;
             *sibling += 1;
-            TreeExtra::Branch {
-                sibling: painted_sibling,
+            TreeExtra::Item {
+                sibling: Some(painted_sibling),
+                well: None,
             }
         }
         GuiRowRole::Leaf if row.depth == 0 => {
@@ -109,8 +111,9 @@ fn item_extra(
                 close_run(rows, run);
             }
             *run_depth = row.depth;
-            TreeExtra::Leaf {
-                well: WellEdge::Only,
+            TreeExtra::Item {
+                sibling: None,
+                well: Some(WellEdge::Only),
             }
         }
         GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => TreeExtra::None,

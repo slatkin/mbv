@@ -158,8 +158,11 @@ fn painted_siblings(paint: &TreePaint) -> Vec<(String, usize)> {
         .rows
         .iter()
         .filter_map(|row| match &row.extra {
-            TreeExtra::Branch { sibling } => Some((row.cells.title.clone(), *sibling)),
-            TreeExtra::None | TreeExtra::Leaf { .. } | TreeExtra::Rename { .. } => None,
+            TreeExtra::Item {
+                sibling: Some(sibling),
+                ..
+            } => Some((row.cells.title.clone(), *sibling)),
+            TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => None,
         })
         .collect()
 }
@@ -170,8 +173,10 @@ fn painted_wells(paint: &TreePaint) -> Vec<WellEdge> {
         .rows
         .iter()
         .filter_map(|row| match &row.extra {
-            TreeExtra::Leaf { well } => Some(*well),
-            TreeExtra::None | TreeExtra::Branch { .. } | TreeExtra::Rename { .. } => None,
+            TreeExtra::Item {
+                well: Some(well), ..
+            } => Some(*well),
+            TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => None,
         })
         .collect()
 }
