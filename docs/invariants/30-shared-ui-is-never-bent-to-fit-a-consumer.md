@@ -64,14 +64,17 @@ a screen-specific copy.
   a link. The core carries the largest unit as `parent` on the Podcasts,
   Feeds, and Shows Hero frames.
 - `LibraryHeroActions`, `LibraryWorkspaceTable`, `LibraryPillButton`,
-  `RowHost` and its `flat()`, `branch()`, and `leaf()` role painters,
-  `LibraryLetterHeading`, and `LibraryVirtualList` are the
-  one painter of their part: the Hero buttons, the Workspace list band (Music's
-  tracklist, Shows' episodes, Audiobooks' chapters, Feeds' entries), the pills
-  (top row and season pills), the rows of every list through the host's role
-  painters (gui-tree-row-roles design D1 to D7), the
-  letter heading, and the scroller
-  (Music's list too).
+  `RowHost` and its shared `flat()` body, `LibraryLetterHeading`, and
+  `LibraryVirtualList` are the one painter of their part: the Hero buttons, the
+  Workspace list band (Music's tracklist, Shows' episodes, Audiobooks'
+  chapters, Feeds' entries), the pills (top row and season pills), the rows of
+  every list through the host's box and shared flat body, the letter heading,
+  and the scroller (Music's list too).
+- A row's painted height is a neutral per-row fact (`ListRow::extra_height`),
+  and the tree look (the branch swatch, the leaf well, the rails) is painted by
+  the tree level through its sealed `paint_row` hook, so no viewport function
+  and no row-host branch carries a tree fact (gui-tree-row-neutral-heights
+  design D1 to D5).
 - One test per frame consumer asserts that the header kicker and title paint.
 
 ## Where it currently fails / how it could regress
