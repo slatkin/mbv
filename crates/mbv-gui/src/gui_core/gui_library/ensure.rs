@@ -281,25 +281,18 @@ struct ShowsLoads {
 
 impl GuiDestinationLoads for ShowsLoads {
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
-            // Each checked member settles its own All series root, one member
-            // per pass, so two member roots never load together and a member
-            // whose root already rests in All is left alone.
-            return if super::shows_aggregate::ensure_checked_member_shows_root(
-                app,
-                gui,
-                self.lib_idx,
-            ) {
-                GuiStepOutcome::LoadStarted
-            } else {
-                GuiStepOutcome::Continue
-            };
-        }
-        if super::shows_projection::shows_root_needs_load(app, self.lib_idx) {
-            super::tv::load_shows_root(app, self.lib_idx);
-            return GuiStepOutcome::LoadStarted;
-        }
-        GuiStepOutcome::Continue
+        // The destination's own library, or each checked member of an
+        // aggregate, settles its All series root: one library per pass, so two
+        // roots never load together, and a library whose root already rests in
+        // All is left alone (design D4).
+        let Some(source) = super::emby_aggregate::scope_members(app, gui, self.lib_idx)
+            .into_iter()
+            .find(|source| super::shows_projection::shows_root_needs_load(app, *source))
+        else {
+            return GuiStepOutcome::Continue;
+        };
+        super::tv::load_shows_root(app, source);
+        GuiStepOutcome::LoadStarted
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {

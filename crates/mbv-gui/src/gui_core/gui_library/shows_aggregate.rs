@@ -62,30 +62,3 @@ pub(in crate::gui_core::gui_library) fn shelf_new_loading(
             .is_some_and(GuiSectionRequest::is_landed)
     })
 }
-
-/// Start the next checked member's All series root load (design D4, task 5.2):
-/// the first checked member whose root the GUI's one view mode has not settled
-/// yet takes the activation and All-mode load the single Shows destination
-/// runs, so the member's series list lands in its own nav stack. All means
-/// every member and a checked set only its members.
-///
-/// The step is its own load-once guard, because the root check reads the
-/// core's settled All mode rather than a per-member mark: a member whose root
-/// rests in All — loaded, loading, or failed — is never asked again, so one
-/// member's state neither blocks nor re-asks another. One member starts per
-/// pass, in catalog order, so two member roots never load together. Returns
-/// whether a member's load started.
-pub(in crate::gui_core::gui_library) fn ensure_checked_member_shows_root(
-    app: &mut App,
-    gui: &GuiClientState,
-    lead: usize,
-) -> bool {
-    let Some(member) = super::emby_aggregate::checked_members(app, gui, lead)
-        .into_iter()
-        .find(|member| super::shows_projection::shows_root_needs_load(app, *member))
-    else {
-        return false;
-    };
-    super::tv::load_shows_root(app, member);
-    true
-}
