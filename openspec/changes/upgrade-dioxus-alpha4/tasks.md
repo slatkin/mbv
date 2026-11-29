@@ -80,20 +80,20 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
 
 ## 3. `onresize` (design D5)
 
-- [ ] 3.1 In `window/layout.rs`, replace `track_container_size` and `track_width` with
+- [x] 3.1 In `window/layout.rs`, replace `track_container_size` and `track_width` with
   `onresize` handlers on the boxes they measure. Use `get_border_box_size`, write the same signals
   and the same `LayoutReport` field, and keep the 0.5 px dedupe. Update their callers. Verify:
   `make test PKG=mbv-gui` passes, and one headless test sends a resize of the panel container
   across a panel-state threshold and asserts the panel state the window picks (spec "A divider
   drag re-lays out the panel").
-- [ ] 3.2 Replace `Truncate`'s measure in `window/truncate.rs` with an `onresize` handler that
+- [x] 3.2 Replace `Truncate`'s measure in `window/truncate.rs` with an `onresize` handler that
   reads `get_border_box_size().width` (the box measured today). Keep the 0.5 px dedupe. Verify: `make test PKG=mbv-gui`
   passes. Add no test: the cut's contract is covered by the existing `truncate` unit tests on the
   width function.
-- [ ] 3.3 Move LIST BASE's measured viewport height and the player stage's `--player-scale`
+- [x] 3.3 Move LIST BASE's measured viewport height and the player stage's `--player-scale`
   height to `onresize` (both border-box heights, the box measured today). Verify: `make test
   PKG=mbv-gui` passes.
-- [ ] 3.4 Move the cursor reveal (`cursor_reveal.rs`, or its LIST BASE home) off the epoch: LIST
+- [x] 3.4 Move the cursor reveal (`cursor_reveal.rs`, or its LIST BASE home) off the epoch: LIST
   BASE observes `onresize` on its viewport and on its scroll content, and the reveal re-runs on
   either event and on a cursor move (design D5). Then remove the `LayoutEpoch` context, its bump,
   and the frame change fact that only the bump reads. Keep the net-load frames in `launch.rs`
