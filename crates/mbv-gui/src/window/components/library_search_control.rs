@@ -187,7 +187,7 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
                     // the icon. The results open downward with the card.
                     div {
                         class: "absolute z-20 flex flex-col",
-                        style: "top: calc(100% + 4px); right: 0; width: 280px; {SEARCH_CARD_STYLE} padding: 6px;",
+                        style: "top: calc(100% + 4px); right: 0; width: 280px; z-index: 35; {SEARCH_CARD_STYLE} padding: 6px;",
                         "data-library-search-panel": "",
                         {field}
                     }
@@ -256,13 +256,15 @@ fn paint_search_box(
 ///
 /// The bar sits at the window's top edge, so the results open downward. The card
 /// takes the list's painted content height up to the dropdown's cap, so the card
-/// holds the rows it painted and the list's own scroller holds the rest.
+/// holds the rows it painted and the list's own scroller holds the rest. It
+/// stacks at `z-index: 35`, above the Queue stage's top layer (`z-30`) its
+/// results overlap, and below the toast stack (`40`).
 fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
     let height = library_list_content_height(list).min(RESULTS_MAX_HEIGHT_PX);
     rsx! {
         div {
             class: "absolute flex flex-col",
-            style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; {SEARCH_CARD_STYLE}",
+            style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
             LibraryListView { section: list.clone() }
