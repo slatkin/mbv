@@ -407,6 +407,8 @@ pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> G
     GuiHeroFrame {
         header: GuiHeroHeaderFrame {
             title: hero.title.clone(),
+            // A library's own Hero is already at the item's place.
+            title_link: false,
             pills: GuiHeroFactsFrame::from(&hero.facts).pills,
         },
         detail: GuiHeroDetailFrame {

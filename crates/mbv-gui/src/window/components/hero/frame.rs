@@ -144,6 +144,35 @@ pub struct HeroPaneWidth(pub Signal<f32>);
 /// The pane width a Hero assumes while no panel provides one.
 pub(in crate::window::components::hero) const FALLBACK_PANE_WIDTH: f32 = 1200.0;
 
+/// The header band's title (user request 2026-11-29): a plain heading, or a
+/// link whose press sends [`GuiHeroAct::Title`], so the core opens the item's
+/// place in its library. Only a frame whose `title_link` is set paints the
+/// link; every other Hero's title stays plain text.
+fn title_line(attr: &'static str, title: &str, link: bool, send: Callback<GuiHeroAct>) -> Element {
+    let attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
+    let style = format!("{HERO_HEADING_STYLE} font-size: {HERO_TITLE_PX}px;");
+    if link {
+        rsx! {
+            button {
+                "type": "button",
+                class: "hover:underline",
+                style: "{style} background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration-thickness: 1px; text-underline-offset: 4px;",
+                onclick: move |_| send.call(GuiHeroAct::Title),
+                ..attrs,
+                "{title}"
+            }
+        }
+    } else {
+        rsx! {
+            h1 {
+                style: "{style}",
+                ..attrs,
+                "{title}"
+            }
+        }
+    }
+}
+
 /// The Library Hero's frame:
 /// the backdrop behind the header band, the detail block with the artwork and the
 /// picked item's text, and the body's bands under their sections.
@@ -162,7 +191,12 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     } = props;
 
     let root_attrs = vec![Attribute::new(root, "", None, false)];
-    let title_attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
+    let title = title_line(
+        attr,
+        frame.header.title.as_str(),
+        frame.header.title_link,
+        send,
+    );
     let backdrop = hero_backdrop(frame.art.as_ref(), backdrop_style(frame.art_shape));
 
     // The heart (design D5): the header band's one action, present exactly
@@ -238,11 +272,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                 div {
                     class: "relative flex min-w-0 flex-col",
                     style: "gap: 6px;",
-                    h1 {
-                        style: format!("{HERO_HEADING_STYLE} font-size: {HERO_TITLE_PX}px;"),
-                        ..title_attrs,
-                        "{frame.header.title}"
-                    }
+                    { title }
                     if !frame.header.pills.is_empty() {
                         LibraryHeroPills { attr, hook: "pills", pills: frame.header.pills.clone() }
                     }

@@ -120,12 +120,18 @@ pub struct GuiHeroIntent {
 }
 
 /// One neutral Hero act (design D7): a press on one of the Hero's actions, a
-/// list act over the Hero's body, a press on one entry of the Hero's
-/// More-actions menu, or the favourite heart's new state.
+/// press on the Hero's linked title, a list act over the Hero's body, a press
+/// on one entry of the Hero's More-actions menu, or the favourite heart's new
+/// state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiHeroAct {
     /// A press on one of the Hero's actions.
     Action(GuiHeroActionId),
+    /// A press on the Hero's linked title (user request 2026-11-29): the core
+    /// opens the item's place in its library. The title paints as a link only
+    /// while the frame's `title_link` says so, so a Hero without a place
+    /// sends none.
+    Title,
     /// A list act over the Hero's body.
     Body(GuiListAct),
     /// A press on one entry of the Hero's More-actions menu: the entry's own

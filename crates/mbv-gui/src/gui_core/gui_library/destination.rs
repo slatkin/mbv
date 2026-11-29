@@ -44,6 +44,14 @@ impl GuiCore {
                 self.gui_search_activate(id, item_type);
             }
             GuiLibraryCommand::SearchClose => self.gui_search_close(),
+            GuiLibraryCommand::GoToLibrary { item_id, item_type } => {
+                self.app.execute_context_action(
+                    Some(mbv_ui_model::context_menu::ContextAction::GoToLibrary(
+                        item_id, item_type,
+                    )),
+                    None,
+                );
+            }
             GuiLibraryCommand::RowsInView { scope, ids } => {
                 self.apply_gui_rows_in_view(scope, ids);
             }

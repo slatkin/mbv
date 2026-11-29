@@ -48,6 +48,7 @@
 //! | `art` | the Hero's `art` |
 //! | `cast` | the Hero's `cast` |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
+//! | `library_target` | the header's `title_link`: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (Home paints none) | `body: None` |
 //!
@@ -312,6 +313,9 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
     GuiHeroFrame {
         header: GuiHeroHeaderFrame {
             title: parent.map_or_else(|| hero.title.clone(), ToString::to_string),
+            // The title links to the item's place in its library (user request
+            // 2026-11-29): only an item that has one paints a link.
+            title_link: hero.library_target.is_some(),
             pills: GuiHeroFactsFrame::from(&hero.facts).pills,
         },
         detail: GuiHeroDetailFrame {

@@ -15,8 +15,9 @@
 //! control, no rename draft, no dropdown, and no reorder.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play and Enqueue run
-//! the selected row's commands, its heart flips the item's favourite, and it
-//! paints no body band.
+//! the selected row's commands, its linked title opens the selected row's
+//! place in its library, its heart flips the item's favourite, and it paints
+//! no body band.
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
@@ -156,8 +157,9 @@ fn item_row<'a>(projection: &'a GuiHomeProjection, key: &GuiRowKey) -> Option<&'
 /// `None` while the act runs no core command: the action names no control the
 /// Hero paints, the projection holds no Hero or no selected row (the Hero's
 /// controls paint only while both do), the act is the favourite toggle and the
-/// item supports no favourite, or the act is a body act, which Home's Hero — a
-/// Hero with no body band — never sends.
+/// item supports no favourite, the act is the title and the item has no
+/// library place, or the act is a body act, which Home's Hero — a Hero with no
+/// body band — never sends.
 pub(in crate::gui_core::gui_library) fn resolve_hero(
     core: &mut GuiCore,
     act: &GuiHeroAct,
@@ -165,11 +167,25 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     let projection = core.gui_home_projection();
     match act {
         GuiHeroAct::Action(id) => hero_action(&projection, id),
+        GuiHeroAct::Title => library_target(&projection),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),
         // Home's Hero paints no More actions control and no body band, so
         // neither act reaches a control.
         GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
+}
+
+/// The Hero title's press (user request 2026-11-29): open the selected item at
+/// its place in its library, through the same item-navigation path the queue
+/// menu's "Go to Library" entry runs. The target rides the projection the
+/// frame painted, so the link and its act cannot disagree; a Hero with no
+/// library place resolves nothing.
+fn library_target(projection: &GuiHomeProjection) -> Option<GuiLibraryCommand> {
+    let target = projection.hero.as_ref()?.library_target.as_ref()?;
+    Some(GuiLibraryCommand::GoToLibrary {
+        item_id: target.item_id.clone(),
+        item_type: target.item_type.clone(),
+    })
 }
 
 /// The Hero's action row (design D12): Play and Enqueue run the selected row's

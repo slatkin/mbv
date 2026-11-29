@@ -380,9 +380,10 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     let hero = projection.hero.as_ref();
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, hero, projection.selected.as_deref(), id),
-        // The Shows Hero paints no More actions control, so no press names
+        // The Shows Hero is already at the series' place, so its title is no
+        // link; it paints no More actions control either, so no press names
         // one.
-        GuiHeroAct::MenuEntry(_) => None,
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) => None,
         GuiHeroAct::SetFavourite(favourite) => set_favourite(hero, *favourite),
         GuiHeroAct::Body(act) => body_act(lib_idx, hero, act),
     }

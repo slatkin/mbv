@@ -18,6 +18,7 @@
 
 use std::collections::HashSet;
 
+use crate::gui_core::GuiCollectionSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -113,16 +114,84 @@ impl GuiCore {
     /// so the pass never loads for a selection the new membership invalidated.
     /// It then lands the tab on a presented destination when the active
     /// library left the mapping, so a hidden library never leaves the section
-    /// unpresented. It checks the member an item-targeted navigation landed on
-    /// (design D6) last, so the destination presents that member before its
-    /// steps read the selection.
+    /// unpresented. It takes the item an item-targeted navigation landed on
+    /// (design D6) last: the destination presents that member and its own
+    /// selection re-anchors to the landed item, so the next frame paints the
+    /// navigated place and not the destination's first row.
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
         super::aggregate::sync_destination_members(&mut self.app, &mut self.gui);
         self.land_unpresented_active_library();
-        super::aggregate::check_navigated_member(&mut self.app, &mut self.gui);
+        if let Some(landed) = self.app.take_navigated_library() {
+            super::aggregate::check_navigated_member(&mut self.app, &mut self.gui, landed);
+            reanchor_landed_item(&mut self.app, &mut self.gui, landed);
+        }
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
+    }
+}
+
+/// Re-anchor the destination's own selection to the item an item-targeted
+/// navigation landed on (the `item-library-navigation` "Retained destinations
+/// re-anchor to the navigation" rule, applied to the GUI's own selection
+/// stores). A landing moves the App's browse cursor, but the GUI paints its
+/// destinations from `GuiClientState`, so without this step a Go to Library or
+/// a Home Hero title link would land the right library on the wrong row.
+///
+/// The landed item is the target level's resting row: the series on a TV
+/// landing, the album on a grouped Music landing, and the item itself on a
+/// plain Emby landing. The pick installs under the destination's lead, because
+/// a member of an aggregate destination paints through the lead's selection.
+pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, member: usize) {
+    let Some(item_id) = app.emby_library_resting_item_id(member) else {
+        return;
+    };
+    let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
+    match super::launch::emby_destination_kind(app, lead) {
+        GuiDestinationKind::Shows { lib_idx } => {
+            let entry = gui.tv_shows.entry(lib_idx).or_default();
+            if entry.series_id.as_deref() != Some(item_id.as_str()) {
+                entry.season_id = None;
+            }
+            entry.series_id = Some(item_id);
+        }
+        GuiDestinationKind::Music { lib_idx } => {
+            install_navigated_album(app, gui, lib_idx, item_id);
+        }
+        GuiDestinationKind::Library { lib_idx } => {
+            gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id);
+        }
+        // A navigation lands only on an Emby library, so no other destination
+        // kind can occur here.
+        GuiDestinationKind::Home
+        | GuiDestinationKind::Audiobooks { .. }
+        | GuiDestinationKind::Podcasts { .. }
+        | GuiDestinationKind::Feeds => {}
+    }
+}
+
+/// Install the landed album as the grouped Music destination's pick: the one
+/// checked group's kept pick, else the session's union pick — the two stores
+/// `picked_album_id` reads. The artist page ends first, as it does on an album
+/// press, so the page cannot hide the album the navigation landed on.
+fn install_navigated_album(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    album_id: String,
+) {
+    gui.music_artist_pages.remove(&lib_idx);
+    let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
+        GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
+        _ => None,
+    };
+    match single_group {
+        Some(group_id) => {
+            gui.library_picks.insert((lib_idx, group_id), album_id);
+        }
+        None => {
+            gui.music_union_picks.insert(lib_idx, album_id);
+        }
     }
 }
 

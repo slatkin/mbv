@@ -144,17 +144,14 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
 /// non-lead member. A non-lead member has no destination frame of its own
 /// (design D1): the GUI presents the aggregate destination that member maps
 /// to and installs that member as the destination's only checked selection.
-/// The landing is taken once, so a user's later selection change is kept, and
-/// an aggregate opened normally (the lead's tab) never collapses its
+/// The caller takes the landing once, so a user's later selection change is
+/// kept, and an aggregate opened normally (the lead's tab) never collapses its
 /// selection.
 ///
 /// Every aggregate destination has a member selector (design D3, D4): a
 /// Grouped Music destination installs through its group store, and a
 /// non-Music aggregate installs through its member-library site.
-pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState) {
-    let Some(member) = app.take_navigated_library() else {
-        return;
-    };
+pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, member: usize) {
     let Some(lead) = destination_of(app, member).filter(|lead| *lead != member) else {
         return;
     };

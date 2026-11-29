@@ -31,8 +31,8 @@ pub use self::gui_library::client_events::{ClientEventLanding, install_client_ev
 pub use self::gui_library::{
     ALL_KEY, GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection,
     GuiCollectionSet, GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection,
-    GuiEntryRow, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId,
-    GuiHomeRowKind, compare_gui_date_order,
+    GuiEntryRow, GuiHomeHero, GuiHomeItemRow, GuiHomeLibraryTarget, GuiHomeProjection, GuiHomeRow,
+    GuiHomeRowId, GuiHomeRowKind, compare_gui_date_order,
 };
 pub use self::gui_library::{
     GuiAudiobooksChapterRow, GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow,

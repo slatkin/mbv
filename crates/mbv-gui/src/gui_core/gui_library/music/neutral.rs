@@ -447,6 +447,8 @@ fn list_letters(artists: &[GuiMusicArtist]) -> GuiLettersFrame {
 fn hero_header(hero: &GuiMusicHero) -> GuiHeroHeaderFrame {
     GuiHeroHeaderFrame {
         title: hero.artist.clone(),
+        // The Music Hero is already at the artist's or album's place.
+        title_link: false,
         pills: artist_page_pills(hero),
     }
 }

@@ -191,6 +191,8 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
     Some(GuiHeroFrame {
         header: GuiHeroHeaderFrame {
             title: hero.title.clone(),
+            // The Audiobooks Hero is already at the book's place.
+            title_link: false,
             pills: GuiHeroFactsFrame::from(&hero.facts).pills,
         },
         detail: GuiHeroDetailFrame {

@@ -213,6 +213,23 @@ pub struct GuiHomeHero {
     /// favourites. `None` for an item whose type never favourites, which
     /// paints no heart in place of a disabled one.
     pub heart: Option<super::emby_projection::GuiHeroHeart>,
+    /// The item's place in its library (user request 2026-11-29), present
+    /// exactly for an Emby item: the header title paints as a link there, and
+    /// a press opens that place through the item-navigation path. `None` on
+    /// an Audiobookshelf, feed, or Twitch row, whose title is plain text.
+    pub library_target: Option<GuiHomeLibraryTarget>,
+}
+
+/// The item's place in its library (user request 2026-11-29): the Service
+/// identity the Home Hero title's link navigates to. The landing follows the
+/// `item-library-navigation` rules, so the item's own kind decides where it
+/// lands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiHomeLibraryTarget {
+    /// The item's stable Emby id.
+    pub item_id: String,
+    /// The item's Emby item type, which the navigation resolves per kind.
+    pub item_type: String,
 }
 
 /// The Hero artwork's box shape, mirroring the artwork policy's declared
@@ -474,6 +491,13 @@ fn home_hero(
         content.facts.artwork.shape,
         art.as_ref(),
     ));
+    let library_target = match &item.item {
+        QueueItem::Emby(emby) => Some(GuiHomeLibraryTarget {
+            item_id: emby.id.clone(),
+            item_type: emby.item_type.clone(),
+        }),
+        QueueItem::Feed(_) | QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => None,
+    };
     Some(GuiHomeHero {
         title: content.facts.title.clone(),
         parent: parts.context.map(|context| context.text),
@@ -483,6 +507,7 @@ fn home_hero(
         art,
         cast,
         heart,
+        library_target,
     })
 }
 

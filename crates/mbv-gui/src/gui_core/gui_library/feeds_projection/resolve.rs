@@ -183,9 +183,10 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     let projection = core.gui_feeds_projection();
     match act {
         GuiHeroAct::Action(id) => hero_action(&projection, id),
-        // The entry Hero paints no More actions control and no favourite
-        // heart, so neither press sends one.
-        GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) => None,
+        // The entry Hero is already at the entry's place, so its title is no
+        // link; it paints no More actions control and no favourite heart, so
+        // neither press sends one.
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) => None,
         GuiHeroAct::Body(act) => body_act(&projection, act),
     }
 }

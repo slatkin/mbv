@@ -205,6 +205,8 @@ fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
     GuiHeroFrame {
         header: GuiHeroHeaderFrame {
             title: parent.map_or_else(|| hero.title.clone(), ToString::to_string),
+            // The Podcasts Hero is already at the episode's place.
+            title_link: false,
             pills: GuiHeroFactsFrame::from(&hero.facts).pills,
         },
         detail: GuiHeroDetailFrame {

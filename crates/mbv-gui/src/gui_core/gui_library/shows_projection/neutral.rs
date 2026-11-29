@@ -626,6 +626,7 @@ fn flat_letters(rows: &[GuiShowsRow]) -> Option<GuiLettersFrame> {
 fn hero_header(hero: &GuiShowsHero) -> GuiHeroHeaderFrame {
     GuiHeroHeaderFrame {
         title: header_title(hero),
+        title_link: false, // A Shows Hero is already at the series' place.
         pills: GuiHeroFactsFrame::from(&hero.facts).pills,
     }
 }

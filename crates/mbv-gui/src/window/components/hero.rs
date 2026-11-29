@@ -21,9 +21,10 @@
 //!
 //! Every act goes back to the core as one [`GuiHeroIntent`] (design D7): an
 //! action press names its
-//! [`GuiHeroActionId`](crate::bridge::frame::hero::GuiHeroActionId), the heart
-//! names the new favourite state, and a body act rides `GuiHeroAct::Body`
-//! stamped with the body list's own identity.
+//! [`GuiHeroActionId`](crate::bridge::frame::hero::GuiHeroActionId), a press on
+//! a linked title sends `GuiHeroAct::Title`, the heart names the new favourite
+//! state, and a body act rides `GuiHeroAct::Body` stamped with the body list's
+//! own identity.
 //!
 //! Nothing mounts the level yet (task 8.3 does, from the neutral section).
 

@@ -52,6 +52,10 @@ pub struct GuiHeroFrame {
 pub struct GuiHeroHeaderFrame {
     /// The big title: the largest unit.
     pub title: String,
+    /// Whether the title is a link to the item's place in its library (user
+    /// request 2026-11-29): a press sends `GuiHeroAct::Title`, and the core
+    /// navigates to the item. A title with no such place is plain text.
+    pub title_link: bool,
     /// The fact pills, in paint order.
     pub pills: Vec<GuiHeroPillFrame>,
 }

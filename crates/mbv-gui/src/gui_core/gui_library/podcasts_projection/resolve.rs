@@ -195,9 +195,13 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     let hero = projection.hero.as_ref();
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, hero, id),
-        // The episode Hero paints no favourite heart and no body band, so
-        // neither act reaches a control.
-        GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) | GuiHeroAct::Body(_) => None,
+        // The episode Hero is already at the episode's place, so its title is
+        // no link; it paints no favourite heart and no body band, so neither
+        // of those acts reaches a control.
+        GuiHeroAct::Title
+        | GuiHeroAct::MenuEntry(_)
+        | GuiHeroAct::SetFavourite(_)
+        | GuiHeroAct::Body(_) => None,
     }
 }
 

@@ -198,9 +198,9 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     match act {
         GuiHeroAct::Action(id) => hero_action(list, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(list, *favourite),
-        // The Favourites Hero paints no More actions control and no body
-        // band, so neither act reaches a control.
-        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+        // The Favourites Hero paints no linked title, no More actions
+        // control, and no body band, so none of those acts reaches a control.
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

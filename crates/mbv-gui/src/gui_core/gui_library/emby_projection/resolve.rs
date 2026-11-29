@@ -230,9 +230,10 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),
-        // The plain Emby library's Hero paints no More actions control and no
-        // body band, so neither act reaches a control.
-        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+        // The plain Emby library's Hero is already at the item's place, so
+        // its title is no link; it paints no More actions control and no body
+        // band, so neither act reaches a control.
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }
 

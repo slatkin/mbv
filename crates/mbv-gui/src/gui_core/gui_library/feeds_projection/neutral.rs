@@ -152,6 +152,8 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
         Some(GuiHeroFrame {
             header: GuiHeroHeaderFrame {
                 title: header_title(hero),
+                // The Feeds Hero is already at the entry's place.
+                title_link: false,
                 pills: GuiHeroFactsFrame::from(&hero.facts).pills,
             },
             detail: GuiHeroDetailFrame {

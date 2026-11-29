@@ -503,6 +503,34 @@ fn parent_case(case: ParentCase) -> (App, GuiHomeRowId) {
     }
 }
 
+/// Contract (user request 2026-11-29): the Home Hero's title links to the
+/// item's place in its library, so only an Emby row carries a library target;
+/// a feed entry has no library place and its title stays plain text.
+#[rstest]
+#[case::an_emby_episode(ParentCase::Episode, true)]
+#[case::a_feed_entry(ParentCase::FeedEntry, false)]
+fn the_home_heros_title_links_only_to_a_library_place(
+    #[case] case: ParentCase,
+    #[case] links: bool,
+) {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, selection) = parent_case(case);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.home_selection = Some(selection);
+    });
+
+    let projection = gui_home_projection(&mut app);
+
+    assert_eq!(
+        projection
+            .hero
+            .expect("the Hero paints")
+            .library_target
+            .is_some(),
+        links,
+    );
+}
+
 /// The Home Hero's parent is the split title's context (gui-hero-design-
 /// polish design D1; spec scenarios "A flat episode uses its series or show
 /// as the Hero title" and "A Home feed entry uses its feed as the Hero

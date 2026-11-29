@@ -318,8 +318,10 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     match act {
         GuiHeroAct::Action(id) => hero_action(hero, id),
         GuiHeroAct::MenuEntry(index) => hero_menu_entry(hero, *index),
-        // The Music Hero paints no favourite heart, so no press sends one.
-        GuiHeroAct::SetFavourite(_) => None,
+        // The Music Hero is already at the artist's or album's place, so its
+        // title is no link; it paints no favourite heart either, so no press
+        // sends one.
+        GuiHeroAct::Title | GuiHeroAct::SetFavourite(_) => None,
         GuiHeroAct::Body(act) => body_act(hero, act),
     }
 }

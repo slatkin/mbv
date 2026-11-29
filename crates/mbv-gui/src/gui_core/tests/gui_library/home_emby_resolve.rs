@@ -10,7 +10,7 @@
 
 use super::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowKey};
-use crate::bridge::intent::GuiListAct;
+use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use crate::gui_core::GuiHomeRowId;
 use crate::gui_core::gui_library::GuiSectionRequest;
 use rstest::rstest;
@@ -118,6 +118,25 @@ fn resolved(site: Site, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_at(site);
     with_stub_gui(&mut app, |core| core.resolve_library_list(act))
+}
+
+/// Contract (user request 2026-11-29): the Home Hero's linked title opens the
+/// selected row's place in its library, through the same item-navigation
+/// command the queue menu's "Go to Library" entry runs.
+#[test]
+fn the_home_hero_title_opens_the_selected_rows_library_place() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = home_app();
+
+    assert_eq!(
+        with_stub_gui(&mut app, |core| core
+            .resolve_library_hero(&GuiHeroAct::Title)),
+        Some(GuiLibraryCommand::GoToLibrary {
+            item_id: "cw-1".to_string(),
+            item_type: "Movie".to_string(),
+        }),
+        "the title act resolves the selected row's library navigation"
+    );
 }
 
 /// Contract (design D7): a double-click on a Home row plays that row; a

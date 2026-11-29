@@ -92,8 +92,8 @@ pub use self::hero_facts::{
     hero_facts_queue, hero_facts_series,
 };
 pub use self::home::{
-    GuiArtShape, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId,
-    GuiHomeRowKind,
+    GuiArtShape, GuiHomeHero, GuiHomeItemRow, GuiHomeLibraryTarget, GuiHomeProjection, GuiHomeRow,
+    GuiHomeRowId, GuiHomeRowKind,
 };
 #[cfg(test)]
 pub(crate) use self::item_actions::library_item;
@@ -391,6 +391,12 @@ pub enum GuiLibraryCommand {
     SearchActivate { id: String, item_type: String },
     /// Close the Search results (design D12, row 12.1): Esc in the field.
     SearchClose,
+    /// Open an item at its place in its library (user request 2026-11-29): the
+    /// Home Hero's title link runs the item-navigation path the queue menu's
+    /// "Go to Library" entry runs. The landing follows the
+    /// `item-library-navigation` rules; an item that does not resolve flashes
+    /// the library error and leaves the active destination unchanged.
+    GoToLibrary { item_id: String, item_type: String },
     /// Report the stable ids of the rows `scope`'s list paints, plus its
     /// overscan (gui-delineated-rows design D7): the core stores the latest set
     /// per list and queues the row art fetches once navigation is idle. The
@@ -533,6 +539,7 @@ impl GuiCore {
             | GuiLibraryCommand::SearchQuery { .. }
             | GuiLibraryCommand::SearchActivate { .. }
             | GuiLibraryCommand::SearchClose
+            | GuiLibraryCommand::GoToLibrary { .. }
             | GuiLibraryCommand::RowsInView { .. }
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);
