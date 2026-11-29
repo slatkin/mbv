@@ -436,6 +436,26 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     });
 }
 
+/// Hiding the library the active destination maps to lands the tab on a
+/// presented destination (change `aggregate-libraries` design D2): the hidden
+/// library's own tab names no destination, so the tab moves to the next
+/// presented one and the Library section keeps painting a destination instead
+/// of unpresenting itself.
+#[test]
+fn hiding_the_active_library_lands_on_a_presented_destination() {
+    let mut app = app_with_two_music_libraries();
+    app.config_for_test(|config| config.hidden_libraries.push("music a".to_string()));
+
+    with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("a presented destination paints its section");
+
+    assert_eq!(
+        app.active_tab(),
+        TabSelection::EmbyLibrary(1),
+        "the tab lands on the next presented destination"
+    );
+}
+
 /// A Music item's right-click item menu offers the played-state entries no
 /// item kind (the context-menu spec's music rule, through the GUI's menu
 /// builder): music ignores its played state everywhere, so the mark entries

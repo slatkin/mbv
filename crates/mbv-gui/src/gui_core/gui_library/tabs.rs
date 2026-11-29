@@ -142,6 +142,37 @@ impl GuiCore {
         let next = usize::try_from((index + step).rem_euclid(len)).unwrap_or(0);
         self.open_gui_library_position(positions[next]);
     }
+
+    /// Land the active tab on a presented destination when the library it
+    /// names left the mapping (change `aggregate-libraries` design D2): a
+    /// hidden library presents no destination, so its tab names no destination
+    /// and the Library section would present nothing at all. The tab moves
+    /// through the one open step to the first presented tab position at or
+    /// after the hidden library's own position — the last presented one when
+    /// none sits after it, and Home when nothing is presented — so the tab
+    /// keeps its position wherever a destination still takes it. A tab that
+    /// names no Emby library, or an Emby library the mapping still presents,
+    /// is left alone.
+    pub(crate) fn land_unpresented_active_library(&mut self) {
+        let Some(lib_idx) = self.app.active_emby_library_index() else {
+            return;
+        };
+        if self.app.emby_library(lib_idx).is_none()
+            || super::aggregate::destination_of(&self.app, lib_idx).is_some()
+        {
+            return;
+        }
+        let position = TabSelection::EmbyLibrary(lib_idx)
+            .to_position_with_counts(self.app.emby_library_count(), self.app.feeds_tab_pos());
+        let presented = presented_tab_positions(&self.app);
+        let landing = presented
+            .iter()
+            .copied()
+            .find(|presented| *presented >= position)
+            .or_else(|| presented.last().copied())
+            .unwrap_or_default();
+        self.open_gui_library_position(landing);
+    }
 }
 
 /// The active destination's kind over the `App` the GUI core owns (design D2,
