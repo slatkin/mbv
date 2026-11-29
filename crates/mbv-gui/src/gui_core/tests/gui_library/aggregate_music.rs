@@ -443,3 +443,65 @@ fn a_member_the_aggregation_left_keeps_its_configured_shape_again() {
         "the members the aggregation left keep their configured shape"
     );
 }
+
+/// A core navigation that lands on the second member presents the aggregate
+/// destination and checks only that member (change `aggregate-libraries`
+/// design D6, task 4.2).
+#[test]
+fn navigation_to_the_second_member_checks_only_that_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_aggregate_music_stubs();
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .library_groups
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
+        "the navigated member is the aggregate's stored selection"
+    );
+    let projection = gui_music_projection(&mut app, 0);
+    let checked: Vec<&str> = projection
+        .collections
+        .entries
+        .iter()
+        .filter(|entry| entry.checked)
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert_eq!(
+        checked,
+        ["lib-music-b"],
+        "only the item's own member is checked"
+    );
+}
+
+/// An aggregate opened normally keeps its default All selection (change
+/// `aggregate-libraries` design D6, task 4.2): the lead's tab is not a
+/// member-targeted navigation, so the pass collapses nothing.
+#[test]
+fn opening_the_aggregate_keeps_all_checked() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_aggregate_music_stubs();
+
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .library_groups
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        None,
+        "a normal open stores no narrowed selection"
+    );
+    assert!(
+        gui_music_projection(&mut app, 0).collections.all,
+        "the aggregate keeps All"
+    );
+}

@@ -14,6 +14,7 @@
 
 use mbv_client_core::App;
 use mbv_config::Config;
+use mbv_ui_model::tab_selection::TabSelection;
 
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -120,6 +121,50 @@ pub(crate) fn members(app: &App, lead: usize) -> Vec<usize> {
         .into_iter()
         .find(|destination| destination.lead == lead)
         .map_or_else(Vec::new, |destination| destination.members)
+}
+
+/// Check the item's own member in the aggregate Music destination a core
+/// navigation landed in (design D6, task 4.2).
+///
+/// The core lands a navigation on the item's own library tab, so the active
+/// tab can name a non-lead member. A non-lead member has no destination frame
+/// of its own (design D1), so a raw non-lead member can only mean an
+/// item-targeted navigation: the GUI presents the aggregate destination that
+/// member maps to and installs that member as the destination's only checked
+/// selection. The landing is observed once — the last applied member is
+/// remembered — so a user's later selection change is kept, and an aggregate
+/// opened normally (the lead's tab) never collapses its selection.
+///
+/// Only a Grouped Music destination has a member selector (design D3); every
+/// other destination is presented through `destination_of` alone.
+pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState) {
+    let member = match app.active_tab() {
+        TabSelection::EmbyLibrary(lib_idx) => Some(lib_idx),
+        _ => None,
+    }
+    .filter(|lib_idx| {
+        destination_of(app, *lib_idx)
+            .is_some_and(|lead| lead != *lib_idx && app.is_grouped_music_library(lead))
+    });
+    if gui.member_navigation == member {
+        return;
+    }
+    gui.member_navigation = member;
+    let Some(member) = member else {
+        return;
+    };
+    let Some(lead) = destination_of(app, member) else {
+        return;
+    };
+    let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {
+        return;
+    };
+    super::store::install_library_collection(
+        app,
+        gui,
+        lead,
+        super::collection::GuiCollectionSet::Checked(vec![member_id]),
+    );
 }
 
 /// Reconcile the destinations the catalog maps now against the member sets

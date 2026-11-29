@@ -58,6 +58,12 @@ pub struct GuiClientState {
     /// catalog's current mapping against it, so a membership change clears
     /// that destination's per-destination state once and only then.
     pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
+    /// The non-lead member whose item-targeted navigation the frame pass last
+    /// applied (change `aggregate-libraries` design D6): the active tab names
+    /// a non-lead member of a Grouped Music aggregate only while such a
+    /// navigation landed, so the pass checks that member once per landing and
+    /// a user's later selection change is kept.
+    pub(crate) member_navigation: Option<usize>,
     /// The library tab's collection selection, by library index.
     pub(crate) library_groups: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The music library's album-list state, by library index, then by group
@@ -211,6 +217,7 @@ impl GuiClientState {
         Self {
             player_auto_hide,
             destination_members: Vec::new(),
+            member_navigation: None,
             library_groups: std::collections::HashMap::new(),
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),

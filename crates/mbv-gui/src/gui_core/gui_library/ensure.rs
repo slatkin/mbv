@@ -111,8 +111,12 @@ impl GuiCore {
     /// `aggregate-libraries` design D2): a runtime membership change clears the
     /// affected destination's per-destination state before any step reads it,
     /// so the pass never loads for a selection the new membership invalidated.
+    /// It then checks the member an item-targeted navigation landed on (design
+    /// D6), so the destination presents that member before its steps read the
+    /// selection.
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
         super::aggregate::sync_destination_members(&mut self.app, &mut self.gui);
+        super::aggregate::check_navigated_member(&mut self.app, &mut self.gui);
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
