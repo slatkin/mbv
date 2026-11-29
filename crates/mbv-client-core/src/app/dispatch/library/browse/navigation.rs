@@ -81,11 +81,34 @@ fn fetch_reveal_item(client: &EmbyClient, item_id: &str) -> Result<EmbyItem, mbv
         .ok_or_else(|| mbv_emby::EmbyError::resolve(format!("Item {item_id} no longer exists")))
 }
 
+/// D6: the item's own library is the nearest-to-root `CollectionFolder`
+/// ancestor whose ID names a navigation tab (`libs` triples). The
+/// collection-type lookup is the fallback only when the chain names no tab
+/// (or was not fetched).
+fn navigation_library(
+    ancestors: Option<&[EmbyItem]>,
+    libs: &[(usize, String, String)],
+    fallback_ctype: &str,
+) -> Option<(usize, String)> {
+    let own = ancestors
+        .and_then(|chain| chain.iter().find(|a| a.item_type == "CollectionFolder"))
+        .and_then(|folder| libs.iter().find(|(_, id, _)| id == &folder.id));
+    match own {
+        Some((idx, id, _)) => Some((*idx, id.clone())),
+        None => libs
+            .iter()
+            .find(|(_, _, ctype)| ctype == fallback_ctype)
+            .map(|(idx, id, _)| (*idx, id.clone())),
+    }
+}
+
 /// D1+D2: resolve the reveal target for `item` and build the landing payload
-/// the App applies at drain time. Every failure mode (no ancestors,
-/// unresolvable kind, fetch error, deleted item, unexpected fetched item
-/// type) returns the error that `LibEvent::Error` flashes, leaving the
-/// active tab unchanged (task 4.2).
+/// the App applies at drain time. `ancestors` is the chain the worker already
+/// fetched to find the item's library, so the resolution reuses it instead of
+/// paying a second round trip. Every failure mode (no ancestors, unresolvable
+/// kind, fetch error, deleted item, unexpected fetched item type) returns the
+/// error that `LibEvent::Error` flashes, leaving the active tab unchanged
+/// (task 4.2).
 fn build_navigate_landing(
     client: &EmbyClient,
     item_id: &str,
@@ -94,18 +117,24 @@ fn build_navigate_landing(
     lib_name: &str,
     levels: &[String],
     cached_album_index: Option<&AlbumIndex>,
+    ancestors: Option<&[EmbyItem]>,
 ) -> Result<NavigateLanding, mbv_emby::EmbyError> {
     // The item's own record supplies the back-references (D1: no ancestors
     // round trip when present); the fetch doubles as the deleted-item check.
     let item = fetch_reveal_item(client, item_id)?;
     // Ancestors are ordered nearest→root: [Season, Series, physical_folder, AggregateFolder].
-    // The pure table decides first from the item's own back-references; the
-    // round trip is paid only when a kind's fallback needs the chain.
-    let reveal = resolve_reveal_target(item_type, &item, None).or_else(|_| {
-        let ancestors = client.get_ancestors(item_id)?;
-        tracing::debug!(name: "navigate.ancestors.fetched", target: "navigate", ancestor_items = ?ancestors.iter().map(|ancestor| format!("{}({})", ancestor.name, ancestor.id)).collect::<Vec<_>>(), "navigation ancestors fetched");
-        resolve_reveal_target(item_type, &item, Some(&ancestors))
-    })?;
+    // The pure table decides first from the item's own back-references; a
+    // round trip is paid only when the chain is absent and a kind's fallback
+    // needs it.
+    let reveal = match resolve_reveal_target(item_type, &item, ancestors) {
+        Ok(reveal) => reveal,
+        Err(_) if ancestors.is_none() => {
+            let fetched = client.get_ancestors(item_id)?;
+            tracing::debug!(name: "navigate.ancestors.fetched", target: "navigate", ancestor_items = ?fetched.iter().map(|ancestor| format!("{}({})", ancestor.name, ancestor.id)).collect::<Vec<_>>(), "navigation ancestors fetched");
+            resolve_reveal_target(item_type, &item, Some(&fetched))?
+        }
+        Err(error) => return Err(error),
+    };
     landing_for_target(
         client,
         &item,
@@ -113,6 +142,7 @@ fn build_navigate_landing(
         (lib_id, lib_name),
         levels,
         cached_album_index,
+        ancestors,
     )
 }
 
@@ -134,9 +164,10 @@ fn landing_for_target(
     (lib_id, lib_name): (&str, &str),
     levels: &[String],
     cached_album_index: Option<&AlbumIndex>,
+    ancestors: Option<&[EmbyItem]>,
 ) -> Result<NavigateLanding, mbv_emby::EmbyError> {
     match reveal {
-        RevealTarget::Chain => build_chain_nav_stack(client, item, lib_id)
+        RevealTarget::Chain => build_chain_nav_stack(client, item, lib_id, ancestors)
             .map(|nav_stack| NavigateLanding::Chain { nav_stack }),
         RevealTarget::Series(series_id) => {
             // The item's own record already in hand doubles as the reveal
@@ -266,11 +297,18 @@ fn build_chain_nav_stack(
     client: &EmbyClient,
     item: &EmbyItem,
     lib_id: &str,
+    ancestors: Option<&[EmbyItem]>,
 ) -> Result<Vec<BrowseLevel>, mbv_emby::EmbyError> {
     // Drop the last two ancestors (physical library folder + AggregateFolder
     // root); everything before those is navigable content inside the library.
-    let ancestors = client.get_ancestors(&item.id)?;
-    let inside = ancestors_inside_library(&ancestors);
+    // The worker's library-resolution fetch is reused when present.
+    let fetched = if ancestors.is_none() {
+        Some(client.get_ancestors(&item.id)?)
+    } else {
+        None
+    };
+    let ancestors = ancestors.or(fetched.as_deref()).unwrap_or(&[]);
+    let inside = ancestors_inside_library(ancestors);
 
     // Build nav levels: lib_id first, then inside ancestors from root→item, then item itself.
     // inside is nearest→root order; we need root→item, so iterate reversed.
@@ -357,12 +395,15 @@ impl App {
                 AlbumIndexState::Unavailable | AlbumIndexState::Loading { .. } => None,
             });
         std::thread::spawn(move || {
-            // Match library by collection_type since CollectionFolder IDs never appear in ancestors
-            let (lib_idx, lib_id) = if let Some((idx, id, _)) =
-                libs.iter().find(|(_, _, ctype)| ctype == target_ctype)
-            {
-                (*idx, id.clone())
-            } else {
+            // D6: the item's own library is its nearest-to-root
+            // `CollectionFolder` ancestor, matched to a navigation tab ID. The
+            // collection-type lookup is the fallback only when the chain names
+            // no tab (or the ancestor fetch fails). The same chain serves the
+            // landing build below.
+            let ancestors = client.get_ancestors(&item_id).ok();
+            let Some((lib_idx, lib_id)) =
+                navigation_library(ancestors.as_deref(), &libs, target_ctype)
+            else {
                 let _ = tx.send(LibEvent::Error(
                     "No matching library for this item type".into(),
                 ));
@@ -380,6 +421,7 @@ impl App {
                 library_names.get(lib_idx).map_or("", String::as_str),
                 &music_levels,
                 cached_album_index.as_deref(),
+                ancestors.as_deref(),
             ) {
                 Ok(landing) => LibEvent::Browse(BrowseEvent::NavigateTo {
                     lib_idx,
