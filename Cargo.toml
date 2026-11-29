@@ -205,7 +205,7 @@ opt-level = 2
 [profile.dev.package.anyrender]
 opt-level = 2
 
-[profile.dev.package.anyrender_vello_hybrid]
+[profile.dev.package.anyrender_vello_gpu]
 opt-level = 2
 
 [profile.dev.package.wgpu]

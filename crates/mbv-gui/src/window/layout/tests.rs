@@ -4,11 +4,10 @@
 //! earlier key's rows — and the re-set semantics: re-reporting an existing key
 //! updates it in place instead of moving it last. Headless documents whose
 //! root built the reporter over a recorded channel; no window, no sleep. The
-//! last four tests cover the re-measure (D9, D12): the window's own poll,
-//! resolve, and presented-frame sequence, run headless, must leave the
-//! measured size at the value the window lays out — at the mount, after a
-//! resize, after a change no trigger names, when a frame resolved before the
-//! change, and never again once settled.
+//! re-measure tests below cover the window's own poll, resolve, and presented-
+//! frame sequence, run headless: the measured size must be the value the
+//! window lays out — at the mount, after a resize, after a change no trigger
+//! names, and when a frame resolved before the change.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,13 +20,11 @@ use bytes::Bytes;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use super::{
-    LayoutContribution, LayoutEpoch, LayoutKey, LayoutReporter, carries_unresolved_change,
-    frame_carries_change, note_presented_frame, track_container_size, use_layout_reporter,
-};
+use super::{LayoutContribution, LayoutKey, LayoutReporter, container_resize, use_layout_reporter};
 use crate::art::ArtResponse;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows};
 use crate::core_thread::CoreInput;
+use crate::window::arrangement::{GuiArrangement, QUEUE_PANEL_WIDTH_PX, library_arrangement};
 use crate::window::channel::CoreLink;
 use crate::window::net::{MbvNetProvider, NetLoads};
 
@@ -143,12 +140,10 @@ fn the_merged_report_keeps_key_insertion_order_across_a_reset() {
     assert_eq!(merged_rows(&last_layout(&inputs)), vec![7, 5]);
 }
 
-/// What the measuring root hands the test: the epoch the drain bumps, the
-/// container size signal the effect writes, and the signal a section batch's
-/// write stands in for.
+/// What the measuring root hands the test: the container size signal the
+/// handler writes, and the signal a section batch's write stands in for.
 #[derive(Default)]
 struct MeasureHandoff {
-    epoch: Option<LayoutEpoch>,
     container: Option<Signal<LayoutSize>>,
     half: Option<Signal<bool>>,
 }
@@ -158,21 +153,16 @@ struct MeasureProps {
     handoff: Rc<RefCell<MeasureHandoff>>,
 }
 
-/// The measuring root: the window's own container effect over the window's own
-/// epoch. The box fills the viewport; `half` is the fact a batch writes (a
-/// panel state, a destination, a row set), and it resizes both the box and its
-/// child.
+/// The measuring root: the window's own container `onresize` handler. The box
+/// fills the viewport; `half` is the fact a batch writes (a panel state, a
+/// destination, a row set), and it resizes both the box and its child.
 fn measuring_app(props: MeasureProps) -> Element {
     let MeasureProps { handoff } = props;
-    let epoch = use_hook(LayoutEpoch::new);
-    provide_context(epoch);
     let container: Signal<LayoutSize> = use_signal(LayoutSize::default);
-    let mut container_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(container_mounted, container);
+    let container_resize = container_resize(container);
     let half = use_signal(|| false);
     let mut child_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let mut handoff = handoff.borrow_mut();
-    handoff.epoch.replace(epoch);
     handoff.container.replace(container);
     handoff.half.replace(half);
     rsx! {
@@ -183,7 +173,7 @@ fn measuring_app(props: MeasureProps) -> Element {
                 } else {
                     "width: 100%; height: 100%;"
                 },
-                onmounted: move |event| container_mounted.set(Some(event)),
+                onresize: container_resize,
                 div {
                     style: "width: 50%; height: 100%;",
                     onmounted: move |event| child_mounted.set(Some(event)),
@@ -193,16 +183,12 @@ fn measuring_app(props: MeasureProps) -> Element {
     }
 }
 
-/// The measuring window: the document, the epoch its drain bumps, the container
-/// signal its effect writes, and the batch's stand-in signal.
+/// The measuring window: the document, the container signal its `onresize`
+/// handler writes, and the batch's stand-in signal.
 struct MeasuringWindow {
     doc: DioxusDocument,
-    epoch: LayoutEpoch,
     container: Signal<LayoutSize>,
     half: Signal<bool>,
-    /// Whether a viewport change landed since the last presented frame, as the
-    /// launch copy tracks it.
-    viewport_changed: bool,
 }
 
 impl MeasuringWindow {
@@ -226,12 +212,10 @@ impl MeasuringWindow {
         doc.initial_build();
         let taken = handoff.borrow_mut();
         let mut window = Self {
-            epoch: taken.epoch.expect("the root provided the epoch"),
             container: taken
                 .container
                 .expect("the root handed the container signal over"),
             half: taken.half.expect("the root handed the toggle over"),
-            viewport_changed: false,
             doc,
         };
         window.present_frame();
@@ -248,25 +232,13 @@ impl MeasuringWindow {
     /// does: the new viewport lands before any resolve.
     fn set_viewport(&mut self, width: u32, height: u32) {
         self.doc.inner_mut().viewport_mut().window_size = (width, height);
-        self.viewport_changed = true;
     }
 
-    /// One presented frame, exactly as the launch copy runs it: the change fact
-    /// is read before the resolve, the shell resolves, and the frame reports
-    /// the fact the drain bumps on. Nothing is armed, so a change the render
-    /// has not applied yet cannot be answered by a frame that resolved before
-    /// it.
+    /// One presented frame, exactly as the launch copy runs it: the shell
+    /// resolves, and the poll that follows dispatches the resize events the
+    /// resolve queued, so their `onresize` writes land in this frame (D5).
     fn present_frame(&mut self) {
-        let changed = {
-            let document = self.doc.inner.borrow();
-            frame_carries_change(&document, self.viewport_changed, false)
-        };
-        self.viewport_changed = false;
         self.doc.inner.borrow_mut().resolve(0.0);
-        let epoch = self.epoch;
-        self.doc
-            .vdom
-            .in_runtime(move || note_presented_frame(epoch, changed));
         self.settle();
     }
 
@@ -282,11 +254,6 @@ impl MeasuringWindow {
     fn measured(&mut self) -> LayoutSize {
         let container = self.container;
         self.doc.vdom.in_runtime(move || container.cloned())
-    }
-
-    /// Whether the tree still holds a change no frame has resolved.
-    fn carries_a_change(&self) -> bool {
-        carries_unresolved_change(&self.doc.inner.borrow())
     }
 }
 
@@ -318,11 +285,31 @@ fn a_resize_leaves_the_measurements_at_the_resolved_size() {
     );
 }
 
-/// Contract (D9): a change no trigger names — a non-queue section batch, a
+/// The panel state the window picks from a measured container: the arrangement
+/// `App` computes from the container size and the Queue column's width (D9).
+fn picked_panel_state(container: LayoutSize) -> GuiArrangement {
+    library_arrangement(container, QUEUE_PANEL_WIDTH_PX)
+}
+
+/// Contract (spec "A divider drag re-lays out the panel", D5): the container's
+/// `onresize` write is what the window picks the panel state from. A resize
+/// that crosses the Wide threshold leaves the container's size at the resolved
+/// width, and the state the window picks from that size is the new one.
+#[test]
+fn a_resize_across_a_panel_threshold_leaves_the_panel_state_the_window_picks() {
+    let mut window = MeasuringWindow::built(1400, 900);
+    assert_eq!(picked_panel_state(window.measured()), GuiArrangement::Wide);
+
+    window.set_viewport(800, 900);
+    window.present_frame();
+
+    assert_eq!(picked_panel_state(window.measured()), GuiArrangement::Mini);
+}
+
+/// Contract (D9, D5): a change no trigger names — a non-queue section batch, a
 /// width reset, a font, a remount — still leaves the measurements at the values
-/// its own frame lays out. Nothing arms a re-measure here: the write is a
-/// section store's, the render applies it, and the frame that resolves it
-/// reports the change.
+/// its own frame lays out. The write is a section store's, the render applies
+/// it, and the box's `onresize` reports the new size from the resolve.
 #[test]
 fn a_change_no_trigger_names_leaves_the_measurements_at_the_resolved_size() {
     let mut window = MeasuringWindow::built(1200, 900);
@@ -340,20 +327,19 @@ fn a_change_no_trigger_names_leaves_the_measurements_at_the_resolved_size() {
     );
 }
 
-/// Contract (review of `f297509bb`, D12): a frame whose resolve predates a
+/// Contract (review of `f297509bb`, D5): a frame whose resolve predates a
 /// change must not answer that change. The drain dispatches every buffered
-/// event in one turn, so a `[fact, Frame]` pair reaches the tree in that order:
-/// the frame resolved before the fact's DOM change existed, and the change's
-/// own frame is the one that must measure it. A standing request would be taken
-/// by the earlier frame, the change would be rendered afterwards, and no
-/// measure would follow — the size would stay stale.
+/// event in one turn, so the fact and the frame that follows it can reach the
+/// tree in that order: the frame resolved before the fact's DOM change existed,
+/// and the change's own frame is the one whose resolve lays it out. A measure
+/// taken by the earlier frame would leave the size stale.
 #[test]
 fn a_frame_that_resolved_before_a_change_does_not_answer_it() {
     let mut window = MeasuringWindow::built(1200, 900);
 
     window.batch_changes_the_layout();
-    // The `[fact, Frame]` turn: the frame's resolve holds no trace of the
-    // fact, whose DOM change the following poll applies.
+    // The fact's turn: the frame's resolve holds no trace of the fact, whose
+    // DOM change the following poll applies.
     window.present_frame();
     assert_eq!(
         window.measured(),
@@ -377,30 +363,6 @@ fn a_frame_that_resolved_before_a_change_does_not_answer_it() {
     );
 }
 
-/// Contract (D9, D12): a settled window presents no further measure. After the
-/// change's frame the tree holds no unresolved change, so the next frame
-/// carries nothing, bumps nothing, and a measure that finds no change writes
-/// nothing — the chain stops instead of driving a frame loop.
-#[test]
-fn a_settled_window_carries_no_change_and_measures_no_further() {
-    let mut window = MeasuringWindow::built(1200, 900);
-    window.batch_changes_the_layout();
-    window.settle();
-    window.present_frame();
-    assert!(!window.carries_a_change(), "no change is left unresolved");
-
-    window.present_frame();
-
-    assert_eq!(
-        window.measured(),
-        LayoutSize {
-            width: 1200.0,
-            height: 450.0
-        }
-    );
-    assert!(!window.carries_a_change());
-}
-
 /// The art URL the image host's `img` requests.
 const ART_URL: &str = "mbv-art://localhost/card/abc";
 
@@ -418,7 +380,6 @@ fn source_png(width: u32, height: u32) -> Vec<u8> {
 /// the effect writes.
 #[derive(Default)]
 struct ImageHandoff {
-    epoch: Option<LayoutEpoch>,
     container: Option<Signal<LayoutSize>>,
 }
 
@@ -427,36 +388,31 @@ struct ImageProps {
     handoff: Rc<RefCell<ImageHandoff>>,
 }
 
-/// The image host: the window's container effect over the window's epoch, and a
-/// box whose height is the `img`'s intrinsic height — the `w-fit` slot's shape
-/// (D7). The image arrives after the mount, so the box starts unmeasured.
+/// The image host: the window's container `onresize` handler, and a box whose
+/// height is the `img`'s intrinsic height — the `w-fit` slot's shape (D7). The
+/// image arrives after the mount, so the box starts unmeasured.
 fn image_app(props: ImageProps) -> Element {
     let ImageProps { handoff } = props;
-    let epoch = use_hook(LayoutEpoch::new);
-    provide_context(epoch);
     let container: Signal<LayoutSize> = use_signal(LayoutSize::default);
-    let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(mounted, container);
+    let container_resize = container_resize(container);
     let mut handoff = handoff.borrow_mut();
-    handoff.epoch.replace(epoch);
     handoff.container.replace(container);
     rsx! {
         main { style: "width: 100vw; height: 100vh;",
             div {
                 style: "width: 100%;",
-                onmounted: move |event| mounted.set(Some(event)),
+                onresize: container_resize,
                 img { style: "display: block; width: auto; height: auto;", src: ART_URL }
             }
         }
     }
 }
 
-/// The image host's window: the document, the epoch its drain bumps, the net
-/// answer flag the launch takes, the core channel the art request arrives on,
-/// and the container signal its effect writes.
+/// The image host's window: the document, the net answer flag the launch takes,
+/// the core channel the art request arrives on, and the container signal its
+/// `onresize` handler writes.
 struct ImageWindow {
     doc: DioxusDocument,
-    epoch: LayoutEpoch,
     loads: NetLoads,
     core: mpsc::Receiver<CoreInput>,
     container: Signal<LayoutSize>,
@@ -487,7 +443,6 @@ impl ImageWindow {
         doc.initial_build();
         let taken = handoff.borrow_mut();
         let mut window = Self {
-            epoch: taken.epoch.expect("the root provided the epoch"),
             container: taken
                 .container
                 .expect("the root handed the container signal over"),
@@ -501,19 +456,13 @@ impl ImageWindow {
         window
     }
 
-    /// One presented frame, as the launch copy runs it: the change fact — the
-    /// document's unresolved change or a net answer — is read before the
-    /// resolve, the resolve applies it, and the frame reports the fact.
+    /// One presented frame, as the launch copy runs it: the frame takes the
+    /// pending net answer before the resolve, the resolve applies it, and the
+    /// poll that follows dispatches the resize events the resolve queued, so
+    /// their `onresize` writes land in this frame (D5).
     fn present_frame(&mut self) {
-        let changed = {
-            let document = self.doc.inner.borrow();
-            frame_carries_change(&document, false, false) || self.loads.take()
-        };
+        let _ = self.loads.take();
         self.doc.inner.borrow_mut().resolve(0.0);
-        let epoch = self.epoch;
-        self.doc
-            .vdom
-            .in_runtime(move || note_presented_frame(epoch, changed));
         poll_until_idle(&mut self.doc);
     }
 
@@ -537,13 +486,13 @@ impl ImageWindow {
     }
 }
 
-/// Contract (D7, D12): an image that arrives after the mount leaves the box it
-/// sizes measured at the size the image gives it. Blitz applies the image inside
-/// a resolve — it clears the node's layout cache and inserts `ALL_DAMAGE`, then
-/// the same resolve lays out again — so the change fact a frame reads before
-/// that resolve sees nothing; the net answer's own note is what makes the frame
-/// report the change and measure the new layout. Without it the `w-fit` slot
-/// keeps its pre-image rect.
+/// Contract (D7, D5, D12): an image that arrives after the mount leaves the box
+/// it sizes measured at the size the image gives it. Blitz applies the image
+/// inside a resolve — it clears the node's layout cache and inserts
+/// `ALL_DAMAGE`, then the same resolve lays out again — and the box reports its
+/// new border box through `onresize`, so the measurement follows the resolve
+/// that laid the image out. Without it the `w-fit` slot keeps its pre-image
+/// rect.
 #[test]
 fn an_image_arrival_leaves_the_box_it_sizes_measured_at_its_size() {
     let mut window = ImageWindow::built();

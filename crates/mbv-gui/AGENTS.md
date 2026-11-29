@@ -98,9 +98,10 @@ handshake refuses an Owner with a different build id.
   `GuiListIntent`/`GuiHeroIntent` acts that the core's projection `resolve`
   functions map to behaviour. No window file names a destination, and there is
   no per-destination frame or command.
-- The window has no `ResizeObserver` and no `requestAnimationFrame`. It reads
-  client rectangles after a layout epoch changes and runs its timers through
-  the `Clock` seam. No test sleeps.
+- The window has no `ResizeObserver` object and no `requestAnimationFrame`.
+  Each box whose size it reads carries an `onresize` handler that writes the
+  border-box size `get_border_box_size` reports, deduped at 0.5 px, and it
+  runs its timers through the `Clock` seam. No test sleeps.
 
 ## Style
 

@@ -31,7 +31,7 @@ use crate::window::components::list::viewport::{
     ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
 /// The scroller's padding inside a list that paints a rail, and inside one that
@@ -127,6 +127,15 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         || painted_rows(frame, &state.filter),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    // The painted facts the window's movement keys measure against (design D3):
+    // a flat list has no open facts, so the key step reads the layout alone.
+    states.publish_painted(
+        &id,
+        PaintedLayout {
+            layout: cached.layout.clone(),
+            open: None,
+        },
+    );
     let source = LibraryListSource::new(
         id.clone(),
         Arc::clone(&rows),
@@ -142,12 +151,13 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
+    let measure_layout = cached.layout.clone();
     let selected = state.selected.clone();
     let on_measure = use_callback(move |height: f32| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
-            heights,
+            &measure_layout,
             selected.as_ref(),
             height,
         );
@@ -186,8 +196,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let jump_states = states.clone();
     let jump_id = id.clone();
     let jump_rows = Arc::clone(&rows);
+    let jump_layout = cached.layout.clone();
     let jump = use_callback(move |key: GuiRowKey| {
-        jump_states.reveal(&jump_id, &jump_rows, heights, &key);
+        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
     });
     let rail = frame.letters.as_ref().map(|letters| {
         let entries = rail_entries(&rows, letters);

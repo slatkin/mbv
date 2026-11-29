@@ -248,8 +248,8 @@ semantic `Msg` the TUI components' pointer paths emit. The confirm and
 daemon-lost buttons are the core's own targets, and the pre-attach buttons
 are the attach campaign's, which resolves them itself. The window's one drag
 gesture (`src/window/components/gesture.rs`) is the state machine the Queue's
-row reorder and the scrubber's seek share; a `pointercancel`, a
-`pointerleave`, or Esc cancels it.
+row reorder and the scrubber's seek share; a `pointercancel`, a lost
+capture, or Esc cancels it.
 
 Every key rests on one DOM fact: the document's focus sits on the root
 `main`, which carries the window's only `keydown` handler (`ROOT_ELEMENT_ID`
@@ -356,11 +356,12 @@ The lists scroll natively, and Blitz paints an overlay scroll bar on scroll.
 No surface reports regions, and no core hit map resolves a point: a press
 names its own target. The Queue is the QUEUE level over LIST BASE
 (`src/window/components/list/queue/`): the core sends every row, the window
-virtualizes over fixed-height rows, and the panel measures its list box after
-each layout epoch and reports its whole visible rows as capacity — a box
-fits `floor(height / row height)` rows, and the rows sit flush
-(`src/window/components/queue_panel.rs`). `track_container_size`
-(`src/window/layout.rs`) measures the panel container after each layout epoch
+virtualizes over fixed-height rows, and the panel measures its list box with
+the box's own `onresize` handler and reports its whole visible rows as
+capacity — a box fits `floor(height / row height)` rows, and the rows sit
+flush (`src/window/components/queue_panel.rs`). `container_resize`
+(`src/window/layout.rs`) attaches to the box whose border box is the panel
+container's size; its `onresize` handler reads the border box the event names
 and reports that size through the same reporter, so the state it paints and
 the capacity the core applies come from one measurement.
 
@@ -378,10 +379,11 @@ provides both as a `Clock`.
   position's next whole second, so the window repaints about once a second.
   Nothing paces at vsync: a frame loop repainted the whole Blitz scene every
   frame and held the main thread near half a core.
-- **Frames.** Every presented frame makes the launch copy's redraw hook send
-  `WindowEvent::Frame`. Nothing requests a redraw from that hook, so the window
-  presents frames only when the tree, a resize, or a net answer gives it work,
-  and a paused window still answers a pending re-measure (see below).
+- **Frames.** Nothing paces frames: the window presents when the tree, a
+  resize, or a net answer gives it work. A net answer arrives outside any
+  frame, so the launch copy asks for one `RedrawRequested` per pending answer
+  (`present_load_frame`), and the frame that takes it applies the answer and
+  lays out again before the shell resolves (`src/window/launch.rs`).
 - **Artwork retry.** A missed image keeps its loading fill and asks again for
   the same URL. The wait starts at 1 s, doubles, and stops at 30 s
   (`components/art_image.rs`). A new URL drops the failure and its timer.
@@ -410,12 +412,10 @@ fits with the ellipsis. The `truncate` class stays, so the box still clips. A
 measure that runs one frame late shows a clipped text, not an overflow. A box
 with no measured width — a client rect of zero, from a document whose layout
 has not resolved — keeps its whole text and clips it; it never paints the
-ellipsis alone. A box mounts unmeasured: its first measure can read the layout
-from before its insertion, so that first measure sets a window-wide re-measure
-request, and the drain's presented-frame handler (`WindowEvent::Frame`) takes it
-and bumps the layout epoch once, after the frame resolved the document. Only a
-first measure asks, so the re-measure it drives asks for nothing and a
-collapsed box settles after one bump.
+ellipsis alone. A box mounts unmeasured: it holds a zero width until the
+first resolve that lays it out queues its `onresize` event, so it keeps its
+whole text and clips it; the handler then writes the border-box width and the
+cut re-runs on the measured value.
 
 A `Truncate` box measures its own width, so that width must come from the
 layout, never from the text it paints. Give the box `min-w-0 flex-1` in a row,
@@ -547,10 +547,11 @@ from the measured size of the panel container plus the `panel` section's
 two toggles.
 It never comes from the window size, and the window holds no interaction
 state: the size is a measurement and the toggles are the Client core's.
-`track_container_size` measures the container after each layout epoch and
-reports the size through `LayoutReporter::report_container_size` — the same
-measurement `LayoutReport.container_size` carries to the core — so the painted state and the
-list capacity follow one size.
+`container_resize` (the panel container's `onresize` handler,
+`src/window/layout.rs`) reads the box's border box and reports the size
+through `LayoutReporter::report_container_size` — the same measurement
+`LayoutReport.container_size` carries to the core — so the painted state and
+the list capacity follow one size.
 
 The `z` toggle (`GuiPanelToggles.collapsed`) applies only while the Library
 panel shows beside the panel (`Panel` masks it with `library_visible`, and
@@ -643,10 +644,11 @@ the window unhovers the chain, so the controls hide. Auto-hide never hides
 the top layer: the chips and the badge show at all times.
 
 The control rows scale with the artwork's height (design D3). Container
-queries are unimplemented in Blitz 0.3.0-beta.4 — `query_container_size`
+queries are unimplemented in Blitz 0.3.0-beta.6 — `query_container_size`
 returns a default size — so `cq*` units do not resolve, and the window
-measures instead. The panel's effect reads the stage's mounted rect,
-computes `scale = min(1.0, (stage_height / 3.0) / BOTTOM_FULL_HEIGHT_PX)`,
+measures instead. The stage's `onresize` handler reads the stage's border-box
+height, computes
+`scale = min(1.0, (stage_height / 3.0) / BOTTOM_FULL_HEIGHT_PX)`,
 and holds it in a window `Signal<f32>`; this is layout, not interaction
 state. `BOTTOM_FULL_HEIGHT_PX` is the bottom layer's full height at scale
 1.0 — the 104 px the design names (`gui-queue-panel-redesign` design D3):
@@ -915,7 +917,14 @@ slot. The drag is the window's one gesture store
 capability arms (design D9): the first pointer motion past the threshold
 after a press on a row — anywhere in the row, with no grip (user request
 2026-11-23) — starts it, and a press with no motion arms none, so a plain
-click paints no drag chrome. The base resolves each motion against the
+click paints no drag chrome. The press arms the drag with no capture; the
+motion that crosses the threshold captures the pointer at the Queue list
+root. The capturing element drives its own moves, releases, and lost
+captures — the app root no longer routes drag moves, releases, or leaves to
+the gesture, and its handlers that do other work stay — so a drag continues
+outside the window and ends on the release there. The scrubber captures on
+the bar press, and each divider captures on its own press; each drives its
+own gesture the same way. The base resolves each motion against the
 list's row boxes and paints the insertion line and the ghost card the drop
 would leave — with no ordinal and no right column, painted with the dragged
 row's ring and percent — and the dragged row keeps its in-place paint (the
@@ -923,8 +932,8 @@ canvas keeps it lit). The release sends the drop as `GuiListAct::Reorder`,
 with the dragged row's key and the row the drop lands before or after, and
 the QUEUE level turns the drop into the move request it sends today.
 `Alt+J` and `Alt+K` ask the core for the same move on the selected row. A
-cancel — a `pointercancel`, a `pointerleave`, or Esc — leaves the drag with
-no effect.
+cancel — a `pointercancel`, a lost capture, or Esc — leaves the drag with
+no effect; a pointer leave no longer cancels.
 
 The shared confirmation modal (`src/window/components/confirm_overlay.rs`) paints window-modal
 over every panel on the `--canvas-modal-scrim` backdrop. `ask_confirm` holds
@@ -1484,7 +1493,8 @@ row, collection selection, or picked item, because those live in the window
 content and the core.
 
 Both columns are resizable (`src/window/resize.rs`). A drag on either
-divider (`src/window/components/panel_divider.rs`) reports the sized column's new width in
+divider (`src/window/components/panel_divider.rs`) captures the pointer on
+the divider's own press and reports the sized column's new width in
 pixels — the Queue panel's column, or the Wide arrangement's list column —
 and the window content keeps it for the session. A width survives tab and
 breakpoint changes because the store is module state, and every drag is saved
@@ -1502,8 +1512,8 @@ no width in the row: its 6 px grab band overlays the seam through negative
 margins, so the columns meet directly. A double-click returns a divider to
 its default. The
 dividers are the window content's: they send no core command, because a
-drag paints the geometry the thresholds measure, and the next layout epoch
-re-measures the columns the drag moved.
+drag paints the geometry the thresholds measure, and the moved columns'
+`onresize` handlers re-measure them.
 
 While the Settings screen is open it replaces the two columns
 (add-gui-settings-screen design D11): the sidebar sits at the left window

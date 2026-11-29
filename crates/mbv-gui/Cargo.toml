@@ -73,25 +73,27 @@ bytes = { version = "1.11" }
 # `scrollbars` paints Blitz's overlay scroll bars, which read the stylesheet's
 # `scrollbar-color` and `scrollbar-width` rules (`assets/app.css`): without it a
 # scrolling box shows no bar at all. Scroll bars are mandatory on every
-# scrolling element (task 5.6 of `gui-component-architecture`).
-dioxus-native = { version = "=0.8.0-alpha.3", default-features = false, features = [
+# scrolling element (task 5.6 of `gui-component-architecture`). `vello-gpu` is
+# the GPU renderer; alpha.4 renamed it from `vello-hybrid`, and it builds
+# `anyrender_vello_gpu` (formerly `anyrender_vello_hybrid`).
+dioxus-native = { version = "=0.8.0-alpha.4", default-features = false, features = [
   "prelude",
   "scrollbars",
   "svg",
   "system-fonts",
   "woff",
-  "vello-hybrid",
+  "vello-gpu",
 ] }
-blitz-shell = { version = "=0.3.0-beta.4", default-features = false }
-blitz-traits = { version = "=0.3.0-beta.4", default-features = false }
+blitz-shell = { version = "=0.3.0-beta.6", default-features = false }
+blitz-traits = { version = "=0.3.0-beta.6", default-features = false }
 # `decode_font_bytes` for the ellipsis fonts (D12) and the `Document` trait in
 # the headless tests.
-blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["woff"] }
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["woff"] }
 # The ellipsis measure (D12); the same version as Blitz, so Cargo unifies one copy.
 # `complex-scripts` loads the Thai and Chinese/Japanese word dictionaries; the
 # feature unifies into the Blitz layout, which otherwise prints an ICU4X data
 # error for each such run of text.
-parley = { version = "=0.12.0", default-features = false, features = ["std", "complex-scripts"] }
+parley = { version = "=0.13.0", default-features = false, features = ["std", "complex-scripts"] }
 # The window channel (D4).
 futures-channel = { version = "=0.3.34" }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
@@ -130,7 +132,7 @@ mbv-client-core = { path = "../mbv-client-core", features = ["test"] }
 # with usvg, so a test that asserts what the painter paints reads that tree.
 # The same version Blitz parses with, default features off so Cargo unifies
 # the copy the window stack already builds.
-usvg = { version = "=0.48.1", default-features = false }
+usvg = { version = "=0.50.0", default-features = false }
 # The moved GUI tests name the item ids the GUI's stores key on, the cast
 # receiver list a target-chooser test seeds, and the provider's in-memory mock
 # transport (`mbv-net`), so no request leaves the process.
@@ -142,14 +144,20 @@ mbv-net = { path = "../mbv-net", features = ["test"] }
 # so a test records one frame as those commands and reads its geometry. The
 # versions are the window stack's own (`Cargo.lock`), and `blitz-paint`'s
 # `svg` feature is the one the window builds with.
-blitz-paint = { version = "=0.3.0-beta.4" }
-anyrender = { version = "=0.14.0" }
+blitz-paint = { version = "=0.3.0-beta.6" }
+anyrender = { version = "=0.15.1" }
 kurbo = { version = "=0.13.1" }
 rstest.workspace = true
 # The `sections` bench times one core step per fixture (design D12 of
-# `gui-change-driven-sections`); it runs only on a manual `cargo bench`.
+# `gui-change-driven-sections`); the `list_window` bench times the GUI list
+# window's per-key cost (`gui-list-painted-layout` design D7). Both run only on
+# a manual `cargo bench`.
 criterion = { workspace = true }
 
 [[bench]]
 name = "sections"
+harness = false
+
+[[bench]]
+name = "list_window"
 harness = false

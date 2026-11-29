@@ -9,6 +9,8 @@
 //! [`RowHeights`], keyed by the row's role (design D3), so a level's row model
 //! carries no geometry of its own.
 
+use std::sync::Arc;
+
 use crate::bridge::frame::list::GuiRowKey;
 
 use super::heights::RowHeights;
@@ -37,8 +39,9 @@ pub struct ListWindow {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RowLayout {
     /// `tops[i]` is the top edge of the row at `i`, and the last entry is the
-    /// list's painted height, so a list of `n` rows holds `n + 1` edges.
-    tops: Vec<f32>,
+    /// list's painted height, so a list of `n` rows holds `n + 1` edges. The
+    /// edges are shared, so a view's per-render clone is a pointer copy.
+    tops: Arc<[f32]>,
 }
 
 impl RowLayout {
@@ -52,13 +55,13 @@ impl RowLayout {
             edge += heights.of(row);
             tops.push(edge);
         }
-        Self { tops }
+        Self { tops: tops.into() }
     }
 
     /// The number of rows laid out.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.tops.len() - 1
+        self.tops.len().saturating_sub(1)
     }
 
     /// Whether the layout holds no row.
@@ -93,6 +96,23 @@ impl RowLayout {
         Some((top, bottom - top))
     }
 
+    /// The painted height of the row whose span holds `offset` (design D2): the
+    /// row the first visible pixel belongs to, by one partition point over the
+    /// edges. An empty layout has no row to cover anything, and an offset past
+    /// the last row keeps the last row's height, exactly the contract the
+    /// rows-walking rule it replaces held.
+    #[must_use]
+    pub fn height_covering(&self, offset: f32) -> f32 {
+        if self.is_empty() {
+            return 0.0;
+        }
+        let top = offset.max(0.0);
+        // The first edge past `top`; the first edge is the list's first edge,
+        // which is never past it.
+        let index = (self.tops.partition_point(|edge| *edge <= top) - 1).min(self.len() - 1);
+        self.span(index).map_or(0.0, |(_, height)| height)
+    }
+
     /// The rows that intersect `[scroll_top, scroll_top + viewport_height)`
     /// (design D3): an unmeasured viewport paints nothing, so a long list never
     /// paints in full while it waits for its first measurement. The edges are
@@ -112,26 +132,6 @@ impl RowLayout {
         let end = self.tops[..len].partition_point(|edge| *edge < bottom);
         ListWindow { start, end }
     }
-}
-
-/// The painted height of the whole list: the sum of its rows' heights (design
-/// D3).
-#[must_use]
-pub fn rows_height<Key, Extra: RowExtra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> f32 {
-    rows.iter().map(|row| heights.of(row)).sum()
-}
-
-/// The top edge and the painted height of the row at `index`, or `None` when
-/// the list holds no such row (design D3).
-#[must_use]
-pub fn row_span<Key, Extra: RowExtra>(
-    rows: &[ListRow<Key, Extra>],
-    heights: RowHeights,
-    index: usize,
-) -> Option<(f32, f32)> {
-    let row = rows.get(index)?;
-    let top = rows.iter().take(index).map(|row| heights.of(row)).sum();
-    Some((top, heights.of(row)))
 }
 
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows

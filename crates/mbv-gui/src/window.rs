@@ -28,6 +28,8 @@ pub mod sections;
 pub mod service_mark;
 pub mod settings;
 pub mod status;
+#[cfg(test)]
+pub(crate) mod test_fixture;
 pub mod theme;
 pub mod time;
 pub mod truncate;

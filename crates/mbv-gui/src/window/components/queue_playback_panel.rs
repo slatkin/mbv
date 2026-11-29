@@ -47,7 +47,7 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMar
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::input::f32_from_f64;
-use crate::window::layout::LayoutEpoch;
+use crate::window::layout::length_moved;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
@@ -95,44 +95,42 @@ fn stage_art(art: Option<&GuiArtRef>) -> Option<GuiArtRef> {
 }
 
 /// The control row's scale (`gui-art-player-overlay` design D3, D4): the
-/// stage's measured height through [`player_scale`], re-read on the stage's
-/// mount and on every layout move, written only when the value moves. The
-/// panel keeps the stage's mounted event for this measure alone, as
-/// `track_width` measures the box it sizes.
-fn track_stage_scale(mounted: Signal<Option<Event<MountedData>>>, mut scale: Signal<f32>) {
-    let epoch = consume_context::<LayoutEpoch>();
-    use_effect(move || {
-        // Reading the epoch re-measures the stage on every layout move.
-        let _epoch = epoch.0.cloned();
-        let mounted = mounted.cloned();
-        spawn(async move {
-            let Some(mounted) = mounted else {
-                return;
-            };
-            let Ok(rect) = mounted.get_client_rect().await else {
-                return;
-            };
-            // A stage with no laid-out height carries no aspect to measure: the
-            // art has not decoded yet, or its load failed and the media box is
-            // empty. The last scale stands then, so the controls do not
-            // collapse into a box that is not there. The formula itself has no
-            // floor (design D3).
-            let stage_height = f32_from_f64(rect.height());
-            if stage_height <= 0.0 {
-                return;
-            }
-            let measured = player_scale(stage_height);
-            if scale.peek().total_cmp(&measured).is_ne() {
-                scale.set(measured);
-            }
-        });
-    });
+/// stage's measured height through [`player_scale`], written only when the
+/// value moves. This is the stage's `onresize` handler (D5): the border box
+/// the event names is the height the art takes, in CSS pixels, and a height
+/// that moves by half a pixel or less writes nothing (D5).
+fn stage_scale_resize(
+    mut scale: Signal<f32>,
+    mut last_height: Signal<Option<f32>>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        // A stage with no laid-out height carries no aspect to measure: the
+        // art has not decoded yet, or its load failed and the media box is
+        // empty. The last scale stands then, so the controls do not collapse
+        // into a box that is not there. The formula itself has no floor
+        // (design D3).
+        let stage_height = f32_from_f64(border.height);
+        if stage_height <= 0.0 {
+            return;
+        }
+        if !length_moved(last_height.cloned(), stage_height) {
+            return;
+        }
+        last_height.set(Some(stage_height));
+        let measured = player_scale(stage_height);
+        if scale.peek().total_cmp(&measured).is_ne() {
+            scale.set(measured);
+        }
+    }
 }
 
 /// The player panel's top block (task 5.2). The block reads the `playback`
 /// and `overlay` sections and the playhead's anchor (the paused fact), and the
-/// layout epoch — the `ResizeObserver` the former effect watched (D9) —
-/// re-measures the stage on every layout change.
+/// stage's `onresize` handler re-measures the stage's height for the control
+/// row's scale (D5).
 #[component]
 pub fn QueuePlaybackPanel() -> Element {
     let sections = consume_context::<Sections>();
@@ -145,12 +143,12 @@ pub fn QueuePlaybackPanel() -> Element {
     let anchor = try_consume_context::<MenuAnchor>();
 
     // The control row's scale (design D3): layout, not interaction state. The
-    // panel measures the stage and writes it; the stage paints it as
-    // `--player-scale`, so the rows take at most a third of the art. Its
-    // measure needs the stage's own mounted event, kept here.
+    // stage's own `onresize` handler measures its height and writes the scale;
+    // the stage paints it as `--player-scale`, so the rows take at most a third
+    // of the art.
     let stage_scale: Signal<f32> = use_signal(|| 1.0);
-    let stage_handle: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_stage_scale(stage_handle, stage_scale);
+    let stage_height: Signal<Option<f32>> = use_signal(|| None);
+    let stage_resize = stage_scale_resize(stage_scale, stage_height);
 
     let playback = sections.playback.cloned();
     // Whether the transport is paused: the playhead anchor's fact (design
@@ -162,12 +160,9 @@ pub fn QueuePlaybackPanel() -> Element {
     // The block paints no control row when neither a title block nor a
     // startable transport paints.
     let controls_paint = title.is_some() || playback.controls.can_start;
-    // The stage's mounted event, kept for the control row's scale alone: the
+    // The stage's resize handler, kept for the control row's scale alone: the
     // block reports no region, so the stage sends no mark.
-    let mut stage_handle = stage_handle;
-    let stage_mounted = EventHandler::new(move |event: Event<MountedData>| {
-        stage_handle.set(Some(event));
-    });
+    let stage_resize = EventHandler::new(stage_resize);
     let rows = if controls_paint {
         ControlRowHandles {
             play_pause: press_act(
@@ -209,7 +204,7 @@ pub fn QueuePlaybackPanel() -> Element {
                 availability: playback.availability,
                 auto_hide: playback.controls.auto_hide,
                 scale: stage_scale(),
-                stage_mounted,
+                stage_resize,
                 rows,
             }
         }

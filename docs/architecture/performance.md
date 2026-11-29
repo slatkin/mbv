@@ -23,9 +23,13 @@ a fix with no gain beyond noise is reverted.
   50 Continue rows and 100 recent rows, Search with 200 results, and Settings
   on its F2 section. The batch crosses the window channel as a Rust value, so
   the bench reports no payload size.
-- `LibraryList` row derivation: the TypeScript bench of the removed Svelte
-  front end (100 scroll steps through `scrollLibraryList` over 5,000 closed
-  artists). No Rust bench replaces it yet.
+- GUI list window (`mbv-gui`, bench `benches/list_window.rs`): the per-key cost
+  over one open Music tree of ~10,000 painted rows (200 artists x 5 albums x 10
+  tracks, every node open). One fixture times the Library list key route with a
+  bare Down key; the other times a viewport measurement with a selection near
+  the list's end, its height alternating by one pixel so the reveal path runs.
+  The key step measures the layout the view publishes once per revision, so no
+  key press walks the frame.
 
 ## Running the benches
 
@@ -33,6 +37,7 @@ a fix with no gain beyond noise is reverted.
 cargo bench -p mbv-render
 cargo bench -p mbv-components
 cargo bench -p mbv-gui --bench sections
+cargo bench -p mbv-gui --bench list_window
 ```
 
 Benches are manual runs, never part of `cargo nextest`. Baseline medians

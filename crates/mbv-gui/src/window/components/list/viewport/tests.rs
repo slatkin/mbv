@@ -157,6 +157,26 @@ fn a_leaf_run_adds_its_well_gaps_to_the_row_tops(
     assert_eq!(spans(&layout, wells.len()), expected);
 }
 
+/// The height of the row whose span holds an offset (design D2): the row
+/// covering the offset, the run's last row past the end, and no row on an empty
+/// layout.
+#[test]
+fn the_covering_height_reads_the_row_at_the_offset() {
+    let rows = leaf_run(&[WellEdge::First, WellEdge::Middle, WellEdge::Last]);
+    let layout = RowLayout::new(&rows, RowHeights::uniform(ROW_HEIGHT));
+    let first = ROW_HEIGHT + WELL_GAP_TOP_PX;
+    let middle = ROW_HEIGHT;
+    let last = ROW_HEIGHT + WELL_GAP_BOTTOM_PX;
+
+    assert_eq!(layout.height_covering(0.0), first);
+    assert_eq!(layout.height_covering(first - 0.5), first);
+    assert_eq!(layout.height_covering(first), middle);
+    assert_eq!(layout.height_covering(first + middle - 0.5), middle);
+    assert_eq!(layout.height_covering(first + middle), last);
+    assert_eq!(layout.height_covering(layout.total() + ROW_HEIGHT), last);
+    assert_eq!(RowLayout::default().height_covering(0.0), 0.0);
+}
+
 /// The two spacers the shell paints around the window: the painted height of
 /// the rows above it and of the rows below it.
 fn spacers(layout: &RowLayout, window: ListWindow) -> (f32, f32) {
@@ -232,8 +252,9 @@ fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
         viewport_height: 20.0 * ROW_HEIGHT,
     };
 
-    let scroll_top = measure_scroll_top(&rows, heights, Some(&selected), held, ROW_HEIGHT);
-    let window = RowLayout::new(&rows, heights).window(scroll_top, ROW_HEIGHT);
+    let layout = RowLayout::new(&rows, heights);
+    let scroll_top = measure_scroll_top(&rows, &layout, Some(&selected), held, ROW_HEIGHT);
+    let window = layout.window(scroll_top, ROW_HEIGHT);
 
     assert_eq!(scroll_top, 19.0 * ROW_HEIGHT);
     assert!(window.start <= 19 && 19 < window.end);

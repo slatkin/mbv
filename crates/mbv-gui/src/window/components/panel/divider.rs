@@ -9,20 +9,20 @@
 //! width in the row: its negative margins lay it over the seam, above both
 //! columns, so the two columns meet directly.
 //!
-//! the former client port listened for the drag's moves on the `window`: the
-//! pointer leaves the band's few pixels as soon as the drag starts. The Dioxus
-//! tree has no window listener, so the drag lives in the [`DividerDrag`] store
-//! the root provides: the divider's `pointerdown` arms it with the drag's
-//! callback, and the root's `pointermove`, `pointerup`, and `pointercancel`
-//! handlers drive it — exactly the events the `window` listeners took. The
-//! sized column sits on one side of the divider, so a drag right widens a
-//! column left of the divider and narrows one right of it.
+//! The divider captures the pointer on its own press (`upgrade-dioxus-alpha4`
+//! design D4), through its mounted handle: the drag's moves and its release
+//! reach the divider wherever the pointer goes, outside the window included, so
+//! no root store and no root routing carry the drag. The sized column sits on
+//! one side of the divider, so a drag right widens a column left of the divider
+//! and narrows one right of it.
 
 use dioxus_native::prelude::*;
 
 use super::style;
 
+use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
+use tracing::debug;
 
 /// The side of the divider the sized column sits on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,94 +63,32 @@ impl DividerName {
 }
 
 /// One drag under way: where it started, the width it started from, which
-/// side the sized column sits on, the dragged divider's own drag look, and
-/// the callback that reports each new width.
+/// side the sized column sits on, and the callback that reports each new
+/// width.
 #[derive(Clone, Copy)]
 struct ActiveDrag {
     origin_x: f64,
     start_width: f32,
     /// `+1.0` for a `Left` column, `-1.0` for a `Right` one.
     sign: f64,
-    /// The dragged divider's painted state; the drag's end clears it.
-    dragging: Signal<bool>,
     on_drag: Callback<f32>,
 }
 
-/// The drag one divider holds: the port of `PanelDivider`'s `window`
-/// listeners. The root creates it once (`use_hook`), provides it as context,
-/// and drives it from its pointer handlers; the divider arms it. At most one
-/// drag runs at a time — a new `pointerdown` on the other divider replaces
-/// the first, as the window's listeners did.
-#[derive(Clone, Copy)]
-pub struct DividerDrag {
-    active: Signal<Option<ActiveDrag>>,
-}
-
-impl std::fmt::Debug for DividerDrag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DividerDrag")
-            .field("drag under way", &self.active.peek().is_some())
-            .finish()
-    }
-}
-
-impl Default for DividerDrag {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl DividerDrag {
-    /// A store with no drag under way.
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            active: Signal::new(None),
+impl ActiveDrag {
+    /// The side's sign: a drag right widens a `Left` column and narrows a
+    /// `Right` one.
+    fn sign(side: DividerSide) -> f64 {
+        match side {
+            DividerSide::Left => 1.0,
+            DividerSide::Right => -1.0,
         }
     }
 
-    /// A divider's `pointerdown`: arm the drag over
-    /// the window's pointer events.
-    pub fn start(
-        &mut self,
-        origin_x: f64,
-        start_width: f32,
-        side: DividerSide,
-        dragging: Signal<bool>,
-        on_drag: Callback<f32>,
-    ) {
-        self.active.set(Some(ActiveDrag {
-            origin_x,
-            start_width,
-            sign: match side {
-                DividerSide::Left => 1.0,
-                DividerSide::Right => -1.0,
-            },
-            dragging,
-            on_drag,
-        }));
-    }
-
-    /// The root's `pointermove`: report the
-    /// sized column's new width — the start width plus the signed drag
-    /// distance. A drag under way ends only on a release, a cancel, or the
-    /// divider's unmount.
-    pub fn pointer_move(&self, client_x: f64) {
-        let Some(drag) = self.active.cloned() else {
-            return;
-        };
-        let width = drag.start_width + f32_from_f64(drag.sign * (client_x - drag.origin_x));
-        drag.on_drag.call(width);
-    }
-
-    /// The root's `pointerup` or `pointercancel`: the
-    /// drag ends and the band's drag look clears.
-    pub fn end(&mut self) {
-        let Some(mut drag) = self.active.cloned() else {
-            return;
-        };
-        drag.dragging.set(false);
-        self.active.set(None);
+    /// The sized column's new width: the start width plus the signed drag
+    /// distance. The callback's clamp keeps the width in range, so the raw
+    /// report may point anywhere.
+    fn width(&self, client_x: f64) -> f32 {
+        self.start_width + f32_from_f64(self.sign * (client_x - self.origin_x))
     }
 }
 
@@ -183,57 +121,111 @@ impl std::fmt::Debug for PanelDividerProps {
 }
 
 /// The column divider (task 5.1). The band paints the column-resize cursor
-/// over the drag affordance; the drag itself lives in the [`DividerDrag`]
-/// store the root drives.
+/// over the drag affordance; the drag is the divider's own, carried by the
+/// pointer its press captured.
 #[component]
 pub fn PanelDivider(props: PanelDividerProps) -> Element {
-    let mut divider_drag = consume_context::<DividerDrag>();
-    let mut dragging = use_signal(|| false);
+    // The drag under way, if any: its data and the band's drag look in one
+    // fact, since the drag look is the ownership fact — it is `true` only
+    // while this divider holds the drag.
+    let mut active = use_signal(|| Option::<ActiveDrag>::None);
+    // The mounted handle the press captures the pointer through (design D4).
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    // The core link the kept moves report the pointer activity through. The
+    // window root reports the activity of every motion it forwards, so this
+    // divider reports the activity of the motions it keeps.
+    let activity_link = try_consume_context::<CoreLink>();
 
     // A divider that unmounts mid-drag (a rearrangement or the collapse
     // toggle) leaves no drag armed: the former client `$effect` teardown stopped the
-    // window listeners, and the band's own drag look is the ownership fact —
-    // it is `true` only while this divider holds the drag.
-    let mut drop_drag = divider_drag;
+    // window listeners.
     use_drop(move || {
-        if dragging.cloned() {
-            drop_drag.end();
+        if active.cloned().is_some() {
+            active.set(None);
         }
     });
 
     let side = props.side;
     let on_drag = props.on_drag;
     let width = props.width;
+    let on_pointerdown = move |event: PointerEvent| {
+        // Only the primary button drags, as the former client `startDrag`
+        // did; the press itself forwards to the core through the root's
+        // handler, as every other press does.
+        if !matches!(
+            event.data.trigger_button(),
+            Some(dioxus_html::input_data::MouseButton::Primary)
+        ) {
+            return;
+        }
+        event.prevent_default();
+        active.set(Some(ActiveDrag {
+            origin_x: event.data.client_coordinates().x,
+            start_width: width,
+            sign: ActiveDrag::sign(side),
+            on_drag,
+        }));
+        // The divider has no child control that needs the click, so the
+        // capture starts with the press (design D4): the drag's moves and
+        // its release then reach this divider wherever the pointer goes,
+        // outside the window included.
+        if let Some(mounted) = mounted.cloned() {
+            let pending = mounted.set_pointer_capture(event.pointer_id());
+            spawn(async move {
+                if let Err(error) = pending.await {
+                    debug!(?error, "the divider could not capture the pointer");
+                }
+            });
+        }
+    };
+    let on_pointermove = move |event: PointerEvent| {
+        let Some(drag) = active.cloned() else {
+            return;
+        };
+        let client_x = event.data.client_coordinates().x;
+        drag.on_drag.call(drag.width(client_x));
+        // The captured drag's motion is this divider's to drive (design D4):
+        // the capture sends it here wherever the pointer is, and the window
+        // root must not report the same motion's activity again.
+        if let Some(link) = activity_link.as_ref() {
+            link.pointer_activity();
+        }
+        event.stop_propagation();
+    };
+    let on_pointerup = move |_: PointerEvent| {
+        // The release ends the drag; the last move's callback already
+        // clamped and saved the width it reported. The release still
+        // bubbles, so the window root reports the pointer activity it
+        // always reports.
+        if active.cloned().is_some() {
+            active.set(None);
+        }
+    };
+    let on_lost_pointer_capture = move |_: PointerEvent| {
+        // A capture the system takes away ends the drag with no effect
+        // (design D4).
+        if active.cloned().is_some() {
+            active.set(None);
+        }
+    };
 
     rsx! {
         button {
             "type": "button",
             "aria-label": props.name.label(),
             style: style::divider_style(),
-            onpointerdown: move |event: PointerEvent| {
-                // Only the primary button drags, as the former client `startDrag`
-                // did; the press itself forwards to the core through the
-                // root's handler, as every other press does.
-                if !matches!(
-                    event.data.trigger_button(),
-                    Some(dioxus_html::input_data::MouseButton::Primary)
-                ) {
-                    return;
-                }
-                event.prevent_default();
-                dragging.set(true);
-                divider_drag.start(
-                    event.data.client_coordinates().x,
-                    width,
-                    side,
-                    dragging,
-                    on_drag,
-                );
+            onmounted: move |event: Event<MountedData>| {
+                let mut mounted = mounted;
+                mounted.set(Some(event));
             },
+            onpointerdown: on_pointerdown,
+            onpointermove: on_pointermove,
+            onpointerup: on_pointerup,
+            onlostpointercapture: on_lost_pointer_capture,
             ondoubleclick: move |_| {
                 props.on_reset.call(());
             },
-            ..style::divider_attrs(props.name.name(), dragging.cloned()),
+            ..style::divider_attrs(props.name.name(), active.cloned().is_some()),
         }
     }
 }

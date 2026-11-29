@@ -2,7 +2,7 @@
 
 ### Requirement: One drag gesture serves every drag
 
-The Queue row drag, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window, and end on the release, also outside the window. The Queue row drag and the scrubber SHALL share one gesture that starts on pointer motion after a press. A new press while a drag is armed, or the Esc key, SHALL cancel the drag with no effect, and the drag SHALL consume that Esc. The Queue row drag SHALL move the slot only on the release. The scrubber keeps its present behaviour: a press on the bar seeks, a drag anchored on the bar seeks continuously (throttled) while the pointer is over the bar, and a drag that leaves the bar makes no further seek.
+The Queue row drag, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window, and end on the release, also outside the window. The Queue row drag and the scrubber SHALL share one gesture that starts on pointer motion after a press. The Queue row drag SHALL move the slot only on the release.
 
 #### Scenario: A Queue row drag moves the slot
 
@@ -35,6 +35,26 @@ The Queue row drag, the scrubber seek drag, and the two divider drags SHALL foll
 
 - **WHEN** the user drags a divider and moves the pointer outside the window
 - **THEN** the column width keeps following the pointer inside its allowed range, and the release ends the drag and saves the width
+
+#### Scenario: The pointer leaves the window during a drag
+
+- **WHEN** the pointer leaves the window while a drag is armed
+- **THEN** the drag continues to follow the pointer, and the release ends it
+
+#### Scenario: A new press cancels an armed drag
+
+- **WHEN** a drag is armed and the user presses again
+- **THEN** the armed drag cancels with no effect
+
+#### Scenario: A scrubber press seeks
+
+- **WHEN** the user presses on the scrubber bar
+- **THEN** the player seeks to that position
+
+#### Scenario: A scrubber drag seeks while over the bar
+
+- **WHEN** the user drags on the scrubber with the pointer over the bar
+- **THEN** the seek follows the pointer continuously, throttled
 
 #### Scenario: Esc cancels a Queue drag
 

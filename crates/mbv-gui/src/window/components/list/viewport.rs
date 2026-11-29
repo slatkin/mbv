@@ -11,8 +11,8 @@
 //! made the base's (`library_virtual_list`).
 //!
 //! The scroll store belongs to the window (design D11): [`ListScroll`] is the
-//! value a list's state holds, [`set_scroll_top`] and [`measure`] are the two
-//! writes its keys, its native scroll, and its measurement share, and the shell
+//! value a list's state holds, the list state's measure and step writes are the
+//! rules its keys, its native scroll, and its measurement share, and the shell
 //! reads that value and reports the DOM's two facts back into it.
 //!
 //! The `Reorder` capability is the viewport's drag (design D9): a row press arms
@@ -31,11 +31,8 @@ mod window;
 pub use cached::{ListRows, use_list_rows};
 pub use heights::RowHeights;
 pub use scroll::{
-    ListMove, ListScroll, clamp_scroll_top, clamp_scroll_top_to, initial_list_scroll,
-    measure_scroll_top, measure_viewport, reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
-    set_scroll_top,
+    ListMove, ListScroll, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
+    reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
 };
 pub use shell::{ViewportWiring, list_viewport};
-pub use window::{
-    ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, row_span, rows_height, rows_in_view_keys,
-};
+pub use window::{ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, rows_in_view_keys};

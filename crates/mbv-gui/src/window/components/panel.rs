@@ -25,7 +25,7 @@ mod rail;
 mod strip;
 mod style;
 
-pub use divider::{DividerDrag, DividerName, DividerSide, PanelDivider, PanelDividerProps};
+pub use divider::{DividerName, DividerSide, PanelDivider, PanelDividerProps};
 
 use dioxus_native::prelude::*;
 

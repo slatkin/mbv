@@ -28,13 +28,11 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
-use crate::window::components::panel::DividerDrag;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
 use crate::window::layout::{
-    LayoutEpoch, ViewportSize, note_presented_frame, track_container_size, use_container_size,
-    use_layout_reporter,
+    ViewportSize, container_resize, use_container_size, use_layout_reporter,
 };
 use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
@@ -75,11 +73,9 @@ fn root_style_element() -> Element {
 }
 
 /// Apply one batch the drain task received (D6): the sections write in one
-/// pass and the playhead stamps the batch's anchor. No layout epoch bumps here
-/// (D9): the batch's rows and panel states reach the document only after this
-/// poll's render, so a bump now would measure the layout from before them. The
-/// frame that resolves the change carries it and bumps then, whatever section
-/// the batch touched.
+/// pass and the playhead stamps the batch's anchor. The batch's rows and panel
+/// states reach the document in this poll's render, and the boxes they resize
+/// report through their own `onresize` handlers (D5).
 fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSectionBatch) {
     sections.apply_batch(batch);
     if let Some(anchor) = &batch.playhead {
@@ -93,7 +89,6 @@ fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSect
 struct Drain {
     proxy: BlitzShellProxy,
     window_id: WindowId,
-    epoch: LayoutEpoch,
     art_events: ArtEvents,
     fired: FiredTimers,
     sections: Sections,
@@ -124,15 +119,6 @@ impl Drain {
                 self.playhead.on_timer(timer);
                 self.library.on_search_timer(timer);
                 self.fired.push(timer);
-            }
-            // A presented frame carries the frame's change fact (D12): a frame whose resolve
-            // applied a tree change, a viewport change, or a font bumps the
-            // epoch once, so every measurement effect re-reads its box against
-            // the layout this frame painted — before any effect or render body
-            // of the bump's own turn reads it. A frame that resolved nothing
-            // new bumps nothing.
-            WindowEvent::Frame { changed } => {
-                note_presented_frame(self.epoch, changed);
             }
             // A section batch writes the stores (D6).
             WindowEvent::Batch(batch) => {
@@ -387,8 +373,6 @@ pub fn App() -> Element {
     let window = use_window();
     let window_id = window.id();
     let slot = use_hook(consume_context::<EventSlot>);
-    let epoch = use_hook(LayoutEpoch::new);
-    provide_context(epoch);
     let art_events = use_hook(ArtEvents::new);
     provide_context(art_events);
     let fired = use_hook(FiredTimers::new);
@@ -419,11 +403,10 @@ pub fn App() -> Element {
         PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
     });
     provide_context(widths_store.clone());
-    let divider_drag = use_hook(DividerDrag::new);
-    provide_context(divider_drag);
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
-    // root's pointer and key handlers below drive it.
+    // element that captured the pointer drives it. The root only clears the
+    // taken release on a press and consumes Esc on a keydown.
     let drag_gesture = use_hook(DragGesture::new);
     provide_context(drag_gesture);
     let link = consume_context::<CoreLink>();
@@ -514,7 +497,6 @@ pub fn App() -> Element {
         Drain {
             proxy: use_hook(consume_context::<BlitzShellProxy>),
             window_id,
-            epoch,
             art_events,
             fired,
             sections: sections.clone(),
@@ -524,8 +506,9 @@ pub fn App() -> Element {
         slot,
     );
 
-    let mut container_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(container_mounted, container);
+    // The container's own measure (D9, D5): the box's `onresize` handler writes
+    // the size the panel states, the arrangement, and the column widths read.
+    let container_resize = container_resize(container);
 
     // The two-panel arrangement (add-gui-library-panel design D4): the Queue
     // panel beside the Library panel, picked from the measured Library column
@@ -596,17 +579,9 @@ pub fn App() -> Element {
     let wheel_link = CoreLink::clone(&link);
     let cancel_link = CoreLink::clone(&link);
     let leave_link = CoreLink::clone(&link);
-    // The divider drag's handlers hold their own copies (D4).
-    let mut drag_release = divider_drag;
-    let mut drag_cancel = divider_drag;
-    let drag_move = divider_drag;
-    // The drag gesture's handlers hold their own copies too: a `Signal` store
-    // is a handle, so every copy drives the one armed drag.
+    // The drag gesture's handlers hold their own copies: a `Signal` store is a
+    // handle, so both copies drive the one armed drag.
     let mut gesture_press = drag_gesture;
-    let mut gesture_up = drag_gesture;
-    let mut gesture_move = drag_gesture;
-    let mut gesture_cancel = drag_gesture;
-    let mut gesture_leave = drag_gesture;
     let mut gesture_key = drag_gesture;
 
     rsx! {
@@ -652,13 +627,15 @@ pub fn App() -> Element {
                     &press_link,
                 );
             },
-            onpointerup: move |event: PointerEvent| {
-                pointer::up(&mut drag_release, &mut gesture_up, &release_link, &event);
+            onpointerup: move |_event: PointerEvent| {
+                pointer::activity(&release_link);
             },
-            onpointermove: move |event: PointerEvent| {
-                pointer::moved(&mut gesture_move, &drag_move, &move_link, &event);
+            onpointermove: move |_event: PointerEvent| {
+                pointer::activity(&move_link);
             },
-            onwheel: move |_event: WheelEvent| { pointer::wheel(&wheel_link); },
+            // The wheel scrolls natively, since the panels scroll their own
+            // boxes in CSS pixels, so the window reports only the activity.
+            onwheel: move |_event: WheelEvent| { pointer::activity(&wheel_link); },
             oncontextmenu: move |event: MouseEvent| {
                 // The window's own context menu is turned off
                 // (add-tauri-gui-client D11); blitz already emits the right
@@ -666,10 +643,10 @@ pub fn App() -> Element {
                 input::on_contextmenu(&event);
             },
             onpointercancel: move |_event: PointerEvent| {
-                pointer::cancel(&mut drag_cancel, &mut gesture_cancel, &cancel_link);
+                pointer::activity(&cancel_link);
             },
             onpointerleave: move |_event: PointerEvent| {
-                pointer::leave(&mut gesture_leave, &leave_link);
+                pointer::activity(&leave_link);
             },
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur
@@ -698,7 +675,7 @@ pub fn App() -> Element {
                         class: "relative flex min-h-0 flex-1 w-full min-w-0 overflow-hidden",
                         "data-arrangement": arrangement.name(),
                         style: "background: {queue_canvas};",
-                        onmounted: move |event| container_mounted.set(Some(event)),
+                        onresize: container_resize,
                         if settings_open {
                             // The Settings screen replaces the two panels while
                             // its section is present (add-gui-settings-screen
