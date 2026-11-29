@@ -13,7 +13,9 @@
 //! clears a destination's per-destination state when its members change.
 
 use mbv_client_core::App;
-use mbv_config::Config;
+use std::collections::{BTreeMap, HashSet};
+
+use mbv_config::{Config, LibraryAggregation};
 use mbv_ui_model::tab_selection::TabSelection;
 
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -42,63 +44,51 @@ pub(crate) struct GuiEmbyDestination {
 /// collection type are never eligible.
 #[must_use]
 pub(crate) fn emby_destinations(app: &App) -> Vec<GuiEmbyDestination> {
-    let config = app.config_snapshot();
-    let count = app.emby_library_count();
-    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
-    let mut group_of: Vec<Option<usize>> = vec![None; count];
-    for lib_idx in 0..count {
-        let Some(collection_type) = aggregate_type(app, &config, lib_idx) else {
-            continue;
-        };
-        let group_idx = if let Some(group_idx) = groups
+    app.with_config(|config| {
+        let count = app.emby_library_count();
+        let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for lib_idx in 0..count {
+            if let Some(collection_type) = aggregate_type(app, config, lib_idx) {
+                groups.entry(collection_type).or_default().push(lib_idx);
+            }
+        }
+        let aggregates: BTreeMap<&str, LibraryAggregation> = groups
             .iter()
-            .position(|(group_type, _)| group_type == collection_type)
-        {
-            group_idx
-        } else {
-            let group_idx = groups.len();
-            groups.push((collection_type.to_string(), Vec::new()));
-            group_idx
-        };
-        if let Some((_, members)) = groups.get_mut(group_idx) {
-            members.push(lib_idx);
-            if let Some(slot) = group_of.get_mut(lib_idx) {
-                *slot = Some(group_idx);
-            }
-        }
-    }
+            .filter(|(_, members)| members.len() >= 2)
+            .map(|(collection_type, _)| (*collection_type, config.aggregation_for(collection_type)))
+            .filter(|(_, settings)| settings.aggregate_libraries)
+            .collect();
 
-    let mut destinations = Vec::new();
-    for lib_idx in 0..count {
-        let Some(name) = app.emby_library_name(lib_idx) else {
-            continue;
-        };
-        if is_hidden(&config, name) {
-            continue;
-        }
-        let Some(group_idx) = group_of.get(lib_idx).copied().flatten() else {
-            destinations.push(single_destination(lib_idx, name));
-            continue;
-        };
-        let Some((collection_type, members)) = groups.get(group_idx) else {
-            continue;
-        };
-        let settings = config.aggregation_for(collection_type);
-        if members.len() >= 2 && settings.aggregate_libraries {
-            if members.first() == Some(&lib_idx) {
-                destinations.push(GuiEmbyDestination {
-                    lead: lib_idx,
-                    label: settings
-                        .aggregate_name
-                        .unwrap_or_else(|| collection_type.clone()),
-                    members: members.clone(),
-                });
+        let mut destinations = Vec::new();
+        for lib_idx in 0..count {
+            let Some(name) = app.emby_library_name(lib_idx) else {
+                continue;
+            };
+            if config.is_hidden_library(name) {
+                continue;
             }
-        } else {
-            destinations.push(single_destination(lib_idx, name));
+            let aggregate = aggregate_type(app, config, lib_idx).and_then(|collection_type| {
+                let settings = aggregates.get(collection_type)?;
+                Some((collection_type, settings, groups.get(collection_type)?))
+            });
+            match aggregate {
+                Some((collection_type, settings, members)) => {
+                    if members.first() == Some(&lib_idx) {
+                        destinations.push(GuiEmbyDestination {
+                            lead: lib_idx,
+                            label: settings
+                                .aggregate_name
+                                .clone()
+                                .unwrap_or_else(|| collection_type.to_string()),
+                            members: members.clone(),
+                        });
+                    }
+                }
+                None => destinations.push(single_destination(lib_idx, name)),
+            }
         }
-    }
-    destinations
+        destinations
+    })
 }
 
 /// The lead library index of the destination that holds `lib_idx` (design
@@ -162,22 +152,18 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
 /// Only a Grouped Music destination has a member selector (design D3); every
 /// other destination is presented through `destination_of` alone.
 pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState) {
-    let member = match app.active_tab() {
-        TabSelection::EmbyLibrary(lib_idx) => Some(lib_idx),
+    let navigated = match app.active_tab() {
+        TabSelection::EmbyLibrary(lib_idx) => destination_of(app, lib_idx)
+            .filter(|lead| *lead != lib_idx && app.is_grouped_music_library(*lead))
+            .map(|lead| (lib_idx, lead)),
         _ => None,
-    }
-    .filter(|lib_idx| {
-        destination_of(app, *lib_idx)
-            .is_some_and(|lead| lead != *lib_idx && app.is_grouped_music_library(lead))
-    });
+    };
+    let member = navigated.map(|(member, _)| member);
     if gui.member_navigation == member {
         return;
     }
     gui.member_navigation = member;
-    let Some(member) = member else {
-        return;
-    };
-    let Some(lead) = destination_of(app, member) else {
+    let Some((member, lead)) = navigated else {
         return;
     };
     let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {
@@ -208,10 +194,13 @@ pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) 
         .into_iter()
         .map(|destination| (destination.lead, destination.members))
         .collect();
+    if gui.destination_members == current {
+        return;
+    }
     // The library ids the live aggregate destinations still hold (design D2,
     // D3): a former member whose id is not among them keeps no album-only
     // override, so a library the aggregation left keeps its configured shape.
-    let live_members: std::collections::HashSet<String> = current
+    let live_members: HashSet<String> = current
         .iter()
         .filter(|(_, members)| members.len() > 1)
         .flat_map(|(_, members)| {
@@ -242,7 +231,7 @@ fn clear_destination_state(
     gui: &mut GuiClientState,
     lead: usize,
     members: &[usize],
-    live_members: &std::collections::HashSet<String>,
+    live_members: &HashSet<String>,
 ) {
     gui.library_groups.remove(&lead);
     gui.emby_library_sets.remove(&lead);
@@ -262,17 +251,11 @@ fn clear_destination_state(
 /// `None` when it is hidden, in `feed_view_libraries`, typeless, or unknown.
 fn aggregate_type<'a>(app: &'a App, config: &Config, lib_idx: usize) -> Option<&'a str> {
     let name = app.emby_library_name(lib_idx)?;
-    let lowered = name.to_lowercase();
-    if config.hidden_libraries.contains(&lowered) || config.feed_view_libraries.contains(&lowered) {
+    if config.is_hidden_library(name) || config.is_feed_view_library(name) {
         return None;
     }
     let collection_type = app.emby_library_collection_type(lib_idx)?;
     (!collection_type.is_empty()).then_some(collection_type)
-}
-
-/// Whether the library `name` is named in `hidden_libraries` (design D2).
-fn is_hidden(config: &Config, name: &str) -> bool {
-    config.hidden_libraries.contains(&name.to_lowercase())
 }
 
 /// One single-library destination: its own lead, name, and member.

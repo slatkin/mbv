@@ -211,6 +211,20 @@ impl LibraryAggregation {
 }
 
 impl Config {
+    /// Whether the library `name` is named in `hidden_libraries`. The list
+    /// stores lowercase names, so the match is case-insensitive.
+    #[must_use]
+    pub fn is_hidden_library(&self, name: &str) -> bool {
+        self.hidden_libraries.contains(&name.to_lowercase())
+    }
+
+    /// Whether the library `name` is named in `feed_view_libraries`. The list
+    /// stores lowercase names, so the match is case-insensitive.
+    #[must_use]
+    pub fn is_feed_view_library(&self, name: &str) -> bool {
+        self.feed_view_libraries.contains(&name.to_lowercase())
+    }
+
     /// Aggregation settings for one Emby collection type. An absent type is
     /// the default: aggregation on, no explicit name.
     #[must_use]

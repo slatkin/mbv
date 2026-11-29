@@ -264,8 +264,7 @@ impl App {
         self.config
             .lock()
             .unwrap()
-            .feed_view_libraries
-            .contains(&lib.library.name.to_lowercase())
+            .is_feed_view_library(&lib.library.name)
     }
 
     pub(in crate::app) fn select_feed_folder_group(&mut self, lib_idx: usize, group_idx: usize) {
