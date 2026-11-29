@@ -15,12 +15,11 @@ album-only config shows one pill named after the library.
   `aggregate_libraries` (default `true`) and `aggregate_name` (default: the
   collection type, for example `music`).
 - When a type has two or more visible libraries and `aggregate_libraries` is
-  on, those libraries form one destination. It has one tab, labelled with
-  `aggregate_name`. The tab strip and the Mini destination dropdown show that
-  name only.
-- The member libraries take the role that groups have today. In the GUI the
-  Collection dropdown lists the member libraries (All, or a checked set). In the
-  TUI the group pills list the member libraries.
+  on, the GUI presents those libraries as one destination. It has one tab,
+  labelled with `aggregate_name`. The tab strip and the Mini destination
+  dropdown show that name only.
+- The member libraries take the role that groups have today. The Collection
+  dropdown lists the member libraries (All, or a checked set).
 - For an aggregated Music destination the library replaces the group level:
   a `"group"` entry in `levels` is ignored and the shape is treated as
   `["album"]`.
@@ -55,9 +54,10 @@ album-only config shows one pill named after the library.
 ## Impact
 
 - `mbv-config`: parse, save and defaults for the new keys.
-- `mbv-client-core`: destination membership, tab strip, tab count, music group
-  root built from members, navigation target, saved-position keys, load fan-out.
-- `mbv-gui`: Collection dropdown target for aggregated destinations, tab labels.
-- `mbv-tui`: group pills and tab labels for aggregated destinations.
+- `mbv-gui`: destination membership, tab frames, the Collection dropdown for
+  aggregated destinations, the union projection, launch identity.
+- `mbv-client-core`: only the Client-neutral intents the GUI needs (a
+  per-library album-only music shape, route by the item's own library, the
+  item's own library as the navigation target). No tab or tab-count change.
 - `CONTEXT.md` (new term), `docs/recipes.md` if a recipe moves.
 - No new dependency.

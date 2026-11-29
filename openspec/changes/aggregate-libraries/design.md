@@ -2,141 +2,116 @@
 
 ## Context
 
-The core holds `App.libs`, one `LibraryTab` per visible Emby library, built in
-`dispatch/library/load.rs`. `Tab::EmbyLibrary(index)` indexes `libs`. Per-library
-state is keyed by that index: nav stack, saved Library position, the GUI
-`library_groups`, `library_picks`, `music_union_picks` and `music_artist_pages`.
-Both Clients draw their tab strip from `libs` (`tui/tab_strip.rs`, GUI
-`gui_library/section.rs`).
-
-A music "group" is a parent item ID whose children are albums. An album-only
-library is already presented as one implicit group (`implicit_music_group`,
-commit 8799410f3). The GUI Collection dropdown and the TUI group pills read
-groups from the music grouping state. Only Music has groups today. See
-`proposal.md` for motivation and `specs/emby-library-aggregation/spec.md` for
-behaviour.
+The GUI Client presents Emby libraries through its own destination layer over
+the core's `libs`: `GuiDestinationKind` (`Music`, `Shows`, `Library` each carry a
+`lib_idx`), `gui_library_tabs()` for the tab frames, and per-library GUI state in
+`GuiClientState` (`library_groups`, `library_picks`, `music_union_picks`,
+`music_artist_pages`) keyed by `lib_idx`. The Music Collection dropdown reads
+groups from the library's group level (`music_group_level`, `music_groups`). The
+GUI launch file (`mbv-config/src/gui_launch_state.rs`) identifies a destination
+by library ID. An album-only library is already one implicit group (commit
+8799410f3). See `proposal.md` for motivation and
+`specs/emby-library-aggregation/spec.md` for behaviour.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- One destination per aggregated type, with the member libraries as its selector.
-- The smallest change to index-keyed state: single-library destinations stay
-  byte-for-byte as today.
+- One GUI destination per aggregated type, with the member libraries as its
+  Collection dropdown.
+- Leave the core's tab model, tab count and tab positions untouched.
 
 **Non-Goals:**
-- No F2 or GUI Settings screen entries for the two new keys. They are config-file
-  keys in this change.
+- No Settings screen entries for the two keys; they are config-file keys.
 - No change to Audiobookshelf or Feeds destinations.
-- No per-member sort, letter-pill or content-mode state.
 
 ## Decisions
 
-**D1. Lead library, not a new destination index.** An aggregate destination is
-keyed by its *lead* member: the first member in Emby order. `Tab::EmbyLibrary(i)`
-keeps meaning "index into `libs`", and for an aggregate `i` is the lead's index.
-The core adds one read model, `aggregate_members(lead) -> &[usize]` (the member
-`libs` indexes, lead first), built when `libs` is built. Index-keyed state
-(`library_groups`, picks) stays keyed by the lead index. Saved Library positions
-are keyed by library ID today, not index (`library_position.rs`), and stay keyed
-by the lead member's library ID; they are never re-keyed by position, because
-the library rebuild preserves state by ID.
-A single-library destination is a one-member aggregate, so no code path forks.
-- *Alternative:* a new `EmbyDestination` list and `Tab::EmbyLibrary(destination)`.
-  Cleaner, but it re-keys every index site (about 12 `EmbyLibrary(` sites and
-  many `.libs[...]` reads) and every GUI map. Rejected for blast radius.
+**D1. Aggregation is a GUI destination mapping.** A new GUI module builds, from
+the core's library catalog and the config, a list of destinations. Each is
+either a single library or an aggregate (lead library index, member indexes,
+label). `GuiDestinationKind` keeps its `lib_idx`; for an aggregate it is the
+lead's index, and `members(lead)` and `destination_of(lib_idx)` are GUI reads.
+`gui_library_tabs()` emits one frame per destination, so non-lead members have
+no frame. GUI state keyed by `lib_idx` stays keyed by the lead. The core's tab
+count and positions do not change.
+- *Alternative:* an aggregate list in the core tab model. Rejected: it changes
+  tab positions and the shared state for every Client.
 
-**D2. Non-lead members never get a tab.** The tab count, the tab strip, the Mini
-destination dropdown and tab cycling skip non-lead members. A reverse lookup
-`destination_of(lib_idx) -> lead` maps any library index to its lead. Any
-caller that holds an item's library (Go to library, Search activation, library
-routes) calls it first. Launch restore (`resolve_launch_service_tab`) finds the
-saved library ID by position in `libs`; a saved ID that names a non-lead member
-is discarded to defaults, never landed on as a tab-less index.
+**D2. Membership.** After `hidden_libraries` filters the views, libraries group
+by collection type. A group with two or more members that are not in
+`feed_view_libraries`, whose type has `aggregate_libraries` on, aggregates. A
+library with no collection type never aggregates. Label: `aggregate_name`,
+default the collection type. The destination takes the first member's position.
+The library list rebuilds on every home fetch and on runtime edits of
+`hidden_libraries` or `feed_view_libraries`, so the GUI recomputes the list from
+the catalog each time it builds tab frames, and clears the aggregate's
+per-destination GUI state when its member set changes.
 
-**D3. Membership is decided once, at library load.** After `hidden_libraries`
-filters the Emby views, libraries are grouped by collection type. A group with
-two or more members that are not named in `feed_view_libraries`, with
-`aggregate_libraries` on, becomes an aggregate. The label is `aggregate_name`
-(default: the collection type). Order: the lead's position. A library with no collection type (mixed content)
-never aggregates. The library list rebuilds on every home fetch and on runtime
-edits of `hidden_libraries` or `feed_view_libraries`, so membership is
-recomputed then; a membership change clears the affected nav stacks, as the
-feed-view commit does (`settings.rs` `nav_stack.clear()`), so a dissolved or
-newly formed aggregate shows its correct selector without a manual refresh.
+**D3. Members as groups, via each member's own tab.** Each member keeps its own
+`LibraryTab` in the core, loaded through the existing library-open intents. The
+GUI's collection site for an aggregate lists the members (ID and name from the
+core's library catalog) where the Music site lists groups today, and the
+projection takes the union over the checked members' loaded content. For Music
+the core treats each member as album-only through a Client-neutral intent that
+overrides the library's music shape for that library; the group level of such a
+library is its implicit group, so the existing album and artist machinery runs
+unchanged per member.
+- *Alternative:* merge the members' nav stacks into the lead's. Rejected: it
+  touches paging, caches and saved positions of the core.
 
-**D4. Music: the group root lists the members.** `install_implicit_music_group_root`
-today builds one synthetic group (the library). For an aggregate it builds one
-group item per member, whose ID is the member library's item ID. A member's
-children are albums, the same fetch a group folder uses. The existing GUI
-Collection dropdown and TUI pills already read groups from this root, so they
-list the member libraries with no new selector code. `levels` is read as
-album-only for aggregates (`is_implicit_group_levels` is true for them even when
-the file says `["group", "album"]`).
-- *Alternative:* a separate library selector beside the group selector. Rejected:
-  the user's model is that the library replaces the group, and a second selector
-  breaks "same behaviour on all screens".
+**D4. Non-Music types: union in the projection.** For Movies, TV shows and home
+videos the GUI opens every checked member through the existing intents, and the
+destination projection merges their root rows and sorts them by the current
+list sort. Next-page loading asks only checked members that have unloaded rows.
+TV Latest and Upcoming show the union of the checked members' shelves. The
+letter rail, sort and TV content modes stay as in a single library and apply to
+the union. A new collection target (`EmbyLibraries(lead)`) carries the dropdown.
+- *Alternative:* one Emby query across libraries. Emby's Items endpoint takes
+  one `ParentId`. Rejected.
+- *Trade-off:* the merged order is exact only over loaded rows, as for any paged
+  list.
 
-**D5. Other types: fan-out union.** Movies, TV shows and home videos have no
-group state today. For an aggregate of these types the lead's root level holds
-the union of the checked members' root items. A load request fans out one
-paged fetch per checked member. Loaded rows merge and sort by the current list
-sort. The next-page request goes to each checked member that has unloaded rows.
-A new GUI collection target (`EmbyLibraries(lead)`) carries the dropdown; the
-TUI shows member pills. TV content mode (`tv_content_mode`) and the letter pills
-apply to the union as one list; the mode of the lead governs.
-- *Alternative:* a single Emby query across libraries. Emby's Items endpoint
-  takes one `ParentId`, so it cannot span libraries. Rejected.
-- *Trade-off:* merged sort order is exact only over loaded rows. Same limit as
-  paged lists today.
+**D5. Launch identity and saved state.** The launch file names a destination by
+the lead member's library ID. A saved ID that names a non-lead member is
+discarded and the destination opens with defaults. A saved collection selection
+that names a library that is not a member resets to All. Saved Library
+positions in the core stay keyed by library ID per member, as today.
 
-**D6. Saved state is keyed by the lead index and a membership fingerprint.** The
-saved position stores the sorted member library IDs next to the lead key. A
-restore applies only when the fingerprint matches the current members. A
-mismatch discards the saved state and opens defaults. A saved collection
-selection that names a non-member resets to All. Old pre-change positions have
-no fingerprint for a destination that is now an aggregate, so they discard.
-Single-library destinations keep a one-member fingerprint and restore as before.
+**D6. Go to library.** Which field names an item's own library is not settled by
+the code: `navigation.rs` says collection-folder IDs never appear in an item's
+ancestors, while `fetch_ancestor_library` relies on finding one. The mechanism is
+fixed from Emby's API documentation and OSS clients, not a live probe, in task
+4.1. The core navigation target then becomes the item's own library (the
+"first library of the type" lookup goes away). The GUI maps that library to its
+destination with `destination_of` and checks only that member.
 
-**D7. Go to library.** Which item field names the item's library is not settled
-by the code: `navigation.rs` says collection-folder IDs never appear in an
-item's ancestors, while `fetch_ancestor_library` relies on finding one. The
-resolution mechanism is fixed from Emby's API documentation and OSS clients, not
-a live probe, in task 5.2 before the lookup is built. The target lookup becomes "find the library whose item ID
-is the item's library ID, then `destination_of`", and the landing checks only
-that member in the selector. Today's "first library whose collection type is
-music" lookup is removed.
-
-**D8. Config.** `mbv-config` parses `[library.<type>]` for any collection type
-key. `music_levels` stays under `[library.music] levels`. New fields live in a
-per-type map on `Config` (`library_aggregation: BTreeMap<String, AggregateSetting>`)
-with `aggregate_libraries: bool` (default true) and `aggregate_name: Option<String>`.
-`save.rs` writes the keys only when they differ from the default, so existing
-files stay unchanged.
-
-**D10. Playback routing follows the item.** A library-scoped view resolves its
+**D7. Playback routing follows the item.** A library-scoped view resolves its
 `[library_routes]` route from the active navigation library. An aggregate's
-union list holds items of several member libraries, so play and enqueue inside
-an aggregate destination resolve the route from the item's own library (the
+union list holds items of several members, so play and enqueue from an
+aggregate destination resolve the route from the item's own library (the
 ancestor path cross-library views already use), never from the lead.
 
-**D9. Glossary.** `CONTEXT.md` gains *Aggregate destination* and *Member library*.
-The *Collection dropdown* entry gains "member libraries" beside Music groups.
+**D8. Config.** `mbv-config` parses `[library.<type>]` for any collection type
+key. `[library.music] levels` stays. The new settings live in a per-type map on
+`Config` with `aggregate_libraries` (default true) and `aggregate_name`
+(default none). `save.rs` writes them only when they differ from the default.
+
+**D9. Glossary.** `CONTEXT.md` gains *Aggregate destination* and *Member
+library*. The *Collection dropdown* entry gains member libraries.
 
 ## Risks / Trade-offs
 
-- [Default on changes layouts] A user with several libraries of a type sees one
-  tab after upgrade. → Marked BREAKING in the proposal; `aggregate_libraries =
-  false` restores today's layout.
-- [Lead-key indirection] Code that reads `libs[tab_index]` for a non-music type
-  sees only the lead's nav stack. → D5 makes the lead's root the union; a
-  `destination_of` guard on every external entry point (D2).
-- [Fan-out load cost] A union list issues one fetch per checked member. → Members
-  are few (user-split libraries); fetches reuse the existing paged load.
-- [File size] `dispatch/music.rs` is near the 800-line limit. → Put membership
-  and fan-out in new sibling modules, not in `music.rs`.
+- [Default on changes the layout] A user with several libraries of a type sees
+  one tab after upgrade. → Marked BREAKING; `aggregate_libraries = false`
+  restores one tab per library.
+- [Union cost] A union list opens one load per checked member. → Members are few
+  (user-split libraries) and loads reuse the existing paged intents.
+- [Core mixing] The core still has one tab per library and the GUI maps over it.
+  → Every GUI entry point that holds a library index calls `destination_of`.
+- [File size] New GUI code goes in new sibling modules; no file nears 800 lines.
 
 ## Migration Plan
 
-No data migration. Old saved positions for libraries that are now members
-discard on first launch (D6). Rollback: set `aggregate_libraries = false` per
+No data migration. An old launch identity that names a non-lead member
+discards on first launch (D5). Rollback: set `aggregate_libraries = false` per
 type, or revert the change.
