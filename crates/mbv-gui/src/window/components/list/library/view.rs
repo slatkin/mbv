@@ -31,7 +31,7 @@ use crate::window::components::list::viewport::{
     ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
 /// The scroller's padding inside a list that paints a rail, and inside one that
@@ -127,6 +127,15 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         || painted_rows(frame, &state.filter),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    // The painted facts the window's movement keys measure against (design D3):
+    // a flat list has no open facts, so the key step reads the layout alone.
+    states.publish_painted(
+        &id,
+        PaintedLayout {
+            layout: cached.layout.clone(),
+            open: None,
+        },
+    );
     let source = LibraryListSource::new(
         id.clone(),
         Arc::clone(&rows),

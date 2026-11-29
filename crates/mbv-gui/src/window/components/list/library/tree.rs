@@ -34,13 +34,11 @@ use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::row::{LevelRow, TreeRowFacts, WellEdge};
-use crate::window::components::list::viewport::{
-    ListRows, ViewportWiring, list_viewport, reset_scroll_top,
-};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
-use crate::window::list_states::{ListState, ListStates, RenameDraft};
+use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
 use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
@@ -52,8 +50,10 @@ use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 
 mod paint;
+mod rows;
 
 use paint::painted;
+use rows::use_tree_rows;
 
 #[cfg(test)]
 mod tests;
@@ -164,9 +164,10 @@ pub(super) struct TreeSource {
     selected: Option<GuiRowKey>,
     /// The painted open fact of each row that opens — an expandable row, and
     /// the rename draft's `Field` row, whose rail follows its parent's. The
-    /// row build computed the facts (the machine's answer), so the source
-    /// hands the base the facts without rebuilding the frame's walk.
-    open: HashMap<GuiRowKey, bool>,
+    /// row build computed the facts (the machine's answer) and the tree's row
+    /// hook shares them, so the source hands the base the facts without
+    /// rebuilding the frame's walk.
+    open: Arc<HashMap<GuiRowKey, bool>>,
 }
 
 impl TreeSource {
@@ -179,7 +180,7 @@ impl TreeSource {
         notice: Option<GuiListNoticeFrame>,
         selected: Option<GuiRowKey>,
         lettered: bool,
-        open: HashMap<GuiRowKey, bool>,
+        open: Arc<HashMap<GuiRowKey, bool>>,
         sink: ListSink<GuiRowKey>,
     ) -> Self {
         let caps = if lettered { LETTERED_CAPS } else { PLAIN_CAPS };
@@ -384,7 +385,7 @@ fn write_act(
 /// the input, and its writes keep the draft in the window's list state. The
 /// commit sends the `Rename` act and closes the draft; a cancel closes it and
 /// sends nothing.
-fn rename_cells(
+pub(super) fn rename_cells(
     rows: &mut [ListRow<GuiRowKey, TreeExtra>],
     draft: &RenameDraft,
     states: &ListStates,
@@ -430,7 +431,7 @@ fn rename_cells(
 /// The tree's acts (design D7): every act writes the tree's own half into the
 /// window's list state, then goes to the core, whose resolve owns the
 /// destination's behaviour.
-fn intent_sink(
+pub(super) fn intent_sink(
     link: CoreLink,
     id: GuiListId,
     states: ListStates,
@@ -458,52 +459,27 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
 
-    // The painted rows and the machine's inputs (design D6, D11): the frame's
-    // rows under the open nodes, the filter, and the rename draft. The
-    // expandable keys are the toggle's gate and Collapse all's, the top-level
-    // ones Expand all's.
-    let paint = painted(frame, &state);
-    let expandable: Vec<GuiRowKey> = paint
-        .rows
-        .iter()
-        .filter(|row| row.expandable)
-        .map(|row| row.key.clone())
-        .collect();
-    let tops: Vec<GuiRowKey> = paint
-        .rows
-        .iter()
-        .filter(|row| row.expandable && row.depth == 0)
-        .map(|row| row.key.clone())
-        .collect();
-
-    // The tree's acts (design D7): a press picks; a toggle records the open
-    // state (whose open asks the core for the row's children); Expand all and
-    // Collapse all write the machine; a sort returns the list to its first row
-    // as the flat list's does.
-    let intent_send = intent_sink(
-        CoreLink::clone(&link),
-        id.clone(),
-        states.clone(),
-        expandable.clone(),
-        tops.clone(),
+    // The painted rows and the machine's inputs (design D4, D6, D11): the
+    // tree's row hook builds them once per revision of the frame, the filter,
+    // the open nodes, the filter's closed set, and the rename draft, so a
+    // scroll tick rebuilds none of them. The published facts are what the
+    // window's movement keys and Enter measure against, so no key press walks
+    // the frame.
+    let tree = use_tree_rows(SectionRef::clone(&section), &state, heights, &link, &states);
+    let cached = tree.cached.clone();
+    let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
+    let open = Arc::clone(&tree.open);
+    states.publish_painted(
+        &id,
+        PaintedLayout {
+            layout: cached.layout.clone(),
+            open: Some(Arc::clone(&open)),
+        },
     );
     let send = Callback::new({
-        let id = id.clone();
-        move |act: GuiListAct| {
-            intent_send.call(GuiListIntent::new(id.clone(), act));
-        }
+        let sink = tree.sink.clone();
+        move |act: GuiListAct| sink.send(act)
     });
-    let sink = ListSink::new(id.clone(), intent_send, Callback::new(|key: GuiRowKey| key));
-
-    // The rename draft's cells (design D11): the field row the draft names
-    // paints the input, and its writes keep the draft in the window's list
-    // state.
-    let mut rows = paint.rows;
-    if let Some(draft) = state.rename.clone() {
-        rename_cells(&mut rows, &draft, &states, &id, &sink);
-    }
-    let cached = ListRows::new(rows, heights, None);
-    let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
 
     let source = TreeSource::new(
         id.clone(),
@@ -511,8 +487,8 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         frame.notice.clone(),
         painted_pick(frame, &state),
         lettered,
-        paint.open,
-        sink,
+        open,
+        tree.sink.clone(),
     );
 
     // The three DOM reports (design D11): the measured viewport, the native

@@ -57,7 +57,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
   covering row's height. Record: `keys.rs` still does not compile (the deleted `step`), so the
   suite cannot run — the test pair first runs green in 3.1c. Verify: `make checks PKG=mbv-gui`
   fails only inside `list/library/keys.rs`.
-- [ ] 3.1b In `list/library/tree.rs` and `list/library/tree/paint.rs`: add the tree-level memoizing
+- [x] 3.1b In `list/library/tree.rs` and `list/library/tree/paint.rs`: add the tree-level memoizing
   hook mirroring `use_list_rows` (`list/viewport/cached.rs` is the shape) keyed on
   `(SectionRef<GuiListFrame>, filter, open nodes, filter-closed set, rename draft)` — never `hover`
   or `selected`; the build runs `painted`, derives the expandable and top-level key vecs, builds the
