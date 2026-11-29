@@ -348,6 +348,9 @@ impl App {
     /// `maybe_capture_library_total_and_apply_default_pill`, which populates
     /// `library_total` on a library's first load.
     pub fn should_show_letter_pills(&self, lib_idx: usize) -> bool {
+        if !self.letter_pills {
+            return false;
+        }
         let Some(lib) = self.libs.get(lib_idx) else {
             return false;
         };

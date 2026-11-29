@@ -255,6 +255,8 @@ impl CoreThread {
         // own launch location replaces the TUI's (design D6a), on top of the
         // capabilities `attach_owner` recorded for this Client.
         core.app_mut().skip_launch_restore();
+        // The GUI presents no letter-pill row, so no list narrows to a group.
+        core.app_mut().disable_letter_pills();
         let mut focus = FocusStack::new();
         // The first slice mounts the Queue panel, the Queue playback band,
         // and the Status bar (design D4). The Library panel mounts beside the

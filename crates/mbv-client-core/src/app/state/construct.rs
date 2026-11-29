@@ -202,6 +202,7 @@ impl App {
             mini_view_focus: PanelFocus::Queue,
             // Always start on Home until the saved launch tab settles.
             launch_restore,
+            letter_pills: true,
             pending_navigate_tab_switch: None,
             pending_series_landing: None,
             pending_series_handoff: None,

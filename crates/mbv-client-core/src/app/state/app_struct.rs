@@ -304,6 +304,11 @@ pub struct App {
     pub(in crate::app) client_capabilities: ClientCapabilities,
     /// The one startup snapshot and its tab-scoped destination re-anchor.
     pub(in crate::app) launch_restore: LaunchRestore,
+    /// Whether this Client presents the letter-range pill row. A Client that
+    /// presents none (the GUI) turns it off, so no default pill, and no
+    /// landing, narrows a library's list to one letter group the Client
+    /// cannot show or clear.
+    pub(in crate::app) letter_pills: bool,
     /// Deferred tab switch for a `NavigateLanding::Album` landing: set when the
     /// recursive
     /// album activation spawns, consumed on its `RecursiveAlbumActivated`
@@ -709,6 +714,14 @@ impl App {
     /// change.
     pub fn skip_launch_restore(&mut self) {
         self.launch_restore = LaunchRestore::Done;
+    }
+
+    /// Declare that this Client presents no letter-range pill row. Every
+    /// library list then holds its whole listing: no first-load default pill,
+    /// and no navigation landing narrows the list to the landed item's letter
+    /// group. The TUI Client never calls it, so its pills do not change.
+    pub fn disable_letter_pills(&mut self) {
+        self.letter_pills = false;
     }
 
     pub fn pin_launch_focus_to_queue(&mut self) {

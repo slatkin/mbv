@@ -263,7 +263,7 @@ impl App {
             }
             return;
         }
-        if total <= LIBRARY_PILL_THRESHOLD {
+        if !self.letter_pills || total <= LIBRARY_PILL_THRESHOLD {
             return;
         }
         let filter = mbv_ui_model::sort_filter::LetterFilter::default_filter_for_kind(filter_kind);

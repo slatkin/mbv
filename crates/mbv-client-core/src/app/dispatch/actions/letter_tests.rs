@@ -291,6 +291,31 @@ fn activate_searched_series_marks_the_series_pill_and_cursor() {
     assert!(!level.loading);
 }
 
+/// A Client with no pill row (the GUI) lands a searched series on the whole
+/// list: no letter group narrows it, so every rail letter keeps its rows.
+#[test]
+fn activate_searched_series_keeps_the_whole_list_without_pills() {
+    let mut app = make_app_stub();
+    app.disable_letter_pills();
+    app.libs.push(lib_tab("tvshows"));
+    push_top_level_tv(&mut app.libs[0], 1);
+    app.libs[0].library_total = Some(1000);
+    let corpus = vec![series("series-a", "Antelope"), series("series-z", "Zebra")];
+    {
+        let level = app.libs[0].nav_stack.last_mut().unwrap();
+        level.all_items = Some(corpus.clone());
+        level.items = corpus;
+        level.rows = ServerRows::complete(2);
+    };
+
+    assert!(app.activate_searched_series(0, &series("series-z", "Zebra")));
+
+    let level = app.libs[0].nav_stack.last().unwrap();
+    assert!(level.letter_filter.is_none());
+    assert_eq!(level.items.len(), 2);
+    assert_eq!(level.resting().cursor(), 1);
+}
+
 #[test]
 fn select_letter_pill_scopes_tv_to_series() {
     let mut app = make_app_stub();

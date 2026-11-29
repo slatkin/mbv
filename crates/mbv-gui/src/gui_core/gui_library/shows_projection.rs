@@ -665,14 +665,10 @@ pub(crate) fn shows_root_needs_load(app: &App, lib_idx: usize) -> bool {
     if !super::tv::tv_library(app, lib_idx) {
         return false;
     }
-    let Some(level) = app.emby_library_level(lib_idx) else {
+    if app.emby_library_level(lib_idx).is_none() {
         return true;
-    };
-    // A level narrowed to one letter-pill group (a landing or a restored place
-    // marks one) holds only that group's series, so the rail's other letters
-    // find no row. The All list is the whole series list.
-    level.letter_filter.is_some()
-        || app.emby_library_stored_tv_mode(lib_idx) != Some(&TvContentMode::All)
+    }
+    app.emby_library_stored_tv_mode(lib_idx) != Some(&TvContentMode::All)
 }
 
 /// The Emby item a Shows play command names (design D12, D9): a New row
