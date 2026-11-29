@@ -102,6 +102,94 @@ fn a_not_yet_loaded_member_contributes_no_rows() {
     );
 }
 
+/// A stub `App` whose feed-view library is active with one folder and the All
+/// group's items, as a landed feed fetch leaves it.
+fn app_with_feed_group() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("YouTube", "CollectionFolder");
+    library.id = "lib-feed".to_string();
+    library.collection_type = "homevideos".to_string();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
+    let mut folder = make_item("Channel 1", "Folder");
+    folder.id = "folder-1".to_string();
+    folder.is_folder = true;
+    app.edit_library_for_test(0, |library| {
+        library
+            .nav_stack
+            .push(super::level("lib-feed", "YouTube", vec![folder]));
+        library.feed_home_video = Some(FeedHomeVideoState {
+            items: [(FeedHomeVideoSelection::All, vec![movie("vid-1", "Clip")])]
+                .into_iter()
+                .collect(),
+            ..FeedHomeVideoState::default()
+        });
+    });
+    app
+}
+
+/// An aggregate destination's header paints the ordinary view dropdown and,
+/// beside it, the member selector without the feed-group Favourites entry.
+#[test]
+fn an_aggregate_header_paints_the_view_and_member_selectors() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate paints its section");
+    let choices = &section.list.header.choices;
+
+    assert_eq!(
+        choices
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["view", "collections"],
+        "the aggregate paints the view dropdown and its member selector"
+    );
+    let members = &choices[1];
+    assert_eq!(
+        members
+            .entries
+            .iter()
+            .map(|entry| entry.key.as_str())
+            .collect::<Vec<_>>(),
+        [ALL_KEY, "lib-a", "lib-b"],
+        "the selector lists the All row then the member libraries"
+    );
+    assert!(
+        members
+            .entries
+            .iter()
+            .all(|entry| entry.key.as_str() != GuiLibraryView::Favourites.key()),
+        "the member selector carries no Favourites row"
+    );
+}
+
+/// The feed-group mode keeps its one combined dropdown, with the Favourites
+/// entry beside the folders.
+#[test]
+fn a_feed_group_header_paints_one_combined_selector() {
+    let mut app = app_with_feed_group();
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the feed group paints its section");
+    let choices = &section.list.header.choices;
+
+    assert_eq!(choices.len(), 1, "the feed group paints one dropdown");
+    assert_eq!(choices[0].id.as_str(), "collections");
+    assert!(
+        choices[0]
+            .entries
+            .iter()
+            .any(|entry| entry.key.as_str() == GuiLibraryView::Favourites.key()),
+        "the combined dropdown still offers Favourites"
+    );
+}
+
 /// A selected row from a non-lead member is kept and resolves its Hero in the
 /// member that owns it.
 #[test]
