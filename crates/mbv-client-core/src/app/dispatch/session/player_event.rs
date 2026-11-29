@@ -82,11 +82,14 @@ impl App {
             // completion needs no handling. The shell drain intercepts both
             // pin-swap events before they reach App dispatch (tray-pin-swap
             // 4.4): the launch snapshot is a shell query and the exit kind is
-            // shell-owned. These arms only keep the match exhaustive.
+            // shell-owned. These arms only keep the match exhaustive. A
+            // pipe-output phase is progress, not a failure: the output itself
+            // is the feedback, so the Client shows nothing.
             PlayerEvent::NextUpThreshold { .. }
             | PlayerEvent::IntroEnded
             | PlayerEvent::SwapPrepare
-            | PlayerEvent::SwapQuit => PlayerEventFlow::Proceed,
+            | PlayerEvent::SwapQuit
+            | PlayerEvent::PipePlaybackStatus(_) => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
                 PlayerEventFlow::Proceed
@@ -114,14 +117,11 @@ impl App {
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::PlaybackIntent(event) => {
-                self.flash(
-                    playback_intent_message(&event.outcome).to_string(),
-                    ToastSeverity::Neutral,
-                );
-                PlayerEventFlow::Proceed
-            }
-            PlayerEvent::PipePlaybackStatus(status) => {
-                self.flash(pipe_playback_message(&status), ToastSeverity::Neutral);
+                // Only a rejection shows a toast: a play that works is heard,
+                // so its progress outcomes stay silent.
+                if let Some(message) = playback_rejection_message(&event.outcome) {
+                    self.flash(message.to_string(), ToastSeverity::Error);
+                }
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::RemoteDisconnected(reason) => {
@@ -694,40 +694,18 @@ fn flow_after(restart_loop: bool) -> PlayerEventFlow {
     }
 }
 
-/// The one message for a correlated direct-daemon playback-intent outcome
-/// (extracted from `handle_player_event`).
-fn playback_intent_message(outcome: &mbv_ctrl::PlaybackIntentOutcome) -> &'static str {
+/// The message for a rejected direct-daemon playback intent, or `None` for an
+/// outcome that is progress (Accepted, Applied, Coalesced, Superseded).
+fn playback_rejection_message(outcome: &mbv_ctrl::PlaybackIntentOutcome) -> Option<&'static str> {
     use mbv_ctrl::{PlaybackIntentOutcome, PlaybackIntentRejection};
-    match outcome {
-        PlaybackIntentOutcome::Accepted => "Playback request accepted",
-        PlaybackIntentOutcome::Applied => "Playback request applied",
-        PlaybackIntentOutcome::Coalesced { .. } => "Playback request already pending",
-        PlaybackIntentOutcome::Superseded => "Playback request superseded",
-        PlaybackIntentOutcome::Rejected { reason } => match reason {
-            PlaybackIntentRejection::EmptyTarget => "Nothing to play",
-            PlaybackIntentRejection::ResolutionFailed => "Couldn't load playback items",
-            PlaybackIntentRejection::AudioOnly => "Can't play audio in video mode",
-            PlaybackIntentRejection::InvalidTarget => "Invalid playback target",
-            PlaybackIntentRejection::Unavailable => "Playback unavailable",
-        },
-    }
-}
-
-/// The one message for a direct-daemon pipe-output status (extracted from
-/// `handle_player_event`). These statuses only originate from a direct
-/// pipe-output daemon. Local, attached-Emby, and ordinary daemon routes
-/// never receive the event, so their presentation is unchanged.
-fn pipe_playback_message(status: &mbv_ctrl::PipePlaybackStatus) -> String {
-    use mbv_ctrl::PipePlaybackPhase;
-    match status.phase {
-        PipePlaybackPhase::Resolving => "Resolving pipe playback target".to_string(),
-        PipePlaybackPhase::PlayerOpening => "Opening player output".to_string(),
-        PipePlaybackPhase::OutputStarted => {
-            "Output started; downstream delay is unknown".to_string()
-        }
-        PipePlaybackPhase::OutputBuffering => {
-            let remaining = status.estimated_remaining_ms.unwrap_or_default();
-            format!("Output started; estimated output buffering (~{remaining} ms remaining)")
-        }
-    }
+    let PlaybackIntentOutcome::Rejected { reason } = outcome else {
+        return None;
+    };
+    Some(match reason {
+        PlaybackIntentRejection::EmptyTarget => "Nothing to play",
+        PlaybackIntentRejection::ResolutionFailed => "Couldn't load playback items",
+        PlaybackIntentRejection::AudioOnly => "Can't play audio in video mode",
+        PlaybackIntentRejection::InvalidTarget => "Invalid playback target",
+        PlaybackIntentRejection::Unavailable => "Playback unavailable",
+    })
 }

@@ -17,8 +17,8 @@ use mbv_gui::core_thread::CoreInput;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 use crate::{
-    TestCore, measured_layout, outside_press, pointer_act, press_act, queue_key, test_core,
-    test_core_with,
+    TestCore, measured_layout, outside_press, playing_core_with_commands, pointer_act, press_act,
+    queue_key, sent_pause, test_core_with,
 };
 
 /// Send one input, run one core step, and take the frame it emitted: the
@@ -35,7 +35,7 @@ fn step_input(test: &mut TestCore, input: CoreInput) {
 /// surface that owns the target, not to the focused one.
 #[test]
 fn a_press_on_the_play_pause_target_dispatches_the_playback_request() {
-    let mut test = test_core(3);
+    let (mut test, cmd_rx) = playing_core_with_commands(3);
     test.tx.send(measured_layout(3)).unwrap();
     assert!(test.core.step());
     test.held();
@@ -46,12 +46,7 @@ fn a_press_on_the_play_pause_target_dispatches_the_playback_request() {
         )))
         .unwrap();
     assert!(test.core.step());
-    let frame = test.held();
-    let toast = frame
-        .newest_toast()
-        .cloned()
-        .expect("the toggle flashed a toast");
-    assert_eq!(toast.text, "Pause requested");
+    assert!(sent_pause(&cmd_rx), "the press sent the Owner the pause");
 }
 
 /// A press that lands on no painted control cancels an armed prefix: the

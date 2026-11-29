@@ -160,12 +160,11 @@ fn the_open_command_opens_at_services_and_leaves_an_open_screen_alone() {
 
 /// Space toggles playback behind the open screen (the spec's *Global keys
 /// keep working behind the screen*): the Settings id holds the core focus, so
-/// the key routes with no leaf, and the transport's deferred candidate fires.
-/// The App-side effect announces itself through the shared Status bar
-/// projection the frame carries (design D9's status line).
+/// the key routes with no leaf, and the transport's deferred candidate fires:
+/// the Owner receives the pause.
 #[test]
 fn space_toggles_playback_behind_the_screen() {
-    let mut test = test_core_with(stub_app_with_playing_queue(2));
+    let (mut test, cmd_rx) = crate::playing_core_with_commands(2);
     test.tx
         .send(press(Key::Function(2), KeyModifiers::NONE))
         .unwrap();
@@ -177,10 +176,8 @@ fn space_toggles_playback_behind_the_screen() {
         .unwrap();
     assert!(test.core.step());
 
-    let frame = test.held();
-    assert_eq!(
-        frame.newest_toast().map(|toast| toast.text.as_str()),
-        Some("Pause requested"),
+    assert!(
+        crate::sent_pause(&cmd_rx),
         "the transport toggle fired behind the screen"
     );
     assert_eq!(

@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use mbv_client_core::{
     App, load_config, stub_app_with_local_daemon_events, stub_app_with_pending_settings_save,
-    stub_app_with_playing_queue, stub_app_with_queue,
+    stub_app_with_playing_queue, stub_app_with_queue, stub_app_with_queue_and_cmd_rx,
 };
 use mbv_config::{
     LaunchPanelFocus, TUI_LAUNCH_STATE_VERSION, TabIdentity, TestStateDirGuard, TuiLaunchState,
@@ -24,7 +24,7 @@ use mbv_config::{
 };
 use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
-use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToast, GuiToasts};
+use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToasts};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary, queue_list_id, queue_row_key};
@@ -209,12 +209,6 @@ impl Held {
         section_value(self.batch.toasts.as_ref(), "toasts")
     }
 
-    /// The newest live toast, `None` while none is live: the card of the last
-    /// arrival, read off the list's tail.
-    pub(crate) fn newest_toast(&self) -> Option<&GuiToast> {
-        self.toasts().0.last()
-    }
-
     /// The Settings screen, `None` while the screen is closed.
     pub(crate) fn settings(&self) -> Option<&GuiSettingsFrame> {
         optional_value(self.batch.settings.as_ref())
@@ -278,6 +272,28 @@ pub(crate) fn test_emby_client(http: &MockHttp) -> EmbyClient {
         ..mbv_client_core::Config::default()
     })
     .with_test_agent(http.agent())
+}
+
+/// A core thread over a playing queue of `slots` slots, with the receiver of
+/// the Owner commands its actions send.
+pub(crate) fn playing_core_with_commands(
+    slots: usize,
+) -> (TestCore, mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
+    let (mut app, cmd_rx) = stub_app_with_queue_and_cmd_rx(slots);
+    app.seed_playing_status_for_test(0, slots);
+    (test_core_with(app), cmd_rx)
+}
+
+/// Whether the Owner received a pause request: the act the transport toggle
+/// sends while a queue plays. The toggle shows no toast.
+pub(crate) fn sent_pause(cmd_rx: &mpsc::Receiver<mbv_ctrl::CtrlCmd>) -> bool {
+    cmd_rx.try_iter().any(|cmd| {
+        matches!(
+            cmd,
+            mbv_ctrl::CtrlCmd::PlaybackIntent(intent)
+                if intent.action == mbv_ctrl::PlaybackIntentAction::SetPaused { paused: true }
+        )
+    })
 }
 
 /// A core thread over a caller-built `App`, for the stubs the queue stub

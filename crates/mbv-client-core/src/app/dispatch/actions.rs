@@ -20,20 +20,14 @@ pub(crate) enum PlaybackEligibility {
     WhollyPlayable,
 }
 
-fn unavailable_suffix(count: usize) -> String {
+/// The one toast a library play shows: the items a mixed selection skipped.
+/// A play that works shows nothing; the playback is the feedback.
+fn unavailable_message(count: usize) -> String {
     format!(
-        " ({} item{} unavailable to the audio-only owner)",
+        "{} item{} unavailable to the audio-only owner",
         count,
         if count == 1 { "" } else { "s" }
     )
-}
-
-/// Format the existing playback request toast with the mixed-selection count.
-fn playback_request_message(label: &str, mixed_unplayable: Option<usize>) -> String {
-    match mixed_unplayable {
-        Some(count) => format!("Requesting playback: {label}{}", unavailable_suffix(count)),
-        None => format!("Requesting playback: {label}"),
-    }
 }
 
 fn classify_playback_eligibility(
@@ -186,12 +180,6 @@ impl App {
             self.on_queue_replace_silent();
         }
         self.adopt_played_queue_view();
-        if direct_remote && let Some(item) = items.get(start_idx) {
-            self.flash(
-                playback_request_message(&item.playback_label(), mixed_unplayable),
-                ToastSeverity::Neutral,
-            );
-        }
         // Row 5.3 (design D6): the replacement is an answered owner op — the
         // owner replaces its canonical queue, begins playback at `start_idx`,
         // and the Client adopts the resulting snapshot; the Client holds no
@@ -209,13 +197,8 @@ impl App {
         let _ = self
             .player
             .send_command(PlayerCommand::SetMute(self.mute_on));
-        if let Some(count) = mixed_unplayable
-            && !direct_remote
-        {
-            self.flash(
-                format!("Playback started{}", unavailable_suffix(count)),
-                ToastSeverity::Neutral,
-            );
+        if let Some(count) = mixed_unplayable {
+            self.flash(unavailable_message(count), ToastSeverity::Warning);
         }
     }
 
@@ -248,11 +231,10 @@ impl App {
         if !matches!(self.effective_panel_focus(), PanelFocus::Library) {
             self.set_panel_focus(PanelFocus::Queue);
         }
-        let label = item.playback_label();
         if self.play_series_continuation(&item, direct_remote) {
             return;
         }
-        self.play_single_item(item, direct_remote, &label);
+        self.play_single_item(item);
     }
 
     /// The queue-view tail the library play paths share: the played link
@@ -301,13 +283,7 @@ impl App {
     }
 
     /// Submits a single-item queue replacement, then mutes the local player.
-    fn play_single_item(&mut self, item: EmbyItem, direct_remote: bool, label: &str) {
-        if direct_remote {
-            self.flash(
-                format!("Requesting playback: {label}"),
-                ToastSeverity::Neutral,
-            );
-        }
+    fn play_single_item(&mut self, item: EmbyItem) {
         // Row 5.3 (design D6): the replacement is an answered owner op; the
         // Client holds no editable queue of its own.
         let sent = self.replace_emby_queue_on_owner(

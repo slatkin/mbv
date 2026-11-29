@@ -4,12 +4,11 @@
 //! keeping one of its own. `ComponentId::Library` stays mounted, so a key with
 //! no Queue target meets only the leafless global and transport chords.
 
-use mbv_client_core::stub_app_with_playing_queue;
 use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::core_thread::CoreInput;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
-use crate::{queue_key, test_core, test_core_with};
+use crate::{playing_core_with_commands, queue_key, sent_pause, test_core};
 
 /// The next keydown, with no Queue target: the pointer is over the Library
 /// column, or over neither panel.
@@ -42,7 +41,7 @@ fn a_queue_target_key_moves_the_queue_cursor() {
 /// target leaves.
 #[test]
 fn a_key_with_no_queue_target_reaches_no_queue_leaf() {
-    let mut test = test_core_with(stub_app_with_playing_queue(3));
+    let (mut test, cmd_rx) = playing_core_with_commands(3);
     assert!(test.core.step());
     test.held();
 
@@ -62,9 +61,8 @@ fn a_key_with_no_queue_target_reaches_no_queue_leaf() {
 
     test.tx.send(unqueued(Key::Char(' '))).unwrap();
     assert!(test.core.step());
-    assert_eq!(
-        test.held().newest_toast().map(|toast| toast.text.as_str()),
-        Some("Pause requested"),
+    assert!(
+        sent_pause(&cmd_rx),
         "the transport toggle fired with no Queue target"
     );
 }

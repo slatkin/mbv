@@ -1,5 +1,4 @@
 use super::LocalPlaybackTarget;
-use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, QueueLink, QueueTarget};
 use mbv_ctrl::player::PlayerCommand;
 use mbv_remote_player::QueueOp;
@@ -12,9 +11,10 @@ impl LocalPlaybackTarget {
     /// that queue instead: the queue starts at its own start slot, whichever
     /// of the Owner's queues holds the panel (design D2, D4, D7 of
     /// `gui-named-queues`).
+    ///
+    /// A transport action shows no toast: the playback itself is the feedback.
     pub(in crate::app) fn toggle_play_pause(app: &mut App) {
         if let Some(queue) = app.shown_queue_play_request() {
-            app.flash("Play requested".to_string(), ToastSeverity::Neutral);
             app.queue_op(
                 QueueTarget {
                     link: QueueLink::Local,
@@ -25,19 +25,10 @@ impl LocalPlaybackTarget {
             return;
         }
         let paused = !app.shown_playback_status().paused;
-        app.flash(
-            if paused {
-                "Pause requested".to_string()
-            } else {
-                "Resume requested".to_string()
-            },
-            ToastSeverity::Neutral,
-        );
         let _ = app.shown_queue_owner_player().set_paused(paused);
     }
 
     pub(in crate::app) fn stop(app: &mut App) {
-        app.flash("Stop requested".to_string(), ToastSeverity::Neutral);
         app.shown_queue_owner_player().stop();
     }
 
@@ -48,15 +39,6 @@ impl LocalPlaybackTarget {
     }
 
     pub(in crate::app) fn jump_track(app: &mut App, step: i64) {
-        app.flash(
-            if step >= 0 {
-                "Next requested"
-            } else {
-                "Previous requested"
-            }
-            .to_string(),
-            ToastSeverity::Neutral,
-        );
         let player = app.shown_queue_owner_player();
         if step >= 0 {
             let _ = player.next();

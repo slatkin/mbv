@@ -275,7 +275,7 @@ fn an_injected_feed_add_result_appends_the_subscription() {
 #[test]
 fn a_capture_to_a_free_chord_fires_the_action_on_the_next_key() {
     let _guard = mbv_config::TestStateDirGuard::new();
-    let mut test = test_core_with(stub_app_with_playing_queue(2));
+    let (mut test, cmd_rx) = crate::playing_core_with_commands(2);
     open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Keys);
 
     send_settings(
@@ -303,10 +303,8 @@ fn a_capture_to_a_free_chord_fires_the_action_on_the_next_key() {
 
     send_key(&mut test, Key::Char('j'), KeyModifiers::CONTROL);
 
-    let frame = newest_frame(&mut test);
-    assert_eq!(
-        frame.newest_toast().map(|toast| toast.text.as_str()),
-        Some("Pause requested"),
+    assert!(
+        crate::sent_pause(&cmd_rx),
         "the captured chord fired its action"
     );
 }
