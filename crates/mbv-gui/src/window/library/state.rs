@@ -40,12 +40,6 @@ pub struct RowMenu {
 /// The Library panel's interaction state (`state.ts`'s `LibraryUiState`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibraryUiState {
-    /// Whether a text field of the panel holds the keyboard (design D3,
-    /// step 2).
-    pub filter_open: bool,
-    /// The filter's text: the `/` field types it, and it narrows the list
-    /// without case (design D7).
-    pub filter: String,
     /// The top bar's destination dropdown's open fact (user request
     /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
     /// dropdown. The popover mounts no filter field.
@@ -58,9 +52,6 @@ pub struct LibraryUiState {
     /// D3): only the row menu's View Detail paints it again — a press or a pick
     /// never does — and Esc or a press on its backdrop closes it.
     pub hero_dismissed: bool,
-    /// Whether the picked item's menu is open (design D8): More actions opens
-    /// it, a chosen entry runs and closes it, and Esc closes it.
-    pub item_menu_open: bool,
     /// The right-click item menu (the row-menu command), `None` while no
     /// right-click menu is up.
     pub row_menu: Option<RowMenu>,
@@ -72,14 +63,11 @@ impl LibraryUiState {
     #[must_use]
     pub fn initial() -> Self {
         Self {
-            filter_open: false,
-            filter: String::new(),
             destinations: DropdownState::default(),
             search_control: SearchControlState::default(),
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
-            item_menu_open: false,
             row_menu: None,
         }
     }
@@ -186,31 +174,6 @@ impl LibraryState {
             .peek()
             .as_deref()
             .is_some_and(|section| section.hero.is_some())
-    }
-
-    /// Open the list's filter: `/` while the pointer rests over the Library
-    /// column (design D2, step 3 of `gui-pointer-target-interaction`).
-    pub fn open_library_filter(&self) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| ui.filter_open = true);
-    }
-
-    /// Close the filter with Esc: the text goes with it, so a closed filter
-    /// narrows nothing (design D3, step 2). The scroll follows the widened
-    /// rows.
-    pub fn close_library_filter(&self) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            ui.filter_open = false;
-            ui.filter.clear();
-        });
-    }
-
-    /// Accept the filter with Enter: the field closes and the list keeps the text
-    /// (design D3, step 2).
-    pub fn accept_library_filter(&self) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| ui.filter_open = false);
     }
 
     /// Open or close the top bar's destination dropdown (the Mini
@@ -346,8 +309,8 @@ impl LibraryState {
     /// Reset the state an open leaves behind (design D2 of
     /// `gui-pointer-target-interaction`): the core's default row is not a
     /// pick, so the Narrow arrangement shows the new destination's list and
-    /// paints no overlay Hero, and an open row menu, item menu, destination
-    /// dropdown, collapsed Search panel, or neutral header dropdown closes
+    /// paints no overlay Hero, and an open row menu, destination dropdown,
+    /// collapsed Search panel, or neutral header dropdown closes
     /// (gui-collection-dropdown design D7, D8: a destination change closes the
     /// dropdown and clears its filter). The neutral dropdowns' open fact is the
     /// window list map's, so `lists` closes those.
@@ -355,7 +318,6 @@ impl LibraryState {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.hero_dismissed = true;
-            ui.item_menu_open = false;
             ui.row_menu = None;
         });
         self.close_popovers();
@@ -389,29 +351,7 @@ impl LibraryState {
     /// on its backdrop. A later View Detail paints it again.
     pub fn close_library_hero(&self) {
         let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            ui.hero_dismissed = true;
-            ui.item_menu_open = false;
-        });
-    }
-
-    /// Open the picked item's menu (design D8): More actions paints the entries the
-    /// frame carries.
-    pub fn open_library_item_menu(&self) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            if !ui.item_menu_open {
-                ui.item_menu_open = true;
-                ui.row_menu = None;
-            }
-        });
-    }
-
-    /// Close the picked item's menu (design D8): a chosen entry closes it, and so
-    /// does Esc.
-    pub fn close_library_item_menu(&self) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| ui.item_menu_open = false);
+        ui.with_mut(|ui| ui.hero_dismissed = true);
     }
 
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu
@@ -421,7 +361,6 @@ impl LibraryState {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.hero_dismissed = false;
-            ui.item_menu_open = false;
             ui.row_menu = None;
         });
     }

@@ -15,7 +15,6 @@ pub mod hero;
 pub mod library;
 pub mod library_attr;
 pub mod library_dropdown;
-pub mod library_filter_field;
 pub mod library_list_notice;
 pub mod library_search_control;
 pub mod library_status_bar;

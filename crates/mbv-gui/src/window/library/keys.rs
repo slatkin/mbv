@@ -46,23 +46,6 @@ fn destination_place(key: &DomKey) -> Option<usize> {
     (1..=7).contains(&place).then_some(place)
 }
 
-/// Close the active destination's filter with Esc (design D3, step 2): the
-/// open field is the one list's own, so its close runs itself. Every
-/// destination now paints through the levels (tasks 6.4, 7.2, 7.3), whose
-/// field closes itself, so no destination filter of the old store is open for
-/// any of them.
-fn close_active_filter(state: &LibraryState) {
-    state.close_library_filter();
-}
-
-/// Accept the active destination's filter with Enter (design D3, step 2):
-/// the field closes and the list keeps its text. Every destination now paints
-/// through the levels (tasks 6.4, 7.2, 7.3): Enter is the input's DOM handler,
-/// and the old store's filter holds nothing for them.
-fn accept_active_filter(state: &LibraryState) {
-    state.accept_library_filter();
-}
-
 /// Whether a key is one the open collection dropdown's filter types (design
 /// D7): one printable character, or Backspace. A chord key and every control
 /// key stay the Library's and the core's, so the dropdown binds no key beyond
@@ -156,41 +139,17 @@ fn route_open_field_key(
     if let Some(outcome) = route_neutral_choice_key(state, lists, key) {
         return Some(outcome);
     }
-    // The facts are copied out of the store: a route may write it, and a held
+    // The fact is copied out of the store: a route may write it, and a held
     // read would meet that write.
-    let (filter_open, destinations_open) = {
-        let ui = state.ui.peek();
-        (ui.filter_open, ui.destinations.is_open())
-    };
-    if filter_open {
-        return Some(route_filter_key(state, key));
-    }
+    let destinations_open = state.ui.peek().destinations.is_open();
     if destinations_open {
         return route_destinations_open_key(state, key);
     }
     None
 }
 
-/// Route a key while the filter field holds the keyboard (design D3, step 2).
-fn route_filter_key(state: &LibraryState, key: &DomKey) -> KeyOutcome {
-    match key.key.as_str() {
-        "Escape" => {
-            close_active_filter(state);
-            KeyOutcome::Handled
-        }
-        "Enter" => {
-            accept_active_filter(state);
-            KeyOutcome::Handled
-        }
-        // The field takes the rest: the browser types the key, and the core
-        // gets none.
-        _ => KeyOutcome::Text,
-    }
-}
-
 /// Close the window's open menu or overlay with Esc (design D2, step 1): the
-/// right-click item menu and the picked item's menu first, then the Narrow
-/// arrangement's Hero overlay, then the carried Search section — wherever the
+/// right-click item menu first, then the Narrow arrangement's Hero overlay, then the carried Search section — wherever the
 /// pointer is. Whether one paints decides the answer, so an Esc with nothing
 /// open may not leave the core's Esc unclaimed. The carried Search section's
 /// close is the one close the open results have (`search.ts`, row 6.8).
@@ -210,10 +169,6 @@ fn route_escape_key(
         // row is gone, so a stale row must not name the next right-press's
         // menu.
         link.library(GuiLibraryCommand::RowMenuClose);
-        return KeyOutcome::Handled;
-    }
-    if ui.item_menu_open {
-        state.close_library_item_menu();
         return KeyOutcome::Handled;
     }
     // A Hero's More-actions menu (design D11): its open fact is the one list
