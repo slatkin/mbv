@@ -7,11 +7,23 @@
 //! The site reads the core's destination mapping for its member catalog and
 //! the GUI's own state for the stored set, so it adds no cache of its own.
 
+use std::collections::HashSet;
+
 use mbv_client_core::App;
+use mbv_emby_model::EmbyItem;
+use mbv_ui_model::home_latest::emby_date_added_secs;
+use mbv_ui_model::sort_filter::effective_sort_str;
 
 use super::aggregate;
-use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
+use super::collection::{
+    GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet, GuiCollectionTarget,
+};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
+use super::emby::GuiEmbyRootItems;
+use super::emby_projection::plain_row;
+use super::list_sort::gui_title_sort_key;
+use super::{GuiEmbyProjection, GuiEmbyRow, GuiSortTarget};
+use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 
 /// A non-Music aggregate destination's collection site, at its lead library
@@ -83,6 +95,160 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
 pub(in crate::gui_core::gui_library) fn is_member_aggregate(app: &App, lead: usize) -> bool {
     aggregate::members(app, lead).len() > 1
         && app.emby_library_collection_type(lead) != Some("music")
+}
+
+/// The member libraries the destination currently selects, in catalog order
+/// (design D3, D4): every member under All, else the members whose stable id
+/// the effective set checks. The projection merges these members' root lists.
+pub(in crate::gui_core::gui_library) fn checked_members(
+    app: &App,
+    gui: &GuiClientState,
+    lead: usize,
+) -> Vec<usize> {
+    let set = GuiEmbyAggregateCollectionSite(lead).effective_set(app, gui);
+    let members = aggregate::members(app, lead);
+    match set.as_ref() {
+        GuiCollectionSet::All => members,
+        GuiCollectionSet::Checked(keys) => members
+            .into_iter()
+            .filter(|member| {
+                app.emby_library_id(*member)
+                    .is_some_and(|id| keys.iter().any(|key| key == id))
+            })
+            .collect(),
+    }
+}
+
+/// The item a union command names (design D3, D4): the first checked member's
+/// loaded root list that carries `item_id`. `None` when no checked member
+/// holds the row, so a stale command plays nothing.
+pub(in crate::gui_core::gui_library) fn union_item(
+    app: &App,
+    gui: &GuiClientState,
+    lead: usize,
+    item_id: &str,
+) -> Option<mbv_emby_model::EmbyItem> {
+    checked_members(app, gui, lead)
+        .into_iter()
+        .find_map(|member| {
+            super::emby::stored_emby_root_items(gui, member)
+                .find(|item| item.id == item_id)
+                .cloned()
+        })
+}
+
+/// Whether the union list can still name `item_id` (design D3, D4): a checked
+/// member's loaded root list holds it, or a checked member's list has not
+/// landed — that list is what would name the row stale. A member whose fetch
+/// failed names nothing.
+pub(in crate::gui_core::gui_library) fn union_row_known(
+    app: &App,
+    gui: &GuiClientState,
+    lead: usize,
+    item_id: &str,
+) -> bool {
+    let mut landing = false;
+    for member in checked_members(app, gui, lead) {
+        match gui.emby_roots.get(&member) {
+            Some(GuiEmbyRootItems::Loaded(items)) => {
+                if items.iter().any(|item| item.id == item_id) {
+                    return true;
+                }
+            }
+            Some(GuiEmbyRootItems::Loading) | None => landing = true,
+            Some(GuiEmbyRootItems::Failed) => {}
+        }
+    }
+    landing
+}
+
+impl GuiCore {
+    /// A non-Music aggregate destination's union list (design D3, D4): the
+    /// checked members' loaded root items in one list, ordered by the
+    /// destination's current sort, with the member selector in the header. A
+    /// member whose list has not landed contributes no row and keeps the list
+    /// loading; a failed member contributes no row either. The sort, the rail,
+    /// and the row shape are the single library's own rules over the union.
+    pub(in crate::gui_core::gui_library) fn emby_aggregate_projection(
+        &mut self,
+        lead: usize,
+    ) -> GuiEmbyProjection {
+        let members = checked_members(&self.app, &self.gui, lead);
+        let mut items: Vec<&EmbyItem> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut loading = false;
+        let mut failed = false;
+        for member in members {
+            match self.gui.emby_roots.get(&member) {
+                Some(GuiEmbyRootItems::Loaded(member_items)) => {
+                    gather_union_items(member_items, &mut seen, &mut items);
+                }
+                Some(GuiEmbyRootItems::Loading) | None => loading = true,
+                Some(GuiEmbyRootItems::Failed) => failed = true,
+            }
+        }
+        let sort_frame =
+            super::list_sort::list_sort_frame(&self.app, &self.gui, GuiSortTarget::Library(lead));
+        let sort = sort_frame.active;
+        if sort.is_name_sort() {
+            items.sort_by_cached_key(|item| {
+                (
+                    gui_title_sort_key(effective_sort_str(item)),
+                    item.id.clone(),
+                )
+            });
+        } else {
+            items.sort_by(|left, right| {
+                sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
+                    .then_with(|| left.id.cmp(&right.id))
+            });
+        }
+        let app = &self.app;
+        let rows: Vec<GuiEmbyRow> = items
+            .into_iter()
+            .map(|item| plain_row(app, item, sort.rail_letter(effective_sort_str(item))))
+            .collect();
+        let collections = super::collection_command::collections(
+            &self.app,
+            &self.gui,
+            GuiCollectionTarget::EmbyLibraries(lead),
+        );
+        let collection_names = collections.selected_names();
+        let selected = self.emby_selected(lead, &rows);
+        let hero = self.emby_hero_for(lead, selected.as_deref());
+        GuiEmbyProjection {
+            library_name: self
+                .app
+                .emby_library_name(lead)
+                .map(str::to_string)
+                .unwrap_or_default(),
+            collections: Some(collections),
+            collection_names,
+            feed_group: false,
+            view: super::library_view::library_view(&self.gui, lead),
+            loading,
+            failed,
+            rows,
+            sort: Some(sort_frame),
+            selected,
+            hero,
+            favourites: None,
+        }
+    }
+}
+
+/// Merge one member's loaded root items into the union's de-duplicated
+/// gather: the first occurrence of each item id is the one the list keeps.
+fn gather_union_items<'a>(
+    cached: &'a [EmbyItem],
+    seen: &mut HashSet<&'a str>,
+    items: &mut Vec<&'a EmbyItem>,
+) {
+    for item in cached {
+        if seen.insert(item.id.as_str()) {
+            items.push(item);
+        }
+    }
 }
 
 /// The member libraries' stable ids, in catalog order (design D4): the keys

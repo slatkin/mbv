@@ -1,0 +1,129 @@
+//! Tests of a non-Music aggregate destination's union list (change
+//! `aggregate-libraries` design D3, D4; the spec's "Other collection types
+//! combine member libraries"): the checked members' loaded root items form
+//! one list in the destination's sort, checking a member narrows it, a member
+//! that has not landed contributes no row, and a selected row resolves in the
+//! member that owns it. The root stores are seeded directly, so no fetch
+//! leaves the process.
+
+use super::*;
+
+/// A stub `App` whose catalog holds two Movies libraries, with the first as
+/// the active destination's lead: the members the aggregate destination
+/// presents.
+fn app_with_movie_members() -> App {
+    let mut app = make_app_stub();
+    for (id, name) in [("lib-a", "First"), ("lib-b", "Second")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.to_string();
+        library.collection_type = "movies".to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app
+}
+
+/// One movie row of a member's root list.
+fn movie(id: &str, name: &str) -> EmbyItem {
+    let mut item = make_item(name, "Movie");
+    item.id = id.to_string();
+    item
+}
+
+/// The rows' stable ids, in paint order.
+fn row_ids(projection: &crate::gui_core::GuiEmbyProjection) -> Vec<&str> {
+    projection.rows.iter().map(|row| row.id.as_str()).collect()
+}
+
+/// Under All, the union is both members' root rows in one list ordered by the
+/// destination's Title sort, and the header carries the member selector.
+#[test]
+fn two_movie_members_aggregate_into_one_sorted_union() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta"), movie("m-d", "Delta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha"), movie("m-c", "Charlie")]);
+
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-a", "m-b", "m-c", "m-d"],
+        "the union is one list in title order"
+    );
+    assert!(!projection.loading && !projection.failed);
+    let collections = projection
+        .collections
+        .expect("the aggregate destination carries the member selector");
+    assert_eq!(collections.target, GuiCollectionTarget::EmbyLibraries(0));
+    assert!(collections.all, "the aggregate starts on All");
+}
+
+/// Checking one member narrows the union to that member's rows.
+#[test]
+fn checking_one_member_narrows_the_union() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-b".to_string(),
+        },
+    );
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-a"],
+        "only the checked member's rows remain"
+    );
+}
+
+/// A checked member whose list has not landed contributes no fabricated row
+/// and keeps the union loading.
+#[test]
+fn a_not_yet_loaded_member_contributes_no_rows() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-b"],
+        "the landed member's rows are the whole union"
+    );
+    assert!(
+        projection.loading,
+        "the landing member keeps the union loading"
+    );
+}
+
+/// A selected row from a non-lead member is kept and resolves its Hero in the
+/// member that owns it.
+#[test]
+fn a_selected_row_resolves_in_its_owning_member() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Select,
+            id: "m-a".to_string(),
+        },
+    );
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(projection.selected.as_deref(), Some("m-a"));
+    assert_eq!(
+        projection.hero.map(|hero| hero.title),
+        Some("Alpha".to_string()),
+        "the Hero comes from the member that owns the row"
+    );
+}

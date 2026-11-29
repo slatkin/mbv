@@ -217,6 +217,8 @@ impl GuiCore {
         }
         let projection = if self.app.is_feed_home_video_library(lib_idx) {
             self.emby_feed_projection(lib_idx)
+        } else if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
+            self.emby_aggregate_projection(lib_idx)
         } else {
             self.emby_plain_projection(lib_idx)
         };
@@ -390,7 +392,11 @@ impl GuiCore {
 
     /// The core's selected row (design D2, row 8.1): the stored pick while
     /// the list still carries it, else the first row — the Hero default.
-    fn emby_selected(&self, lib_idx: usize, rows: &[GuiEmbyRow]) -> Option<String> {
+    pub(in crate::gui_core::gui_library) fn emby_selected(
+        &self,
+        lib_idx: usize,
+        rows: &[GuiEmbyRow],
+    ) -> Option<String> {
         let stored = self
             .gui
             .emby_libs
@@ -412,7 +418,11 @@ impl GuiCore {
     /// The selected row's Hero, when the row paints one (row 8.1): the
     /// resolved row's own Hero gate, and the artwork fetched through the image
     /// cache at the producer's declared chain.
-    fn emby_hero_for(&mut self, lib_idx: usize, selected: Option<&str>) -> Option<GuiEmbyHero> {
+    pub(in crate::gui_core::gui_library) fn emby_hero_for(
+        &mut self,
+        lib_idx: usize,
+        selected: Option<&str>,
+    ) -> Option<GuiEmbyHero> {
         let item = emby_item(&self.app, &self.gui, lib_idx, selected?)?;
         hero_item(&self.app, lib_idx, &item).then(|| self.hero(&item))
     }
@@ -473,6 +483,9 @@ pub(crate) fn emby_item(
         let set = super::emby::emby_feed_effective_set(app, gui, lib_idx);
         let (items, _) = feed_gathered(app, lib_idx, set.as_ref());
         return items.into_iter().find(|item| item.id == item_id).cloned();
+    }
+    if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
+        return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
     }
     super::emby::stored_emby_root_items(gui, lib_idx)
         .find(|item| item.id == item_id)

@@ -295,6 +295,9 @@ pub(in crate::gui_core::gui_library) fn select_emby(
 /// reads the merged list without building its date-sorted order — the
 /// membership walk alone answers.
 fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str) -> bool {
+    if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
+        return super::emby_aggregate::union_row_known(app, gui, lib_idx, item_id);
+    }
     if app.is_feed_home_video_library(lib_idx) {
         let set = emby_feed_effective_set(app, gui, lib_idx);
         let (items, loading) = super::emby_projection::feed_gathered(app, lib_idx, set.as_ref());
