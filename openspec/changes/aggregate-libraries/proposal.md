@@ -12,7 +12,7 @@ album-only config shows one pill named after the library.
 ## What Changes
 
 - **Out of scope: the TUI.** The TUI Client is unchanged. No `mbv-tui` file, no
-  TUI test and no TUI behaviour changes in this change. The TUI keeps one tab per
+  TUI test and no TUI behaviour changes in this change, except one approved fix: "Go to library" targets the item's own library in the core, so the TUI also lands on the correct tab. The TUI keeps one tab per
   library and ignores the new settings.
 - Add two settings to each Emby collection type's section `[library.<type>]`:
   `aggregate_libraries` (default `true`) and `aggregate_name` (default: the

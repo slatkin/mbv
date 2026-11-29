@@ -1,6 +1,6 @@
 # Tasks
 
-**Guard: the TUI is out of scope.** No task touches `crates/mbv-tui/`, and no task adds or edits a TUI test. A core change must leave TUI behaviour identical: new core intents are inert unless the GUI calls them. If a task seems to need a TUI change, stop and report it; do not make it.
+**Guard: the TUI is out of scope.** No task touches `crates/mbv-tui/`, and no task adds or edits a TUI test. A core change must leave TUI behaviour identical: new core intents are inert unless the GUI calls them. The one approved exception is task 4.1: the core navigation target becomes the item's own library, so the TUI also lands on the correct tab. No other TUI-visible change is allowed. If a task seems to need a TUI change, stop and report it; do not make it.
 
 ## 1. Config
 
