@@ -231,9 +231,22 @@ fn list_frame(lib_idx: usize, projection: &GuiShowsProjection) -> GuiListFrame {
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => (GuiListShape::Flat, Vec::new(), None),
     };
+    // The frame carries the core's pick where the list paints it: the All
+    // tree's series and the New list's row. An Upcoming row is display-only,
+    // so the core picks no row there and the press's own fill stands.
+    let selected = match projection.view {
+        GuiLibraryView::All | GuiLibraryView::New => {
+            projection.selected.as_deref().map(GuiRowKey::new)
+        }
+        GuiLibraryView::Upcoming
+        | GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => None,
+    };
     GuiListFrame {
         id: GuiListId::new(format!("shows:{lib_idx}:{}", projection.view.key())),
         shape,
+        selected,
         header: Box::new(list_header(lib_idx, projection)),
         rows: Arc::from(rows),
         letters,
@@ -681,6 +694,9 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
     GuiHeroBodyFrame::Workspace(GuiListFrame {
         id: body_id(projection),
         shape: GuiListShape::Flat,
+        // A Hero body paints no pick: the rows it marks are the ones the
+        // playhead plays.
+        selected: None,
         header: Box::new(body_header(workspace)),
         rows: Arc::from(
             workspace

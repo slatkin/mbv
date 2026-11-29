@@ -39,7 +39,7 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `selected` | no neutral field: the Hero carries the selected episode's own facts, and the window's selection is list state (design D11) |
+//! | `selected` | the list frame's `selected` key, which the window fills the picked row from; the Hero carries the selected episode's own facts |
 //! | `hero` (`None`) | no Hero frame |
 //!
 //! [`GuiPodcastsHeroFrame`] → the Hero's bands:
@@ -65,7 +65,7 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -142,6 +142,7 @@ fn list_frame(lib_idx: usize, projection: &GuiPodcastsProjection) -> GuiListFram
     GuiListFrame {
         id: GuiListId::new(format!("podcasts:{lib_idx}")),
         shape: GuiListShape::Flat,
+        selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(
             &projection.collections,
             projection.sort.as_ref(),

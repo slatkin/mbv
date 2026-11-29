@@ -89,6 +89,7 @@ fn section(with_row: bool) -> GuiLibrarySection {
         list: GuiListFrame {
             id: GuiListId::new(LIST),
             shape: GuiListShape::Flat,
+            selected: None,
             header: Box::new(GuiListHeaderFrame {
                 heading: GuiListHeadingFrame::Title("Shows".to_owned()),
                 sort: None,

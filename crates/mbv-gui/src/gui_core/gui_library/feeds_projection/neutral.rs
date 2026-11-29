@@ -39,7 +39,7 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `selected` | no neutral field: the Hero carries the selected entry's own facts, and the window's selection is list state (design D11) |
+//! | `selected` | the list frame's `selected` key, which the window fills the picked row from; the Hero carries the selected entry's own facts |
 //! | `hero` (`None`) | no Hero frame |
 //! | `playing_entry_id` | `playing` on the body row whose entry id it names: the playing Workspace row keeps its own mark |
 //!
@@ -74,7 +74,8 @@ use crate::bridge::frame::hero::{
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowKey,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -194,6 +195,7 @@ fn list_frame(projection: &GuiFeedsProjection) -> GuiListFrame {
         // destination's own token space.
         id: GuiListId::new("library:feeds"),
         shape: GuiListShape::Flat,
+        selected: projection.list.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(projection)),
         rows: Arc::from(rows),
         letters,
@@ -296,6 +298,9 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
     GuiListFrame {
         id: body_id(parent),
         shape: GuiListShape::Flat,
+        // A Hero body paints no pick: the rows it marks are the ones the
+        // playhead plays.
+        selected: None,
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,

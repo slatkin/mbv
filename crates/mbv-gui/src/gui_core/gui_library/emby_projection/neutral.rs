@@ -50,7 +50,7 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `selected` | no neutral field: the Hero carries the selected row's own facts, and the window's selection is list state (design D11) |
+//! | `selected` | the list frame's `selected` key, which the window fills the picked row from; the Hero carries the selected row's own facts |
 //! | `hero` (`None`) | no Hero frame |
 //!
 //! [`GuiEmbyHero`] → the Hero's bands:
@@ -168,6 +168,7 @@ fn list_frame(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
+        selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(lib_idx, projection)),
         rows: Arc::from(rows),
         letters,

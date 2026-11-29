@@ -68,6 +68,9 @@ pub(crate) fn list_frame(projection: &GuiSearchProjection) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Flat,
+        // The results' pick is the window's own: the Search field's highlight
+        // walks the rows while the field holds the keyboard (design D3, D9).
+        selected: None,
         header: Box::new(list_header()),
         rows: Arc::from(projection.rows.iter().map(result_row).collect::<Vec<_>>()),
         letters: None,

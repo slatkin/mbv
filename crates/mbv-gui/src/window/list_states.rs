@@ -8,11 +8,13 @@
 //! picked row, the `/` filter text with its field's open fact, the open header
 //! dropdown, and the rename draft. Design D11 names the scroll, the hover, the
 //! open nodes, the filter text, and the rename draft. Three more facts sit
-//! beside them because no other owner exists: the *selected* row is the
-//! window's own list state (each destination's neutral projection says so where
-//! it maps the old `selected` field), and the filter field's and the header
-//! dropdown's *open* facts are the interaction state of the FIELD and MENU the
-//! list paints (the old Library store keeps them the same way).
+//! beside them because no other owner exists: the filter field's and the
+//! header dropdown's *open* facts are the interaction state of the FIELD and
+//! MENU the list paints (the old Library store keeps them the same way), and
+//! the *picked* row is the window's own only where the core picks none — the
+//! Search results' highlight, the Playlists screen's pick, and the
+//! display-only Upcoming rows. Every other list fills the row the core's frame
+//! carries as its pick (design D6), so the fill names the row the Hero shows.
 //!
 //! The scroll position lives in a [`Signal`] of its own per list, so LIST
 //! BASE's drag reads the offset live while a wheel moves it, and a write that
@@ -54,7 +56,10 @@ pub struct RenameDraft {
 pub struct ListState {
     /// The row under the pointer, `None` while it is over no row.
     pub hover: Option<GuiRowKey>,
-    /// The row the window picked, `None` while it picked none.
+    /// The row the window picked, `None` while it picked none. It paints the
+    /// fill of the lists whose pick the core does not own, and it scrolls a
+    /// pressed row into view; a list whose frame carries the core's pick fills
+    /// that row instead (design D6, D11).
     pub selected: Option<GuiRowKey>,
     /// The tree nodes the user opened, in the order they opened.
     pub open: Vec<GuiRowKey>,

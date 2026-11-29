@@ -115,6 +115,10 @@ fn list_frame(projection: &GuiHomeProjection) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library:home"),
         shape: GuiListShape::Flat,
+        selected: projection
+            .selected
+            .as_ref()
+            .map(|row| GuiRowKey::new(row.row_key())),
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
             sort: None,

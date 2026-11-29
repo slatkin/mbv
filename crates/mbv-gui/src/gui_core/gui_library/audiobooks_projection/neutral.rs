@@ -176,6 +176,7 @@ fn list_frame(lib_idx: usize, projection: &GuiAudiobooksProjection) -> GuiListFr
     GuiListFrame {
         id: GuiListId::new(format!("audiobooks:{lib_idx}")),
         shape: GuiListShape::Flat,
+        selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(projection)),
         rows: Arc::from(rows),
         letters,
@@ -309,6 +310,9 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
     GuiHeroBodyFrame::Workspace(GuiListFrame {
         id: body_id(projection),
         shape: GuiListShape::Flat,
+        // A Hero body paints no pick: the rows it marks are the chapters the
+        // playhead's span holds.
+        selected: None,
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,

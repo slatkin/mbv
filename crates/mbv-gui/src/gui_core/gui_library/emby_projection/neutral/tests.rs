@@ -187,3 +187,32 @@ fn the_hero_heart_addresses_the_item_with_its_favourite_state() {
         "the heart names the item and shows its state"
     );
 }
+
+/// Contract (design D6, D11): the list frame carries the core's pick, so the
+/// row the window fills is the row the Hero shows — on entry, with no stored
+/// pick, the first row.
+#[test]
+fn the_list_frame_carries_the_row_the_hero_shows() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![
+        movie("m-1", "A Movie", 1999),
+        movie("m-2", "B Movie", 2000),
+    ]);
+
+    let frame = section_of(&mut app);
+
+    assert_eq!(
+        frame.list.selected.as_ref().map(GuiRowKey::as_str),
+        Some("m-1"),
+        "the frame names the first row while no pick is stored"
+    );
+    assert_eq!(
+        frame
+            .hero
+            .expect("the picked row's Hero paints")
+            .header
+            .title,
+        "A Movie",
+        "the Hero shows the row the frame names"
+    );
+}

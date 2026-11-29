@@ -112,6 +112,7 @@ fn depth_frame(depths: &[usize]) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Tree,
+        selected: None,
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Shows".to_owned()),
             sort: None,

@@ -7,13 +7,14 @@
 //! letters where the frame carries a rail), and where its acts go. The base
 //! reads it as data and paints it.
 //!
-//! The row facts are the window's own (design D11): the picked row paints the
-//! selection fill, and an open tree node reports its open state, so the base's
-//! guides and its `aria-expanded` follow the list state the window holds.
+//! The row facts are the window's own (design D11): an open tree node reports
+//! its open state, so the base's guides and its `aria-expanded` follow the list
+//! state the window holds. The picked row's fill comes from the core's pick on
+//! the frame, which the Hero also paints (design D6).
 
 use std::sync::Arc;
 
-use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowKey};
 use crate::window::components::list::{
     ListCap, ListCaps, ListRow, ListSink, ListSource, RowFill, RowState,
 };
@@ -39,8 +40,21 @@ pub(super) struct LibraryListSource {
     sink: ListSink<GuiRowKey>,
     /// The one notice the list paints above its rows.
     notice: Option<GuiListNoticeFrame>,
-    /// The window's row facts: the pick and the open nodes.
+    /// The row the list fills, `None` while it fills none.
+    selected: Option<GuiRowKey>,
+    /// The window's row facts: the open nodes.
     state: ListState,
+}
+
+/// The row a list fills (design D6, D11): the core's pick on the frame, else
+/// the window's own pick. The core owns the selection of every Library
+/// destination, so its pick wins and the fill names the row the Hero shows;
+/// the window's pick fills the lists the core picks no row of — the Search
+/// results' highlight, the Playlists screen's pick, and the display-only
+/// Upcoming rows.
+#[must_use]
+pub(super) fn painted_pick(frame: &GuiListFrame, state: &ListState) -> Option<GuiRowKey> {
+    frame.selected.clone().or_else(|| state.selected.clone())
 }
 
 impl LibraryListSource {
@@ -51,6 +65,7 @@ impl LibraryListSource {
         id: GuiListId,
         rows: Arc<[ListRow<GuiRowKey, ()>]>,
         notice: Option<GuiListNoticeFrame>,
+        selected: Option<GuiRowKey>,
         state: ListState,
         lettered: bool,
         sink: ListSink<GuiRowKey>,
@@ -62,6 +77,7 @@ impl LibraryListSource {
             caps: ListCaps::new(caps),
             sink,
             notice,
+            selected,
             state,
         }
     }
@@ -91,7 +107,7 @@ impl ListSource for LibraryListSource {
 
     fn row_state(&self, row: &ListRow<GuiRowKey, ()>) -> RowState {
         RowState {
-            fill: if self.state.selected.as_ref() == Some(&row.key) {
+            fill: if self.selected.as_ref() == Some(&row.key) {
                 RowFill::Selected
             } else {
                 RowFill::Rest

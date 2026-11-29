@@ -116,6 +116,9 @@ pub(crate) fn list_frame(projection: &GuiPlaylistsProjection) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Tree,
+        // The screen's pick is the window's own (design D11): the tree writes
+        // it, and its repair falls back to the first playlist.
+        selected: None,
         header: Box::new(list_header(projection)),
         rows: Arc::from(list_rows(projection)),
         letters: None,

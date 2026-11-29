@@ -557,14 +557,21 @@ pub struct GuiListNoticeFrame {
 }
 
 /// One neutral list (design D6): the list instance's identity, its shape, its
-/// header, its rows, its letter rail, and its one notice. The rows ride one
-/// `Arc`, so a repaint copies no section content (the `gui-client` spec).
+/// header, its pick, its rows, its letter rail, and its one notice. The rows
+/// ride one `Arc`, so a repaint copies no section content (the `gui-client`
+/// spec).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListFrame {
     /// The list instance's identity, which the window keys its state by.
     pub id: GuiListId,
     /// The shape the list paints.
     pub shape: GuiListShape,
+    /// The core's pick in this list (design D6, D11): the row the Hero shows,
+    /// so the row the window fills and the row the Hero paints cannot name two
+    /// rows. `None` on a list whose pick the window owns — the Search results'
+    /// highlight and the Playlists screen's pick — and on a Hero body list,
+    /// whose rows paint no pick.
+    pub selected: Option<GuiRowKey>,
     /// The list's header facts. Boxed, so a list frame stays small enough
     /// that `GuiHeroBodyFrame` holds it without boxing (design D5).
     pub header: Box<GuiListHeaderFrame>,

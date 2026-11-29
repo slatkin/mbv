@@ -26,7 +26,7 @@ use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::{painted_rows, rail_entries};
-use crate::window::components::list::library::source::LibraryListSource;
+use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
     ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
 };
@@ -98,9 +98,10 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             link.list(GuiListIntent::new(id.clone(), act));
         }
     });
-    // The window writes the row its own press picked (design D11): the picked
-    // row paints the selection fill, which is the row the Hero shows. The core
-    // owns the data selection, so the act still goes to it.
+    // The window writes the row its own press picked (design D11): the measure
+    // scrolls the pressed row into view. The fill itself is the core's pick,
+    // which the frame carries (design D6), so the act still goes to the core
+    // and the next frame moves the fill with the Hero.
     let on_intent = use_callback({
         let link = CoreLink::clone(&link);
         let pick_states = states.clone();
@@ -130,6 +131,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
+        painted_pick(frame, &state),
         state.clone(),
         lettered,
         sink,

@@ -58,6 +58,7 @@ fn frame() -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library-list"),
         shape: GuiListShape::Flat,
+        selected: None,
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Audiobooks".to_owned()),
             sort: None,

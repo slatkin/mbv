@@ -155,6 +155,10 @@ pub struct GuiMusicProjection {
     /// The Hero's facts for the picked album; `None` until the window content
     /// picks one of the union's albums (design D2, D5).
     pub hero: Option<GuiMusicHero>,
+    /// The picked subject's row key in the artist tree (design D6): the artist
+    /// page's artist row, or the picked album's row. The window fills that row
+    /// from it, so the filled row and the Hero's subject cannot disagree.
+    pub selected: Option<String>,
 }
 
 /// The de-duplicated union of the selected groups' albums, with each album's
@@ -215,12 +219,14 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     let union = music_union(app, gui, lib_idx, &selected_groups);
     let artists = music_artists(app, &union);
     let hero = music_hero(app, gui, lib_idx, set.as_ref(), &artists, &collections);
+    let selected = music_picked_row(hero.as_ref());
     let projection = GuiMusicProjection {
         collections,
         loading: union.loading,
         failure: failure_line(&union.failed),
         artists,
         hero,
+        selected,
     };
     warm_music_hero_neighbours(app, &projection);
     projection
@@ -551,6 +557,16 @@ fn music_hero(
         artist_tracks: artist_tracks(app, artist),
         subject: GuiMusicHeroSubject::Album(album.clone()),
     })
+}
+
+/// The picked subject's row key in the artist tree (design D6): the row of the
+/// subject the Hero paints, so the list fills exactly the row the Hero shows.
+/// `None` while no subject is picked.
+fn music_picked_row(hero: Option<&GuiMusicHero>) -> Option<String> {
+    match &hero?.subject {
+        GuiMusicHeroSubject::Artist(page) => Some(super::music::artist_row_id(&page.artist_key)),
+        GuiMusicHeroSubject::Album(album) => Some(super::music::album_row_id(&album.album_id)),
+    }
 }
 
 /// The album ids of the shown artist page, in the union's order

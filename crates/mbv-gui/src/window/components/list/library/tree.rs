@@ -48,6 +48,7 @@ use super::header::library_list_header;
 use super::heights::library_heights;
 use super::rail::LibraryLetterRail;
 use super::rows::{filter_match, rail_entries};
+use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 
@@ -135,8 +136,8 @@ pub(super) struct TreeSource {
     sink: ListSink<GuiRowKey>,
     /// The one notice the list paints above its rows.
     notice: Option<GuiListNoticeFrame>,
-    /// The window's row facts: the pick.
-    state: ListState,
+    /// The row the list fills, `None` while it fills none.
+    selected: Option<GuiRowKey>,
     /// The painted open fact of each row that opens — an expandable row, and
     /// the rename draft's `Field` row, whose guide follows its parent's. The
     /// row build computed the facts (the machine's answer), so the source
@@ -152,7 +153,7 @@ impl TreeSource {
         id: GuiListId,
         rows: Arc<[ListRow<GuiRowKey, TreeExtra>]>,
         notice: Option<GuiListNoticeFrame>,
-        state: ListState,
+        selected: Option<GuiRowKey>,
         lettered: bool,
         open: HashMap<GuiRowKey, bool>,
         sink: ListSink<GuiRowKey>,
@@ -164,7 +165,7 @@ impl TreeSource {
             caps: ListCaps::new(caps),
             sink,
             notice,
-            state,
+            selected,
             open,
         }
     }
@@ -194,7 +195,7 @@ impl ListSource for TreeSource {
 
     fn row_state(&self, row: &ListRow<GuiRowKey, TreeExtra>) -> RowState {
         RowState {
-            fill: if self.state.selected.as_ref() == Some(&row.key) {
+            fill: if self.selected.as_ref() == Some(&row.key) {
                 RowFill::Selected
             } else {
                 RowFill::Rest
@@ -635,7 +636,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
-        state.clone(),
+        painted_pick(frame, &state),
         lettered,
         paint.open,
         sink,

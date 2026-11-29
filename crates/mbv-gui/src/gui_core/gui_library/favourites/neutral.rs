@@ -19,7 +19,7 @@
 //! | --- | --- |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `rows` | flat `Leaf` rows at depth zero, keyed by each row's stable Service id, through the plain library's one row mapping |
-//! | `selected` | no neutral field: the Hero carries the picked row's own facts, and the window's selection is list state (design D11) |
+//! | `selected` | the list frame's `selected` key, which the window fills the picked row from; the Hero carries the picked row's own facts |
 //! | `hero` | the Hero frame this module mints, through the plain library's own band mapping |
 //! | a landed list holding no row | the notice, `Empty` with `No favourites` |
 //! | the library the list belongs to | the list's `GuiListId`, `favourites:{lib_idx}` |
@@ -37,7 +37,8 @@ use std::sync::Arc;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiRowKey,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiFavouritesProjection, GuiLibraryView};
 
@@ -83,6 +84,7 @@ fn list_frame(
     GuiListFrame {
         id: GuiListId::new(format!("favourites:{lib_idx}")),
         shape: GuiListShape::Flat,
+        selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(destination)),
         rows: Arc::from(projection.rows.iter().map(item_row).collect::<Vec<_>>()),
         letters: None,

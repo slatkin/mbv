@@ -163,6 +163,7 @@ fn list_frame(lib_idx: usize, projection: &GuiMusicProjection) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("music:{lib_idx}")),
         shape: GuiListShape::Tree,
+        selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(&projection.collections)),
         rows: Arc::from(list_rows(&projection.artists)),
         letters: Some(list_letters(&projection.artists)),
@@ -507,6 +508,9 @@ fn hero_body(hero: &GuiMusicHero, playing: Option<&str>) -> GuiListFrame {
         GuiMusicHeroSubject::Album(album) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", album_row_id(&album.album_id))),
             shape: GuiListShape::Flat,
+            // A Hero body paints no pick: the rows it marks are the ones the
+            // playhead plays.
+            selected: None,
             header: Box::new(workspace_header()),
             rows: Arc::from(
                 album
@@ -522,6 +526,9 @@ fn hero_body(hero: &GuiMusicHero, playing: Option<&str>) -> GuiListFrame {
         GuiMusicHeroSubject::Artist(page) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", artist_row_id(&page.artist_key))),
             shape: GuiListShape::Flat,
+            // A Hero body paints no pick: the rows it marks are the ones the
+            // playhead plays.
+            selected: None,
             header: Box::new(workspace_header()),
             rows: Arc::from(artist_page_rows(page, playing)),
             letters: None,
