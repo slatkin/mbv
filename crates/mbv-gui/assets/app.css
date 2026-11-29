@@ -172,18 +172,27 @@
 	/* The Hero's part values (gui-hero-design-polish design D2): the inset
 	   frame's thin bezel around the Hero's art. */
 	--canvas-art-frame: #1c2226; /* the inset frame around the Hero's art */
-	/* The GUI trees' indent guides (gui-tree-indent-guides design D5): the
-	   neutral tone a top-level parent's guide paints in — Everforest bg5, the
-	   nearest palette value to the mockup's #4f5862, which reads as a rule and
-	   not as content — and the accent tone a nested parent's guide paints in,
-	   the mockup's #83c092 default accent. */
-	--canvas-tree-guide: #4f5b58; /* a top-level parent's guide: the neutral tone */
-	--canvas-tree-guide-nested: var(--canvas-insertion); /* a nested parent's guide: the accent tone */
-	/* An open parent's expanded area (user mockup 2026-11-21): its season,
-	   episode, album, and track rows paint one step lighter than the list
-	   column's raised fill (#2d353b, +4 per channel, the mockup's step), so
-	   the subtree reads as one block. */
-	--canvas-tree-subtree: #313940; /* the expanded area's fill */
+	/* An open parent's expanded area: the branch group's fill (gui-tree-row-roles
+	   design D6), 5/8 of the way from the panel to the root fill, the mockup's
+	   step, so the subtree reads as one block. */
+	--canvas-tree-subtree: #293136; /* the branch group's fill */
+	/* The tree rows' role tokens (gui-tree-row-roles design D6): the two rail
+	   tones, the branch's open fills, the leaf well's fills and edges, the
+	   branch facts tone, and the five branch swatch colours. Values follow the
+	   mockup's step ratios over the code's own fills; every value is opaque. */
+	--canvas-tree-rail: var(--canvas-accent); /* the open root's rail: the accent tone */
+	--canvas-tree-rail-muted: #627157; /* the group rail: 45% accent over the group fill */
+	--canvas-tree-branch-open: #363f3d; /* the open branch's fill: 10% accent over the group */
+	--canvas-tree-branch-open-picked: #404c4a; /* the open branch that is also the picked row: 10% accent over the raise */
+	--canvas-tree-well: var(--canvas-dim); /* the leaf well's fill: the dim tier */
+	--canvas-tree-well-rule: #24292c; /* the 1 px line between two leaf rows of one well */
+	--canvas-tree-well-shade: #15191b; /* the 1 px line on the well's top edge: the depth cue */
+	--canvas-tree-facts: var(--canvas-type-date); /* the branch row's facts line: the link hue */
+	--canvas-tree-swatch-1: #e67e80; /* the first branch swatch: red */
+	--canvas-tree-swatch-2: #7fbbb3; /* the second branch swatch: blue */
+	--canvas-tree-swatch-3: #dbbc7f; /* the third branch swatch: yellow */
+	--canvas-tree-swatch-4: #d699b6; /* the fourth branch swatch: purple */
+	--canvas-tree-swatch-5: #e69875; /* the fifth branch swatch: orange */
 	/* The Queue panel column's backdrop beside the Library panel: the dim
 	   tier, so the raised library panel contrasts against it. One fill at
 	   every focus state (user decision 2026-11-15). */

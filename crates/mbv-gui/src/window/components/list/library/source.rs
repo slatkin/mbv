@@ -8,7 +8,7 @@
 //! reads it as data and paints it.
 //!
 //! The row facts are the window's own (design D11): an open tree node reports
-//! its open state, so the base's guides and its `aria-expanded` follow the list
+//! its open state, so the base's rails and its `aria-expanded` follow the list
 //! state the window holds. The picked row's fill comes from the core's pick on
 //! the frame, which the Hero also paints (design D6).
 

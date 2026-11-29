@@ -1802,6 +1802,7 @@ one handling:
 | No `text-overflow: ellipsis` | boxes that need an ellipsis | `Truncate` (`src/window/truncate.rs`) measures the text and cuts it with `…` |
 | `:has()` is not a valid selector; one invalid selector drops its whole selector list | the shared hover rule in `assets/app.css` | Never use `:has()`. Mark the element (`data-hover-frame`) and select the marker. `a_filled_button_paints_the_hover_veil_under_the_pointer` guards the hover rule. |
 | An inset `box-shadow` with a spread past half the box paints nothing (the renderer takes `rect.abs()` of the inverted hole) | the hover veil | The veil is a one-colour `linear-gradient` in `background-image` with `!important`, not a `box-shadow`. |
+| An inset `box-shadow` averages the four corner radii, and a soft edge needs an alpha colour (blitz-paint 0.3.0-beta.4, `draw_inset_box_shadow`) | the leaf well of the GUI trees | The well's depth cues are solid 1 px edge lines on the well's top and bottom edges (design R1 of `gui-tree-row-roles`). |
 | No container queries (`cq*` units) | the player stage's control-row scale | The window measures the stage and sets `--player-scale` (design D3 of `gui-art-player-overlay`). |
 | An animation repaints the whole window | `animate-spin`, `transition` classes | Accepted. They run only while shown. |
 | No `NetHandler` error callback | artwork misses | The net provider sends `ArtEvent::Failed` (`src/window/net.rs`) |
@@ -1898,7 +1899,8 @@ list: even rows are the pane's `#272e33`, odd rows `--canvas-list-stripe`
 `LibraryHeroActions` the Play and Enqueue buttons,
 `LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
 season and a filter field, one open state in `LibraryUiState.shows_seasons`),
-`FlatRow` and `TreeRow` the rows of
+`RowHost`
+(`crates/mbv-gui/src/window/components/list/host.rs`) the one row painter of
 every list, `LibraryLetterHeading` the letter and section headings, and
 `LibraryVirtualList` the scroller of every list.
 The episode row state is one module
@@ -1909,16 +1911,35 @@ destination's Hero imports Shows logic.
 
 ### The top-level Library row and its art
 
-`FlatRow`
-(`crates/mbv-gui/src/window/components/list_row/flat.rs`) is the top-level row
-part of every destination (`gui-delineated-rows` design D1, D2): Home, the Emby
-lists, the Music artist rows, the Shows series rows, the New and Upcoming rows,
-Audiobooks, Podcasts, and Feeds. `TreeRow`
-(`crates/mbv-gui/src/window/components/list_row/tree.rs`) paints the nested
-parent and leaf rows, and `list_row.rs` and `list_row/thumb.rs` hold the shared
-rules, the level constants, and the thumb painter. A destination supplies its hook
-prefix (`data-library-<attr>-*`), its text, its thumb, and its handlers, and
-never restates the look. The row is 56 px high with square corners, an 8 px
+`RowHost`
+(`crates/mbv-gui/src/window/components/list/host.rs`) is the one row painter of
+every list, and the three GUI trees — the Music artist→album→track tree, the
+Shows All series→season→episode tree, and the Playlists playlist→item tree —
+are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
+whose role is `Root`, `Branch`, or `Leaf`, beside the level's `Heading`,
+`Spacer`, and `Field` rows, and the host paints each role through its role
+painters: `flat()` for the row at depth 0, `branch()`
+(`list/host/branch.rs`) for a nested parent, and `leaf()`
+(`list/host/leaf.rs`) for a nested leaf, with `rails` (`list/host/rails.rs`)
+and the one `TreeRail` part
+(`crates/mbv-gui/src/window/components/tree_rail.rs`) for the rails. A
+destination supplies its hook prefix (`data-library-<attr>-*`), its text, its
+thumb, and its handlers, and never restates the look.
+
+The tree facts a painted row carries come from `painted()`
+(`crates/mbv-gui/src/window/components/list/library/tree/paint.rs`), which
+walks the frame under the open set, the filter, and the rename draft, and they
+ride in the row's `TreeExtra` as `TreeRowFacts`: a branch row carries its
+position among the painted branch rows under one root (`Branch { sibling }`),
+and a leaf row carries its place in the painted run of leaves (`Leaf { well }`,
+a `WellEdge` of `Only`, `First`, `Middle`, or `Last`). The viewport reads the
+row height through `RowHeights::of`, so the facts reach the scroll, the
+reveal, and the reorder boxes with the paint.
+
+`flat()` paints the top-level row of every destination (`gui-delineated-rows`
+design D1, D2): Home, the Emby lists, the Music artist rows, the Shows series
+rows, the New and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
+list's rows at depth 0. The row is 56 px high with square corners, an 8 px
 inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
 `LibraryVirtualList` paints the matching rule over the list's first row, so the
 list frame has one top rule in every destination.
@@ -1931,24 +1952,59 @@ no image paints the media kind's `EighthNotes` or `MonitorPlay` icon on
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
 paints a progress run under itself. A top-level tree node — a Music artist row
 or a Shows series row — also names its open state (`gui-tree-double-click`
-design D1 to D3). A press on a tree parent row picks it and opens or closes
-nothing; its double-click opens the row when it is closed and closes it when
-it is open, and plays nothing. No tree row paints an open-or-closed glyph or
-keeps a spacer where one stood: the nested rows' indent comes only from the
-row inset (Music artist 8 px, album 56 px, track 68 px; Shows series 8 px,
-season 56 px, episode 68 px; Playlists playlist 8 px, item 56 px). Every open
-tree parent that shows child rows hangs a 1 px guide under its leading element
-through its subtree, painted per row by the shared `TreeGuide` part
-(`crates/mbv-gui/src/window/components/tree_guide.rs`), so the guide stays
-whole while only the rows in view paint. A top-level parent's guide paints in
-`--canvas-tree-guide` and a nested parent's guide in
-`--canvas-tree-guide-nested`. The part carries the row's `aria-expanded`. The
-rule is one for every GUI tree parent: a Music album, a Shows season, and a
-Playlists playlist paint through `TreeRow` and take the same press, the same
-double-click, and the same `aria-expanded`, while a leaf row — a track, an
-episode, or a playlist item — takes none of them. A double-click on a leaf
-row still plays the row's item, as its Enter play does. Nested rows paint
-through `TreeRow`: a Music album or track, and a Shows season or episode.
+design D1 to D3). A press on a tree parent row picks it and flips its open
+state, so one click opens a closed row or closes an open one, and it plays
+nothing. The row's press owns that toggle, so its double-click sends nothing
+and a double click cannot flip it twice. A double-click on a leaf row still
+plays the row's item, as its Enter play does. The rule is one for every GUI
+tree, whatever painter paints a row: a Music album, a Shows season, and a
+Playlists playlist take the same press, the same toggling press, and the same
+`aria-expanded`, while a leaf row — a track, an episode, or a playlist item —
+takes none of them: a press on it picks it, and no open state belongs to it.
+
+The child rows of an open parent paint as one group, and the group is per-row
+paint, because the viewport paints only the rows in view: each row paints its
+own segment, and the segments of adjacent rows meet. The open root carries
+the bright 3 px open rail at the list's left edge, and every row of its
+subtree — a branch row, a leaf row's outer strip, and a draft `Field` row
+under the parent — carries the muted 3 px group rail at the same edge,
+through the one `TreeRail` part with its `Open` and `Group` tones. The
+rail stays whole under any scroll because the segments meet. The group's last
+row paints the root's 1 px `--list-row-divider` in place of the divider the
+root gave up (the row's `SubtreeFacts`, derived from the rows' depths in
+`list/host/rails.rs`), so the group ends with the line the top-level rows
+keep.
+
+`branch()` paints the nested parent row — a Music album, a Shows season — as
+a 42 px row on the group fill: the flat colour *Branch swatch*, the title
+over one facts line, and the state mark at the trailing end. The swatch's
+colour comes from the row's own sibling position through `swatch_var`: the
+five tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the
+first five painted siblings, and the cycle restarts at swatch 2, so orange is
+never followed by red. The count is over the painted rows, so a scroll never
+changes a row's colour, and a filter's re-count reaches the paint without a
+second walk. The facts line carries the row's secondary facts: a Music album
+its year, and an open album also its track count and total time once its
+tracklist has loaded; an open Shows season its episode count once its
+episodes have landed. The state mark is a `ChevronRight` when the row is
+closed and a `ChevronDown` when it is open, and a branch with
+`expandable: false` paints none.
+
+`leaf()` paints the nested leaf row — a Music track, a Shows episode, a
+Playlists item — as one segment of the *Leaf well*, the recessed block that
+holds the leaf rows of one open parent inside the parent's group. The well is
+per-row segments like the group: an outer strip in the group fill with the
+group rail, and the recessed well segment inside the strip, whose corners
+round on the run's first and last rows and whose depth cues are solid 1 px
+lines — a darker line on the well's top edge and the root divider's lighter
+line on its bottom edge, with a 1 px separator between two leaf rows and none
+above the first or below the last. A leaf row's height is the 28 px row plus
+4 px above a `First` or `Only` leaf and 6 px below a `Last` or `Only` leaf,
+read through `RowHeights::of`, so the gaps reach the scroll and the reveal.
+The Playlists tree has no branch level, and the same `leaf()` paints its well
+directly under the open root. A parent row keeps no spacer where a child row
+stood, and the content of a branch row and of its leaves starts on the
+swatch's line, so a branch and its leaves start their text on one line.
 
 Under the pointer, a Library row reveals the shared `RowHoverActions` part
 (`crates/mbv-gui/src/window/components/row_hover_actions.rs`,

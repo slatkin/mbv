@@ -28,9 +28,9 @@
 //! | each artist's `media` | the thumb frame's media kind, which the thumb paints in place of a missing image |
 //! | each album's `album_id` | the row's key, in the shared `album_row_id` encoding |
 //! | each album's `name` | the row's title cell |
-//! | each album's `year` | the row's trailing segment, typed as a date |
+//! | each album's `year` | the row's subtitle, empty while the Service holds none |
 //! | each album's `tracks` | `Leaf` rows at depth two |
-//! | each album's `total` | no neutral field: the Hero's pills carry it |
+//! | each album's `total` | the row's typed facts, the track count and total time, empty until the tracklist lands; the Hero's pills carry it too |
 //! | each track's `track_id` | the row's key, `track:{track_id}` |
 //! | each track's `name` | the row's title cell |
 //! | each track's `number` | the row's number cell |
@@ -337,8 +337,9 @@ fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
     }
 }
 
-/// One album row: a tree parent at depth one, whose year paints the trailing
-/// cell and whose press picks the album.
+/// One album row: a tree parent at depth one, whose year paints the subtitle
+/// cell and whose press picks the album. Its facts carry the track count and
+/// total time once the album's tracklist lands.
 fn album_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(album_row_id(&album.album_id)),
@@ -347,12 +348,12 @@ fn album_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
         cells: GuiRowCellsFrame {
             number: None,
             title: album.name.clone(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: Some(GuiMetaSegmentFrame {
-                text: album.year.clone(),
-                kind: GuiMetaKindFrame::Date,
-            }),
+            subtitle: (!album.year.is_empty()).then(|| album.year.clone()),
+            facts: album
+                .total
+                .as_ref()
+                .map_or_else(Vec::new, track_total_segments),
+            trailing: None,
         },
         play: None,
         playing: false,
@@ -616,30 +617,44 @@ fn fact_pill(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroPillFrame {
     }
 }
 
-/// `13 tracks` and `44:25` as two pills: the track count, then the total time.
-/// The count is singular when it is one, and each value carries its own type
-/// (design D14 of `add-gui-settings-screen`).
+/// `13 tracks` and `44:25` as typed segments: the track count, then the total
+/// time. The count is singular when it is one, and each value carries its own
+/// type (design D14 of `add-gui-settings-screen`).
+fn track_total_segments(total: &GuiMusicTrackTotal) -> Vec<GuiMetaSegmentFrame> {
+    let (mut segments, time) = track_total_parts(total);
+    segments.push(time);
+    segments
+}
+
+/// The track count's segments and the total time's segment, apart.
+fn track_total_parts(
+    total: &GuiMusicTrackTotal,
+) -> (Vec<GuiMetaSegmentFrame>, GuiMetaSegmentFrame) {
+    let count = vec![
+        GuiMetaSegmentFrame {
+            text: total.count.to_string(),
+            kind: GuiMetaKindFrame::Count,
+        },
+        GuiMetaSegmentFrame {
+            text: match total.count {
+                1 => " track",
+                _ => " tracks",
+            }
+            .to_owned(),
+            kind: GuiMetaKindFrame::Plain,
+        },
+    ];
+    let time = GuiMetaSegmentFrame {
+        text: total.duration.clone(),
+        kind: GuiMetaKindFrame::Time,
+    };
+    (count, time)
+}
+
+/// `13 tracks` and `44:25` as two pills: the count, then the total time.
 fn track_total_pills(total: &GuiMusicTrackTotal) -> Vec<GuiHeroPillFrame> {
-    vec![
-        fact_pill(vec![
-            GuiMetaSegmentFrame {
-                text: total.count.to_string(),
-                kind: GuiMetaKindFrame::Count,
-            },
-            GuiMetaSegmentFrame {
-                text: match total.count {
-                    1 => " track",
-                    _ => " tracks",
-                }
-                .to_owned(),
-                kind: GuiMetaKindFrame::Plain,
-            },
-        ]),
-        fact_pill(vec![GuiMetaSegmentFrame {
-            text: total.duration.clone(),
-            kind: GuiMetaKindFrame::Time,
-        }]),
-    ]
+    let (count, time) = track_total_parts(total);
+    vec![fact_pill(count), fact_pill(vec![time])]
 }
 
 /// An album count's pill, `3 albums` in the singular when the count is one.

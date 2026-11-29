@@ -45,11 +45,92 @@ pub struct LevelRow<'a, Extra: RowExtra> {
     pub ghost: bool,
 }
 
+/// A leaf's place in its painted run (design D3): `Only` is a run of one,
+/// `First` and `Last` are its ends, and `Middle` is every leaf between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WellEdge {
+    /// The run holds this leaf alone.
+    Only,
+    /// The first leaf of a run of more than one.
+    First,
+    /// A leaf between a run's two ends.
+    Middle,
+    /// The last leaf of a run of more than one.
+    Last,
+}
+
+impl WellEdge {
+    /// The edge of the leaf at `index` in a run of `len` painted leaves (design
+    /// D3): a run of one is `Only`, its first leaf `First`, its last `Last`, and
+    /// every other leaf `Middle`.
+    #[must_use]
+    pub fn of(index: usize, len: usize) -> Self {
+        if len <= 1 {
+            Self::Only
+        } else if index == 0 {
+            Self::First
+        } else if index + 1 == len {
+            Self::Last
+        } else {
+            Self::Middle
+        }
+    }
+
+    /// The gap above the row's well: `WELL_GAP_TOP_PX` on a `First` or `Only` leaf.
+    #[must_use]
+    pub fn top_gap(self) -> f32 {
+        match self {
+            Self::Only | Self::First => WELL_GAP_TOP_PX,
+            Self::Middle | Self::Last => 0.0,
+        }
+    }
+
+    /// The gap below the row's well: `WELL_GAP_BOTTOM_PX` on a `Last` or `Only` leaf.
+    #[must_use]
+    pub fn bottom_gap(self) -> f32 {
+        match self {
+            Self::Only | Self::Last => WELL_GAP_BOTTOM_PX,
+            Self::First | Self::Middle => 0.0,
+        }
+    }
+}
+
+/// The gap a leaf's well adds above its row, as part of the row's height
+/// (design D3): a `First` or `Only` leaf carries it.
+pub const WELL_GAP_TOP_PX: f32 = 4.0;
+
+/// The gap a leaf's well adds below its row, as part of the row's height
+/// (design D3): a `Last` or `Only` leaf carries it.
+pub const WELL_GAP_BOTTOM_PX: f32 = 6.0;
+
+/// The facts a tree row carries for the viewport and the host (design D3, D4):
+/// a branch's painted sibling position, or a leaf's place in its run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreeRowFacts {
+    /// A branch row that opens to show children.
+    Branch {
+        /// The 0-based count of the painted `Branch` rows under one root
+        /// (design D4): a filter re-counts it, and a scroll never changes it.
+        sibling: usize,
+    },
+    /// A leaf row with no children.
+    Leaf {
+        /// The leaf's place in its painted run (design D3).
+        well: WellEdge,
+    },
+}
+
 /// The cells one level paints beside the shared ones (design D2, D3).
 pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
     /// Paint the level's own cells for `cells`, or `None` when the level paints
     /// none there — the Library list's `()`.
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element>;
+
+    /// The tree facts the row carries (design D3, D4), `None` on a level whose
+    /// rows are not tree rows — the Queue, a flat list, the Workspace table.
+    fn tree_facts(&self) -> Option<TreeRowFacts> {
+        None
+    }
 }
 
 impl private::Sealed for () {}

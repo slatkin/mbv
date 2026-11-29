@@ -7,6 +7,8 @@
 //! model carries neither a top edge nor a height (design D3).
 
 use crate::bridge::frame::list::GuiRowRole;
+use crate::window::components::list::ListRow;
+use crate::window::components::list::row::{RowExtra, TreeRowFacts};
 
 /// The heights one list level paints, keyed by row role (design D3).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -41,7 +43,20 @@ impl RowHeights {
         }
     }
 
-    /// The height the level paints for `role`.
+    /// The height the level paints for `row` (design D3): the role's height
+    /// plus the well gaps the row's [`TreeRowFacts`] carry. A row that carries
+    /// no tree facts keeps the role's height, as before.
+    #[must_use]
+    pub fn of<Key, Extra: RowExtra>(self, row: &ListRow<Key, Extra>) -> f32 {
+        match row.extra.tree_facts() {
+            Some(TreeRowFacts::Leaf { well }) => {
+                self.height(row.role) + well.top_gap() + well.bottom_gap()
+            }
+            _ => self.height(row.role),
+        }
+    }
+
+    /// The height the level paints for `role`, with no well gap.
     #[must_use]
     pub fn height(self, role: GuiRowRole) -> f32 {
         match role {
