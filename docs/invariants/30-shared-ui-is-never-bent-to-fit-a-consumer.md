@@ -64,11 +64,12 @@ a screen-specific copy.
   a link. The core carries the largest unit as `parent` on the Podcasts,
   Feeds, and Shows Hero frames.
 - `LibraryHeroActions`, `LibraryWorkspaceTable`, `LibraryPillButton`,
-  `FlatRow` and `TreeRow`, `LibraryLetterHeading`, and `LibraryVirtualList` are the
+  `RowHost` and its `flat()`, `branch()`, and `leaf()` role painters,
+  `LibraryLetterHeading`, and `LibraryVirtualList` are the
   one painter of their part: the Hero buttons, the Workspace list band (Music's
   tracklist, Shows' episodes, Audiobooks' chapters, Feeds' entries), the pills
-  (top row and season pills), the top-level row of every list with its art
-  thumb and the nested rows (gui-unified-list-rows design D1 to D3), the
+  (top row and season pills), the rows of every list through the host's role
+  painters (gui-tree-row-roles design D1 to D7), the
   letter heading, and the scroller
   (Music's list too).
 - One test per frame consumer asserts that the header kicker and title paint.

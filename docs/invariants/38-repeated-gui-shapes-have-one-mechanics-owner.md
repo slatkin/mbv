@@ -93,7 +93,7 @@ own rsx to a shared part. Every earlier partial migration passed through an
   bar, list, hero, and bar levels together.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
-  mark), `RowHoverActions`, `TreeGuide`, and `toast_stack`.
+  mark), `RowHoverActions`, `TreeRail`, and `toast_stack`.
 
 ## Where it currently fails
 

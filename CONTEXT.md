@@ -699,7 +699,7 @@ The *Library list* level that paints top-level rows only. Home, Emby (Favourites
 _Avoid_: flat row list, single-level list, simple list
 
 Tree list:
-The *Library list* level that adds expand and collapse, the guides and rails, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it.
+The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
 _Avoid_: nested list, hierarchy list, tree widget
 
 Queue list:
