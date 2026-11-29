@@ -10,10 +10,12 @@ use crate::window::components::field::look::FieldLook;
 
 /// The frame's inline style: the box around the label, the input, and the clear
 /// control's slot. Its bottom border is its own token because a menu popover's
-/// filter row paints a divider and no other edge.
+/// filter row paints a divider and no other edge. The frame is positioned: the
+/// empty field's hint anchors to it, over the input's text box.
 pub(super) fn field_frame_style() -> &'static str {
     concat!(
         "box-sizing: border-box; ",
+        "position: relative; ",
         "display: flex; ",
         "flex-direction: var(--field-direction); ",
         "align-items: var(--field-align); ",
@@ -54,14 +56,36 @@ pub(super) fn field_input_style() -> &'static str {
 }
 
 /// The clear control's slot: in the frame's row after the input, or overlaid on
-/// the input's trailing end — what overlays it anchors to the consumer's own
-/// positioned box, so the field paints no position of its own.
+/// the input's trailing end — an overlaid slot anchors to the frame, which is
+/// the positioned box the field paints.
 pub(super) fn field_clear_style() -> &'static str {
     concat!(
         "position: var(--field-clear-position); ",
         "right: var(--field-clear-right); ",
         "top: var(--field-clear-top); ",
         "transform: var(--field-clear-transform); ",
+    )
+}
+
+/// The empty field's hint: the placeholder over the input's text box, in the
+/// typed text's face, dimmed to the hint's own ink. It takes no press, so a
+/// press on it reaches the field's frame and hands the input the focus. A look
+/// that names its field with a label above the input paints none.
+pub(super) fn field_placeholder_style() -> &'static str {
+    concat!(
+        "position: absolute; ",
+        "display: var(--field-placeholder-display); ",
+        "align-items: center; ",
+        "left: var(--field-placeholder-inset); ",
+        "right: 0; ",
+        "top: 0; ",
+        "bottom: 0; ",
+        "overflow: hidden; ",
+        "white-space: nowrap; ",
+        "pointer-events: none; ",
+        "color: var(--field-placeholder-ink); ",
+        "font-family: var(--field-input-font-family); ",
+        "font-size: var(--field-input-font-size); ",
     )
 }
 

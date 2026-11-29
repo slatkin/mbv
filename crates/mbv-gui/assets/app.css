@@ -1593,8 +1593,9 @@ button[data-control] {
 
 /* The field's look tokens (gui-component-architecture design D10, D1): one
    name per repeated text-field mechanic, so FIELD BASE paints one frame, one
-   input, one clear control, and one focus rule for every text field in the
-   window, and each look sets only these values at its own root. The defaults
+   input, one empty-field hint, one clear control, and one focus rule for every
+   text field in the window, and each look sets only these values at its own
+   root. The defaults
    are the Library list's `/` filter — the bordered box under a list heading —
    and the `search`, `menu`, and `settings` looks below override them. The
    field's inline styles (`field/style.rs`) name no colour, size, or radius of
@@ -1630,6 +1631,9 @@ button[data-control] {
 	--field-clear-right: auto; /* an overlaid slot's right edge */
 	--field-clear-top: auto; /* an overlaid slot's top edge */
 	--field-clear-transform: none; /* an overlaid slot's centring */
+	--field-placeholder-display: flex; /* the empty field's hint */
+	--field-placeholder-inset: 10px; /* the hint's left inset, inside the frame's border */
+	--field-placeholder-ink: var(--canvas-muted); /* the hint's colour */
 }
 
 /* The Search field: the top bar's smaller box, with its clear control overlaid
@@ -1659,6 +1663,7 @@ button[data-control] {
 	--field-clear-right: 4px;
 	--field-clear-top: 50%;
 	--field-clear-transform: translateY(-50%);
+	--field-placeholder-inset: 9px;
 }
 
 /* A menu popover's filter row: the taller row with a divider under it. */
@@ -1670,6 +1675,7 @@ button[data-control] {
 	--field-border: 0;
 	--field-border-bottom: 1px solid var(--canvas-menu-border);
 	--field-radius: 0;
+	--field-placeholder-inset: 12px;
 }
 
 /* A Settings form's field: the canvas's taller mono box over the well, under a
@@ -1699,6 +1705,8 @@ button[data-control] {
 	--field-input-ink: var(--canvas-heading);
 	--field-input-font-family: var(--font-mono);
 	--field-input-font-size: 13px;
+	/* The label above the input already names the field, so the hint is off. */
+	--field-placeholder-display: none;
 }
 
 /* The field box a surface still paints without FIELD BASE (add-gui-settings-

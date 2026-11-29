@@ -8,6 +8,10 @@
 //! — hands the input the focus, and the input's own handlers report the rest.
 //! The mount event arms the focus-while-open effect and then reaches the
 //! consumer, which uses it for a form's first-field focus.
+//!
+//! The empty field's hint is the field's own span: Blitz paints no `placeholder`
+//! attribute, so the level paints the hint over the input's text box, and the
+//! look decides whether the hint paints at all.
 
 use dioxus_native::prelude::*;
 
@@ -15,7 +19,9 @@ use crate::window::components::field::clear::paint_clear;
 use crate::window::components::field::focus::use_focus_open;
 use crate::window::components::field::keys::take_key;
 use crate::window::components::field::look::FieldLook;
-use crate::window::components::field::style::{field_attrs, field_frame_style, field_input_style};
+use crate::window::components::field::style::{
+    field_attrs, field_frame_style, field_input_style, field_placeholder_style,
+};
 
 /// The props of the field.
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -105,6 +111,15 @@ pub fn Field(props: FieldProps) -> Element {
     // A Settings field's placeholder names its label, as the field painted
     // before FIELD BASE owned it; a look with no label paints what it is given.
     let placeholder = placeholder.or_else(|| label.clone()).unwrap_or_default();
+    // The hint (user request 2026-11-29): Blitz paints no `placeholder`
+    // attribute (`blitz-dom` 0.3.0-beta.6 paints only the input's editor text),
+    // so the field paints the hint itself, over the input's text box, while the
+    // field holds no text. The look decides whether it paints one.
+    let hint = if holds_text {
+        String::new()
+    } else {
+        placeholder.clone()
+    };
 
     rsx! {
         label {
@@ -143,6 +158,14 @@ pub fn Field(props: FieldProps) -> Element {
                     }
                 },
                 ..input_attrs,
+            }
+            if !hint.is_empty() {
+                span {
+                    "data-field-placeholder": "",
+                    "aria-hidden": "true",
+                    style: field_placeholder_style(),
+                    "{hint}"
+                }
             }
             if holds_text {
                 if let Some(clear) = clear {

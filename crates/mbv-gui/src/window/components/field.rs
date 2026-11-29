@@ -2,14 +2,18 @@
 //! 38): the window's one text field. Every text field in the window — the
 //! Library list's `/` filter, the top bar's Search field, a menu popover's
 //! filter row, and a Settings form's field — paints through this level, so one
-//! frame, one input, one clear control, one commit-and-cancel rule, and one
-//! focus-while-open effect serve them all.
+//! frame, one input, one empty-field hint, one clear control, one
+//! commit-and-cancel rule, and one focus-while-open effect serve them all.
 //!
 //! A field takes data: its draft text, its look as a [`look::FieldLook`], its
 //! accessible name, its placeholder, its writes as callbacks, and its own hooks
 //! as [`Attribute`]s. It takes no `Element`, no children, and no closure that
 //! returns one (design D2), so no consumer can hand its own markup to a shared
 //! shape.
+//!
+//! Blitz paints no `placeholder` attribute, so the level paints the hint itself
+//! over the input's text box while the field holds no text; a look that names
+//! its field with a label above the input paints none.
 //!
 //! The draft stays the consumer's: the field paints the text it is given
 //! (`value`) and reports every keystroke (`on_input`). The clear control
