@@ -85,7 +85,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
   and the `measure` bench passes the layout. Run `cargo bench -p mbv-gui --bench list_window`;
   copy both medians beside the 1.1a baseline numbers in the commit message body. Verify: the
   bench runs and the commit message carries before/after pairs for the key step and the measure.
-- [ ] 4.1b In `docs/architecture/performance.md`: replace the "LibraryList row derivation … No Rust
+- [x] 4.1b In `docs/architecture/performance.md`: replace the "LibraryList row derivation … No Rust
   bench replaces it yet" line with the new hot path — the GUI list key step and measure over the
   ~10k-row open tree fixture, bench `benches/list_window.rs`, run with `cargo bench -p mbv-gui
   --bench list_window`. Verify: `rg -n "list_window" docs/architecture/performance.md` prints the
