@@ -296,7 +296,7 @@ section writes a test; the resolve contracts it names are deferred to section 13
 - [x] 12.1 Run the structural checks of tasks 4.7, 4.8, 7.4, 9.4, 10.5, and 5.6 again, and run
   `rg -n 'Element' src/window/components --glob '!**/tests*'` and confirm that no base's props
   struct holds an `Element` field. Verify: each check prints nothing to fix.
-- [ ] 12.2 Run `make format-check`, `make checks`, `make test`, and `make check-code-file-lines`
+- [x] 12.2 Run `make format-check`, `make checks`, `make test`, and `make check-code-file-lines`
   (repository root). The `make test` gate is evaluated only after section 13; until then the
   other three are the final gate. Verify: all four pass (the test gate after section 13).
 
