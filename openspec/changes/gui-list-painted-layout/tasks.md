@@ -24,7 +24,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
 
 ## 2. Layout-driven geometry (design D1, D2, D6)
 
-- [ ] 2.1a In `list/viewport/window.rs`: make `RowLayout.tops` an `Arc<[f32]>` (built once in
+- [x] 2.1a In `list/viewport/window.rs`: make `RowLayout.tops` an `Arc<[f32]>` (built once in
   `RowLayout::new`); add `height_covering(offset) -> f32` — the height of the row whose span holds
   `offset` by partition point, `0.0` on an empty layout, the last row's height past the end (today's
   `top_row_height` contract in `list/viewport/scroll.rs`). Extend the `RowLayout` cases in
