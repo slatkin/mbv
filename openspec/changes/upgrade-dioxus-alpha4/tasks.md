@@ -8,7 +8,7 @@ in `~/.cargo/registry/src/*/` after task 1.1's build.
 
 Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit is green.
 
-- [ ] 1.1 In `crates/mbv-gui/Cargo.toml`, set `dioxus-native` `=0.8.0-alpha.4` with features
+- [x] 1.1 In `crates/mbv-gui/Cargo.toml`, set `dioxus-native` `=0.8.0-alpha.4` with features
   `prelude`, `svg`, `system-fonts`, `woff`, `vello-gpu` (`default-features = false`);
   `blitz-shell`, `blitz-traits`, `blitz-dom` `=0.3.0-beta.6`; `parley` `=0.13.0`; and the
   dev-dependencies `blitz-paint` `=0.3.0-beta.6`, `anyrender` `=0.15.1`, `usvg` `=0.50.0`
@@ -17,19 +17,19 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
   `anyrender_vello_gpu`. Verify: `cargo tree -p mbv-gui -d` shows one version each of
   `blitz-dom`, `parley`, `anyrender`, `usvg`, and `wgpu` in the window build. The build can be red
   at the end of this task. Record the compile errors for 1.2 to 1.4.
-- [ ] 1.2 Re-sync `crates/mbv-gui/src/window/launch.rs` with alpha.4's `src/lib.rs`
+- [x] 1.2 Re-sync `crates/mbv-gui/src/window/launch.rs` with alpha.4's `src/lib.rs`
   (`launch_cfg_with_props`) and `src/dioxus_application.rs` (design D2): `dioxus_vdom` imports,
   `vello-gpu` guards, `style_threading: StyleThreading::Parallel`, the event loop as
   `handle_winit_event`'s first argument, no devtools-shortcut code, and no `#[allow(unused_mut)]`
   (the binding is not `mut` without the devtools call). `View::init` does not change. Keep every `This crate:` site
   except `G-Hit`. Update the module doc and the struct doc to name alpha.4. Verify:
   `make checks PKG=mbv-gui` has no error in `launch.rs`.
-- [ ] 1.3 Remove the `G-Hit` resolve from `launch.rs` (design D3): `hit_tests`,
+- [x] 1.3 Remove the `G-Hit` resolve from `launch.rs` (design D3): `hit_tests`,
   `AnimationClock`, `resolve_before_hit_testing`, the shared-document field and the frame change
   fact set only by them, and their call sites and tests. Delete the `G-Hit` row in
   `docs/architecture/gui-client.md`'s gap table. Verify: `rg -n 'G-Hit' crates/mbv-gui docs`
   prints nothing, and `make checks PKG=mbv-gui` has no error in `launch.rs`.
-- [ ] 1.4 Fix the remaining compile errors from 1.1: the `BlitzPointerId` builders in the
+- [x] 1.4 Fix the remaining compile errors from 1.1: the `BlitzPointerId` builders in the
   headless tests (use the struct's mouse constructor, and import Blitz's `PointerKind` under an
   alias), and any `anyrender::recording` change in `window/app/tests/paint.rs` and
   `window/app/tests/art.rs`. Change no production behaviour. Verify: `make checks PKG=mbv-gui`
