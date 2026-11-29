@@ -142,12 +142,13 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
+    let measure_layout = cached.layout.clone();
     let selected = state.selected.clone();
     let on_measure = use_callback(move |height: f32| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
-            heights,
+            &measure_layout,
             selected.as_ref(),
             height,
         );
@@ -186,8 +187,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let jump_states = states.clone();
     let jump_id = id.clone();
     let jump_rows = Arc::clone(&rows);
+    let jump_layout = cached.layout.clone();
     let jump = use_callback(move |key: GuiRowKey| {
-        jump_states.reveal(&jump_id, &jump_rows, heights, &key);
+        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
     });
     let rail = frame.letters.as_ref().map(|letters| {
         let entries = rail_entries(&rows, letters);

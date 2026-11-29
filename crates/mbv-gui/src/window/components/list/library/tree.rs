@@ -520,12 +520,13 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
+    let measure_layout = cached.layout.clone();
     let selected = state.selected.clone();
     let on_measure = Callback::new(move |height: f32| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
-            heights,
+            &measure_layout,
             selected.as_ref(),
             height,
         );
@@ -560,8 +561,9 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         let jump_states = states.clone();
         let jump_id = id.clone();
         let jump_rows = Arc::clone(&rows);
+        let jump_layout = cached.layout.clone();
         let jump = Callback::new(move |key: GuiRowKey| {
-            jump_states.reveal(&jump_id, &jump_rows, heights, &key);
+            jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
         });
         (!entries.is_empty()).then(|| {
             rsx! {

@@ -35,8 +35,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
 use crate::window::components::list::viewport::{
-    ListMove, ListScroll, RowHeights, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
-    scroll_step, scroll_top_to_show_cursor,
+    ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
+    scroll_top_to_show_cursor,
 };
 use crate::window::components::list::{ListRow, RowExtra};
 
@@ -321,13 +321,13 @@ impl ListStates {
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
-        heights: RowHeights,
+        layout: &RowLayout,
         selected: Option<&Key>,
         viewport_height: f32,
     ) {
         let held = self.scroll(id);
         let settled = ListScroll {
-            scroll_top: measure_scroll_top(rows, heights, selected, held, viewport_height),
+            scroll_top: measure_scroll_top(rows, layout, selected, held, viewport_height),
             viewport_height,
         };
         self.write_scroll(id, settled);
@@ -339,37 +339,18 @@ impl ListStates {
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
-        heights: RowHeights,
+        layout: &RowLayout,
         key: &Key,
     ) {
         let held = self.scroll(id);
         let settled = ListScroll {
             scroll_top: scroll_top_to_show_cursor(
                 rows,
-                heights,
+                layout,
                 Some(key),
                 held.scroll_top,
                 held.viewport_height,
             ),
-            viewport_height: held.viewport_height,
-        };
-        self.write_scroll(id, settled);
-    }
-
-    /// Scroll a list by one movement key: Up and Down by the row at the list's
-    /// top edge, Page Up and Page Down by the measured viewport, and Home and
-    /// End to the list's ends. The offset stays inside the list's range, so a
-    /// key never scrolls past the rows the filter left.
-    pub fn step<Key, Extra: RowExtra>(
-        &self,
-        id: &GuiListId,
-        rows: &[ListRow<Key, Extra>],
-        heights: RowHeights,
-        mv: ListMove,
-    ) {
-        let held = self.scroll(id);
-        let settled = ListScroll {
-            scroll_top: scroll_step(rows, heights, held, mv),
             viewport_height: held.viewport_height,
         };
         self.write_scroll(id, settled);

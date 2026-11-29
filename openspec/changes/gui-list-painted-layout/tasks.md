@@ -37,7 +37,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
   `row_span`; update the re-exports in `list/viewport.rs`. Adapt `list/viewport/tests.rs`. Record:
   `list_states.rs`, the four views, and `keys.rs` do not compile until 2.1c and group 3 land.
   Verify: `make format` clean; `make checks PKG=mbv-gui` fails only in the recorded callers.
-- [ ] 2.1c In `list_states.rs`: adapt `measure` and `reveal` to take `layout: &RowLayout` instead of
+- [x] 2.1c In `list_states.rs`: adapt `measure` and `reveal` to take `layout: &RowLayout` instead of
   `heights`; delete the rows-based `step`. In the four views — `list/library/tree.rs`,
   `list/library/view.rs`, `list/queue/view.rs`, `list/workspace/view.rs` — pass `cached.layout`
   (a clone is a pointer copy after 2.1a) into the measure/reveal callbacks instead of `heights`.

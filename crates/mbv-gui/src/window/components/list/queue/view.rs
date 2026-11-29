@@ -128,8 +128,15 @@ pub fn QueueView(
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
+    let measure_layout = cached.layout.clone();
     let on_measure = use_callback(move |height: f32| {
-        measure_states.measure(&measure_id, &measure_rows, heights, cursor.as_ref(), height);
+        measure_states.measure(
+            &measure_id,
+            &measure_rows,
+            &measure_layout,
+            cursor.as_ref(),
+            height,
+        );
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();
