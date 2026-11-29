@@ -664,6 +664,13 @@ impl App {
         self.mouse_capture_pending.take()
     }
 
+    /// Take the library an item-targeted navigation landed on, clearing it.
+    /// The core raises it where a navigation switches the tab to the item's
+    /// own library, so a Client reads each landing exactly once.
+    pub fn take_navigated_library(&mut self) -> Option<usize> {
+        self.navigated_library.take()
+    }
+
     /// Take the pending tab-strip reveal request, clearing it: the core raises
     /// it where the Client must scroll its tab strip onto the current tab.
     pub fn take_tab_reveal_request(&mut self) -> bool {

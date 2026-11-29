@@ -491,8 +491,15 @@ impl App {
                 .is_some_and(|lib| lib.library.id == library_id)
         });
         if belongs_to_pending && let Some(idx) = self.pending_navigate_tab_switch.take() {
-            self.set_library_tab(idx + 1);
+            self.land_navigation_tab(idx);
         }
+    }
+
+    /// Switch to the library tab an item-targeted navigation landed on and
+    /// record the landing for the Client (`App::take_navigated_library`).
+    pub(in crate::app) fn land_navigation_tab(&mut self, lib_idx: usize) {
+        self.navigated_library = Some(lib_idx);
+        self.set_library_tab(lib_idx + 1);
     }
 
     /// The `NavigateTo` arm: land the requested navigation target.
@@ -518,7 +525,7 @@ impl App {
                     self.save_default_library_position(lib_idx);
                 }
                 if switch_tab {
-                    self.set_library_tab(lib_idx + 1);
+                    self.land_navigation_tab(lib_idx);
                 }
             }
             NavigateLanding::Series { reveal, episode_id } => {
@@ -532,7 +539,7 @@ impl App {
                     // any stale pre-navigation restore.
                     self.save_default_library_position(lib_idx);
                     if switch_tab {
-                        self.set_library_tab(lib_idx + 1);
+                        self.land_navigation_tab(lib_idx);
                     }
                     // The landing completed; the Model drain owes the
                     // detail hand-off (task 3.1, design D3).

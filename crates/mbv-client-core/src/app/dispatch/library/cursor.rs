@@ -112,7 +112,7 @@ impl App {
         if self.activate_searched_series(lib_idx, &reveal) {
             self.save_default_library_position(lib_idx);
             if pending.switch_tab {
-                self.set_library_tab(lib_idx + 1);
+                self.land_navigation_tab(lib_idx);
             }
             // The deferred landing completed on THIS drain: arm the same
             // hand-off the immediate arm arms (task 3.1), carrying the deep

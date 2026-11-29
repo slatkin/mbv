@@ -451,7 +451,7 @@ fn a_member_the_aggregation_left_keeps_its_configured_shape_again() {
 fn navigation_to_the_second_member_checks_only_that_member() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_aggregate_music_stubs();
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+    app.land_navigation_for_test(1);
 
     with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
 

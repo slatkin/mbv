@@ -16,7 +16,6 @@ use mbv_client_core::App;
 use std::collections::{BTreeMap, HashSet};
 
 use mbv_config::{Config, LibraryAggregation};
-use mbv_ui_model::tab_selection::TabSelection;
 
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -140,30 +139,24 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
 /// Check the item's own member in the aggregate Music destination a core
 /// navigation landed in (design D6, task 4.2).
 ///
-/// The core lands a navigation on the item's own library tab, so the active
-/// tab can name a non-lead member. A non-lead member has no destination frame
-/// of its own (design D1), so a raw non-lead member can only mean an
-/// item-targeted navigation: the GUI presents the aggregate destination that
-/// member maps to and installs that member as the destination's only checked
-/// selection. The landing is observed once — the last applied member is
-/// remembered — so a user's later selection change is kept, and an aggregate
-/// opened normally (the lead's tab) never collapses its selection.
+/// The core lands a navigation on the item's own library tab and reports the
+/// landing once (`App::take_navigated_library`), so the landing can name a
+/// non-lead member. A non-lead member has no destination frame of its own
+/// (design D1): the GUI presents the aggregate destination that member maps
+/// to and installs that member as the destination's only checked selection.
+/// The landing is taken once, so a user's later selection change is kept, and
+/// an aggregate opened normally (the lead's tab) never collapses its
+/// selection.
 ///
 /// Only a Grouped Music destination has a member selector (design D3); every
 /// other destination is presented through `destination_of` alone.
 pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState) {
-    let navigated = match app.active_tab() {
-        TabSelection::EmbyLibrary(lib_idx) => destination_of(app, lib_idx)
-            .filter(|lead| *lead != lib_idx && app.is_grouped_music_library(*lead))
-            .map(|lead| (lib_idx, lead)),
-        _ => None,
-    };
-    let member = navigated.map(|(member, _)| member);
-    if gui.member_navigation == member {
+    let Some(member) = app.take_navigated_library() else {
         return;
-    }
-    gui.member_navigation = member;
-    let Some((member, lead)) = navigated else {
+    };
+    let Some(lead) = destination_of(app, member)
+        .filter(|lead| *lead != member && app.is_grouped_music_library(*lead))
+    else {
         return;
     };
     let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {

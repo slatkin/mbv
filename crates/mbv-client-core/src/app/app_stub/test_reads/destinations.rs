@@ -88,6 +88,14 @@ impl App {
         self.feed_tab.subscriptions.push(subscription);
     }
 
+    /// Land an item-targeted navigation on library `lib_idx`: the tab switch
+    /// and the one-time landing report the core raises when a navigation
+    /// completes.
+    #[cfg(any(test, feature = "test"))]
+    pub fn land_navigation_for_test(&mut self, lib_idx: usize) {
+        self.land_navigation_tab(lib_idx);
+    }
+
     /// Hold `tab` as the left-panel tab index a deferred navigation switch will
     /// land on, or `None` when no switch is armed.
     #[cfg(any(test, feature = "test"))]

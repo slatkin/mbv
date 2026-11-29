@@ -259,6 +259,7 @@ impl App {
             queue_filter: String::new(),
             queue_filter_active: false,
             tab_reveal_requested: false,
+            navigated_library: None,
             tv_workspace_wide: std::collections::HashSet::new(),
             last_nav_at: Instant::now()
                 .checked_sub(Duration::from_secs(1))

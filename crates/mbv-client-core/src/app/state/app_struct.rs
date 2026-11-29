@@ -490,6 +490,11 @@ pub struct App {
     /// shell runs its reveal rule after every update step and tick drain and
     /// clears this. The GUI ignores it, since it has its own tab strip.
     pub(in crate::app) tab_reveal_requested: bool,
+    /// The library a navigation to an item landed on and switched the tab to,
+    /// until a Client takes it with `App::take_navigated_library`. A Client
+    /// that maps libraries to its own destinations reads it once to present
+    /// the item's own library.
+    pub(in crate::app) navigated_library: Option<usize>,
     /// Emby libraries whose Wide TV series Workspace the Client last painted
     /// wide. The breakpoint is terminal geometry, so only a Client computes
     /// it; this set is the Client's write-back, and the core reads it for the
