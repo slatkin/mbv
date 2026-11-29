@@ -47,7 +47,6 @@ use super::home::GuiArtShape;
 use super::library_view::GuiLibraryView;
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
-use super::request::GuiSectionRequest;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -304,7 +303,7 @@ impl GuiCore {
                     &self.gui,
                     GuiSortTarget::ShowsNew(lib_idx),
                 );
-                let rows = self.gui_shows_new_rows(frame.active);
+                let rows = self.gui_shows_new_rows(lib_idx, frame.active);
                 sort_frame = Some(frame);
                 let selected = self
                     .gui
@@ -314,16 +313,10 @@ impl GuiCore {
                     .or_else(|| rows.first().map(|row| row.id.clone()));
                 let hero = selected
                     .as_ref()
-                    .and_then(|id| super::shows::shows_new_item(&self.gui, id))
+                    .and_then(|id| super::shows::shows_new_item(&self.app, &self.gui, lib_idx, id))
                     .map(|item| super::shows::shows_flat_hero(&mut self.app, &item));
-                let library_id = self.app.emby_library_id(lib_idx);
-                let loading = library_id.is_some_and(|library_id| {
-                    !self
-                        .gui
-                        .shows_new
-                        .get(library_id)
-                        .is_some_and(GuiSectionRequest::is_landed)
-                });
+                let loading =
+                    super::shows_aggregate::shelf_new_loading(&self.app, &self.gui, lib_idx);
                 (Vec::new(), rows, selected, hero, false, loading, None)
             }
             GuiLibraryView::Upcoming => {
@@ -335,7 +328,7 @@ impl GuiCore {
                     .and_then(|selected| self.shows_hero(lib_idx, selected));
                 (
                     Vec::new(),
-                    self.gui_shows_upcoming_rows(),
+                    self.gui_shows_upcoming_rows(lib_idx),
                     selected,
                     hero,
                     false,
@@ -379,18 +372,23 @@ impl GuiCore {
         projection
     }
 
-    /// The member selector an aggregate destination's All list carries (change
+    /// The member selector an aggregate destination's lists carry (change
     /// `aggregate-libraries` design D4): the checked members take the role a
     /// single library's groups hold, so the list narrows to them. `None` for a
-    /// single library, whose series list is the whole library, and for the New
-    /// and Upcoming shelves, which are not member-scoped yet.
+    /// single library, whose lists are the whole library. All, New, and
+    /// Upcoming paint it because every one of them narrows to the checked
+    /// members; a favourites view paints its own list instead.
     fn shows_member_selector(
         &self,
         lib_idx: usize,
         view: GuiLibraryView,
     ) -> Option<GuiCollections> {
         let aggregate = super::emby_aggregate::is_member_aggregate(&self.app, lib_idx);
-        (aggregate && view == GuiLibraryView::All).then(|| {
+        let scoped = matches!(
+            view,
+            GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming
+        );
+        (aggregate && scoped).then(|| {
             super::collection_command::collections(
                 &self.app,
                 &self.gui,
@@ -406,13 +404,19 @@ impl GuiCore {
     /// the item id, and the sort runs before the de-duplication, so a
     /// duplicated item keeps the row its order puts first. The split
     /// show/episode title and the provider-date gutter are the old `Latest
-    /// episodes` section's.
-    fn gui_shows_new_rows(&self, sort: GuiListSort) -> Vec<GuiShowsRow> {
+    /// episodes` section's. An aggregate destination takes only its checked
+    /// members' shelves (change `aggregate-libraries` design D4); a single
+    /// library keeps the every-library merged list it has always shown.
+    fn gui_shows_new_rows(&self, lib_idx: usize, sort: GuiListSort) -> Vec<GuiShowsRow> {
+        let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
         let mut items: Vec<EmbyItem> = self
             .gui
             .shows_new
-            .values()
-            .flat_map(GuiSectionRequest::items)
+            .iter()
+            .filter(|(library_id, _)| {
+                super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
+            })
+            .flat_map(|(_, request)| request.items())
             .cloned()
             .collect();
         if sort.is_name_sort() {
@@ -461,10 +465,19 @@ impl GuiCore {
 
     /// The Upcoming list's merged flat rows (design D9): every TV library's
     /// premieres, soonest first, with the same labels the old Home section
-    /// carried. Every row is display-only.
-    fn gui_shows_upcoming_rows(&self) -> Vec<GuiShowsRow> {
-        let mut premieres: Vec<&mbv_emby_model::UpcomingPremiere> =
-            self.app.tv_upcoming_premieres().collect();
+    /// carried. Every row is display-only. An aggregate destination takes only
+    /// its checked members' shelves, de-duplicated by premiere key (change
+    /// `aggregate-libraries` design D4); a single library keeps the
+    /// every-library merged list it has always shown.
+    fn gui_shows_upcoming_rows(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+        let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
+        let mut premieres: Vec<&mbv_emby_model::UpcomingPremiere> = match shelves.as_deref() {
+            Some(ids) => ids
+                .iter()
+                .flat_map(|library_id| self.app.tv_upcoming_rows(library_id).into_iter().flatten())
+                .collect(),
+            None => self.app.tv_upcoming_premieres().collect(),
+        };
         premieres.sort_by_cached_key(|premiere| {
             let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
             (
@@ -473,8 +486,10 @@ impl GuiCore {
                 premiere.stable_key(),
             )
         });
+        let mut seen = std::collections::HashSet::new();
         premieres
             .into_iter()
+            .filter(|premiere| shelves.is_none() || seen.insert(premiere.stable_key()))
             .map(|premiere| {
                 let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
                 let series =
@@ -682,7 +697,7 @@ pub(crate) fn shows_item(
     item_id: &str,
 ) -> Option<EmbyItem> {
     match super::library_view::library_view(gui, lib_idx) {
-        GuiLibraryView::New => return super::shows::shows_new_item(gui, item_id),
+        GuiLibraryView::New => return super::shows::shows_new_item(app, gui, lib_idx, item_id),
         // A Favourites id resolves through the favourites store, only while
         // that library's view is Favourites (emby-favourites design D6).
         GuiLibraryView::Favourites

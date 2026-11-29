@@ -8,6 +8,7 @@
 //! transport.
 
 use super::*;
+use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_queue::TvContentMode;
 
 /// A series row of a member's All series root.
@@ -232,4 +233,169 @@ fn a_non_lead_series_season_select_starts_its_episode_fetch() {
         app.series_season_loading("series-a", "season-a"),
         "the non-lead member's season starts its episode load"
     );
+}
+
+/// One episode of a member's New shelf, dated by `date_added` as the TV
+/// Latest fetch returns it.
+fn new_episode(id: &str, series: &str, date_added: &str) -> EmbyItem {
+    let mut item = make_item("Episode", "Episode");
+    item.id = id.to_string();
+    item.series_name = series.to_string();
+    item.date_added = date_added.to_string();
+    item
+}
+
+/// One premiere of a member's Upcoming shelf.
+fn premiere(series_id: &str, series_name: &str, date: &str) -> mbv_emby_model::UpcomingPremiere {
+    mbv_emby_model::UpcomingPremiere {
+        series_id: mbv_ids::ItemId::new(series_id),
+        series_name: series_name.into(),
+        season: Some(1),
+        episode: Some(1),
+        title: "Pilot".into(),
+        premiere_date: date.into(),
+    }
+}
+
+/// Seed each member's New shelf with one episode, dated so the union's order
+/// is the assertion.
+fn seed_member_new_shelves() {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-tv-a".into(),
+            GuiSectionRequest::Landed(vec![new_episode(
+                "ep-a",
+                "Alpha",
+                "2026-11-10T00:00:00.0000000Z",
+            )]),
+        );
+        gui.shows_new.insert(
+            "lib-tv-b".into(),
+            GuiSectionRequest::Landed(vec![new_episode(
+                "ep-b",
+                "Beta",
+                "2026-11-05T00:00:00.0000000Z",
+            )]),
+        );
+    });
+}
+
+/// Set the aggregate destination's active view.
+fn set_view(app: &mut App, view: GuiLibraryView) {
+    apply_gui_library_command(app, GuiLibraryCommand::LibrarySetView { lib_idx: 0, view });
+}
+
+/// The projection's flat row ids, in paint order.
+fn row_ids(projection: &GuiShowsProjection) -> Vec<&str> {
+    projection.rows.iter().map(|row| row.id.as_str()).collect()
+}
+
+/// Under All, the two members' New rows appear in one list (task 5.3), and the
+/// selector that narrows them paints beside the view dropdown.
+#[test]
+fn two_members_new_rows_appear_in_one_list_under_all() {
+    let mut app = app_with_tv_members();
+    seed_member_new_shelves();
+    set_view(&mut app, GuiLibraryView::New);
+
+    let projection = gui_shows_projection(&mut app, 0);
+
+    assert_eq!(row_ids(&projection), ["ep-a", "ep-b"]);
+    assert!(
+        projection.collections.is_some(),
+        "the aggregate New list carries the member selector"
+    );
+}
+
+/// Checking one member removes the other member's New rows (task 5.3).
+#[test]
+fn checking_one_member_removes_the_others_new_rows() {
+    let mut app = app_with_tv_members();
+    seed_member_new_shelves();
+    set_view(&mut app, GuiLibraryView::New);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-tv-b".to_string(),
+        },
+    );
+
+    let projection = gui_shows_projection(&mut app, 0);
+
+    assert_eq!(row_ids(&projection), ["ep-b"]);
+}
+
+/// Under All, the two members' Upcoming rows appear in one list, and checking
+/// one member narrows them (task 5.3); the selector paints beside the view
+/// dropdown.
+#[test]
+fn two_members_upcoming_rows_appear_under_all_and_checking_narrows_them() {
+    let mut app = app_with_tv_members();
+    app.seed_tv_upcoming_snapshot_for_test(
+        "lib-tv-a",
+        vec![premiere(
+            "series-a",
+            "Alpha",
+            "2026-12-01T00:00:00.0000000Z",
+        )],
+    );
+    app.seed_tv_upcoming_snapshot_for_test(
+        "lib-tv-b",
+        vec![premiere("series-b", "Beta", "2026-12-02T00:00:00.0000000Z")],
+    );
+    set_view(&mut app, GuiLibraryView::Upcoming);
+
+    let all = gui_shows_projection(&mut app, 0);
+    let titles: Vec<&str> = all.rows.iter().map(|row| row.title.as_str()).collect();
+    assert_eq!(titles, ["Alpha", "Beta"]);
+    assert!(
+        all.collections.is_some(),
+        "the aggregate Upcoming list carries the member selector"
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-tv-b".to_string(),
+        },
+    );
+    let checked = gui_shows_projection(&mut app, 0);
+    let titles: Vec<&str> = checked.rows.iter().map(|row| row.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Beta"],
+        "only the checked member's premiere remains"
+    );
+}
+
+/// A row the checked set filtered out never resolves as current (task 5.3):
+/// the New row of an unchecked member names no item, so no play or select
+/// treats it as live.
+#[test]
+fn an_unchecked_members_new_row_does_not_resolve_as_current() {
+    let mut app = app_with_tv_members();
+    seed_member_new_shelves();
+    set_view(&mut app, GuiLibraryView::New);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-tv-b".to_string(),
+        },
+    );
+
+    let filtered = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, "ep-a")
+    });
+    let kept = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, "ep-b")
+    });
+
+    assert!(
+        filtered.is_none(),
+        "the unchecked member's row resolves nothing"
+    );
+    assert!(kept.is_some(), "the checked member's row still resolves");
 }

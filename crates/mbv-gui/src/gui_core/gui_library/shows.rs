@@ -184,16 +184,25 @@ fn start_shows_new_fetch(app: &App, client: mbv_emby::EmbyClient, library_id: St
     });
 }
 
-/// The Emby item a New row names (design D9): the merged per-library episodes
-/// hold the stable item id, so a select names the same item the projection
-/// painted.
+/// The Emby item a New row names (design D9; change `aggregate-libraries`
+/// design D4): the merged per-library episodes hold the stable item id, so a
+/// select names the same item the projection painted. An aggregate
+/// destination resolves only its checked members' shelves, so a row the
+/// checked set filtered out never resolves as current; a single library keeps
+/// the every-library merged list it has always resolved through.
 pub(in crate::gui_core::gui_library) fn shows_new_item(
+    app: &App,
     gui: &GuiClientState,
+    lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
+    let shelves = super::shows_aggregate::shelf_library_ids(app, gui, lib_idx);
     gui.shows_new
-        .values()
-        .flat_map(GuiSectionRequest::items)
+        .iter()
+        .filter(|(library_id, _)| {
+            super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
+        })
+        .flat_map(|(_, request)| request.items())
         .find(|item| item.id == item_id)
         .cloned()
 }
@@ -264,7 +273,7 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
             super::tv::select_tv_series(app, gui, lib_idx, row);
         }
         GuiLibraryView::New => {
-            if shows_new_item(gui, row).is_some() {
+            if shows_new_item(app, gui, lib_idx, row).is_some() {
                 app.stamp_navigation();
                 gui.shows_flat_selection = Some(row.to_owned());
             } else {
