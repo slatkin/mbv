@@ -28,7 +28,7 @@ const NUMBER_CELL_PX: f32 = 18.0;
 
 /// The title's tone and weight: the play state's look on a row that carries
 /// one, the level's own tone and weight otherwise.
-pub(super) fn title(
+pub(in crate::window::components::list) fn title(
     play: Option<&GuiHomeRowStateFrame>,
     level_tone: &str,
     level_weight: f32,
@@ -44,7 +44,7 @@ pub(super) fn title(
 
 /// The top-level row's title block: the title, its subtitle while it carries
 /// one, and its typed facts while it carries any.
-pub(super) fn flat_title_block(
+pub(in crate::window::components::list) fn flat_title_block(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
@@ -85,7 +85,7 @@ pub(super) fn flat_title_block(
 /// inset and the mono type the `Truncate` box inside it inherits. A row that
 /// carries a play state paints and measures its weight; a row that carries none
 /// keeps the leaf label's weight.
-pub(super) fn leaf_title(
+pub(in crate::window::components::list) fn leaf_title(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
@@ -111,7 +111,9 @@ pub(super) fn leaf_title(
 }
 
 /// A leaf row's number cell: the right-aligned ordinal before the title.
-pub(super) fn number_cell(cells: &GuiRowCellsFrame) -> Option<Element> {
+pub(in crate::window::components::list) fn number_cell(
+    cells: &GuiRowCellsFrame,
+) -> Option<Element> {
     let number = cells.number.as_ref().filter(|number| !number.is_empty())?;
     Some(rsx! {
         span {
@@ -127,7 +129,7 @@ pub(super) fn number_cell(cells: &GuiRowCellsFrame) -> Option<Element> {
 /// the stylesheet hides while the hover controls cover the text. A row that
 /// offers no control keeps the trail visible, so its text never steps aside for
 /// nothing.
-pub(super) fn trail_class(paints_actions: bool) -> &'static str {
+pub(in crate::window::components::list) fn trail_class(paints_actions: bool) -> &'static str {
     if paints_actions {
         "row-hover-trail flex-none font-mono tabular-nums"
     } else {
@@ -136,7 +138,7 @@ pub(super) fn trail_class(paints_actions: bool) -> &'static str {
 }
 
 /// A plain trailing text: the value at the row's tone.
-pub(super) fn plain_trail(
+pub(in crate::window::components::list) fn plain_trail(
     trailing: Option<&GuiMetaSegmentFrame>,
     tone: &str,
     class: &'static str,

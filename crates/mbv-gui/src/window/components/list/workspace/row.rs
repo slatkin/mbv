@@ -18,7 +18,8 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
-use crate::window::components::list::host::{role_name, row_fill, row_host_style};
+use crate::window::components::list::host::{row_fill, row_host_style};
+use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};

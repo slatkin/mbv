@@ -49,6 +49,9 @@ use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 
+mod branch;
+mod geometry;
+mod leaf;
 mod paint;
 mod rows;
 
@@ -147,8 +150,16 @@ impl RowExtra for TreeExtra {
 impl crate::window::components::list::private::Sealed for TreeExtra {}
 
 impl crate::window::components::list::private::RowPainter for TreeExtra {
-    fn paint_row(_paint: &LevelRow<'_, Self>) -> Option<Element> {
-        None
+    fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
+        match paint.row.role {
+            GuiRowRole::Branch => Some(branch::branch(paint)),
+            GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
+            GuiRowRole::Root
+            | GuiRowRole::Leaf
+            | GuiRowRole::Heading
+            | GuiRowRole::Spacer
+            | GuiRowRole::Field => None,
+        }
     }
 }
 

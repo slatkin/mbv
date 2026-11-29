@@ -1,76 +1,74 @@
-//! LIST BASE's leaf row (design D1, D3, D7; `gui-tree-row-roles`): a tree
-//! list's terminal row under a root — a Music track, a Shows episode, a
-//! Playlists item. The row paints one segment of its parent's leaf well: an
-//! outer strip in the group fill with the muted rail at its left edge, and the
-//! recessed well segment inside the strip, whose rounded corners, top shade, and
-//! bottom lip are the solid depth cues the brief's inner shadow falls back to
-//! (design D3, R1). The well segment is the hover host, so the pointer look
-//! lands on the row's own 28 px button.
+//! TREE's leaf row (design D1, D3, D7; `gui-tree-row-roles`): a tree list's
+//! terminal row under a root — a Music track, a Shows episode, a Playlists
+//! item. The row paints one segment of its parent's leaf well: an outer strip
+//! in the group fill with the muted rail at its left edge, and the recessed
+//! well segment inside the strip, whose rounded corners, top shade, and bottom
+//! lip are the solid depth cues the brief's inner shadow falls back to (design
+//! D3, R1). The well segment is the hover host, so the pointer look lands on
+//! the row's own 28 px button.
 //!
 //! Every fact the row paints is data: the neutral row the core minted, the
-//! window's [`RowState`], and the two subtree facts. The leaf's place in its
-//! run comes from the row's own [`TreeRowFacts::Leaf`], so the well's gaps, its
+//! window's row state, and the two subtree facts. The leaf's place in its run
+//! comes from the row's own [`TreeExtra::Item`], so the well's gaps, its
 //! corners, and its edge lines reach the paint without a second walk. The
-//! strip's height is the viewport's: it already holds the well's gaps
-//! ([`RowHeights`](super::super::viewport::RowHeights)), and the strip fills it
-//! with `box-sizing: border-box`, so the tail divider never changes the row
-//! height.
+//! strip's height is the viewport's: the row's extra height already holds the
+//! well's gaps, and the strip fills it with `box-sizing: border-box`, so the
+//! tail divider never changes the row height.
 //!
 //! A row that carries a play state derives its look from [`RowPlay`] and paints
 //! the one trailing cluster the hover controls hide together; a row that
 //! carries none paints the bare duration. The group's last row paints the
 //! divider its parent gave up (design D2).
+//!
+//! The tree level paints the row through its sealed `paint_row` hook, so the
+//! shared row host carries no tree look.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiRowKey;
-use crate::window::components::list::row::{RowExtra, TreeRowFacts, WellEdge};
-use crate::window::components::list::{ListRow, RowFill, RowState};
+use crate::window::components::list::host::{
+    NESTED_GAP_PX, ROW_PADDING_PX, cluster, face_class, leaf_title, number_cell, paints_actions,
+    plain_trail, row_fill, row_host_style, row_markers, row_rails, tail_border, title, trail_class,
+    trail_tone,
+};
+use crate::window::components::list::row::{LevelRow, WellEdge};
+use crate::window::components::list::{ListRow, RowExtra, RowFill};
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::canvas_var;
 
+use super::TreeExtra;
 use super::branch::SWATCH_X;
-use super::cells::{leaf_title, number_cell, plain_trail, title, trail_class};
-use super::{
-    NESTED_GAP_PX, ROW_PADDING_PX, RowHandlers, SubtreeFacts, cluster, face_class, paints_actions,
-    row_fill, row_host_style, row_markers, tail_border, trail_tone,
-};
+use super::geometry::TREE_LEAF_ROW_HEIGHT;
 
 /// The leaf well segment's left edge in the strip, in logical pixels (design
 /// D3): it aligns with the Branch swatch's left edge, so a branch and its
 /// leaves start their content on one line.
-pub(super) const WELL_X: f32 = SWATCH_X;
+const WELL_X: f32 = SWATCH_X;
 
 /// The gap the strip keeps between the well segment and its right edge, in
 /// logical pixels (design D3): the well stops short of the list's right edge.
-pub(super) const WELL_RIGHT_GAP_PX: f32 = 8.0;
+const WELL_RIGHT_GAP_PX: f32 = 8.0;
 
 /// The leaf well segment's corner radius, in logical pixels (design D6): the
 /// brief's 6 px, on the well's first and last rows' outer corners.
-pub(super) const WELL_RADIUS_PX: f32 = 6.0;
+const WELL_RADIUS_PX: f32 = 6.0;
 
 /// The height of every 1 px line the leaf well paints: the line between two
 /// leaf rows of one well (design D6) and the solid 1 px depth cues on the
 /// well's top and bottom edges (design D3).
 const WELL_RULE_PX: f32 = 1.0;
 
-/// The leaf row button's height, in logical pixels: the tree leaf's 28 px
-/// (`TREE_LEAF_ROW_HEIGHT` in `library/heights.rs`), which the button keeps
-/// whatever gaps the strip holds around it.
-const LEAF_BUTTON_PX: f32 = 28.0;
-
 /// A nested leaf row: the strip, the well segment, and the row's button inside
 /// it. A row that closes an open subtree paints the divider its parent gave up;
 /// the group rail follows the row's depth.
-pub(super) fn leaf<Extra: RowExtra>(
-    row: &ListRow<GuiRowKey, Extra>,
-    state: RowState,
-    subtree: SubtreeFacts,
-    reveal: Signal<Option<Event<MountedData>>>,
-    handlers: &RowHandlers,
-    actions: Option<Element>,
-) -> Element {
+pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
+    let row = paint.row;
+    let state = paint.state;
+    let subtree = paint.subtree;
+    let handlers = paint.handlers;
+    let mut reveal = paint.reveal;
+    let actions = paint.actions.clone();
     let well = well_edge(row);
 
     // The strip (design D3): the group's fill, the well's gaps as padding so
@@ -89,7 +87,7 @@ pub(super) fn leaf<Extra: RowExtra>(
     let radii = well_radii(well);
     let clips = well != WellEdge::Middle;
     let segment_style = format!(
-        "height: {LEAF_BUTTON_PX}px; box-sizing: border-box; border-radius: {radii}; background: {}; {}{}",
+        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; border-radius: {radii}; background: {}; {}{}",
         canvas_var("tree-well"),
         well_shade(well),
         well_lip(well)
@@ -133,15 +131,14 @@ pub(super) fn leaf<Extra: RowExtra>(
         WellEdge::Only | WellEdge::First => "0".to_owned(),
     };
     let button_style = format!(
-        "height: {LEAF_BUTTON_PX}px; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; border-top: {separator}; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; border-top: {separator}; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     let number = number_cell(&row.cells);
     let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
-    let rail = super::rails::row_rails(row.role, row.depth, subtree.shows_children);
+    let rail = row_rails(row.role, row.depth, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let row_class = face_class(row.expandable);
-    let mut reveal = reveal;
     let press = handlers.press;
     let double = handlers.double;
     let context = handlers.context;
@@ -180,12 +177,14 @@ pub(super) fn leaf<Extra: RowExtra>(
     }
 }
 
-/// The leaf's place in its painted run (design D3): the row's own tree facts,
-/// or `Only` on a leaf that carries none — a run of the row alone.
-fn well_edge<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>) -> WellEdge {
-    match row.extra.tree_facts() {
-        Some(TreeRowFacts::Leaf { well }) => well,
-        Some(TreeRowFacts::Branch { .. }) | None => WellEdge::Only,
+/// The leaf's place in its painted run (design D3): the row's own position
+/// fact, or `Only` on a leaf that carries none — a run of the row alone.
+fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
+    match &row.extra {
+        TreeExtra::Item {
+            well: Some(well), ..
+        } => *well,
+        TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
     }
 }
 

@@ -32,9 +32,9 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 - [ ] 3.1a Create `list/library/tree/geometry.rs` (branch 42, leaf 28, swatch size); point
   `list/library/heights.rs` at it. Verify: `rg -n "LEAF_BUTTON_PX|TREE_(BRANCH|LEAF)_ROW_HEIGHT"` prints
   only `geometry.rs` and its uses.
-- [ ] 3.1b Move `list/host/branch.rs` to `list/library/tree/branch.rs`, reading `geometry.rs` and
+- [x] 3.1b Move `list/host/branch.rs` to `list/library/tree/branch.rs`, reading `geometry.rs` and
   `TreeExtra`. Move `list/host/leaf.rs` to `list/library/tree/leaf.rs`. Keep `rails.rs` in `host/`.
-- [ ] 3.1c Fill `TreeExtra::paint_row` with the branch, leaf and root bodies. In `list/host.rs`
+- [x] 3.1c Fill `TreeExtra::paint_row` with the branch, leaf and root bodies. In `list/host.rs`
   delete the `depth == 0` and `role == Branch` arms; the `None` arm paints the shared flat body.
   Verify: `rg -n "GuiRowRole::Branch" list/host.rs list/host` prints nothing.
 

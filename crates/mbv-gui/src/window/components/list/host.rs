@@ -1,13 +1,17 @@
 //! LIST BASE's row host (design D3, D6, D7): the one painter of a list row.
 //!
-//! The host paints every row a level's source carries, by the row's role — a
-//! top-level or flat row (`Root`, and a `Leaf` at the top level), a nested
-//! parent (`Branch`), a nested leaf (`Leaf` below the top level), a `Heading`, a
-//! `Spacer`, and a `Field` draft row. It owns the cell layout (the art thumb,
-//! the number, the title, the subtitle, the typed facts, and the trailing
-//! text), the play mark through [`RowPlay`], the selection, marked, active, and
-//! striped fills, the divider, and the tree rails. A level's own cells paint
-//! through its [`RowExtra`], which the host composes inside the row.
+//! The host paints every row a level's source carries. A `Heading`, a `Spacer`,
+//! and a `Field` draft row paint the base's box. Every other role is a row that
+//! takes a press: the host builds the row's acts, hover controls, and paint
+//! facts, and asks the level's [`RowPainter::paint_row`]; a level that names no
+//! painter paints the shared flat body. The host owns the cell layout (the art
+//! thumb, the number, the title, the subtitle, the typed facts, and the
+//! trailing text), the play mark through [`RowPlay`], the selection, marked,
+//! active, and striped fills, the divider, the hover, and the acts. It owns no
+//! tree look: the tree level paints its rows through its own painter.
+//!
+//! A level's own cells paint through its [`RowExtra`], which the host composes
+//! inside the row.
 //!
 //! Every fact the host paints is data: the neutral row the core minted, the
 //! window's [`RowState`] (design D11), and the two subtree facts the shell
@@ -27,10 +31,8 @@
 //! action order. The row that is the list's cursor reveals itself through the
 //! window's one cursor reveal.
 
-mod branch;
 mod cells;
 mod hover_actions;
-mod leaf;
 mod rails;
 mod thumb;
 
@@ -44,7 +46,7 @@ use crate::bridge::intent::{GuiListAct, GuiPressMode};
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
-use crate::window::components::list::row::{LevelRow, RowFill, RowState};
+use crate::window::components::list::row::{LevelRow, RowFill, RowState, role_name};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
@@ -55,21 +57,22 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::canvas_var;
 
-pub(super) use rails::{SubtreeFacts, subtree_facts};
+// The shared parts a level's own painter reads: the cell layouts, the rail
+// painter, and the subtree facts the shell derives.
+pub(super) use cells::{leaf_title, number_cell, plain_trail, title, trail_class};
+pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
 
-use branch::branch;
-use cells::{flat_title_block, plain_trail, trail_class};
-use leaf::leaf;
+use cells::flat_title_block;
 
 /// The row box's left and right padding, in logical pixels (design D3).
-const ROW_PADDING_PX: f32 = 8.0;
+pub(super) const ROW_PADDING_PX: f32 = 8.0;
 
 /// The divider width under a row, in logical pixels (design D3). The colour is
 /// the `--list-row-divider` token.
-const ROW_DIVIDER_PX: f32 = 1.0;
+pub(super) const ROW_DIVIDER_PX: f32 = 1.0;
 
 /// The 1 px divider under a group's last row, or nothing on any other row.
-fn tail_border(subtree: SubtreeFacts) -> String {
+pub(super) fn tail_border(subtree: SubtreeFacts) -> String {
     if subtree.tail {
         format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
     } else {
@@ -81,7 +84,7 @@ fn tail_border(subtree: SubtreeFacts) -> String {
 const ROW_GAP_PX: f32 = 12.0;
 
 /// The gap between a nested row's parts, in logical pixels.
-const NESTED_GAP_PX: f32 = 8.0;
+pub(super) const NESTED_GAP_PX: f32 = 8.0;
 
 /// One row's host: the row's neutral facts, the window's state, the two subtree
 /// facts, the row's height, and the level's sender.
@@ -105,7 +108,10 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
         GuiRowRole::Spacer => spacer(),
         GuiRowRole::Heading => heading(&row.cells.title),
         GuiRowRole::Field => field(&row, subtree),
-        GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
+        // Every other role is a row that takes a press: the level paints it
+        // through its painter, and the shared flat body paints the row of a
+        // level that names no painter (gui-tree-row-neutral-heights D3).
+        _ => {
             // The three acts and the hover controls, shared by the level's own
             // painter and the base's two (design D3, D7): one construction,
             // whichever painter the level names.
@@ -124,14 +130,12 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 handlers: &handlers,
                 actions: actions.clone(),
                 ghost,
+                subtree,
+                reveal,
             };
             match Extra::paint_row(&paint) {
                 Some(painted) => painted,
-                None if row.depth == 0 => flat(&row, state, subtree, reveal, &handlers, actions),
-                None if row.role == GuiRowRole::Branch => {
-                    branch(&row, state, subtree, reveal, &handlers, actions)
-                }
-                None => leaf(&row, state, subtree, reveal, &handlers, actions),
+                None => flat(&row, state, subtree, reveal, &handlers, actions),
             }
         }
     }
@@ -360,7 +364,7 @@ fn press_mode(modifiers: Modifiers) -> GuiPressMode {
 /// The row's painted markers: its role, its open state as a tree parent, and a
 /// selection mark while the selection holds it. They name the row type in the
 /// painted structure; the pointer marker on the list item names the row's key.
-fn row_markers<Extra: RowExtra>(
+pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
 ) -> Vec<Attribute> {
@@ -384,21 +388,9 @@ fn row_markers<Extra: RowExtra>(
     attrs
 }
 
-/// The role's word in the painted structure.
-pub(super) fn role_name(role: GuiRowRole) -> &'static str {
-    match role {
-        GuiRowRole::Root => "root",
-        GuiRowRole::Branch => "branch",
-        GuiRowRole::Leaf => "leaf",
-        GuiRowRole::Heading => "heading",
-        GuiRowRole::Spacer => "spacer",
-        GuiRowRole::Field => "field",
-    }
-}
-
 /// The row button's classes: the hover face, and the clipping the pair of the
 /// row's own semantics needs.
-fn face_class(expandable: bool) -> &'static str {
+pub(super) fn face_class(expandable: bool) -> &'static str {
     if expandable {
         "row-hover-face relative flex w-full items-center"
     } else {
@@ -407,7 +399,7 @@ fn face_class(expandable: bool) -> &'static str {
 }
 
 /// Whether the row paints hover controls: any action or the toggle.
-fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
+pub(super) fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
     !actions.actions.is_empty() || actions.toggle
 }
 
@@ -433,7 +425,7 @@ pub(super) fn row_fill(state: RowState, nested: bool) -> String {
 
 /// The trailing text's tone (design D3, D4): the play state's trail tone on a
 /// played row, the muted tone otherwise.
-fn trail_tone(play: Option<RowPlay>) -> String {
+pub(super) fn trail_tone(play: Option<RowPlay>) -> String {
     play.and_then(RowPlay::trail_tone)
         .map_or_else(|| canvas_var("muted"), str::to_owned)
 }
@@ -444,7 +436,7 @@ fn trail_tone(play: Option<RowPlay>) -> String {
 /// the hover controls show. A row that carries no play state keeps the bare
 /// trailing text. `mark` is the mark the row paints, `None` while the row paints
 /// its own progress run in the mark's slot.
-fn cluster(
+pub(super) fn cluster(
     play: Option<RowPlay>,
     mark: Option<RowPlay>,
     class: &'static str,

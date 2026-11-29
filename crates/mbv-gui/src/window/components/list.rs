@@ -58,7 +58,7 @@ mod private {
 pub use caps::{ListCap, ListCaps};
 pub use library::{LibraryListView, LibraryTreeView};
 pub use queue::QueueView;
-pub use row::{ListRow, RowExtra, RowFill, RowState, painted_state, role_takes_press};
+pub use row::{ListRow, RowExtra, RowFill, RowState, painted_state, role_name, role_takes_press};
 pub use sink::ListSink;
 pub use source::ListSource;
 pub use workspace::WorkspaceView;

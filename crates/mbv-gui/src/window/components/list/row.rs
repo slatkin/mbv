@@ -10,14 +10,14 @@
 
 use std::fmt::Debug;
 
-use dioxus_native::prelude::Element;
+use dioxus_native::prelude::{Element, Event, MountedData, Signal};
 
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
     GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
 };
 
-use super::host::RowHandlers;
+use super::host::{RowHandlers, SubtreeFacts};
 use super::private;
 use super::{ListCap, ListCaps};
 
@@ -43,6 +43,12 @@ pub struct LevelRow<'a, Extra: RowExtra> {
     /// (design D9, D10): a level whose ghost keeps its own cells paints from
     /// this fact, and every other paint keeps the row's look.
     pub ghost: bool,
+    /// What the rows' depths say about the row (design D3): whether it closes
+    /// an open subtree and whether it is an open parent that shows children.
+    pub(super) subtree: SubtreeFacts,
+    /// The list's one cursor reveal: a row that is the list's cursor mounts
+    /// itself into it.
+    pub(super) reveal: Signal<Option<Event<MountedData>>>,
 }
 
 /// A leaf's place in its painted run (design D3): `Only` is a run of one,
@@ -289,6 +295,20 @@ pub fn painted_state<Key, Extra>(
         }
     } else {
         state
+    }
+}
+
+/// The role's word in the painted structure: the `data-list-row` marker every
+/// row carries.
+#[must_use]
+pub fn role_name(role: GuiRowRole) -> &'static str {
+    match role {
+        GuiRowRole::Root => "root",
+        GuiRowRole::Branch => "branch",
+        GuiRowRole::Leaf => "leaf",
+        GuiRowRole::Heading => "heading",
+        GuiRowRole::Spacer => "spacer",
+        GuiRowRole::Field => "field",
     }
 }
 
