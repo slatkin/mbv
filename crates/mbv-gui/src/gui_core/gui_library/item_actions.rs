@@ -6,6 +6,7 @@
 //! hands it both (design D4): the item lookups the projections also read stay
 //! free functions, so no caller needs a GUI core for a plain read.
 
+use mbv_client_core::PlayOrigin;
 use mbv_emby_model::EmbyItem;
 use mbv_queue::FeedEntry;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
@@ -287,7 +288,7 @@ pub(in crate::gui_core::gui_library) fn play_library_item(
         else {
             return;
         };
-        app.play_folder_gated(&item.id, ct, Some(lib_idx));
+        app.play_folder_gated(&item.id, ct, PlayOrigin::Library(lib_idx));
         return;
     }
     if !is_playable(&item) {
@@ -302,7 +303,7 @@ pub(in crate::gui_core::gui_library) fn play_library_item(
             tracks,
             start_idx,
             mbv_queue::QueueSource::Album,
-            Some(lib_idx),
+            PlayOrigin::Library(lib_idx),
         );
         return;
     }

@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 #[cfg(test)]
@@ -157,7 +158,7 @@ impl App {
         items: Vec<EmbyItem>,
         start_idx: usize,
         queue_source: mbv_queue::QueueSource,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         if self.player.is_remote_disconnected() {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
@@ -221,7 +222,7 @@ impl App {
     /// `origin_lib` is the library the item was reached through, when the
     /// caller knows it (`aggregate-libraries` design D7); `None` keeps the
     /// nav-context resolution.
-    pub(in crate::app) fn play_item(&mut self, item: EmbyItem, origin_lib: Option<usize>) {
+    pub(in crate::app) fn play_item(&mut self, item: EmbyItem, origin_lib: PlayOrigin) {
         if self.player.is_remote_disconnected() {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
             return;

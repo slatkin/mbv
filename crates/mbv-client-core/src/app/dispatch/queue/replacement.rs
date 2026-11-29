@@ -1,4 +1,5 @@
 use super::{App, PanelFocus, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep};
+use crate::app::PlayOrigin;
 use crate::app::SidebarId;
 
 impl App {
@@ -49,7 +50,7 @@ impl App {
         &mut self,
         action: PendingQueueAction,
         prep: RoutedReplacementPrep,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         let PendingQueueAction::PlayItems {
             items,

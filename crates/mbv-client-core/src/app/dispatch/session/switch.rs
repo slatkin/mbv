@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, QueueView, SuspendedLocalSession};
 use mbv_ctrl::player::PlayerEvent;
@@ -418,7 +419,7 @@ impl App {
     pub(in crate::app) fn apply_route_for_playback(
         &mut self,
         item: &mbv_emby_model::EmbyItem,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         match self.resolve_route_for_play(item, origin_lib) {
             Some((name, endpoint)) => self.apply_resolved_playback_route(item, &name, &endpoint),

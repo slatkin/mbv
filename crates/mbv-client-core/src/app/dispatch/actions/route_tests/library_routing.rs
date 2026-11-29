@@ -78,7 +78,7 @@ fn play_route_follows_the_items_own_library(
     let mut item = make_item("Song", "Audio");
     item.id = "song-b".into();
 
-    let resolved = app.resolve_route_for_play(&item, Some(1));
+    let resolved = app.resolve_route_for_play(&item, PlayOrigin::Library(1));
 
     assert_eq!(
         resolved
@@ -110,7 +110,7 @@ fn playing_an_album_routes_from_its_own_member_library() {
     CONNECTED_ENDPOINTS.lock().unwrap().clear();
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
 
-    app.play_folder_gated("alb-b", "music".into(), Some(1));
+    app.play_folder_gated("alb-b", "music".into(), PlayOrigin::Library(1));
 
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
     assert_eq!(
@@ -189,7 +189,7 @@ fn play_item_submits_selected_item_to_direct_remote_owner() {
 
     let mut selected = make_item("Selected", "Movie");
     selected.id = "selected-id".into();
-    app.play_item(selected, None);
+    app.play_item(selected, PlayOrigin::NavContext);
 
     let mut replacement = None;
     for command in command_rx.try_iter() {
@@ -435,7 +435,7 @@ fn a_cold_local_play_initiates_its_library_route() {
     CONNECTED_ENDPOINTS.lock().unwrap().clear();
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
 
-    app.play_item(make_item("Song", "Audio"), Some(0));
+    app.play_item(make_item("Song", "Audio"), PlayOrigin::Library(0));
 
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
     assert_eq!(
@@ -463,7 +463,7 @@ fn a_direct_remote_attachment_bypasses_library_routing() {
     CONNECTED_ENDPOINTS.lock().unwrap().clear();
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
 
-    app.play_item(make_item("Song", "Audio"), Some(0));
+    app.play_item(make_item("Song", "Audio"), PlayOrigin::Library(0));
 
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
     assert!(

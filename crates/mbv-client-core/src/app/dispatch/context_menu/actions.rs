@@ -1,5 +1,6 @@
 pub(in crate::app) mod emby_writes;
 
+use crate::app::PlayOrigin;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{
@@ -128,7 +129,10 @@ impl App {
                         start_idx: 0,
                         source: mbv_queue::QueueSource::Unknown,
                     },
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection, lib_idx),
+                    ReplacementExecutor::Routed(
+                        RoutedReplacementPrep::Selection,
+                        PlayOrigin::from_library(lib_idx),
+                    ),
                 );
                 None
             }
@@ -140,7 +144,10 @@ impl App {
                         start_idx: 0,
                         source: mbv_queue::QueueSource::Shuffle,
                     },
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection, lib_idx),
+                    ReplacementExecutor::Routed(
+                        RoutedReplacementPrep::Selection,
+                        PlayOrigin::from_library(lib_idx),
+                    ),
                 );
                 None
             }
@@ -230,7 +237,7 @@ impl App {
                     .map(|index| self.libs[index].library.collection_type.clone())
                     .unwrap_or_default();
                 // Replacement and its save remain gated by confirmation (D4).
-                self.play_folder(&id, collection_type, lib_idx);
+                self.play_folder(&id, collection_type, PlayOrigin::from_library(lib_idx));
                 None
             }
             Some(ContextAction::ShuffleFolder(id)) => {

@@ -8,6 +8,7 @@
 //! entangled with the same suspend/restore machinery the Sessions-panel
 //! direct-remote path uses).
 
+use crate::app::PlayOrigin;
 use crate::app::{App, Duration, Instant, PanelFocus};
 #[cfg(test)]
 use mbv_emby_model::test_support::make_item;
@@ -248,10 +249,10 @@ impl App {
     pub(in crate::app) fn resolve_route_for_play(
         &mut self,
         item: &mbv_emby_model::EmbyItem,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) -> Option<(String, mbv_remote_player::DaemonEndpoint)> {
         tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.feeds_tab_pos()), "route resolution");
-        if let Some(lib_idx) = origin_lib {
+        if let PlayOrigin::Library(lib_idx) = origin_lib {
             return self.resolve_library_play_route(item, lib_idx);
         }
         if matches!(self.effective_panel_focus(), PanelFocus::Queue) {
@@ -396,7 +397,10 @@ mod tests {
         let mut item = make_item("Song", "Audio");
         item.id = "song-1".to_string();
 
-        assert_eq!(app.resolve_route_for_play(&item, None), None);
+        assert_eq!(
+            app.resolve_route_for_play(&item, PlayOrigin::NavContext),
+            None
+        );
     }
 
     #[test]
@@ -460,7 +464,10 @@ mod tests {
         item.id = "song-1".to_string();
 
         // Local queue: no route to keep.
-        assert_eq!(app.resolve_route_for_play(&item, None), None);
+        assert_eq!(
+            app.resolve_route_for_play(&item, PlayOrigin::NavContext),
+            None
+        );
 
         // Already routed: the Queue tab must not clear or re-resolve the
         // route out from under an in-progress routed queue.
@@ -468,7 +475,7 @@ mod tests {
             .insert("music".to_string(), "tcp://127.0.0.1:9000".to_string());
         app.active_route = Some("music".to_string());
         let resolved = app
-            .resolve_route_for_play(&item, None)
+            .resolve_route_for_play(&item, PlayOrigin::NavContext)
             .map(|(name, _)| name);
 
         assert_eq!(resolved, Some("music".to_string()));

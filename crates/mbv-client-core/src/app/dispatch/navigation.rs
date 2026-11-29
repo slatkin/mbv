@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::{
     App, BrowseLevel, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep,
 };
@@ -20,7 +21,7 @@ impl App {
     pub fn play_or_activate_lib_item(&mut self, lib_idx: usize, item: EmbyItem) {
         if item.is_folder {
             let ct = self.libs[lib_idx].library.collection_type.clone();
-            self.play_folder(&item.id.clone(), ct, Some(lib_idx));
+            self.play_folder(&item.id.clone(), ct, PlayOrigin::Library(lib_idx));
         } else {
             self.select_item(lib_idx, item);
         }
@@ -37,7 +38,7 @@ impl App {
             if self.play_autoloaded_siblings(lib_idx, &fresh) {
                 return;
             }
-            self.play_item(fresh, Some(lib_idx));
+            self.play_item(fresh, PlayOrigin::Library(lib_idx));
         }
     }
 
@@ -125,12 +126,12 @@ impl App {
                 &season_id,
                 &episode,
                 mbv_queue::QueueSource::Series,
-                None,
+                PlayOrigin::NavContext,
             )
         {
             return;
         }
-        self.play_item(episode, None);
+        self.play_item(episode, PlayOrigin::NavContext);
     }
 
     /// The season that holds `episode`, resolved from the cached series
@@ -163,7 +164,12 @@ impl App {
         };
         let queue_source = self.playback_queue().source().clone();
         if let Some(parent_id) = browse_parent.as_deref()
-            && self.play_autoloaded_children(parent_id, fresh, queue_source.clone(), Some(lib_idx))
+            && self.play_autoloaded_children(
+                parent_id,
+                fresh,
+                queue_source.clone(),
+                PlayOrigin::Library(lib_idx),
+            )
         {
             return true;
         }
@@ -172,7 +178,7 @@ impl App {
         if browse_parent.as_deref() == Some(fresh.parent_id.as_str()) {
             return false;
         }
-        self.play_autoloaded_containing_folder(fresh, queue_source, Some(lib_idx))
+        self.play_autoloaded_containing_folder(fresh, queue_source, PlayOrigin::Library(lib_idx))
     }
 
     /// Queue the direct playable children of the folder `fresh` names as its
@@ -187,7 +193,7 @@ impl App {
         &mut self,
         fresh: &EmbyItem,
         queue_source: mbv_queue::QueueSource,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) -> bool {
         if fresh.parent_id.is_empty() {
             return false;
@@ -215,7 +221,7 @@ impl App {
         parent_id: &str,
         fresh: &EmbyItem,
         queue_source: mbv_queue::QueueSource,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) -> bool {
         if !self.config.lock().unwrap().autoload {
             return false;
@@ -328,7 +334,7 @@ impl App {
         &mut self,
         tracks: Vec<EmbyItem>,
         start_idx: usize,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) -> bool {
         if self.emby_snapshot().is_none() {
             self.flash("Emby is unavailable".into(), ToastSeverity::Warning);
@@ -354,7 +360,7 @@ impl App {
         else {
             return false;
         };
-        self.replace_and_route_album_queue(tracks, start_idx, None)
+        self.replace_and_route_album_queue(tracks, start_idx, PlayOrigin::NavContext)
     }
 
     /// The shared track-resolution sequence behind both `grouped_track_play_action`
@@ -383,7 +389,7 @@ impl App {
     /// artist-detail projection; this method deliberately reuses the existing
     /// Album queue source and routed playback executor.
     pub fn play_artist_tracks(&mut self, tracks: Vec<EmbyItem>, start_idx: usize) -> bool {
-        self.play_artist_tracks_routed(tracks, start_idx, None)
+        self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::NavContext)
     }
 
     /// [`App::play_artist_tracks`] for an aggregate destination
@@ -396,14 +402,14 @@ impl App {
         tracks: Vec<EmbyItem>,
         start_idx: usize,
     ) -> bool {
-        self.play_artist_tracks_routed(tracks, start_idx, Some(lib_idx))
+        self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx))
     }
 
     fn play_artist_tracks_routed(
         &mut self,
         tracks: Vec<EmbyItem>,
         start_idx: usize,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) -> bool {
         if tracks.is_empty() || start_idx >= tracks.len() {
             return false;

@@ -1,6 +1,7 @@
 //! Shell-invoked mouse effect handlers for migrated interactive surfaces.
 
 use crate::app::App;
+use crate::app::PlayOrigin;
 use crate::app::dispatch::action::AppCommand;
 use mbv_ctrl::player::PlayerCommand;
 use mbv_emby_model::EmbyItem;
@@ -200,7 +201,7 @@ impl App {
             // the owner emits `TvOpenUpcomingSeries` for them.
             let item = self.resolve_tv_episode_target(lib_idx, &target);
             if let Some(item) = item.filter(|item| item.item_type == "Episode") {
-                self.play_item(item, None);
+                self.play_item(item, PlayOrigin::NavContext);
             }
         }
     }

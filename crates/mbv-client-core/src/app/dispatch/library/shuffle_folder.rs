@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep};
 use mbv_emby_model::EmbyItem;
@@ -66,7 +67,7 @@ impl App {
     ///
     /// Panics when the Emby client lock is poisoned.
     pub fn play_music_albums(&mut self, albums: Vec<EmbyItem>, shuffle: bool) {
-        self.play_music_albums_routed(albums, shuffle, None);
+        self.play_music_albums_routed(albums, shuffle, PlayOrigin::NavContext);
     }
 
     /// [`App::play_music_albums`] for an aggregate destination
@@ -79,14 +80,14 @@ impl App {
         albums: Vec<EmbyItem>,
         shuffle: bool,
     ) {
-        self.play_music_albums_routed(albums, shuffle, Some(lib_idx));
+        self.play_music_albums_routed(albums, shuffle, PlayOrigin::Library(lib_idx));
     }
 
     fn play_music_albums_routed(
         &mut self,
         albums: Vec<EmbyItem>,
         shuffle: bool,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         let Some(client) = self.emby_client() else {
             self.flash(
@@ -158,7 +159,7 @@ impl App {
         } else {
             mbv_queue::QueueSource::Album
         };
-        self.play_items_routed(tracks, 0, source, None);
+        self.play_items_routed(tracks, 0, source, PlayOrigin::NavContext);
     }
 
     /// `collection_type` is the source library's Emby collection type; it
@@ -168,7 +169,7 @@ impl App {
         &mut self,
         folder_id: &str,
         collection_type: String,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         self.play_folder_gated(folder_id, collection_type, origin_lib);
     }
@@ -184,7 +185,7 @@ impl App {
         &mut self,
         folder_id: &str,
         collection_type: String,
-        origin_lib: Option<usize>,
+        origin_lib: PlayOrigin,
     ) {
         let Some(client) = self.emby_client() else {
             self.flash(
@@ -276,7 +277,7 @@ impl App {
                     },
                     ReplacementExecutor::Routed(
                         RoutedReplacementPrep::ShuffleFolder,
-                        Some(lib_idx),
+                        PlayOrigin::Library(lib_idx),
                     ),
                 );
             }
