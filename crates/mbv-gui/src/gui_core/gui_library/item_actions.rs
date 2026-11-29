@@ -140,6 +140,9 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
         }
         return;
     }
+    // The pick lives on the destination's lead, which the Music projection
+    // reads; an aggregate's album belongs to a member that may not be the lead.
+    let lib_idx = super::aggregate::destination_of(app, lib_idx).unwrap_or(lib_idx);
     gui.music_artist_pages.remove(&lib_idx);
     let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),

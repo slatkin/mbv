@@ -530,3 +530,30 @@ fn a_track_row_resolves_in_its_albums_member_library() {
         "the track's album decides the member library, not the navigation tab"
     );
 }
+
+/// A press on an album of a non-lead member picks it in the aggregate
+/// destination's Hero: the pick keys on the destination's lead, which the
+/// projection reads, never on the member the album lives in.
+#[test]
+fn pressing_a_non_lead_members_album_heroes_it() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_aggregate_albums(
+        vec![stored_album("alb-a", "Member A Album", "Artist A", 1980)],
+        vec![stored_album("alb-b", "Member B Album", "Artist B", 1990)],
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ShowDetail {
+            item_id: "alb-b".into(),
+        },
+    );
+
+    let picked = gui_music_projection(&mut app, 0)
+        .hero
+        .and_then(|hero| match hero.subject {
+            GuiMusicHeroSubject::Album(album) => Some(album.album_id),
+            GuiMusicHeroSubject::Artist(_) => None,
+        });
+    assert_eq!(picked, Some("alb-b".to_string()));
+}
