@@ -13,10 +13,7 @@ use std::sync::Arc;
 
 use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
-use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
-};
+use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -33,6 +30,7 @@ use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::SectionRef;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// The press's origin, in the window's logical points.
 const ORIGIN: DragPoint = DragPoint { x: 100.0, y: 50.0 };
@@ -379,54 +377,6 @@ struct DragList {
     gesture: DragGesture,
 }
 
-/// The pointer event the shell builds for `x`/`y` in client coordinates, with
-/// the button `buttons` says is held.
-fn pointer(kind: BlitzPointerKind, x: f32, y: f32, buttons: MouseEventButtons) -> UiEvent {
-    let coords = PointerCoords {
-        page_x: x,
-        page_y: y,
-        screen_x: x,
-        screen_y: y,
-        client_x: x,
-        client_y: y,
-    };
-    let event = BlitzPointerEvent {
-        id: BlitzPointerId::mouse(),
-        is_primary: true,
-        coords,
-        button: MouseEventButton::Main,
-        buttons,
-        mods: Modifiers::default(),
-        details: PointerDetails::default(),
-        element: Point::default(),
-        active_pointers: Arc::default(),
-    };
-    match kind {
-        BlitzPointerKind::Move => UiEvent::PointerMove(event),
-        BlitzPointerKind::Down => UiEvent::PointerDown(event),
-        BlitzPointerKind::Up => UiEvent::PointerUp(event),
-    }
-}
-
-/// The pointer kind one step of a press carries.
-#[derive(Clone, Copy)]
-enum BlitzPointerKind {
-    Move,
-    Down,
-    Up,
-}
-
-/// Poll the document until its pending renders and effects have landed (a
-/// fixed poll count with a tripwire: never an unbounded wait).
-fn poll_until_idle(doc: &mut DioxusDocument) {
-    for _ in 0..8 {
-        if !doc.poll(None) {
-            return;
-        }
-    }
-    panic!("document did not become idle");
-}
-
 /// The mounted list, laid out with its scroller measured.
 fn built_list() -> DragList {
     let sent: Rc<RefCell<Vec<GuiListIntent>>> = Rc::new(RefCell::new(Vec::new()));
@@ -495,38 +445,26 @@ impl DragList {
 
     /// The pointer's hover motion to `x`/`y`, with no button held.
     fn move_to(&mut self, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer(
-            BlitzPointerKind::Move,
-            x,
-            y,
-            MouseEventButtons::None,
-        ));
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
     }
 
     /// The pointer's motion to `x`/`y` with the primary button held.
     fn drag_to(&mut self, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer(
-            BlitzPointerKind::Move,
-            x,
-            y,
-            MouseEventButtons::Primary,
-        ));
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::Primary));
     }
 
     /// The press at `x`/`y`.
     fn press(&mut self, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer(
-            BlitzPointerKind::Down,
-            x,
-            y,
-            MouseEventButtons::Primary,
-        ));
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
     }
 
     /// The release at `x`/`y`.
     fn release(&mut self, x: f32, y: f32) {
         self.doc
-            .handle_ui_event(pointer(BlitzPointerKind::Up, x, y, MouseEventButtons::None));
+            .handle_ui_event(pointer(PointerKind::Up, x, y, MouseEventButtons::None));
     }
 
     /// Let the pending renders, effects, and tasks land.

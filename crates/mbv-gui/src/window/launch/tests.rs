@@ -4,14 +4,10 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use blitz_dom::Document as _;
 use blitz_dom::LocalName;
-use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
-};
+use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -20,6 +16,7 @@ use crate::bridge::frame::list::GuiListId;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 use super::{focus_within, restore_root_focus};
 
@@ -69,43 +66,6 @@ fn node_of(doc: &DioxusDocument, selector: &str) -> blitz_dom::NodeId {
         .unwrap_or_else(|| panic!("the fixture paints {selector}"))
 }
 
-/// The pointer event the shell builds for `x`/`y` in client coordinates, with
-/// the button `buttons` says is held.
-fn pointer(kind: BlitzPointerKind, x: f32, y: f32, buttons: MouseEventButtons) -> UiEvent {
-    let coords = PointerCoords {
-        page_x: x,
-        page_y: y,
-        screen_x: x,
-        screen_y: y,
-        client_x: x,
-        client_y: y,
-    };
-    let event = BlitzPointerEvent {
-        id: BlitzPointerId::mouse(),
-        is_primary: true,
-        coords,
-        button: MouseEventButton::Main,
-        buttons,
-        mods: Modifiers::default(),
-        details: PointerDetails::default(),
-        element: Point::default(),
-        active_pointers: Arc::default(),
-    };
-    match kind {
-        BlitzPointerKind::Move => UiEvent::PointerMove(event),
-        BlitzPointerKind::Down => UiEvent::PointerDown(event),
-        BlitzPointerKind::Up => UiEvent::PointerUp(event),
-    }
-}
-
-/// The pointer kind one step of a press-and-release carries.
-#[derive(Clone, Copy)]
-enum BlitzPointerKind {
-    Move,
-    Down,
-    Up,
-}
-
 /// One press and release on `node`, as the shell delivers a click.
 fn click(doc: &mut DioxusDocument, node: blitz_dom::NodeId) {
     let rect = doc
@@ -114,19 +74,9 @@ fn click(doc: &mut DioxusDocument, node: blitz_dom::NodeId) {
         .expect("the node is laid out");
     let x = f32_from_f64(rect.x + rect.width / 2.0);
     let y = f32_from_f64(rect.y + rect.height / 2.0);
-    doc.handle_ui_event(pointer(
-        BlitzPointerKind::Move,
-        x,
-        y,
-        MouseEventButtons::None,
-    ));
-    doc.handle_ui_event(pointer(
-        BlitzPointerKind::Down,
-        x,
-        y,
-        MouseEventButtons::Primary,
-    ));
-    doc.handle_ui_event(pointer(BlitzPointerKind::Up, x, y, MouseEventButtons::None));
+    doc.handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+    doc.handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
+    doc.handle_ui_event(pointer(PointerKind::Up, x, y, MouseEventButtons::None));
 }
 
 /// Contract (D8): a click on a queue row does not cost the window its
@@ -233,17 +183,6 @@ fn store_document(store: PointerTargetStore, renders: Rc<Cell<usize>>) -> Dioxus
     doc.initial_build();
     poll_until_idle(&mut doc);
     doc
-}
-
-/// Poll the document until its pending renders and effects have landed (a
-/// fixed poll count with a tripwire: never an unbounded wait).
-fn poll_until_idle(doc: &mut DioxusDocument) {
-    for _ in 0..8 {
-        if !doc.poll(None) {
-            return;
-        }
-    }
-    panic!("document did not become idle");
 }
 
 /// Contract (`gui-pointer-target-interaction` 3.2): the launch copy writes the

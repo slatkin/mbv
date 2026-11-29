@@ -39,6 +39,7 @@ use crate::window::layout::use_layout_reporter;
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::{SectionRef, Sections};
+use crate::window::test_fixture::poll_until_idle;
 
 pub(super) const SECOND: i64 = 10_000_000;
 
@@ -380,12 +381,7 @@ impl Fixture {
     /// Poll the document until the effects have run and their re-renders
     /// landed (a fixed poll count with a tripwire: never an unbounded wait).
     pub(super) fn poll_until_idle(&mut self) {
-        for _ in 0..8 {
-            if !self.doc.poll(None) {
-                return;
-            }
-        }
-        panic!("document did not become idle");
+        poll_until_idle(&mut self.doc);
     }
 
     /// Run `f` inside the document's runtime, as the drain task does: a

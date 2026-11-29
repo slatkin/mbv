@@ -13,10 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use blitz_dom::Document as _;
-use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
-};
+use blitz_traits::events::{MouseEventButtons, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
@@ -29,6 +26,7 @@ use crate::bridge::layout::LayoutSize;
 use crate::window::input::f32_from_f64;
 use crate::window::panel::{GuiPanelState, panel_state};
 use crate::window::resize::PanelWidthsStore;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// A container tall enough for the expanded artboard, so the size picks no
 /// state and only the toggles do.
@@ -98,12 +96,7 @@ struct Fixture {
 
 impl Fixture {
     fn poll_until_idle(&mut self) {
-        for _ in 0..8 {
-            if !self.doc.poll(None) {
-                return;
-            }
-        }
-        panic!("document did not become idle");
+        poll_until_idle(&mut self.doc);
     }
 
     /// The divider band's centre, in the window's logical pixels.
@@ -136,45 +129,14 @@ impl Fixture {
     }
 }
 
-/// The pointer kind one step of the drag carries.
-#[derive(Clone, Copy)]
-enum PointerKind {
-    Move,
-    Down,
-    Up,
-}
-
 /// The pointer event the shell builds for `x`/`y`, with the button the kind
 /// says is held.
 fn pointer_event(kind: PointerKind, x: f32, y: f32) -> UiEvent {
-    let coords = PointerCoords {
-        page_x: x,
-        page_y: y,
-        screen_x: x,
-        screen_y: y,
-        client_x: x,
-        client_y: y,
-    };
     let buttons = match kind {
         PointerKind::Move | PointerKind::Up => MouseEventButtons::None,
         PointerKind::Down => MouseEventButtons::Primary,
     };
-    let event = BlitzPointerEvent {
-        id: BlitzPointerId::mouse(),
-        is_primary: true,
-        coords,
-        button: MouseEventButton::Main,
-        buttons,
-        mods: Modifiers::default(),
-        details: PointerDetails::default(),
-        element: Point::default(),
-        active_pointers: Arc::default(),
-    };
-    match kind {
-        PointerKind::Move => UiEvent::PointerMove(event),
-        PointerKind::Down => UiEvent::PointerDown(event),
-        PointerKind::Up => UiEvent::PointerUp(event),
-    }
+    pointer(kind, x, y, buttons)
 }
 
 /// One mounted divider on a container of the fixture's width.

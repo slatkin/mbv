@@ -15,10 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use blitz_dom::Document as _;
-use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
-};
+use blitz_traits::events::{MouseEventButtons, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
@@ -40,6 +37,7 @@ use crate::window::components::gesture::DragGesture;
 use crate::window::input::f32_from_f64;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::Sections;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// One second in Emby ticks (`mbv_emby_model::TICKS_PER_SECOND`).
 const SECOND: i64 = 10_000_000;
@@ -159,12 +157,7 @@ impl Fixture {
     /// Poll the document until the effects have run and their re-renders
     /// landed.
     fn poll_until_idle(&mut self) {
-        for _ in 0..8 {
-            if !self.doc.poll(None) {
-                return;
-            }
-        }
-        panic!("document did not become idle");
+        poll_until_idle(&mut self.doc);
     }
 
     /// Write the `playback` section, as the drain task would, and let the
@@ -207,8 +200,8 @@ impl Fixture {
     }
 
     /// Dispatch one Blitz pointer event at `x`/`y`.
-    fn pointer(&mut self, kind: BlitzPointerKind, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer(kind, x, y));
+    fn pointer(&mut self, kind: PointerKind, x: f32, y: f32) {
+        self.doc.handle_ui_event(pointer_event(kind, x, y));
     }
 
     /// The inputs the core channel has received so far.
@@ -217,45 +210,14 @@ impl Fixture {
     }
 }
 
-/// The pointer kind one step of the mounted drag carries.
-#[derive(Clone, Copy)]
-enum BlitzPointerKind {
-    Move,
-    Down,
-    Up,
-}
-
 /// The pointer event the shell builds for `x`/`y`, with the button the kind
 /// says is held.
-fn pointer(kind: BlitzPointerKind, x: f32, y: f32) -> UiEvent {
-    let coords = PointerCoords {
-        page_x: x,
-        page_y: y,
-        screen_x: x,
-        screen_y: y,
-        client_x: x,
-        client_y: y,
-    };
+fn pointer_event(kind: PointerKind, x: f32, y: f32) -> UiEvent {
     let buttons = match kind {
-        BlitzPointerKind::Move | BlitzPointerKind::Up => MouseEventButtons::None,
-        BlitzPointerKind::Down => MouseEventButtons::Primary,
+        PointerKind::Move | PointerKind::Up => MouseEventButtons::None,
+        PointerKind::Down => MouseEventButtons::Primary,
     };
-    let event = BlitzPointerEvent {
-        id: BlitzPointerId::mouse(),
-        is_primary: true,
-        coords,
-        button: MouseEventButton::Main,
-        buttons,
-        mods: Modifiers::default(),
-        details: PointerDetails::default(),
-        element: Point::default(),
-        active_pointers: Arc::default(),
-    };
-    match kind {
-        BlitzPointerKind::Move => UiEvent::PointerMove(event),
-        BlitzPointerKind::Down => UiEvent::PointerDown(event),
-        BlitzPointerKind::Up => UiEvent::PointerUp(event),
-    }
+    pointer(kind, x, y, buttons)
 }
 
 fn built() -> Fixture {
@@ -379,10 +341,10 @@ fn a_drag_off_the_bar_seeks_only_at_the_press() {
     let centre_x = x + width / 2.0;
     let centre_y = y + height / 2.0;
 
-    fixture.pointer(BlitzPointerKind::Down, centre_x, centre_y);
+    fixture.pointer(PointerKind::Down, centre_x, centre_y);
     fixture.poll_until_idle();
-    fixture.pointer(BlitzPointerKind::Move, x + width + 40.0, centre_y);
-    fixture.pointer(BlitzPointerKind::Up, x + width + 40.0, centre_y);
+    fixture.pointer(PointerKind::Move, x + width + 40.0, centre_y);
+    fixture.pointer(PointerKind::Up, x + width + 40.0, centre_y);
     fixture.poll_until_idle();
 
     let inputs = fixture.inputs();
