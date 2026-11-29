@@ -4,13 +4,13 @@
 
 ### Requirement: Library lists and Workspace tables paint through shared parts
 
-The Library's pills, the Hero's fact pills, letter headings, scrollers, Workspace tables, and Hero action buttons SHALL each have one painter that every destination in scope uses. Every Library list row and every Playlists screen row SHALL paint through one of three row parts, the flat row, the branch row, or the leaf row, and no list SHALL paint a row of its own. A row SHALL have one of three levels, and every row of one level SHALL look the same in every list, with the look of that level in the Music list:
+The Library's pills, the Hero's fact pills, letter headings, scrollers, Workspace tables, and Hero action buttons SHALL each have one painter that every destination in scope uses. Every list of data in the GUI (each Library list, the Playlists tree, the Queue, and each Hero Workspace table, the Music artist page included) SHALL paint through the one list component, and no list SHALL paint a row of its own. A Library list row and a Playlists row SHALL have one of three levels, and every row of one level SHALL look the same in every list, with the look of that level in the Music list:
 
 - A top-level row (the Music artist row's look) is every row of a flat list and the top-level row of every tree list (a Music artist, a Shows series, a Playlists playlist). It SHALL paint through the flat row, with its art thumb (`library-row-artwork`) when the item has art.
-- A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint through the branch row.
-- A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint through the leaf row.
+- A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
+- A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
-A destination SHALL supply the row's data, its state, its hook prefix, and its handlers, and SHALL NOT supply or restate the row's look. The list row parts and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a header row, a number cell, a title, a duration, and a progress run. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row.
+A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a header row, a number cell, a title, a duration, and a progress run. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album labels SHALL be heading rows of its Workspace table, which no press selects.
 
 #### Scenario: A list row looks the same in every destination
 
@@ -25,8 +25,14 @@ A destination SHALL supply the row's data, its state, its hook prefix, and its h
 #### Scenario: A nested row keeps its look
 
 - **WHEN** a Shows season row, a Shows episode row, or a Playlists item row paints
-- **THEN** a season paints through the branch row and an episode or a Playlists item paints through the leaf row, each without a thumb
+- **THEN** a season paints as the branch row and an episode or a Playlists item paints as the leaf row, each without a thumb
 - **AND** a season looks as a Music album row looks, and an episode or a Playlists item looks as a Music track row looks
+
+#### Scenario: The Queue keeps its look on the shared list
+
+- **WHEN** the Queue paints its rows
+- **THEN** each row keeps its ordinal, its title, its duration, its progress ring, its now-playing fill, its marked fill, and its divider as before this change
+- **AND** its scrolling, hover, hover Play control, and row menu follow the same rules as a Library list's
 
 #### Scenario: A played row mutes its title
 
@@ -75,6 +81,11 @@ A destination SHALL supply the row's data, its state, its hook prefix, and its h
 - **GIVEN** a Workspace row is partly played and carries no resume percent
 - **WHEN** the row paints
 - **THEN** the row paints no progress run and shows the unplayed mark
+
+#### Scenario: An artist page album label is a heading
+
+- **WHEN** the Hero shows the Music artist page
+- **THEN** each album label paints as a heading row of the artist page's Workspace table, and a press on it changes nothing
 
 ## ADDED Requirements
 
