@@ -26,9 +26,9 @@
 
 ## 5. Other types
 
-- [ ] 5.1 Add the `EmbyLibraries(lead)` collection target and noun, and the checked-member selection state (default All) for Movies, TV shows and home videos aggregates. Verify with a GUI test that the dropdown lists the members and that checking one narrows the list.
-- [ ] 5.2 Merge the checked members' root rows in the destination projection and sort them by the current list sort; load next pages only for checked members that have unloaded rows. Verify with tests using mocked loads: two members' rows in one sorted list, and an exhausted member not asked again.
-- [ ] 5.3 Make TV Latest and Upcoming show the union of the checked members' shelves. Verify with a test that two members' Latest rows appear in one list.
+- [x] 5.1 Add the `EmbyLibraries(lead)` collection target and noun, and the checked-member selection state (default All) for Movies, TV shows and home videos aggregates. Verify with a GUI test that the dropdown lists the members and that checking one narrows the list.
+- [x] 5.2 Merge the checked members' root rows in the destination projection and sort them by the current list sort; load next pages only for checked members that have unloaded rows. Verify with tests using mocked loads: two members' rows in one sorted list, and an exhausted member not asked again.
+- [x] 5.3 Make TV Latest and Upcoming show the union of the checked members' shelves. Verify with a test that two members' Latest rows appear in one list.
 
 ## 6. Launch state
 
