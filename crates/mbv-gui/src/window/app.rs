@@ -28,7 +28,6 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
-use crate::window::components::panel::DividerDrag;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
@@ -419,8 +418,6 @@ pub fn App() -> Element {
         PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
     });
     provide_context(widths_store.clone());
-    let divider_drag = use_hook(DividerDrag::new);
-    provide_context(divider_drag);
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
     // root's pointer and key handlers below drive it.
@@ -596,10 +593,6 @@ pub fn App() -> Element {
     let wheel_link = CoreLink::clone(&link);
     let cancel_link = CoreLink::clone(&link);
     let leave_link = CoreLink::clone(&link);
-    // The divider drag's handlers hold their own copies (D4).
-    let mut drag_release = divider_drag;
-    let mut drag_cancel = divider_drag;
-    let drag_move = divider_drag;
     // The drag gesture's handlers hold their own copies too: a `Signal` store
     // is a handle, so every copy drives the one armed drag.
     let mut gesture_press = drag_gesture;
@@ -653,10 +646,10 @@ pub fn App() -> Element {
                 );
             },
             onpointerup: move |event: PointerEvent| {
-                pointer::up(&mut drag_release, &mut gesture_up, &release_link, &event);
+                pointer::up(&mut gesture_up, &release_link, &event);
             },
             onpointermove: move |event: PointerEvent| {
-                pointer::moved(&mut gesture_move, &drag_move, &move_link, &event);
+                pointer::moved(&mut gesture_move, &move_link, &event);
             },
             onwheel: move |_event: WheelEvent| { pointer::wheel(&wheel_link); },
             oncontextmenu: move |event: MouseEvent| {
@@ -666,7 +659,7 @@ pub fn App() -> Element {
                 input::on_contextmenu(&event);
             },
             onpointercancel: move |_event: PointerEvent| {
-                pointer::cancel(&mut drag_cancel, &mut gesture_cancel, &cancel_link);
+                pointer::cancel(&mut gesture_cancel, &cancel_link);
             },
             onpointerleave: move |_event: PointerEvent| {
                 pointer::leave(&mut gesture_leave, &leave_link);

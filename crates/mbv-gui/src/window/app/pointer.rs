@@ -9,7 +9,6 @@ use dioxus_native::prelude::*;
 
 use crate::window::channel::CoreLink;
 use crate::window::components::gesture::{DragGesture, DragPoint};
-use crate::window::components::panel::DividerDrag;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -49,35 +48,24 @@ pub(super) fn press(
     link.outside_press();
 }
 
-/// A release on the root (design D9): a divider drag ends on the same release
-/// the core receives, as the window's `window` listener did, and the one drag
-/// gesture drops wherever in the window the pointer is.
-pub(super) fn up(
-    divider: &mut DividerDrag,
-    gesture: &mut DragGesture,
-    link: &CoreLink,
-    event: &PointerEvent,
-) {
-    divider.end();
+/// A release on the root (design D9): the one drag gesture drops wherever in
+/// the window the pointer is, and the core receives the release's pointer
+/// activity report. A divider's drag ends on its own release: the divider
+/// captured the pointer on its press, so the release is its event and it
+/// clears its drag there.
+pub(super) fn up(gesture: &mut DragGesture, link: &CoreLink, event: &PointerEvent) {
     let coordinates = event.data.client_coordinates();
     gesture.pointer_up(DragPoint::from_client(coordinates.x, coordinates.y));
     link.pointer_activity();
 }
 
-/// Motion over the root (design D9): a divider drag's moves report through the
-/// drag's callback before the move forwards to the core, as the former client
-/// `window` listener and the root's forwarder both did. The drag gesture reads
-/// the same motion: Blitz has no pointer capture, so a drag that leaves its row
-/// still reaches the root by bubbling.
-pub(super) fn moved(
-    gesture: &mut DragGesture,
-    divider: &DividerDrag,
-    link: &CoreLink,
-    event: &PointerEvent,
-) {
+/// Motion over the root (design D9): the drag gesture reads the motion and
+/// the core gets the pointer activity report. A divider's captured motion is
+/// the divider's own: its handler stops this one, so the root sees only the
+/// motions no drag keeps.
+pub(super) fn moved(gesture: &mut DragGesture, link: &CoreLink, event: &PointerEvent) {
     let coordinates = event.data.client_coordinates();
     gesture.pointer_move(DragPoint::from_client(coordinates.x, coordinates.y));
-    divider.pointer_move(coordinates.x);
     link.pointer_activity();
 }
 
@@ -88,10 +76,8 @@ pub(super) fn wheel(link: &CoreLink) {
     link.pointer_activity();
 }
 
-/// A cancelled pointer on the root: the cancelled gesture drops the divider's
-/// drag and the drag gesture's too.
-pub(super) fn cancel(divider: &mut DividerDrag, gesture: &mut DragGesture, link: &CoreLink) {
-    divider.end();
+/// A cancelled pointer on the root: the drag gesture drops the cancelled drag.
+pub(super) fn cancel(gesture: &mut DragGesture, link: &CoreLink) {
     gesture.cancel();
     link.pointer_activity();
 }
