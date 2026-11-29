@@ -5,7 +5,6 @@
 //! every entry calls the existing `App` action for it. The TUI Client never
 //! calls any of them.
 
-#[cfg(test)]
 mod aggregate;
 pub(crate) mod artist_lookup;
 mod artwork;

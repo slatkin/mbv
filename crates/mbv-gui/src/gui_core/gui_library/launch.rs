@@ -514,16 +514,12 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
 /// about the presented set. It reads only the core's catalog, so it is a core
 /// function.
 pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
-    let mut presented: Vec<GuiDestinationKind> = (0..app.emby_library_count())
-        .map(|lib_idx| {
-            if app.is_grouped_music_library(lib_idx) {
-                GuiDestinationKind::Music { lib_idx }
-            } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
-                GuiDestinationKind::Shows { lib_idx }
-            } else {
-                GuiDestinationKind::Library { lib_idx }
-            }
-        })
+    // The Emby destinations are the aggregate mapping's (design D1): one kind
+    // per destination at its lead's index, so an aggregate's non-lead members
+    // present no destination of their own.
+    let mut presented: Vec<GuiDestinationKind> = super::aggregate::emby_destinations(app)
+        .into_iter()
+        .map(|destination| emby_destination_kind(app, destination.lead))
         .collect();
     // The Audiobookshelf libraries' tab positions follow the Emby ones, so
     // appending them keeps the catalog order. A library's browse kind picks its
@@ -550,6 +546,20 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
             .then_some(GuiDestinationKind::Feeds),
     );
     presented
+}
+
+/// The destination kind one Emby library's index names (design D1, D2, D12):
+/// a Grouped Music library is the Music destination, a TV library the Shows
+/// one, and every other library the plain Emby-library destination. For an
+/// aggregate, `lib_idx` is the lead member's index.
+fn emby_destination_kind(app: &App, lib_idx: usize) -> GuiDestinationKind {
+    if app.is_grouped_music_library(lib_idx) {
+        GuiDestinationKind::Music { lib_idx }
+    } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
+        GuiDestinationKind::Shows { lib_idx }
+    } else {
+        GuiDestinationKind::Library { lib_idx }
+    }
 }
 
 /// Whether an open-destination command's `position` names a destination the

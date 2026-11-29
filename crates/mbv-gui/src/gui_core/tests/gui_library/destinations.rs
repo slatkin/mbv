@@ -169,12 +169,47 @@ fn app_with_two_music_libraries() -> App {
     app
 }
 
+/// An aggregate destination presents one frame labelled with its name at its
+/// first member's position, and its non-lead members present no frame (design
+/// D1, D2; the spec's "One tab per aggregate destination").
+#[test]
+fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position() {
+    let app = app_with_two_music_libraries();
+
+    let tabs = gui_library_tabs(&app).tabs;
+
+    assert_eq!(
+        tabs,
+        vec![
+            GuiLibraryTab {
+                position: 1,
+                label: "music".to_string(),
+            },
+            GuiLibraryTab {
+                position: 2,
+                label: "Movies".to_string(),
+            },
+        ],
+        "one aggregate frame named by the type at the first member's position"
+    );
+}
+
 /// The frame's destination tabs (row 4.3, design D2; row 8.1 presents the
-/// plain Emby libraries beside Music): one tab per Emby library in catalog
-/// order, each naming the position the open-destination command takes.
+/// plain Emby libraries beside Music): with aggregation off, one tab per Emby
+/// library in catalog order, each naming the position the open-destination
+/// command takes.
 #[test]
 fn the_tabs_present_every_emby_library_in_catalog_order() {
-    let app = app_with_two_music_libraries();
+    let mut app = app_with_two_music_libraries();
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: false,
+                aggregate_name: None,
+            },
+        );
+    });
 
     let tabs = gui_library_tabs(&app).tabs;
 
@@ -199,13 +234,45 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
 }
 
 /// The current tab (row 4.3, design D2): the active tab's position while the
-/// active destination is one of the presented ones.
+/// active destination is one of the presented ones. A non-lead member's tab
+/// marks its aggregate destination's frame (design D1).
 #[test]
 fn the_current_tab_names_the_active_presented_destination() {
     let mut app = app_with_two_music_libraries();
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(2));
 
-    assert_eq!(gui_library_tabs(&app).current, Some(3));
+    assert_eq!(
+        gui_library_tabs(&app).current,
+        Some(1),
+        "the member's tab marks its aggregate destination"
+    );
+}
+
+/// Tab positions stay count-aware (the spec's "One tab per aggregate
+/// destination"): the Audiobookshelf and Feeds positions follow the Emby
+/// library count, not the presented frame count, so an aggregate's fewer
+/// frames never make another Service's position collide.
+#[test]
+fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
+    let mut app = app_with_two_music_libraries();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_feeds_for_test(&[("Feed", "http://feed")]);
+
+    let tabs = gui_library_tabs(&app).tabs;
+
+    assert_eq!(
+        tabs.iter()
+            .map(|tab| (tab.position, tab.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (1, "music"),
+            (2, "Movies"),
+            (4, "Audiobooks"),
+            (5, "Podcasts"),
+            (6, "Feeds"),
+        ],
+        "the positions follow the Emby count, so no two destinations collide"
+    );
 }
 
 /// The current tab names the plain Emby-library destination the row 8.1

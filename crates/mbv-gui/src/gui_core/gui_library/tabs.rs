@@ -130,10 +130,9 @@ impl GuiCore {
     /// as the window's open-destination command does.
     pub(crate) fn step_gui_library_tab(&mut self, step: isize) {
         let positions = presented_tab_positions(&self.app);
-        let current = self
-            .app
-            .active_tab()
-            .to_position_with_counts(self.app.emby_library_count(), self.app.feeds_tab_pos());
+        let current = active_destination(&self.app)
+            .and_then(|kind| destination_position(&self.app, kind))
+            .unwrap_or(0);
         let index = positions
             .iter()
             .position(|position| *position == current)
@@ -156,12 +155,16 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
         // subscription set the session emptied presents no destination.
         TabSelection::Feeds if app.has_feeds_subscriptions() => Some(GuiDestinationKind::Feeds),
         TabSelection::EmbyLibrary(lib_idx) if lib_idx < app.emby_library_count() => {
-            if app.is_grouped_music_library(lib_idx) {
-                Some(GuiDestinationKind::Music { lib_idx })
-            } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
-                Some(GuiDestinationKind::Shows { lib_idx })
+            // A member library resolves to its destination's lead (design D1),
+            // so an aggregate's non-lead member is the aggregate destination
+            // and never a destination of its own.
+            let lead = super::aggregate::destination_of(app, lib_idx)?;
+            if app.is_grouped_music_library(lead) {
+                Some(GuiDestinationKind::Music { lib_idx: lead })
+            } else if app.emby_library_collection_type(lead) == Some("tvshows") {
+                Some(GuiDestinationKind::Shows { lib_idx: lead })
             } else {
-                Some(GuiDestinationKind::Library { lib_idx })
+                Some(GuiDestinationKind::Library { lib_idx: lead })
             }
         }
         TabSelection::AudiobookshelfLibrary(index)
@@ -236,9 +239,10 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
         }
         GuiDestinationKind::Music { lib_idx }
         | GuiDestinationKind::Shows { lib_idx }
-        | GuiDestinationKind::Library { lib_idx } => {
-            Some(app.emby_library_name(lib_idx)?.to_string())
-        }
+        | GuiDestinationKind::Library { lib_idx } => super::aggregate::emby_destinations(app)
+            .into_iter()
+            .find(|destination| destination.lead == lib_idx)
+            .map(|destination| destination.label),
     }
 }
 
