@@ -76,7 +76,7 @@ impl GuiCore {
                 } else if self.app.is_feed_home_video_library(lib_idx) {
                     self.gui.emby_feed_refresh_targets.contains_key(&lib_idx)
                 } else {
-                    refreshed_members(&self.app, &self.gui, lib_idx)
+                    emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
                         .iter()
                         .any(|member| self.gui.emby_roots_refreshing.contains(member))
                 }
@@ -94,32 +94,36 @@ impl GuiCore {
     }
 }
 
-/// The member libraries a destination's refresh covers (change
-/// `aggregate-libraries` design D4): the checked members of an aggregate
-/// destination, else the destination's own library. The single-library answer
-/// is the one-element list every refresh path has always used.
-fn refreshed_members(app: &App, gui: &GuiClientState, lib_idx: usize) -> Vec<usize> {
-    emby_aggregate::scope_members(app, gui, lib_idx)
-}
-
 /// The Shows destination's refresh busy fact (design D7): the All view's
 /// root-level fetch — the App level's loading flag a refresh sets and its
 /// landing clears — the New view's store refetch mark, and the Upcoming
 /// snapshot's fetch mark.
 fn shows_refreshing(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
     match library_view(gui, lib_idx) {
-        GuiLibraryView::All => refreshed_members(app, gui, lib_idx).iter().any(|member| {
-            app.emby_library_level(*member)
-                .is_some_and(|level| level.loading)
-        }),
-        GuiLibraryView::New => refreshed_members(app, gui, lib_idx).iter().any(|member| {
-            app.emby_library_id(*member)
-                .is_some_and(|library_id| gui.shows_new_refreshing.contains(library_id))
-        }),
-        GuiLibraryView::Upcoming => refreshed_members(app, gui, lib_idx).iter().any(|member| {
-            app.emby_library_id(*member)
-                .is_some_and(|library_id| app.tv_upcoming_fetch_in_flight(library_id))
-        }),
+        GuiLibraryView::All => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_level(*member)
+                        .is_some_and(|level| level.loading)
+                })
+        }
+        GuiLibraryView::New => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_id(*member)
+                        .is_some_and(|library_id| gui.shows_new_refreshing.contains(library_id))
+                })
+        }
+        GuiLibraryView::Upcoming => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_id(*member)
+                        .is_some_and(|library_id| app.tv_upcoming_fetch_in_flight(library_id))
+                })
+        }
         GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => favourites_refreshing(app, gui, lib_idx),
@@ -169,7 +173,7 @@ impl GuiCore {
                     // the hidden root listing (design D7a).
                     self.refresh_gui_feed_group(lib_idx);
                 } else {
-                    for member in refreshed_members(&self.app, &self.gui, lib_idx) {
+                    for member in emby_aggregate::scope_members(&self.app, &self.gui, lib_idx) {
                         emby::refetch_emby_root_items(&mut self.app, &mut self.gui, member);
                     }
                 }
@@ -218,21 +222,21 @@ fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_
 fn refresh_shows(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     match library_view(gui, lib_idx) {
         GuiLibraryView::All => {
-            for member in refreshed_members(app, gui, lib_idx) {
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
                 app.refresh_lib(member);
             }
             mark_open_shows_rows_stale(app, gui, lib_idx);
             shows_open_loads::pump_shows_open_loads(app, gui);
         }
         GuiLibraryView::New => {
-            for member in refreshed_members(app, gui, lib_idx) {
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
                 if let Some(library_id) = app.emby_library_id(member).map(str::to_string) {
                     shows::refetch_shows_new(app, gui, library_id);
                 }
             }
         }
         GuiLibraryView::Upcoming => {
-            for member in refreshed_members(app, gui, lib_idx) {
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
                 app.refetch_tv_upcoming_snapshot(member);
             }
         }
