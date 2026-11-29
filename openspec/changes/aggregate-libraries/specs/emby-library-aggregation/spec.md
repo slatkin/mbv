@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets several Emby libraries of one collection type present as one destination, so the libraries take the role that groups have in a single library. It covers the settings, which libraries are members, and how the member libraries select and combine content.
+Lets the GUI Client present several Emby libraries of one collection type as one destination, so the libraries take the role that groups have in a single library. It covers the settings, which libraries are members, and how the member libraries select and combine content.
 
 ## ADDED Requirements
 
@@ -18,7 +18,7 @@ Each Emby collection type's `[library.<type>]` config section SHALL accept `aggr
 - **THEN** Movies libraries are not aggregated
 
 ### Requirement: Membership
-A type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. A library with no collection type SHALL NOT aggregate. With one visible eligible library the setting SHALL have no effect: that library keeps its own tab and its own name.
+In the GUI Client, a type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. A library with no collection type SHALL NOT aggregate. With one visible eligible library the setting SHALL have no effect: that library keeps its own tab and its own name.
 
 #### Scenario: Two music libraries aggregate
 - **WHEN** two visible Music libraries exist and aggregation for Music is on
@@ -45,7 +45,7 @@ A type's libraries SHALL form one aggregate destination only when aggregation is
 - **THEN** each library has its own tab as before this change
 
 ### Requirement: One tab per aggregate destination
-An aggregate destination SHALL have one tab, labelled with the type's `aggregate_name`. The tab SHALL sit at the position of its first member library in the Emby library order. The tab strip and the Mini destination dropdown SHALL show the aggregate name and no member library name. Tab positions SHALL stay count-aware, so Emby, Audiobookshelf and Feeds positions never collide.
+An aggregate destination SHALL have one tab in the GUI, labelled with the type's `aggregate_name`. The tab SHALL sit at the position of its first member library in the Emby library order. The tab strip and the Mini destination dropdown SHALL show the aggregate name and no member library name. Tab positions SHALL stay count-aware, so Emby, Audiobookshelf and Feeds positions never collide.
 
 #### Scenario: Strip shows the aggregate name only
 - **WHEN** three Music libraries aggregate under the name `music`
@@ -56,7 +56,7 @@ An aggregate destination SHALL have one tab, labelled with the type's `aggregate
 - **THEN** the order is Movies, the Music destination, TV shows
 
 ### Requirement: Member libraries are the selector
-Inside an aggregate destination, the member libraries SHALL take the role of the destination's groups. In the GUI the Collection dropdown SHALL list the member libraries and its selection SHALL be All or a set of checked libraries. In the TUI the selector pills SHALL list the member libraries. Selecting libraries SHALL narrow the list to the union of their content. An aggregate destination SHALL NOT offer a second grouping level from the config.
+Inside an aggregate destination, the member libraries SHALL take the role of the destination's groups. The Collection dropdown SHALL list the member libraries and its selection SHALL be All or a set of checked libraries. The letter rail, the list sort and the TV content modes SHALL stay as they are in a single library and apply to the union. Selecting libraries SHALL narrow the list to the union of their content. An aggregate destination SHALL NOT offer a second grouping level from the config.
 
 #### Scenario: Dropdown lists libraries
 - **WHEN** the user opens the Collection dropdown in a Music destination of three libraries
@@ -65,10 +65,6 @@ Inside an aggregate destination, the member libraries SHALL take the role of the
 #### Scenario: A checked set narrows the list
 - **WHEN** the user checks two of three member libraries
 - **THEN** the list shows the union of those two libraries' content
-
-#### Scenario: TUI pills follow the libraries
-- **WHEN** the TUI shows an aggregate Music destination
-- **THEN** its selector pills are the member libraries
 
 ### Requirement: The library replaces the group level
 For an aggregate Music destination each member library SHALL be one group whose children are albums. A `"group"` entry in `[library.music] levels` SHALL be ignored for member libraries, and the shape SHALL be treated as album-only. The artist tree, hero and artwork behaviour SHALL be the same as for a group today.
@@ -82,7 +78,7 @@ For an aggregate Music destination each member library SHALL be one group whose 
 - **THEN** each library keeps its folder groups as before this change
 
 ### Requirement: Other collection types combine member libraries
-For an aggregate destination of a type other than Music, the list SHALL be the union of the checked member libraries' root content, ordered by the destination's current list sort. All SHALL be the default selection. More content SHALL load for every checked member that has more to give, so a member's unloaded rows never block another member's rows.
+For an aggregate destination of a type other than Music, the list SHALL be the union of the checked member libraries' root content, ordered by the destination's current list sort. All SHALL be the default selection. Latest and Upcoming (TV) SHALL show the union of the checked members' shelves. More content SHALL load for every checked member that has more to give, so a member's unloaded rows never block another member's rows.
 
 #### Scenario: Two movie libraries combine
 - **WHEN** two Movies libraries aggregate and the selection is All
@@ -93,7 +89,7 @@ For an aggregate destination of a type other than Music, the list SHALL be the u
 - **THEN** reaching the end of the loaded list loads more rows from the second library only
 
 ### Requirement: Saved state for aggregate destinations
-A saved Library position, the launch snapshot and the collection selection for an aggregate destination SHALL be keyed by the destination and never by a member library's index. Saved state that was keyed by a former single-library tab SHALL be discarded and the destination SHALL open with defaults. A selection that names a library that is no longer a member SHALL fall back to All.
+The GUI's launch location and collection selection for an aggregate destination SHALL be keyed by the lead member's library ID. A saved identity that names a non-lead member SHALL be discarded and the GUI SHALL open the destination with defaults. A selection that names a library that is no longer a member SHALL fall back to All.
 
 #### Scenario: Old per-library position is dropped
 - **WHEN** a position was saved for a library that now belongs to an aggregate destination
