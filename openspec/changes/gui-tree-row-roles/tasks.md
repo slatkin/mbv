@@ -85,7 +85,7 @@ carries over.
 
 ## 5. The role painters and rails
 
-- [ ] 5.1 Add `src/window/components/tree_rail.rs` (register it in `src/window/components.rs`):
+- [x] 5.1 Add `src/window/components/tree_rail.rs` (register it in `src/window/components.rs`):
   `RailTone { Open, Group }` and `#[component] TreeRail` (one `pointer-events-none absolute`
   span at x 0, full height, 3 px wide, `data-tree-rail` = `open` or `group`, fill
   `--canvas-tree-rail` or `--canvas-tree-rail-muted`); the five swatch token names as a
@@ -94,12 +94,12 @@ carries over.
   token name the module holds is a property in `assets/app.css` (the pattern of
   `every_ef_token_names_a_stylesheet_property`). Use the backup branch's `tree_rail.rs` for the
   constants. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 5.2 Replace `list/host/guides.rs` with `list/host/rails.rs`: keep `SubtreeFacts` and
+- [x] 5.2 Replace `list/host/guides.rs` with `list/host/rails.rs`: keep `SubtreeFacts` and
   `subtree_facts` (move them as they are), replace `row_guides` with `row_rails` (an open root
   that shows children paints the open rail; a branch, a leaf strip, and a `Field` row under an
   open parent paint the group rail), and drop `inset` and the guide constants. Update the
   module doc. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.3 Add `list/host/branch.rs` with `branch()` per design D1, D5, and D7: the hover host
+- [x] 5.3 Add `list/host/branch.rs` with `branch()` per design D1, D5, and D7: the hover host
   with `--row-fill`, the group rail, the swatch from `swatch_var`, the title and facts
   `Truncate` boxes (facts only while the row is open, joined with ` · `), the state mark
   (`ChevronRight` or `ChevronDown`, `row-hover-trail`, none when `expandable` is false),
@@ -107,14 +107,14 @@ carries over.
   layout constants (`SWATCH_X`, `SWATCH_PX`, `SWATCH_RADIUS_PX`, the 12 px text gap) with doc
   comments. Use the backup branch's `list_row/branch.rs` for the DOM. Verify: `make checks
   PKG=mbv-gui` passes.
-- [ ] 5.4 Add `list/host/leaf.rs` with `leaf()` per design D1, D3, and D7: the strip, the group
+- [x] 5.4 Add `list/host/leaf.rs` with `leaf()` per design D1, D3, and D7: the strip, the group
   rail, the well segment with its edge radii, top shade, bottom lip, and `overflow: hidden` on
   edge segments, the host, the 28 px button with the separator off the first row, the number
   cell, the title in `--canvas-text` (or the `RowPlay` tone), the duration or `PlayCluster`,
   the `data-tree-well` hook, and the tail divider on the strip. Name `WELL_X`,
   `WELL_RIGHT_GAP_PX`, and `WELL_RADIUS_PX` with doc comments. Use the backup branch's
   `list_row/leaf.rs` for the DOM. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 5.5 In `list/host.rs`, replace `nested()` with calls to `branch()` and `leaf()` for a row
+- [x] 5.5 In `list/host.rs`, replace `nested()` with calls to `branch()` and `leaf()` for a row
   of depth 1 or more (a flat list's `Leaf` at depth 0 keeps `flat()`), paint the open rail in
   `flat()` through `row_rails`, set `SELECTED_RADIUS_PX` to 0, and remove the unused cell
   helpers (`parent_title`, `parent_trail`, and anything else only `nested()` used) from
@@ -123,10 +123,10 @@ carries over.
 
 ## 6. Retire the guides
 
-- [ ] 6.1 Delete `src/window/components/tree_guide.rs`, its module line, and every constant only
+- [x] 6.1 Delete `src/window/components/tree_guide.rs`, its module line, and every constant only
   it used. Verify: `rg -n "TreeGuide|tree_guide|row_guides|parent_guide_start" src` prints
   nothing, and `make test PKG=mbv-gui` passes.
-- [ ] 6.2 In `assets/app.css`, remove `--canvas-tree-guide` and `--canvas-tree-guide-nested`,
+- [x] 6.2 In `assets/app.css`, remove `--canvas-tree-guide` and `--canvas-tree-guide-nested`,
   set `--canvas-tree-subtree` to `#293136` with a comment naming design D6, and run `make
   gui-css`. Verify: `rg -n "canvas-tree-guide" assets src` prints nothing.
 
