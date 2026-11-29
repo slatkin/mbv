@@ -9,6 +9,7 @@ use mbv_config::GuiGroupPick;
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::browse::BrowseLevel;
 
+use super::aggregate::{aggregate_members, member_scopes};
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::tabs::GuiDestinationKind;
@@ -281,14 +282,6 @@ fn spawn_group_albums_fetch(
 /// its groups (change `aggregate-libraries` design D3).
 pub(super) struct GuiMusicCollectionSite(pub(super) usize);
 
-/// The member library indexes of the aggregate destination at `lead`, or
-/// `None` when `lead` is a single library. An aggregate has two or more
-/// members; a single library's destination holds only itself.
-fn aggregate_members(app: &App, lead: usize) -> Option<Vec<usize>> {
-    let members = super::aggregate::members(app, lead);
-    (members.len() > 1).then_some(members)
-}
-
 /// One Music destination's collection catalog (design D3): a single library's
 /// groups, or an aggregate destination's member libraries.
 enum MusicCatalog<'a> {
@@ -336,16 +329,8 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        if let Some(members) = aggregate_members(app, self.0) {
-            return members
-                .into_iter()
-                .filter_map(|member| {
-                    Some((
-                        app.emby_library_id(member)?.to_string(),
-                        app.emby_library_name(member)?.to_string(),
-                    ))
-                })
-                .collect::<Vec<_>>();
+        if aggregate_members(app, self.0).is_some() {
+            return member_scopes(app, self.0);
         }
         super::projection::music_groups(app, self.0)
     }

@@ -123,6 +123,30 @@ pub(crate) fn members(app: &App, lead: usize) -> Vec<usize> {
         .map_or_else(Vec::new, |destination| destination.members)
 }
 
+/// The member library indexes of the aggregate destination at `lead`, or
+/// `None` when `lead` is a single library. An aggregate has two or more
+/// members; a single library's destination holds only itself.
+#[must_use]
+pub(crate) fn aggregate_members(app: &App, lead: usize) -> Option<Vec<usize>> {
+    let members = members(app, lead);
+    (members.len() > 1).then_some(members)
+}
+
+/// The member libraries' stable ids and display names, in catalog order
+/// (design D4, D6): the selector's entries. A member with no id or name is
+/// skipped.
+#[must_use]
+pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
+    members(app, lead)
+        .into_iter()
+        .filter_map(|member| {
+            let id = app.emby_library_id(member)?;
+            let name = app.emby_library_name(member)?;
+            Some((id.to_string(), name.to_string()))
+        })
+        .collect()
+}
+
 /// Check the item's own member in the aggregate Music destination a core
 /// navigation landed in (design D6, task 4.2).
 ///
@@ -238,7 +262,8 @@ fn clear_destination_state(
 /// `None` when it is hidden, in `feed_view_libraries`, typeless, or unknown.
 fn aggregate_type<'a>(app: &'a App, config: &Config, lib_idx: usize) -> Option<&'a str> {
     let name = app.emby_library_name(lib_idx)?;
-    if is_hidden(config, name) || is_feed_view(config, name) {
+    let lowered = name.to_lowercase();
+    if config.hidden_libraries.contains(&lowered) || config.feed_view_libraries.contains(&lowered) {
         return None;
     }
     let collection_type = app.emby_library_collection_type(lib_idx)?;
@@ -248,11 +273,6 @@ fn aggregate_type<'a>(app: &'a App, config: &Config, lib_idx: usize) -> Option<&
 /// Whether the library `name` is named in `hidden_libraries` (design D2).
 fn is_hidden(config: &Config, name: &str) -> bool {
     config.hidden_libraries.contains(&name.to_lowercase())
-}
-
-/// Whether the library `name` is named in `feed_view_libraries` (design D2).
-fn is_feed_view(config: &Config, name: &str) -> bool {
-    config.feed_view_libraries.contains(&name.to_lowercase())
 }
 
 /// One single-library destination: its own lead, name, and member.

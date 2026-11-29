@@ -49,7 +49,7 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        member_scopes(app, self.0)
+        aggregate::member_scopes(app, self.0)
     }
 
     fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
@@ -74,7 +74,11 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
     }
 
     fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if member_ids(app, self.0).iter().any(|id| id == key) {
+        if aggregate::members(app, self.0)
+            .into_iter()
+            .filter_map(|member| app.emby_library_id(member))
+            .any(|id| id == key)
+        {
             None
         } else {
             Some(CollectionRejection::Stale(key.to_string()))
@@ -297,26 +301,4 @@ fn gather_union_items<'a>(
             items.push(item);
         }
     }
-}
-
-/// The member libraries' stable ids, in catalog order (design D4): the keys
-/// the selector's entries and the retention read.
-fn member_ids(app: &App, lead: usize) -> Vec<String> {
-    aggregate::members(app, lead)
-        .into_iter()
-        .filter_map(|member| app.emby_library_id(member).map(str::to_string))
-        .collect()
-}
-
-/// The member libraries' stable ids and display names, in catalog order
-/// (design D4, D6): the selector's entries.
-fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
-    aggregate::members(app, lead)
-        .into_iter()
-        .filter_map(|member| {
-            let id = app.emby_library_id(member)?;
-            let name = app.emby_library_name(member)?;
-            Some((id.to_string(), name.to_string()))
-        })
-        .collect()
 }
