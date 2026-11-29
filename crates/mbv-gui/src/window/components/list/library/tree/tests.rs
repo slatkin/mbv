@@ -181,6 +181,28 @@ fn painted_wells(paint: &TreePaint) -> Vec<WellEdge> {
         .collect()
 }
 
+/// The painted leaf rows' well edge and extra height, in paint order.
+fn painted_gaps(paint: &TreePaint) -> Vec<(WellEdge, f32)> {
+    paint
+        .rows
+        .iter()
+        .filter_map(|row| match &row.extra {
+            TreeExtra::Item {
+                well: Some(well), ..
+            } => Some((*well, row.extra_height)),
+            TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => None,
+        })
+        .collect()
+}
+
+/// The edge's well gaps as the extra height the row paints with.
+fn gaps(wells: &[WellEdge]) -> Vec<(WellEdge, f32)> {
+    wells
+        .iter()
+        .map(|&well| (well, well.top_gap() + well.bottom_gap()))
+        .collect()
+}
+
 /// A tree of two roots, each holding branch children; the filter keeps the
 /// second root's first branch alone.
 fn sibling_frame() -> GuiListFrame {
@@ -371,10 +393,16 @@ fn a_leaf_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected
         open: vec![key("Show"), key("Season"), key("Other")],
         ..ListState::default()
     };
+    let paint = painted(&wells_frame(len), &state);
     assert_eq!(
-        painted_wells(&painted(&wells_frame(len), &state)),
+        painted_wells(&paint),
         expected,
         "a leaf's well edge did not follow its painted run"
+    );
+    assert_eq!(
+        painted_gaps(&paint),
+        gaps(&expected),
+        "a leaf's extra height did not hold its well's gaps"
     );
 }
 

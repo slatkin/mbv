@@ -19,7 +19,7 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 - [x] 2.1a In `list/row.rs`, add `extra_height: f32` (default `0.0`) to `ListRow`; set it in
   `from_frame` and in every `ListRow` constructor (`rg -n "ListRow \{" crates/mbv-gui/src`). In
   `list/library/tree/paint.rs`, set it on a leaf to the well's top plus bottom gap. Verify: compiles.
-- [ ] 2.1b In `list/viewport/heights.rs`, make `of(row)` read `row.extra_height`, with no `RowExtra`
+- [x] 2.1b In `list/viewport/heights.rs`, make `of(row)` read `row.extra_height`, with no `RowExtra`
   bound. Delete `tree_facts`, `TreeRowFacts` and the `LeafFacts` fixture in `viewport/tests.rs`. Add
   the layout-total contract of design Tests.
 - [ ] 2.1c Remove the now-unused `Extra: RowExtra` bounds in `list/viewport/{cached,scroll,window,reorder}.rs`

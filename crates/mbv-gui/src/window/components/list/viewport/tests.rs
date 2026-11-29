@@ -5,7 +5,6 @@
 //! is range math over the level's heights, so no test paints a row, opens a
 //! window, or waits.
 
-use dioxus_native::prelude::Element;
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
@@ -15,10 +14,7 @@ use crate::bridge::frame::list::{
 use super::RowHeights;
 use super::scroll::{ListScroll, measure_scroll_top};
 use super::window::{ListWindow, RowLayout, in_view_span};
-use crate::window::components::list::row::{
-    RowExtra, TreeRowFacts, WELL_GAP_BOTTOM_PX, WELL_GAP_TOP_PX, WellEdge,
-};
-use crate::window::components::list::{ListRow, private};
+use crate::window::components::list::ListRow;
 
 /// The height every row of a fixture list paints at.
 const ROW_HEIGHT: f32 = 20.0;
@@ -63,118 +59,33 @@ fn layout(count: usize) -> RowLayout {
     RowLayout::new(&rows(count), RowHeights::uniform(ROW_HEIGHT))
 }
 
-/// A fixture row's tree facts, so a test reads a leaf's height through the
-/// helper that the viewport uses.
-#[derive(Debug, Clone, PartialEq)]
-struct LeafFacts(WellEdge);
-
-impl private::Sealed for LeafFacts {}
-
-impl RowExtra for LeafFacts {
-    fn paint(&self, _cells: &GuiRowCellsFrame) -> Option<Element> {
-        None
-    }
-
-    fn tree_facts(&self) -> Option<TreeRowFacts> {
-        Some(TreeRowFacts::Leaf { well: self.0 })
-    }
-}
-
-/// One fixture leaf row carrying `well`.
-fn leaf(key: &str, well: WellEdge) -> ListRow<GuiRowKey, LeafFacts> {
-    ListRow::from_frame(
-        GuiListRowFrame {
-            key: GuiRowKey::new(key),
-            role: GuiRowRole::Leaf,
-            depth: 1,
-            cells: GuiRowCellsFrame {
-                number: None,
-                title: key.to_owned(),
-                subtitle: None,
-                facts: Vec::new(),
-                trailing: None,
-            },
-            play: None,
-            playing: false,
-            span: None,
-            art: None,
-            expandable: false,
-            hover_actions: GuiRowActionsFrame {
-                actions: Vec::new(),
-                toggle: false,
-            },
-        },
-        LeafFacts(well),
-    )
-}
-
-/// A fixture run of leaves, each named for its index and carrying `wells`'s
-/// edge.
-fn leaf_run(wells: &[WellEdge]) -> Vec<ListRow<GuiRowKey, LeafFacts>> {
-    wells
-        .iter()
-        .enumerate()
-        .map(|(index, well)| leaf(&format!("leaf:{index}"), *well))
-        .collect()
-}
-
 /// Every row's span, in paint order, from a layout of `count` rows.
 fn spans(layout: &RowLayout, count: usize) -> Vec<(f32, f32)> {
     (0..count).filter_map(|index| layout.span(index)).collect()
 }
 
-/// A run of leaves adds the well gaps to its rows' heights, so the row tops
-/// add up over the run (design D3).
-#[rstest]
-#[case(
-    &[WellEdge::Only],
-    &[(0.0, ROW_HEIGHT + WELL_GAP_TOP_PX + WELL_GAP_BOTTOM_PX)]
-)]
-#[case(
-    &[WellEdge::First, WellEdge::Last],
-    &[
-        (0.0, ROW_HEIGHT + WELL_GAP_TOP_PX),
-        (ROW_HEIGHT + WELL_GAP_TOP_PX, ROW_HEIGHT + WELL_GAP_BOTTOM_PX),
-    ]
-)]
-#[case(
-    &[WellEdge::First, WellEdge::Middle, WellEdge::Last],
-    &[
-        (0.0, ROW_HEIGHT + WELL_GAP_TOP_PX),
-        (ROW_HEIGHT + WELL_GAP_TOP_PX, ROW_HEIGHT),
-        (
-            2.0 * ROW_HEIGHT + WELL_GAP_TOP_PX,
-            ROW_HEIGHT + WELL_GAP_BOTTOM_PX,
-        ),
-    ]
-)]
-fn a_leaf_run_adds_its_well_gaps_to_the_row_tops(
-    #[case] wells: &[WellEdge],
-    #[case] expected: &[(f32, f32)],
-) {
-    let rows = leaf_run(wells);
-    let layout = RowLayout::new(&rows, RowHeights::uniform(ROW_HEIGHT));
-    assert_eq!(spans(&layout, wells.len()), expected);
-}
-
-/// The height of the row whose span holds an offset (design D2): the row
-/// covering the offset, the run's last row past the end, and no row on an empty
-/// layout.
+/// Contract (design D1): a row's painted height is its role's height plus the
+/// extra height the level's paint step set, so the list's total and every row's
+/// span follow the height each row paints.
 #[test]
-fn the_covering_height_reads_the_row_at_the_offset() {
-    let rows = leaf_run(&[WellEdge::First, WellEdge::Middle, WellEdge::Last]);
-    let layout = RowLayout::new(&rows, RowHeights::uniform(ROW_HEIGHT));
-    let first = ROW_HEIGHT + WELL_GAP_TOP_PX;
-    let middle = ROW_HEIGHT;
-    let last = ROW_HEIGHT + WELL_GAP_BOTTOM_PX;
+fn the_layout_total_is_the_role_heights_plus_the_extra_heights() {
+    let mut rows = rows(3);
+    // The extra height a level adds to its own row: a tree leaf's well gaps,
+    // which the base reads as a neutral fact.
+    let extra = 10.0;
+    rows[1].extra_height = extra;
 
-    assert_eq!(layout.height_covering(0.0), first);
-    assert_eq!(layout.height_covering(first - 0.5), first);
-    assert_eq!(layout.height_covering(first), middle);
-    assert_eq!(layout.height_covering(first + middle - 0.5), middle);
-    assert_eq!(layout.height_covering(first + middle), last);
-    assert_eq!(layout.height_covering(layout.total() + ROW_HEIGHT), last);
-    assert_eq!(RowLayout::default().height_covering(0.0), 0.0);
+    let layout = RowLayout::new(&rows, RowHeights::uniform(ROW_HEIGHT));
+
+    assert_eq!(layout.total(), 3.0 * ROW_HEIGHT + extra);
+    assert_eq!(
+        spans(&layout, 3),
+        vec![
+            (0.0, ROW_HEIGHT),
+            (ROW_HEIGHT, ROW_HEIGHT + extra),
+            (2.0 * ROW_HEIGHT + extra, ROW_HEIGHT),
+        ]
+    );
 }
 
 /// The two spacers the shell paints around the window: the painted height of

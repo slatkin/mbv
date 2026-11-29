@@ -109,34 +109,11 @@ pub const WELL_GAP_TOP_PX: f32 = 4.0;
 /// (design D3): a `Last` or `Only` leaf carries it.
 pub const WELL_GAP_BOTTOM_PX: f32 = 6.0;
 
-/// The facts a tree row carries for the viewport and the host (design D3, D4):
-/// a branch's painted sibling position, or a leaf's place in its run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TreeRowFacts {
-    /// A branch row that opens to show children.
-    Branch {
-        /// The 0-based count of the painted `Branch` rows under one root
-        /// (design D4): a filter re-counts it, and a scroll never changes it.
-        sibling: usize,
-    },
-    /// A leaf row with no children.
-    Leaf {
-        /// The leaf's place in its painted run (design D3).
-        well: WellEdge,
-    },
-}
-
 /// The cells one level paints beside the shared ones (design D2, D3).
 pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
     /// Paint the level's own cells for `cells`, or `None` when the level paints
     /// none there — the Library list's `()`.
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element>;
-
-    /// The tree facts the row carries (design D3, D4), `None` on a level whose
-    /// rows are not tree rows — the Queue, a flat list, the Workspace table.
-    fn tree_facts(&self) -> Option<TreeRowFacts> {
-        None
-    }
 }
 
 impl private::Sealed for () {}

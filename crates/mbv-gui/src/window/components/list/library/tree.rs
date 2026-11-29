@@ -33,7 +33,7 @@ use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::components::list::row::{LevelRow, TreeRowFacts, WellEdge};
+use crate::window::components::list::row::{LevelRow, WellEdge};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
@@ -97,19 +97,6 @@ pub(super) enum TreeExtra {
 }
 
 impl RowExtra for TreeExtra {
-    fn tree_facts(&self) -> Option<TreeRowFacts> {
-        match self {
-            Self::Item {
-                sibling: Some(sibling),
-                ..
-            } => Some(TreeRowFacts::Branch { sibling: *sibling }),
-            Self::Item {
-                well: Some(well), ..
-            } => Some(TreeRowFacts::Leaf { well: *well }),
-            Self::None | Self::Item { .. } | Self::Rename { .. } => None,
-        }
-    }
-
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element> {
         let TreeExtra::Rename {
             draft,
