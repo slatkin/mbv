@@ -14,9 +14,9 @@ core changes.
 
 ## Decision
 
-- **Dioxus Native on Blitz.** `mbv-gui` uses `dioxus-native` 0.8.0-alpha.3 on
-  Blitz 0.3.0-beta.4 (`blitz-dom`, `blitz-shell`, `blitz-traits`) and the
-  `vello-hybrid` renderer, which draws through wgpu (Vulkan or GL). The window
+- **Dioxus Native on Blitz.** `mbv-gui` uses `dioxus-native` 0.8.0-alpha.4 on
+  Blitz 0.3.0-beta.6 (`blitz-dom`, `blitz-shell`, `blitz-traits`) and the
+  `vello-gpu` renderer, which draws through wgpu (Vulkan or GL). The window
   has no webview, no WebKitGTK, and no JavaScript runtime. A normal build runs
   no Node tool.
 - **The window is Rust.** The window content is a Dioxus component tree under
@@ -41,6 +41,12 @@ core changes.
   window measures text with the same bundled faces and cuts it with `…`.
 - **Exact pins.** The Blitz stack is pinned with exact version requirements, so
   an upstream release does not change the build.
+
+## Amendments
+
+- 2026-11-29: The stack moved from `dioxus-native` 0.8.0-alpha.3 on Blitz
+  0.3.0-beta.4 to `dioxus-native` 0.8.0-alpha.4 on Blitz 0.3.0-beta.6, and the
+  `vello-hybrid` renderer is renamed `vello-gpu`. The decision stands.
 
 ## Context
 

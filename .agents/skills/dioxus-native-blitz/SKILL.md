@@ -38,25 +38,25 @@ Do not copy a TUI convention into the window.
 
 Both live on upstream `main`, which moves. This repo pins pre-release
 versions, so the API authority is the pinned crate source in the local Cargo
-registry: `~/.cargo/registry/src/*/dioxus-native-0.8.0-alpha.3/`,
-`blitz-dom-0.3.0-beta.4/`, and the rest. Read that source before you trust a
+registry: `~/.cargo/registry/src/*/dioxus-native-0.8.0-alpha.4/`,
+`blitz-dom-0.3.0-beta.6/`, and the rest. Read that source before you trust a
 web page about another version.
 
 ## The pinned stack
 
 | Crate | Pin | Role |
 | --- | --- | --- |
-| `dioxus-native` | `=0.8.0-alpha.3` | the renderer adapter: the prelude, `use_window`, a `winit` re-export, `DioxusDocument`, `DocumentConfig` |
-| `blitz-shell`, `blitz-traits`, `blitz-dom` | `=0.3.0-beta.4` | the window shell, the net traits, the DOM |
-| `parley` | `=0.12.0` | text measurement |
-| `blitz-paint`, `anyrender` | `=0.3.0-beta.4`, `=0.14.0` | paint commands (dev-dependencies the frame tests read) |
+| `dioxus-native` | `=0.8.0-alpha.4` | the renderer adapter: the prelude, `use_window`, a `winit` re-export, `DioxusDocument`, `DocumentConfig` |
+| `blitz-shell`, `blitz-traits`, `blitz-dom` | `=0.3.0-beta.6` | the window shell, the net traits, the DOM |
+| `parley` | `=0.13.0` | text measurement |
+| `blitz-paint`, `anyrender` | `=0.3.0-beta.6`, `=0.15.1` | paint commands (dev-dependencies the frame tests read) |
 
 The pins are exact, by design (ADR 0039). Cargo must keep one copy of
 `blitz-dom` and `parley`: a crate that needs one of them pins the same
 version.
 
 Blitz is Stylo (Servo's CSS engine) + Taffy (layout) + Parley (text) +
-wgpu paint through `vello-hybrid`, on winit windows. What the CSS and the DOM
+wgpu paint through `vello-gpu`, on winit windows. What the CSS and the DOM
 do here is what Stylo, Taffy, and `blitz-dom` implement — not what a browser
 spec says. The upstream Blitz AGENTS.md names the gaps WPT covers and the
 quarantines.
