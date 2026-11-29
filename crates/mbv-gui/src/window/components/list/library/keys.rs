@@ -96,14 +96,24 @@ pub fn route_library_list_key(
     }
     if let Some(mv) = list_move(&key.key) {
         // A tree's movement keys measure the rows its open nodes paint (design
-        // D4): the level's walk, not the frame's flat narrow. A flat list's
-        // rows are the frame's, narrowed by the filter.
-        let rows = if frame.shape == GuiListShape::Tree {
-            tree::key_rows(frame, &state)
+        // D4): the level's walk, not the frame's flat narrow, with the tree
+        // facts each row carries (design D3). A flat list's rows are the
+        // frame's, narrowed by the filter.
+        if frame.shape == GuiListShape::Tree {
+            states.step(
+                id,
+                &tree::key_rows(frame, &state),
+                library_heights(frame),
+                mv,
+            );
         } else {
-            painted_rows(frame, &state.filter)
-        };
-        states.step(id, &rows, library_heights(frame), mv);
+            states.step(
+                id,
+                &painted_rows(frame, &state.filter),
+                library_heights(frame),
+                mv,
+            );
+        }
         return Some(KeyOutcome::Handled);
     }
     if key.key == "/" {

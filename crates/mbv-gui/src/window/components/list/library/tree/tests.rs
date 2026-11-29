@@ -19,12 +19,13 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
-use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::row::{WELL_GAP_TOP_PX, WellEdge};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::{ListState, ListStates, RenameDraft};
 
+use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
-use super::{TreeExtra, intent_sink, rename_cells, write_act};
+use super::{TreeExtra, intent_sink, key_rows, rename_cells, write_act};
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -370,6 +371,24 @@ fn a_leaf_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected
         painted_wells(&painted(&wells_frame(len), &state)),
         expected,
         "a leaf's well edge did not follow its painted run"
+    );
+}
+
+/// Contract (design D3, D4): the movement keys measure the tree's painted rows
+/// with their tree facts, so a leaf run's well gaps are part of the step.
+#[test]
+fn the_key_path_keeps_a_leaf_runs_well_gaps() {
+    let frame = wells_frame(2);
+    let state = ListState {
+        open: vec![key("Show"), key("Season"), key("Other")],
+        ..ListState::default()
+    };
+    let rows = key_rows(&frame, &state);
+    let heights = library_heights(&frame);
+    assert_eq!(
+        heights.of(&rows[1]),
+        heights.leaf + WELL_GAP_TOP_PX,
+        "the key path measured the run's first leaf without its well gap"
     );
 }
 

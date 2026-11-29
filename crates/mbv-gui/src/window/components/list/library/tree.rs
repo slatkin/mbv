@@ -342,40 +342,13 @@ pub(super) fn key_activate(
 }
 
 /// The rows the shared key map measures its movement keys against (design D4):
-/// the tree's painted rows, as the base's rows without the level's own cells.
-pub(super) fn key_rows(frame: &GuiListFrame, state: &ListState) -> Vec<ListRow<GuiRowKey, ()>> {
-    painted(frame, state)
-        .rows
-        .into_iter()
-        .map(|row| {
-            let ListRow {
-                key,
-                role,
-                depth,
-                cells,
-                play,
-                playing,
-                span,
-                art,
-                expandable,
-                hover_actions,
-                ..
-            } = row;
-            ListRow {
-                key,
-                role,
-                depth,
-                cells,
-                play,
-                playing,
-                span,
-                art,
-                expandable,
-                hover_actions,
-                extra: (),
-            }
-        })
-        .collect()
+/// the tree's painted rows with the tree facts each one carries, so a leaf
+/// run's well gaps are part of the step (design D3).
+pub(super) fn key_rows(
+    frame: &GuiListFrame,
+    state: &ListState,
+) -> Vec<ListRow<GuiRowKey, TreeExtra>> {
+    painted(frame, state).rows
 }
 
 /// The tree's own half of its acts (design D7): the write each act does to the
