@@ -112,7 +112,7 @@ impl GuiCore {
     /// affected destination's per-destination state before any step reads it,
     /// so the pass never loads for a selection the new membership invalidated.
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
-        super::aggregate::sync_destination_members(&self.app, &mut self.gui);
+        super::aggregate::sync_destination_members(&mut self.app, &mut self.gui);
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
@@ -168,49 +168,81 @@ struct HomeLoads;
 
 impl GuiDestinationLoads for HomeLoads {}
 
-/// The Music destination's site (design D3): the shared startup fetch owns the
-/// groups catalog, so root and dependents keep their no-ops and the shown groups'
-/// album fetches are the selection step.
+/// The Music destination's site (design D3): an aggregate destination's root
+/// step opens its selected members through the core's own library-open intents,
+/// and the selection step fans the shown collections' album fetches out per
+/// source — a single library's groups under the library's index, an
+/// aggregate's members under each member's own index and library id
+/// (change `aggregate-libraries` design D3). The shared startup fetch owns a
+/// single library's groups catalog, so its root keeps the no-op.
 #[derive(Debug)]
 struct MusicLoads {
     lib_idx: usize,
 }
 
 impl GuiDestinationLoads for MusicLoads {
-    /// Start the shown groups' album fetches when the store holds no list for
-    /// them (design D5, gui-collection-dropdown design D1): the frame path
-    /// runs this for the Music destination, so All's and every checked
-    /// group's list loads without a pick. One fetch runs at a time per
-    /// library: the next group's fetch starts on a later pass, when the
-    /// previous one landed. A failed fetch is not retried here: a pass never
-    /// re-issues it, so a hard failure does not retry on every paint; a
-    /// selection change through [`GuiCore::install_gui_library_collection`] drops
-    /// the selection's failed marks, so the next pass starts their fetches
-    /// again.
-    fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let set = super::projection::effective_music_set(app, gui, self.lib_idx).into_owned();
-        let group_ids = super::projection::selected_groups(app, gui, self.lib_idx, &set)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        if group_ids.iter().any(|group_id| {
-            matches!(
-                gui.music_albums
-                    .get(&self.lib_idx)
-                    .and_then(|groups| groups.get(group_id)),
-                Some(GuiGroupAlbums::Loading)
-            )
-        }) {
+    /// Open the aggregate destination's selected members through the core's
+    /// own library-open intents (change `aggregate-libraries` design D3): each
+    /// selected member takes the album-only shape intent, and while its nav
+    /// stack holds no level the activation the tab-open path itself runs, whose
+    /// one-time initial load fetches the member's root. All means every member;
+    /// a checked set means its members; a single library opens nothing here.
+    /// The step is its own load-once guard: the intent is a set insert and an
+    /// opened library's activation is a no-op, so a repaint re-opens nothing. A
+    /// pass that opened a member ends here, so the members' album fetches
+    /// start on later passes, one at a time.
+    fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        if super::aggregate::members(app, self.lib_idx).len() <= 1 {
             return GuiStepOutcome::Continue;
         }
-        let Some(group_id) = group_ids.into_iter().find(|group_id| {
-            !gui.music_albums
-                .get(&self.lib_idx)
-                .is_some_and(|groups| groups.contains_key(group_id))
-        }) else {
+        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
+        let mut opened = false;
+        for (member_idx, member_id) in sources {
+            app.set_library_music_album_only(&member_id);
+            if app.emby_library_level(member_idx).is_none() {
+                app.activate_library_position(member_idx);
+                opened = true;
+            }
+        }
+        if opened {
+            GuiStepOutcome::LoadStarted
+        } else {
+            GuiStepOutcome::Continue
+        }
+    }
+
+    /// Start the shown collections' album fetches when the store holds no list
+    /// for them (design D5, gui-collection-dropdown design D1): the frame path
+    /// runs this for the Music destination, so All's and every checked
+    /// collection's list loads without a pick. A single library's sources are
+    /// its groups under the library's index; an aggregate's are its selected
+    /// members under each member's own index and library id, so the fetches
+    /// fan out per member source. One fetch runs at a time per source: the
+    /// next source's fetch starts on a later pass, when the previous one
+    /// landed. A failed fetch is not retried here: a pass never re-issues it,
+    /// so a hard failure does not retry on every paint; a selection change
+    /// through [`GuiCore::install_gui_library_collection`] drops the selection's
+    /// failed marks, so the next pass starts their fetches again.
+    fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
+        let store = |store_lib: usize, key: &str| {
+            gui.music_albums
+                .get(&store_lib)
+                .and_then(|groups| groups.get(key))
+        };
+        if sources
+            .iter()
+            .any(|(store_lib, key)| matches!(store(*store_lib, key), Some(GuiGroupAlbums::Loading)))
+        {
+            return GuiStepOutcome::Continue;
+        }
+        let Some((store_lib, key)) = sources
+            .into_iter()
+            .find(|(store_lib, key)| store(*store_lib, key).is_none())
+        else {
             return GuiStepOutcome::Continue;
         };
-        super::store::fetch_group_albums(app, gui, self.lib_idx, group_id);
+        super::store::fetch_group_albums(app, gui, store_lib, key);
         GuiStepOutcome::LoadStarted
     }
 

@@ -182,18 +182,14 @@ impl GuiCore {
     }
 }
 
-/// Refresh the Music destination (design D7): each selected group's album list,
-/// then the tracks of each open album row the window paints in view.
+/// Refresh the Music destination (design D7): each selected collection's
+/// album list — a single library's groups under the library's index, an
+/// aggregate's selected members under each member's own index and library id
+/// (change `aggregate-libraries` design D3) — then the tracks of each open
+/// album row the window paints in view.
 fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_ids: &[String]) {
-    let groups: Vec<String> = {
-        let set = projection::effective_music_set(app, gui, lib_idx);
-        projection::selected_groups(app, gui, lib_idx, &set)
-            .into_iter()
-            .map(str::to_string)
-            .collect()
-    };
-    for group_id in groups {
-        store::refetch_group_albums(app, gui, lib_idx, group_id);
+    for (store_lib, key) in projection::music_source_keys(app, gui, lib_idx) {
+        store::refetch_group_albums(app, gui, store_lib, key);
     }
     for album_id in album_ids {
         app.refetch_album_tracks(album_id.clone());

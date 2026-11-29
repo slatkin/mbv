@@ -50,7 +50,7 @@ pub(crate) fn install_library_collection(
     // checked groups dropped) carries through the one group's kept pick.
     let previous = super::projection::effective_music_set(app, gui, lib_idx);
     let next_single = matches!(&set, GuiCollectionSet::Checked(keys) if keys.len() == 1);
-    if !next_single && let Some(album_id) = hero_album_under(gui, lib_idx, &previous) {
+    if !next_single && let Some(album_id) = hero_album_under(app, gui, lib_idx, &previous) {
         gui.music_union_picks.insert(lib_idx, album_id);
     }
     gui.library_groups
@@ -74,34 +74,36 @@ fn run_destination_open(app: &mut App, gui: &mut GuiClientState, kind: GuiDestin
     *app = core.into_app();
 }
 
-/// Drop the failed album marks of `lib_idx`'s selected groups (design D5): a
-/// selection change is the one refetch trigger, so a hard failure never retries
-/// on every frame. The ensure step then starts the cleared groups' fetches
-/// again, one at a time.
+/// Drop the failed album marks of `lib_idx`'s selected collections (design
+/// D5): a selection change is the one refetch trigger, so a hard failure never
+/// retries on every frame. The ensure step then starts the cleared
+/// collections' fetches again, one at a time. A single library's collections
+/// are its groups under the library's index; an aggregate's are its selected
+/// members under each member's own index (change `aggregate-libraries`
+/// design D3).
 fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, lib_idx: usize) {
-    let set = super::projection::effective_music_set(app, gui, lib_idx).into_owned();
-    let group_ids = super::projection::selected_groups(app, gui, lib_idx, &set)
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let Some(groups) = gui.music_albums.get_mut(&lib_idx) else {
-        return;
-    };
-    for group_id in group_ids {
-        if matches!(groups.get(&group_id), Some(GuiGroupAlbums::Failed)) {
-            groups.remove(&group_id);
+    for (store_lib, key) in super::projection::music_source_keys(app, gui, lib_idx) {
+        let Some(groups) = gui.music_albums.get_mut(&store_lib) else {
+            continue;
+        };
+        if matches!(groups.get(&key), Some(GuiGroupAlbums::Failed)) {
+            groups.remove(&key);
         }
     }
 }
 
 /// The album the Hero showed under `set` (gui-collection-dropdown design D11),
-/// from the kept picks and the loaded store lists alone: one checked group's
-/// kept pick, else that group's first loaded album; All or several groups'
-/// union pick, and nothing else — a carry must never seed an album the Hero did
-/// not show, so a several-checked selection with no union pick carries none and
-/// resolution falls through to the union's first album. `None` while no album
-/// is known.
+/// from the kept picks and the loaded store lists alone: one checked
+/// collection's kept pick, else that collection's first loaded album; All or
+/// several collections' union pick, and nothing else — a carry must never seed
+/// an album the Hero did not show, so a several-checked selection with no union
+/// pick carries none and resolution falls through to the union's first album.
+/// The one checked collection's list is read from its own store slot: a single
+/// library's group under the library's index, an aggregate member's list under
+/// the member's own index (change `aggregate-libraries` design D3). `None`
+/// while no album is known.
 fn hero_album_under(
+    app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
     set: &GuiCollectionSet,
@@ -111,10 +113,13 @@ fn hero_album_under(
             if let Some(pick) = gui.library_picks.get(&(lib_idx, keys[0].clone())) {
                 return Some(pick.clone());
             }
+            let (store_lib, key) = super::projection::music_source_keys(app, gui, lib_idx)
+                .into_iter()
+                .find(|(_, key)| key == &keys[0])?;
             match gui
                 .music_albums
-                .get(&lib_idx)
-                .and_then(|groups| groups.get(&keys[0]))
+                .get(&store_lib)
+                .and_then(|groups| groups.get(&key))
             {
                 Some(GuiGroupAlbums::Loaded(albums)) => {
                     albums.first().map(|album| album.id.clone())
@@ -404,14 +409,11 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
-        // An aggregate's checked set names member libraries, not groups, so it
-        // stores alone until the member-open fan-out lands; the group install
-        // would read the set as group ids.
-        if aggregate_members(app, self.0).is_some() {
-            gui.library_groups
-                .insert(self.0, GuiCollectionSelection { set });
-            return;
-        }
+        // The one install every selection change takes, aggregate or single:
+        // the Hero carry and the failed-mark clearing read the set through the
+        // destination's own source mapping, and the install's open pass opens
+        // the aggregate's selected members and starts their fetches (change
+        // `aggregate-libraries` design D3).
         install_library_collection(app, gui, self.0, set);
     }
 }

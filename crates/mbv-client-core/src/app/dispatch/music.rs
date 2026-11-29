@@ -60,6 +60,14 @@ impl App {
             .insert(library_id.to_string());
     }
 
+    /// Stop treating the library with `library_id` as album-only (design D3):
+    /// the override a Client applied ends, and the library keeps its
+    /// configured shape again. The intent is inert until a Client calls it;
+    /// the TUI never does, so the TUI keeps the configured shape.
+    pub fn clear_library_music_album_only(&mut self, library_id: &str) {
+        self.album_only_music_libraries.remove(library_id);
+    }
+
     /// The music shape `lib_idx` browses by (design D3): the album-only shape
     /// when a Client overrode this library, else the configured shape. Every
     /// grouped-music predicate and depth read resolves through this one

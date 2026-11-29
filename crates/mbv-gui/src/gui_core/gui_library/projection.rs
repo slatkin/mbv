@@ -298,34 +298,22 @@ pub(crate) fn effective_music_set<'a>(
     GuiMusicCollectionSite(lib_idx).effective_set(app, gui)
 }
 
-/// The groups the Music destination shows, in pill order (design D1, D2):
-/// every group of the library for All, and the checked groups for a checked
-/// set. `None`'s case — the group list has not landed or the library holds no
-/// group — shows no group, so the frame path starts no fetch until the list
-/// lands. The ids are borrowed from the group level, so the union reads them
-/// without cloning.
-pub(in crate::gui_core::gui_library) fn selected_groups<'a>(
-    app: &'a App,
-    _gui: &GuiClientState,
+/// The selected collections of a Music destination as the album store keys
+/// them (design D3): `(store lib, key)` pairs in pill order — a single
+/// library's `(lib_idx, group id)` pairs, an aggregate's per-member
+/// `(member lib_idx, member library id)` pairs. The ensure pass's selection
+/// step, the install's failed-mark clearing, and the header refresh share it,
+/// so the three album-fetch sites fan out under one mapping.
+pub(in crate::gui_core::gui_library) fn music_source_keys(
+    app: &App,
+    gui: &GuiClientState,
     lib_idx: usize,
-    set: &GuiCollectionSet,
-) -> Vec<&'a str> {
-    let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
-        return Vec::new();
-    };
-    match set {
-        GuiCollectionSet::All => group_level
-            .items
-            .iter()
-            .map(|group| group.id.as_str())
-            .collect(),
-        GuiCollectionSet::Checked(keys) => group_level
-            .items
-            .iter()
-            .filter(|group| keys.contains(&group.id))
-            .map(|group| group.id.as_str())
-            .collect(),
-    }
+) -> Vec<(usize, String)> {
+    let set = effective_music_set(app, gui, lib_idx);
+    music_sources(app, lib_idx, set.as_ref())
+        .into_iter()
+        .map(|source| (source.store_lib, source.key.to_owned()))
+        .collect()
 }
 
 /// One selected collection of a Music destination as the album store keys it

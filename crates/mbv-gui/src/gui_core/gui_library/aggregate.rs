@@ -134,32 +134,58 @@ pub(crate) fn members(app: &App, lead: usize) -> Vec<usize> {
 /// The comparison is by member set, never by tab position: an aggregate and
 /// its single-library form share the lead's position, so only the members
 /// tell them apart.
-pub(crate) fn sync_destination_members(app: &App, gui: &mut GuiClientState) {
+pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) {
     let current: Vec<(usize, Vec<usize>)> = emby_destinations(app)
         .into_iter()
         .map(|destination| (destination.lead, destination.members))
+        .collect();
+    // The library ids the live aggregate destinations still hold (design D2,
+    // D3): a former member whose id is not among them keeps no album-only
+    // override, so a library the aggregation left keeps its configured shape.
+    let live_members: std::collections::HashSet<String> = current
+        .iter()
+        .filter(|(_, members)| members.len() > 1)
+        .flat_map(|(_, members)| {
+            members
+                .iter()
+                .filter_map(|member| app.emby_library_id(*member).map(str::to_string))
+        })
         .collect();
     for (lead, members) in std::mem::take(&mut gui.destination_members) {
         let unchanged = current.iter().any(|(current_lead, current_members)| {
             *current_lead == lead && *current_members == members
         });
         if !unchanged {
-            clear_destination_state(gui, lead);
+            clear_destination_state(app, gui, lead, &members, &live_members);
         }
     }
     gui.destination_members = current;
 }
 
 /// Clear one destination's per-destination GUI state, by its lead library
-/// index (design D2): the member selector's checked set, the group picks, the
-/// union pick, and the artist page. The member libraries' content caches stay,
-/// because a landed album or root list is still the library's own content;
-/// only the state that names a destination's selection goes.
-fn clear_destination_state(gui: &mut GuiClientState, lead: usize) {
+/// index (design D2), and end the album-only shape its former members took
+/// (change `aggregate-libraries` design D3): the member libraries' content
+/// caches stay, because a landed album or root list is still the library's own
+/// content; only the state that names a destination's selection goes, and a
+/// library no aggregate holds any more keeps its configured shape again.
+fn clear_destination_state(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lead: usize,
+    members: &[usize],
+    live_members: &std::collections::HashSet<String>,
+) {
     gui.library_groups.remove(&lead);
     gui.library_picks.retain(|(lib_idx, _), _| *lib_idx != lead);
     gui.music_union_picks.remove(&lead);
     gui.music_artist_pages.remove(&lead);
+    for member in members {
+        if let Some(id) = app.emby_library_id(*member).map(str::to_string)
+            && !live_members.contains(&id)
+        {
+            app.clear_library_music_album_only(&id);
+        }
+    }
 }
 
 /// The collection type that makes `lib_idx` eligible for aggregation, or

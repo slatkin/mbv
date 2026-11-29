@@ -242,3 +242,204 @@ fn an_aggregate_union_groups_one_artist_across_members() {
         "the Hero counts the artist's union albums"
     );
 }
+
+/// One album of the second member's listing, as the mock transport answers the
+/// member-scoped fetches (the member's root load and its album fetch address
+/// the same parent id).
+const ALBUMS_B: &str = r#"{"Items":[{"Id":"alb-b","Name":"Member B Album","Type":"MusicAlbum"}],"TotalRecordCount":1}"#;
+
+/// A stub `App` whose aggregate Music destination holds an unopened second
+/// member: its tab's nav stack holds no level, so checking it has a root to
+/// open.
+fn app_with_unopened_member(http: &MockHttp) -> App {
+    let mut app = app_with_music_groups(http);
+    let mut library = make_item("Music B", "CollectionFolder");
+    library.id = "lib-music-b".into();
+    library.collection_type = "music".into();
+    app.push_library_for_test(LibraryTab::new(library));
+    app
+}
+
+/// The one destination-load pass the tests drive (task 3.3): the frame path's
+/// own call for the aggregate Music destination.
+fn ensure_aggregate_music(app: &mut App) {
+    crate::gui_core::test_support::ensure_gui_destination(
+        app,
+        GuiDestinationKind::Music { lib_idx: 0 },
+    );
+}
+
+/// Checking a member opens that member once (task 3.3): the install's open
+/// pass opens the member's root through the core's own activation and applies
+/// the album-only intent, and the next pass fans the member's album fetch out
+/// under its own member key; a repaint while the fetch runs starts nothing,
+/// and the landed fetch never reissues.
+#[test]
+fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=lib-music-b&", 200, ALBUMS_B);
+    let mut app = app_with_unopened_member(&http);
+    assert!(
+        app.emby_library_level(1).is_none(),
+        "the member starts unopened"
+    );
+    assert!(
+        app.recursive_album_search_enabled(1),
+        "the member starts with its configured shape"
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::Music(0),
+            key: "lib-music-b".to_string(),
+        },
+    );
+
+    assert!(
+        app.emby_library_level(1).is_some(),
+        "the checked member's root opened through the core's own activation"
+    );
+    assert!(
+        !app.recursive_album_search_enabled(1),
+        "the checked member took the album-only shape"
+    );
+
+    ensure_aggregate_music(&mut app);
+    assert!(
+        http.wait_for_requests(2, Duration::from_secs(2)),
+        "the member's root load and its album fetch ran"
+    );
+    stub_gui_state(|gui| {
+        assert!(
+            matches!(
+                gui.music_albums
+                    .get(&1)
+                    .and_then(|groups| groups.get("lib-music-b")),
+                Some(GuiGroupAlbums::Loading)
+            ),
+            "the checked member's album fetch runs under its own member key"
+        );
+    });
+
+    ensure_aggregate_music(&mut app);
+    assert_eq!(
+        http.request_count(),
+        2,
+        "a repaint while the fetch runs starts nothing"
+    );
+
+    land_one_group(&mut app);
+    ensure_aggregate_music(&mut app);
+    assert_eq!(
+        http.request_count(),
+        2,
+        "the landed member's fetch never reissues"
+    );
+    assert_eq!(
+        app.gui_group_album_ids_for_test(1, "lib-music-b"),
+        Some(vec!["alb-b".to_string()]),
+        "the member's album list landed in its own store slot"
+    );
+}
+
+/// All fans the members' album fetches out under their own member keys, one at
+/// a time under the load-step order (task 3.3): the first pass starts the
+/// first member's fetch, the pass after its landing starts the second
+/// member's, and two requests in total prove no member fetched twice.
+#[test]
+fn all_fans_the_members_album_fetches_out_under_their_own_member_keys() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=lib-music&", 200, ALBUMS);
+    http.respond_when("ParentId=lib-music-b&", 200, ALBUMS_B);
+    let mut app = app_with_aggregate_music(&http);
+
+    ensure_aggregate_music(&mut app);
+    assert!(
+        http.wait_for_requests(1, Duration::from_secs(2)),
+        "the first member's album fetch started"
+    );
+    stub_gui_state(|gui| {
+        assert!(
+            matches!(
+                gui.music_albums
+                    .get(&0)
+                    .and_then(|groups| groups.get(LIB_ID)),
+                Some(GuiGroupAlbums::Loading)
+            ),
+            "the first member's fetch runs under its own member key"
+        );
+        assert!(
+            !gui.music_albums.contains_key(&1),
+            "the second member's fetch waits for the first to land"
+        );
+    });
+
+    land_one_group(&mut app);
+    ensure_aggregate_music(&mut app);
+    assert!(
+        http.wait_for_requests(2, Duration::from_secs(2)),
+        "the second member's album fetch started"
+    );
+    land_one_group(&mut app);
+    ensure_aggregate_music(&mut app);
+
+    assert_eq!(
+        http.request_count(),
+        2,
+        "All's members fan out one fetch each"
+    );
+    assert_eq!(
+        app.gui_group_album_ids_for_test(0, LIB_ID),
+        Some(vec!["alb-ill".to_string(), "alb-paul".to_string()]),
+        "the first member's albums landed under its own key"
+    );
+    assert_eq!(
+        app.gui_group_album_ids_for_test(1, "lib-music-b"),
+        Some(vec!["alb-b".to_string()]),
+        "the second member's albums landed under its own key"
+    );
+}
+
+/// A stub `App` whose two Grouped Music libraries aggregate, with distinct
+/// library ids and no client: the member open's fetches start nothing, so the
+/// test reads the shape lifecycle alone.
+fn app_with_aggregate_music_stubs() -> App {
+    let mut app = make_app_stub();
+    app.seed_music_levels_for_test(&["group", "album"]);
+    for (name, id) in [("Music A", "lib-music-a"), ("Music B", "lib-music-b")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "music".into();
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app
+}
+
+/// A member the aggregation left keeps its configured shape again (change
+/// `aggregate-libraries` design D2, D3): the frame pass applies the album-only
+/// override to the members, and hiding one of them reverts the destination, so
+/// the reconcile ends both members' overrides and no library keeps an override
+/// outside a live aggregate.
+#[test]
+fn a_member_the_aggregation_left_keeps_its_configured_shape_again() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_aggregate_music_stubs();
+
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+    assert!(
+        !app.recursive_album_search_enabled(0) && !app.recursive_album_search_enabled(1),
+        "the aggregate's members took the album-only shape"
+    );
+
+    app.config_for_test(|config| config.hidden_libraries.push("music b".to_string()));
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+
+    assert!(
+        app.recursive_album_search_enabled(0) && app.recursive_album_search_enabled(1),
+        "the members the aggregation left keep their configured shape"
+    );
+}
