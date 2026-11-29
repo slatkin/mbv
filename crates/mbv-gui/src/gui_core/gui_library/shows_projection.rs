@@ -578,12 +578,7 @@ fn shows_root_series<'a>(app: &'a App, gui: &GuiClientState, lib_idx: usize) -> 
             .flat_map(|level| level.items.iter())
             .filter(|item| item.item_type == "Series" && seen.insert(item.id.as_str()))
             .collect();
-        series.sort_by_cached_key(|item| {
-            (
-                gui_title_sort_key(effective_sort_str(item)),
-                item.id.clone(),
-            )
-        });
+        super::emby_aggregate::sort_union_by_name(&mut series);
         return series;
     }
     app.emby_library_level(lib_idx)

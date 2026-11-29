@@ -228,6 +228,17 @@ pub(in crate::gui_core::gui_library) fn ensure_checked_member_root(
     gui.emby_roots.contains_key(&member)
 }
 
+/// Order a union list by display name, ties by id (design D4): the order the
+/// Shows union and the name-sorted Emby union share.
+pub(in crate::gui_core::gui_library) fn sort_union_by_name(items: &mut [&EmbyItem]) {
+    items.sort_by_cached_key(|item| {
+        (
+            gui_title_sort_key(effective_sort_str(item)),
+            item.id.clone(),
+        )
+    });
+}
+
 impl GuiCore {
     /// A non-Music aggregate destination's union list (design D3, D4): the
     /// checked members' loaded root items in one list, ordered by the
@@ -257,12 +268,7 @@ impl GuiCore {
             super::list_sort::list_sort_frame(&self.app, &self.gui, GuiSortTarget::Library(lead));
         let sort = sort_frame.active;
         if sort.is_name_sort() {
-            items.sort_by_cached_key(|item| {
-                (
-                    gui_title_sort_key(effective_sort_str(item)),
-                    item.id.clone(),
-                )
-            });
+            sort_union_by_name(&mut items);
         } else {
             items.sort_by(|left, right| {
                 sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
