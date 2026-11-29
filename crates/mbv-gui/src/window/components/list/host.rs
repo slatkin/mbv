@@ -40,7 +40,7 @@ mod tests;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
-use crate::bridge::intent::GuiPressMode;
+use crate::bridge::intent::{GuiListAct, GuiPressMode};
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
@@ -265,16 +265,19 @@ fn flat<Extra: RowExtra>(
 }
 
 /// The row's acts (design D7): a press, a double-click, and a right-press. A
-/// tree parent's double-click toggles it; every other row's activates it. A
-/// right-press picks the row as a press does and opens its menu, which the core
-/// resolves — the window keeps the pointer point the popover paints at, because
-/// the core never sees a coordinate.
+/// tree parent's press picks it and toggles it, so one click opens or closes
+/// it; every other row's double-click activates it. A right-press picks the row
+/// as a press does and opens its menu, which the core resolves — the window
+/// keeps the pointer point the popover paints at, because the core never sees a
+/// coordinate.
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
     /// The row's press: it picks the row, in the selection the click's
-    /// modifiers request.
+    /// modifiers request, and toggles a tree parent.
     pub press: Callback<MouseEvent>,
-    /// The row's double-click: the toggle of a tree parent, or the activation.
+    /// The row's double-click: the activation of a row that is not a tree
+    /// parent. A tree parent toggles on its press instead, so its double-click
+    /// sends nothing and cannot flip it twice.
     pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
     pub context: Callback<MouseEvent>,
@@ -289,39 +292,41 @@ impl RowHandlers {
     ) -> Self {
         let key = row.key.clone();
         let open = state.open.unwrap_or(false);
-        let expandable = row.expandable;
+        // A tree parent is the one row whose level states an open fact. Its
+        // press toggles it, so one click opens or closes it (design D7).
+        let tree_parent = state.open.is_some();
+        let toggle = state.open.map(|_| GuiListAct::Toggle(key.clone(), !open));
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
         let anchor = try_consume_context::<MenuAnchor>();
         Self {
-            press: press(sender, key.clone()),
+            press: press(sender, key.clone(), toggle),
             double: Callback::new(move |()| {
-                let act = if expandable {
-                    crate::bridge::intent::GuiListAct::Toggle(double_key.clone(), !open)
-                } else {
-                    crate::bridge::intent::GuiListAct::Activate(double_key.clone())
-                };
-                double_sender.send(act);
+                if tree_parent {
+                    return;
+                }
+                double_sender.send(GuiListAct::Activate(double_key.clone()));
             }),
             context: Callback::new(move |event: MouseEvent| {
                 event.prevent_default();
                 // A right-press picks the row first, as the row part's
                 // context press does, so the Hero follows the pressed row.
-                context_sender.send(crate::bridge::intent::GuiListAct::Press(key.clone()));
+                context_sender.send(GuiListAct::Press(key.clone()));
                 let coordinates = event.client_coordinates();
                 if let Some(anchor) = anchor {
                     anchor.open(f32_from_f64(coordinates.x), f32_from_f64(coordinates.y));
                 }
-                context_sender.send(crate::bridge::intent::GuiListAct::Menu(key.clone()));
+                context_sender.send(GuiListAct::Menu(key.clone()));
             }),
         }
     }
 }
 
 /// The row's press callback: it sends `Press` for the row's key, with the
-/// selection the click's modifiers request.
-fn press(sender: &RowSender, key: GuiRowKey) -> Callback<MouseEvent> {
+/// selection the click's modifiers request, then the row's `Toggle` while the
+/// row is a tree parent, so one click expands or collapses it (design D7).
+fn press(sender: &RowSender, key: GuiRowKey, toggle: Option<GuiListAct>) -> Callback<MouseEvent> {
     let sender = sender.clone();
     // A drag's release raises a click too, and that click is the drag's, not a
     // press on the row it ends over (design D9): the window's gesture records
@@ -333,6 +338,9 @@ fn press(sender: &RowSender, key: GuiRowKey) -> Callback<MouseEvent> {
             return;
         }
         sender.send_press(key.clone(), press_mode(event.modifiers()));
+        if let Some(toggle) = &toggle {
+            sender.send(toggle.clone());
+        }
     })
 }
 

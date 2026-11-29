@@ -44,11 +44,13 @@ fn key() -> GuiRowKey {
     GuiRowKey::new(ROW)
 }
 
-/// A right-press: the row's context act reads the click's point and its
-/// modifiers, and names the secondary button.
-struct RightPress;
+/// A pointer press: the row's acts read the click's point and its modifiers,
+/// and name the button the press carries.
+struct Pointer {
+    button: MouseButton,
+}
 
-impl InteractionLocation for RightPress {
+impl InteractionLocation for Pointer {
     fn client_coordinates(&self) -> ClientPoint {
         ClientPoint::new(0.0, 0.0)
     }
@@ -62,21 +64,21 @@ impl InteractionLocation for RightPress {
     }
 }
 
-impl InteractionElementOffset for RightPress {
+impl InteractionElementOffset for Pointer {
     fn element_coordinates(&self) -> ElementPoint {
         ElementPoint::new(0.0, 0.0)
     }
 }
 
-impl ModifiersInteraction for RightPress {
+impl ModifiersInteraction for Pointer {
     fn modifiers(&self) -> Modifiers {
         Modifiers::default()
     }
 }
 
-impl PointerInteraction for RightPress {
+impl PointerInteraction for Pointer {
     fn trigger_button(&self) -> Option<MouseButton> {
-        Some(MouseButton::Secondary)
+        Some(self.button)
     }
 
     fn held_buttons(&self) -> MouseButtonSet {
@@ -84,16 +86,27 @@ impl PointerInteraction for RightPress {
     }
 }
 
-impl HasMouseData for RightPress {
+impl HasMouseData for Pointer {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
 }
 
+/// A press with `button` and no modifier held, as a bare click hands one to
+/// the row.
+fn press_with(button: MouseButton) -> MouseEvent {
+    MouseEvent::new(Rc::new(MouseData::new(Pointer { button })), true)
+}
+
 /// A right-press with no modifier held, as a bare context click hands one to
 /// the row.
 fn right_press() -> MouseEvent {
-    MouseEvent::new(Rc::new(MouseData::new(RightPress)), true)
+    press_with(MouseButton::Secondary)
+}
+
+/// A left press with no modifier held, as a bare click hands one to the row.
+fn left_press() -> MouseEvent {
+    press_with(MouseButton::Primary)
 }
 
 /// The pressed row: one top-level leaf.
@@ -124,8 +137,48 @@ fn data_row() -> ListRow<GuiRowKey, ()> {
     )
 }
 
+/// A tree parent row: one top-level row that opens to show children.
+fn parent_row() -> ListRow<GuiRowKey, ()> {
+    ListRow::from_frame(
+        GuiListRowFrame {
+            key: key(),
+            role: GuiRowRole::Root,
+            depth: 0,
+            cells: GuiRowCellsFrame {
+                number: None,
+                title: "Kid A".to_owned(),
+                subtitle: None,
+                facts: Vec::new(),
+                trailing: None,
+            },
+            play: None,
+            playing: false,
+            span: None,
+            art: None,
+            expandable: true,
+            hover_actions: GuiRowActionsFrame {
+                actions: Vec::new(),
+                toggle: true,
+            },
+        },
+        (),
+    )
+}
+
+/// The window's facts about a closed tree parent.
+fn closed_parent() -> RowState {
+    RowState {
+        open: Some(false),
+        ..RowState::default()
+    }
+}
+
 /// The row's acts, sent to the test's channel.
-fn row_handlers(tx: &mpsc::Sender<GuiListIntent>) -> RowHandlers {
+fn row_handlers(
+    tx: &mpsc::Sender<GuiListIntent>,
+    row: &ListRow<GuiRowKey, ()>,
+    state: RowState,
+) -> RowHandlers {
     let tx = tx.clone();
     let sink = ListSink::new(
         list_id(),
@@ -134,12 +187,27 @@ fn row_handlers(tx: &mpsc::Sender<GuiListIntent>) -> RowHandlers {
         }),
         Callback::new(|key: GuiRowKey| key),
     );
-    RowHandlers::new(&data_row(), RowState::default(), &sink.sender())
+    RowHandlers::new(row, state, &sink.sender())
 }
 
 /// The next intent the row sent, if any.
 fn sent(rx: &mpsc::Receiver<GuiListIntent>) -> Option<GuiListIntent> {
     rx.try_recv().ok()
+}
+
+/// Every intent a closed tree parent's `act` sends, in order.
+fn parent_acts(act: fn(&RowHandlers)) -> Vec<GuiListIntent> {
+    let (tx, rx) = mpsc::channel();
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, act): (mpsc::Sender<GuiListIntent>, fn(&RowHandlers))| {
+            let handlers = row_handlers(&tx, &parent_row(), closed_parent());
+            act(&handlers);
+            rsx! {}
+        },
+        (tx, act),
+    );
+    vdom.rebuild_in_place();
+    rx.try_iter().collect()
 }
 
 /// Contract (task 13.27): a right-press on a row picks that row and then asks
@@ -150,7 +218,7 @@ fn a_context_press_on_a_row_picks_it_then_asks_for_its_menu() {
     let (tx, rx) = mpsc::channel();
     let mut vdom = VirtualDom::new_with_props(
         |tx: mpsc::Sender<GuiListIntent>| {
-            let handlers = row_handlers(&tx);
+            let handlers = row_handlers(&tx, &data_row(), RowState::default());
             handlers.context.call(right_press());
             rsx! {}
         },
@@ -169,4 +237,31 @@ fn a_context_press_on_a_row_picks_it_then_asks_for_its_menu() {
         "the right-press asked for the wrong row's menu"
     );
     assert_eq!(sent(&rx), None, "the right-press sent an extra act");
+}
+
+/// Contract (design D7): a tree parent's press picks it and then toggles it, so
+/// one click opens a closed parent and the Hero follows the pressed row.
+#[test]
+fn a_press_on_a_tree_parent_picks_it_then_toggles_it() {
+    let acts = parent_acts(|handlers| {
+        handlers.press.call(left_press());
+    });
+    assert_eq!(
+        acts,
+        vec![
+            GuiListIntent::new(list_id(), GuiListAct::Press(key())),
+            GuiListIntent::new(list_id(), GuiListAct::Toggle(key(), true)),
+        ],
+        "the press did not pick and open the tree parent"
+    );
+}
+
+/// Contract (design D7): a tree parent's press owns the toggle, so its
+/// double-click sends nothing and a double click cannot flip it twice.
+#[test]
+fn a_double_click_on_a_tree_parent_sends_nothing() {
+    let acts = parent_acts(|handlers| {
+        handlers.double.call(());
+    });
+    assert_eq!(acts, Vec::new(), "the double-click sent an act");
 }
