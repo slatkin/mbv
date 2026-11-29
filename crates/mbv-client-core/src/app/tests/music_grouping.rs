@@ -76,7 +76,40 @@ fn make_music_app(albums: Vec<EmbyItem>) -> super::App {
     app
 }
 
+fn effective_levels(app: &super::App, lib_idx: usize) -> Vec<&str> {
+    app.music_levels_for(lib_idx)
+        .iter()
+        .map(String::as_str)
+        .collect()
+}
+
 mod candidate_state;
+
+#[test]
+fn an_album_only_override_ignores_a_configured_group_level() {
+    let mut app = make_music_app(vec![make_untagged_album("alb-1")]);
+    app.set_library_music_album_only("lib-music");
+
+    assert_eq!(effective_levels(&app, 0), ["album"]);
+    assert!(app.is_grouped_music_library(0));
+    assert_eq!(
+        crate::app::dispatch::music::grouped_music_depth(app.music_levels_for(0)),
+        2
+    );
+    assert_eq!(
+        app.implicit_music_group(0).map(|group| group.id),
+        Some("lib-music".into())
+    );
+}
+
+#[test]
+fn an_unset_library_keeps_its_configured_shape() {
+    let app = make_music_app(vec![make_untagged_album("alb-1")]);
+
+    assert_eq!(effective_levels(&app, 0), ["group", "album"]);
+    assert!(app.is_grouped_music_library(0));
+    assert!(app.implicit_music_group(0).is_none());
+}
 
 #[test]
 fn album_only_levels_present_the_library_as_one_implicit_group() {

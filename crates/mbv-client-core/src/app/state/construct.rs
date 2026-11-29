@@ -148,6 +148,7 @@ impl App {
             hidden_libraries: init.hidden_libraries,
             library_routes: init.library_routes,
             music_levels: init.music_levels,
+            album_only_music_libraries: std::collections::HashSet::new(),
             album_indexes: std::collections::HashMap::new(),
             use_nerd_fonts: init.use_nerd_fonts,
             indicator_style: init.indicator_style,
