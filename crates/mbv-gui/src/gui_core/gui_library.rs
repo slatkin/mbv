@@ -5,6 +5,8 @@
 //! every entry calls the existing `App` action for it. The TUI Client never
 //! calls any of them.
 
+#[cfg(test)]
+mod aggregate;
 pub(crate) mod artist_lookup;
 mod artwork;
 mod audiobooks;
@@ -43,6 +45,8 @@ mod shows;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
+#[cfg(test)]
+pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destinations, members};
 mod tabs;
 mod tv;
 

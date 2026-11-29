@@ -9,6 +9,145 @@
 //! that file stays within its line ceiling.
 
 use super::*;
+use crate::gui_core::gui_library::{
+    GuiEmbyDestination, destination_of, emby_destinations, members,
+};
+use mbv_config::LibraryAggregation;
+
+/// A stub `App` whose catalog holds `libraries` in order, each as a
+/// collection folder of the given collection type (`""` for a typeless one).
+fn app_with_libraries(libraries: &[(&str, &str)]) -> App {
+    let mut app = make_app_stub();
+    for (name, collection_type) in libraries {
+        let mut library = make_item(name, "CollectionFolder");
+        library.collection_type = collection_type.to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// Two visible libraries of one type aggregate into one destination at the
+/// first member's position, labelled with the collection type when no name is
+/// configured (design D1, D2).
+#[test]
+fn two_visible_members_aggregate_under_the_collection_type_name() {
+    let app = app_with_libraries(&[
+        ("Music A", "music"),
+        ("Movies", "movies"),
+        ("Music B", "music"),
+    ]);
+
+    assert_eq!(
+        emby_destinations(&app),
+        vec![
+            GuiEmbyDestination {
+                lead: 0,
+                label: "music".to_string(),
+                members: vec![0, 2],
+            },
+            GuiEmbyDestination {
+                lead: 1,
+                label: "Movies".to_string(),
+                members: vec![1],
+            },
+        ]
+    );
+    assert_eq!(destination_of(&app, 2), Some(0));
+    assert_eq!(members(&app, 0), vec![0, 2]);
+}
+
+/// A configured aggregate name labels the destination instead of the
+/// collection type (design D2).
+#[test]
+fn an_aggregate_takes_its_configured_name() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: true,
+                aggregate_name: Some("Music".to_string()),
+            },
+        );
+    });
+
+    assert_eq!(emby_destinations(&app)[0].label, "Music");
+}
+
+/// One visible member of a type is a no-op: it keeps its own destination and
+/// its own name (design D2).
+#[test]
+fn one_visible_member_keeps_its_own_name() {
+    let app = app_with_libraries(&[("Movies", "movies")]);
+
+    assert_eq!(
+        emby_destinations(&app),
+        vec![GuiEmbyDestination {
+            lead: 0,
+            label: "Movies".to_string(),
+            members: vec![0],
+        }]
+    );
+}
+
+/// A hidden library is not a member and has no destination of its own (design
+/// D2).
+#[test]
+fn a_hidden_library_is_not_a_member() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| config.hidden_libraries.push("music a".to_string()));
+
+    assert_eq!(destination_of(&app, 0), None);
+    assert_eq!(destination_of(&app, 1), Some(1));
+    assert_eq!(members(&app, 1), vec![1]);
+}
+
+/// A library named in `feed_view_libraries` is not eligible and keeps its own
+/// destination (design D2).
+#[test]
+fn a_feed_view_library_keeps_its_own_destination() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| config.feed_view_libraries.push("music b".to_string()));
+
+    let destinations = emby_destinations(&app);
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(destinations[0].members, vec![0]);
+    assert_eq!(destinations[1].label, "Music B");
+    assert_eq!(destinations[1].members, vec![1]);
+}
+
+/// Libraries without a collection type never aggregate; each keeps its own
+/// destination (design D2).
+#[test]
+fn typeless_libraries_keep_their_own_destinations() {
+    let app = app_with_libraries(&[("Mixed A", ""), ("Mixed B", "")]);
+
+    assert_eq!(destination_of(&app, 0), Some(0));
+    assert_eq!(destination_of(&app, 1), Some(1));
+}
+
+/// Aggregation off keeps one destination per library, as before the change
+/// (design D2).
+#[test]
+fn aggregation_off_keeps_one_destination_per_library() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: false,
+                aggregate_name: None,
+            },
+        );
+    });
+
+    let destinations = emby_destinations(&app);
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(destinations[0].label, "Music A");
+    assert_eq!(destinations[1].label, "Music B");
+}
+
 /// A stub `App` whose catalog holds two Grouped Music libraries around a
 /// Movies library, so the tabs present every Emby library in catalog order
 /// (row 8.1 presents the plain Emby libraries beside Music). No Service
