@@ -6,13 +6,16 @@
 //! own intent. The gesture names no list, no slot, and no seek: it carries only
 //! the pointer's logical points.
 //!
-//! Blitz has no pointer capture, so a drag that leaves its row still receives
-//! no events there. The app root owns the one `pointermove`, `pointerup`,
-//! `pointerleave`, and `pointercancel` that drive this store, and pointer events
-//! bubble to it from anywhere in the window. A new press that arms a new drag
-//! cancels the drag already armed; the pointer leaving the window, a cancelled
-//! pointer, and Esc cancel it too. Esc is consumed here, before the window's
-//! keyboard router sees it, as the Queue surface consumes it today.
+//! A drag that leaves its row keeps receiving the pointer because the
+//! capturing list element takes the pointer's capture when its motion crosses
+//! the threshold (design D4). The store keeps that capture, so the cancel path
+//! releases it. Until the shared window routing goes, the app root still owns
+//! the window's `pointermove`, `pointerup`, `pointerleave`, and
+//! `pointercancel`, and a capturing element drives its own drag beside it. A new
+//! press that arms a new drag cancels the drag already armed; the pointer
+//! leaving the window, a cancelled pointer, a lost capture, and Esc cancel it
+//! too. Esc is consumed here, before the window's keyboard router sees it, as
+//! the Queue surface consumes it today.
 //!
 //! Blitz raises a click on the release of a drag too, because a mouse drag is
 //! neither a selection drag nor a pan. The release that ended a started drag is
@@ -21,7 +24,9 @@
 //! clears the record.
 
 use dioxus_native::prelude::*;
+use futures_util::FutureExt;
 use mbv_surfaces::gesture::DOUBLE_CLICK_SLOP;
+use tracing::debug;
 
 use crate::bridge::keys::DomKey;
 use crate::window::input::{bare, f32_from_f64};
@@ -106,6 +111,14 @@ struct ArmedDrag {
     started: bool,
 }
 
+/// The pointer capture a drag holds (design D4): the element that captured the
+/// pointer and the pointer's id, so the cancel path can release it.
+#[derive(Clone)]
+struct Capture {
+    mounted: Event<MountedData>,
+    pointer_id: i32,
+}
+
 /// The window's drag store: the one armed drag, if any. The root creates it
 /// once (`use_hook`) and provides it as context; a component arms it on its
 /// press and the root drives it from the window's pointer and key handlers.
@@ -118,6 +131,10 @@ pub struct DragGesture {
     /// window's next press clears it, so only the click that belongs to that
     /// release is held back.
     took_release: Signal<bool>,
+    /// The pointer capture the armed drag holds, if any (design D4). The
+    /// element that captured the pointer is the one the design names; the
+    /// store keeps it so a cancel releases it.
+    capture: Signal<Option<Capture>>,
 }
 
 impl DragGesture {
@@ -127,6 +144,7 @@ impl DragGesture {
         Self {
             armed: Signal::new(None),
             took_release: Signal::new(false),
+            capture: Signal::new(None),
         }
     }
 
@@ -169,6 +187,52 @@ impl DragGesture {
             .is_some_and(|armed| armed.started)
     }
 
+    /// Whether a drag is armed, started or not. A list asks this on a press to
+    /// learn whether the press armed a drag it owns.
+    #[must_use]
+    pub fn armed(&self) -> bool {
+        self.armed.peek().is_some()
+    }
+
+    /// Whether a motion at `at` is the one that starts the armed drag: a drag
+    /// is armed, has not started, and `at` is past the threshold. The element
+    /// that sees this motion captures the pointer for it (design D4).
+    #[must_use]
+    pub fn starts_at(&self, at: DragPoint) -> bool {
+        self.armed
+            .peek()
+            .as_ref()
+            .is_some_and(|armed| !armed.started && at.starts_drag(armed.origin))
+    }
+
+    /// Whether the armed drag holds a pointer capture (design D4): a press
+    /// that reaches the capturing element while it holds one is a new press,
+    /// and it cancels the drag.
+    #[must_use]
+    pub fn captured(&self) -> bool {
+        self.capture.peek().is_some()
+    }
+
+    /// Capture the pointer on `mounted` for the armed drag (design D4). The
+    /// capturing element calls this in the handler that sees the crossing
+    /// motion, so the capture applies before the next pointer event; the
+    /// returned future reports only a failure, which is logged at debug.
+    pub fn capture(&mut self, mounted: Event<MountedData>, pointer_id: i32) {
+        if self.capture.peek().is_some() {
+            return;
+        }
+        let pending = mounted.set_pointer_capture(pointer_id);
+        self.capture.set(Some(Capture {
+            mounted,
+            pointer_id,
+        }));
+        spawn(async move {
+            if let Err(error) = pending.await {
+                debug!(?error, "the drag could not capture the pointer");
+            }
+        });
+    }
+
     /// The root's `pointermove`: start the drag once the pointer is far enough
     /// from the press, then report the motion. A move before the threshold
     /// reports nothing and keeps the press a click.
@@ -190,6 +254,9 @@ impl DragGesture {
     /// threshold drops a click's arm and reports nothing; a started drag
     /// reports its drop.
     pub fn pointer_up(&mut self, at: DragPoint) {
+        // The release ends the capture by itself, so the store only drops its
+        // handle: the pointer events go back to the node under the pointer.
+        self.forget_capture();
         let Some(armed) = self.armed.cloned() else {
             return;
         };
@@ -210,6 +277,7 @@ impl DragGesture {
     /// cancel: a press that never moved painted nothing and has nothing to
     /// clear.
     pub fn cancel(&mut self) {
+        self.release_capture();
         let Some(armed) = self.armed.cloned() else {
             return;
         };
@@ -217,6 +285,29 @@ impl DragGesture {
         if armed.started {
             self.took_release.set(true);
             armed.handlers.on_cancel.call(());
+        }
+    }
+
+    /// Release the capture the armed drag holds, if it holds one (design D4):
+    /// a cancelled drag never leaves a capture in place.
+    fn release_capture(&mut self) {
+        let Some(capture) = self.capture.take() else {
+            return;
+        };
+        let released = capture
+            .mounted
+            .release_pointer_capture(capture.pointer_id)
+            .now_or_never();
+        if let Some(Err(error)) = released {
+            debug!(?error, "the drag could not release the pointer capture");
+        }
+    }
+
+    /// Drop the capture handle without releasing it, because the release or a
+    /// lost capture already ended the capture.
+    fn forget_capture(&mut self) {
+        if self.capture.peek().is_some() {
+            self.capture.set(None);
         }
     }
 
@@ -237,6 +328,7 @@ impl std::fmt::Debug for DragGesture {
         f.debug_struct("DragGesture")
             .field("drag under way", &self.armed.peek().is_some())
             .field("took the last release", &self.took_release.peek())
+            .field("holds the pointer", &self.capture.peek().is_some())
             .finish()
     }
 }

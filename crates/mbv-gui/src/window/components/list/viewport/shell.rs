@@ -36,7 +36,7 @@ use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
-    ReorderCapability, ReorderMarker, RowDrag,
+    ListBox, ReorderCapability, ReorderMarker, RowDrag,
 };
 use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
@@ -97,11 +97,11 @@ where
     // The `Reorder` capability's facts (design D9): every row's box, which a
     // press resolves its drop against, and the drag the list paints. The
     // marker belongs to this list's scope, so a motion repaints the rows it
-    // anchors on; the viewport's top edge comes from the measurement below.
+    // anchors on; the scroller's box comes from the measurement below.
     let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
-    let viewport_top: Signal<f32> = use_signal(|| 0.0);
+    let viewport: Signal<ListBox> = use_signal(ListBox::default);
     let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
-    let reorder = ReorderCapability::new(marker, viewport_top, wiring.store);
+    let reorder = ReorderCapability::new(marker, viewport, wiring.store);
     let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The
@@ -119,7 +119,7 @@ where
     let above = layout.top(scrolled.start);
     let below = total - layout.top(scrolled.end);
 
-    use_measured_height(mounted, viewport_top, wiring.on_measure);
+    use_measured_height(mounted, viewport, wiring.on_measure);
     use_scroll_mirror(mounted, view.scroll_top);
     use_cursor_reveal(
         wiring.store,
@@ -207,27 +207,32 @@ where
     }
 }
 
-/// Report the list's measured height and top edge (design D3, D9): the rows in
-/// view follow the height, and a drag resolves its drop against the top edge.
-/// The effect reads the layout epoch — the `ResizeObserver` the earlier client
-/// effect watched — and the mounted handle; it writes no signal it reads, so it
-/// never re-runs itself.
+/// Report the list's measured box (design D3, D4, D9): the rows in view follow
+/// the height, and a drag resolves its drop against the box and keeps the last
+/// insertion point outside it. The effect reads the layout epoch — the
+/// `ResizeObserver` the earlier client effect watched — and the mounted handle;
+/// it writes no signal it reads, so it never re-runs itself.
 fn use_measured_height(
     mounted: Signal<Option<Event<MountedData>>>,
-    top: Signal<f32>,
+    viewport: Signal<ListBox>,
     on_measure: Callback<f32>,
 ) {
     let epoch = consume_context::<LayoutEpoch>();
     use_effect(move || {
         let _epoch = epoch.0.cloned();
         let mounted = mounted.cloned();
-        let mut top = top;
+        let mut viewport = viewport;
         spawn(async move {
             let Some(event) = mounted else {
                 return;
             };
             if let Ok(rect) = event.get_client_rect().await {
-                top.set(f32_from_f64(rect.origin.y));
+                viewport.set(ListBox::new(
+                    f32_from_f64(rect.origin.x),
+                    f32_from_f64(rect.origin.y),
+                    f32_from_f64(rect.width()),
+                    f32_from_f64(rect.height()),
+                ));
                 on_measure.call(f32_from_f64(rect.height()));
             }
         });
