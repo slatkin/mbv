@@ -20,6 +20,7 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() {
+    reject_bitmap_emoji_font();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
     // inherits it, and the first Owner Hello presents it.
@@ -72,4 +73,39 @@ fn join_core(handle: JoinHandle<()>) {
     if handle.join().is_err() {
         std::process::exit(1);
     }
+}
+
+/// The fontconfig configuration mbv adds to the platform one: reject Noto
+/// Color Emoji, the one bitmap color-emoji font Linux systems carry. Its
+/// glyphs reach the GPU renderer as raw pixmaps, which `vello_gpu` cannot
+/// encode — painting one panics the window (2026-11-29 crash). Rejected,
+/// the font never enters fontique's fallback, so an emoji codepoint paints
+/// as a missing glyph instead of crashing. Provider text is stripped of
+/// emoji at the wire boundary, so this is the backstop for typed input and
+/// any string the boundary missed.
+const FONTS_CONF: &str = r#"<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  <rejectfont>
+    <pattern><patelt name="family"><string>Noto Color Emoji</string></patelt></pattern>
+  </rejectfont>
+</fontconfig>
+"#;
+
+/// Point fontconfig at [`FONTS_CONF`] before any thread or library touch can
+/// initialize it. Runs first in `main` so the single-threaded environment is
+/// still guaranteed; a user-set `FONTCONFIG_FILE` wins over mbv's rule.
+fn reject_bitmap_emoji_font() {
+    if std::env::var_os("FONTCONFIG_FILE").is_some() {
+        return;
+    }
+    let path = mbv_config::state_dir().join("gui-fonts.conf");
+    if std::fs::write(&path, FONTS_CONF).is_err() {
+        return;
+    }
+    // Safety: main's first statement — no thread has spawned, so the
+    // environment is still single-threaded, and fontconfig reads the variable
+    // lazily on its first use, which is necessarily later.
+    unsafe { std::env::set_var("FONTCONFIG_FILE", &path) };
 }

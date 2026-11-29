@@ -1,4 +1,4 @@
-use super::{EmbyClient, parse_item};
+use super::{EmbyClient, display, parse_item};
 use mbv_emby_model::{EmbyItem, UpcomingPremiere};
 use serde_json::Value;
 
@@ -93,7 +93,7 @@ impl EmbyClient {
         if let Some(arr) = vfolders.as_array() {
             for f in arr {
                 let id = f["ItemId"].as_str().unwrap_or("").to_string();
-                let name = f["Name"].as_str().unwrap_or("").to_string();
+                let name = display(f["Name"].as_str().unwrap_or(""));
                 let ctype = f["CollectionType"].as_str().unwrap_or("").to_string();
                 seen.insert(id.clone());
                 items.push(EmbyItem::folder(id, name, ctype));

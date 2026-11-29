@@ -11,7 +11,6 @@ mod failure;
 #[doc(inline)]
 pub use failure::{EmbyBootstrap, EmbyFailure, EmbyFailureClass};
 mod types;
-pub(crate) use types::load_cached_token;
 #[cfg(test)]
 #[doc(inline)]
 pub use types::save_cached_token;
@@ -22,6 +21,7 @@ pub use types::{
     gen_session_id, mbv_direct_tcp_port_command, parse_audio_info, parse_item,
     parse_mbv_direct_tcp_port, parse_session_media_info, parse_video_info,
 };
+pub(crate) use types::{display, load_cached_token};
 mod client_auth;
 mod types_parsing;
 #[doc(inline)]

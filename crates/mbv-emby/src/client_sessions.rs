@@ -1,4 +1,4 @@
-use super::{EmbyClient, SessionInfo, parse_item, parse_session_media_info};
+use super::{EmbyClient, SessionInfo, display, parse_item, parse_session_media_info};
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_ids::ItemId;
 use serde_json::Value;
@@ -109,9 +109,9 @@ impl EmbyClient {
                         Some(SessionInfo {
                             id: v["Id"].as_str().unwrap_or("").to_string(),
                             device_id: v["DeviceId"].as_str().unwrap_or("").to_string(),
-                            device_name: v["DeviceName"].as_str().unwrap_or("").to_string(),
+                            device_name: display(v["DeviceName"].as_str().unwrap_or("")),
                             client: v["Client"].as_str().unwrap_or("").to_string(),
-                            user_name: v["UserName"].as_str().unwrap_or("").to_string(),
+                            user_name: display(v["UserName"].as_str().unwrap_or("")),
                             host,
                             supported_commands: v["SupportedCommands"]
                                 .as_array()
@@ -129,11 +129,11 @@ impl EmbyClient {
                                         .collect()
                                 })
                                 .unwrap_or_default(),
-                            now_playing: npi["Name"].as_str().map(str::to_string),
+                            now_playing: npi["Name"].as_str().map(display),
                             now_playing_item_id: npi["Id"].as_str().map(str::to_string),
                             now_playing_item_type: npi["Type"].as_str().map(str::to_string),
                             now_playing_series_id: npi["SeriesId"].as_str().map(str::to_string),
-                            now_playing_series_name: npi["SeriesName"].as_str().map(str::to_string),
+                            now_playing_series_name: npi["SeriesName"].as_str().map(display),
                             now_playing_logo_etag: npi["ImageTags"]["Logo"]
                                 .as_str()
                                 .map(str::to_string),

@@ -9,6 +9,15 @@ use std::backtrace::Backtrace;
 use std::time::Duration;
 
 mod catalog;
+
+/// The display form of a provider string: emoji stripped (mbv paints no
+/// emoji — 2026-11-29 user rule — and a bitmap color-emoji glyph crashes the
+/// GUI's GPU renderer). Applied at the wire conversion to every string a
+/// Client paints; identities and locators never pass through it.
+pub(crate) fn display(text: &str) -> String {
+    mbv_text::text_safety::strip_emoji(text)
+}
+
 #[doc(inline)]
 pub use catalog::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfLibrary, AudiobookshelfProgress,

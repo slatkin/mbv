@@ -232,7 +232,7 @@ fn parse_artist_items(raw: &Value) -> Vec<EmbyArtistRef> {
                     let name = pair["Name"].as_str()?;
                     let id = pair["Id"].as_str()?;
                     Some(EmbyArtistRef {
-                        name: name.to_string(),
+                        name: display(name),
                         id: id.to_string(),
                     })
                 })
@@ -248,7 +248,7 @@ fn parse_genres(raw: &Value) -> Vec<String> {
             genres
                 .iter()
                 .filter_map(Value::as_str)
-                .map(str::to_string)
+                .map(display)
                 .collect()
         })
         .unwrap_or_default()
@@ -261,8 +261,8 @@ fn parse_people(raw: &Value) -> Vec<EmbyPerson> {
             people
                 .iter()
                 .map(|person| EmbyPerson {
-                    name: person["Name"].as_str().unwrap_or("").to_string(),
-                    role: person["Role"].as_str().unwrap_or("").to_string(),
+                    name: display(person["Name"].as_str().unwrap_or("")),
+                    role: display(person["Role"].as_str().unwrap_or("")),
                     kind: person["Type"].as_str().unwrap_or("").to_string(),
                     id: person["Id"].as_str().unwrap_or("").to_string(),
                     primary_image_tag: person["PrimaryImageTag"].as_str().unwrap_or("").to_string(),
@@ -279,12 +279,21 @@ fn parse_external_urls(raw: &Value) -> Vec<EmbyLink> {
             links
                 .iter()
                 .map(|link| EmbyLink {
-                    name: link["Name"].as_str().unwrap_or("").to_string(),
+                    name: display(link["Name"].as_str().unwrap_or("")),
                     url: link["Url"].as_str().unwrap_or("").to_string(),
                 })
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The display form of a provider string: emoji stripped (mbv paints no
+/// emoji — 2026-11-29 user rule — and a bitmap color-emoji glyph crashes the
+/// GUI's GPU renderer). Applied at this one wire boundary to every field a
+/// Client paints; locators and identities (`id`, `path`, URLs) never pass
+/// through it.
+pub(crate) fn display(text: &str) -> String {
+    mbv_text::text_safety::strip_emoji(text)
 }
 
 /// The single raw-JSON-to-`EmbyItem` constructor. `pub` so the app crate's
@@ -313,7 +322,7 @@ pub fn parse_item(raw: &Value) -> EmbyItem {
     };
     EmbyItem {
         id: raw["Id"].as_str().unwrap_or("").to_string(),
-        name: raw["Name"].as_str().unwrap_or("").to_string(),
+        name: display(raw["Name"].as_str().unwrap_or("")),
         item_type,
         is_folder,
         child_count: raw["ChildCount"]
@@ -326,27 +335,24 @@ pub fn parse_item(raw: &Value) -> EmbyItem {
         is_favorite: ud["IsFavorite"].as_bool().unwrap_or(false),
         playback_position_ticks: ud["PlaybackPositionTicks"].as_i64().unwrap_or(0),
         series_id: raw["SeriesId"].as_str().unwrap_or("").to_string(),
-        series_name: raw["SeriesName"].as_str().unwrap_or("").to_string(),
+        series_name: display(raw["SeriesName"].as_str().unwrap_or("")),
         album_id: raw["AlbumId"].as_str().unwrap_or("").to_string(),
-        album: raw["Album"].as_str().unwrap_or("").to_string(),
+        album: display(raw["Album"].as_str().unwrap_or("")),
         index_number: raw["IndexNumber"].as_i64().unwrap_or(0),
         parent_index_number: raw["ParentIndexNumber"].as_i64().unwrap_or(0),
         unplayed_item_count: u32::try_from(ud["UnplayedItemCount"].as_u64().unwrap_or(0))
             .unwrap_or(u32::MAX),
         parent_id: raw["ParentId"].as_str().unwrap_or("").to_string(),
         path: raw["Path"].as_str().unwrap_or("").to_string(),
-        artist: raw["AlbumArtist"]
-            .as_str()
-            .or_else(|| raw["Artists"].get(0).and_then(|v| v.as_str()))
-            .unwrap_or("")
-            .to_string(),
-        track_artist: raw["Artists"]
-            .get(0)
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string(),
+        artist: display(
+            raw["AlbumArtist"]
+                .as_str()
+                .or_else(|| raw["Artists"].get(0).and_then(|v| v.as_str()))
+                .unwrap_or(""),
+        ),
+        track_artist: display(raw["Artists"].get(0).and_then(|v| v.as_str()).unwrap_or("")),
         artist_items: parse_artist_items(raw),
-        sort_name: raw["SortName"].as_str().unwrap_or("").to_string(),
+        sort_name: display(raw["SortName"].as_str().unwrap_or("")),
         production_year: raw["ProductionYear"]
             .as_u64()
             .or_else(|| raw["Year"].as_u64())
@@ -358,7 +364,7 @@ pub fn parse_item(raw: &Value) -> EmbyItem {
             .and_then(|s| s.get(..4))
             .and_then(|s| s.parse().ok())
             .unwrap_or(0),
-        overview: decode_entities(raw["Overview"].as_str().unwrap_or("")),
+        overview: display(&decode_entities(raw["Overview"].as_str().unwrap_or(""))),
         premiere_date: raw["PremiereDate"]
             .as_str()
             .and_then(|s| s.get(..10))
@@ -374,7 +380,7 @@ pub fn parse_item(raw: &Value) -> EmbyItem {
             .map(|studios| {
                 studios
                     .iter()
-                    .filter_map(|studio| studio["Name"].as_str().map(str::to_string))
+                    .filter_map(|studio| studio["Name"].as_str().map(display))
                     .collect()
             })
             .unwrap_or_default(),

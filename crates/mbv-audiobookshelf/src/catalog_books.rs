@@ -1,5 +1,5 @@
 use super::catalog::ProgressResponse;
-use super::{AudiobookshelfClient, AudiobookshelfError};
+use super::{AudiobookshelfClient, AudiobookshelfError, display};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -88,15 +88,12 @@ pub fn book_author_display(author: Option<&str>, authors: Option<&[AuthorWire]>)
         return Some(
             authors
                 .iter()
-                .map(|a| a.name.as_str())
+                .map(|a| display(&a.name))
                 .collect::<Vec<_>>()
                 .join(", "),
         );
     }
-    author
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+    author.map(str::trim).filter(|s| !s.is_empty()).map(display)
 }
 
 /// Sort key from the raw credit: only the first-listed author participates.
@@ -271,6 +268,7 @@ impl AudiobookshelfClient {
                         title: x
                             .title
                             .or_else(|| metadata.and_then(|value| value.title.clone()))
+                            .map(|t| display(&t))
                             .unwrap_or_default(),
                         cover_path: x.cover_path.or_else(|| {
                             x.media.as_ref().and_then(|media| media.cover_path.clone())
@@ -282,14 +280,22 @@ impl AudiobookshelfClient {
                             .as_ref()
                             .and_then(|media| media.duration)
                             .unwrap_or(0.0),
-                        narrator: metadata.and_then(|value| value.narrator.clone()),
+                        narrator: metadata
+                            .and_then(|value| value.narrator.clone())
+                            .map(|n| display(&n)),
                         published_year: metadata.and_then(|value| value.published_year.clone()),
                         genres: metadata
                             .and_then(|value| value.genres.as_deref())
                             .unwrap_or_default()
-                            .to_vec(),
-                        description: metadata.and_then(|value| value.description.clone()),
-                        series_name: metadata.and_then(|value| value.series_name.clone()),
+                            .iter()
+                            .map(|g| display(g))
+                            .collect(),
+                        description: metadata
+                            .and_then(|value| value.description.clone())
+                            .map(|d| display(&d)),
+                        series_name: metadata
+                            .and_then(|value| value.series_name.clone())
+                            .map(|n| display(&n)),
                         chapters: Vec::new(),
                         audio_files: Vec::new(),
                     }
@@ -326,7 +332,7 @@ impl AudiobookshelfClient {
                 id: x.id,
                 start: x.start,
                 end: x.end,
-                title: x.title,
+                title: display(&x.title),
             })
             .collect();
         let audio_files = media

@@ -116,7 +116,8 @@ pub fn fetch_and_parse_rss(url: &str) -> Result<Vec<IdleFeedItem>, FeedError> {
     if let Some(start) = body.find("<item>") {
         let rest = &body[start..];
         for item_match in rest.split("<item>").skip(1) {
-            let title = extract_tag(item_match, "title");
+            let title =
+                extract_tag(item_match, "title").map(|t| mbv_text::text_safety::strip_emoji(&t));
             let link = extract_tag(item_match, "link");
             if let Some(title) = title {
                 items.push(IdleFeedItem { title, link });
@@ -129,7 +130,8 @@ pub fn fetch_and_parse_rss(url: &str) -> Result<Vec<IdleFeedItem>, FeedError> {
     {
         let rest = &body[start..];
         for entry_match in rest.split("<entry>").skip(1) {
-            let title = extract_tag(entry_match, "title");
+            let title =
+                extract_tag(entry_match, "title").map(|t| mbv_text::text_safety::strip_emoji(&t));
             let link = extract_atom_link(entry_match);
             if let Some(title) = title {
                 items.push(IdleFeedItem { title, link });
@@ -169,7 +171,9 @@ fn parse_rss_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) -> 
         return entries;
     };
     for item in body[start..].split("<item>").skip(1) {
-        let Some(title) = extract_tag(item, "title") else {
+        let Some(title) =
+            extract_tag(item, "title").map(|t| mbv_text::text_safety::strip_emoji(&t))
+        else {
             continue;
         };
         let link = extract_tag(item, "link");
@@ -207,7 +211,9 @@ fn parse_atom_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) ->
         return entries;
     };
     for entry in body[start..].split("<entry>").skip(1) {
-        let Some(title) = extract_tag(entry, "title") else {
+        let Some(title) =
+            extract_tag(entry, "title").map(|t| mbv_text::text_safety::strip_emoji(&t))
+        else {
             continue;
         };
         let link = extract_atom_link(entry);

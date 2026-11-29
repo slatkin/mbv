@@ -1,4 +1,4 @@
-use super::{AudiobookshelfClient, AudiobookshelfError};
+use super::{AudiobookshelfClient, AudiobookshelfError, display};
 use mbv_queue::AudiobookshelfEpisodeCatalog;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -226,13 +226,15 @@ pub(super) fn shelf_entry_from_wire(entry: ShelfEntryWire) -> AudiobookshelfShel
             .title
             .clone()
             .or_else(|| metadata.and_then(|m| m.title.clone()))
+            .map(|t| display(&t))
             .unwrap_or_default(),
-        show_title: metadata.and_then(|m| m.title.clone()),
-        author: metadata.and_then(|m| m.author.clone()),
+        show_title: metadata.and_then(|m| m.title.clone()).map(|t| display(&t)),
+        author: metadata.and_then(|m| m.author.clone()).map(|a| display(&a)),
         description: recent_episode
             .description
             .as_deref()
-            .map(mbv_text::html::html_to_text),
+            .map(mbv_text::html::html_to_text)
+            .map(|d| display(&d)),
         duration_ticks: duration_seconds.map(|seconds| {
             let ticks = mbv_emby_model::saturating_i64_from_f64(
                 (seconds * mbv_emby_model::TICKS_PER_SECOND_F64).trunc(),
@@ -441,7 +443,7 @@ impl AudiobookshelfClient {
             .into_iter()
             .map(|x| AudiobookshelfLibrary {
                 id: x.id,
-                name: x.name,
+                name: display(&x.name),
                 media_type: x.media_type,
             })
             .collect())
@@ -483,11 +485,15 @@ impl AudiobookshelfClient {
                         title: x
                             .title
                             .or_else(|| metadata.and_then(|value| value.title.clone()))
+                            .map(|t| display(&t))
                             .unwrap_or_default(),
                         author: x
                             .author
-                            .or_else(|| metadata.and_then(|value| value.author.clone())),
-                        description: metadata.and_then(|value| value.description.clone()),
+                            .or_else(|| metadata.and_then(|value| value.author.clone()))
+                            .map(|a| display(&a)),
+                        description: metadata
+                            .and_then(|value| value.description.clone())
+                            .map(|d| display(&d)),
                         cover_path: x
                             .cover_path
                             .or_else(|| x.media.and_then(|media| media.cover_path)),
@@ -523,8 +529,12 @@ impl AudiobookshelfClient {
             .map(|x| AudiobookshelfDownloadedEpisode {
                 library_item_id: id.to_owned(),
                 episode_id: x.id,
-                title: x.title,
-                description: x.description.as_deref().map(mbv_text::html::html_to_text),
+                title: display(&x.title),
+                description: x
+                    .description
+                    .as_deref()
+                    .map(mbv_text::html::html_to_text)
+                    .map(|d| display(&d)),
                 published_at: published_at_secs(x.published_at),
                 duration_seconds: x.duration,
             })
@@ -579,7 +589,7 @@ impl AudiobookshelfClient {
         Ok(response
             .into_iter()
             .map(|x| AudiobookshelfShelf {
-                label: x.label,
+                label: display(&x.label),
                 entries: x.entities.into_iter().map(shelf_entry_from_wire).collect(),
             })
             .collect())
