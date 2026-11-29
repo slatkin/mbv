@@ -98,10 +98,11 @@ pub(in crate::window::components::list) fn leaf_title(
     };
     rsx! {
         div {
-            class: "min-w-0 flex-1",
+            class: "flex min-w-0 flex-1",
             style: leaf_label_css(),
             Truncate {
                 text: cells.title.clone(),
+                class: "min-w-0 flex-1",
                 css,
                 style: TextStyle::mono(LEAF_ROW_FONT_PX, weight),
                 attrs: vec![Attribute::new("data-list-title", "", None, false)],

@@ -23,6 +23,7 @@ use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::components::typed_text::TypedText;
 use crate::window::icons::PlayingBars;
 use crate::window::theme::canvas_var;
@@ -146,8 +147,8 @@ fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
                 Truncate {
                     text: row.row.cells.title.clone(),
                     class: "min-w-0 flex-1".to_owned(),
-                    css: format!("color: {color}; font-weight: {weight};"),
-                    style: TextStyle::sans(14.0, weight),
+                    css: format!("font-size: {TREE_ROW_FONT_PX}px; color: {color}; font-weight: {weight};"),
+                    style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
             }

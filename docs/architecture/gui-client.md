@@ -1962,13 +1962,12 @@ no image paints the media kind's `EighthNotes` or `MonitorPlay` icon on
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
 paints a progress run under itself. A top-level tree node — a Music artist row
 or a Shows series row — also names its open state (`gui-tree-double-click`
-design D1 to D3). A press on a tree parent row picks it and flips its open
-state, so one click opens a closed row or closes an open one, and it plays
-nothing. The row's press owns that toggle, so its double-click sends nothing
-and a double click cannot flip it twice. A double-click on a leaf row still
-plays the row's item, as its Enter play does. The rule is one for every GUI
-tree, whatever painter paints a row: a Music album, a Shows season, and a
-Playlists playlist take the same press, the same toggling press, and the same
+design D1 to D3). A press on a tree parent row picks it and opens or closes
+nothing; its double-click opens the row when it is closed and closes it when
+it is open, and plays nothing. A double-click on a leaf row still plays the
+row's item, as its Enter play does. The rule is one for every GUI tree,
+whatever painter paints a row: a Music album, a Shows season, and a Playlists
+playlist take the same press, the same double-click, and the same
 `aria-expanded`, while a leaf row — a track, an episode, or a playlist item —
 takes none of them: a press on it picks it, and no open state belongs to it.
 

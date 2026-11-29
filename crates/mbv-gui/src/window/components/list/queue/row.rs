@@ -39,6 +39,7 @@ use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::row_hover_actions::ROW_HOVER_ACTION_PX;
+use crate::window::components::tree_row::LEAF_ROW_FONT_PX;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
@@ -67,9 +68,6 @@ pub(super) const ROW_INSET_PX: u16 = 10;
 /// cells stop before the control in place of the duration. The level root's
 /// `--queue-row-hover-pad-end` value, which the stylesheet's hover takes.
 pub(super) const HOVERED_TRAILING_PAD_PX: u16 = ROW_INSET_PX + ROW_HOVER_ACTION_PX + CELL_GAP_PX;
-
-/// The row's title font size, in CSS pixels (design D3).
-const TITLE_FONT_PX: f32 = 13.5;
 
 /// The ordinal's and the right column's font size, in CSS pixels (design D3).
 const SMALL_FONT_PX: f32 = 11.0;
@@ -251,7 +249,7 @@ fn queue_host_style(state: RowState, tone: &str) -> String {
 /// width, which the hover releases.
 fn queue_button_style() -> String {
     format!(
-        "height: 100%; box-sizing: border-box; padding: 0 var(--queue-row-pad-end) 0 {ROW_INSET_PX}px; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 var(--queue-row-pad-end) 0 {ROW_INSET_PX}px; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     )
 }
 
@@ -280,7 +278,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
     // The title's tone is the host's `--queue-title-tone`, so the stylesheet's
     // hover can repaint a played row's grey in the primary text.
     let title_css = format!(
-        "font-size: {TITLE_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
+        "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
         look.weight
     );
     // The right column: the duration and its mark, and the ring before them.
@@ -319,7 +317,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1",
                     css: title_css,
-                    style: TextStyle::sans(TITLE_FONT_PX, look.weight),
+                    style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
                 span {
@@ -352,7 +350,7 @@ fn queue_ghost(paint: &LevelRow<'_, QueueCells>, look: &RowLook, progress: Optio
     let host_style = row_host_style(&row_fill(paint.state, false), 1.0);
     let button_style = queue_button_style();
     let title_css = format!(
-        "font-size: {TITLE_FONT_PX}px; font-weight: {}; color: {};",
+        "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: {};",
         look.weight,
         ef_var(EfToken::Fg)
     );
@@ -371,7 +369,7 @@ fn queue_ghost(paint: &LevelRow<'_, QueueCells>, look: &RowLook, progress: Optio
                         text: cells.title.clone(),
                         class: "min-w-0 flex-1",
                         css: title_css,
-                        style: TextStyle::sans(TITLE_FONT_PX, look.weight),
+                        style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
                         attrs: vec![Attribute::new("data-list-title", "", None, false)],
                     }
                     if let Some(percent) = progress {

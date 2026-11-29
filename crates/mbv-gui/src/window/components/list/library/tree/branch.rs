@@ -76,19 +76,11 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let actions = paint.actions.clone();
     let open = state.open == Some(true);
 
-    // The row's fill (design D7): the picked open row, then the open row, then
-    // the shared nested fill's own precedence. The fill lives on the host as
+    // The row's fill (design D7): the shared nested fill's own precedence; an
+    // open row takes none of its own. The fill lives on the host as
     // `--row-fill` (gui-row-hover-actions design D2), so the row button and the
     // hover controls that cover its trailing end paint the same fill.
-    let fill = if open {
-        canvas_var(if state.is_selected() {
-            "tree-branch-open-picked"
-        } else {
-            "tree-branch-open"
-        })
-    } else {
-        row_fill(state, true)
-    };
+    let fill = row_fill(state, true);
 
     // The row box (design D5): the swatch's left inset over the rail, the 12 px
     // text gap, the square corners, and the 1 px divider under the group's last

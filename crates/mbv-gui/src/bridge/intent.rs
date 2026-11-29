@@ -58,11 +58,9 @@ pub enum GuiPressMode {
 pub enum GuiListAct {
     /// A press on the row: it picks the row's item.
     Press(GuiRowKey),
-    /// A double-click on a row that is not a tree parent: it runs the row's
-    /// activate path. A tree parent toggles on its press instead.
+    /// A double-click on the row: it runs the row's activate path.
     Activate(GuiRowKey),
-    /// A press on the row's open control or on a tree parent row, with the
-    /// state the window wants.
+    /// A press on the row's open control, with the state the window wants.
     Toggle(GuiRowKey, bool),
     /// A right press on the row: it opens the row's context menu.
     Menu(GuiRowKey),
