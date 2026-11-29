@@ -8,9 +8,9 @@
 
 ## 2. GUI destination mapping
 
-- [ ] 2.1 In `mbv-gui`, add a new module that builds the destination list from the core's library catalog and the config: group by collection type after `hidden_libraries`, exclude `feed_view_libraries` and typeless libraries, aggregate when two or more members remain and the type's setting is on. Provide `members(lead)` and `destination_of(lib_idx)`. Verify with `make test PKG=mbv-gui`: two members aggregate, one is a no-op, hidden and feed-view and typeless libraries are excluded, aggregation off keeps one per library.
-- [ ] 2.2 Build `gui_library_tabs()` and the Mini destination dropdown rows from the destination list, so an aggregate has one frame labelled with its name at the first member's position. Verify with a core-thread test that one frame with the aggregate name is produced and positions stay count-aware.
-- [ ] 2.3 Clear an aggregate's per-destination GUI state when its member set changes at runtime. Verify with a test that hiding one of two members reverts to a single-library destination with no member selector.
+- [x] 2.1 In `mbv-gui`, add a new module that builds the destination list from the core's library catalog and the config: group by collection type after `hidden_libraries`, exclude `feed_view_libraries` and typeless libraries, aggregate when two or more members remain and the type's setting is on. Provide `members(lead)` and `destination_of(lib_idx)`. Verify with `make test PKG=mbv-gui`: two members aggregate, one is a no-op, hidden and feed-view and typeless libraries are excluded, aggregation off keeps one per library.
+- [x] 2.2 Build `gui_library_tabs()` and the Mini destination dropdown rows from the destination list, so an aggregate has one frame labelled with its name at the first member's position. Verify with a core-thread test that one frame with the aggregate name is produced and positions stay count-aware.
+- [x] 2.3 Clear an aggregate's per-destination GUI state when its member set changes at runtime. Verify with a test that hiding one of two members reverts to a single-library destination with no member selector.
 
 ## 3. Music aggregate
 
