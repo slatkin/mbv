@@ -113,10 +113,6 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The word a Workspace body's header row names (design D4): the table's
-/// accessible name today.
-const WORKSPACE_HEADING: &str = "Tracklist";
-
 /// The Music destination's section frames (design D6, D5): the artist tree,
 /// the picked subject's Hero, and the Status bar's location segments. The
 /// section's chrome (the tabs, the current tab, and the Home fact) is the
@@ -540,11 +536,13 @@ fn hero_body(hero: &GuiMusicHero, playing: Option<&str>) -> GuiListFrame {
     }
 }
 
-/// A Workspace list's header (design D4): the table's name, and no sort,
+/// A Workspace list's header (design D4): an untitled heading, and no sort,
 /// choice, filter, refresh, or tree control.
 fn workspace_header() -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+        // An empty title paints the body bare, with no section label (user
+        // direction 2026-11-26: the Music Hero carries no "Tracklist" label).
+        heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
         choices: Vec::new(),
         filter: None,
