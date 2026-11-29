@@ -9,12 +9,13 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
+use dioxus_native::prelude::Callback;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use mbv_ui_msg::KeyEvent;
 
-use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct};
+use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct, GuiPointerGesture};
 use crate::bridge::keys::KeyTarget;
-use crate::bridge::layout::LayoutReport;
+use crate::bridge::layout::{LayoutReport, RegionTarget};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
@@ -186,4 +187,23 @@ impl CoreLink {
             );
         }
     }
+}
+
+/// The press one painted control sends (design D8, task 10.4): the control
+/// names the target it painted, and the core runs the per-target handling the
+/// hit map reaches today, so no point is resolved for it. A control that sends
+/// its act reports no region: the core has no dedupe, and a region beside the
+/// act would let the hit map dispatch the same press a second time. A tree with
+/// no link — a headless test paints none — sends nothing.
+pub(in crate::window) fn press_act(
+    link: Option<CoreLink>,
+    target: RegionTarget,
+) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target,
+            gesture: GuiPointerGesture::Press,
+        });
+    }))
 }

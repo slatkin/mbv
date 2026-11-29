@@ -22,9 +22,8 @@ use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
-use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
@@ -43,21 +42,6 @@ pub(super) struct CompactStripProps {
     /// The artwork the window carries for the active item (design D10).
     #[props(default)]
     pub art: Option<GuiArtRef>,
-}
-
-/// The press one strip control sends (design D8, task 10.4): the control names
-/// the target it painted and the core runs the per-target handling the hit map
-/// reaches today. A tree with no link — a headless test paints none — sends
-/// nothing. The rail shares this helper, because the two compact states paint
-/// the same transport controls.
-pub(super) fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
-    let link = link?;
-    Some(Callback::new(move |()| {
-        link.pointer_act(GuiPointerAct {
-            target,
-            gesture: GuiPointerGesture::Press,
-        });
-    }))
 }
 
 /// The compact strip: the still at the leading edge, the title and meta

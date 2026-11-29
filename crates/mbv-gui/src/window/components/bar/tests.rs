@@ -7,11 +7,10 @@ use std::sync::mpsc::{Sender, channel};
 
 use dioxus_native::prelude::*;
 
-use super::press_act;
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::core_thread::CoreInput;
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 
 /// Build the bar's press in a mounted scope — `Callback::new` needs one — and
 /// call it once. A control that reports no press sends nothing.

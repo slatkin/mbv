@@ -41,7 +41,7 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
 use crate::window::components::popup::menu::{Menu, MenuLook};
@@ -83,20 +83,6 @@ fn kind_icon(kind: NowPlayingMediaKind) -> Element {
             }
         }
     }
-}
-
-/// The press one transport control sends (design D8, task 10.4): the control
-/// names the target it painted and the core runs the per-target handling the
-/// hit map reaches today. A tree with no link — a headless test paints none —
-/// sends nothing, as the scrubber's drag sends no seek without one.
-fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
-    let link = link?;
-    Some(Callback::new(move |()| {
-        link.pointer_act(GuiPointerAct {
-            target,
-            gesture: GuiPointerGesture::Press,
-        });
-    }))
 }
 
 /// The artwork the stage paints: `Some` for the two states that carry a media

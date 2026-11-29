@@ -49,10 +49,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::queue::GuiQueueSummary;
 use crate::bridge::layout::{QueueTargetId, RegionTarget};
-use crate::window::channel::CoreLink;
-use crate::window::components::bar::{
-    Bar, BarFilter, BarIcon, BarLook, BarSlot, BarSwitcher, press_act,
-};
+use crate::window::channel::{CoreLink, press_act};
+use crate::window::components::bar::{Bar, BarFilter, BarIcon, BarLook, BarSlot, BarSwitcher};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};

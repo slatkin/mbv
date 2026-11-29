@@ -24,9 +24,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::RegionTarget;
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::look::PopupLook;
 use crate::window::components::popup::style::card_style;
@@ -137,20 +136,6 @@ impl std::fmt::Debug for DialogProps {
             .field("targets", &self.targets)
             .finish_non_exhaustive()
     }
-}
-
-/// The press one choice sends (design D8, task 10.4): the choice names the
-/// target it painted and the core runs the per-target handling the hit map
-/// reaches today. A tree with no link — a headless test paints none — sends
-/// nothing.
-fn press_act(link: Option<CoreLink>, target: RegionTarget) -> Option<Callback<()>> {
-    let link = link?;
-    Some(Callback::new(move |()| {
-        link.pointer_act(GuiPointerAct {
-            target,
-            gesture: GuiPointerGesture::Press,
-        });
-    }))
 }
 
 /// The dialog: the frame, the card, the body, and the button row whose choices

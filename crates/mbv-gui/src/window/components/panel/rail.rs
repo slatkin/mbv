@@ -21,13 +21,12 @@
 
 use dioxus_native::prelude::*;
 
-use super::strip::press_act;
 use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};

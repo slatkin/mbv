@@ -60,9 +60,9 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::window::channel::CoreLink;
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::bar::{
-    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText, press_act,
+    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
