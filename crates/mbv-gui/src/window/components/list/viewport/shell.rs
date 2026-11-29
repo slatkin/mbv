@@ -39,7 +39,9 @@ use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
     ListBox, ReorderCapability, ReorderMarker, RowDrag,
 };
-use crate::window::components::list::viewport::scroll::{ListScroll, reveal_span};
+use crate::window::components::list::viewport::scroll::{
+    ListScroll, reveal_span, scroll_span_to_top,
+};
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
@@ -385,20 +387,22 @@ fn pick_span<S: ListSource>(
     Some((pick.clone(), layout.span(index)?))
 }
 
-/// Scroll a list to its picked row once per pick: a pick the core moved (a
-/// Search result opened in its library, a restored place) can sit far below the
-/// window, and nothing else scrolls to it. The reveal waits for the viewport's
-/// measurement and for the row to exist, then marks the (list, pick) pair as
-/// shown, so a later content change or the user's own scroll never pulls the
-/// list back. `place` is the list's identity and painted height, which the
-/// effect needs fresh because its closure is not renewed.
+/// Scroll a list to its picked row when the core moves the pick: a pick the
+/// core moved (a Search result or a Home Hero opened in its library) can sit far
+/// below the window, and nothing else scrolls to it. The reveal waits for the
+/// viewport's measurement and for the row to exist. While the user has not
+/// scrolled, a change of the row's place — rows landing above it as pages load —
+/// scrolls to it again; once the offset differs from the one this hook wrote,
+/// the user owns the scroll and the hook leaves it alone. `place` is the list's
+/// identity and painted height, which the effect needs fresh because its
+/// closure is not renewed.
 fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
     store: Signal<ListScroll>,
     place: (String, f32),
     pick: Option<(Key, (f32, f32))>,
     measured: bool,
 ) {
-    let mut shown: Signal<Option<(String, Key)>> = use_signal(|| None);
+    let mut shown: Signal<Option<(String, Key, f32)>> = use_signal(|| None);
     use_effect(use_reactive(
         &(place, pick, measured),
         move |((list, total), pick, measured)| {
@@ -406,11 +410,18 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
                 shown.set(None);
                 return;
             };
-            if !measured || shown.peek().as_ref() == Some(&(list.clone(), key.clone())) {
+            if !measured {
                 return;
             }
-            reveal_span(store, total, span);
-            shown.set(Some((list, key)));
+            if let Some((held_list, held_key, written)) = shown.peek().as_ref()
+                && *held_list == list
+                && *held_key == key
+                && (store.peek().scroll_top - written).abs() > 1.0
+            {
+                return;
+            }
+            let written = scroll_span_to_top(store, total, span);
+            shown.set(Some((list, key, written)));
         },
     ));
 }

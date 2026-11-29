@@ -149,6 +149,10 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
     let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
     match super::launch::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
+            // A landed series lives in the All tree, so a New, Upcoming, or
+            // Favourites view the library last showed gives way to All.
+            gui.library_views
+                .insert(lib_idx, super::GuiLibraryView::All);
             let entry = gui.tv_shows.entry(lib_idx).or_default();
             if entry.series_id.as_deref() != Some(item_id.as_str()) {
                 entry.season_id = None;

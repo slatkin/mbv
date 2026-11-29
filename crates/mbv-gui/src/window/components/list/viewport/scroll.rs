@@ -201,6 +201,22 @@ pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
     );
 }
 
+/// Scroll the row at `span` to the top of a list's viewport, held inside the
+/// list's range, and return the offset written. A pick the core moved rests at
+/// the top, with the rows around it beneath.
+pub fn scroll_span_to_top(store: Signal<ListScroll>, total: f32, span: (f32, f32)) -> f32 {
+    let held = *store.peek();
+    let scroll_top = clamp_offset(total, span.0, held.viewport_height);
+    write(
+        store,
+        ListScroll {
+            scroll_top,
+            viewport_height: held.viewport_height,
+        },
+    );
+    scroll_top
+}
+
 /// The scroll offset a measured viewport leaves (design D2): the held offset
 /// inside the new range, and the selected row scrolled fully back into view when
 /// the measurement moved the viewport and the row showed in the old one. A
