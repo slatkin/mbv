@@ -134,26 +134,6 @@ impl RowLayout {
     }
 }
 
-/// The painted height of the whole list: the sum of its rows' heights (design
-/// D3).
-#[must_use]
-pub fn rows_height<Key, Extra: RowExtra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> f32 {
-    rows.iter().map(|row| heights.of(row)).sum()
-}
-
-/// The top edge and the painted height of the row at `index`, or `None` when
-/// the list holds no such row (design D3).
-#[must_use]
-pub fn row_span<Key, Extra: RowExtra>(
-    rows: &[ListRow<Key, Extra>],
-    heights: RowHeights,
-    index: usize,
-) -> Option<(f32, f32)> {
-    let row = rows.get(index)?;
-    let top = rows.iter().take(index).map(|row| heights.of(row)).sum();
-    Some((top, heights.of(row)))
-}
-
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows
 /// plus [`ROWS_IN_VIEW_OVERSCAN`] rows above and below it. An unmeasured
 /// viewport reports no row, so the set arrives once the list is measured. Every

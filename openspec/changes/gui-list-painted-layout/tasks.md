@@ -29,7 +29,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
   `offset` by partition point, `0.0` on an empty layout, the last row's height past the end (today's
   `top_row_height` contract in `list/viewport/scroll.rs`). Extend the `RowLayout` cases in
   `list/viewport/tests.rs` for `height_covering`. Verify: `make test PKG=mbv-gui`.
-- [ ] 2.1b In `list/viewport/scroll.rs`: rewrite `scroll_step` to `(layout: &RowLayout, view:
+- [x] 2.1b In `list/viewport/scroll.rs`: rewrite `scroll_step` to `(layout: &RowLayout, view:
   ListScroll, mv: ListMove)` — no rows, no heights, no generics; rewrite `measure_scroll_top` and
   `scroll_top_to_show_cursor` to take `layout` instead of `heights`, scanning the key position once
   per call and passing the index down internally; delete `top_row_height`, `clamp_scroll_top`,

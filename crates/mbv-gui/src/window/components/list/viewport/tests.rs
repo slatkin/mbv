@@ -252,8 +252,9 @@ fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
         viewport_height: 20.0 * ROW_HEIGHT,
     };
 
-    let scroll_top = measure_scroll_top(&rows, heights, Some(&selected), held, ROW_HEIGHT);
-    let window = RowLayout::new(&rows, heights).window(scroll_top, ROW_HEIGHT);
+    let layout = RowLayout::new(&rows, heights);
+    let scroll_top = measure_scroll_top(&rows, &layout, Some(&selected), held, ROW_HEIGHT);
+    let window = layout.window(scroll_top, ROW_HEIGHT);
 
     assert_eq!(scroll_top, 19.0 * ROW_HEIGHT);
     assert!(window.start <= 19 && 19 < window.end);
