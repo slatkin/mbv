@@ -76,6 +76,21 @@ impl App {
         }
     }
 
+    /// The resolved music shape for the library with `library_id`, for call
+    /// sites that hold the ID rather than the index (the album-index build
+    /// path). An unknown ID has no override, so it resolves to the configured
+    /// shape, as an out-of-range index does.
+    pub(in crate::app) fn music_levels_for_library(&self, library_id: &str) -> &[String] {
+        match self
+            .libs
+            .iter()
+            .position(|lib| lib.library.id == library_id)
+        {
+            Some(lib_idx) => self.music_levels_for(lib_idx),
+            None => self.music_levels.as_slice(),
+        }
+    }
+
     /// True when mbv should show the combined music group view:
     /// a group-selector bar at top with the album list below.
     /// Activated when the library's resolved `music.levels` starts with

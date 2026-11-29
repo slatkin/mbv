@@ -130,3 +130,38 @@ fn album_only_levels_present_the_library_as_one_implicit_group() {
     app.libs[0].nav_stack = vec![root, album_level];
     assert!(app.is_music_group_view(0));
 }
+
+#[test]
+fn an_album_only_override_disables_recursive_album_search() {
+    let mut app = make_music_app(vec![make_untagged_album("alb-1")]);
+    assert!(app.recursive_album_search_enabled(0));
+
+    app.set_library_music_album_only("lib-music");
+
+    assert!(!app.recursive_album_search_enabled(0));
+}
+
+#[test]
+fn an_album_only_override_reads_the_album_level_at_the_implicit_group_depth() {
+    let mut app = make_music_app(vec![make_untagged_album("alb-1")]);
+    app.music_levels = vec!["group".into(), "group".into(), "album".into()];
+    assert!(!app.is_viewing_album_folders(0));
+
+    app.set_library_music_album_only("lib-music");
+
+    assert!(app.is_viewing_album_folders(0));
+}
+
+#[test]
+fn the_by_id_resolver_applies_an_album_only_override() {
+    let mut app = make_music_app(vec![make_untagged_album("alb-1")]);
+    app.set_library_music_album_only("lib-music");
+
+    let levels: Vec<&str> = app
+        .music_levels_for_library("lib-music")
+        .iter()
+        .map(String::as_str)
+        .collect();
+
+    assert_eq!(levels, ["album"]);
+}
