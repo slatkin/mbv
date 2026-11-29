@@ -123,7 +123,7 @@ fn play_item_on_disconnected_remote_shows_connection_lost_not_requesting() {
     let mut app = make_remote_app_stub(make_items(1), make_items(1));
     app.player.remote().set_disconnected_for_test(true);
 
-    app.play_item(make_item("Track", "Audio"));
+    app.play_item(make_item("Track", "Audio"), None);
 
     assert_eq!(
         app.newest_toast_text(),

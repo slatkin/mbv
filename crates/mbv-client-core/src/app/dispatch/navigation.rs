@@ -20,7 +20,7 @@ impl App {
     pub fn play_or_activate_lib_item(&mut self, lib_idx: usize, item: EmbyItem) {
         if item.is_folder {
             let ct = self.libs[lib_idx].library.collection_type.clone();
-            self.play_folder(&item.id.clone(), ct);
+            self.play_folder(&item.id.clone(), ct, Some(lib_idx));
         } else {
             self.select_item(lib_idx, item);
         }
@@ -37,7 +37,7 @@ impl App {
             if self.play_autoloaded_siblings(lib_idx, &fresh) {
                 return;
             }
-            self.play_item(fresh);
+            self.play_item(fresh, Some(lib_idx));
         }
     }
 
@@ -121,11 +121,16 @@ impl App {
     pub fn play_tv_episode(&mut self, episode: EmbyItem) {
         let season_id = self.season_id_for_episode(&episode);
         if let Some(season_id) = season_id
-            && self.play_autoloaded_children(&season_id, &episode, mbv_queue::QueueSource::Series)
+            && self.play_autoloaded_children(
+                &season_id,
+                &episode,
+                mbv_queue::QueueSource::Series,
+                None,
+            )
         {
             return;
         }
-        self.play_item(episode);
+        self.play_item(episode, None);
     }
 
     /// The season that holds `episode`, resolved from the cached series
@@ -158,7 +163,7 @@ impl App {
         };
         let queue_source = self.playback_queue().source().clone();
         if let Some(parent_id) = browse_parent.as_deref()
-            && self.play_autoloaded_children(parent_id, fresh, queue_source.clone())
+            && self.play_autoloaded_children(parent_id, fresh, queue_source.clone(), Some(lib_idx))
         {
             return true;
         }
@@ -167,7 +172,7 @@ impl App {
         if browse_parent.as_deref() == Some(fresh.parent_id.as_str()) {
             return false;
         }
-        self.play_autoloaded_containing_folder(fresh, queue_source)
+        self.play_autoloaded_containing_folder(fresh, queue_source, Some(lib_idx))
     }
 
     /// Queue the direct playable children of the folder `fresh` names as its
@@ -182,11 +187,12 @@ impl App {
         &mut self,
         fresh: &EmbyItem,
         queue_source: mbv_queue::QueueSource,
+        origin_lib: Option<usize>,
     ) -> bool {
         if fresh.parent_id.is_empty() {
             return false;
         }
-        self.play_autoloaded_children(&fresh.parent_id, fresh, queue_source)
+        self.play_autoloaded_children(&fresh.parent_id, fresh, queue_source, origin_lib)
     }
 
     /// The queue source a flat video activation claims: an episode's queue is
@@ -209,6 +215,7 @@ impl App {
         parent_id: &str,
         fresh: &EmbyItem,
         queue_source: mbv_queue::QueueSource,
+        origin_lib: Option<usize>,
     ) -> bool {
         if !self.config.lock().unwrap().autoload {
             return false;
@@ -229,7 +236,7 @@ impl App {
         drop(client);
         // Row 5.3 (design D6): `play_items_routed` replaces the queue on the
         // Player owner; no Client-side queue write.
-        self.play_items_routed(siblings, start_idx, queue_source);
+        self.play_items_routed(siblings, start_idx, queue_source, origin_lib);
         true
     }
 
@@ -317,7 +324,12 @@ impl App {
         }
     }
 
-    fn replace_and_route_album_queue(&mut self, tracks: Vec<EmbyItem>, start_idx: usize) -> bool {
+    fn replace_and_route_album_queue(
+        &mut self,
+        tracks: Vec<EmbyItem>,
+        start_idx: usize,
+        origin_lib: Option<usize>,
+    ) -> bool {
         if self.emby_snapshot().is_none() {
             self.flash("Emby is unavailable".into(), ToastSeverity::Warning);
             return false;
@@ -332,7 +344,7 @@ impl App {
         };
         self.request_queue_replacement(
             action,
-            ReplacementExecutor::Routed(RoutedReplacementPrep::Album),
+            ReplacementExecutor::Routed(RoutedReplacementPrep::Album, origin_lib),
         );
         true
     }
@@ -342,7 +354,7 @@ impl App {
         else {
             return false;
         };
-        self.replace_and_route_album_queue(tracks, start_idx)
+        self.replace_and_route_album_queue(tracks, start_idx, None)
     }
 
     /// The shared track-resolution sequence behind both `grouped_track_play_action`
@@ -371,10 +383,32 @@ impl App {
     /// artist-detail projection; this method deliberately reuses the existing
     /// Album queue source and routed playback executor.
     pub fn play_artist_tracks(&mut self, tracks: Vec<EmbyItem>, start_idx: usize) -> bool {
+        self.play_artist_tracks_routed(tracks, start_idx, None)
+    }
+
+    /// [`App::play_artist_tracks`] for an aggregate destination
+    /// (`aggregate-libraries` design D7): `lib_idx` is the member library the
+    /// sequence's first track's album belongs to, so the album fan-out takes
+    /// that member's route, never the destination lead's.
+    pub fn play_artist_tracks_in_library(
+        &mut self,
+        lib_idx: usize,
+        tracks: Vec<EmbyItem>,
+        start_idx: usize,
+    ) -> bool {
+        self.play_artist_tracks_routed(tracks, start_idx, Some(lib_idx))
+    }
+
+    fn play_artist_tracks_routed(
+        &mut self,
+        tracks: Vec<EmbyItem>,
+        start_idx: usize,
+        origin_lib: Option<usize>,
+    ) -> bool {
         if tracks.is_empty() || start_idx >= tracks.len() {
             return false;
         }
-        self.replace_and_route_album_queue(tracks, start_idx)
+        self.replace_and_route_album_queue(tracks, start_idx, origin_lib)
     }
 
     pub fn go_back(&mut self, lib_idx: usize) {

@@ -103,10 +103,12 @@ impl App {
         Some((name.to_lowercase(), endpoint))
     }
 
-    /// Nav-context route resolution for library-scoped views (Library
-    /// tab, Album/Artist drill-down, in-library search) --
-    /// the active library is already known from navigation state
-    /// (`LibraryTab::library`), so no network call is needed (#223).
+    /// Route resolution for library-scoped views (Library tab,
+    /// Album/Artist drill-down, in-library search) and for an aggregate
+    /// destination's member library (`aggregate-libraries` design D7): the
+    /// library is already known from navigation state or from the item's
+    /// own destination (`LibraryTab::library`), so no network call is needed
+    /// (#223).
     pub(in crate::app) fn route_for_active_library_view(
         &mut self,
         lib_idx: usize,
@@ -227,6 +229,13 @@ impl App {
     /// -- Home tab). No match in either case means local playback,
     /// unaffected (#223).
     ///
+    /// `origin_lib` is the library the items were reached through when the
+    /// caller knows it -- the member library an aggregate destination's row
+    /// belongs to (`aggregate-libraries` design D7). That library's route
+    /// wins over every nav-context guess, so a member's item never inherits
+    /// the destination lead's route. The lookup stays a synchronous config
+    /// read. `None` keeps the existing resolution.
+    ///
     /// Queue focus has no library of its own. If a route is already active,
     /// keep it rather than re-resolving from nav context (there is none);
     /// otherwise resolve from the queued item itself, so a restored queue
@@ -235,15 +244,20 @@ impl App {
     pub(in crate::app) fn resolve_route_for_play(
         &mut self,
         item: &mbv_emby_model::EmbyItem,
+        origin_lib: Option<usize>,
     ) -> Option<(String, mbv_remote_player::DaemonEndpoint)> {
-        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.feeds_tab_pos()), "route resolution");
+        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.feeds_tab_pos()), "route resolution");
+        if let Some(lib_idx) = origin_lib {
+            return self.resolve_library_play_route(item, lib_idx);
+        }
         if matches!(self.effective_panel_focus(), PanelFocus::Queue) {
             return self.resolve_queue_play_route(item);
         }
         if self.tab.is_home() {
             return self.resolve_ancestor_play_route(item);
         }
-        self.resolve_library_play_route(item)
+        let lib_idx = self.tab.emby_library_index()?;
+        self.resolve_library_play_route(item, lib_idx)
     }
 
     /// Queue focus has no library of its own: keep an active route rather
@@ -270,13 +284,15 @@ impl App {
         self.route_for_item_via_ancestors(&item.id)
     }
 
-    /// Library-scoped views resolve their route from the active navigation
-    /// library, with no network call.
+    /// Library-scoped views resolve their route from the library they are
+    /// scoped to, with no network call: the active navigation library, or
+    /// the member library an aggregate destination's item was reached
+    /// through (`aggregate-libraries` design D7).
     fn resolve_library_play_route(
         &mut self,
         item: &mbv_emby_model::EmbyItem,
+        lib_idx: usize,
     ) -> Option<(String, mbv_remote_player::DaemonEndpoint)> {
-        let lib_idx = self.tab.emby_library_index().unwrap();
         tracing::info!(name: "library_route.route_resolution.library", target: "library_route", item = %item.id, library_index = lib_idx, "resolution path: library");
         self.route_for_active_library_view(lib_idx)
     }
@@ -376,7 +392,7 @@ mod tests {
         let mut item = make_item("Song", "Audio");
         item.id = "song-1".to_string();
 
-        assert_eq!(app.resolve_route_for_play(&item), None);
+        assert_eq!(app.resolve_route_for_play(&item, None), None);
     }
 
     #[test]
@@ -440,14 +456,16 @@ mod tests {
         item.id = "song-1".to_string();
 
         // Local queue: no route to keep.
-        assert_eq!(app.resolve_route_for_play(&item), None);
+        assert_eq!(app.resolve_route_for_play(&item, None), None);
 
         // Already routed: the Queue tab must not clear or re-resolve the
         // route out from under an in-progress routed queue.
         app.library_routes
             .insert("music".to_string(), "tcp://127.0.0.1:9000".to_string());
         app.active_route = Some("music".to_string());
-        let resolved = app.resolve_route_for_play(&item).map(|(name, _)| name);
+        let resolved = app
+            .resolve_route_for_play(&item, None)
+            .map(|(name, _)| name);
 
         assert_eq!(resolved, Some("music".to_string()));
     }

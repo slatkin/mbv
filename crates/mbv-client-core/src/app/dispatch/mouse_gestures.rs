@@ -200,7 +200,7 @@ impl App {
             // the owner emits `TvOpenUpcomingSeries` for them.
             let item = self.resolve_tv_episode_target(lib_idx, &target);
             if let Some(item) = item.filter(|item| item.item_type == "Episode") {
-                self.play_item(item);
+                self.play_item(item, None);
             }
         }
     }

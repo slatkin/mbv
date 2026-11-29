@@ -128,7 +128,7 @@ impl App {
                         start_idx: 0,
                         source: mbv_queue::QueueSource::Unknown,
                     },
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection),
+                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection, lib_idx),
                 );
                 None
             }
@@ -140,7 +140,7 @@ impl App {
                         start_idx: 0,
                         source: mbv_queue::QueueSource::Shuffle,
                     },
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection),
+                    ReplacementExecutor::Routed(RoutedReplacementPrep::Selection, lib_idx),
                 );
                 None
             }
@@ -230,7 +230,7 @@ impl App {
                     .map(|index| self.libs[index].library.collection_type.clone())
                     .unwrap_or_default();
                 // Replacement and its save remain gated by confirmation (D4).
-                self.play_folder(&id, collection_type);
+                self.play_folder(&id, collection_type, lib_idx);
                 None
             }
             Some(ContextAction::ShuffleFolder(id)) => {

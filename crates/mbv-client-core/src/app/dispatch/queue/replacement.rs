@@ -35,7 +35,9 @@ impl App {
                     self.set_panel_focus(PanelFocus::Queue);
                 }
             }
-            ReplacementExecutor::Routed(prep) => self.run_routed_replacement(action, prep),
+            ReplacementExecutor::Routed(prep, origin_lib) => {
+                self.run_routed_replacement(action, prep, origin_lib);
+            }
         }
     }
 
@@ -43,7 +45,12 @@ impl App {
     /// `play_items_routed` executor. The prep is the site policy carried by
     /// `ReplacementExecutor::Routed`; `play_items_routed` itself never
     /// replaces the queue.
-    fn run_routed_replacement(&mut self, action: PendingQueueAction, prep: RoutedReplacementPrep) {
+    fn run_routed_replacement(
+        &mut self,
+        action: PendingQueueAction,
+        prep: RoutedReplacementPrep,
+        origin_lib: Option<usize>,
+    ) {
         let PendingQueueAction::PlayItems {
             items,
             start_idx,
@@ -57,11 +64,11 @@ impl App {
             RoutedReplacementPrep::Album
             | RoutedReplacementPrep::MusicAlbums
             | RoutedReplacementPrep::Selection => {
-                self.play_items_routed(items, start_idx, source);
+                self.play_items_routed(items, start_idx, source, origin_lib);
             }
             RoutedReplacementPrep::Folder | RoutedReplacementPrep::ShuffleFolder => {
                 self.set_panel_focus(PanelFocus::Queue);
-                self.play_items_routed(items, start_idx, source);
+                self.play_items_routed(items, start_idx, source, origin_lib);
             }
         }
     }

@@ -505,3 +505,28 @@ fn opening_the_aggregate_keeps_all_checked() {
         "the aggregate keeps All"
     );
 }
+
+/// A track row resolves in the member library that holds its album, so the
+/// play and add paths pass that member's index (change
+/// `aggregate-libraries` "Playback routes follow the item's own library").
+#[test]
+fn a_track_row_resolves_in_its_albums_member_library() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_aggregate_albums(
+        vec![stored_album("alb-a", "Member A Album", "Artist A", 1980)],
+        vec![stored_album("alb-b", "Member B Album", "Artist B", 1990)],
+    );
+    let mut track = cached_track("trk-b", "Member B Track", 1, 200);
+    track.album_id = "alb-b".into();
+    app.seed_album_track_items_for_test("alb-b", vec![track]);
+
+    let resolved = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::library_item(&app, gui, "trk-b")
+    });
+
+    assert_eq!(
+        resolved.map(|(lib_idx, item)| (lib_idx, item.id)),
+        Some((1, "trk-b".to_string())),
+        "the track's album decides the member library, not the navigation tab"
+    );
+}

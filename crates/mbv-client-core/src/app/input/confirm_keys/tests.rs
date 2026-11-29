@@ -142,7 +142,7 @@ fn empty_queue_runs_a_shuffle_and_a_playlist_replace_without_a_modal() {
             start_idx: 0,
             source: mbv_queue::QueueSource::Shuffle,
         },
-        ReplacementExecutor::Routed(RoutedReplacementPrep::ShuffleFolder),
+        ReplacementExecutor::Routed(RoutedReplacementPrep::ShuffleFolder, None),
     );
     assert!(!confirm_pending(&app));
     assert_eq!(
@@ -192,7 +192,7 @@ fn a_wholly_unplayable_replacement_raises_the_local_play_prompt() {
             start_idx: 0,
             source: mbv_queue::QueueSource::Album,
         },
-        ReplacementExecutor::Routed(RoutedReplacementPrep::Album),
+        ReplacementExecutor::Routed(RoutedReplacementPrep::Album, None),
     );
 
     assert_eq!(
@@ -212,7 +212,7 @@ fn play_item_on_a_populated_queue_does_not_raise_the_replace_modal() {
 
     let mut item = audio("movie-1");
     item.media_type = "Video".into();
-    app.play_item(item);
+    app.play_item(item, None);
 
     assert!(!confirm_pending(&app), "play_item is never gated");
     assert_eq!(

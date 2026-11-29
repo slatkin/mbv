@@ -484,7 +484,12 @@ impl GuiCore {
                 album_ids,
                 track_id,
             } => {
-                item_actions::play_gui_artist_track(&mut self.app, &album_ids, &track_id);
+                item_actions::play_gui_artist_track(
+                    &mut self.app,
+                    &self.gui,
+                    &album_ids,
+                    &track_id,
+                );
             }
             // Row 3.6 runs the menu entry the frame carried through the shared
             // context-action executor.

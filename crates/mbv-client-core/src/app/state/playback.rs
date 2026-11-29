@@ -208,9 +208,13 @@ pub(crate) enum PendingQueueAction {
 /// queue is visible. `Routed` carries its entry point's pre-play prep,
 /// because `play_items_routed` never replaces the playback queue itself —
 /// every routed caller does its own mutation around it, and they differ.
+/// Its second field is the library the replacement's items were reached
+/// through, when the caller knows it (`aggregate-libraries` design D7): the
+/// route follows that member library, never the destination lead. `None`
+/// keeps the nav-context route resolution.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::app) enum ReplacementExecutor {
-    Routed(RoutedReplacementPrep),
+    Routed(RoutedReplacementPrep, Option<usize>),
     Pending,
     PlaylistsSidebar,
 }

@@ -147,11 +147,17 @@ impl App {
         }
     }
 
+    /// `origin_lib` is the library the items were reached through, when the
+    /// caller knows it (an aggregate destination's member, `aggregate-libraries`
+    /// design D7): the route follows that library, so an album or folder
+    /// fan-out never inherits the destination lead's route. `None` keeps the
+    /// nav-context resolution.
     pub fn play_items_routed(
         &mut self,
         items: Vec<EmbyItem>,
         start_idx: usize,
         queue_source: mbv_queue::QueueSource,
+        origin_lib: Option<usize>,
     ) {
         if self.player.is_remote_disconnected() {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
@@ -171,7 +177,7 @@ impl App {
                 tracing::info!(name: "library_route.queue_replace.bypassed", target: "library_route", item = %item.id, item_name = %item.name, reason = "non_library_thin_client_owns_playback", "queue replacement route bypassed");
             } else {
                 let item = item.clone();
-                self.apply_route_for_playback(&item);
+                self.apply_route_for_playback(&item, origin_lib);
             }
         }
         let direct_remote = self.has_direct_remote_queue();
@@ -212,7 +218,10 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn play_item(&mut self, item: EmbyItem) {
+    /// `origin_lib` is the library the item was reached through, when the
+    /// caller knows it (`aggregate-libraries` design D7); `None` keeps the
+    /// nav-context resolution.
+    pub(in crate::app) fn play_item(&mut self, item: EmbyItem, origin_lib: Option<usize>) {
         if self.player.is_remote_disconnected() {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
             return;
@@ -228,7 +237,7 @@ impl App {
         if self.in_non_library_thin_client_mode() {
             tracing::info!(name: "library_route.play.bypassed", target: "library_route", item = %item.id, item_name = %item.name, reason = "non_library_thin_client_owns_playback", "play route bypassed");
         } else {
-            self.apply_route_for_playback(&item);
+            self.apply_route_for_playback(&item, origin_lib);
         }
         let direct_remote = self.has_direct_remote_queue();
         if !direct_remote {
