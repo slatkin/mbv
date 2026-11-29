@@ -527,7 +527,7 @@ A *GUI Library panel* destination that presents two or more visible libraries of
 _Avoid_: merged library, combined tab, library group, group tab
 
 Member library:
-One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID; a non-lead member has no tab. It is not a *Mark*, and not a member row of a group.
+One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID. Only the lead presents a GUI destination tab: a non-lead member has no tab in the GUI tab strip. It is not a *Mark*, and not a member row of a group.
 _Avoid_: aggregated library, child library, sub-library, member (bare)
 
 Collection dropdown:
