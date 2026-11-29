@@ -43,7 +43,7 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
 
 ## 2. Pointer capture (design D4)
 
-- [ ] 2.1 In `crates/mbv-gui/src/window/components/gesture.rs` and the QUEUE level's list root
+- [x] 2.1 In `crates/mbv-gui/src/window/components/gesture.rs` and the QUEUE level's list root
   (`crates/mbv-gui/src/window/components/list/queue.rs`, with LIST BASE's `reorder` capability
   under `components/list/`): a row press arms the gesture and captures nothing. The list root
   keeps its `MountedData` in a signal from its `onmounted`, carries the `onpointermove` and
@@ -60,20 +60,20 @@ Tasks 1.1 to 1.4 land as one commit. The build is red between them; the commit i
   insertion point (spec "A Queue row drag ends outside the window"). A second test presses and
   releases a row's play mark with no move, and asserts the play mark's act (the click still
   reaches the child control).
-- [ ] 2.2 In the player panel's scrubber (under `components/panel/`), capture the pointer on the
+- [x] 2.2 In the player panel's scrubber (under `components/panel/`), capture the pointer on the
   bar's press, in the handler, through the bar's `onmounted` handle, with the same gesture and
   cancel path as 2.1. Keep
   `admit_scrub`'s rule: a drag seeks only while the pointer position is inside the bar's box.
   Verify: the scrubber's existing drag-off-the-bar test still passes, with its pointer events now
   sent to the bar and not to the root.
-- [ ] 2.3 In PANEL BASE's divider (under `components/panel/`), capture each divider's pointer on
+- [x] 2.3 In PANEL BASE's divider (under `components/panel/`), capture each divider's pointer on
   its own press, in the handler, through the divider's `onmounted` handle. Its own moves
   report the width through the existing drag callback, and its release ends the drag and saves
   the width. Remove the `DividerDrag` root store and the root's divider calls in `pointerup`,
   `pointermove`, and `pointercancel`. Keep every other root handler. Verify: one headless test
   drags a divider with a move outside the window and a release there, and asserts the saved
   width is the clamped width (spec "A divider drag leaves the window").
-- [ ] 2.4 Update `docs/architecture/gui-client.md` (the drag section: capture, no root routing)
+- [x] 2.4 Update `docs/architecture/gui-client.md` (the drag section: capture, no root routing)
   and the skill's root-context list (no `DividerDrag`). Verify: `rg -n 'DividerDrag|pointer
   capture' crates/mbv-gui docs .agents/skills/dioxus-native-blitz` shows no `DividerDrag`, and the
   drag section names capture.
