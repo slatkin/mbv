@@ -138,17 +138,20 @@ impl ListStates {
         lists.with_mut(HashMap::clear);
     }
 
-    /// Whether any list's `/` field holds the keyboard, or any list holds a
-    /// rename draft (design D11): a field a level paints opens on its own
-    /// fact, and it types wherever the pointer is, so the router asks the map
-    /// rather than one list. One field is open at a time, because a focus move
-    /// closes the one it left.
+    /// Whether one of `painted`'s lists holds an open `/` field, or a rename
+    /// draft (design D11): a field a level paints opens on its own fact, and it
+    /// types wherever the pointer is, so the router asks the map rather than
+    /// one list. Only the lists the carried frames paint count, so an entry a
+    /// list that left the screen held can never take the keys. One field is
+    /// open at a time, because a focus move closes the one it left.
     #[must_use]
-    pub fn any_filter_open(&self) -> bool {
-        self.lists
-            .peek()
-            .values()
-            .any(|slot| slot.facts.filter_open || slot.facts.rename.is_some())
+    pub fn any_filter_open(&self, painted: &[GuiListId]) -> bool {
+        let lists = self.lists.peek();
+        painted.iter().any(|id| {
+            lists
+                .get(id)
+                .is_some_and(|slot| slot.facts.filter_open || slot.facts.rename.is_some())
+        })
     }
 
     /// Whether the list's Hero's More-actions menu paints (design D11).

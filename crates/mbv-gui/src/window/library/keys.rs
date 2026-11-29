@@ -9,7 +9,7 @@
 
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
-use crate::bridge::frame::list::GuiListFrame;
+use crate::bridge::frame::list::{GuiListFrame, GuiListId};
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::channel::CoreLink;
@@ -82,6 +82,17 @@ fn painted_dropdown_lists(section: &GuiLibrarySection) -> impl Iterator<Item = &
     [&section.list].into_iter().chain(hero_body)
 }
 
+/// The ids of the lists the Library panel paints (design D11): the shown list,
+/// and a Hero's Workspace body when one paints. A field the map holds for any
+/// other list is stale, because no level paints that list.
+fn painted_list_ids(section: Option<&GuiLibrarySection>) -> Vec<GuiListId> {
+    section.map_or_else(Vec::new, |section| {
+        painted_dropdown_lists(section)
+            .map(|frame| frame.id.clone())
+            .collect()
+    })
+}
+
 /// Route a key while a neutral header dropdown's popover is open (design D6,
 /// D7): Esc closes it and clears its filter text, and the filter row the open
 /// menu paints takes the typed keys and Backspace wherever the pointer is.
@@ -130,8 +141,10 @@ fn route_open_field_key(
     // window's list map holds the field's open fact, and while it is open the
     // field takes the key as text, so no typed character reaches the core's
     // keybinds. The field's own DOM handlers answer Enter and Esc, which stop
-    // the event before this route runs.
-    if lists.any_filter_open() {
+    // the event before this route runs. Only the painted lists count, so a
+    // field a list that left the panel held takes no key.
+    let section = state.sections.library.peek();
+    if lists.any_filter_open(&painted_list_ids(section.as_deref())) {
         return Some(KeyOutcome::Text);
     }
     // A neutral header dropdown's popover (task 6.4): its open fact is the one

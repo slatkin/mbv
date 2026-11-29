@@ -389,10 +389,16 @@ fn screen_hooks(
     // The screen's close clears the core's open playlist
     // (`close_gui_playlists`), so the window's open set clears with it: the
     // frame carries no open fact, and a reopen must start with nothing open,
-    // as the core does.
+    // as the core does. The rename draft clears with it too: the screen paints
+    // no `/` field, so the draft is the one field that can outlive it, and a
+    // draft left set would hold the keyboard with no input mounted, so every
+    // key of the window would type into nothing.
     use_drop(move || {
         if let Some(id) = tree_id {
-            states.mirror(&id, |state| state.open.clear());
+            states.mirror(&id, |state| {
+                state.open.clear();
+                state.rename = None;
+            });
         }
     });
 }

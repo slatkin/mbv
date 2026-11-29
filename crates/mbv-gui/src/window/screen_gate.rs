@@ -68,8 +68,11 @@ pub(crate) fn route_screen_key(
     // and the router lets the rest type, as every open list field's keys run.
     // Every other key is the core's: the Library panel is not painted, so no
     // Library step runs.
-    if sections.playlists.peek().is_some() {
-        if lists.any_filter_open() {
+    if let Some(frame) = sections.playlists.peek().as_ref() {
+        // The screen paints its one tree, so only that list's field may hold
+        // the keyboard: an entry the map kept for a list the screen no longer
+        // paints takes no key.
+        if lists.any_filter_open(std::slice::from_ref(&frame.id)) {
             return Some(KeyOutcome::Text);
         }
         return Some(KeyOutcome::Core(target));
