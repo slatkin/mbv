@@ -29,7 +29,6 @@ use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::channel::CoreLink;
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::input::f32_from_f64;
-use crate::window::layout::LayoutEpoch;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
@@ -289,8 +288,9 @@ pub fn Scrubber() -> Element {
     // The window's open overlay, read at press time: an open overlay owns the
     // press, so the press dismisses it and arms no drag.
     let sections = try_consume_context::<Sections>();
-    // The row's painted region, measured on every layout change, and the clock
-    // of the last admitted scrub: the drag resolves the pointer against both.
+    // The row's painted region, measured on the row's own resize, and the
+    // clock of the last admitted scrub: the drag resolves the pointer against
+    // both.
     let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let bar: Signal<Option<HitRegion>> = use_signal(|| None);
     let last_scrub: Signal<Option<Instant>> = use_signal(|| None);
@@ -302,7 +302,7 @@ pub fn Scrubber() -> Element {
     // and lost capture. The capture applies on the press, so the row's
     // handlers keep receiving the pointer wherever it goes.
     let mut drag_here: Signal<bool> = use_signal(|| false);
-    use_bar_region(mounted, bar);
+    let bar_resize = bar_resize(mounted, bar);
 
     // The played fraction of the row, clamped to `[0, 1]`: the playhead's
     // prediction (design D5 of `gui-art-player-overlay`).
@@ -433,6 +433,7 @@ pub fn Scrubber() -> Element {
                 let mut mounted = mounted;
                 mounted.set(Some(event));
             },
+            onresize: bar_resize,
             onpointerdown: on_pointerdown,
             onpointermove: on_pointermove,
             onpointerup: on_pointerup,
@@ -462,15 +463,22 @@ pub fn Scrubber() -> Element {
     }
 }
 
-/// Measure the row's painted bar (design D9): a press and a drag resolve the
-/// pointer against the bar, so the scrubber reads its own client rect on every
-/// layout change — the `ResizeObserver` the region set's report replaced.
-/// Without a layout epoch the row is measured once, at mount.
-fn use_bar_region(mounted: Signal<Option<Event<MountedData>>>, mut bar: Signal<Option<HitRegion>>) {
-    let epoch = try_consume_context::<LayoutEpoch>().map(|epoch| epoch.0);
-    use_effect(move || {
-        // Reading the epoch re-measures the row on every layout change.
-        let _epoch = epoch.as_ref().map(Signal::cloned);
+/// Measure the row's painted bar (design D5, D9): a press and a drag resolve
+/// the pointer against the bar, so the row's `onresize` handler re-reads its
+/// box. The border box the event names is the bar's size; the box's origin is
+/// the one fact a resize event does not carry, so the handler re-reads the
+/// mounted handle's client rect for it (D5's position non-goal keeps that read
+/// for the position). A row without a mounted handle stays unmeasured.
+fn bar_resize(
+    mounted: Signal<Option<Event<MountedData>>>,
+    mut bar: Signal<Option<HitRegion>>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let width = f32_from_f64(border.width);
+        let height = f32_from_f64(border.height);
         let mounted = mounted.cloned();
         spawn(async move {
             let Some(event) = mounted else {
@@ -482,14 +490,14 @@ fn use_bar_region(mounted: Signal<Option<Event<MountedData>>>, mut bar: Signal<O
             let measured = HitRegion::new(
                 f32_from_f64(rect.origin.x),
                 f32_from_f64(rect.origin.y),
-                f32_from_f64(rect.width()),
-                f32_from_f64(rect.height()),
+                width,
+                height,
             );
             if bar.cloned() != Some(measured) {
                 bar.set(Some(measured));
             }
         });
-    });
+    }
 }
 
 /// The hover preview's props: the hovered position's facts.

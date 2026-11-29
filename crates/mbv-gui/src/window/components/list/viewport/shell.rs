@@ -44,7 +44,6 @@ use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
 };
 use crate::window::input::f32_from_f64;
-use crate::window::layout::LayoutEpoch;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
@@ -119,7 +118,7 @@ where
     let above = layout.top(scrolled.start);
     let below = total - layout.top(scrolled.end);
 
-    use_measured_height(mounted, viewport, wiring.on_measure);
+    let measured_resize = measured_height_resize(mounted, viewport, wiring.on_measure);
     use_scroll_mirror(mounted, view.scroll_top);
     use_cursor_reveal(
         wiring.store,
@@ -151,6 +150,7 @@ where
                 // every row it holds and hides none (design D3).
                 style: "overflow-y: auto; list-style: none; margin: 0; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
                 onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
+                onresize: measured_resize,
                 onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
                 ..list_attrs,
                 li {
@@ -207,36 +207,43 @@ where
     }
 }
 
-/// Report the list's measured box (design D3, D4, D9): the rows in view follow
+/// Report the list's measured box (design D3, D4, D5): the rows in view follow
 /// the height, and a drag resolves its drop against the box and keeps the last
-/// insertion point outside it. The effect reads the layout epoch — the
-/// `ResizeObserver` the earlier client effect watched — and the mounted handle;
-/// it writes no signal it reads, so it never re-runs itself.
-fn use_measured_height(
+/// insertion point outside it. This is the scroller's `onresize` handler: the
+/// border box the event names is the viewport's size, and the box's origin —
+/// the one fact a resize event does not carry — comes from the mounted
+/// handle's client rect, re-read on the same event. The height reaches the
+/// list's scroll store, and the box the drag resolves against is that size at
+/// that origin.
+fn measured_height_resize(
     mounted: Signal<Option<Event<MountedData>>>,
     viewport: Signal<ListBox>,
     on_measure: Callback<f32>,
-) {
-    let epoch = consume_context::<LayoutEpoch>();
-    use_effect(move || {
-        let _epoch = epoch.0.cloned();
+) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let width = f32_from_f64(border.width);
+        let height = f32_from_f64(border.height);
+        on_measure.call(height);
         let mounted = mounted.cloned();
         let mut viewport = viewport;
         spawn(async move {
             let Some(event) = mounted else {
                 return;
             };
-            if let Ok(rect) = event.get_client_rect().await {
-                viewport.set(ListBox::new(
-                    f32_from_f64(rect.origin.x),
-                    f32_from_f64(rect.origin.y),
-                    f32_from_f64(rect.width()),
-                    f32_from_f64(rect.height()),
-                ));
-                on_measure.call(f32_from_f64(rect.height()));
-            }
+            let Ok(rect) = event.get_client_rect().await else {
+                return;
+            };
+            viewport.set(ListBox::new(
+                f32_from_f64(rect.origin.x),
+                f32_from_f64(rect.origin.y),
+                width,
+                height,
+            ));
         });
-    });
+    }
 }
 
 /// The list's keyboard cursor row and its span (task 10 correction): the row the

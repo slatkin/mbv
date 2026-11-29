@@ -126,9 +126,9 @@ pub struct ArtStageProps {
     /// The control row's scale (design D3): the measured stage height's
     /// one-third share of the rows' full height, never above 1.0.
     pub scale: f32,
-    /// The stage's mounted event: the panel measures its height for the
-    /// control row's scale from it. The stage reports no region.
-    pub stage_mounted: EventHandler<Event<MountedData>>,
+    /// The stage's resize event: the panel measures its height for the control
+    /// row's scale from it. The stage reports no region.
+    pub stage_resize: EventHandler<Event<ResizeData>>,
     /// The control row's handlers.
     pub rows: ControlRowHandles,
 }
@@ -153,6 +153,7 @@ impl std::fmt::Debug for ArtStageProps {
 #[component]
 pub fn ArtStage(props: ArtStageProps) -> Element {
     let scale = format!("{:.4}", props.scale);
+    let stage_resize = props.stage_resize;
     // The media box's content: the image, or the empty 16:9 box a loading
     // reference reserves at the panel's width (design D6).
     let media = if matches!(props.art, GuiArtRef::Image { .. }) {
@@ -180,7 +181,7 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
             // presence (design D2).
             "data-auto-hide": props.auto_hide.then_some(""),
             "data-playing": (!props.paused).then_some(""),
-            onmounted: props.stage_mounted,
+            onresize: move |event: Event<ResizeData>| stage_resize.call(event),
             // The clip belongs to the media box, never to the stage: the
             // overlay layers and the chip popovers paint past its edges
             // (design D1).
