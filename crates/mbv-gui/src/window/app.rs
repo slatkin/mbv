@@ -32,7 +32,7 @@ use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
 use crate::window::layout::{
-    LayoutEpoch, ViewportSize, note_presented_frame, track_container_size, use_container_size,
+    LayoutEpoch, ViewportSize, container_resize, note_presented_frame, use_container_size,
     use_layout_reporter,
 };
 use crate::window::library::keys::{core_target, route_library_key};
@@ -522,8 +522,9 @@ pub fn App() -> Element {
         slot,
     );
 
-    let mut container_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(container_mounted, container);
+    // The container's own measure (D9, D5): the box's `onresize` handler writes
+    // the size the panel states, the arrangement, and the column widths read.
+    let container_resize = container_resize(container);
 
     // The two-panel arrangement (add-gui-library-panel design D4): the Queue
     // panel beside the Library panel, picked from the measured Library column
@@ -690,7 +691,7 @@ pub fn App() -> Element {
                         class: "relative flex min-h-0 flex-1 w-full min-w-0 overflow-hidden",
                         "data-arrangement": arrangement.name(),
                         style: "background: {queue_canvas};",
-                        onmounted: move |event| container_mounted.set(Some(event)),
+                        onresize: container_resize,
                         if settings_open {
                             // The Settings screen replaces the two panels while
                             // its section is present (add-gui-settings-screen

@@ -47,7 +47,7 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
-use crate::window::layout::track_width;
+use crate::window::layout::width_resize;
 use crate::window::library::state::LibraryState;
 use crate::window::pointer_target::PointerZone;
 
@@ -251,11 +251,10 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let library = consume_context::<LibraryState>();
 
     // The bar's own measured width: the Search control's collapse decision
-    // reads it (user request 2026-11-19), and the layout epoch re-measures it
-    // on every layout change, as the tab strip's slot re-measures its own.
-    let mut bar_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    // reads it (user request 2026-11-19), and the band's `onresize` handler
+    // writes it, as the tab strip's slot writes its own.
     let bar_width = use_signal(|| 0.0_f32);
-    track_width(bar_mounted, bar_width);
+    let bar_resize = width_resize(bar_width);
     // The collapse decision (user request 2026-11-19): the prop and the store
     // both take it from `is_collapsed`. The store carries it so the key
     // router's `Ctrl+K` can open the collapsed control's panel; the effect
@@ -343,7 +342,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             lead: vec![home, playlists],
             title,
             trail: vec![search, settings],
-            onmount: Some(Callback::new(move |event| bar_mounted.set(Some(event)))),
+            onresize: Some(Callback::new(bar_resize)),
             attrs: vec![
                 Attribute::new("aria-label", "Libraries", None, false),
                 Attribute::new("role", "navigation", None, false),

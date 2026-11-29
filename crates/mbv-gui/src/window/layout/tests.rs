@@ -23,11 +23,12 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::{
     LayoutContribution, LayoutEpoch, LayoutKey, LayoutReporter, carries_unresolved_change,
-    frame_carries_change, note_presented_frame, track_container_size, use_layout_reporter,
+    container_resize, frame_carries_change, note_presented_frame, use_layout_reporter,
 };
 use crate::art::ArtResponse;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows};
 use crate::core_thread::CoreInput;
+use crate::window::arrangement::{GuiArrangement, QUEUE_PANEL_WIDTH_PX, library_arrangement};
 use crate::window::channel::CoreLink;
 use crate::window::net::{MbvNetProvider, NetLoads};
 
@@ -167,8 +168,7 @@ fn measuring_app(props: MeasureProps) -> Element {
     let epoch = use_hook(LayoutEpoch::new);
     provide_context(epoch);
     let container: Signal<LayoutSize> = use_signal(LayoutSize::default);
-    let mut container_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(container_mounted, container);
+    let container_resize = container_resize(container);
     let half = use_signal(|| false);
     let mut child_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let mut handoff = handoff.borrow_mut();
@@ -183,7 +183,7 @@ fn measuring_app(props: MeasureProps) -> Element {
                 } else {
                     "width: 100%; height: 100%;"
                 },
-                onmounted: move |event| container_mounted.set(Some(event)),
+                onresize: container_resize,
                 div {
                     style: "width: 50%; height: 100%;",
                     onmounted: move |event| child_mounted.set(Some(event)),
@@ -262,6 +262,8 @@ impl MeasuringWindow {
             frame_carries_change(&document, self.viewport_changed)
         };
         self.viewport_changed = false;
+        // The shell's resolve; the poll that follows dispatches the resize
+        // events the resolve queued, so their writes land in this frame (D5).
         self.doc.inner.borrow_mut().resolve(0.0);
         let epoch = self.epoch;
         self.doc
@@ -316,6 +318,27 @@ fn a_resize_leaves_the_measurements_at_the_resolved_size() {
             height: 610.0
         }
     );
+}
+
+/// The panel state the window picks from a measured container: the arrangement
+/// `App` computes from the container size and the Queue column's width (D9).
+fn picked_panel_state(container: LayoutSize) -> GuiArrangement {
+    library_arrangement(container, QUEUE_PANEL_WIDTH_PX)
+}
+
+/// Contract (spec "A divider drag re-lays out the panel", D5): the container's
+/// `onresize` write is what the window picks the panel state from. A resize
+/// that crosses the Wide threshold leaves the container's size at the resolved
+/// width, and the state the window picks from that size is the new one.
+#[test]
+fn a_resize_across_a_panel_threshold_leaves_the_panel_state_the_window_picks() {
+    let mut window = MeasuringWindow::built(1400, 900);
+    assert_eq!(picked_panel_state(window.measured()), GuiArrangement::Wide);
+
+    window.set_viewport(800, 900);
+    window.present_frame();
+
+    assert_eq!(picked_panel_state(window.measured()), GuiArrangement::Mini);
 }
 
 /// Contract (D9): a change no trigger names — a non-queue section batch, a
@@ -435,8 +458,7 @@ fn image_app(props: ImageProps) -> Element {
     let epoch = use_hook(LayoutEpoch::new);
     provide_context(epoch);
     let container: Signal<LayoutSize> = use_signal(LayoutSize::default);
-    let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    track_container_size(mounted, container);
+    let container_resize = container_resize(container);
     let mut handoff = handoff.borrow_mut();
     handoff.epoch.replace(epoch);
     handoff.container.replace(container);
@@ -444,7 +466,7 @@ fn image_app(props: ImageProps) -> Element {
         main { style: "width: 100vw; height: 100vh;",
             div {
                 style: "width: 100%;",
-                onmounted: move |event| mounted.set(Some(event)),
+                onresize: container_resize,
                 img { style: "display: block; width: auto; height: auto;", src: ART_URL }
             }
         }
@@ -509,6 +531,8 @@ impl ImageWindow {
             let document = self.doc.inner.borrow();
             frame_carries_change(&document, false) || self.loads.take()
         };
+        // The shell's resolve; the poll that follows dispatches the resize
+        // events the resolve queued, so their writes land in this frame (D5).
         self.doc.inner.borrow_mut().resolve(0.0);
         let epoch = self.epoch;
         self.doc
