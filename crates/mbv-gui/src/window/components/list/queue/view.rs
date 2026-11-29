@@ -172,6 +172,23 @@ pub fn QueueView(
                 if !*drag_here.peek() {
                     return;
                 }
+                // A motion with no primary button held means the release never
+                // reached this list (a fast flick out of it before the drag
+                // threshold, or a release before the capture): the arm is
+                // stale, so the list ends it and leaves the motion to the
+                // window. Without this, the next ordinary hover motion would
+                // start a drag with no button held.
+                if !event
+                    .data
+                    .held_buttons()
+                    .contains(dioxus_html::input_data::MouseButton::Primary)
+                {
+                    drag_here.set(false);
+                    if let Some(mut gesture) = gesture {
+                        gesture.cancel();
+                    }
+                    return;
+                }
                 let Some(mut gesture) = gesture else {
                     return;
                 };

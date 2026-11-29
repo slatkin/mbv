@@ -343,19 +343,27 @@ const FIXTURE_CSS: &str = concat!(
     "button { padding: 0; border: 0; }",
 );
 
-/// The mounted list's props: the frame it paints and the acts it sends.
+/// The mounted list's props: the frame it paints, the acts it sends, and the
+/// handle the window's drag store travels out through.
 #[derive(Clone)]
 struct ListProps {
     queue: GuiQueue,
     sent: Rc<RefCell<Vec<GuiListIntent>>>,
+    handle: Rc<RefCell<Option<DragGesture>>>,
 }
 
 /// The mounted list: the contexts a Queue list reads, and the list itself.
 fn list_app(props: ListProps) -> Element {
-    let ListProps { queue, sent } = props;
+    let ListProps {
+        queue,
+        sent,
+        handle,
+    } = props;
     provide_context(use_hook(ListStates::new));
     provide_context(use_hook(LayoutEpoch::new));
-    provide_context(use_hook(DragGesture::new));
+    let gesture = use_hook(DragGesture::new);
+    provide_context(gesture);
+    handle.borrow_mut().replace(gesture);
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FixedTimes);
     provide_context(use_hook(move || Playhead::new(clock, times)));
@@ -366,10 +374,11 @@ fn list_app(props: ListProps) -> Element {
 }
 
 /// A mounted Queue list over a laid-out headless document, with the acts it
-/// sent.
+/// sent and the window's drag store it drives.
 struct DragList {
     doc: DioxusDocument,
     sent: Rc<RefCell<Vec<GuiListIntent>>>,
+    gesture: DragGesture,
 }
 
 /// The pointer event the shell builds for `x`/`y` in client coordinates, with
@@ -423,12 +432,14 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 /// The mounted list, laid out with its scroller measured.
 fn built_list() -> DragList {
     let sent: Rc<RefCell<Vec<GuiListIntent>>> = Rc::new(RefCell::new(Vec::new()));
+    let handle: Rc<RefCell<Option<DragGesture>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             list_app,
             ListProps {
                 queue: queue(),
                 sent: Rc::clone(&sent),
+                handle: Rc::clone(&handle),
             },
         ),
         DocumentConfig {
@@ -445,7 +456,11 @@ fn built_list() -> DragList {
     poll_until_idle(&mut doc);
     doc.inner.borrow_mut().resolve(0.0);
     poll_until_idle(&mut doc);
-    DragList { doc, sent }
+    let gesture = handle
+        .borrow_mut()
+        .take()
+        .expect("the list handed the drag store over");
+    DragList { doc, sent, gesture }
 }
 
 impl DragList {
@@ -480,13 +495,23 @@ impl DragList {
         (x + width / 2.0, y + height / 2.0)
     }
 
-    /// The pointer's motion to `x`/`y`.
+    /// The pointer's hover motion to `x`/`y`, with no button held.
     fn move_to(&mut self, x: f32, y: f32) {
         self.doc.handle_ui_event(pointer(
             BlitzPointerKind::Move,
             x,
             y,
             MouseEventButtons::None,
+        ));
+    }
+
+    /// The pointer's motion to `x`/`y` with the primary button held.
+    fn drag_to(&mut self, x: f32, y: f32) {
+        self.doc.handle_ui_event(pointer(
+            BlitzPointerKind::Move,
+            x,
+            y,
+            MouseEventButtons::Primary,
         ));
     }
 
@@ -546,8 +571,8 @@ fn a_row_drag_that_ends_outside_the_window_drops_at_the_last_insertion_point() {
     let insertion = second_top + second_height - 1.0;
 
     list.press(x, y);
-    list.move_to(x, insertion);
-    list.move_to(x, -50.0);
+    list.drag_to(x, insertion);
+    list.drag_to(x, -50.0);
     list.release(x, -50.0);
     list.settle();
 
@@ -581,5 +606,27 @@ fn a_click_on_the_row_play_control_reaches_it() {
             GuiRowActionId::Play,
         )],
         "the play control receives its click"
+    );
+}
+
+/// Contract (design D4): a release the list never receives leaves no live
+/// arm. A press whose release lands where the list sees nothing (a fast flick
+/// out of the list before the drag threshold, or a release before the capture)
+/// would otherwise leave the arm live, and the next ordinary hover motion over
+/// the list would start a drag with no button held.
+#[test]
+fn a_hover_motion_after_a_missed_release_starts_no_drag() {
+    let mut list = built_list();
+    let rows = list.all("[data-list-row=\"root\"]");
+    let (x, y) = list.centre(rows[0]);
+    let (hover_x, hover_y) = list.centre(rows[2]);
+
+    list.press(x, y);
+    list.release(x, -50.0);
+    list.move_to(hover_x, hover_y);
+
+    assert!(
+        !list.gesture.armed() && !list.gesture.started(),
+        "the missed release left no live drag"
     );
 }
