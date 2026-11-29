@@ -24,9 +24,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiRowKey;
-use crate::window::components::list::row::{
-    RowExtra, TreeRowFacts, WELL_GAP_BOTTOM_PX, WELL_GAP_TOP_PX, WellEdge,
-};
+use crate::window::components::list::row::{RowExtra, TreeRowFacts, WellEdge};
 use crate::window::components::list::{ListRow, RowFill, RowState};
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
@@ -35,8 +33,8 @@ use crate::window::theme::canvas_var;
 use super::branch::SWATCH_X;
 use super::cells::{leaf_title, number_cell, plain_trail, title, trail_class};
 use super::{
-    NESTED_GAP_PX, ROW_DIVIDER_PX, ROW_PADDING_PX, RowHandlers, SubtreeFacts, cluster, face_class,
-    paints_actions, row_fill, row_host_style, row_markers, trail_tone,
+    NESTED_GAP_PX, ROW_PADDING_PX, RowHandlers, SubtreeFacts, cluster, face_class, paints_actions,
+    row_fill, row_host_style, row_markers, tail_border, trail_tone,
 };
 
 /// The leaf well segment's left edge in the strip, in logical pixels (design
@@ -78,19 +76,8 @@ pub(super) fn leaf<Extra: RowExtra>(
     // The strip (design D3): the group's fill, the well's gaps as padding so
     // the row's height holds them, the well's insets, and the 1 px divider
     // under the group's last row, which the open root gave up (design D2).
-    let top_gap = match well {
-        WellEdge::Only | WellEdge::First => WELL_GAP_TOP_PX,
-        WellEdge::Middle | WellEdge::Last => 0.0,
-    };
-    let bottom_gap = match well {
-        WellEdge::Only | WellEdge::Last => WELL_GAP_BOTTOM_PX,
-        WellEdge::First | WellEdge::Middle => 0.0,
-    };
-    let border = if subtree.tail {
-        format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
-    } else {
-        String::new()
-    };
+    let (top_gap, bottom_gap) = (well.top_gap(), well.bottom_gap());
+    let border = tail_border(subtree);
     let strip_style = format!(
         "height: 100%; box-sizing: border-box; padding: {top_gap}px {WELL_RIGHT_GAP_PX}px {bottom_gap}px {WELL_X}px; background: var(--list-row-fill-nested); {border}"
     );

@@ -68,6 +68,15 @@ const ROW_PADDING_PX: f32 = 8.0;
 /// the `--list-row-divider` token.
 const ROW_DIVIDER_PX: f32 = 1.0;
 
+/// The 1 px divider under a group's last row, or nothing on any other row.
+fn tail_border(subtree: SubtreeFacts) -> String {
+    if subtree.tail {
+        format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
+    } else {
+        String::new()
+    }
+}
+
 /// The gap between a top-level row's thumb and its text, in logical pixels.
 const ROW_GAP_PX: f32 = 12.0;
 

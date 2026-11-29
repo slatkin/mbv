@@ -57,7 +57,7 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 #[must_use]
 pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     let heights = library_heights(frame);
-    let rows: f32 = frame.rows.iter().map(|row| heights.of_role(row.role)).sum();
+    let rows: f32 = frame.rows.iter().map(|row| heights.height(row.role)).sum();
     let notice = frame
         .notice
         .as_ref()

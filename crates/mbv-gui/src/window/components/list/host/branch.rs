@@ -29,7 +29,7 @@ use crate::window::truncate::{TextStyle, Truncate};
 
 use super::{
     ROW_DIVIDER_PX, ROW_PADDING_PX, RowHandlers, SubtreeFacts, face_class, paints_actions,
-    row_fill, row_host_style, row_markers,
+    row_fill, row_host_style, row_markers, tail_border,
 };
 
 /// The Branch swatch's left edge in the row box, in logical pixels (design D5):
@@ -94,11 +94,7 @@ pub(super) fn branch<Extra: RowExtra>(
     // text gap, the square corners, and the 1 px divider under the group's last
     // row, which the open root gave up (design D2).
     let divider = if subtree.tail { ROW_DIVIDER_PX } else { 0.0 };
-    let border = if subtree.tail {
-        format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
-    } else {
-        String::new()
-    };
+    let border = tail_border(subtree);
     let row_style = format!(
         "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; padding-left: {SWATCH_X}px; gap: {SWATCH_TEXT_GAP_PX}px; border: 0; {border} border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );

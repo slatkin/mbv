@@ -75,6 +75,24 @@ impl WellEdge {
             Self::Middle
         }
     }
+
+    /// The gap above the row's well: `WELL_GAP_TOP_PX` on a `First` or `Only` leaf.
+    #[must_use]
+    pub fn top_gap(self) -> f32 {
+        match self {
+            Self::Only | Self::First => WELL_GAP_TOP_PX,
+            Self::Middle | Self::Last => 0.0,
+        }
+    }
+
+    /// The gap below the row's well: `WELL_GAP_BOTTOM_PX` on a `Last` or `Only` leaf.
+    #[must_use]
+    pub fn bottom_gap(self) -> f32 {
+        match self {
+            Self::Only | Self::Last => WELL_GAP_BOTTOM_PX,
+            Self::First | Self::Middle => 0.0,
+        }
+    }
 }
 
 /// The gap a leaf's well adds above its row, as part of the row's height

@@ -621,7 +621,16 @@ fn fact_pill(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroPillFrame {
 /// time. The count is singular when it is one, and each value carries its own
 /// type (design D14 of `add-gui-settings-screen`).
 fn track_total_segments(total: &GuiMusicTrackTotal) -> Vec<GuiMetaSegmentFrame> {
-    vec![
+    let (mut segments, time) = track_total_parts(total);
+    segments.push(time);
+    segments
+}
+
+/// The track count's segments and the total time's segment, apart.
+fn track_total_parts(
+    total: &GuiMusicTrackTotal,
+) -> (Vec<GuiMetaSegmentFrame>, GuiMetaSegmentFrame) {
+    let count = vec![
         GuiMetaSegmentFrame {
             text: total.count.to_string(),
             kind: GuiMetaKindFrame::Count,
@@ -634,18 +643,18 @@ fn track_total_segments(total: &GuiMusicTrackTotal) -> Vec<GuiMetaSegmentFrame> 
             .to_owned(),
             kind: GuiMetaKindFrame::Plain,
         },
-        GuiMetaSegmentFrame {
-            text: total.duration.clone(),
-            kind: GuiMetaKindFrame::Time,
-        },
-    ]
+    ];
+    let time = GuiMetaSegmentFrame {
+        text: total.duration.clone(),
+        kind: GuiMetaKindFrame::Time,
+    };
+    (count, time)
 }
 
 /// `13 tracks` and `44:25` as two pills: the count, then the total time.
 fn track_total_pills(total: &GuiMusicTrackTotal) -> Vec<GuiHeroPillFrame> {
-    let mut segments = track_total_segments(total);
-    let time = segments.split_off(segments.len() - 1);
-    vec![fact_pill(segments), fact_pill(time)]
+    let (count, time) = track_total_parts(total);
+    vec![fact_pill(count), fact_pill(vec![time])]
 }
 
 /// An album count's pill, `3 albums` in the singular when the count is one.
