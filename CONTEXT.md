@@ -522,8 +522,16 @@ Settings screen:
 The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (Services, labelled Sources, Playback, Display, Session, Library, Queue, Mpv, Feeds, Actions, Keys, Sessions, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router. It is not the TUI's *Settings sidebar*, and it is not the *Services view* the TUI sidebar presents.
 _Avoid_: Settings sidebar (for the GUI's), settings overlay, F2 screen, settings page
 
+Aggregate destination:
+A *GUI Library panel* destination that presents two or more visible libraries of one Emby collection type as one tab. It holds a lead member and the other *Member libraries*. Its label is the type's `aggregate_name`, and its tab takes the position of its first member. A type aggregates only when `aggregate_libraries` is on and two or more eligible libraries are visible: a library in `hidden_libraries` or `feed_view_libraries`, and a library with no collection type, never joins. The GUI computes it from the core's library catalog and changes no core tab count or position. The TUI Client has none.
+_Avoid_: merged library, combined tab, library group, group tab
+
+Member library:
+One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID; a non-lead member has no tab. It is not a *Mark*, and not a member row of a group.
+_Avoid_: aggregated library, child library, sub-library, member (bare)
+
 Collection dropdown:
-A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Music groups, Podcast shows, Feeds subscriptions, or Emby feed-group folders. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
+A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Music groups, Podcast shows, Feeds subscriptions, or Emby feed-group folders. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
 _Avoid_: multi-pill, filter pill, collection pill
 
 Letter rail:
