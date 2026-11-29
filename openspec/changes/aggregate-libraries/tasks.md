@@ -20,9 +20,9 @@
 
 ## 4. Navigation and routing
 
-- [ ] 4.1 First settle, from Emby API documentation and OSS clients (`ketch docs`, `ketch code`), how an item's own library ID is found, and record the answer in design.md D6. Then change the core navigation target lookup (`navigation.rs`) to the item's own library and remove the "first library of the type" lookup. Verify with a core test for a track whose library is the second of two music libraries (guards issue #1076).
-- [ ] 4.2 Map the navigation target through `destination_of` in the GUI and check only the item's member in the selector. Verify with a GUI test that the aggregate destination opens with one checked member.
-- [ ] 4.3 Resolve play and enqueue routes from the item's own library for items from an aggregate destination (`resolve_library_play_route`, `route_for_active_library_view`). Verify with tests for both scenarios of the routing requirement.
+- [x] 4.1 First settle, from Emby API documentation and OSS clients (`ketch docs`, `ketch code`), how an item's own library ID is found, and record the answer in design.md D6. Then change the core navigation target lookup (`navigation.rs`) to the item's own library and remove the "first library of the type" lookup. Verify with a core test for a track whose library is the second of two music libraries (guards issue #1076).
+- [x] 4.2 Map the navigation target through `destination_of` in the GUI and check only the item's member in the selector. Verify with a GUI test that the aggregate destination opens with one checked member.
+- [x] 4.3 Resolve play and enqueue routes from the item's own library for items from an aggregate destination (`resolve_library_play_route`, `route_for_active_library_view`). Verify with tests for both scenarios of the routing requirement.
 
 ## 5. Other types
 
