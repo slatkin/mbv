@@ -26,6 +26,7 @@ use crate::bridge::frame::list::GuiListId;
 use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::intent::GuiListIntent;
+use crate::window::channel::CoreLink;
 use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list::queue::heights::queue_heights;
 use crate::window::components::list::queue::row::{
@@ -93,6 +94,10 @@ pub fn QueueView(
     // The window's one drag, `None` in a tree that provides none (a headless
     // test of the list alone paints no drag).
     let gesture = try_consume_context::<DragGesture>();
+    // The window's link to the core, `None` in a tree that provides none (a
+    // headless test of the list alone reaches no core): the list reports the
+    // pointer activity the window root reports for every motion it forwards.
+    let link = try_consume_context::<CoreLink>();
     // The element the drag captures the pointer on (design D4).
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     // Whether the press under way armed this list's drag: a press that lands on
@@ -181,7 +186,12 @@ pub fn QueueView(
                 let starts = gesture.starts_at(at);
                 gesture.pointer_move(at);
                 // The window root drives the same motion when it reaches it;
-                // this list's drag is driven here, once (design D4).
+                // this list's drag is driven here, once (design D4). The
+                // activity report the root makes for every motion it forwards
+                // is this list's to make for the motion it keeps.
+                if let Some(link) = &link {
+                    link.pointer_activity();
+                }
                 event.stop_propagation();
                 if starts && let Some(mounted) = mounted.cloned() {
                     gesture.capture(mounted, event.pointer_id());
