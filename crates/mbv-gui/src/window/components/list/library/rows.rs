@@ -99,8 +99,10 @@ pub(super) fn rail_entries<Extra>(
 ) -> Vec<RailEntry> {
     let mut anchors: Vec<(char, GuiRowKey)> = Vec::new();
     let mut letter: Option<char> = None;
+    let mut heading: Option<GuiRowKey> = None;
     for row in rows {
         if row.role == GuiRowRole::Heading {
+            heading = Some(row.key.clone());
             letter = row.cells.title.chars().next().filter(|candidate| {
                 letters
                     .letters
@@ -115,7 +117,10 @@ pub(super) fn rail_entries<Extra>(
         if let Some(letter) = letter
             && !anchors.iter().any(|(held, _)| *held == letter)
         {
-            anchors.push((letter, row.key.clone()));
+            // The letter's heading is the anchor, so a press brings the
+            // heading to the top and the first row rests beneath it.
+            let anchor = heading.clone().unwrap_or_else(|| row.key.clone());
+            anchors.push((letter, anchor));
         }
     }
     letters

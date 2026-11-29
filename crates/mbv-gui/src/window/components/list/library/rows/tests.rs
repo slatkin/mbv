@@ -95,11 +95,11 @@ fn frame() -> GuiListFrame {
     }
 }
 
-/// Contract (task 13.29): a rail letter's press scrolls the list to the first
-/// painted row under the letter's heading, so the target is that row's key and
-/// never the heading's; a letter no painted row carries stays disabled.
+/// Contract: a rail letter's press scrolls the list to the letter's heading,
+/// so the heading rests at the top with its first row beneath it; a letter no
+/// painted row carries stays disabled.
 #[test]
-fn a_rail_letter_press_targets_the_first_row_under_the_letter() {
+fn a_rail_letter_press_targets_the_letter_heading() {
     let frame = frame();
     let letters = frame.letters.as_ref().expect("the fixture paints a rail");
 
@@ -110,11 +110,11 @@ fn a_rail_letter_press_targets_the_first_row_under_the_letter() {
         vec![
             RailEntry {
                 letter: 'A',
-                first: Some(GuiRowKey::new("a-1")),
+                first: Some(GuiRowKey::new("letter:A")),
             },
             RailEntry {
                 letter: 'B',
-                first: Some(GuiRowKey::new("b-1")),
+                first: Some(GuiRowKey::new("letter:B")),
             },
             RailEntry {
                 letter: 'C',
