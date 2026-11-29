@@ -18,7 +18,7 @@ Each Emby collection type's `[library.<type>]` config section SHALL accept `aggr
 - **THEN** Movies libraries are not aggregated
 
 ### Requirement: Membership
-A type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. With one visible eligible library the setting SHALL have no effect: that library keeps its own tab and its own name.
+A type's libraries SHALL form one aggregate destination only when aggregation is on for that type and two or more libraries of that type are visible and eligible. A library named in `hidden_libraries` SHALL NOT be visible. A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep its own tab. A library with no collection type SHALL NOT aggregate. With one visible eligible library the setting SHALL have no effect: that library keeps its own tab and its own name.
 
 #### Scenario: Two music libraries aggregate
 - **WHEN** two visible Music libraries exist and aggregation for Music is on
@@ -31,6 +31,14 @@ A type's libraries SHALL form one aggregate destination only when aggregation is
 #### Scenario: A hidden library is not a member
 - **WHEN** a Music library is named in `hidden_libraries`
 - **THEN** it is not a member and no destination shows it
+
+#### Scenario: Libraries without a type do not aggregate
+- **WHEN** two mixed-content libraries have no collection type
+- **THEN** each keeps its own tab
+
+#### Scenario: Membership changes at runtime
+- **WHEN** the user hides one of two aggregated libraries while mbv runs
+- **THEN** the destination reverts to that one library's own tab and shows no member selector, with no manual refresh
 
 #### Scenario: Aggregation off keeps one tab per library
 - **WHEN** aggregation for Music is off and two Music libraries are visible
@@ -94,3 +102,14 @@ A saved Library position, the launch snapshot and the collection selection for a
 #### Scenario: Removed member falls back
 - **WHEN** the saved selection names a library that is hidden now
 - **THEN** the selection is All
+
+### Requirement: Playback routes follow the item's own library
+Playing or enqueuing an item from an aggregate destination SHALL resolve its `[library_routes]` route from the item's own library, not from the destination's first member. An item whose library has no route SHALL play locally even when another member has one.
+
+#### Scenario: Member route applies to its own items
+- **WHEN** only the second of two aggregated Music libraries has a route and the user plays an album from it
+- **THEN** the album plays on that route
+
+#### Scenario: A member's route does not leak
+- **WHEN** only the first of two aggregated Music libraries has a route and the user plays an album from the second
+- **THEN** the album plays locally

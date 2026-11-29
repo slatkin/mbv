@@ -7,7 +7,7 @@
 ## 2. Membership in the core
 
 - [ ] 2.1 In `mbv-client-core`, add a new module that groups the visible, eligible Emby libraries by collection type and builds the aggregate list (lead index, member indexes, label) after `hidden_libraries` and `feed_view_libraries` apply. Verify with `make test PKG=mbv-client-core`: tests for two members aggregate, one member is a no-op, hidden library excluded, feed-view library excluded, aggregation off keeps one per library.
-- [ ] 2.2 Build the aggregate list where `libs` is built (`dispatch/library/load.rs`), and add the read model `aggregate_members(lead)` and `destination_of(lib_idx)`. Verify with a test that `destination_of` maps every member to its lead and a lone library to itself.
+- [ ] 2.2 Exclude libraries with no collection type, and clear the nav stacks of an affected destination when a runtime rebuild changes its membership. Verify with tests for a typeless pair staying separate and a hide edit dissolving an aggregate. Build the aggregate list where `libs` is built (`dispatch/library/load.rs`), and add the read model `aggregate_members(lead)` and `destination_of(lib_idx)`. Verify with a test that `destination_of` maps every member to its lead and a lone library to itself.
 - [ ] 2.3 Make `tab_count`, tab-position mapping and tab cycling in `app/input.rs` and the nearby tab code skip non-lead members. Verify with a test that three Emby libraries with two aggregated give the expected count and that Audiobookshelf and Feeds positions do not collide.
 - [ ] 2.4 Expose the aggregate label and lead-only tab list to Clients through the existing tab read (`shell_reads/browse.rs`), so a Client gets one entry per destination. Verify with a test that the read returns the aggregate name once and the member names never.
 
@@ -25,9 +25,10 @@
 
 ## 5. Saved state and navigation
 
-- [ ] 5.1 Store the sorted member library IDs with each saved Library position and launch snapshot of an aggregate, and restore only on a match; discard otherwise. Verify with tests for match restores, mismatch discards without error, and a one-member destination restoring as before.
-- [ ] 5.2 Change the Go to library and Search activation target lookup to find the item's own library, then `destination_of`, and check only that member in the selector; remove the "first music library" lookup. Verify with a test for a track from the second of two music libraries (guards issue #1076).
-- [ ] 5.3 Update `docs/invariants/` only if a queue or progress rule changes; otherwise record in the commit that none did. Verify by `rg` that no invariant text names tab index equal to library index.
+- [ ] 5.1 Key saved positions by the lead member's library ID. Make launch restore (`cw_library_tab.rs`) discard a saved ID that names a non-lead member. Store the sorted member library IDs with each saved Library position and launch snapshot of an aggregate, and restore only on a match; discard otherwise. Verify with tests for a saved non-lead ID resetting to defaults, match restores, mismatch discards without error, and a one-member destination restoring as before.
+- [ ] 5.2 First, settle from Emby API docs and OSS clients (`ketch docs`, `ketch code`) how an item's own library ID is found, and record the answer in design.md D7. Then change the Go to library and Search activation target lookup to find the item's own library, then `destination_of`, and check only that member in the selector; remove the "first music library" lookup. Verify with a test for a track from the second of two music libraries (guards issue #1076).
+- [ ] 5.3 Resolve play and enqueue routes from the item's own library inside an aggregate (`resolve_library_play_route`, `route_for_active_library_view`). Verify with tests for both scenarios of the routing requirement.
+- [ ] 5.4 Update `docs/invariants/` only if a queue or progress rule changes; otherwise record in the commit that none did. Verify by `rg` that no invariant text names tab index equal to library index.
 
 ## 6. GUI Client
 
