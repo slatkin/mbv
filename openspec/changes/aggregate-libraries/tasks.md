@@ -14,9 +14,9 @@
 
 ## 3. Music aggregate
 
-- [ ] 3.1 In `mbv-client-core`, add a Client-neutral intent that sets one library's music shape to album-only, ignoring a `"group"` level in `levels`. Verify with a core test that the library is a grouped music library with the album-only depth, and that an unset library keeps its configured shape.
-- [ ] 3.2 Add the aggregate Music collection site: it lists the members (library ID and name) where `GuiMusicCollectionSite` lists groups, and the projection unions the checked members' loaded albums and artists. Verify with a GUI test that the dropdown lists the members and All, and that a checked set narrows the list to those members' albums.
-- [ ] 3.3 Open every checked member through the existing library-open intents when the selection changes. Verify with a test that checking a member starts its load once.
+- [x] 3.1 In `mbv-client-core`, add a Client-neutral intent that sets one library's music shape to album-only, ignoring a `"group"` level in `levels`. Verify with a core test that the library is a grouped music library with the album-only depth, and that an unset library keeps its configured shape.
+- [x] 3.2 Add the aggregate Music collection site: it lists the members (library ID and name) where `GuiMusicCollectionSite` lists groups, and the projection unions the checked members' loaded albums and artists. Verify with a GUI test that the dropdown lists the members and All, and that a checked set narrows the list to those members' albums.
+- [x] 3.3 Open every checked member through the existing library-open intents when the selection changes. Verify with a test that checking a member starts its load once.
 
 ## 4. Navigation and routing
 
