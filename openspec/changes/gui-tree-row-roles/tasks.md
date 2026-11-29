@@ -44,40 +44,40 @@ carries over.
 
 ## 3. Core: the branch facts
 
-- [ ] 3.1 In `src/gui_core/gui_library/music/neutral.rs` (`album_row`), put the album's year in
+- [x] 3.1 In `src/gui_core/gui_library/music/neutral.rs` (`album_row`), put the album's year in
   `cells.subtitle` and its track count and total time (from `GuiMusicTrackTotal`, formatted as
   the Hero's `track_total_pills` do: `13 tracks`, `44:25`) in `cells.facts` once the album's
   total is known, and empty before. Remove the year from `cells.trailing`. Update the module
   doc table. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 3.2 In `src/gui_core/gui_library/shows_projection/neutral.rs` (`season_row`), put
+- [x] 3.2 In `src/gui_core/gui_library/shows_projection/neutral.rs` (`season_row`), put
   `N episodes` in `cells.facts` once the season's episodes have landed, and keep `subtitle`
   empty. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 3.3 In `src/gui_core/tests/gui_library/` (the projection suite), add the two contracts of
+- [x] 3.3 In `src/gui_core/tests/gui_library/` (the projection suite), add the two contracts of
   design D10: an album row's subtitle is its year and its facts appear only after its total is
   known; a season row's facts appear only after its episodes land. Update any expectation that
   named the album's trailing year. Verify: `make test PKG=mbv-gui` passes.
 
 ## 4. TREE and the viewport: tree facts and heights
 
-- [ ] 4.1 In `list/row.rs`, add `pub enum WellEdge { Only, First, Middle, Last }` with
+- [x] 4.1 In `list/row.rs`, add `pub enum WellEdge { Only, First, Middle, Last }` with
   `WellEdge::of(index, len)`, the constants `WELL_GAP_TOP_PX = 4.0` and `WELL_GAP_BOTTOM_PX =
   6.0`, `pub enum TreeRowFacts { Branch { sibling: usize }, Leaf { well: WellEdge } }`, and a
   defaulted method `fn tree_facts(&self) -> Option<TreeRowFacts>` on `RowExtra` that returns
   `None`. Doc-comment each with design D3 or D4. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 4.2 In `list/viewport/heights.rs`, add `RowHeights::of(self, row)` that returns the role's
+- [x] 4.2 In `list/viewport/heights.rs`, add `RowHeights::of(self, row)` that returns the role's
   height plus the well gaps the row's `tree_facts()` carries (design D3). Replace
   `heights.height(row.role)` with it in `viewport/window.rs`, `viewport/scroll.rs`,
   `viewport/reorder.rs`, and `viewport/shell.rs`. Verify: `rg -n "heights.height\(row.role\)"
   src/window/components/list` prints nothing, and `make test PKG=mbv-gui` passes (the Queue and
   Workspace heights do not move).
-- [ ] 4.3 In `list/library/tree.rs`, add `TreeExtra::Branch { sibling }` and `TreeExtra::Leaf {
+- [x] 4.3 In `list/library/tree.rs`, add `TreeExtra::Branch { sibling }` and `TreeExtra::Leaf {
   well }` and implement `tree_facts()` for `TreeExtra`. In `painted()`, count the painted
   `Branch` rows under each root from 0, and after the walk set each painted `Leaf` row's
   `WellEdge` over its run (design D3: a `Field`, branch, or root row ends a run). In
   `list/library/heights.rs`, set the tree's branch height to 42 px (`TREE_BRANCH_ROW_HEIGHT`).
   If `tree.rs` passes 800 lines, move the build into `list/library/tree/paint.rs`. Verify:
   `make checks PKG=mbv-gui` passes.
-- [ ] 4.4 In `list/library/tree/tests.rs`, add the two contracts of design D10: the sibling
+- [x] 4.4 In `list/library/tree/tests.rs`, add the two contracts of design D10: the sibling
   position counts the painted branches of one root from 0, restarts under the next root, and
   re-counts under a filter; and a leaf run's edges and the row tops of a run follow the well
   gaps (one `#[case]` table for one, two, and three leaves). Update the existing height
