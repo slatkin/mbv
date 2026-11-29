@@ -606,3 +606,28 @@ fn get_playback_info_for_cast_failed_request_is_an_error() {
         .get_playback_info_for_cast("item123", false, &profile)
         .unwrap_err();
 }
+
+/// Collections (`BoxSets`) libraries are hidden until collections are supported.
+#[test]
+fn views_hide_libraries_of_type_collections() {
+    let (client, http) = mock_client(TEST_URL);
+    http.respond(
+        200,
+        &json!([
+            {"ItemId": "1", "Name": "Movies", "CollectionType": "movies"},
+            {"ItemId": "2", "Name": "Collections", "CollectionType": "boxsets"},
+        ])
+        .to_string(),
+    );
+    http.respond(
+        200,
+        &json!({"Items": [{"Id": "3", "Name": "Sets", "CollectionType": "boxsets"}]}).to_string(),
+    );
+    let names: Vec<String> = client
+        .get_views_classified()
+        .unwrap()
+        .into_iter()
+        .map(|v| v.name)
+        .collect();
+    assert_eq!(names, ["Movies"]);
+}

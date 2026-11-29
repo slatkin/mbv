@@ -96,6 +96,9 @@ impl EmbyClient {
                 let name = display(f["Name"].as_str().unwrap_or(""));
                 let ctype = f["CollectionType"].as_str().unwrap_or("").to_string();
                 seen.insert(id.clone());
+                if is_unsupported_library(&ctype) {
+                    continue;
+                }
                 items.push(EmbyItem::folder(id, name, ctype));
             }
         }
@@ -103,7 +106,7 @@ impl EmbyClient {
         if let Some(arr) = user_views["Items"].as_array() {
             for raw in arr {
                 let id = raw["Id"].as_str().unwrap_or("").to_string();
-                if !seen.contains(&id) {
+                if !seen.contains(&id) && !is_unsupported_library(&raw_collection_type(raw)) {
                     items.push(parse_item(raw));
                 }
             }
@@ -557,6 +560,15 @@ impl EmbyClient {
             base, self.token, self.device_id
         )
     }
+}
+
+/// Emby collections (`BoxSets`) are not supported yet: the library is hidden.
+fn is_unsupported_library(collection_type: &str) -> bool {
+    collection_type.eq_ignore_ascii_case("boxsets")
+}
+
+fn raw_collection_type(raw: &Value) -> String {
+    raw["CollectionType"].as_str().unwrap_or("").to_string()
 }
 
 #[cfg(test)]
