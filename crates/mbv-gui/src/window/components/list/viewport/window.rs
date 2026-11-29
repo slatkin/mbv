@@ -12,7 +12,7 @@
 use crate::bridge::frame::list::GuiRowKey;
 
 use super::heights::RowHeights;
-use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list::{ListRow, ListSink, RowExtra};
 
 /// The rows a `RowsInView` report adds above and below the painted window (a
 /// `gui-delineated-rows` design D7 rule the base keeps): the row art of the
@@ -44,12 +44,12 @@ pub struct RowLayout {
 impl RowLayout {
     /// Lay `rows` out at `heights`.
     #[must_use]
-    pub fn new<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
+    pub fn new<Key, Extra: RowExtra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
         let mut tops = Vec::with_capacity(rows.len() + 1);
         let mut edge = 0.0;
         tops.push(edge);
         for row in rows {
-            edge += heights.height(row.role);
+            edge += heights.of(row);
             tops.push(edge);
         }
         Self { tops }
@@ -117,25 +117,21 @@ impl RowLayout {
 /// The painted height of the whole list: the sum of its rows' heights (design
 /// D3).
 #[must_use]
-pub fn rows_height<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> f32 {
-    rows.iter().map(|row| heights.height(row.role)).sum()
+pub fn rows_height<Key, Extra: RowExtra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> f32 {
+    rows.iter().map(|row| heights.of(row)).sum()
 }
 
 /// The top edge and the painted height of the row at `index`, or `None` when
 /// the list holds no such row (design D3).
 #[must_use]
-pub fn row_span<Key, Extra>(
+pub fn row_span<Key, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     index: usize,
 ) -> Option<(f32, f32)> {
     let row = rows.get(index)?;
-    let top = rows
-        .iter()
-        .take(index)
-        .map(|row| heights.height(row.role))
-        .sum();
-    Some((top, heights.height(row.role)))
+    let top = rows.iter().take(index).map(|row| heights.of(row)).sum();
+    Some((top, heights.of(row)))
 }
 
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows

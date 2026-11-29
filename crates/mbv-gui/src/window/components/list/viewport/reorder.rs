@@ -107,7 +107,7 @@ pub(super) struct ReorderMarker<Extra> {
 /// Every row's box, in paint order, for a list whose `Reorder` capability is on
 /// (design D3, D9): the level's keys through its sink, and the level's heights,
 /// laid out from the list's first row.
-pub(super) fn row_boxes<Key: Clone + 'static, Extra>(
+pub(super) fn row_boxes<Key: Clone + 'static, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     sink: &ListSink<Key>,
@@ -115,7 +115,7 @@ pub(super) fn row_boxes<Key: Clone + 'static, Extra>(
     let mut top = 0.0;
     let mut boxes = Vec::with_capacity(rows.len());
     for row in rows {
-        let height = heights.height(row.role);
+        let height = heights.of(row);
         boxes.push(RowBox {
             key: sink.row_key(row.key.clone()),
             top,

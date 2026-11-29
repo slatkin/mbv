@@ -162,7 +162,7 @@ where
                         let index = scrolled.start + offset;
                         let state = painted_state(row, wiring.source.row_state(row), caps);
                         let subtree = subtree_facts(rows, index, state.open);
-                        let height = heights.height(row.role);
+                        let height = heights.of(row);
                         let key = sink.row_key(row.key.clone());
                         let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
                             vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]

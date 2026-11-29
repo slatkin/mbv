@@ -14,7 +14,7 @@ use dioxus_native::prelude::{ReadableExt, Signal, WritableExt};
 
 use super::heights::RowHeights;
 use super::window::{row_span, rows_height};
-use crate::window::components::list::ListRow;
+use crate::window::components::list::{ListRow, RowExtra};
 
 /// A list movement the window's movement keys name (design D3, D7): row by row
 /// for Up and Down, one viewport for Page Up and Page Down, and the list's ends
@@ -100,7 +100,7 @@ pub fn set_scroll_top(store: Signal<ListScroll>, total: f32, scroll_top: f32) {
 /// `add-gui-library-panel`): the rows in view follow it, the scroll offset stays
 /// inside the narrower range, and a measurement that moves the viewport keeps
 /// the selected row in view.
-pub fn measure_viewport<Key: PartialEq, Extra>(
+pub fn measure_viewport<Key: PartialEq, Extra: RowExtra>(
     store: Signal<ListScroll>,
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
@@ -119,7 +119,7 @@ pub fn measure_viewport<Key: PartialEq, Extra>(
 
 /// A scroll offset held inside the list's scrollable range (design D3).
 #[must_use]
-pub fn clamp_scroll_top<Key, Extra>(
+pub fn clamp_scroll_top<Key, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     scroll_top: f32,
@@ -147,7 +147,7 @@ fn clamp_offset(total: f32, scroll_top: f32, viewport_height: f32) -> f32 {
 /// measured viewport, and Home and End go to the list's ends. The offset stays
 /// inside the list's range.
 #[must_use]
-pub fn scroll_step<Key, Extra>(
+pub fn scroll_step<Key, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     view: ListScroll,
@@ -174,7 +174,7 @@ pub fn scroll_step<Key, Extra>(
 /// The height of the row that covers the list's top edge (design D3): the row
 /// the first visible pixel belongs to, the last row's height while the offset
 /// lies past them, and no step while the list paints nothing.
-fn top_row_height<Key, Extra>(
+fn top_row_height<Key, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     scroll_top: f32,
@@ -182,13 +182,13 @@ fn top_row_height<Key, Extra>(
     let top = scroll_top.max(0.0);
     let mut edge = 0.0;
     for row in rows {
-        let height = heights.height(row.role);
+        let height = heights.of(row);
         if edge + height > top {
             return height;
         }
         edge += height;
     }
-    rows.last().map_or(0.0, |row| heights.height(row.role))
+    rows.last().map_or(0.0, |row| heights.of(row))
 }
 
 /// The scroll offset that keeps the selected row fully visible (design D3): the
@@ -196,7 +196,7 @@ fn top_row_height<Key, Extra>(
 /// below, and an unchanged, clamped offset while it already shows. A selection
 /// that names no row moves nothing, and an unmeasured viewport scrolls nothing.
 #[must_use]
-pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra>(
+pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     selected: Option<&Key>,
@@ -266,7 +266,7 @@ pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
 /// resize never pulls the list back to a row the user left. A first measurement
 /// — no viewport before it — scrolls nothing.
 #[must_use]
-pub fn measure_scroll_top<Key: PartialEq, Extra>(
+pub fn measure_scroll_top<Key: PartialEq, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     selected: Option<&Key>,
@@ -290,7 +290,7 @@ fn viewport_moved(before: f32, after: f32) -> bool {
 
 /// Whether the selected row showed, at least in part, in the viewport `held`
 /// names: the row a resize's reveal starts from.
-fn selected_shows<Key: PartialEq, Extra>(
+fn selected_shows<Key: PartialEq, Extra: RowExtra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     selected: Option<&Key>,
