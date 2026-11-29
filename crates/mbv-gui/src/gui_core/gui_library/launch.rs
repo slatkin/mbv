@@ -24,8 +24,8 @@ use super::library_view::GuiLibraryView;
 use super::list_sort::GuiListSort;
 use super::tabs::GuiDestinationKind;
 use super::{
-    GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite, GuiMusicCollectionSite,
-    GuiPodcastsCollectionSite,
+    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
+    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
@@ -206,9 +206,8 @@ impl GuiCore {
             // The destination paints no collection dropdown.
             return true;
         };
-        if launch_collection_target(&target) != Some(entry.target) {
-            // The destination's dropdown is not the one the entry names, or it
-            // saves no entry yet.
+        if launch_collection_target(&target) != entry.target {
+            // The destination's dropdown is not the one the entry names.
             return true;
         }
         self.restore_collection_for_target(&target, entry);
@@ -234,10 +233,9 @@ impl GuiCore {
             GuiCollectionTarget::EmbyFeed(lib_idx) => {
                 self.restore_collection_at(&GuiEmbyFeedCollectionSite(*lib_idx), entry);
             }
-            // Unreachable: a target without a saved form fails the guard in
-            // `restore_gui_launch_entry` first (change `aggregate-libraries`
-            // task 5.1 leaves the aggregate's launch entry to the next task).
-            GuiCollectionTarget::EmbyLibraries(_) => {}
+            GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+                self.restore_collection_at(&GuiEmbyAggregateCollectionSite(*lib_idx), entry);
+            }
         }
     }
 
@@ -247,12 +245,17 @@ impl GuiCore {
         match self.app.active_tab() {
             TabSelection::Home => TabIdentity::Home,
             TabSelection::Feeds => TabIdentity::Feeds,
-            TabSelection::EmbyLibrary(lib_idx) => self
-                .app
-                .emby_library(lib_idx)
-                .map_or(TabIdentity::Home, |tab| {
-                    library_identity(ServiceKind::Emby, &tab.library.id)
-                }),
+            // An aggregate destination is named by its lead member's library
+            // id (design D5), so a core navigation that landed on a non-lead
+            // member still saves the destination's own identity.
+            TabSelection::EmbyLibrary(lib_idx) => {
+                let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
+                self.app
+                    .emby_library(lead)
+                    .map_or(TabIdentity::Home, |tab| {
+                        library_identity(ServiceKind::Emby, &tab.library.id)
+                    })
+            }
             TabSelection::AudiobookshelfLibrary(index) => self
                 .app
                 .audiobookshelf_library(index)
@@ -266,15 +269,16 @@ impl GuiCore {
     /// (design D9, D10), in catalog order: one entry per destination whose
     /// choice the session holds, so a destination the session never touched
     /// saves nothing and opens on All. Every dropdown reads its own site's
-    /// stored set and picks, so the four destinations share one save path. The file keeps the list shape, and each entry holds the
-    /// checked ids (an empty list is All), so the saved file is stable.
+    /// stored set and picks, so the destinations share one save path. The file
+    /// keeps the list shape, and each entry holds the checked ids (an empty
+    /// list is All), so the saved file is stable.
     fn gui_launch_collections(&self) -> Vec<GuiDestinationCollections> {
         presented_destinations(&self.app)
             .into_iter()
             .filter_map(|kind| {
                 let target = self.gui_collection_target(kind)?;
                 let destination = destination_identity(&self.app, kind)?;
-                let launch_target = launch_collection_target(&target)?;
+                let launch_target = launch_collection_target(&target);
                 match target {
                     GuiCollectionTarget::Music(lib_idx) => self.gui_launch_collection_entry(
                         &GuiMusicCollectionSite(lib_idx),
@@ -296,10 +300,12 @@ impl GuiCore {
                         launch_target,
                         destination,
                     ),
-                    // The aggregate's saved entry waits for its launch
-                    // identity (change `aggregate-libraries` design D5, task
-                    // 5.1's second half): no launch target means no entry.
-                    GuiCollectionTarget::EmbyLibraries(_) => None,
+                    GuiCollectionTarget::EmbyLibraries(lib_idx) => self
+                        .gui_launch_collection_entry(
+                            &GuiEmbyAggregateCollectionSite(lib_idx),
+                            launch_target,
+                            destination,
+                        ),
                 }
             })
             .collect()
@@ -616,18 +622,14 @@ enum LaunchDestination {
 
 /// The launch file's dropdown kind for one core target. The target's index
 /// is the catalog's, and the entry's destination names the library, so only
-/// the kind is written. `None` for a target the file has no form for yet.
-fn launch_collection_target(target: &GuiCollectionTarget) -> Option<GuiLaunchCollectionTarget> {
+/// the kind is written.
+fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollectionTarget {
     match target {
-        GuiCollectionTarget::Music(_) => Some(GuiLaunchCollectionTarget::Music),
-        GuiCollectionTarget::Podcasts(_) => Some(GuiLaunchCollectionTarget::Podcasts),
-        GuiCollectionTarget::Feeds => Some(GuiLaunchCollectionTarget::Feeds),
-        GuiCollectionTarget::EmbyFeed(_) => Some(GuiLaunchCollectionTarget::EmbyFeed),
-        // The aggregate Libraries dropdown saves no entry yet (change
-        // `aggregate-libraries` design D5, task 5.1's second half): its saved
-        // identity lands with the launch persistence, so the selection is
-        // session-only until then.
-        GuiCollectionTarget::EmbyLibraries(_) => None,
+        GuiCollectionTarget::Music(_) => GuiLaunchCollectionTarget::Music,
+        GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
+        GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
+        GuiCollectionTarget::EmbyFeed(_) => GuiLaunchCollectionTarget::EmbyFeed,
+        GuiCollectionTarget::EmbyLibraries(_) => GuiLaunchCollectionTarget::Libraries,
     }
 }
 

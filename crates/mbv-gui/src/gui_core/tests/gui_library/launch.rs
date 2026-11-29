@@ -381,6 +381,161 @@ fn a_saved_group_no_longer_held_restores_as_all() {
     assert!(app.try_recv_lib_event().is_none(), "All fetches nothing");
 }
 
+/// A stub `App` whose catalog holds two Movies libraries, as a fresh start
+/// presents them: Home is active, so the launch restore's first phase opens
+/// Home (change `aggregate-libraries` design D5).
+fn aggregate_launch_app() -> App {
+    let mut app = make_app_stub();
+    for (id, name) in [("lib-a", "Movies A"), ("lib-b", "Movies B")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "movies".into();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// The saved identity of one Emby library.
+fn emby_library_identity(id: &str) -> mbv_config::TabIdentity {
+    mbv_config::TabIdentity::ServiceLibrary {
+        kind: mbv_queue::ServiceKind::Emby,
+        library_id: id.to_string(),
+    }
+}
+
+/// Contract (change `aggregate-libraries` design D5): an aggregate
+/// destination's checked member set saves under the lead member's library id
+/// and restores there, so the members' selection survives a restart.
+#[test]
+fn a_saved_aggregate_member_set_restores_under_the_lead_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let target = GuiCollectionTarget::EmbyLibraries(0);
+    let mut source = launch_roundtrip_app(&target);
+    seed_launch_selection(&mut source, &target, &["lib-b"]);
+    let saved =
+        crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
+    let entry = saved.collections.first().expect("the selection saves");
+    assert_eq!(entry.destination, emby_library_identity("lib-a"));
+    assert_eq!(
+        entry.target,
+        mbv_config::GuiLaunchCollectionTarget::Libraries
+    );
+    assert_eq!(entry.group_ids, ["lib-b".to_string()].as_slice());
+
+    mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
+    let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
+
+    // A fresh Client: the set must install from the file, not from a state a
+    // test left behind.
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        *state = crate::gui_core::GuiClientState::new(false);
+    });
+    let mut restored = launch_roundtrip_app(&target);
+    assert!(matches!(
+        crate::gui_core::test_support::open_launch_destination(&mut restored, &loaded),
+        GuiLaunchOpen::Opened(_)
+    ));
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut restored,
+        &loaded,
+        &loaded.destination
+    ));
+
+    let set = restored_launch_selection(&restored, &target);
+    assert_eq!(set.checked_keys(), ["lib-b".to_string()].as_slice());
+}
+
+/// Contract (design D5): the launch file names an aggregate destination by its
+/// lead member's library id even when a navigation left a non-lead member
+/// active.
+#[test]
+fn an_aggregate_destination_saves_under_its_lead_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = launch_roundtrip_app(&GuiCollectionTarget::EmbyLibraries(0));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+
+    let saved =
+        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
+
+    assert_eq!(saved.destination, emby_library_identity("lib-a"));
+}
+
+/// Contract (design D5): a saved destination identity that names a non-lead
+/// member is discarded, so that destination opens with defaults.
+#[test]
+fn a_saved_non_lead_member_identity_restores_no_selection() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = aggregate_launch_app();
+    let destination = emby_library_identity("lib-b");
+    let state = mbv_config::GuiLaunchState {
+        version: mbv_config::GUI_LAUNCH_STATE_VERSION,
+        destination: destination.clone(),
+        collections: vec![mbv_config::GuiDestinationCollections {
+            destination,
+            target: mbv_config::GuiLaunchCollectionTarget::Libraries,
+            group_ids: vec!["lib-b".to_string()],
+            order: None,
+            picks: Vec::new(),
+        }],
+        shows_view: mbv_config::GuiLaunchShowsView::All,
+        sorts: Vec::new(),
+    };
+
+    assert_eq!(
+        crate::gui_core::test_support::open_launch_destination(&mut app, &state),
+        GuiLaunchOpen::Opened(mbv_config::TabIdentity::Home),
+        "the start opens Home, whatever the saved identity names"
+    );
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut app,
+        &state,
+        &mbv_config::TabIdentity::Home
+    ));
+
+    assert!(
+        !crate::gui_core::test_support::stub_gui_state(|state| state
+            .emby_library_sets
+            .contains_key(&0)),
+        "the non-lead identity restores nothing: the destination keeps its defaults"
+    );
+}
+
+/// Contract (design D5): a saved member selection whose ids are no longer
+/// members falls back to All through the collection site's retention.
+#[test]
+fn a_saved_member_no_longer_a_member_restores_as_all() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = aggregate_launch_app();
+    let destination = emby_library_identity("lib-a");
+    let state = mbv_config::GuiLaunchState {
+        version: mbv_config::GUI_LAUNCH_STATE_VERSION,
+        destination: destination.clone(),
+        collections: vec![mbv_config::GuiDestinationCollections {
+            destination,
+            target: mbv_config::GuiLaunchCollectionTarget::Libraries,
+            group_ids: vec!["lib-gone".to_string()],
+            order: None,
+            picks: Vec::new(),
+        }],
+        shows_view: mbv_config::GuiLaunchShowsView::All,
+        sorts: Vec::new(),
+    };
+
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut app,
+        &state,
+        &mbv_config::TabIdentity::Home
+    ));
+
+    assert!(
+        !crate::gui_core::test_support::stub_gui_state(|state| state
+            .emby_library_sets
+            .contains_key(&0)),
+        "the vanished member restores as All: no entry is stored"
+    );
+}
+
 /// Contract (emby-favourites design D5): only Shows persists — a Favourites
 /// choice on a Music library saves no view, so the field stays All.
 #[test]

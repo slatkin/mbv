@@ -134,6 +134,9 @@ pub enum GuiLaunchCollectionTarget {
     Feeds,
     /// An Emby feed-view library's folders.
     EmbyFeed,
+    /// A non-Music aggregate destination's member libraries, keyed by the lead
+    /// member's library id (change `aggregate-libraries` design D5).
+    Libraries,
 }
 
 /// The date order a saved feed-based list sorts by.

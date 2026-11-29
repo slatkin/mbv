@@ -47,6 +47,39 @@ fn gui_launch_state_round_trips_a_two_group_location() {
     assert_eq!(load_gui_launch_state_at(&path), Some(state));
 }
 
+/// An aggregate destination's member selection round-trips under the new
+/// on-disk target (change `aggregate-libraries` design D5): the entry names the
+/// lead member's library id and the checked member ids.
+#[test]
+fn gui_launch_state_round_trips_an_aggregate_member_selection() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let destination = TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: "lib-movies-lead".to_string(),
+    };
+    let state = GuiLaunchState {
+        version: GUI_LAUNCH_STATE_VERSION,
+        destination: destination.clone(),
+        collections: vec![GuiDestinationCollections {
+            destination,
+            target: GuiLaunchCollectionTarget::Libraries,
+            group_ids: vec!["lib-movies-second".to_string()],
+            order: None,
+            picks: Vec::new(),
+        }],
+        shows_view: GuiLaunchShowsView::All,
+        sorts: Vec::new(),
+    };
+
+    save_gui_launch_state_at(&path, &state).unwrap();
+
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(written["collections"][0]["target"], "libraries");
+    assert_eq!(load_gui_launch_state_at(&path), Some(state));
+}
+
 /// A file from a newer format never mis-resolves into stale identities: the
 /// loader rejects it, so the start falls back to the Client's first choices.
 #[test]
