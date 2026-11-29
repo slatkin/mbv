@@ -70,7 +70,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
   In `list/library/view.rs` publish with `open: None`. Record: `keys.rs` still does not compile.
   Verify: `make checks PKG=mbv-gui` fails only inside `list/library/keys.rs`; tree.rs stays under
   800 lines (the hook moves to a `tree/` sibling file if not).
-- [ ] 3.1c In `list/library/keys.rs`: replace the two movement arms with one unconditional
+- [x] 3.1c In `list/library/keys.rs`: replace the two movement arms with one unconditional
   `states.step_painted(id, mv)` for tree and flat alike; in `list/library/tree.rs` make
   `key_activate` read `states.painted_open(id, key)` for the flip instead of walking `painted()`
   (the frame's expandable scan stays), and delete `key_rows` with its test

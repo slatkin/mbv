@@ -38,7 +38,7 @@ use crate::window::components::list::viewport::{ViewportWiring, list_viewport, r
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
-use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
+use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
 use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
@@ -334,22 +334,8 @@ pub(super) fn key_activate(
     {
         return;
     }
-    let state = states.state(id);
-    let open = painted(frame, &state)
-        .open
-        .get(key)
-        .is_some_and(|&open| open);
+    let open = states.painted_open(id, key).is_some_and(|open| open);
     write_toggle(states, id, key, !open);
-}
-
-/// The rows the shared key map measures its movement keys against (design D4):
-/// the tree's painted rows with the tree facts each one carries, so a leaf
-/// run's well gaps are part of the step (design D3).
-pub(super) fn key_rows(
-    frame: &GuiListFrame,
-    state: &ListState,
-) -> Vec<ListRow<GuiRowKey, TreeExtra>> {
-    painted(frame, state).rows
 }
 
 /// The tree's own half of its acts (design D7): the write each act does to the
@@ -465,7 +451,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
     // scroll tick rebuilds none of them. The published facts are what the
     // window's movement keys and Enter measure against, so no key press walks
     // the frame.
-    let tree = use_tree_rows(SectionRef::clone(&section), &state, heights, &link, &states);
+    let tree = use_tree_rows(&section, &state, heights, &link, &states);
     let cached = tree.cached.clone();
     let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
     let open = Arc::clone(&tree.open);

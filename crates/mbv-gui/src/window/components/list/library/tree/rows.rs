@@ -61,14 +61,14 @@ type Cache = CopyValue<Option<(Deps, TreeRows)>>;
 /// Panics when the cache holds no artifact after the build, which cannot
 /// happen: the first call always builds.
 pub(super) fn use_tree_rows(
-    section: SectionRef<GuiListFrame>,
+    section: &SectionRef<GuiListFrame>,
     state: &ListState,
     heights: RowHeights,
     link: &CoreLink,
     states: &ListStates,
 ) -> TreeRows {
     let deps = Deps {
-        section: SectionRef::clone(&section),
+        section: SectionRef::clone(section),
         filter: state.filter.clone(),
         open: state.open.clone(),
         filter_closed: state.filter_closed.clone(),

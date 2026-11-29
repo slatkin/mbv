@@ -31,8 +31,8 @@ use mbv_gui::core_thread::CoreInput;
 use mbv_gui::window::channel::CoreLink;
 use mbv_gui::window::components::list::ListRow;
 use mbv_gui::window::components::list::library::route_library_list_key;
-use mbv_gui::window::components::list::viewport::RowHeights;
-use mbv_gui::window::list_states::ListStates;
+use mbv_gui::window::components::list::viewport::{RowHeights, RowLayout};
+use mbv_gui::window::list_states::{ListStates, PaintedLayout};
 use mbv_gui::window::pointer_target::{PointerList, PointerTarget};
 
 /// Root artists in the Music fixture; each opens five albums.
@@ -171,17 +171,31 @@ struct Mounted {
 }
 
 /// The props the one mounted scope takes: the core link's sender, the slot the
-/// built state lands in, the fixture's list id, and the nodes it opens.
+/// built state lands in, the fixture's list id, the nodes it opens, and the
+/// fixture's painted layout, which the scope publishes once.
 #[derive(Clone)]
 struct MountProps {
     tx: mpsc::Sender<CoreInput>,
     captured: Rc<RefCell<Option<(ListStates, CoreLink)>>>,
     id: GuiListId,
     open: Vec<GuiRowKey>,
+    layout: RowLayout,
+}
+
+/// The fixture rows laid out at the Music tree's heights: what the view would
+/// publish for a tree whose painted rows are the frame's (every node open).
+fn layout(frame: &GuiListFrame) -> RowLayout {
+    let rows: Vec<ListRow<GuiRowKey, ()>> = frame
+        .rows
+        .iter()
+        .map(|row| ListRow::from_frame(row.clone(), ()))
+        .collect();
+    RowLayout::new(&rows, HEIGHTS)
 }
 
 /// Mount one `VirtualDom`, build the list state and the core link inside it,
-/// prime the list's slot and every open node, and extract the clones.
+/// prime the list's slot, open every node, publish the painted layout once, and
+/// extract the clones.
 fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
     let (tx, rx) = mpsc::channel::<CoreInput>();
     let captured: Rc<RefCell<Option<(ListStates, CoreLink)>>> = Rc::new(RefCell::new(None));
@@ -190,6 +204,7 @@ fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
         captured: Rc::clone(&captured),
         id: frame.id.clone(),
         open: open.to_vec(),
+        layout: layout(frame),
     };
     let id = frame.id.clone();
     let mut vdom = VirtualDom::new_with_props(
@@ -198,6 +213,13 @@ fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
             let link = use_hook(move || CoreLink::new(props.tx));
             let _ = states.store(&props.id);
             states.update(&props.id, |state| state.open = props.open);
+            states.publish_painted(
+                &props.id,
+                PaintedLayout {
+                    layout: props.layout,
+                    open: None,
+                },
+            );
             *props.captured.borrow_mut() = Some((states, link));
             rsx! {}
         },
@@ -243,6 +265,7 @@ fn key_step(c: &mut Criterion) {
 struct Measure {
     mounted: Mounted,
     rows: Vec<ListRow<GuiRowKey, ()>>,
+    layout: RowLayout,
     selected: GuiRowKey,
     height: f32,
 }
@@ -257,6 +280,7 @@ fn measure_fixture() -> Measure {
         .map(|row| ListRow::from_frame(row.clone(), ()))
         .collect();
     let total: f32 = rows.iter().map(|row| HEIGHTS.of(row)).sum();
+    let laid = RowLayout::new(&rows, HEIGHTS);
     let last = rows
         .last()
         .map(|row| row.key.clone())
@@ -267,6 +291,7 @@ fn measure_fixture() -> Measure {
     Measure {
         mounted,
         rows,
+        layout: laid,
         selected: last,
         height: VIEWPORT,
     }
@@ -286,7 +311,7 @@ fn measure(c: &mut Criterion) {
             fixture.mounted.states.measure(
                 &fixture.mounted.id,
                 &fixture.rows,
-                HEIGHTS,
+                &fixture.layout,
                 Some(&fixture.selected),
                 fixture.height,
             );
