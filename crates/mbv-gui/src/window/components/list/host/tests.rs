@@ -20,13 +20,17 @@ use dioxus_native::prelude::dioxus_html::input_data::{
     MouseButton, MouseButtonSet, decode_mouse_button_set,
 };
 use dioxus_native::prelude::*;
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListId, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::components::list::host::RowHandlers;
 use crate::window::components::list::{ListRow, ListSink, RowState};
+
+use super::branch::facts_line;
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -140,6 +144,47 @@ fn row_handlers(tx: &mpsc::Sender<GuiListIntent>) -> RowHandlers {
 /// The next intent the row sent, if any.
 fn sent(rx: &mpsc::Receiver<GuiListIntent>) -> Option<GuiListIntent> {
     rx.try_recv().ok()
+}
+
+/// An album row's cells: the subtitle the fixture paints, and the track total's
+/// count, plain word, and time segments, which touch in the frame.
+fn facts_cells(subtitle: Option<&str>) -> GuiRowCellsFrame {
+    GuiRowCellsFrame {
+        number: None,
+        title: "Kid A".to_owned(),
+        subtitle: subtitle.map(str::to_owned),
+        facts: vec![
+            GuiMetaSegmentFrame {
+                text: "13".to_owned(),
+                kind: GuiMetaKindFrame::Count,
+            },
+            GuiMetaSegmentFrame {
+                text: " tracks".to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            },
+            GuiMetaSegmentFrame {
+                text: "44:25".to_owned(),
+                kind: GuiMetaKindFrame::Time,
+            },
+        ],
+        trailing: None,
+    }
+}
+
+/// Contract (design D5): the branch row's facts line paints the subtitle, and
+/// the typed facts only while the row is open, joined with ` · `; the count and
+/// time segments touch, so they take the separator too.
+#[rstest]
+#[case(Some("1984"), false, "1984")]
+#[case(Some("1984"), true, "1984 · 13 tracks · 44:25")]
+#[case(None, true, "13 tracks · 44:25")]
+#[case(None, false, "")]
+fn the_facts_line_joins_the_subtitle_and_the_open_facts(
+    #[case] subtitle: Option<&str>,
+    #[case] open: bool,
+    #[case] expected: &str,
+) {
+    assert_eq!(facts_line(&facts_cells(subtitle), open), expected);
 }
 
 /// Contract (task 13.27): a right-press on a row picks that row and then asks

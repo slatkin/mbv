@@ -1,8 +1,8 @@
 //! LIST BASE's cell layout (design D3): the row's primary and secondary labels,
 //! its typed facts, its number cell, and its trailing text. The row host paints
-//! one of the three layouts by role: the top-level layout (a title over its
-//! subtitle and facts), the nested parent layout (one title), and the nested leaf
-//! layout (a number, a mono title, a runtime).
+//! one of the two shared layouts by role: the top-level layout (a title over its
+//! subtitle and facts) and the nested leaf layout (a number, a mono title, a
+//! runtime). The branch row's own cells live in [`super::branch`].
 //!
 //! The type looks are the window's one tree-row look (`tree_row`): a top-level
 //! and parent title paint the sans face at [`TREE_ROW_FONT_PX`], a leaf title
@@ -15,7 +15,6 @@ use crate::bridge::frame::list::{GuiHomeRowStateFrame, GuiMetaSegmentFrame, GuiR
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
 use crate::window::components::typed_text::TypedText;
-use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The subtitle's and the facts' font size, in CSS pixels.
@@ -78,20 +77,6 @@ pub(super) fn flat_title_block(
                     TypedText { segments: cells.facts.clone(), repeat: true }
                 }
             }
-        }
-    }
-}
-
-/// The parent row's title: one sans label that takes the row's remaining width.
-pub(super) fn parent_title(cells: &GuiRowCellsFrame, tone: &str, weight: f32) -> Element {
-    let css = format!("color: {tone}; font-weight: {weight};");
-    rsx! {
-        Truncate {
-            text: cells.title.clone(),
-            class: "min-w-0 flex-1",
-            css,
-            style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
-            attrs: vec![Attribute::new("data-list-title", "", None, false)],
         }
     }
 }
@@ -164,48 +149,6 @@ pub(super) fn plain_trail(
             style: "font-size: {TRAIL_FONT_PX}px; color: {tone};",
             "data-list-trailing": "{text}",
             "{text}"
-        }
-    })
-}
-
-/// A parent row's trailing date: the typed text in its kind's token, at the
-/// repeat opacity unless the selection marks the row, and in the muted tone
-/// while it does. A play state's trail tone paints the date as plain text in
-/// that tone, because a typed segment paints its own kind's colour over any tone
-/// the span sets.
-pub(super) fn parent_trail(
-    trailing: Option<&GuiMetaSegmentFrame>,
-    selected: bool,
-    class: &'static str,
-    tone: Option<&'static str>,
-) -> Option<Element> {
-    let trailing = trailing.filter(|trailing| !trailing.text.is_empty())?;
-    let text = trailing.text.clone();
-    if let Some(tone) = tone {
-        return Some(rsx! {
-            span {
-                class: "{class}",
-                style: "font-size: {TRAIL_FONT_PX}px; color: {tone};",
-                "data-list-trailing": "{text}",
-                "{text}"
-            }
-        });
-    }
-    let style = if selected {
-        format!(
-            "font-size: {TRAIL_FONT_PX}px; color: {};",
-            canvas_var("muted")
-        )
-    } else {
-        format!("font-size: {TRAIL_FONT_PX}px;")
-    };
-    let segments = vec![trailing.clone()];
-    Some(rsx! {
-        span {
-            class: "{class}",
-            style: "{style}",
-            "data-list-trailing": "{text}",
-            TypedText { segments, repeat: !selected }
         }
     })
 }

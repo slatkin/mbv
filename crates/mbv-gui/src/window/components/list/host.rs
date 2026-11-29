@@ -6,20 +6,19 @@
 //! `Spacer`, and a `Field` draft row. It owns the cell layout (the art thumb,
 //! the number, the title, the subtitle, the typed facts, and the trailing
 //! text), the play mark through [`RowPlay`], the selection, marked, active, and
-//! striped fills, the divider, and the tree guides. A level's own cells paint
+//! striped fills, the divider, and the tree rails. A level's own cells paint
 //! through its [`RowExtra`], which the host composes inside the row.
 //!
 //! Every fact the host paints is data: the neutral row the core minted, the
 //! window's [`RowState`] (design D11), and the two subtree facts the shell
 //! derives from the rows — a row that closes an open subtree takes the divider
 //! its parent gave up, and an open parent that shows children starts its own
-//! guide. The host sends its acts through the level's [`RowSender`] as the
+//! rail. The host sends its acts through the level's [`RowSender`] as the
 //! neutral intents of design D7: a press, an activation, a toggle, a menu
 //! request, and a row action. No destination fact reaches it.
 //!
 //! The host paints no height: the row's `li` owns it (the viewport's
-//! [`RowHeights`](super::viewport::RowHeights)), and the host fills it. The one
-//! height it reads places an open parent's guide start.
+//! [`RowHeights`](super::viewport::RowHeights)), and the host fills it.
 //!
 //! The row's hover is the stylesheet's: the host paints the `row-hover-host`,
 //! `row-hover-row`, `row-hover-face`, and `row-hover-trail` hooks, and the
@@ -28,9 +27,10 @@
 //! action order. The row that is the list's cursor reveals itself through the
 //! window's one cursor reveal.
 
+mod branch;
 mod cells;
-mod guides;
 mod hover_actions;
+mod rails;
 mod thumb;
 
 #[cfg(test)]
@@ -56,11 +56,10 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::canvas_var;
 
-pub(super) use guides::{SubtreeFacts, subtree_facts};
+pub(super) use rails::{SubtreeFacts, subtree_facts};
 
-use cells::{
-    flat_title_block, leaf_title, number_cell, parent_title, parent_trail, plain_trail, trail_class,
-};
+use branch::branch;
+use cells::{flat_title_block, leaf_title, number_cell, plain_trail, trail_class};
 
 /// The row box's left and right padding, in logical pixels (design D3).
 const ROW_PADDING_PX: f32 = 8.0;
@@ -100,7 +99,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     match row.role {
         GuiRowRole::Spacer => spacer(),
         GuiRowRole::Heading => heading(&row.cells.title),
-        GuiRowRole::Field => field(&row, subtree, height),
+        GuiRowRole::Field => field(&row, subtree),
         GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
             // The three acts and the hover controls, shared by the level's own
             // painter and the base's two (design D3, D7): one construction,
@@ -123,10 +122,11 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
             };
             match Extra::paint_row(&paint) {
                 Some(painted) => painted,
-                None if row.depth == 0 => {
-                    flat(&row, state, subtree, height, reveal, &handlers, actions)
+                None if row.depth == 0 => flat(&row, state, subtree, reveal, &handlers, actions),
+                None if row.role == GuiRowRole::Branch => {
+                    branch(&row, state, subtree, reveal, &handlers, actions)
                 }
-                None => nested(&row, state, subtree, height, reveal, &handlers, actions),
+                None => nested(&row, state, subtree, reveal, &handlers, actions),
             }
         }
     }
@@ -162,24 +162,19 @@ fn heading(text: &str) -> Element {
 }
 
 /// The draft field row: the box the level's FIELD BASE paints its input in. It
-/// paints no cell, no press, and no hover control (design D3); the guide under
+/// paints no cell, no press, and no hover control (design D3); the rail under
 /// its parent crosses it while the parent shows children, and the level's own
 /// cells — the input itself — paint inside the box.
-fn field<Extra: RowExtra>(
-    row: &ListRow<GuiRowKey, Extra>,
-    subtree: SubtreeFacts,
-    height: f32,
-) -> Element {
-    let inset = guides::inset(row.depth);
-    let guide = guides::row_guides(GuiRowRole::Field, row.depth, height, subtree.shows_children);
+fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>, subtree: SubtreeFacts) -> Element {
+    let rail = rails::row_rails(GuiRowRole::Field, row.depth, subtree.shows_children);
     let input = row.extra.paint(&row.cells);
     rsx! {
         div {
             class: "relative flex",
-            style: "height: 100%; padding: 4px {ROW_PADDING_PX}px 4px {inset}px;",
+            style: "height: 100%; padding: 4px {ROW_PADDING_PX}px;",
             "data-list-row": "field",
             {input}
-            {guide}
+            {rail}
         }
     }
 }
@@ -187,12 +182,11 @@ fn field<Extra: RowExtra>(
 /// A top-level or flat row (design D3): the art thumb, the title over its
 /// subtitle and typed facts, the trailing text, and the row divider. A tree
 /// parent paints none of its divider while it shows children, and starts its
-/// guide under its thumb instead.
+/// open rail at the list's left edge instead.
 fn flat<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
     subtree: SubtreeFacts,
-    height: f32,
     reveal: Signal<Option<Event<MountedData>>>,
     handlers: &RowHandlers,
     actions: Option<Element>,
@@ -233,7 +227,7 @@ fn flat<Extra: RowExtra>(
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
-    let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
+    let rail = rails::row_rails(row.role, row.depth, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let mut reveal = reveal;
     let press = handlers.press;
@@ -258,27 +252,24 @@ fn flat<Extra: RowExtra>(
                     {trail}
                 }
                 {extra}
-                {guide}
+                {rail}
             }
             {actions}
         }
     }
 }
 
-/// A nested row (design D3): a `Branch` paints the nested parent look (a title
-/// and a typed date), and a `Leaf` paints the nested leaf look (a number cell, a
-/// mono title, and a runtime). A row that closes an open subtree paints the
-/// divider its parent gave up; the guides follow the row's depth.
+/// A nested leaf row (design D3): a number cell, a mono title, and a runtime. A
+/// row that closes an open subtree paints the divider its parent gave up; the
+/// group rail follows the row's depth.
 fn nested<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
     subtree: SubtreeFacts,
-    height: f32,
     reveal: Signal<Option<Event<MountedData>>>,
     handlers: &RowHandlers,
     actions: Option<Element>,
 ) -> Element {
-    let parent = row.role == GuiRowRole::Branch;
     let divider = if subtree.tail { ROW_DIVIDER_PX } else { 0.0 };
     let fill = row_fill(state, true);
     let radius = if state.is_selected() {
@@ -286,62 +277,34 @@ fn nested<Extra: RowExtra>(
     } else {
         0.0
     };
-    let font_px = if parent {
-        TREE_ROW_FONT_PX
-    } else {
-        LEAF_ROW_FONT_PX
-    };
-    let inset = guides::inset(row.depth);
     let border = if subtree.tail {
         format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
     } else {
         String::new()
     };
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; padding-left: {inset}px; gap: {NESTED_GAP_PX}px; border: 0; {border} border-radius: {radius}px; text-align: left; font-size: {font_px}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; {border} border-radius: {radius}px; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
     let row_class = face_class(row.expandable);
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
-    let level_tone = if parent {
-        canvas_var("text")
-    } else {
-        canvas_var("muted")
-    };
-    let level_weight = if parent { 400.0 } else { LEAF_ROW_FONT_WEIGHT };
-    let (title_css, title_weight) = cells::title(play, &level_tone, level_weight);
+    let (title_css, title_weight) = cells::title(play, &canvas_var("muted"), LEAF_ROW_FONT_WEIGHT);
     let class = trail_class(paints_actions(&row.hover_actions));
     let text_class = if row_play.is_some() {
         trail_class(false)
     } else {
         class
     };
-    let trail = if parent {
-        parent_trail(
-            row.cells.trailing.as_ref(),
-            state.is_selected(),
-            text_class,
-            row_play.and_then(RowPlay::trail_tone),
-        )
-    } else {
-        let tone = trail_tone(row_play);
-        plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
+    let tone = trail_tone(row_play);
+    let trail = plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
+        .map(|text| cluster(row_play, row_play, class, text));
+    let number = number_cell(&row.cells);
+    let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
+    let body: Element = rsx! {
+        {number}
+        {title}
     };
-    let trail = trail.map(|text| cluster(row_play, row_play, class, text));
-    let body: Element = if parent {
-        let title = parent_title(&row.cells, &title_css, title_weight);
-        rsx! {
-            {title}
-        }
-    } else {
-        let number = number_cell(&row.cells);
-        let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
-        rsx! {
-            {number}
-            {title}
-        }
-    };
-    let guide = guides::row_guides(row.role, row.depth, height, subtree.shows_children);
+    let rail = rails::row_rails(row.role, row.depth, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let mut reveal = reveal;
     let press = handlers.press;
@@ -365,7 +328,7 @@ fn nested<Extra: RowExtra>(
                     {trail}
                 }
                 {extra}
-                {guide}
+                {rail}
             }
             {actions}
         }
