@@ -149,9 +149,15 @@ anyrender = { version = "=0.15.1" }
 kurbo = { version = "=0.13.1" }
 rstest.workspace = true
 # The `sections` bench times one core step per fixture (design D12 of
-# `gui-change-driven-sections`); it runs only on a manual `cargo bench`.
+# `gui-change-driven-sections`); the `list_window` bench times the GUI list
+# window's per-key cost (`gui-list-painted-layout` design D7). Both run only on
+# a manual `cargo bench`.
 criterion = { workspace = true }
 
 [[bench]]
 name = "sections"
+harness = false
+
+[[bench]]
+name = "list_window"
 harness = false

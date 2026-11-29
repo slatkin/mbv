@@ -9,7 +9,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
 
 ## 1. Baseline measurement (design D7)
 
-- [ ] 1.1a Create `crates/mbv-gui/benches/list_window.rs` (criterion, `harness = false`; register the
+- [x] 1.1a Create `crates/mbv-gui/benches/list_window.rs` (criterion, `harness = false`; register the
   `[[bench]]` target in `crates/mbv-gui/Cargo.toml` beside the `sections` bench). Shape: one open
   tree `GuiListFrame` fixture of ~10,000 painted rows in the Music role mix (200 root artists x
   5 branch albums x 10 leaf tracks, every artist open; the rows may carry the unit extra — the
