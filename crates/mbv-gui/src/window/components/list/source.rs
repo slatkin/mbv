@@ -56,4 +56,11 @@ pub trait ListSource: super::private::Sealed + 'static {
     fn cursor(&self) -> Option<&Self::Key> {
         None
     }
+
+    /// The row the level paints as picked, if it paints one: the base scrolls
+    /// the list to it once when the pick changes, so a pick the core moved
+    /// (a Search result opened in its library) shows without a manual scroll.
+    fn pick(&self) -> Option<&Self::Key> {
+        None
+    }
 }

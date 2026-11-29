@@ -105,6 +105,10 @@ impl ListSource for LibraryListSource {
         self.sink.clone()
     }
 
+    fn pick(&self) -> Option<&GuiRowKey> {
+        self.selected.as_ref()
+    }
+
     fn row_state(&self, row: &ListRow<GuiRowKey, ()>) -> RowState {
         RowState {
             fill: if self.selected.as_ref() == Some(&row.key) {
