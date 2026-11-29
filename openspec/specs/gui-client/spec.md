@@ -1756,8 +1756,8 @@ A destination SHALL map its facts onto this frame and SHALL NOT remove a band th
 The Library's pills, the Hero's fact pills, letter headings, scrollers, Workspace tables, and Hero action buttons SHALL each have one painter that every destination in scope uses. Every list of data in the GUI (each Library list, the Playlists tree, the Queue, and each Hero Workspace table, the Music artist page included) SHALL paint through the one list component, and no list SHALL paint a row of its own. A Library list row and a Playlists row SHALL have one of three levels, and every row of one level SHALL look the same in every list, with the look of that level in the Music list:
 
 - A top-level row (the Music artist row's look) is every row of a flat list and the top-level row of every tree list (a Music artist, a Shows series, a Playlists playlist). It SHALL paint through the flat row, with its art thumb (`library-row-artwork`) when the item has art.
-- A nested parent row (the Music album row's look) is a Music album or a Shows season. It SHALL paint through the tree row.
-- A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint through the tree row.
+- A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
+- A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
 A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a header row, a number cell, a title, a duration, and a progress run. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album labels SHALL be heading rows of its Workspace table, which no press selects.
 
@@ -1774,7 +1774,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 #### Scenario: A nested row keeps its look
 
 - **WHEN** a Shows season row, a Shows episode row, or a Playlists item row paints
-- **THEN** it paints through the tree row, without a thumb
+- **THEN** a season paints as the branch row and an episode or a Playlists item paints as the leaf row, each without a thumb
 - **AND** a season looks as a Music album row looks, and an episode or a Playlists item looks as a Music track row looks
 
 #### Scenario: The Queue keeps its look on the shared list
@@ -2107,81 +2107,101 @@ A GUI tree parent row is a row that opens to child rows in the same list: a Musi
 - **WHEN** the user double-clicks the artist row
 - **THEN** the artist closes while the filter text stays
 
-### Requirement: An open GUI tree parent shows an indent guide
+### Requirement: An open GUI tree parent joins its child rows as one group
 
-A GUI tree parent row (a Music artist or album, a Shows series or season in the All view, a Playlists playlist) that is open and shows at least one child row SHALL show one vertical indent guide. The guide SHALL start under the parent row's leading element and SHALL run without a break through every row of the parent's subtree, to the bottom of its last row. A closed parent, and an open parent that shows no child row, SHALL show no guide.
+A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists playlist) that is open SHALL show that it is open. When it shows at least one child row, those rows SHALL show as one group joined to the root, from its first child row to the last row of its subtree. A closed root, and the rows after a group, SHALL show as ordinary top-level rows.
 
-#### Scenario: An open season shows its guide
+#### Scenario: An open artist shows its group
 
-- **GIVEN** the Shows All view shows an open series with an open season that shows episode rows
+- **GIVEN** the Music list shows an open artist with three album rows, one of them open with its track rows
 - **WHEN** the list paints
-- **THEN** a guide starts under the series row's art and runs through every season and episode row of the series
-- **AND** a second guide starts under the open season's label and runs through its episode rows, ending at the bottom of its last episode row
+- **THEN** the artist row shows that it is open
+- **AND** the album rows and the track rows show as one group joined to the artist row, which ends at the last track or album row of the artist
+- **AND** the next artist row shows as an ordinary top-level row
 
-#### Scenario: A closed child shows only its parent's guide
+#### Scenario: A scrolled list keeps the group whole
 
-- **GIVEN** an artist row is open and one of its album rows is closed
+- **GIVEN** an open series whose group is taller than the list
+- **WHEN** the user scrolls so that only rows inside the group are in view
+- **THEN** every row in view still shows as part of the group, with no break between rows
+
+#### Scenario: An open parent with no child rows shows no group
+
+- **GIVEN** an open album whose tracklist has not loaded, or an open playlist with no items
 - **WHEN** the list paints
-- **THEN** the closed album row carries the artist's guide and starts no guide of its own
+- **THEN** the parent row shows that it is open and no group shows under it
 
-#### Scenario: An open album whose tracks are loading
+#### Scenario: A flat list shows no group
 
-- **GIVEN** an album row is open and its tracks have not loaded
+- **WHEN** a Home, Emby, Audiobooks, Podcasts, Feeds, or Shows New or Upcoming list paints
+- **THEN** no row shows as open and no group shows
+
+### Requirement: The leaf rows of one parent sit in one well
+
+The leaf rows that one open parent shows SHALL sit together in one recessed well inside the parent's group, apart from the branch rows around it, with a separator between two leaf rows and none above the first or below the last. In a tree with no branch level (the Playlists screen), the well SHALL sit directly under the open root. The well and its rows SHALL follow the list column's width, and a leaf row's text SHALL stay on one line.
+
+#### Scenario: An open album's tracks sit in one well
+
+- **GIVEN** an open album shows twelve track rows
 - **WHEN** the list paints
-- **THEN** the album row starts no guide
-- **AND** its guide shows when its first track row paints
+- **THEN** the twelve track rows show inside one well under the album row
+- **AND** a separator shows between each two track rows
 
-#### Scenario: An open playlist shows its guide
+#### Scenario: An open playlist's items sit in a well under the playlist
 
-- **GIVEN** the Playlists tree shows an open playlist with item rows
-- **WHEN** the tree paints
-- **THEN** a guide starts under the playlist row's label and runs through its item rows
+- **GIVEN** the Playlists screen shows an open playlist with items
+- **WHEN** the screen paints
+- **THEN** the item rows show inside one well directly under the playlist row, in the playlist's group
 
-#### Scenario: A flat list shows no guide
+#### Scenario: The list column is narrowed
 
-- **WHEN** a Home, Emby, Audiobooks, Podcasts, Feeds, Shows New, or Shows Upcoming list paints
-- **THEN** no row shows an indent guide
+- **GIVEN** an open album shows a track whose title is longer than the well
+- **WHEN** the user narrows the list column
+- **THEN** the well narrows with the column and the track title stays on one line
 
-#### Scenario: A scrolled list keeps the guide whole
+### Requirement: Sibling branch rows are told apart by a swatch
 
-- **GIVEN** an open series' subtree is longer than the list's viewport
-- **WHEN** the user scrolls the list so the series row is out of view
-- **THEN** every season and episode row in view still shows the series' guide without a break
+Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the row's position among the branch rows that the list shows under the same parent, so two adjacent sibling rows never show one colour. The colour SHALL NOT change when the list scrolls. A change of sort or filter MAY change it. The swatch SHALL carry no meaning of its own, and a branch row SHALL load no artwork. Root and leaf rows SHALL show no swatch.
 
-### Requirement: A nested parent's guide stands apart from a top-level guide
+#### Scenario: Adjacent albums show different swatches
 
-A guide under a nested parent row (a Music album, a Shows season) SHALL paint in the accent tone. A guide under a top-level parent row (a Music artist, a Shows series, a Playlists playlist) SHALL paint in a neutral tone that does not draw the eye.
-
-#### Scenario: Two levels of guides
-
-- **GIVEN** an open artist with an open album that shows track rows
-- **WHEN** the list paints a track row
-- **THEN** the track row shows the artist's guide in the neutral tone and the album's guide in the accent tone
-
-#### Scenario: A playlist guide
-
-- **WHEN** an open playlist shows its item rows
-- **THEN** the playlist's guide paints in the neutral tone
-
-### Requirement: GUI tree row content sits clear of the guides
-
-A GUI tree child row SHALL place its content (the number, the label, the trailing text) to the right of every guide that passes through it. No guide SHALL cross a row's text. A guide SHALL stay visible over a picked or hovered row's fill.
-
-#### Scenario: An episode row under two guides
-
-- **WHEN** an episode row of an open season paints
-- **THEN** its number, title, and runtime sit to the right of both guides
-
-#### Scenario: A selected episode row
-
-- **GIVEN** an episode row under an open season is the selected row
+- **GIVEN** an open artist shows four album rows
 - **WHEN** the list paints
-- **THEN** both guides show over the episode row's fill
+- **THEN** each album row shows a swatch, and no two adjacent album rows show the same swatch colour
 
-#### Scenario: A hovered track row
+#### Scenario: A scroll keeps the swatch colours
 
-- **WHEN** the pointer rests on a track row under an open album
-- **THEN** both guides show over the row's hover look
+- **GIVEN** an open series shows twelve season rows and the list shows only some of them
+- **WHEN** the user scrolls the list
+- **THEN** each season row keeps the swatch colour it showed before the scroll
+
+#### Scenario: A playlist tree shows no swatch
+
+- **WHEN** the Playlists screen shows an open playlist
+- **THEN** no row of the playlist's group shows a swatch
+
+### Requirement: An open branch row shows that it is open
+
+An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title: a Music album its year, and an open Music album also its track count and total time once its tracklist has loaded; an open Shows season its episode count once its episodes have loaded. The branch row the Hero shows SHALL stay marked while it is open.
+
+#### Scenario: An album is opened
+
+- **GIVEN** a closed album row whose tracklist has loaded
+- **WHEN** the user double-clicks the album row
+- **THEN** the album row shows that it is open
+- **AND** its secondary facts show the year, the track count, and the total time
+
+#### Scenario: An open album is the Hero's subject
+
+- **GIVEN** the Hero shows an album and that album's row is open
+- **WHEN** the list paints
+- **THEN** the album row shows both that it is open and that it is the Hero's item
+
+#### Scenario: An open season shows its episode count
+
+- **GIVEN** an open season whose episodes have loaded
+- **WHEN** the list paints
+- **THEN** the season row's secondary facts show the episode count
 
 ### Requirement: GUI Library rows show hover controls
 
