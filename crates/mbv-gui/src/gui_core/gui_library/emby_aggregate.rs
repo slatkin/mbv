@@ -39,13 +39,8 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
     }
 
     fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        let members = aggregate::members(app, self.0);
-        Some(move |key: &str| {
-            members
-                .iter()
-                .filter_map(|member| app.emby_library_id(*member))
-                .any(|id| id == key)
-        })
+        let keys = member_keys(app, self.0);
+        Some(move |key: &str| keys.contains(&key))
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
@@ -74,11 +69,7 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
     }
 
     fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if aggregate::members(app, self.0)
-            .into_iter()
-            .filter_map(|member| app.emby_library_id(member))
-            .any(|id| id == key)
-        {
+        if member_keys(app, self.0).contains(&key) {
             None
         } else {
             Some(CollectionRejection::Stale(key.to_string()))
@@ -89,6 +80,32 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
         gui.emby_library_sets
             .insert(self.0, GuiCollectionSelection { set });
     }
+}
+
+/// Install `lead`'s one checked member (design D4, D6): the shared site's own
+/// install, so a navigated landing and a user's toggle write the same store.
+pub(in crate::gui_core::gui_library) fn install_checked_member(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lead: usize,
+    member_id: String,
+) {
+    GuiEmbyAggregateCollectionSite(lead).install_set(
+        app,
+        gui,
+        GuiCollectionSet::Checked(vec![member_id]),
+    );
+}
+
+/// The stable ids of the destination's member libraries, in catalog order
+/// (design D3, D4): the member selector's key catalog, the Grouped Music
+/// site's aggregate keys, and every member-key test read this one list, so a
+/// painted key and the command's stale-key rule cannot disagree.
+pub(in crate::gui_core::gui_library) fn member_keys(app: &App, lead: usize) -> Vec<&str> {
+    aggregate::members(app, lead)
+        .into_iter()
+        .filter_map(|member| app.emby_library_id(member))
+        .collect()
 }
 
 /// Whether the destination at `lead` is a non-Music aggregate of two or more
@@ -137,21 +154,25 @@ pub(in crate::gui_core::gui_library) fn scope_members(
     }
 }
 
-/// The item a union command names (design D3, D4): the first checked member's
-/// loaded root list that carries `item_id`. `None` when no checked member
-/// holds the row, so a stale command plays nothing.
+/// The item a union command names, with the member library that holds it
+/// (design D3, D4, D7): the first checked member's loaded root list that
+/// carries `item_id`. The member is the route origin a play or add resolves
+/// (`aggregate-libraries` "Playback routes follow the item's own library").
+/// `None` when no checked member holds the row, so a stale command plays
+/// nothing.
 pub(in crate::gui_core::gui_library) fn union_item(
     app: &App,
     gui: &GuiClientState,
     lead: usize,
     item_id: &str,
-) -> Option<mbv_emby_model::EmbyItem> {
+) -> Option<(usize, mbv_emby_model::EmbyItem)> {
     checked_members(app, gui, lead)
         .into_iter()
         .find_map(|member| {
             super::emby::stored_emby_root_items(gui, member)
                 .find(|item| item.id == item_id)
                 .cloned()
+                .map(|item| (member, item))
         })
 }
 

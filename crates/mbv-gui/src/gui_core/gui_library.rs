@@ -16,7 +16,7 @@ mod collection_command;
 mod destination;
 pub(crate) mod emby;
 mod emby_aggregate;
-mod emby_projection;
+pub(crate) mod emby_projection;
 pub(crate) mod ensure;
 mod entry_list;
 mod favourites;

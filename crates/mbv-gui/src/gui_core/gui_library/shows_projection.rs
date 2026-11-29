@@ -686,29 +686,64 @@ pub(crate) fn shows_item(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
+    shows_item_member(app, gui, lib_idx, item_id).map(|(_, item)| item)
+}
+
+/// The Shows row a play or add command names, with the member library whose
+/// route the Owner's play or add resolves (change `aggregate-libraries` design
+/// D7): the row's own member for an aggregate destination, the library itself
+/// otherwise.
+pub(crate) fn shows_item_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
     match super::library_view::library_view(gui, lib_idx) {
-        GuiLibraryView::New => return super::shows::shows_new_item(app, gui, lib_idx, item_id),
+        GuiLibraryView::New => {
+            return super::shows::shows_new_item_member(app, gui, lib_idx, item_id);
+        }
         // A Favourites id resolves through the favourites store, only while
         // that library's view is Favourites (emby-favourites design D6).
         GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => {
             let library_id = app.emby_library_id(lib_idx)?;
-            return super::favourites::favourites_item(gui, library_id, item_id);
+            return super::favourites::favourites_item(gui, library_id, item_id)
+                .map(|item| (lib_idx, item));
         }
         // An Upcoming row is display-only.
         GuiLibraryView::Upcoming => return None,
         GuiLibraryView::All => {}
     }
-    if let Some(item) = super::emby_aggregate::scope_members(app, gui, lib_idx)
+    if let Some((member, item)) = super::emby_aggregate::scope_members(app, gui, lib_idx)
         .into_iter()
-        .find_map(|member| nav_stack_item(app, member, item_id))
+        .find_map(|member| nav_stack_item(app, member, item_id).map(|item| (member, item.clone())))
     {
-        return Some(item.clone());
+        return Some((member, item));
     }
     // A season is a folder item the Hero's season buttons name: the shared
     // folder play, play-next, and enqueue expand it, as they do a series.
-    app.series_detail_item(item_id)
+    let item = app.series_detail_item(item_id)?;
+    let member = series_member(app, gui, lib_idx, &item).unwrap_or(lib_idx);
+    Some((member, item))
+}
+
+/// The member library whose open levels hold the series a cached season or
+/// episode belongs to (change `aggregate-libraries` design D7): the series
+/// row the tree opened from. `None` when no member's open levels hold it.
+fn series_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item: &EmbyItem,
+) -> Option<usize> {
+    if item.series_id.is_empty() {
+        return None;
+    }
+    super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .find(|member| nav_stack_item(app, *member, &item.series_id).is_some())
 }
 
 /// The item `item_id` names in `lib_idx`'s open navigation levels, nearest

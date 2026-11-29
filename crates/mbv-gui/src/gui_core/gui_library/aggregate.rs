@@ -136,8 +136,8 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Check the item's own member in the aggregate Music destination a core
-/// navigation landed in (design D6, task 4.2).
+/// Check the item's own member in the aggregate destination a core navigation
+/// landed in (design D6, task 4.2).
 ///
 /// The core lands a navigation on the item's own library tab and reports the
 /// landing once (`App::take_navigated_library`), so the landing can name a
@@ -148,26 +148,29 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
 /// an aggregate opened normally (the lead's tab) never collapses its
 /// selection.
 ///
-/// Only a Grouped Music destination has a member selector (design D3); every
-/// other destination is presented through `destination_of` alone.
+/// Every aggregate destination has a member selector (design D3, D4): a
+/// Grouped Music destination installs through its group store, and a
+/// non-Music aggregate installs through its member-library site.
 pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState) {
     let Some(member) = app.take_navigated_library() else {
         return;
     };
-    let Some(lead) = destination_of(app, member)
-        .filter(|lead| *lead != member && app.is_grouped_music_library(*lead))
-    else {
+    let Some(lead) = destination_of(app, member).filter(|lead| *lead != member) else {
         return;
     };
     let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {
         return;
     };
-    super::store::install_library_collection(
-        app,
-        gui,
-        lead,
-        super::collection::GuiCollectionSet::Checked(vec![member_id]),
-    );
+    if app.is_grouped_music_library(lead) {
+        super::store::install_library_collection(
+            app,
+            gui,
+            lead,
+            super::collection::GuiCollectionSet::Checked(vec![member_id]),
+        );
+    } else {
+        super::emby_aggregate::install_checked_member(app, gui, lead, member_id);
+    }
 }
 
 /// Reconcile the destinations the catalog maps now against the member sets

@@ -215,3 +215,47 @@ fn a_selected_row_resolves_in_its_owning_member() {
         "the Hero comes from the member that owns the row"
     );
 }
+
+/// A union row resolves in the member that holds it, so the play and add
+/// paths pass that member as the route origin rather than the destination's
+/// lead (change `aggregate-libraries` "Playback routes follow the item's own
+/// library").
+#[test]
+fn a_union_row_resolves_in_its_own_member_library() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    let resolved = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::emby_projection::emby_item_member(&app, gui, 0, "m-a")
+    });
+
+    assert_eq!(
+        resolved.map(|(member, item)| (member, item.id)),
+        Some((1, "m-a".to_string())),
+        "the second member's row resolves that member, not the lead"
+    );
+}
+
+/// A core navigation that lands on the second member of a non-Music aggregate
+/// checks only that member in the destination's selector (change
+/// `aggregate-libraries` design D6, task 4.2).
+#[test]
+fn navigation_to_the_second_member_checks_only_that_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_movie_members();
+    app.land_navigation_for_test(1);
+
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .emby_library_sets
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        Some(GuiCollectionSet::Checked(vec!["lib-b".to_string()])),
+        "the navigated member is the aggregate's stored selection"
+    );
+}

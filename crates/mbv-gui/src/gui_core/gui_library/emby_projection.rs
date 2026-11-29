@@ -473,16 +473,34 @@ pub(crate) fn emby_item(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
+    emby_item_member(app, gui, lib_idx, item_id).map(|(_, item)| item)
+}
+
+/// The Emby row a play or add command names, with the member library whose
+/// route the Owner's play or add resolves (`aggregate-libraries` design D7):
+/// the row's own member for a non-Music aggregate destination, the library
+/// itself otherwise.
+pub(crate) fn emby_item_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
     // While the library's view is Favourites the painted rows are the
     // favourites list's (emby-favourites design D6), so the id resolves there
     // and nowhere else of this library's.
     if super::library_view::paints_favourites(gui, lib_idx) {
-        return super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id);
+        return super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
+            .map(|item| (lib_idx, item));
     }
     if app.is_feed_home_video_library(lib_idx) {
         let set = super::emby::emby_feed_effective_set(app, gui, lib_idx);
         let (items, _) = feed_gathered(app, lib_idx, set.as_ref());
-        return items.into_iter().find(|item| item.id == item_id).cloned();
+        return items
+            .into_iter()
+            .find(|item| item.id == item_id)
+            .cloned()
+            .map(|item| (lib_idx, item));
     }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
@@ -490,6 +508,7 @@ pub(crate) fn emby_item(
     super::emby::stored_emby_root_items(gui, lib_idx)
         .find(|item| item.id == item_id)
         .cloned()
+        .map(|item| (lib_idx, item))
 }
 
 /// Whether the selected row paints a Hero (row 8.1): the TUI's own gate

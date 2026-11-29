@@ -668,7 +668,9 @@ fn spawn_emby_root_items_fetch(
 /// Play the plain Emby-library row a command names (design D12, row 8.1): the
 /// shared library play path, whose folder-play rule expands a folder or a
 /// boxset into its playable content and whose admission and route checks are
-/// the Owner's queue's own. A stale id plays nothing.
+/// the Owner's queue's own. The row's own member library, not the aggregate
+/// destination's lead, is the route origin (`aggregate-libraries` design D7).
+/// A stale id plays nothing.
 pub(in crate::gui_core::gui_library) fn play_emby_item(
     app: &mut App,
     gui: &GuiClientState,
@@ -677,24 +679,25 @@ pub(in crate::gui_core::gui_library) fn play_emby_item(
 ) {
     // The row resolution is the GUI's, so it reads its own stores beside the
     // core's; the play itself is the shared core path.
-    let item = super::emby_projection::emby_item(app, gui, lib_idx, item_id);
+    let item = super::emby_projection::emby_item_member(app, gui, lib_idx, item_id);
     match item {
-        Some(item) => app.play_or_activate_lib_item(lib_idx, item),
+        Some((member, item)) => app.play_or_activate_lib_item(member, item),
         None => super::log_stale_library_item("embyPlay", item_id),
     }
 }
 
 /// Add the plain Emby-library row to the queue (design D12, row 8.1): the
-/// shared add path.
+/// shared add path, routed from the row's own member library (change
+/// `aggregate-libraries` design D7).
 pub(in crate::gui_core::gui_library) fn enqueue_emby_item(
     app: &mut App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
 ) {
-    let item = super::emby_projection::emby_item(app, gui, lib_idx, item_id);
+    let item = super::emby_projection::emby_item_member(app, gui, lib_idx, item_id);
     match item {
-        Some(item) => app.enqueue_lib_item(lib_idx, item),
+        Some((member, item)) => app.enqueue_lib_item(member, item),
         None => super::log_stale_library_item("embyQueue", item_id),
     }
 }
