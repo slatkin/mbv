@@ -6,6 +6,7 @@
 //! hands it both (design D4): the item lookups the projections also read stay
 //! free functions, so no caller needs a GUI core for a plain read.
 
+use mbv_client_core::PlayOrigin;
 use mbv_emby_model::EmbyItem;
 use mbv_queue::FeedEntry;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
@@ -185,9 +186,16 @@ fn play_artist_albums(
     command: &'static str,
 ) {
     let mut albums: Vec<EmbyItem> = Vec::new();
+    // The sequence starts at the first resolved album, so its member library
+    // is the one the fan-out's route follows (`aggregate-libraries` design
+    // D7): an aggregate destination's lead member never decides it.
+    let mut origin_lib: Option<usize> = None;
     for album_id in album_ids {
         match library_item(app, gui, album_id) {
-            Some((_lib_idx, album)) => albums.push(album),
+            Some((lib_idx, album)) => {
+                origin_lib.get_or_insert(lib_idx);
+                albums.push(album);
+            }
             None => super::log_stale_library_item(command, album_id),
         }
     }
@@ -198,7 +206,10 @@ fn play_artist_albums(
         );
         return;
     }
-    app.play_music_albums(albums, shuffle);
+    match origin_lib {
+        Some(lib_idx) => app.play_music_albums_in_library(lib_idx, albums, shuffle),
+        None => app.play_music_albums(albums, shuffle),
+    }
 }
 
 /// Play the artist page's track `track_id` (gui-music-artist-page design
@@ -210,11 +221,19 @@ fn play_artist_albums(
 /// sequence does not hold logs and plays nothing.
 pub(in crate::gui_core::gui_library) fn play_gui_artist_track(
     app: &mut App,
+    gui: &GuiClientState,
     album_ids: &[String],
     track_id: &str,
 ) {
     let mut tracks: Vec<EmbyItem> = Vec::new();
+    // The sequence starts at the first album's member library, which decides
+    // the fan-out's route (`aggregate-libraries` design D7), never the
+    // aggregate destination's lead member.
+    let mut origin_lib: Option<usize> = None;
     for album_id in album_ids {
+        if origin_lib.is_none() {
+            origin_lib = library_item(app, gui, album_id).map(|(lib_idx, _)| lib_idx);
+        }
         let Some(cached) = app.album_tracks(album_id) else {
             super::log_ignored_library_command(
                 "playArtistTrack",
@@ -237,7 +256,14 @@ pub(in crate::gui_core::gui_library) fn play_gui_artist_track(
         );
         return;
     };
-    app.play_artist_tracks(tracks, start_idx);
+    match origin_lib {
+        Some(lib_idx) => {
+            app.play_artist_tracks_in_library(lib_idx, tracks, start_idx);
+        }
+        None => {
+            app.play_artist_tracks(tracks, start_idx);
+        }
+    }
 }
 
 /// Play `item` as the GUI Library's explicit play (design D8): the row menu's
@@ -262,7 +288,7 @@ pub(in crate::gui_core::gui_library) fn play_library_item(
         else {
             return;
         };
-        app.play_folder_gated(&item.id, ct);
+        app.play_folder_gated(&item.id, ct, PlayOrigin::Library(lib_idx));
         return;
     }
     if !is_playable(&item) {
@@ -273,7 +299,12 @@ pub(in crate::gui_core::gui_library) fn play_library_item(
         && let Some(album_id) = track_album_id(app, &item.id)
         && let Some((tracks, start_idx)) = app.resolve_playable_album_tracks(&album_id, &item.id)
     {
-        app.play_items_routed(tracks, start_idx, mbv_queue::QueueSource::Album);
+        app.play_items_routed(
+            tracks,
+            start_idx,
+            mbv_queue::QueueSource::Album,
+            PlayOrigin::Library(lib_idx),
+        );
         return;
     }
     app.select_item(lib_idx, item);
@@ -386,11 +417,26 @@ pub(crate) fn library_item(
             return Some((lib_idx, item));
         }
     }
-    // A tracklist row names a track of the picked album, and only an
-    // Emby library tab holds one.
-    let track_lib = app.context_menu_lib_idx()?;
-    app.cached_album_track(item_id)
-        .map(|track| (track_lib, track.clone()))
+    // A tracklist row names a track of the picked album, and only an Emby
+    // library tab holds one. The album's own member library decides the route
+    // an aggregate destination's play or add takes (`aggregate-libraries`
+    // design D7), so the store's album lists resolve it; the navigation tab
+    // stays the fallback for an album the store does not hold.
+    let track = app.cached_album_track(item_id)?;
+    let lib_idx =
+        album_member_library(app, gui, &track.album_id).or_else(|| app.context_menu_lib_idx())?;
+    Some((lib_idx, track.clone()))
+}
+
+/// The member library whose loaded album list holds `album_id`, when the GUI
+/// store knows it: the destination an aggregate destination's album belongs
+/// to (`aggregate-libraries` design D7).
+fn album_member_library(app: &App, gui: &GuiClientState, album_id: &str) -> Option<usize> {
+    if album_id.is_empty() {
+        return None;
+    }
+    (0..app.emby_libraries().len())
+        .find(|&lib_idx| stored_albums(gui, lib_idx).any(|album| album.id == album_id))
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`

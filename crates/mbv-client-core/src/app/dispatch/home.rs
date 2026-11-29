@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use mbv_emby_model::EmbyItem;
 use mbv_queue::QueueItem;
@@ -32,10 +33,11 @@ impl App {
                     // The autoload policy fills the queue with the folder the
                     // row names as its containing item (invariant 29 rule 3).
                     let source = Self::flat_activation_queue_source(&item);
-                    if self.play_autoloaded_containing_folder(&item, source) {
+                    if self.play_autoloaded_containing_folder(&item, source, PlayOrigin::NavContext)
+                    {
                         return;
                     }
-                    self.play_item(*item);
+                    self.play_item(*item, PlayOrigin::NavContext);
                 }
                 // Non-Emby `latest` items (Audiobookshelf today, Feeds in
                 // Part 3) submit through the shared helper, which neither
@@ -106,9 +108,9 @@ impl App {
         // on, the container it sits in joins the queue around it, and the item's
         // own position still resumes it.
         let source = Self::flat_activation_queue_source(&fresh);
-        if self.play_autoloaded_containing_folder(&fresh, source) {
+        if self.play_autoloaded_containing_folder(&fresh, source, PlayOrigin::NavContext) {
             return;
         }
-        self.play_item(fresh);
+        self.play_item(fresh, PlayOrigin::NavContext);
     }
 }

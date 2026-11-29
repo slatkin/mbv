@@ -215,8 +215,8 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     let set = effective_music_set(app, gui, lib_idx);
     let collections =
         super::collection_command::collections(app, gui, GuiCollectionTarget::Music(lib_idx));
-    let selected_groups = selected_groups(app, gui, lib_idx, set.as_ref());
-    let union = music_union(app, gui, lib_idx, &selected_groups);
+    let sources = music_sources(app, lib_idx, set.as_ref());
+    let union = music_union(app, gui, &sources);
     let artists = music_artists(app, &union);
     let hero = music_hero(app, gui, lib_idx, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
@@ -298,51 +298,97 @@ pub(crate) fn effective_music_set<'a>(
     GuiMusicCollectionSite(lib_idx).effective_set(app, gui)
 }
 
-/// The groups the Music destination shows, in pill order (design D1, D2):
-/// every group of the library for All, and the checked groups for a checked
-/// set. `None`'s case — the group list has not landed or the library holds no
-/// group — shows no group, so the frame path starts no fetch until the list
-/// lands. The ids are borrowed from the group level, so the union reads them
-/// without cloning.
-pub(in crate::gui_core::gui_library) fn selected_groups<'a>(
-    app: &'a App,
-    _gui: &GuiClientState,
+/// The selected collections of a Music destination as the album store keys
+/// them (design D3): `(store lib, key)` pairs in pill order — a single
+/// library's `(lib_idx, group id)` pairs, an aggregate's per-member
+/// `(member lib_idx, member library id)` pairs. The ensure pass's selection
+/// step, the install's failed-mark clearing, and the header refresh share it,
+/// so the three album-fetch sites fan out under one mapping.
+pub(in crate::gui_core::gui_library) fn music_source_keys(
+    app: &App,
+    gui: &GuiClientState,
     lib_idx: usize,
-    set: &GuiCollectionSet,
-) -> Vec<&'a str> {
+) -> Vec<(usize, String)> {
+    let set = effective_music_set(app, gui, lib_idx);
+    music_sources(app, lib_idx, set.as_ref())
+        .into_iter()
+        .map(|source| (source.store_lib, source.key.to_owned()))
+        .collect()
+}
+
+/// One selected collection of a Music destination as the album store keys it
+/// (design D3): the library index whose `music_albums` entry holds the list,
+/// the group or member key inside it, and the display name a failure line
+/// paints. A single library reads its own entry under each group id; an
+/// aggregate reads each member's own entry under that member's library id,
+/// which is the member's implicit group id once it is album-only.
+struct MusicSource<'a> {
+    store_lib: usize,
+    key: &'a str,
+    label: String,
+}
+
+/// The selected collections of a Music destination in pill order (design D1,
+/// D2, D3): a single library's groups, or an aggregate destination's member
+/// libraries, whose album-only shape makes each library its own implicit
+/// group. All selects every collection and a checked set narrows the list to
+/// its keys. `None`'s case for a single library — the group list has not
+/// landed or the library holds no group — selects nothing, so the frame path
+/// starts no fetch until the list lands.
+fn music_sources<'a>(app: &'a App, lib_idx: usize, set: &GuiCollectionSet) -> Vec<MusicSource<'a>> {
+    if let Some(members) = super::aggregate::aggregate_members(app, lib_idx) {
+        return members
+            .into_iter()
+            .filter_map(|member| {
+                let id = app.emby_library_id(member)?;
+                let selected = match set {
+                    GuiCollectionSet::All => true,
+                    GuiCollectionSet::Checked(keys) => keys.iter().any(|key| key == id),
+                };
+                selected.then(|| MusicSource {
+                    store_lib: member,
+                    key: id,
+                    label: app.emby_library_name(member).unwrap_or(id).to_string(),
+                })
+            })
+            .collect();
+    }
     let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
         return Vec::new();
     };
-    match set {
-        GuiCollectionSet::All => group_level
-            .items
-            .iter()
-            .map(|group| group.id.as_str())
-            .collect(),
-        GuiCollectionSet::Checked(keys) => group_level
-            .items
-            .iter()
-            .filter(|group| keys.contains(&group.id))
-            .map(|group| group.id.as_str())
-            .collect(),
-    }
+    group_level
+        .items
+        .iter()
+        .filter(|group| match set {
+            GuiCollectionSet::All => true,
+            GuiCollectionSet::Checked(keys) => keys.contains(&group.id),
+        })
+        .map(|group| MusicSource {
+            store_lib: lib_idx,
+            key: group.id.as_str(),
+            label: group.name.clone(),
+        })
+        .collect()
 }
 
-/// The albums of the checked groups (design D1, D2): each checked group's
+/// The albums of the selected collections (design D1, D2, D3): each source's
 /// whole album list, with the `(artist, year, name)` facts and stable
 /// `ArtistKey` that `group_album_plan` derives from `album_artist_cache`. All
-/// is every group's list; a failed fetch names the group in the failure line.
+/// is every collection's list; a failed fetch names the collection in the
+/// failure line.
 fn music_union<'a>(
-    app: &'a App,
+    app: &App,
     gui: &'a GuiClientState,
-    lib_idx: usize,
-    group_ids: &[&str],
+    sources: &[MusicSource<'_>],
 ) -> GuiMusicUnion<'a> {
     let mut union = GuiMusicUnion::default();
     let mut seen: HashSet<&str> = HashSet::new();
-    let groups = gui.music_albums.get(&lib_idx);
-    for group_id in group_ids {
-        let Some(state) = groups.and_then(|groups| groups.get(*group_id)) else {
+    for source in sources {
+        let Some(state) = gui
+            .music_albums
+            .get(&source.store_lib)
+            .and_then(|groups| groups.get(source.key))
+        else {
             union.loading = true;
             continue;
         };
@@ -350,32 +396,18 @@ fn music_union<'a>(
             GuiGroupAlbums::Loaded(albums) => {
                 extend_music_union(app, &mut union, &mut seen, albums);
             }
-            GuiGroupAlbums::Failed => union.failed.push(group_name(app, lib_idx, group_id)),
+            GuiGroupAlbums::Failed => union.failed.push(source.label.clone()),
             GuiGroupAlbums::Loading => union.loading = true,
         }
     }
     union
 }
 
-/// The display name the group's failure line paints (design D5): the group's
-/// name in the group level, or the id when the level holds none.
-fn group_name(app: &App, lib_idx: usize, group_id: &str) -> String {
-    super::launch::music_group_level(app, lib_idx)
-        .and_then(|level| {
-            level
-                .items
-                .iter()
-                .find(|group| group.id == group_id)
-                .map(|group| group.name.clone())
-        })
-        .unwrap_or_else(|| group_id.to_string())
-}
-
 /// Append one loaded group's albums to the union, de-duplicated by album id,
 /// with the facts and stable identity `group_album_plan` derives from
 /// `album_artist_cache` (design D5).
 fn extend_music_union<'a>(
-    app: &'a App,
+    app: &App,
     union: &mut GuiMusicUnion<'a>,
     seen: &mut HashSet<&'a str>,
     albums: &'a [EmbyItem],
@@ -583,8 +615,8 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
         return Vec::new();
     };
     let set = effective_music_set(app, gui, lib_idx);
-    let selected = selected_groups(app, gui, lib_idx, set.as_ref());
-    let union = music_union(app, gui, lib_idx, &selected);
+    let sources = music_sources(app, lib_idx, set.as_ref());
+    let union = music_union(app, gui, &sources);
     let artists = music_artists(app, &union);
     artists
         .iter()

@@ -104,8 +104,10 @@ pub(in crate::gui_core::gui_library) fn load_shows_root(app: &mut App, lib_idx: 
 /// season reset (the pills are not kept across series), and the series-detail
 /// load — the trigger that today lives only in the presenting Client's
 /// workspace push (`push_tv_workspace_content`), so a Client that keeps no
-/// shell state starts it here. A stale frame's id — no row of the library's
-/// root list, or a row that is no Series — is an ignored command.
+/// shell state starts it here. A stale frame's id — no row of the
+/// destination's presented series roots (the lead's own list, or an aggregate
+/// destination's checked members' union, change `aggregate-libraries` design
+/// D4), or a row that is no Series — is an ignored command.
 pub(in crate::gui_core::gui_library) fn select_tv_series(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -119,13 +121,7 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
         );
         return;
     }
-    let in_root = app.emby_library_level(lib_idx).is_some_and(|level| {
-        level
-            .items
-            .iter()
-            .any(|item| item.id == series_id && item.item_type == "Series")
-    });
-    if !in_root {
+    if !super::shows_projection::shows_root_holds_series(app, gui, lib_idx, series_id) {
         super::log_stale_library_item("tvSelectSeries", series_id);
         return;
     }

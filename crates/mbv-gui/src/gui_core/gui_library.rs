@@ -5,6 +5,7 @@
 //! every entry calls the existing `App` action for it. The TUI Client never
 //! calls any of them.
 
+mod aggregate;
 pub(crate) mod artist_lookup;
 mod artwork;
 mod audiobooks;
@@ -14,7 +15,8 @@ mod collection;
 mod collection_command;
 mod destination;
 pub(crate) mod emby;
-mod emby_projection;
+mod emby_aggregate;
+pub(crate) mod emby_projection;
 pub(crate) mod ensure;
 mod entry_list;
 mod favourites;
@@ -40,9 +42,12 @@ mod rows_in_view;
 mod search;
 pub(crate) mod section;
 mod shows;
+mod shows_aggregate;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
+#[cfg(test)]
+pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destinations, members};
 mod tabs;
 mod tv;
 
@@ -63,6 +68,7 @@ use self::emby::GuiEmbyFeedCollectionSite;
 pub use self::emby::GuiEmbyLibrarySelection;
 pub(crate) use self::emby::GuiEmbyRootItems;
 pub(crate) use self::emby::emby_feed_wants_target_in_set;
+use self::emby_aggregate::GuiEmbyAggregateCollectionSite;
 pub use self::emby_projection::{
     GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
 };
@@ -120,6 +126,18 @@ pub use self::search::{GuiSearchProjection, GuiSearchRow};
 #[cfg(test)]
 pub(crate) use self::shows::refetch_shows_new;
 pub(crate) use self::shows_open_loads::GuiShowsOpenInView;
+
+/// The collection selector for `target` (test seam): the dropdown's entries
+/// and checked state, as the frame builds them. The build itself stays the
+/// module's own, so a test reads the same selector the projections read.
+#[cfg(test)]
+pub(crate) fn collections_for_test(
+    app: &App,
+    gui: &crate::gui_core::gui_client_state::GuiClientState,
+    target: GuiCollectionTarget,
+) -> GuiCollections {
+    self::collection_command::collections(app, gui, target)
+}
 pub use self::shows_projection::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
     GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace,
@@ -481,7 +499,12 @@ impl GuiCore {
                 album_ids,
                 track_id,
             } => {
-                item_actions::play_gui_artist_track(&mut self.app, &album_ids, &track_id);
+                item_actions::play_gui_artist_track(
+                    &mut self.app,
+                    &self.gui,
+                    &album_ids,
+                    &track_id,
+                );
             }
             // Row 3.6 runs the menu entry the frame carried through the shared
             // context-action executor.

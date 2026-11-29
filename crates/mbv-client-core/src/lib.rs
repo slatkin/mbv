@@ -15,7 +15,7 @@ mod app;
 pub use self::app::{
     App, AppCommand, CLIENT_IDLE_CADENCE, CardImageDrain, ClientCore, ClientLifecycle,
     ClientTickHost, ClientWaker, Command, FooterPill, HomeContent, HomeEventDrain,
-    NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlaybackIntent,
+    NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin, PlaybackIntent,
     PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
     QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
     RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,

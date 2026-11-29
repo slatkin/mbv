@@ -31,7 +31,10 @@ impl App {
 
     pub fn recursive_album_search_enabled(&self, lib_idx: usize) -> bool {
         self.libs.get(lib_idx).is_some_and(|lib| {
-            recursive_album_search_eligible(&lib.library.collection_type, &self.music_levels)
+            recursive_album_search_eligible(
+                &lib.library.collection_type,
+                self.music_levels_for(lib_idx),
+            )
         })
     }
 
@@ -88,7 +91,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let levels = self.music_levels.clone();
+        let levels = self.music_levels_for_library(&library_id).to_vec();
         let tx = self.channels.lib_tx.clone();
         std::thread::spawn(move || {
             let mut fetch = |parent_id: &str, start: usize, limit: usize| {

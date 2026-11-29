@@ -41,12 +41,12 @@ use super::GuiListSort;
 use super::GuiListSortFrame;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, emby_row_source, row_art, upcoming_row_source};
+use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::hero_facts::GuiHeroFacts;
 use super::home::GuiArtShape;
 use super::library_view::GuiLibraryView;
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
-use super::request::GuiSectionRequest;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -245,6 +245,12 @@ pub struct GuiShowsProjection {
     /// destination paints in place of the All tree, with its own rows,
     /// loading flag, pick, and Hero.
     pub favourites: Option<super::favourites::GuiFavouritesProjection>,
+    /// The member-library selector (change `aggregate-libraries` design D4):
+    /// the member libraries take the role a single library's groups hold, so
+    /// an aggregate destination's All list carries their selector and a
+    /// single library carries none. The checked set narrows the union tree to
+    /// its members.
+    pub collections: Option<GuiCollections>,
 }
 
 impl GuiCore {
@@ -273,10 +279,7 @@ impl GuiCore {
         let (series, rows, selected, hero, workspace_loading, loading, favourites) = match view {
             GuiLibraryView::All => {
                 let series = self.gui_shows_series_tree(lib_idx);
-                let loading = self
-                    .app
-                    .emby_library_level(lib_idx)
-                    .is_none_or(|level| level.loading);
+                let loading = shows_list_loading(&self.app, &self.gui, lib_idx);
                 let selected = shows_default_series(&self.app, &self.gui, lib_idx);
                 let hero = selected
                     .as_ref()
@@ -300,7 +303,7 @@ impl GuiCore {
                     &self.gui,
                     GuiSortTarget::ShowsNew(lib_idx),
                 );
-                let rows = self.gui_shows_new_rows(frame.active);
+                let rows = self.gui_shows_new_rows(lib_idx, frame.active);
                 sort_frame = Some(frame);
                 let selected = self
                     .gui
@@ -310,16 +313,10 @@ impl GuiCore {
                     .or_else(|| rows.first().map(|row| row.id.clone()));
                 let hero = selected
                     .as_ref()
-                    .and_then(|id| super::shows::shows_new_item(&self.gui, id))
+                    .and_then(|id| super::shows::shows_new_item(&self.app, &self.gui, lib_idx, id))
                     .map(|item| super::shows::shows_flat_hero(&mut self.app, &item));
-                let library_id = self.app.emby_library_id(lib_idx);
-                let loading = library_id.is_some_and(|library_id| {
-                    !self
-                        .gui
-                        .shows_new
-                        .get(library_id)
-                        .is_some_and(GuiSectionRequest::is_landed)
-                });
+                let loading =
+                    super::shows_aggregate::shelf_new_loading(&self.app, &self.gui, lib_idx);
                 (Vec::new(), rows, selected, hero, false, loading, None)
             }
             GuiLibraryView::Upcoming => {
@@ -331,7 +328,7 @@ impl GuiCore {
                     .and_then(|selected| self.shows_hero(lib_idx, selected));
                 (
                     Vec::new(),
-                    self.gui_shows_upcoming_rows(),
+                    self.gui_shows_upcoming_rows(lib_idx),
                     selected,
                     hero,
                     false,
@@ -355,6 +352,7 @@ impl GuiCore {
                 Some(self.gui_favourites_projection(lib_idx)),
             ),
         };
+        let collections = self.shows_member_selector(lib_idx, view);
         let projection = GuiShowsProjection {
             view,
             loading,
@@ -366,11 +364,36 @@ impl GuiCore {
             hero,
             playing_episode_id: crate::gui_core::gui_library::marks::playing_episode_id(&self.app),
             favourites,
+            collections,
         };
         if view == GuiLibraryView::All {
             self.warm_shows_hero_neighbours(lib_idx, &projection);
         }
         projection
+    }
+
+    /// The member selector an aggregate destination's lists carry (change
+    /// `aggregate-libraries` design D4): the checked members take the role a
+    /// single library's groups hold, so the list narrows to them. `None` for a
+    /// single library, whose lists are the whole library. All, New, and
+    /// Upcoming paint it because every one of them narrows to the checked
+    /// members; a favourites view paints its own list instead.
+    fn shows_member_selector(
+        &self,
+        lib_idx: usize,
+        view: GuiLibraryView,
+    ) -> Option<GuiCollections> {
+        let scoped = matches!(
+            view,
+            GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming
+        );
+        (scoped && super::emby_aggregate::is_member_aggregate(&self.app, lib_idx)).then(|| {
+            super::collection_command::collections(
+                &self.app,
+                &self.gui,
+                GuiCollectionTarget::EmbyLibraries(lib_idx),
+            )
+        })
     }
 
     /// The New list's merged flat rows (design D9, D6): every TV library's
@@ -380,13 +403,19 @@ impl GuiCore {
     /// the item id, and the sort runs before the de-duplication, so a
     /// duplicated item keeps the row its order puts first. The split
     /// show/episode title and the provider-date gutter are the old `Latest
-    /// episodes` section's.
-    fn gui_shows_new_rows(&self, sort: GuiListSort) -> Vec<GuiShowsRow> {
+    /// episodes` section's. An aggregate destination takes only its checked
+    /// members' shelves (change `aggregate-libraries` design D4); a single
+    /// library keeps the every-library merged list it has always shown.
+    fn gui_shows_new_rows(&self, lib_idx: usize, sort: GuiListSort) -> Vec<GuiShowsRow> {
+        let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
         let mut items: Vec<EmbyItem> = self
             .gui
             .shows_new
-            .values()
-            .flat_map(GuiSectionRequest::items)
+            .iter()
+            .filter(|(library_id, _)| {
+                super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
+            })
+            .flat_map(|(_, request)| request.items())
             .cloned()
             .collect();
         if sort.is_name_sort() {
@@ -435,10 +464,19 @@ impl GuiCore {
 
     /// The Upcoming list's merged flat rows (design D9): every TV library's
     /// premieres, soonest first, with the same labels the old Home section
-    /// carried. Every row is display-only.
-    fn gui_shows_upcoming_rows(&self) -> Vec<GuiShowsRow> {
-        let mut premieres: Vec<&mbv_emby_model::UpcomingPremiere> =
-            self.app.tv_upcoming_premieres().collect();
+    /// carried. Every row is display-only. An aggregate destination takes only
+    /// its checked members' shelves, de-duplicated by premiere key (change
+    /// `aggregate-libraries` design D4); a single library keeps the
+    /// every-library merged list it has always shown.
+    fn gui_shows_upcoming_rows(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+        let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
+        let mut premieres: Vec<&mbv_emby_model::UpcomingPremiere> = match shelves.as_deref() {
+            Some(ids) => ids
+                .iter()
+                .flat_map(|library_id| self.app.tv_upcoming_rows(library_id).into_iter().flatten())
+                .collect(),
+            None => self.app.tv_upcoming_premieres().collect(),
+        };
         premieres.sort_by_cached_key(|premiere| {
             let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
             (
@@ -447,8 +485,10 @@ impl GuiCore {
                 premiere.stable_key(),
             )
         });
+        let mut seen = std::collections::HashSet::new();
         premieres
             .into_iter()
+            .filter(|premiere| shelves.is_none() || seen.insert(premiere.stable_key()))
             .map(|premiere| {
                 let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
                 let series =
@@ -479,15 +519,12 @@ impl GuiCore {
     /// its cached detail's seasons, and each season's episodes when their
     /// load has landed. The Music tree's shape over the TUI's node kinds; a
     /// series with no cached detail paints closed and expandable, and its
-    /// open asks the core to load it.
+    /// open asks the core to load it. An aggregate destination's tree is the
+    /// checked members' union in one name order (change `aggregate-libraries`
+    /// design D4), so member rows never concatenate in library order.
     fn gui_shows_series_tree(&self, lib_idx: usize) -> Vec<GuiShowsSeries> {
-        let Some(level) = self.app.emby_library_level(lib_idx) else {
-            return Vec::new();
-        };
-        level
-            .items
-            .iter()
-            .filter(|item| item.item_type == "Series")
+        shows_root_series(&self.app, &self.gui, lib_idx)
+            .into_iter()
             .map(|item| {
                 let detail = self.app.series_detail(&item.id);
                 let seasons = detail
@@ -523,35 +560,88 @@ impl GuiCore {
     }
 }
 
+/// The series roots the destination presents (change `aggregate-libraries`
+/// design D4): a single library's own root level in its server order, and an
+/// aggregate destination's checked members' roots merged into one list in the
+/// single-library name order — the effective sort name, then the stable id as
+/// the last tie-break. A member whose root has not landed contributes no row,
+/// so the union never fabricates one, and a row two members both hold is kept
+/// once. It reads only the core's library state and the destination's stored
+/// set, so it is a core function the projection, the default selection, and
+/// the destination's load site share.
+fn shows_root_series<'a>(app: &'a App, gui: &GuiClientState, lib_idx: usize) -> Vec<&'a EmbyItem> {
+    if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
+        let mut seen = std::collections::HashSet::new();
+        let mut series: Vec<&EmbyItem> = super::emby_aggregate::checked_members(app, gui, lib_idx)
+            .into_iter()
+            .filter_map(|member| app.emby_library_level(member))
+            .flat_map(|level| level.items.iter())
+            .filter(|item| item.item_type == "Series" && seen.insert(item.id.as_str()))
+            .collect();
+        super::emby_aggregate::sort_union_by_name(&mut series);
+        return series;
+    }
+    app.emby_library_level(lib_idx)
+        .map_or_else(Vec::new, |level| {
+            level
+                .items
+                .iter()
+                .filter(|item| item.item_type == "Series")
+                .collect()
+        })
+}
+
+/// Whether the destination's presented series roots hold `series_id` as a
+/// Series row (design D12; change `aggregate-libraries` design D4): the lead
+/// library's own root, or any checked member's root for an aggregate. The
+/// select command's staleness check and the default selection read it, so a
+/// series row of a non-lead member is as live as the lead's.
+pub(crate) fn shows_root_holds_series(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    series_id: &str,
+) -> bool {
+    shows_root_series(app, gui, lib_idx)
+        .iter()
+        .any(|item| item.id == series_id)
+}
+
+/// Whether the destination's series list has not landed (design D12; change
+/// `aggregate-libraries` design D4): a single library's own root level, or an
+/// aggregate destination's every checked member's root level. A checked
+/// member whose root has not landed keeps the union list loading, so its rows
+/// are never fabricated from an absent level; an unchecked member's state
+/// never holds the list back.
+fn shows_list_loading(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
+    super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .any(|member| {
+            app.emby_library_level(member)
+                .is_none_or(|level| level.loading)
+        })
+}
+
 /// The series the Shows Hero shows (design D12): the stored selection while
 /// the root list still carries it as a Series, else the root list's first
 /// series row — the Hero default, so the Hero paints as soon as the series list
 /// lands and the detail load can start for it before any select does. `None`
-/// while the root list holds no series. It reads only the core's library state
-/// and the destination's stored selection, so it is a core function the
-/// projection and the destination's load site share.
+/// while the root list holds no series. The root list is the destination's
+/// presented union (change `aggregate-libraries` design D4), so the default of
+/// an aggregate is its first series in the union's name order. It reads only
+/// the core's library state and the destination's stored selection, so it is a
+/// core function the projection and the destination's load site share.
 pub(crate) fn shows_default_series(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> Option<String> {
-    let in_root = |series_id: &str| {
-        app.emby_library_level(lib_idx).is_some_and(|level| {
-            level
-                .items
-                .iter()
-                .any(|item| item.id == series_id && item.item_type == "Series")
-        })
-    };
+    let roots = shows_root_series(app, gui, lib_idx);
     gui.tv_shows
         .get(&lib_idx)
         .and_then(|selection| selection.series_id.clone())
-        .filter(|stored| in_root(stored))
-        .or_else(|| {
-            app.emby_library_level(lib_idx)
-                .and_then(|level| level.items.iter().find(|item| item.item_type == "Series"))
-                .map(|item| item.id.clone())
-        })
+        .filter(|stored| roots.iter().any(|item| item.id == *stored))
+        .or_else(|| roots.first().map(|item| item.id.clone()))
 }
 
 /// Whether the frame path must start the Shows root load: no root level yet, or
@@ -584,41 +674,86 @@ pub(crate) fn shows_root_needs_load(app: &App, lib_idx: usize) -> bool {
 /// The Emby item a Shows play command names (design D12, D9): a New row
 /// resolves through the merged episodes; an Upcoming row resolves nothing,
 /// because it is display-only; All resolves the series, season, and Workspace
-/// episode rows. A stale command plays nothing. It reads only the core's
-/// library state and the destination's cached episodes, so it is a core
-/// function the Hero, the row art, and the play paths share.
+/// episode rows. An aggregate destination's All view resolves the row in
+/// whichever checked member's root holds it (change `aggregate-libraries`
+/// design D4), so a row of a non-lead member is as live as the lead's. A stale
+/// command plays nothing. It reads only the core's library state and the
+/// destination's cached episodes, so it is a core function the Hero, the row
+/// art, and the play paths share.
 pub(crate) fn shows_item(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
+    shows_item_member(app, gui, lib_idx, item_id).map(|(_, item)| item)
+}
+
+/// The Shows row a play or add command names, with the member library whose
+/// route the Owner's play or add resolves (change `aggregate-libraries` design
+/// D7): the row's own member for an aggregate destination, the library itself
+/// otherwise.
+pub(crate) fn shows_item_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
     match super::library_view::library_view(gui, lib_idx) {
-        GuiLibraryView::New => return super::shows::shows_new_item(gui, item_id),
+        GuiLibraryView::New => {
+            return super::shows::shows_new_item_member(app, gui, lib_idx, item_id);
+        }
         // A Favourites id resolves through the favourites store, only while
         // that library's view is Favourites (emby-favourites design D6).
         GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => {
             let library_id = app.emby_library_id(lib_idx)?;
-            return super::favourites::favourites_item(gui, library_id, item_id);
+            return super::favourites::favourites_item(gui, library_id, item_id)
+                .map(|item| (lib_idx, item));
         }
         // An Upcoming row is display-only.
         GuiLibraryView::Upcoming => return None,
         GuiLibraryView::All => {}
     }
-    let lib = app.emby_library(lib_idx)?;
-    if let Some(item) = lib
+    if let Some((member, item)) = super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .find_map(|member| nav_stack_item(app, member, item_id).map(|item| (member, item.clone())))
+    {
+        return Some((member, item));
+    }
+    // A season is a folder item the Hero's season buttons name: the shared
+    // folder play, play-next, and enqueue expand it, as they do a series.
+    let item = app.series_detail_item(item_id)?;
+    let member = series_member(app, gui, lib_idx, &item).unwrap_or(lib_idx);
+    Some((member, item))
+}
+
+/// The member library whose open levels hold the series a cached season or
+/// episode belongs to (change `aggregate-libraries` design D7): the series
+/// row the tree opened from. `None` when no member's open levels hold it.
+fn series_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item: &EmbyItem,
+) -> Option<usize> {
+    if item.series_id.is_empty() {
+        return None;
+    }
+    super::emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .find(|member| nav_stack_item(app, *member, &item.series_id).is_some())
+}
+
+/// The item `item_id` names in `lib_idx`'s open navigation levels, nearest
+/// level first (design D12): the root list and the folders opened above it.
+fn nav_stack_item<'a>(app: &'a App, lib_idx: usize, item_id: &str) -> Option<&'a EmbyItem> {
+    app.emby_library(lib_idx)?
         .nav_stack
         .iter()
         .rev()
         .find_map(|level| level.items.iter().find(|item| item.id == item_id))
-    {
-        return Some(item.clone());
-    }
-    // A season is a folder item the Hero's season buttons name: the shared
-    // folder play, play-next, and enqueue expand it, as they do a series.
-    app.series_detail_item(item_id)
 }
 
 /// The series name a New row leads with, and the key its Title sort compares

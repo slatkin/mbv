@@ -18,6 +18,9 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 const MUSIC_ID: &str = "lib-music";
 const MOVIES_ID: &str = "lib-movies";
 const TV_ID: &str = "lib-tv";
+const TV_B_ID: &str = "lib-tv-b";
+const MOVIES_B_ID: &str = "lib-movies-b";
+const MOVIES_C_ID: &str = "lib-movies-c";
 const HIPHOP: &str = "grp-hiphop";
 
 /// One destination whose refresh leaves a mark of its own (design D7, D8): the
@@ -129,6 +132,51 @@ fn plain_emby_app(http: &MockHttp) -> App {
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
     app.seed_gui_emby_roots_for_test(0, vec![item("movie-one", "Movie One", "Movie")]);
     app
+}
+
+/// An aggregate Movies destination over three member libraries, at index 0.
+fn aggregate_movies_app(http: &MockHttp) -> App {
+    let mut app = app_with_emby_client(http);
+    for (id, name) in [
+        (MOVIES_ID, "Movies"),
+        (MOVIES_B_ID, "Movies B"),
+        (MOVIES_C_ID, "Movies C"),
+    ] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "movies".into();
+        let mut tab = LibraryTab::new(library);
+        tab.nav_stack.push(level(id, Vec::new()));
+        app.push_library_for_test(tab);
+    }
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app
+}
+
+/// An aggregate Shows destination over two member libraries, at index 0.
+fn aggregate_shows_app(http: &MockHttp) -> App {
+    let mut app = app_with_emby_client(http);
+    for (id, name) in [(TV_ID, "Shows"), (TV_B_ID, "Shows B")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "tvshows".into();
+        let mut tab = LibraryTab::new(library);
+        tab.nav_stack.push(level(id, Vec::new()));
+        app.push_library_for_test(tab);
+    }
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app
+}
+
+/// Check one member of the aggregate destination at lead 0.
+fn check_member(app: &mut App, library_id: &str) {
+    apply_gui_library_command(
+        app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: library_id.to_string(),
+        },
+    );
 }
 
 /// A Shows destination whose root level exists and is empty, as a first open
@@ -304,5 +352,101 @@ fn a_shows_all_refresh_marks_the_reported_series_stale_and_no_other() {
     assert!(
         !app.series_detail_stale("series-elsewhere"),
         "a cached series the report does not name starts no load"
+    );
+}
+
+/// An aggregate plain Library refresh refetches each checked member's root
+/// store and leaves an unchecked member alone (change `aggregate-libraries`
+/// design D4): the visible union is kept current for every member it paints.
+#[test]
+fn an_aggregate_library_refresh_refetches_each_checked_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = aggregate_movies_app(&http);
+    for member in 0..3 {
+        app.seed_gui_emby_roots_for_test(member, vec![item("movie", "Movie", "Movie")]);
+    }
+    check_member(&mut app, MOVIES_B_ID);
+    check_member(&mut app, MOVIES_C_ID);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        },
+    );
+
+    assert!(
+        stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&1)),
+        "the first checked non-lead member refetches"
+    );
+    assert!(
+        stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&2)),
+        "the second checked non-lead member refetches"
+    );
+    assert!(
+        !stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&0)),
+        "the unchecked lead member does not refetch"
+    );
+}
+
+/// An aggregate Library's busy state follows a non-lead member (change
+/// `aggregate-libraries` design D4): the header spins while any checked
+/// member's refresh is in flight, even when the lead is not refreshed.
+#[test]
+fn an_aggregate_library_busy_state_follows_a_non_lead_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = aggregate_movies_app(&http);
+    app.seed_gui_emby_roots_for_test(1, vec![item("movie", "Movie", "Movie")]);
+    check_member(&mut app, MOVIES_B_ID);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        },
+    );
+
+    assert!(
+        !stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&0)),
+        "the lead member is not refreshed"
+    );
+    assert!(
+        with_stub_gui(&mut app, |core| core.gui_destination_refreshing()),
+        "the non-lead member's in-flight refresh makes the destination busy"
+    );
+}
+
+/// An aggregate Shows New refresh refetches every checked member's New shelf
+/// (change `aggregate-libraries` design D4), so the union the view paints is
+/// kept current.
+#[test]
+fn an_aggregate_shows_new_refresh_refetches_each_checked_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = aggregate_shows_app(&http);
+    stub_gui_state(|gui| {
+        gui.library_views.insert(0, GuiLibraryView::New);
+        gui.shows_new
+            .insert(TV_ID.to_string(), GuiSectionRequest::Landed(Vec::new()));
+        gui.shows_new
+            .insert(TV_B_ID.to_string(), GuiSectionRequest::Landed(Vec::new()));
+    });
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        },
+    );
+
+    assert!(
+        stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_ID)),
+        "the lead member's New shelf refetches"
+    );
+    assert!(
+        stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_B_ID)),
+        "the non-lead member's New shelf refetches"
     );
 }

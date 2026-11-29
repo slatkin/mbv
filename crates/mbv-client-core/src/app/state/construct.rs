@@ -148,6 +148,7 @@ impl App {
             hidden_libraries: init.hidden_libraries,
             library_routes: init.library_routes,
             music_levels: init.music_levels,
+            album_only_music_libraries: std::collections::HashSet::new(),
             album_indexes: std::collections::HashMap::new(),
             use_nerd_fonts: init.use_nerd_fonts,
             indicator_style: init.indicator_style,
@@ -258,6 +259,7 @@ impl App {
             queue_filter: String::new(),
             queue_filter_active: false,
             tab_reveal_requested: false,
+            navigated_library: None,
             tv_workspace_wide: std::collections::HashSet::new(),
             last_nav_at: Instant::now()
                 .checked_sub(Duration::from_secs(1))

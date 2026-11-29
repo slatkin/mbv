@@ -101,7 +101,7 @@ pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection
 pub use self::queue_surface::QueueSurfaceProjection;
 pub use self::state::app_struct::App;
 pub use self::state::library_fetch_events::LibraryFetchEvent;
-pub use self::state::playback::HomeContent;
+pub use self::state::playback::{HomeContent, PlayOrigin};
 pub use self::status_bar_projection::StatusBarProjection;
 pub(in crate::app) use self::waking_relay::spawn_waking_relay;
 #[cfg(any(test, feature = "test"))]

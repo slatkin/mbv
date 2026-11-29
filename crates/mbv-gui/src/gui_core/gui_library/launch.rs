@@ -19,12 +19,13 @@ use mbv_ui_model::tab_selection::TabSelection;
 
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::collection_command::{CollectionOp, GuiCollectionSite};
+use super::emby_aggregate::is_member_aggregate;
 use super::library_view::GuiLibraryView;
 use super::list_sort::GuiListSort;
 use super::tabs::GuiDestinationKind;
 use super::{
-    GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite, GuiMusicCollectionSite,
-    GuiPodcastsCollectionSite,
+    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
+    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
@@ -232,6 +233,9 @@ impl GuiCore {
             GuiCollectionTarget::EmbyFeed(lib_idx) => {
                 self.restore_collection_at(&GuiEmbyFeedCollectionSite(*lib_idx), entry);
             }
+            GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+                self.restore_collection_at(&GuiEmbyAggregateCollectionSite(*lib_idx), entry);
+            }
         }
     }
 
@@ -241,12 +245,17 @@ impl GuiCore {
         match self.app.active_tab() {
             TabSelection::Home => TabIdentity::Home,
             TabSelection::Feeds => TabIdentity::Feeds,
-            TabSelection::EmbyLibrary(lib_idx) => self
-                .app
-                .emby_library(lib_idx)
-                .map_or(TabIdentity::Home, |tab| {
-                    library_identity(ServiceKind::Emby, &tab.library.id)
-                }),
+            // An aggregate destination is named by its lead member's library
+            // id (design D5), so a core navigation that landed on a non-lead
+            // member still saves the destination's own identity.
+            TabSelection::EmbyLibrary(lib_idx) => {
+                let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
+                self.app
+                    .emby_library(lead)
+                    .map_or(TabIdentity::Home, |tab| {
+                        library_identity(ServiceKind::Emby, &tab.library.id)
+                    })
+            }
             TabSelection::AudiobookshelfLibrary(index) => self
                 .app
                 .audiobookshelf_library(index)
@@ -260,8 +269,9 @@ impl GuiCore {
     /// (design D9, D10), in catalog order: one entry per destination whose
     /// choice the session holds, so a destination the session never touched
     /// saves nothing and opens on All. Every dropdown reads its own site's
-    /// stored set and picks, so the four destinations share one save path. The file keeps the list shape, and each entry holds the
-    /// checked ids (an empty list is All), so the saved file is stable.
+    /// stored set and picks, so the destinations share one save path. The file
+    /// keeps the list shape, and each entry holds the checked ids (an empty
+    /// list is All), so the saved file is stable.
     fn gui_launch_collections(&self) -> Vec<GuiDestinationCollections> {
         presented_destinations(&self.app)
             .into_iter()
@@ -290,6 +300,12 @@ impl GuiCore {
                         launch_target,
                         destination,
                     ),
+                    GuiCollectionTarget::EmbyLibraries(lib_idx) => self
+                        .gui_launch_collection_entry(
+                            &GuiEmbyAggregateCollectionSite(lib_idx),
+                            launch_target,
+                            destination,
+                        ),
                 }
             })
             .collect()
@@ -317,10 +333,11 @@ impl GuiCore {
         })
     }
 
-    /// The collection dropdown a presented destination carries (design D5):
-    /// Music, Podcasts, and Feeds, and only a feed-view Emby library's
-    /// folder dropdown. A Shows, Audiobooks, or plain Emby destination has
-    /// no collection dropdown, so it saves and restores nothing.
+    /// The collection dropdown a presented destination carries (design D4,
+    /// D5): Music, Podcasts, and Feeds, a feed-view Emby library's folder
+    /// dropdown, and a non-Music aggregate's member-library dropdown. A single
+    /// Shows, Audiobooks, or plain Emby destination has no collection dropdown,
+    /// so it saves and restores nothing.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
             GuiDestinationKind::Music { lib_idx } => Some(GuiCollectionTarget::Music(lib_idx)),
@@ -333,6 +350,11 @@ impl GuiCore {
                     && self.app.is_feed_home_video_library(lib_idx) =>
             {
                 Some(GuiCollectionTarget::EmbyFeed(lib_idx))
+            }
+            GuiDestinationKind::Library { lib_idx } | GuiDestinationKind::Shows { lib_idx }
+                if is_member_aggregate(&self.app, lib_idx) =>
+            {
+                Some(GuiCollectionTarget::EmbyLibraries(lib_idx))
             }
             GuiDestinationKind::Home
             | GuiDestinationKind::Shows { .. }
@@ -514,16 +536,12 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
 /// about the presented set. It reads only the core's catalog, so it is a core
 /// function.
 pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
-    let mut presented: Vec<GuiDestinationKind> = (0..app.emby_library_count())
-        .map(|lib_idx| {
-            if app.is_grouped_music_library(lib_idx) {
-                GuiDestinationKind::Music { lib_idx }
-            } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
-                GuiDestinationKind::Shows { lib_idx }
-            } else {
-                GuiDestinationKind::Library { lib_idx }
-            }
-        })
+    // The Emby destinations are the aggregate mapping's (design D1): one kind
+    // per destination at its lead's index, so an aggregate's non-lead members
+    // present no destination of their own.
+    let mut presented: Vec<GuiDestinationKind> = super::aggregate::emby_destinations(app)
+        .into_iter()
+        .map(|destination| emby_destination_kind(app, destination.lead))
         .collect();
     // The Audiobookshelf libraries' tab positions follow the Emby ones, so
     // appending them keeps the catalog order. A library's browse kind picks its
@@ -550,6 +568,25 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
             .then_some(GuiDestinationKind::Feeds),
     );
     presented
+}
+
+/// The destination kind one Emby library's index names (design D1, D2, D12):
+/// a Grouped Music library is the Music destination, a TV library the Shows
+/// one, and every other library the plain Emby-library destination. For an
+/// aggregate, `lib_idx` is the lead member's index. The active destination's
+/// kind and the presented destinations' kinds both read this one owner, so a
+/// new kind is a compile error here rather than a silent fallback.
+pub(in crate::gui_core::gui_library) fn emby_destination_kind(
+    app: &App,
+    lib_idx: usize,
+) -> GuiDestinationKind {
+    if app.is_grouped_music_library(lib_idx) {
+        GuiDestinationKind::Music { lib_idx }
+    } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
+        GuiDestinationKind::Shows { lib_idx }
+    } else {
+        GuiDestinationKind::Library { lib_idx }
+    }
 }
 
 /// Whether an open-destination command's `position` names a destination the
@@ -597,6 +634,7 @@ fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollection
         GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
         GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
         GuiCollectionTarget::EmbyFeed(_) => GuiLaunchCollectionTarget::EmbyFeed,
+        GuiCollectionTarget::EmbyLibraries(_) => GuiLaunchCollectionTarget::Libraries,
     }
 }
 

@@ -32,7 +32,9 @@ use crate::gui_core::{
 };
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
-use super::neutral::{HERO_ENQUEUE, HERO_PLAY, SEASONS_CHOICE_ID, VIEW_CHOICE_ID};
+use super::neutral::{
+    COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, SEASONS_CHOICE_ID, VIEW_CHOICE_ID,
+};
 use super::{season_row_id, series_row_id};
 
 /// One row of the Shows list that a list act addresses: a node of the All tree,
@@ -78,7 +80,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
-        GuiListAct::Choose(id, key) => choose(lib_idx, id, key),
+        GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(lib_idx, &projection, keys)),
         // These acts run no core command: the open control's press paints the
@@ -288,19 +290,31 @@ fn header(list: &GuiShowsProjection, act: GuiListHeaderAct) -> Option<GuiLibrary
     }
 }
 
-/// A header dropdown's press (design D7): Shows' one dropdown on this list is
-/// the view selector, whose entries are the destination's own views. A choice
-/// id the destination carries no control for runs nothing, and so does a key
-/// that names no view the destination offers.
-fn choose(lib_idx: usize, id: &GuiChoiceId, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
-    if id.as_str() != VIEW_CHOICE_ID {
-        return None;
+/// A header dropdown's press (design D7; change `aggregate-libraries` design
+/// D4): the member selector toggles its member or selects All, and the view
+/// selector selects one of the destination's own views. A choice id the
+/// destination carries no control for runs nothing, and so does a key that
+/// names no view the destination offers.
+fn choose(
+    lib_idx: usize,
+    list: &GuiShowsProjection,
+    id: &GuiChoiceId,
+    key: &GuiChoiceKey,
+) -> Option<GuiLibraryCommand> {
+    match id.as_str() {
+        COLLECTIONS_CHOICE_ID => list
+            .collections
+            .as_ref()
+            .map(|collections| collections.pressed(key.as_str())),
+        VIEW_CHOICE_ID => {
+            let view = GuiLibraryView::from_key(key.as_str())?;
+            let destination = GuiDestinationKind::Shows { lib_idx };
+            GuiLibraryView::choices(destination)
+                .contains(&view)
+                .then_some(GuiLibraryCommand::LibrarySetView { lib_idx, view })
+        }
+        _ => None,
     }
-    let view = GuiLibraryView::from_key(key.as_str())?;
-    let destination = GuiDestinationKind::Shows { lib_idx };
-    GuiLibraryView::choices(destination)
-        .contains(&view)
-        .then_some(GuiLibraryCommand::LibrarySetView { lib_idx, view })
 }
 
 /// The item a row names for a command (gui-row-hover-actions design D3, D8): a

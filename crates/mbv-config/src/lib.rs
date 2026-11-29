@@ -15,8 +15,8 @@ pub(crate) use types_paths::config_dir;
 #[doc(inline)]
 pub use types_paths::{
     Config, DEFAULT_SYSTEM_DAEMON_TCP_LISTEN, DEFAULT_VIDEO_CACHE_BACK_MB,
-    DEFAULT_VIDEO_CACHE_FORWARD_MB, cache_dir, default_daemon_server_tcp_listen,
-    is_system_instance, is_valid_audio_device, state_dir,
+    DEFAULT_VIDEO_CACHE_FORWARD_MB, LibraryAggregation, cache_dir,
+    default_daemon_server_tcp_listen, is_system_instance, is_valid_audio_device, state_dir,
 };
 mod types_setup;
 #[doc(inline)]

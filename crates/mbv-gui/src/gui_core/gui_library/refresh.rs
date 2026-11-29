@@ -20,7 +20,7 @@ use mbv_client_core::App;
 
 use super::GuiDestinationKind;
 use super::library_view::{GuiLibraryView, library_view, paints_favourites};
-use super::{emby, favourites, projection, shows, shows_open_loads, store};
+use super::{emby, emby_aggregate, favourites, projection, shows, shows_open_loads, store};
 
 impl GuiCore {
     /// Store one Music in-view report (`gui-component-architecture`): the
@@ -73,9 +73,12 @@ impl GuiCore {
             Some(GuiDestinationKind::Library { lib_idx }) => {
                 if paints_favourites(&self.gui, lib_idx) {
                     favourites_refreshing(&self.app, &self.gui, lib_idx)
+                } else if self.app.is_feed_home_video_library(lib_idx) {
+                    self.gui.emby_feed_refresh_targets.contains_key(&lib_idx)
                 } else {
-                    self.gui.emby_roots_refreshing.contains(&lib_idx)
-                        || self.gui.emby_feed_refresh_targets.contains_key(&lib_idx)
+                    emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
+                        .iter()
+                        .any(|member| self.gui.emby_roots_refreshing.contains(member))
                 }
             }
             Some(GuiDestinationKind::Audiobooks { lib_idx }) => self
@@ -97,15 +100,30 @@ impl GuiCore {
 /// snapshot's fetch mark.
 fn shows_refreshing(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
     match library_view(gui, lib_idx) {
-        GuiLibraryView::All => app
-            .emby_library_level(lib_idx)
-            .is_some_and(|level| level.loading),
-        GuiLibraryView::New => app
-            .emby_library_id(lib_idx)
-            .is_some_and(|library_id| gui.shows_new_refreshing.contains(library_id)),
-        GuiLibraryView::Upcoming => app
-            .emby_library_id(lib_idx)
-            .is_some_and(|library_id| app.tv_upcoming_fetch_in_flight(library_id)),
+        GuiLibraryView::All => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_level(*member)
+                        .is_some_and(|level| level.loading)
+                })
+        }
+        GuiLibraryView::New => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_id(*member)
+                        .is_some_and(|library_id| gui.shows_new_refreshing.contains(library_id))
+                })
+        }
+        GuiLibraryView::Upcoming => {
+            emby_aggregate::scope_members(app, gui, lib_idx)
+                .iter()
+                .any(|member| {
+                    app.emby_library_id(*member)
+                        .is_some_and(|library_id| app.tv_upcoming_fetch_in_flight(library_id))
+                })
+        }
         GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => favourites_refreshing(app, gui, lib_idx),
@@ -155,7 +173,9 @@ impl GuiCore {
                     // the hidden root listing (design D7a).
                     self.refresh_gui_feed_group(lib_idx);
                 } else {
-                    emby::refetch_emby_root_items(&mut self.app, &mut self.gui, lib_idx);
+                    for member in emby_aggregate::scope_members(&self.app, &self.gui, lib_idx) {
+                        emby::refetch_emby_root_items(&mut self.app, &mut self.gui, member);
+                    }
                 }
             }
             // The Audiobookshelf destinations' root steps read the active
@@ -182,18 +202,14 @@ impl GuiCore {
     }
 }
 
-/// Refresh the Music destination (design D7): each selected group's album list,
-/// then the tracks of each open album row the window paints in view.
+/// Refresh the Music destination (design D7): each selected collection's
+/// album list — a single library's groups under the library's index, an
+/// aggregate's selected members under each member's own index and library id
+/// (change `aggregate-libraries` design D3) — then the tracks of each open
+/// album row the window paints in view.
 fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_ids: &[String]) {
-    let groups: Vec<String> = {
-        let set = projection::effective_music_set(app, gui, lib_idx);
-        projection::selected_groups(app, gui, lib_idx, &set)
-            .into_iter()
-            .map(str::to_string)
-            .collect()
-    };
-    for group_id in groups {
-        store::refetch_group_albums(app, gui, lib_idx, group_id);
+    for (store_lib, key) in projection::music_source_keys(app, gui, lib_idx) {
+        store::refetch_group_albums(app, gui, store_lib, key);
     }
     for album_id in album_ids {
         app.refetch_album_tracks(album_id.clone());
@@ -206,16 +222,24 @@ fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_
 fn refresh_shows(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     match library_view(gui, lib_idx) {
         GuiLibraryView::All => {
-            app.refresh_lib(lib_idx);
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
+                app.refresh_lib(member);
+            }
             mark_open_shows_rows_stale(app, gui, lib_idx);
             shows_open_loads::pump_shows_open_loads(app, gui);
         }
         GuiLibraryView::New => {
-            if let Some(library_id) = app.emby_library_id(lib_idx).map(str::to_string) {
-                shows::refetch_shows_new(app, gui, library_id);
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
+                if let Some(library_id) = app.emby_library_id(member).map(str::to_string) {
+                    shows::refetch_shows_new(app, gui, library_id);
+                }
             }
         }
-        GuiLibraryView::Upcoming => app.refetch_tv_upcoming_snapshot(lib_idx),
+        GuiLibraryView::Upcoming => {
+            for member in emby_aggregate::scope_members(app, gui, lib_idx) {
+                app.refetch_tv_upcoming_snapshot(member);
+            }
+        }
         GuiLibraryView::Favourites
         | GuiLibraryView::FavouriteShows
         | GuiLibraryView::FavouriteEpisodes => favourites::refetch_favourites(app, gui, lib_idx),

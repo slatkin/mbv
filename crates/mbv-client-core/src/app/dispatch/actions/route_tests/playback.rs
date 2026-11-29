@@ -37,7 +37,7 @@ fn stay_alive_single_item_play_does_not_reuse_the_previous_queue_source() {
     let mut item = make_item("Movie", "Movie");
     item.id = "movie-1".into();
 
-    app.play_item(item);
+    app.play_item(item, PlayOrigin::NavContext);
 
     assert!(matches!(
         commands
@@ -57,7 +57,7 @@ fn wholly_unplayable_play_is_deferred_before_mutating_local_state() {
     let mut item = make_item("Movie", "Movie");
     item.id = "movie-1".into();
 
-    app.play_item(item.clone());
+    app.play_item(item.clone(), PlayOrigin::NavContext);
 
     assert!(app.queue_deferrals.has_local_play());
     assert_eq!(
@@ -94,7 +94,7 @@ fn confirm_local_fall_through(app: &mut App) {
 #[test]
 fn confirmed_fall_through_keeps_the_current_home_link_connected() {
     let (mut app, home_commands) = make_home_audio_only_owner();
-    app.play_item(make_item("Movie", "Movie"));
+    app.play_item(make_item("Movie", "Movie"), PlayOrigin::NavContext);
 
     confirm_local_fall_through(&mut app);
 
@@ -118,7 +118,7 @@ fn confirmed_fall_through_reinstates_a_suspended_home_link() {
     let endpoint = mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap());
     app.switch_to_direct_remote(&session, remote, remote_rx, &endpoint);
     assert!(app.suspended_local.is_some());
-    app.play_item(make_item("Movie", "Movie"));
+    app.play_item(make_item("Movie", "Movie"), PlayOrigin::NavContext);
 
     confirm_local_fall_through(&mut app);
 
@@ -143,7 +143,7 @@ fn confirmed_local_fall_through_stops_and_detaches_remote_owner() {
         make_audio_only_remote_app_stub_with_cmd_rx(Vec::new(), make_items(1));
     let mut item = make_item("Movie", "Movie");
     item.id = "movie-1".into();
-    app.play_item(item);
+    app.play_item(item, PlayOrigin::NavContext);
 
     let _guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(connect_local_daemon);
@@ -189,7 +189,7 @@ fn accepted_fall_through_with_an_audio_only_emby_session_output_stops_and_select
     let mut item = make_item("Movie", "Movie");
     item.id = "movie-1".into();
 
-    app.play_item(item);
+    app.play_item(item, PlayOrigin::NavContext);
     assert!(
         app.queue_deferrals.has_local_play(),
         "an audio-only Emby Session output defers the video play"
@@ -221,7 +221,7 @@ fn wholly_playable_play_keeps_the_existing_play_path() {
     item.id = "song-1".into();
     item.media_type = "Audio".into();
 
-    app.play_item(item.clone());
+    app.play_item(item.clone(), PlayOrigin::NavContext);
 
     assert!(!app.queue_deferrals.has_local_play());
     let slots = command_rx

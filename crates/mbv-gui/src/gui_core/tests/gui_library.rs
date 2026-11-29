@@ -18,6 +18,11 @@ use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
+mod aggregate_music;
+mod aggregate_shows_loads;
+mod aggregate_shows_union;
+mod aggregate_union;
+mod aggregate_union_loads;
 mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
 mod branch_facts;

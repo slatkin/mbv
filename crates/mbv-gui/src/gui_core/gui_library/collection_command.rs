@@ -11,8 +11,8 @@ use mbv_config::GuiGroupPick;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::{
-    GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite, GuiMusicCollectionSite,
-    GuiPodcastsCollectionSite,
+    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
+    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -57,6 +57,14 @@ pub(in crate::gui_core::gui_library) enum CollectionRejection {
 pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The noun the destination's selector reads (design D6).
     fn noun(&self) -> GuiCollectionNoun;
+
+    /// The noun the selector reads for this catalog (design D6): the site's
+    /// fixed noun, except a Music destination whose members replace its groups
+    /// and therefore name libraries. The default keeps every other site's
+    /// noun independent of the catalog.
+    fn noun_for(&self, _app: &App) -> GuiCollectionNoun {
+        self.noun()
+    }
 
     /// The catalog the retention retains against (design D1): a key
     /// predicate over the landed catalog — `None` while the catalog has not
@@ -161,6 +169,9 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
             apply_collection_at(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), op);
         }
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+            apply_collection_at(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), op);
+        }
     }
 }
 
@@ -228,6 +239,9 @@ pub(in crate::gui_core::gui_library) fn collections(
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
             site_collections(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), target)
         }
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+            site_collections(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), target)
+        }
     }
 }
 
@@ -240,5 +254,5 @@ fn site_collections(
     target: GuiCollectionTarget,
 ) -> GuiCollections {
     let set = site.effective_set(app, gui);
-    GuiCollections::new(target, set.as_ref(), site.noun(), site.scopes(app))
+    GuiCollections::new(target, set.as_ref(), site.noun_for(app), site.scopes(app))
 }

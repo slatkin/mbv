@@ -202,15 +202,41 @@ pub(crate) enum PendingQueueAction {
     ClearQueue,
 }
 
+/// The library a play request's items were reached through
+/// (`aggregate-libraries` design D7). A Client that knows the library — an
+/// aggregate destination's member — names it, and the route follows that
+/// library, never the destination lead. A request with no library of its own
+/// resolves the route from the navigation context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayOrigin {
+    /// Resolve the route from the active navigation context.
+    NavContext,
+    /// Route by the library at this index.
+    Library(usize),
+}
+
+impl PlayOrigin {
+    /// The origin for a library that may not be known: its index when it is,
+    /// else the navigation context.
+    #[must_use]
+    pub fn from_library(library: Option<usize>) -> Self {
+        library.map_or(Self::NavContext, Self::Library)
+    }
+}
+
 /// Which queue-replacement executor runs a resolved replacement. `Pending`
 /// is the plain `execute_queue_replacement` path. `PlaylistsSidebar` runs it,
 /// then closes the Playlists sidebar and focuses the Queue so the replaced
 /// queue is visible. `Routed` carries its entry point's pre-play prep,
 /// because `play_items_routed` never replaces the playback queue itself —
 /// every routed caller does its own mutation around it, and they differ.
+/// Its second field is the library the replacement's items were reached
+/// through, when the caller knows it (`aggregate-libraries` design D7): the
+/// route follows that member library, never the destination lead. `None`
+/// keeps the nav-context route resolution.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::app) enum ReplacementExecutor {
-    Routed(RoutedReplacementPrep),
+    Routed(RoutedReplacementPrep, PlayOrigin),
     Pending,
     PlaylistsSidebar,
 }

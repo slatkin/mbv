@@ -17,6 +17,14 @@ fn wrapped_index(current: usize, delta: i64, count: usize) -> usize {
         .expect("wrapped index fits in usize")
 }
 
+/// The album-only shape an overridden library resolves to (design D3): the
+/// library's own children are the albums, so the library itself is the one
+/// implicit group.
+fn album_only_music_levels() -> &'static [String] {
+    static LEVELS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    LEVELS.get_or_init(|| vec!["album".to_string()]).as_slice()
+}
+
 /// True for the group-less configuration `levels = ["album"]`: the library's
 /// own children are the albums, so the library itself is the one implicit
 /// group (a synthetic group level above the album level).
@@ -42,19 +50,69 @@ fn is_grouped_music_path(music_levels: &[String], nav_stack: &[BrowseLevel]) -> 
 }
 
 impl App {
+    /// Treat the library with `library_id` as album-only (design D3): its
+    /// configured `music.levels` are ignored, so a `"group"` entry there
+    /// never yields a folder group and the library itself is the one
+    /// implicit group. The intent is inert until a Client calls it; the TUI
+    /// never does, so the TUI keeps the configured shape.
+    pub fn set_library_music_album_only(&mut self, library_id: &str) {
+        self.album_only_music_libraries
+            .insert(library_id.to_string());
+    }
+
+    /// Stop treating the library with `library_id` as album-only (design D3):
+    /// the override a Client applied ends, and the library keeps its
+    /// configured shape again. The intent is inert until a Client calls it;
+    /// the TUI never does, so the TUI keeps the configured shape.
+    pub fn clear_library_music_album_only(&mut self, library_id: &str) {
+        self.album_only_music_libraries.remove(library_id);
+    }
+
+    /// The music shape `lib_idx` browses by (design D3): the album-only shape
+    /// when a Client overrode this library, else the configured shape. Every
+    /// grouped-music predicate and depth read resolves through this one
+    /// helper, so an override applies to the whole shape, never part of it.
+    pub(in crate::app) fn music_levels_for(&self, lib_idx: usize) -> &[String] {
+        let album_only = self.libs.get(lib_idx).is_some_and(|lib| {
+            self.album_only_music_libraries
+                .contains(lib.library.id.as_str())
+        });
+        if album_only {
+            album_only_music_levels()
+        } else {
+            self.music_levels.as_slice()
+        }
+    }
+
+    /// The resolved music shape for the library with `library_id`, for call
+    /// sites that hold the ID rather than the index (the album-index build
+    /// path). An unknown ID has no override, so it resolves to the configured
+    /// shape, as an out-of-range index does.
+    pub(in crate::app) fn music_levels_for_library(&self, library_id: &str) -> &[String] {
+        match self
+            .libs
+            .iter()
+            .position(|lib| lib.library.id == library_id)
+        {
+            Some(lib_idx) => self.music_levels_for(lib_idx),
+            None => self.music_levels.as_slice(),
+        }
+    }
+
     /// True when mbv should show the combined music group view:
     /// a group-selector bar at top with the album list below.
-    /// Activated when `music.levels` starts with `"group"` and the nav stack
-    /// has a group level plus an album level above it.
+    /// Activated when the library's resolved `music.levels` starts with
+    /// `"group"` and the nav stack has a group level plus an album level above
+    /// it, or when the resolved shape is album-only.
     pub fn is_grouped_music_library(&self, lib_idx: usize) -> bool {
-        self.libs
-            .get(lib_idx)
-            .is_some_and(|lib| lib.library.collection_type == "music")
-            && (self
-                .music_levels
-                .first()
-                .is_some_and(|level| level == "group")
-                || is_implicit_group_levels(&self.music_levels))
+        let Some(lib) = self.libs.get(lib_idx) else {
+            return false;
+        };
+        if lib.library.collection_type != "music" {
+            return false;
+        }
+        let levels = self.music_levels_for(lib_idx);
+        levels.first().is_some_and(|level| level == "group") || is_implicit_group_levels(levels)
     }
 
     /// The synthetic group item an implicit-group library (`levels =
@@ -63,16 +121,17 @@ impl App {
     /// the recursive artist fill) addresses the library's own children.
     pub(in crate::app) fn implicit_music_group(&self, lib_idx: usize) -> Option<EmbyItem> {
         let lib = self.libs.get(lib_idx)?;
-        (lib.library.collection_type == "music" && is_implicit_group_levels(&self.music_levels))
-            .then(|| {
-                let mut group = EmbyItem::folder(
-                    lib.library.id.clone(),
-                    lib.library.display_name(),
-                    String::new(),
-                );
-                group.item_type = "Folder".into();
-                group
-            })
+        (lib.library.collection_type == "music"
+            && is_implicit_group_levels(self.music_levels_for(lib_idx)))
+        .then(|| {
+            let mut group = EmbyItem::folder(
+                lib.library.id.clone(),
+                lib.library.display_name(),
+                String::new(),
+            );
+            group.item_type = "Folder".into();
+            group
+        })
     }
 
     /// Replaces an implicit-group library's root level with its one synthetic
@@ -103,15 +162,15 @@ impl App {
         if !self.is_grouped_music_library(lib_idx) {
             return false;
         }
-        let lib = &self.libs[lib_idx];
-        is_grouped_music_path(&self.music_levels, &lib.nav_stack)
+        let levels = self.music_levels_for(lib_idx);
+        is_grouped_music_path(levels, &self.libs[lib_idx].nav_stack)
     }
 
     /// D7: validate a prepared recursive-album landing before its drain
     /// commits anything. The target library must still exist and the prepared
-    /// stack must reproduce the configured `music.levels` album shape through
-    /// the shared `is_grouped_music_path` gate used by the view and landing
-    /// validation. A
+    /// stack must reproduce the library's resolved `music.levels` album shape
+    /// through the shared `is_grouped_music_path` gate used by the view and
+    /// landing validation. A
     /// miss is a rejected apply: the caller flashes the library error and
     /// leaves the active tab, nav stack, saved Library position, and
     /// retained-owner selection unchanged.
@@ -125,25 +184,25 @@ impl App {
                 "Could not build the configured music path for '{library_id}'"
             ))
         };
-        let lib = self
+        let Some(lib_idx) = self
             .libs
             .iter()
-            .find(|lib| lib.library.id == library_id)
-            .ok_or_else(|| {
-                mbv_ui_model::UiModelError::operation(format!(
-                    "Could not find library {library_id}"
-                ))
-            })?;
-        if self.music_levels.is_empty()
-            || self.music_levels.last().map(String::as_str) != Some("album")
-        {
+            .position(|lib| lib.library.id == library_id)
+        else {
+            return Err(mbv_ui_model::UiModelError::operation(format!(
+                "Could not find library {library_id}"
+            )));
+        };
+        let lib = &self.libs[lib_idx];
+        let levels = self.music_levels_for(lib_idx);
+        if levels.is_empty() || levels.last().map(String::as_str) != Some("album") {
             return Err(mbv_ui_model::UiModelError::operation(
                 "Could not resolve the configured music album level",
             ));
         }
-        if nav_stack.len() != grouped_music_depth(&self.music_levels)
+        if nav_stack.len() != grouped_music_depth(levels)
             || lib.library.collection_type != "music"
-            || !is_grouped_music_path(&self.music_levels, nav_stack)
+            || !is_grouped_music_path(levels, nav_stack)
         {
             return Err(could_not_build());
         }

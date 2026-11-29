@@ -24,6 +24,33 @@ fn parse_music_levels_missing_defaults_empty() {
     );
 }
 
+#[test]
+fn parse_library_aggregation_defaults_when_section_absent() {
+    let toml = "[server]\nurl = \"http://host\"";
+    let music = parse_config(toml).unwrap().aggregation_for("music");
+    assert!(music.aggregate_libraries, "aggregation defaults on");
+    assert_eq!(music.aggregate_name, None);
+}
+
+#[test]
+fn parse_library_aggregation_reads_a_set_value() {
+    let toml = r#"
+[server]
+url = "http://host"
+[library.movies]
+aggregate_libraries = false
+aggregate_name = "Films"
+"#;
+    let cfg = parse_config(toml).unwrap();
+    let movies = cfg.aggregation_for("movies");
+    assert!(!movies.aggregate_libraries);
+    assert_eq!(movies.aggregate_name.as_deref(), Some("Films"));
+    assert!(
+        cfg.aggregation_for("music").aggregate_libraries,
+        "an unset type keeps the default"
+    );
+}
+
 // always_play_next and start_on_queue live in [queue].
 #[test]
 fn parse_always_play_next_in_wrong_section_is_ignored() {

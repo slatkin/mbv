@@ -184,18 +184,49 @@ fn start_shows_new_fetch(app: &App, client: mbv_emby::EmbyClient, library_id: St
     });
 }
 
-/// The Emby item a New row names (design D9): the merged per-library episodes
-/// hold the stable item id, so a select names the same item the projection
-/// painted.
+/// The Emby item a New row names (design D9; change `aggregate-libraries`
+/// design D4): the merged per-library episodes hold the stable item id, so a
+/// select names the same item the projection painted. An aggregate
+/// destination resolves only its checked members' shelves, so a row the
+/// checked set filtered out never resolves as current; a single library keeps
+/// the every-library merged list it has always resolved through.
 pub(in crate::gui_core::gui_library) fn shows_new_item(
+    app: &App,
     gui: &GuiClientState,
+    lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
+    shows_new_item_member(app, gui, lib_idx, item_id).map(|(_, item)| item)
+}
+
+/// The New row a play or add command names, with the member library whose
+/// shelf holds it (change `aggregate-libraries` design D7): the row's own
+/// member, not the aggregate destination's lead, is the route origin.
+pub(in crate::gui_core::gui_library) fn shows_new_item_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
+    let shelves = super::shows_aggregate::shelf_library_ids(app, gui, lib_idx);
     gui.shows_new
-        .values()
-        .flat_map(GuiSectionRequest::items)
-        .find(|item| item.id == item_id)
-        .cloned()
+        .iter()
+        .filter(|(library_id, _)| {
+            super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
+        })
+        .find_map(|(library_id, request)| {
+            let item = request
+                .items()
+                .iter()
+                .find(|item| item.id == item_id)?
+                .clone();
+            Some((library_index_of(app, library_id).unwrap_or(lib_idx), item))
+        })
+}
+
+/// The Emby library index whose stable id is `library_id`.
+fn library_index_of(app: &App, library_id: &str) -> Option<usize> {
+    (0..app.emby_libraries().len()).find(|index| app.emby_library_id(*index) == Some(library_id))
 }
 
 /// The single flat row's Hero facts (design D9; gui-hero-design-polish
@@ -264,7 +295,7 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
             super::tv::select_tv_series(app, gui, lib_idx, row);
         }
         GuiLibraryView::New => {
-            if shows_new_item(gui, row).is_some() {
+            if shows_new_item(app, gui, lib_idx, row).is_some() {
                 app.stamp_navigation();
                 gui.shows_flat_selection = Some(row.to_owned());
             } else {
@@ -287,29 +318,33 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
 }
 
 /// Play the Shows episode a command names (design D12): the shared library play
-/// path, whose admission and route checks are the Owner's queue's own. An
-/// Upcoming row plays nothing and a stale id plays nothing.
+/// path, whose admission and route checks are the Owner's queue's own. The
+/// row's own member library, not the aggregate destination's lead, is the
+/// route origin (`aggregate-libraries` design D7). An Upcoming row plays
+/// nothing and a stale id plays nothing.
 pub(in crate::gui_core::gui_library) fn play_shows_item(
     app: &mut App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
 ) {
-    match super::shows_projection::shows_item(app, gui, lib_idx, item_id) {
-        Some(item) => app.play_or_activate_lib_item(lib_idx, item),
+    match super::shows_projection::shows_item_member(app, gui, lib_idx, item_id) {
+        Some((member, item)) => app.play_or_activate_lib_item(member, item),
         None => super::log_stale_library_item("showsPlay", item_id),
     }
 }
 
-/// Add the Shows episode to the queue (design D12): the shared add path.
+/// Add the Shows episode to the queue (design D12): the shared add path,
+/// routed from the row's own member library (change `aggregate-libraries`
+/// design D7).
 pub(in crate::gui_core::gui_library) fn enqueue_shows_item(
     app: &mut App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
 ) {
-    match super::shows_projection::shows_item(app, gui, lib_idx, item_id) {
-        Some(item) => app.enqueue_lib_item(lib_idx, item),
+    match super::shows_projection::shows_item_member(app, gui, lib_idx, item_id) {
+        Some((member, item)) => app.enqueue_lib_item(member, item),
         None => super::log_stale_library_item("showsQueue", item_id),
     }
 }

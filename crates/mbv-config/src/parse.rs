@@ -1,8 +1,8 @@
 use super::{
     AudiobookshelfSetup, Config, ConfigError, DEFAULT_VIDEO_CACHE_BACK_MB,
-    DEFAULT_VIDEO_CACHE_FORWARD_MB, EmbySetup, FeedKind, FeedSubscription, PANEL_WIDTH_MIN,
-    PanelAccentColor, PanelConfig, PanelSide, config_path, default_audio_pipe_path,
-    default_daemon_server_tcp_listen, is_valid_audio_device,
+    DEFAULT_VIDEO_CACHE_FORWARD_MB, EmbySetup, FeedKind, FeedSubscription, LibraryAggregation,
+    PANEL_WIDTH_MIN, PanelAccentColor, PanelConfig, PanelSide, config_path,
+    default_audio_pipe_path, default_daemon_server_tcp_listen, is_valid_audio_device,
 };
 use std::num::NonZeroU16;
 
@@ -28,6 +28,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let display = parse_display_section(doc.get("display"));
     let mbvd = parse_mbvd_section(doc.get("mbvd"));
     let library = parse_library_section(doc.get("library"));
+    let library_aggregation = parse_library_aggregation(doc.get("library"));
     let idle_feed = parse_idle_feed_section(doc.get("idle_feed"));
     let panel = parse_panel_section(doc.get("panel"));
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
@@ -84,6 +85,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         audio_lang: playback.audio_lang,
         my_languages: playback.my_languages,
         feed_view_libraries: library.feed_view_libraries,
+        library_aggregation,
         library_routes,
         progress_interval_secs: session.progress_interval_secs,
         quit_timeout_secs: session.quit_timeout_secs,
@@ -552,6 +554,39 @@ fn parse_library_section(library: Option<&toml::Value>) -> LibrarySettings {
             })
             .unwrap_or_default(),
     }
+}
+
+/// Per-type aggregation settings from the `[library.<type>]` sub-tables.
+/// Every sub-table is a collection-type section (`music` also carries
+/// `levels`); a non-table value or an unreadable setting keeps the default.
+fn parse_library_aggregation(
+    library: Option<&toml::Value>,
+) -> std::collections::BTreeMap<String, LibraryAggregation> {
+    library
+        .and_then(toml::Value::as_table)
+        .map(|table| {
+            table
+                .iter()
+                .filter_map(|(collection_type, section)| {
+                    let section = section.as_table()?;
+                    Some((
+                        collection_type.clone(),
+                        LibraryAggregation {
+                            aggregate_libraries: section
+                                .get("aggregate_libraries")
+                                .and_then(toml::Value::as_bool)
+                                .unwrap_or(true),
+                            aggregate_name: section
+                                .get("aggregate_name")
+                                .and_then(toml::Value::as_str)
+                                .filter(|name| !name.is_empty())
+                                .map(String::from),
+                        },
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 struct IdleFeedSettings {

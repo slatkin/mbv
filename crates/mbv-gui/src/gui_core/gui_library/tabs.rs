@@ -130,10 +130,9 @@ impl GuiCore {
     /// as the window's open-destination command does.
     pub(crate) fn step_gui_library_tab(&mut self, step: isize) {
         let positions = presented_tab_positions(&self.app);
-        let current = self
-            .app
-            .active_tab()
-            .to_position_with_counts(self.app.emby_library_count(), self.app.feeds_tab_pos());
+        let current = active_destination(&self.app)
+            .and_then(|kind| destination_position(&self.app, kind))
+            .unwrap_or(0);
         let index = positions
             .iter()
             .position(|position| *position == current)
@@ -142,6 +141,37 @@ impl GuiCore {
         let index = isize::try_from(index).unwrap_or(0);
         let next = usize::try_from((index + step).rem_euclid(len)).unwrap_or(0);
         self.open_gui_library_position(positions[next]);
+    }
+
+    /// Land the active tab on a presented destination when the library it
+    /// names left the mapping (change `aggregate-libraries` design D2): a
+    /// hidden library presents no destination, so its tab names no destination
+    /// and the Library section would present nothing at all. The tab moves
+    /// through the one open step to the first presented tab position at or
+    /// after the hidden library's own position — the last presented one when
+    /// none sits after it, and Home when nothing is presented — so the tab
+    /// keeps its position wherever a destination still takes it. A tab that
+    /// names no Emby library, or an Emby library the mapping still presents,
+    /// is left alone.
+    pub(crate) fn land_unpresented_active_library(&mut self) {
+        let Some(lib_idx) = self.app.active_emby_library_index() else {
+            return;
+        };
+        if self.app.emby_library(lib_idx).is_none()
+            || super::aggregate::destination_of(&self.app, lib_idx).is_some()
+        {
+            return;
+        }
+        let position = TabSelection::EmbyLibrary(lib_idx)
+            .to_position_with_counts(self.app.emby_library_count(), self.app.feeds_tab_pos());
+        let presented = presented_tab_positions(&self.app);
+        let landing = presented
+            .iter()
+            .copied()
+            .find(|presented| *presented >= position)
+            .or_else(|| presented.last().copied())
+            .unwrap_or_default();
+        self.open_gui_library_position(landing);
     }
 }
 
@@ -156,13 +186,11 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
         // subscription set the session emptied presents no destination.
         TabSelection::Feeds if app.has_feeds_subscriptions() => Some(GuiDestinationKind::Feeds),
         TabSelection::EmbyLibrary(lib_idx) if lib_idx < app.emby_library_count() => {
-            if app.is_grouped_music_library(lib_idx) {
-                Some(GuiDestinationKind::Music { lib_idx })
-            } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
-                Some(GuiDestinationKind::Shows { lib_idx })
-            } else {
-                Some(GuiDestinationKind::Library { lib_idx })
-            }
+            // A member library resolves to its destination's lead (design D1),
+            // so an aggregate's non-lead member is the aggregate destination
+            // and never a destination of its own.
+            let lead = super::aggregate::destination_of(app, lib_idx)?;
+            Some(super::launch::emby_destination_kind(app, lead))
         }
         TabSelection::AudiobookshelfLibrary(index)
             if index < app.audiobookshelf_libraries().len() =>
@@ -236,9 +264,10 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
         }
         GuiDestinationKind::Music { lib_idx }
         | GuiDestinationKind::Shows { lib_idx }
-        | GuiDestinationKind::Library { lib_idx } => {
-            Some(app.emby_library_name(lib_idx)?.to_string())
-        }
+        | GuiDestinationKind::Library { lib_idx } => super::aggregate::emby_destinations(app)
+            .into_iter()
+            .find(|destination| destination.lead == lib_idx)
+            .map(|destination| destination.label),
     }
 }
 

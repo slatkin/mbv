@@ -1,0 +1,261 @@
+//! Tests of a non-Music aggregate destination's union list (change
+//! `aggregate-libraries` design D3, D4; the spec's "Other collection types
+//! combine member libraries"): the checked members' loaded root items form
+//! one list in the destination's sort, checking a member narrows it, a member
+//! that has not landed contributes no row, and a selected row resolves in the
+//! member that owns it. The root stores are seeded directly, so no fetch
+//! leaves the process.
+
+use super::*;
+
+/// A stub `App` whose catalog holds two Movies libraries, with the first as
+/// the active destination's lead: the members the aggregate destination
+/// presents.
+fn app_with_movie_members() -> App {
+    let mut app = make_app_stub();
+    for (id, name) in [("lib-a", "First"), ("lib-b", "Second")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.to_string();
+        library.collection_type = "movies".to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app
+}
+
+/// One movie row of a member's root list.
+fn movie(id: &str, name: &str) -> EmbyItem {
+    let mut item = make_item(name, "Movie");
+    item.id = id.to_string();
+    item
+}
+
+/// The rows' stable ids, in paint order.
+fn row_ids(projection: &crate::gui_core::GuiEmbyProjection) -> Vec<&str> {
+    projection.rows.iter().map(|row| row.id.as_str()).collect()
+}
+
+/// Under All, the union is both members' root rows in one list ordered by the
+/// destination's Title sort, and the header carries the member selector.
+#[test]
+fn two_movie_members_aggregate_into_one_sorted_union() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta"), movie("m-d", "Delta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha"), movie("m-c", "Charlie")]);
+
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-a", "m-b", "m-c", "m-d"],
+        "the union is one list in title order"
+    );
+    assert!(!projection.loading && !projection.failed);
+    let collections = projection
+        .collections
+        .expect("the aggregate destination carries the member selector");
+    assert_eq!(collections.target, GuiCollectionTarget::EmbyLibraries(0));
+    assert!(collections.all, "the aggregate starts on All");
+}
+
+/// Checking one member narrows the union to that member's rows.
+#[test]
+fn checking_one_member_narrows_the_union() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-b".to_string(),
+        },
+    );
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-a"],
+        "only the checked member's rows remain"
+    );
+}
+
+/// A checked member whose list has not landed contributes no fabricated row
+/// and keeps the union loading.
+#[test]
+fn a_not_yet_loaded_member_contributes_no_rows() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(
+        row_ids(&projection),
+        ["m-b"],
+        "the landed member's rows are the whole union"
+    );
+    assert!(
+        projection.loading,
+        "the landing member keeps the union loading"
+    );
+}
+
+/// A stub `App` whose feed-view library is active with one folder and the All
+/// group's items, as a landed feed fetch leaves it.
+fn app_with_feed_group() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("YouTube", "CollectionFolder");
+    library.id = "lib-feed".to_string();
+    library.collection_type = "homevideos".to_string();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
+    let mut folder = make_item("Channel 1", "Folder");
+    folder.id = "folder-1".to_string();
+    folder.is_folder = true;
+    app.edit_library_for_test(0, |library| {
+        library
+            .nav_stack
+            .push(super::level("lib-feed", "YouTube", vec![folder]));
+        library.feed_home_video = Some(FeedHomeVideoState {
+            items: [(FeedHomeVideoSelection::All, vec![movie("vid-1", "Clip")])]
+                .into_iter()
+                .collect(),
+            ..FeedHomeVideoState::default()
+        });
+    });
+    app
+}
+
+/// An aggregate destination's header paints the ordinary view dropdown and,
+/// beside it, the member selector without the feed-group Favourites entry.
+#[test]
+fn an_aggregate_header_paints_the_view_and_member_selectors() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate paints its section");
+    let choices = &section.list.header.choices;
+
+    assert_eq!(
+        choices
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["view", "collections"],
+        "the aggregate paints the view dropdown and its member selector"
+    );
+    let members = &choices[1];
+    assert_eq!(
+        members
+            .entries
+            .iter()
+            .map(|entry| entry.key.as_str())
+            .collect::<Vec<_>>(),
+        [ALL_KEY, "lib-a", "lib-b"],
+        "the selector lists the All row then the member libraries"
+    );
+    assert!(
+        members
+            .entries
+            .iter()
+            .all(|entry| entry.key.as_str() != GuiLibraryView::Favourites.key()),
+        "the member selector carries no Favourites row"
+    );
+}
+
+/// The feed-group mode keeps its one combined dropdown, with the Favourites
+/// entry beside the folders.
+#[test]
+fn a_feed_group_header_paints_one_combined_selector() {
+    let mut app = app_with_feed_group();
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the feed group paints its section");
+    let choices = &section.list.header.choices;
+
+    assert_eq!(choices.len(), 1, "the feed group paints one dropdown");
+    assert_eq!(choices[0].id.as_str(), "collections");
+    assert!(
+        choices[0]
+            .entries
+            .iter()
+            .any(|entry| entry.key.as_str() == GuiLibraryView::Favourites.key()),
+        "the combined dropdown still offers Favourites"
+    );
+}
+
+/// A selected row from a non-lead member is kept and resolves its Hero in the
+/// member that owns it.
+#[test]
+fn a_selected_row_resolves_in_its_owning_member() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Select,
+            id: "m-a".to_string(),
+        },
+    );
+    let projection = gui_emby_projection(&mut app, 0);
+
+    assert_eq!(projection.selected.as_deref(), Some("m-a"));
+    assert_eq!(
+        projection.hero.map(|hero| hero.title),
+        Some("Alpha".to_string()),
+        "the Hero comes from the member that owns the row"
+    );
+}
+
+/// A union row resolves in the member that holds it, so the play and add
+/// paths pass that member as the route origin rather than the destination's
+/// lead (change `aggregate-libraries` "Playback routes follow the item's own
+/// library").
+#[test]
+fn a_union_row_resolves_in_its_own_member_library() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    let resolved = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::emby_projection::emby_item_member(&app, gui, 0, "m-a")
+    });
+
+    assert_eq!(
+        resolved.map(|(member, item)| (member, item.id)),
+        Some((1, "m-a".to_string())),
+        "the second member's row resolves that member, not the lead"
+    );
+}
+
+/// A core navigation that lands on the second member of a non-Music aggregate
+/// checks only that member in the destination's selector (change
+/// `aggregate-libraries` design D6, task 4.2).
+#[test]
+fn navigation_to_the_second_member_checks_only_that_member() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_movie_members();
+    app.land_navigation_for_test(1);
+
+    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .emby_library_sets
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        Some(GuiCollectionSet::Checked(vec!["lib-b".to_string()])),
+        "the navigated member is the aggregate's stored selection"
+    );
+}

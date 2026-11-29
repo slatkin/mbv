@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep};
 use mbv_emby_model::EmbyItem;
@@ -66,6 +67,28 @@ impl App {
     ///
     /// Panics when the Emby client lock is poisoned.
     pub fn play_music_albums(&mut self, albums: Vec<EmbyItem>, shuffle: bool) {
+        self.play_music_albums_routed(albums, shuffle, PlayOrigin::NavContext);
+    }
+
+    /// [`App::play_music_albums`] for an aggregate destination
+    /// (`aggregate-libraries` design D7): `lib_idx` is the member library the
+    /// sequence's first album belongs to, so the album fan-out takes that
+    /// member's route, never the destination lead's.
+    pub fn play_music_albums_in_library(
+        &mut self,
+        lib_idx: usize,
+        albums: Vec<EmbyItem>,
+        shuffle: bool,
+    ) {
+        self.play_music_albums_routed(albums, shuffle, PlayOrigin::Library(lib_idx));
+    }
+
+    fn play_music_albums_routed(
+        &mut self,
+        albums: Vec<EmbyItem>,
+        shuffle: bool,
+        origin_lib: PlayOrigin,
+    ) {
         let Some(client) = self.emby_client() else {
             self.flash(
                 "Emby is unavailable".into(),
@@ -118,7 +141,7 @@ impl App {
         };
         self.request_queue_replacement(
             action,
-            ReplacementExecutor::Routed(RoutedReplacementPrep::MusicAlbums),
+            ReplacementExecutor::Routed(RoutedReplacementPrep::MusicAlbums, origin_lib),
         );
     }
 
@@ -136,14 +159,19 @@ impl App {
         } else {
             mbv_queue::QueueSource::Album
         };
-        self.play_items_routed(tracks, 0, source);
+        self.play_items_routed(tracks, 0, source, PlayOrigin::NavContext);
     }
 
     /// `collection_type` is the source library's Emby collection type; it
     /// labels the replacement with `QueueSource::Collection`. The source is
     /// set inside the action the executor carries, never here.
-    pub(in crate::app) fn play_folder(&mut self, folder_id: &str, collection_type: String) {
-        self.play_folder_gated(folder_id, collection_type);
+    pub(in crate::app) fn play_folder(
+        &mut self,
+        folder_id: &str,
+        collection_type: String,
+        origin_lib: PlayOrigin,
+    ) {
+        self.play_folder_gated(folder_id, collection_type, origin_lib);
     }
 
     /// The folder play every Client runs (add-gui-library-panel): the
@@ -153,7 +181,12 @@ impl App {
     /// # Panics
     ///
     /// Panics when the Emby client lock is poisoned.
-    pub fn play_folder_gated(&mut self, folder_id: &str, collection_type: String) {
+    pub fn play_folder_gated(
+        &mut self,
+        folder_id: &str,
+        collection_type: String,
+        origin_lib: PlayOrigin,
+    ) {
         let Some(client) = self.emby_client() else {
             self.flash(
                 "Emby is unavailable".into(),
@@ -178,7 +211,7 @@ impl App {
                 };
                 self.request_queue_replacement(
                     action,
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::Folder),
+                    ReplacementExecutor::Routed(RoutedReplacementPrep::Folder, origin_lib),
                 );
             }
             Err(e) => {
@@ -242,7 +275,10 @@ impl App {
                         start_idx: 0,
                         source: mbv_queue::QueueSource::Shuffle,
                     },
-                    ReplacementExecutor::Routed(RoutedReplacementPrep::ShuffleFolder),
+                    ReplacementExecutor::Routed(
+                        RoutedReplacementPrep::ShuffleFolder,
+                        PlayOrigin::Library(lib_idx),
+                    ),
                 );
             }
             Err(e) => {

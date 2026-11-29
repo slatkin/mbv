@@ -1089,11 +1089,14 @@ refresh paints the same part (design D2). A press on Expand all opens every
 painted top-level parent row — every artist in Music, every series in
 Shows — and Collapse all closes every open parent row; both change only the
 window's open-node state and send no command (design D4). Music,
-Podcasts, Feeds, and an Emby feed-group library paint their collection
-dropdown on the header line, over the shared `LibraryDropdown` presentation;
-Shows paints its single-choice view dropdown over the same presentation (no
-filter strip). A plain Emby, Audiobooks, or Home destination paints no
-dropdown. Every flat list that carries a sort frame paints the sort control
+Podcasts, Feeds, an Emby feed-group library, and a non-Music aggregate
+destination paint their collection dropdown on the header line, over the
+shared `LibraryDropdown` presentation — an aggregate's collections are its
+member libraries (change `aggregate-libraries` design D4); Shows paints its
+single-choice view dropdown over the same presentation (no filter strip), and
+an aggregate Shows destination paints its member selector beside that view
+dropdown. A single-library Emby, Audiobooks, or Home destination paints no
+collection dropdown. Every flat list that carries a sort frame paints the sort control
 last on that line (gui-flat-list-sort design D7): one single-choice
 segmented control over the frame's choices and its active sort, pointer-only
 and binding no key. The panel also
@@ -1121,13 +1124,16 @@ all when the remainder is empty — the live finding that a Music album's
 menu repeated the buttons and offered nothing new.
 
 The collection dropdown is one component for every destination that has
-collections (gui-collection-dropdown design D6): Music, Podcasts, Feeds, and
-an Emby library in feed-group mode paint it, and no other destination does.
+collections (gui-collection-dropdown design D6; change `aggregate-libraries`
+design D4): Music, Podcasts, Feeds, an Emby library in feed-group mode, and a
+non-Music aggregate destination paint it — the aggregate's member libraries
+are its collections — and no other destination does.
 Every non-music Emby destination paints a separate single-choice view dropdown through
 the same prop-driven dropdown presentation — All, New, Upcoming, Favourite
 Shows, and Favourite Episodes on Shows, All and Favourites on every plain
 library (emby-favourites design D5, D9)
-— and it is not a collection filter and adds no key. A Grouped Music
+— and an aggregate destination paints its member selector beside it. It is
+not a collection filter and adds no key. A Grouped Music
 destination is excluded from favourites everywhere (design D11): its header
 paints no view dropdown, so the collection dropdown is its only one. A
 feed-group
@@ -1247,12 +1253,14 @@ sends with no press behind it.
 
 The collection commands serve every destination that has a dropdown, and
 their `target` is a `GuiCollectionTarget`: the Grouped Music library, a
-Podcasts library, or a feed-group Emby library at its catalog index, or the
-Feeds tab. `collectionToggle` checks or unchecks the collection whose stable
+Podcasts library, a feed-group Emby library, or a non-Music aggregate
+destination at its lead library index, or the Feeds tab. An aggregate's `key`
+names a member library's stable id, as a Grouped Music target's names a group
+id. `collectionToggle` checks or unchecks the collection whose stable
 Service id `key` names, and a selection that ends with none checked falls
 back to All, and `collectionAll` selects All. Each command stores the
 selection and then starts the loads the new selection needs through the
-destination's own loaders, so one dictionary of two commands serves all four
+destination's own loaders, so one dictionary of two commands serves all five
 destinations. A `key` the destination's catalog no longer holds, or a target
 that names no presented destination, logs and changes nothing.
 

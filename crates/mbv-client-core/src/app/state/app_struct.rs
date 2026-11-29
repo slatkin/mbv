@@ -210,6 +210,14 @@ pub struct App {
     /// lookup -- see `mbv_remote_player::resolve_library_route`.
     pub(in crate::app) library_routes: std::collections::BTreeMap<String, String>,
     pub(in crate::app) music_levels: Vec<String>,
+    /// The libraries whose music shape a Client overrides to album-only
+    /// (aggregate destination design D3), by library ID. A listed library
+    /// ignores a `"group"` entry in `music_levels` and browses as the
+    /// implicit-group album-only shape; an unlisted library keeps the
+    /// configured shape. Empty until a Client calls
+    /// `App::set_library_music_album_only`, so the TUI never sees an
+    /// override.
+    pub(in crate::app) album_only_music_libraries: std::collections::HashSet<String>,
     pub(in crate::app) album_indexes: std::collections::HashMap<String, AlbumIndexState>,
     /// The left panel column of the last composed frame, as a neutral
     /// rectangle (design D13 Rule B). The TUI shell owns its layout record;
@@ -482,6 +490,11 @@ pub struct App {
     /// shell runs its reveal rule after every update step and tick drain and
     /// clears this. The GUI ignores it, since it has its own tab strip.
     pub(in crate::app) tab_reveal_requested: bool,
+    /// The library a navigation to an item landed on and switched the tab to,
+    /// until a Client takes it with `App::take_navigated_library`. A Client
+    /// that maps libraries to its own destinations reads it once to present
+    /// the item's own library.
+    pub(in crate::app) navigated_library: Option<usize>,
     /// Emby libraries whose Wide TV series Workspace the Client last painted
     /// wide. The breakpoint is terminal geometry, so only a Client computes
     /// it; this set is the Client's write-back, and the core reads it for the

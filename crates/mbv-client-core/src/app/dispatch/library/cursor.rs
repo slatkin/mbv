@@ -16,7 +16,8 @@ impl App {
         if lib.library.collection_type != "music" {
             return false;
         }
-        if self.music_levels.is_empty() {
+        let levels = self.music_levels_for(lib_idx);
+        if levels.is_empty() {
             return false;
         }
         let stack_len = lib.nav_stack.len();
@@ -25,12 +26,10 @@ impl App {
         }
         // An implicit-group config (`["album"]`) has a synthetic group level
         // above its one configured level, so the album level sits one deeper.
-        if crate::app::dispatch::music::is_implicit_group_levels(&self.music_levels) {
+        if crate::app::dispatch::music::is_implicit_group_levels(levels) {
             return stack_len == 2;
         }
-        self.music_levels
-            .get(stack_len - 1)
-            .is_some_and(|s| s == "album")
+        levels.get(stack_len - 1).is_some_and(|s| s == "album")
     }
 
     /// True when a miss against `lib_idx`'s current root corpus is not yet
@@ -113,7 +112,7 @@ impl App {
         if self.activate_searched_series(lib_idx, &reveal) {
             self.save_default_library_position(lib_idx);
             if pending.switch_tab {
-                self.set_library_tab(lib_idx + 1);
+                self.land_navigation_tab(lib_idx);
             }
             // The deferred landing completed on THIS drain: arm the same
             // hand-off the immediate arm arms (task 3.1), carrying the deep

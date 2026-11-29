@@ -106,7 +106,20 @@ impl GuiCore {
     /// presents no destination loads nothing, and the pass runs for the active
     /// destination only, whose steps then hold their own idempotent guards.
     /// It returns that destination, so the caller does not resolve it again.
+    ///
+    /// The pass reconciles the destination mapping first (change
+    /// `aggregate-libraries` design D2): a runtime membership change clears the
+    /// affected destination's per-destination state before any step reads it,
+    /// so the pass never loads for a selection the new membership invalidated.
+    /// It then lands the tab on a presented destination when the active
+    /// library left the mapping, so a hidden library never leaves the section
+    /// unpresented. It checks the member an item-targeted navigation landed on
+    /// (design D6) last, so the destination presents that member before its
+    /// steps read the selection.
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
+        super::aggregate::sync_destination_members(&mut self.app, &mut self.gui);
+        self.land_unpresented_active_library();
+        super::aggregate::check_navigated_member(&mut self.app, &mut self.gui);
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
@@ -162,49 +175,81 @@ struct HomeLoads;
 
 impl GuiDestinationLoads for HomeLoads {}
 
-/// The Music destination's site (design D3): the shared startup fetch owns the
-/// groups catalog, so root and dependents keep their no-ops and the shown groups'
-/// album fetches are the selection step.
+/// The Music destination's site (design D3): an aggregate destination's root
+/// step opens its selected members through the core's own library-open intents,
+/// and the selection step fans the shown collections' album fetches out per
+/// source — a single library's groups under the library's index, an
+/// aggregate's members under each member's own index and library id
+/// (change `aggregate-libraries` design D3). The shared startup fetch owns a
+/// single library's groups catalog, so its root keeps the no-op.
 #[derive(Debug)]
 struct MusicLoads {
     lib_idx: usize,
 }
 
 impl GuiDestinationLoads for MusicLoads {
-    /// Start the shown groups' album fetches when the store holds no list for
-    /// them (design D5, gui-collection-dropdown design D1): the frame path
-    /// runs this for the Music destination, so All's and every checked
-    /// group's list loads without a pick. One fetch runs at a time per
-    /// library: the next group's fetch starts on a later pass, when the
-    /// previous one landed. A failed fetch is not retried here: a pass never
-    /// re-issues it, so a hard failure does not retry on every paint; a
-    /// selection change through [`GuiCore::install_gui_library_collection`] drops
-    /// the selection's failed marks, so the next pass starts their fetches
-    /// again.
-    fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let set = super::projection::effective_music_set(app, gui, self.lib_idx).into_owned();
-        let group_ids = super::projection::selected_groups(app, gui, self.lib_idx, &set)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        if group_ids.iter().any(|group_id| {
-            matches!(
-                gui.music_albums
-                    .get(&self.lib_idx)
-                    .and_then(|groups| groups.get(group_id)),
-                Some(GuiGroupAlbums::Loading)
-            )
-        }) {
+    /// Open the aggregate destination's selected members through the core's
+    /// own library-open intents (change `aggregate-libraries` design D3): each
+    /// selected member takes the album-only shape intent, and while its nav
+    /// stack holds no level the activation the tab-open path itself runs, whose
+    /// one-time initial load fetches the member's root. All means every member;
+    /// a checked set means its members; a single library opens nothing here.
+    /// The step is its own load-once guard: the intent is a set insert and an
+    /// opened library's activation is a no-op, so a repaint re-opens nothing. A
+    /// pass that opened a member ends here, so the members' album fetches
+    /// start on later passes, one at a time.
+    fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        if super::aggregate::aggregate_members(app, self.lib_idx).is_none() {
             return GuiStepOutcome::Continue;
         }
-        let Some(group_id) = group_ids.into_iter().find(|group_id| {
-            !gui.music_albums
-                .get(&self.lib_idx)
-                .is_some_and(|groups| groups.contains_key(group_id))
-        }) else {
+        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
+        let mut opened = false;
+        for (member_idx, member_id) in sources {
+            app.set_library_music_album_only(&member_id);
+            if app.emby_library_level(member_idx).is_none() {
+                app.activate_library_position(member_idx);
+                opened = true;
+            }
+        }
+        if opened {
+            GuiStepOutcome::LoadStarted
+        } else {
+            GuiStepOutcome::Continue
+        }
+    }
+
+    /// Start the shown collections' album fetches when the store holds no list
+    /// for them (design D5, gui-collection-dropdown design D1): the frame path
+    /// runs this for the Music destination, so All's and every checked
+    /// collection's list loads without a pick. A single library's sources are
+    /// its groups under the library's index; an aggregate's are its selected
+    /// members under each member's own index and library id, so the fetches
+    /// fan out per member source. One fetch runs at a time per source: the
+    /// next source's fetch starts on a later pass, when the previous one
+    /// landed. A failed fetch is not retried here: a pass never re-issues it,
+    /// so a hard failure does not retry on every paint; a selection change
+    /// through [`GuiCore::install_gui_library_collection`] drops the selection's
+    /// failed marks, so the next pass starts their fetches again.
+    fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
+        let store = |store_lib: usize, key: &str| {
+            gui.music_albums
+                .get(&store_lib)
+                .and_then(|groups| groups.get(key))
+        };
+        if sources
+            .iter()
+            .any(|(store_lib, key)| matches!(store(*store_lib, key), Some(GuiGroupAlbums::Loading)))
+        {
+            return GuiStepOutcome::Continue;
+        }
+        let Some((store_lib, key)) = sources
+            .into_iter()
+            .find(|(store_lib, key)| store(*store_lib, key).is_none())
+        else {
             return GuiStepOutcome::Continue;
         };
-        super::store::fetch_group_albums(app, gui, self.lib_idx, group_id);
+        super::store::fetch_group_albums(app, gui, store_lib, key);
         GuiStepOutcome::LoadStarted
     }
 
@@ -226,18 +271,32 @@ impl GuiDestinationLoads for MusicLoads {
 /// series list when the library holds none, the selection step starts the
 /// default series' detail, and the dependents step starts the selected
 /// season's episodes once that detail is cached.
+///
+/// An aggregate Shows destination takes its root step over the checked
+/// members instead (change `aggregate-libraries` design D4): each member
+/// settles its own All series root through the same activation and All-mode
+/// path, one member per pass. The selection and dependent steps read the
+/// union projection (`shows_default_series`), so they work from the members'
+/// merged series roots.
 #[derive(Debug)]
 struct ShowsLoads {
     lib_idx: usize,
 }
 
 impl GuiDestinationLoads for ShowsLoads {
-    fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
-        if super::shows_projection::shows_root_needs_load(app, self.lib_idx) {
-            super::tv::load_shows_root(app, self.lib_idx);
-            return GuiStepOutcome::LoadStarted;
-        }
-        GuiStepOutcome::Continue
+    fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+        // The destination's own library, or each checked member of an
+        // aggregate, settles its All series root: one library per pass, so two
+        // roots never load together, and a library whose root already rests in
+        // All is left alone (design D4).
+        let Some(source) = super::emby_aggregate::scope_members(app, gui, self.lib_idx)
+            .into_iter()
+            .find(|source| super::shows_projection::shows_root_needs_load(app, *source))
+        else {
+            return GuiStepOutcome::Continue;
+        };
+        super::tv::load_shows_root(app, source);
+        GuiStepOutcome::LoadStarted
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
@@ -273,6 +332,12 @@ impl GuiDestinationLoads for ShowsLoads {
 /// root step fetches its root list, and a feed-view library's selection step
 /// fetches the first target of its checked set. A library is one kind or the
 /// other, so the two steps never both have work.
+///
+/// A non-Music aggregate destination takes the same two steps over its checked
+/// members instead (change `aggregate-libraries` design D4): the root step
+/// opens the members, one per pass, and the selection step starts their
+/// root-list fetches, one per pass, so the union list's own stores fill without
+/// a parallel load per member.
 #[derive(Debug)]
 struct EmbyLoads {
     lib_idx: usize,
@@ -280,9 +345,18 @@ struct EmbyLoads {
 
 impl GuiDestinationLoads for EmbyLoads {
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if !super::emby::emby_library(app, self.lib_idx)
-            || app.is_feed_home_video_library(self.lib_idx)
-        {
+        if !super::emby::emby_library(app, self.lib_idx) {
+            return GuiStepOutcome::Continue;
+        }
+        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
+            // All opens every member and a checked set only its members; one
+            // open per pass keeps each member's own root load alone.
+            if super::emby_aggregate::open_checked_member(app, gui, self.lib_idx) {
+                return GuiStepOutcome::LoadStarted;
+            }
+            return GuiStepOutcome::Continue;
+        }
+        if app.is_feed_home_video_library(self.lib_idx) {
             return GuiStepOutcome::Continue;
         }
         super::emby::fetch_emby_root_items(app, gui, self.lib_idx);
@@ -290,9 +364,18 @@ impl GuiDestinationLoads for EmbyLoads {
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if !super::emby::emby_library(app, self.lib_idx)
-            || !app.is_feed_home_video_library(self.lib_idx)
-        {
+        if !super::emby::emby_library(app, self.lib_idx) {
+            return GuiStepOutcome::Continue;
+        }
+        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
+            // The union list reads every checked member's own root store, so
+            // each member gets its own completion fetch, one per pass.
+            if super::emby_aggregate::ensure_checked_member_root(app, gui, self.lib_idx) {
+                return GuiStepOutcome::LoadStarted;
+            }
+            return GuiStepOutcome::Continue;
+        }
+        if !app.is_feed_home_video_library(self.lib_idx) {
             return GuiStepOutcome::Continue;
         }
         super::emby::ensure_emby_feed_fetch(app, gui, self.lib_idx);

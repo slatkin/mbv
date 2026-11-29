@@ -9,6 +9,228 @@
 //! that file stays within its line ceiling.
 
 use super::*;
+use crate::gui_core::gui_library::{
+    GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
+};
+use mbv_config::LibraryAggregation;
+use mbv_ui_model::music_grouping::ArtistKey;
+
+/// A stub `App` whose catalog holds `libraries` in order, each as a
+/// collection folder of the given collection type (`""` for a typeless one).
+fn app_with_libraries(libraries: &[(&str, &str)]) -> App {
+    let mut app = make_app_stub();
+    for (name, collection_type) in libraries {
+        let mut library = make_item(name, "CollectionFolder");
+        library.collection_type = collection_type.to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// Two visible libraries of one type aggregate into one destination at the
+/// first member's position, labelled with the collection type when no name is
+/// configured (design D1, D2).
+#[test]
+fn two_visible_members_aggregate_under_the_collection_type_name() {
+    let app = app_with_libraries(&[
+        ("Music A", "music"),
+        ("Movies", "movies"),
+        ("Music B", "music"),
+    ]);
+
+    assert_eq!(
+        emby_destinations(&app),
+        vec![
+            GuiEmbyDestination {
+                lead: 0,
+                label: "music".to_string(),
+                members: vec![0, 2],
+            },
+            GuiEmbyDestination {
+                lead: 1,
+                label: "Movies".to_string(),
+                members: vec![1],
+            },
+        ]
+    );
+    assert_eq!(destination_of(&app, 2), Some(0));
+    assert_eq!(members(&app, 0), vec![0, 2]);
+}
+
+/// A configured aggregate name labels the destination instead of the
+/// collection type (design D2).
+#[test]
+fn an_aggregate_takes_its_configured_name() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: true,
+                aggregate_name: Some("Music".to_string()),
+            },
+        );
+    });
+
+    assert_eq!(emby_destinations(&app)[0].label, "Music");
+}
+
+/// One visible member of a type is a no-op: it keeps its own destination and
+/// its own name (design D2).
+#[test]
+fn one_visible_member_keeps_its_own_name() {
+    let app = app_with_libraries(&[("Movies", "movies")]);
+
+    assert_eq!(
+        emby_destinations(&app),
+        vec![GuiEmbyDestination {
+            lead: 0,
+            label: "Movies".to_string(),
+            members: vec![0],
+        }]
+    );
+}
+
+/// A hidden library is not a member and has no destination of its own (design
+/// D2).
+#[test]
+fn a_hidden_library_is_not_a_member() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| config.hidden_libraries.push("music a".to_string()));
+
+    assert_eq!(destination_of(&app, 0), None);
+    assert_eq!(destination_of(&app, 1), Some(1));
+    assert_eq!(members(&app, 1), vec![1]);
+}
+
+/// A library named in `feed_view_libraries` is not eligible and keeps its own
+/// destination (design D2).
+#[test]
+fn a_feed_view_library_keeps_its_own_destination() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| config.feed_view_libraries.push("music b".to_string()));
+
+    let destinations = emby_destinations(&app);
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(destinations[0].members, vec![0]);
+    assert_eq!(destinations[1].label, "Music B");
+    assert_eq!(destinations[1].members, vec![1]);
+}
+
+/// Libraries without a collection type never aggregate; each keeps its own
+/// destination (design D2).
+#[test]
+fn typeless_libraries_keep_their_own_destinations() {
+    let app = app_with_libraries(&[("Mixed A", ""), ("Mixed B", "")]);
+
+    assert_eq!(destination_of(&app, 0), Some(0));
+    assert_eq!(destination_of(&app, 1), Some(1));
+}
+
+/// A stub `App` whose catalog holds `libraries` in order, each with its own
+/// stable id, name, and collection type.
+fn app_with_member_libraries(libraries: &[(&str, &str, &str)]) -> App {
+    let mut app = make_app_stub();
+    for (id, name, collection_type) in libraries {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = (*id).to_string();
+        library.collection_type = (*collection_type).to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// A non-Music aggregate's dropdown lists its member libraries and starts on
+/// All (change `aggregate-libraries` "Member libraries are the selector",
+/// "Other collection types combine member libraries").
+#[test]
+fn a_member_aggregate_dropdown_lists_its_member_libraries() {
+    let app =
+        app_with_member_libraries(&[("lib-a", "First", "movies"), ("lib-b", "Second", "movies")]);
+
+    let selector = stub_gui_state(|gui| {
+        collections_for_test(&app, gui, GuiCollectionTarget::EmbyLibraries(0))
+    });
+
+    let entries: Vec<(&str, &str)> = selector
+        .entries
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.name.as_str()))
+        .collect();
+    assert_eq!(
+        entries,
+        [("lib-a", "First"), ("lib-b", "Second")],
+        "the members are the dropdown's entries"
+    );
+    assert!(selector.all, "the aggregate starts on All");
+}
+
+/// Checking one aggregate member stores that library under the lead's index
+/// and narrows the effective set to it (change `aggregate-libraries` "A
+/// checked set narrows the list").
+#[test]
+fn checking_an_aggregate_member_stores_the_member_library() {
+    let mut app =
+        app_with_member_libraries(&[("lib-a", "First", "movies"), ("lib-b", "Second", "movies")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-b".to_string(),
+        },
+    );
+
+    assert_eq!(
+        stub_gui_state(|state| {
+            state
+                .emby_library_sets
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        Some(GuiCollectionSet::Checked(vec!["lib-b".to_string()])),
+        "the checked member is the stored selection, keyed by the lead"
+    );
+    let selector = stub_gui_state(|gui| {
+        collections_for_test(&app, gui, GuiCollectionTarget::EmbyLibraries(0))
+    });
+    let checked: Vec<&str> = selector
+        .entries
+        .iter()
+        .filter(|entry| entry.checked)
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert_eq!(
+        checked,
+        ["lib-b"],
+        "the effective set checks only the member the user chose"
+    );
+    assert!(!selector.all, "a checked member is not All");
+}
+
+/// Aggregation off keeps one destination per library, as before the change
+/// (design D2).
+#[test]
+fn aggregation_off_keeps_one_destination_per_library() {
+    let mut app = app_with_libraries(&[("Music A", "music"), ("Music B", "music")]);
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: false,
+                aggregate_name: None,
+            },
+        );
+    });
+
+    let destinations = emby_destinations(&app);
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(destinations[0].label, "Music A");
+    assert_eq!(destinations[1].label, "Music B");
+}
+
 /// A stub `App` whose catalog holds two Grouped Music libraries around a
 /// Movies library, so the tabs present every Emby library in catalog order
 /// (row 8.1 presents the plain Emby libraries beside Music). No Service
@@ -30,12 +252,47 @@ fn app_with_two_music_libraries() -> App {
     app
 }
 
+/// An aggregate destination presents one frame labelled with its name at its
+/// first member's position, and its non-lead members present no frame (design
+/// D1, D2; the spec's "One tab per aggregate destination").
+#[test]
+fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position() {
+    let app = app_with_two_music_libraries();
+
+    let tabs = gui_library_tabs(&app).tabs;
+
+    assert_eq!(
+        tabs,
+        vec![
+            GuiLibraryTab {
+                position: 1,
+                label: "music".to_string(),
+            },
+            GuiLibraryTab {
+                position: 2,
+                label: "Movies".to_string(),
+            },
+        ],
+        "one aggregate frame named by the type at the first member's position"
+    );
+}
+
 /// The frame's destination tabs (row 4.3, design D2; row 8.1 presents the
-/// plain Emby libraries beside Music): one tab per Emby library in catalog
-/// order, each naming the position the open-destination command takes.
+/// plain Emby libraries beside Music): with aggregation off, one tab per Emby
+/// library in catalog order, each naming the position the open-destination
+/// command takes.
 #[test]
 fn the_tabs_present_every_emby_library_in_catalog_order() {
-    let app = app_with_two_music_libraries();
+    let mut app = app_with_two_music_libraries();
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "music".to_string(),
+            LibraryAggregation {
+                aggregate_libraries: false,
+                aggregate_name: None,
+            },
+        );
+    });
 
     let tabs = gui_library_tabs(&app).tabs;
 
@@ -60,13 +317,45 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
 }
 
 /// The current tab (row 4.3, design D2): the active tab's position while the
-/// active destination is one of the presented ones.
+/// active destination is one of the presented ones. A non-lead member's tab
+/// marks its aggregate destination's frame (design D1).
 #[test]
 fn the_current_tab_names_the_active_presented_destination() {
     let mut app = app_with_two_music_libraries();
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(2));
 
-    assert_eq!(gui_library_tabs(&app).current, Some(3));
+    assert_eq!(
+        gui_library_tabs(&app).current,
+        Some(1),
+        "the member's tab marks its aggregate destination"
+    );
+}
+
+/// Tab positions stay count-aware (the spec's "One tab per aggregate
+/// destination"): the Audiobookshelf and Feeds positions follow the Emby
+/// library count, not the presented frame count, so an aggregate's fewer
+/// frames never make another Service's position collide.
+#[test]
+fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
+    let mut app = app_with_two_music_libraries();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_feeds_for_test(&[("Feed", "http://feed")]);
+
+    let tabs = gui_library_tabs(&app).tabs;
+
+    assert_eq!(
+        tabs.iter()
+            .map(|tab| (tab.position, tab.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (1, "music"),
+            (2, "Movies"),
+            (4, "Audiobooks"),
+            (5, "Podcasts"),
+            (6, "Feeds"),
+        ],
+        "the positions follow the Emby count, so no two destinations collide"
+    );
 }
 
 /// The current tab names the plain Emby-library destination the row 8.1
@@ -78,6 +367,93 @@ fn the_current_tab_names_the_movies_destination() {
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
 
     assert_eq!(gui_library_tabs(&app).current, Some(2));
+}
+
+/// A runtime membership change clears the aggregate's per-destination state
+/// (design D2; the spec's "Membership changes at runtime"): hiding one of two
+/// members reverts the destination to the remaining library's own tab, and the
+/// lead-keyed member selector, picks, union pick, and artist page do not leak
+/// into it. The first pass observes the aggregate, so the change is the second
+/// pass's, as a settings edit or a catalog rebuild makes it while mbv runs.
+#[test]
+fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
+    let mut app = app_with_two_music_libraries();
+    stub_gui_state(|gui| {
+        gui.library_groups.insert(
+            0,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec!["grp-a".to_string()]),
+            },
+        );
+        gui.library_picks
+            .insert((0, "grp-a".to_string()), "alb-a".to_string());
+        gui.music_union_picks.insert(0, "alb-union".to_string());
+        gui.music_artist_pages
+            .insert(0, ArtistKey::Fallback("An Artist".to_string()));
+        gui.emby_library_sets.insert(
+            0,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec!["lib-a".to_string()]),
+            },
+        );
+    });
+
+    let aggregate = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate destination paints its section");
+    assert_eq!(aggregate.tabs[0].label, "music");
+
+    app.config_for_test(|config| config.hidden_libraries.push("music b".to_string()));
+    let reverted = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the remaining destination paints its section");
+
+    assert_eq!(
+        reverted
+            .tabs
+            .iter()
+            .map(|tab| (tab.position, tab.label.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "Music A"), (2, "Movies")],
+        "the destination reverts to the remaining library's own tab"
+    );
+    stub_gui_state(|gui| {
+        assert!(
+            !gui.library_groups.contains_key(&0),
+            "the member selector's checked set cleared"
+        );
+        assert!(gui.library_picks.is_empty(), "the group picks cleared");
+        assert!(
+            !gui.music_union_picks.contains_key(&0),
+            "the union pick cleared"
+        );
+        assert!(
+            !gui.music_artist_pages.contains_key(&0),
+            "the artist page cleared"
+        );
+        assert!(
+            !gui.emby_library_sets.contains_key(&0),
+            "the aggregate's member selection cleared"
+        );
+    });
+}
+
+/// Hiding the library the active destination maps to lands the tab on a
+/// presented destination (change `aggregate-libraries` design D2): the hidden
+/// library's own tab names no destination, so the tab moves to the next
+/// presented one and the Library section keeps painting a destination instead
+/// of unpresenting itself.
+#[test]
+fn hiding_the_active_library_lands_on_a_presented_destination() {
+    let mut app = app_with_two_music_libraries();
+    app.config_for_test(|config| config.hidden_libraries.push("music a".to_string()));
+
+    with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("a presented destination paints its section");
+
+    assert_eq!(
+        app.active_tab(),
+        TabSelection::EmbyLibrary(1),
+        "the tab lands on the next presented destination"
+    );
 }
 
 /// A Music item's right-click item menu offers the played-state entries no

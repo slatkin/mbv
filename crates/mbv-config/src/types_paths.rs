@@ -70,6 +70,11 @@ pub struct Config {
     pub audio_lang: String,    // full language name, e.g. "English"; "" = any
     pub my_languages: Vec<String>, // user's relevant languages; filters subtitle/audio lang cycling
     pub feed_view_libraries: Vec<String>, // libraries treated as feed view (unplayed, date-sorted)
+    /// Per-collection-type aggregation settings from `[library.<type>]`
+    /// (change `aggregate-libraries`, design D8). Only the GUI Client reads
+    /// them; the TUI ignores them. A type with no entry resolves to
+    /// `LibraryAggregation::default()` through [`Config::aggregation_for`].
+    pub library_aggregation: std::collections::BTreeMap<String, LibraryAggregation>,
     /// Library name (lowercased) -> resolved `tcp://host:port` daemon
     /// endpoint, from `[library_routes]` (#256, replacing #239's
     /// device-name values). Playback/enqueue resolved to one of these
@@ -160,6 +165,7 @@ impl Default for Config {
             audio_lang: String::new(),
             my_languages: vec![],
             feed_view_libraries: vec![],
+            library_aggregation: std::collections::BTreeMap::new(),
             library_routes: std::collections::BTreeMap::new(),
             progress_interval_secs: 10,
             quit_timeout_secs: 5,
@@ -175,7 +181,60 @@ impl Default for Config {
     }
 }
 
+/// One Emby collection type's library aggregation settings, read from its
+/// `[library.<type>]` section (change `aggregate-libraries`, design D8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryAggregation {
+    /// Whether the GUI presents the type's visible libraries as one
+    /// destination. Default on.
+    pub aggregate_libraries: bool,
+    /// The aggregate destination's label. `None` leaves the label to the
+    /// Client, which shows the collection type name.
+    pub aggregate_name: Option<String>,
+}
+
+impl Default for LibraryAggregation {
+    fn default() -> Self {
+        Self {
+            aggregate_libraries: true,
+            aggregate_name: None,
+        }
+    }
+}
+
+impl LibraryAggregation {
+    /// True when every setting holds its default, so `save.rs` writes
+    /// nothing for it.
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 impl Config {
+    /// Whether the library `name` is named in `hidden_libraries`. The list
+    /// stores lowercase names, so the match is case-insensitive.
+    #[must_use]
+    pub fn is_hidden_library(&self, name: &str) -> bool {
+        self.hidden_libraries.contains(&name.to_lowercase())
+    }
+
+    /// Whether the library `name` is named in `feed_view_libraries`. The list
+    /// stores lowercase names, so the match is case-insensitive.
+    #[must_use]
+    pub fn is_feed_view_library(&self, name: &str) -> bool {
+        self.feed_view_libraries.contains(&name.to_lowercase())
+    }
+
+    /// Aggregation settings for one Emby collection type. An absent type is
+    /// the default: aggregation on, no explicit name.
+    #[must_use]
+    pub fn aggregation_for(&self, collection_type: &str) -> LibraryAggregation {
+        self.library_aggregation
+            .get(collection_type)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Whether the Tray is enabled: always while stay-alive is on, whatever
     /// the stored `show_systray_icon` preference.
     #[must_use]

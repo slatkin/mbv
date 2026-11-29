@@ -1,3 +1,4 @@
+use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, QueueView, SuspendedLocalSession};
 use mbv_ctrl::player::PlayerEvent;
@@ -411,8 +412,16 @@ impl App {
     /// `restore_local_mode` when we were already on a *different* route
     /// and must actually swap the player back to local, not just show a
     /// warning while silently staying connected to the old route.
-    pub(in crate::app) fn apply_route_for_playback(&mut self, item: &mbv_emby_model::EmbyItem) {
-        match self.resolve_route_for_play(item) {
+    ///
+    /// `origin_lib` is the member library an aggregate destination's items
+    /// were reached through, when the caller knows it (`aggregate-libraries`
+    /// design D7); the route follows the item, never the destination lead.
+    pub(in crate::app) fn apply_route_for_playback(
+        &mut self,
+        item: &mbv_emby_model::EmbyItem,
+        origin_lib: PlayOrigin,
+    ) {
+        match self.resolve_route_for_play(item, origin_lib) {
             Some((name, endpoint)) => self.apply_resolved_playback_route(item, &name, &endpoint),
             None => self.clear_unresolved_playback_route(item),
         }

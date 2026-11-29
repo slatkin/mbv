@@ -1,8 +1,153 @@
 use super::*;
+use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
 use crate::app::tests::install_test_emby;
 use crate::app::{BrowseLevel, LibraryTab};
 use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::ServerRows;
+use mbv_ui_model::tab_selection::TabSelection;
+use rstest::rstest;
+
+/// The endpoints a route test's connect seam was asked for, so the test reads
+/// the chosen route without a live daemon.
+static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A route connect seam that records the endpoint and answers with a stub
+/// owner.
+fn record_route_connect(
+    endpoint: &mbv_remote_player::DaemonEndpoint,
+) -> (
+    mbv_remote_player::RemotePlayer,
+    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+) {
+    CONNECTED_ENDPOINTS
+        .lock()
+        .unwrap()
+        .push(endpoint.to_string());
+    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+}
+
+/// An aggregate Music destination over two member libraries: index 0 is the
+/// destination's lead, index 1 is the member whose items the tests play.
+fn app_with_two_music_libraries() -> App {
+    let mut app = make_app_stub();
+    for (name, id) in [("Music A", "lib-a"), ("Music B", "lib-b")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "music".into();
+        app.libs.push(LibraryTab::new(library));
+    }
+    app.tab = TabSelection::EmbyLibrary(0);
+    app
+}
+
+/// Install the mock-transport Emby client the folder and album fetches reach.
+fn install_mock_emby(app: &mut App, http: &MockHttp) {
+    let mut config = app.config.lock().unwrap().clone();
+    config.server_url = "http://127.0.0.1:1".into();
+    install_test_emby(app, config);
+    let client = app
+        .emby_runtime
+        .client
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .clone()
+        .with_test_agent(http.agent());
+    app.emby_runtime = crate::app::state::service_runtime::EmbyRuntime::ready(std::sync::Arc::new(
+        std::sync::Mutex::new(client),
+    ));
+}
+
+/// `aggregate-libraries` "Playback routes follow the item's own library": a
+/// play from an aggregate destination resolves the member library's route,
+/// never the destination lead's.
+#[rstest]
+#[case::the_members_route_applies_to_its_own_items(1, Some("tcp://127.0.0.1:9200"))]
+#[case::the_lead_members_route_does_not_leak(0, None)]
+fn play_route_follows_the_items_own_library(
+    #[case] routed_member: usize,
+    #[case] expected: Option<&str>,
+) {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_two_music_libraries();
+    app.library_routes.insert(
+        app.libs[routed_member].library.name.to_lowercase(),
+        "tcp://127.0.0.1:9200".to_string(),
+    );
+    let mut item = make_item("Song", "Audio");
+    item.id = "song-b".into();
+
+    let resolved = app.resolve_route_for_play(&item, PlayOrigin::Library(1));
+
+    assert_eq!(
+        resolved
+            .map(|(_, endpoint)| endpoint.to_string())
+            .as_deref(),
+        expected
+    );
+}
+
+/// The routed replacement carries the member library, so an album fan-out
+/// takes its own member's route even while the lead member's route is the
+/// active one (`aggregate-libraries` "Member route applies to its own items").
+#[test]
+fn playing_an_album_routes_from_its_own_member_library() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_two_music_libraries();
+    install_mock_emby(&mut app, &http);
+    app.library_routes
+        .insert("music a".into(), "tcp://127.0.0.1:9100".into());
+    app.library_routes
+        .insert("music b".into(), "tcp://127.0.0.1:9200".into());
+    app.active_route = Some("music a".to_string());
+    http.respond(
+        200,
+        r#"{"Items":[{"Id":"trk-b","Name":"Track B","Type":"Audio","MediaType":"Audio"}]}"#,
+    );
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    app.play_folder_gated("alb-b", "music".into(), PlayOrigin::Library(1));
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert_eq!(
+        CONNECTED_ENDPOINTS.lock().unwrap().as_slice(),
+        ["tcp://127.0.0.1:9200".to_string()],
+        "the album's own member route replaces the lead member's route"
+    );
+    assert_eq!(app.active_route.as_deref(), Some("music b"));
+}
+
+/// `aggregate-libraries` "Playback routes follow the item's own library": the
+/// routed-queue conflict follows the member library's route, so the lead's
+/// route neither admits a member's item nor leaks onto it.
+#[rstest]
+#[case::the_members_route_admits_its_own_items("music b", false)]
+#[case::the_lead_members_route_does_not_leak("music a", true)]
+fn enqueue_route_conflict_follows_the_items_own_library(
+    #[case] routed_library: &str,
+    #[case] rejected: bool,
+) {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_two_music_libraries();
+    app.library_routes.insert(
+        routed_library.to_string(),
+        "tcp://127.0.0.1:9200".to_string(),
+    );
+    app.active_route = Some(routed_library.to_string());
+    let mut item = make_item("Song", "Audio");
+    item.id = "song-b".into();
+
+    app.enqueue_lib_item(1, item);
+
+    assert_eq!(
+        app.newest_toast_text().contains("Can't mix libraries"),
+        rejected
+    );
+}
 
 #[test]
 fn enqueue_route_conflict_rejects_mismatched_route() {
@@ -22,7 +167,9 @@ fn enqueue_route_conflict_allows_enqueue_while_on_a_non_route_direct_remote() {
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
     app.player_rx = remote_rx;
     // active_route stays None: this is a Sessions-panel direct-remote
-    // connection, not a library route.
+    // connection, not a library route. The attachment fact is what keeps
+    // library routing out of the way.
+    app.seed_direct_remote_connected_for_test();
     assert!(!app.enqueue_route_conflict(Some(&"music".to_string())));
 }
 
@@ -42,7 +189,7 @@ fn play_item_submits_selected_item_to_direct_remote_owner() {
 
     let mut selected = make_item("Selected", "Movie");
     selected.id = "selected-id".into();
-    app.play_item(selected);
+    app.play_item(selected, PlayOrigin::NavContext);
 
     let mut replacement = None;
     for command in command_rx.try_iter() {
@@ -259,4 +406,69 @@ fn tv_episode_play_queues_only_that_episode_when_autoload_is_off() {
         Some((vec!["episode-2".to_string()], Some(0))),
         "autoload off plays the activated episode alone"
     );
+}
+
+/// A local-daemon app with one Music library selected, as a cold launch
+/// attaches before any route is active.
+fn local_daemon_music_app() -> App {
+    let (mut app, _commands) =
+        crate::app::tests::make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let mut library = make_item("Music", "CollectionFolder");
+    library.id = "lib-music".into();
+    library.collection_type = "music".into();
+    app.libs.push(LibraryTab::new(library));
+    app.tab = TabSelection::EmbyLibrary(0);
+    app
+}
+
+/// Regression (#223 / aggregate-libraries D7): a cold local play with a
+/// configured library route reaches route initiation. The local Owner is a
+/// remote player too, so "the player is remote" must not read as a
+/// non-library thin client.
+#[test]
+fn a_cold_local_play_initiates_its_library_route() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = local_daemon_music_app();
+    app.library_routes
+        .insert("music".into(), "tcp://127.0.0.1:9200".into());
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    app.play_item(make_item("Song", "Audio"), PlayOrigin::Library(0));
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert_eq!(
+        CONNECTED_ENDPOINTS.lock().unwrap().as_slice(),
+        ["tcp://127.0.0.1:9200".to_string()],
+        "the configured route connects from cold local playback"
+    );
+    assert_eq!(app.active_route.as_deref(), Some("music"));
+}
+
+/// A Sessions-panel direct remote still bypasses library routing: the route
+/// must never swap the player out from under a connection it does not own.
+#[test]
+fn a_direct_remote_attachment_bypasses_library_routing() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = local_daemon_music_app();
+    app.library_routes
+        .insert("music".into(), "tcp://127.0.0.1:9200".into());
+    app.seed_direct_remote_for_test(
+        mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
+        "sess-peer".into(),
+        "Peer".into(),
+    );
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    app.play_item(make_item("Song", "Audio"), PlayOrigin::Library(0));
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert!(
+        CONNECTED_ENDPOINTS.lock().unwrap().is_empty(),
+        "a direct remote owns the player; the library route never connects"
+    );
+    assert_eq!(app.active_route, None);
 }

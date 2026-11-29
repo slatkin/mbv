@@ -52,6 +52,12 @@ pub struct GuiClientState {
     /// the pointer is not over the artwork. Persisted as
     /// `gui_player_auto_hide`.
     pub(crate) player_auto_hide: bool,
+    /// The Emby destinations' member sets the GUI last observed, by lead
+    /// library index (change `aggregate-libraries` design D2): each
+    /// destination's members in catalog order. The frame path compares the
+    /// catalog's current mapping against it, so a membership change clears
+    /// that destination's per-destination state once and only then.
+    pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
     /// The library tab's collection selection, by library index.
     pub(crate) library_groups: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The music library's album-list state, by library index, then by group
@@ -129,6 +135,12 @@ pub struct GuiClientState {
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
     /// The Emby collection selection, by library index.
     pub(crate) emby_feed_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
+    /// A non-Music aggregate destination's checked member libraries, by lead
+    /// library index (change `aggregate-libraries` design D4). Distinct from
+    /// `library_groups` (a Music destination's groups) and `emby_feed_sets`
+    /// (a feed-view library's folders), so a membership change clears it
+    /// without touching another destination's selection.
+    pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The feed-group targets one library's refresh wants, in paint order
     /// (gui-list-header-buttons design D7a): the queue the selection step
     /// takes its next fetch from, so a refresh refetches the targets the
@@ -199,11 +211,34 @@ impl Default for GuiClientState {
 }
 
 impl GuiClientState {
+    /// Clear one destination's selection state, by its lead library index:
+    /// the collection selections, the group and union picks, and the artist
+    /// page. Every lead-keyed selection map is cleared here, so a new one
+    /// joins this list beside its field.
+    pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
+        self.library_groups.remove(&lead);
+        self.emby_library_sets.remove(&lead);
+        self.library_picks
+            .retain(|(lib_idx, _), _| *lib_idx != lead);
+        self.music_union_picks.remove(&lead);
+        self.music_artist_pages.remove(&lead);
+    }
+
+    /// Clear every destination's selection state, as a UI reset does.
+    pub(crate) fn clear_all_destination_selections(&mut self) {
+        self.library_groups.clear();
+        self.emby_library_sets.clear();
+        self.library_picks.clear();
+        self.music_union_picks.clear();
+        self.music_artist_pages.clear();
+    }
+
     /// The state a fresh `App` starts with, with the auto-hide preference it
     /// reads from the Client prefs.
     pub(crate) fn new(player_auto_hide: bool) -> Self {
         Self {
             player_auto_hide,
+            destination_members: Vec::new(),
             library_groups: std::collections::HashMap::new(),
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
@@ -227,6 +262,7 @@ impl GuiClientState {
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_sets: std::collections::HashMap::new(),
+            emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),
             emby_roots_refreshing: std::collections::HashSet::new(),

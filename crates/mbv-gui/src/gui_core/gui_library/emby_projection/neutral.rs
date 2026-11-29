@@ -230,15 +230,19 @@ fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderF
 
 /// The header's dropdowns (design D6, D7; user requirement, one view
 /// dropdown): the feed-group mode paints its one selector frame, which carries
-/// the Favourites entry beside the collection rows, and every other library
-/// paints the view dropdown alone, because its header carries no selector.
+/// the Favourites entry beside the collection rows. A non-Music aggregate
+/// destination paints the ordinary view dropdown and, beside it, its member
+/// selector, as the Shows destination paints its collection selector. Every
+/// other library paints the view dropdown alone, because its header carries no
+/// selector.
 fn header_choices(lib_idx: usize, projection: &GuiEmbyProjection) -> Vec<GuiChoiceFrame> {
+    let view = view_choice(GuiDestinationKind::Library { lib_idx }, projection.view);
     match projection.collections.as_ref() {
-        Some(collections) => vec![feed_group_choice(collections, projection.view)],
-        None => vec![view_choice(
-            GuiDestinationKind::Library { lib_idx },
-            projection.view,
-        )],
+        Some(collections) if projection.feed_group => {
+            vec![feed_group_choice(collections, projection.view)]
+        }
+        Some(collections) => vec![view, collections_choice(COLLECTIONS_CHOICE_ID, collections)],
+        None => vec![view],
     }
 }
 
