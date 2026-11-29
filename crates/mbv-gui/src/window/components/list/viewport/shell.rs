@@ -123,6 +123,7 @@ where
     let (measured_resize, content_resize) =
         use_reveal_on_resize(wiring, mounted, viewport, rows, layout, total);
     use_scroll_mirror(mounted, view.scroll_top);
+    use_measure_unmeasured(mounted, sink.list().to_string(), view, wiring.on_measure);
 
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
     // structure tests read, and the list marker, whose token is the list
@@ -267,6 +268,40 @@ fn measured_height_resize(
             ));
         });
     }
+}
+
+/// Measure a list whose store holds no viewport height (the Audiobooks and
+/// Feeds opens that showed no row until a refresh): the scroller's `onresize`
+/// fires only when its box changes, so a list that opens into the box the
+/// previous list left never reports its height and its window stays empty.
+/// The effect follows the list instance and its unmeasured fact, and reads
+/// the mounted box once for an unmeasured list.
+fn use_measure_unmeasured(
+    mounted: Signal<Option<Event<MountedData>>>,
+    list: String,
+    view: ListScroll,
+    on_measure: Callback<f32>,
+) {
+    let unmeasured = view.viewport_height <= 0.0;
+    use_effect(use_reactive(
+        &(list, unmeasured),
+        move |(_list, unmeasured)| {
+            if !unmeasured {
+                return;
+            }
+            let Some(event) = mounted.cloned() else {
+                return;
+            };
+            spawn(async move {
+                if let Ok(rect) = event.get_client_rect().await {
+                    let height = f32_from_f64(rect.size.height);
+                    if height > 0.0 {
+                        on_measure.call(height);
+                    }
+                }
+            });
+        },
+    ));
 }
 
 /// The cursor reveal's two re-run events (design D5): a layout change moves the
