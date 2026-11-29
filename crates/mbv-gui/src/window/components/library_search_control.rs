@@ -153,7 +153,17 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
                 }
             },
             "data-library-search": (!props.collapsed).then_some(""),
-            style: if props.collapsed { "" } else { "flex: 0 1 220px; min-width: 0;" },
+            // The inline field's width is definite as well as its flex basis:
+            // a flex basis alone sizes the item but leaves the bar's trailing
+            // group with the field's intrinsic (text) width, so the group runs
+            // wider than its slots and the Settings control stops short of the
+            // bar's right edge. The width is the intrinsic size the group
+            // reads, and the shrink still lets the field give way.
+            style: if props.collapsed {
+                ""
+            } else {
+                "flex: 0 1 220px; width: 220px; min-width: 0;"
+            },
             if props.collapsed {
                 IconButton {
                     glyph: ControlGlyph::Search,
