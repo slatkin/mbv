@@ -10,10 +10,11 @@
 
 use super::*;
 use crate::gui_core::gui_library::{
-    GuiEmbyDestination, destination_of, emby_destinations, members,
+    GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
 };
 use mbv_config::LibraryAggregation;
 use mbv_ui_model::music_grouping::ArtistKey;
+use rstest::rstest;
 
 /// A stub `App` whose catalog holds `libraries` in order, each as a
 /// collection folder of the given collection type (`""` for a typeless one).
@@ -126,6 +127,93 @@ fn typeless_libraries_keep_their_own_destinations() {
 
     assert_eq!(destination_of(&app, 0), Some(0));
     assert_eq!(destination_of(&app, 1), Some(1));
+}
+
+/// A stub `App` whose catalog holds `libraries` in order, each with its own
+/// stable id, name, and collection type.
+fn app_with_member_libraries(libraries: &[(&str, &str, &str)]) -> App {
+    let mut app = make_app_stub();
+    for (id, name, collection_type) in libraries {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = (*id).to_string();
+        library.collection_type = (*collection_type).to_string();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// A non-Music aggregate's dropdown lists its member libraries and starts on
+/// All (change `aggregate-libraries` "Member libraries are the selector",
+/// "Other collection types combine member libraries").
+#[rstest]
+#[case::movies("movies")]
+#[case::tv_shows("tvshows")]
+#[case::home_videos("homevideos")]
+fn a_member_aggregate_dropdown_lists_its_member_libraries(#[case] collection_type: &str) {
+    let app = app_with_member_libraries(&[
+        ("lib-a", "First", collection_type),
+        ("lib-b", "Second", collection_type),
+    ]);
+
+    let selector = stub_gui_state(|gui| {
+        collections_for_test(&app, gui, GuiCollectionTarget::EmbyLibraries(0))
+    });
+
+    let entries: Vec<(&str, &str)> = selector
+        .entries
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.name.as_str()))
+        .collect();
+    assert_eq!(
+        entries,
+        [("lib-a", "First"), ("lib-b", "Second")],
+        "the members are the dropdown's entries"
+    );
+    assert!(selector.all, "the aggregate starts on All");
+}
+
+/// Checking one aggregate member stores that library under the lead's index
+/// and narrows the effective set to it (change `aggregate-libraries` "A
+/// checked set narrows the list").
+#[test]
+fn checking_an_aggregate_member_stores_the_member_library() {
+    let mut app =
+        app_with_member_libraries(&[("lib-a", "First", "movies"), ("lib-b", "Second", "movies")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-b".to_string(),
+        },
+    );
+
+    assert_eq!(
+        stub_gui_state(|state| {
+            state
+                .emby_library_sets
+                .get(&0)
+                .map(|stored| stored.set.clone())
+        }),
+        Some(GuiCollectionSet::Checked(vec!["lib-b".to_string()])),
+        "the checked member is the stored selection, keyed by the lead"
+    );
+    let selector = stub_gui_state(|gui| {
+        collections_for_test(&app, gui, GuiCollectionTarget::EmbyLibraries(0))
+    });
+    let checked: Vec<&str> = selector
+        .entries
+        .iter()
+        .filter(|entry| entry.checked)
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert_eq!(
+        checked,
+        ["lib-b"],
+        "the effective set checks only the member the user chose"
+    );
+    assert!(!selector.all, "a checked member is not All");
 }
 
 /// Aggregation off keeps one destination per library, as before the change
@@ -308,6 +396,12 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
         gui.music_union_picks.insert(0, "alb-union".to_string());
         gui.music_artist_pages
             .insert(0, ArtistKey::Fallback("An Artist".to_string()));
+        gui.emby_library_sets.insert(
+            0,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec!["lib-a".to_string()]),
+            },
+        );
     });
 
     let aggregate = with_stub_gui(&mut app, GuiCore::gui_library_section)
@@ -340,6 +434,10 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
         assert!(
             !gui.music_artist_pages.contains_key(&0),
             "the artist page cleared"
+        );
+        assert!(
+            !gui.emby_library_sets.contains_key(&0),
+            "the aggregate's member selection cleared"
         );
     });
 }

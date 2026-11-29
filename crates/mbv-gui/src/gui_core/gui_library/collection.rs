@@ -168,6 +168,9 @@ pub enum GuiCollectionTarget {
     Feeds,
     /// The Emby library in feed-group mode at the Emby library index.
     EmbyFeed(usize),
+    /// A non-Music aggregate destination at its lead library index: its member
+    /// libraries are the collections (change `aggregate-libraries` design D4).
+    EmbyLibraries(usize),
 }
 
 /// The noun a destination's collections take (design D6): the trigger label

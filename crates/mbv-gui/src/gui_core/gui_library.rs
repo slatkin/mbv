@@ -15,6 +15,7 @@ mod collection;
 mod collection_command;
 mod destination;
 pub(crate) mod emby;
+mod emby_aggregate;
 mod emby_projection;
 pub(crate) mod ensure;
 mod entry_list;
@@ -66,6 +67,7 @@ use self::emby::GuiEmbyFeedCollectionSite;
 pub use self::emby::GuiEmbyLibrarySelection;
 pub(crate) use self::emby::GuiEmbyRootItems;
 pub(crate) use self::emby::emby_feed_wants_target_in_set;
+use self::emby_aggregate::GuiEmbyAggregateCollectionSite;
 pub use self::emby_projection::{
     GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
 };
@@ -123,6 +125,18 @@ pub use self::search::{GuiSearchProjection, GuiSearchRow};
 #[cfg(test)]
 pub(crate) use self::shows::refetch_shows_new;
 pub(crate) use self::shows_open_loads::GuiShowsOpenInView;
+
+/// The collection selector for `target` (test seam): the dropdown's entries
+/// and checked state, as the frame builds them. The build itself stays the
+/// module's own, so a test reads the same selector the projections read.
+#[cfg(test)]
+pub(crate) fn collections_for_test(
+    app: &App,
+    gui: &crate::gui_core::gui_client_state::GuiClientState,
+    target: GuiCollectionTarget,
+) -> GuiCollections {
+    self::collection_command::collections(app, gui, target)
+}
 pub use self::shows_projection::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
     GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace,

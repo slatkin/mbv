@@ -11,8 +11,8 @@ use mbv_config::GuiGroupPick;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::{
-    GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite, GuiMusicCollectionSite,
-    GuiPodcastsCollectionSite,
+    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
+    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -169,6 +169,9 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
             apply_collection_at(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), op);
         }
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+            apply_collection_at(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), op);
+        }
     }
 }
 
@@ -235,6 +238,9 @@ pub(in crate::gui_core::gui_library) fn collections(
         GuiCollectionTarget::Feeds => site_collections(app, gui, &GuiFeedsCollectionSite, target),
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
             site_collections(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), target)
+        }
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+            site_collections(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), target)
         }
     }
 }

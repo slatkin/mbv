@@ -221,6 +221,7 @@ fn clear_destination_state(
     live_members: &std::collections::HashSet<String>,
 ) {
     gui.library_groups.remove(&lead);
+    gui.emby_library_sets.remove(&lead);
     gui.library_picks.retain(|(lib_idx, _), _| *lib_idx != lead);
     gui.music_union_picks.remove(&lead);
     gui.music_artist_pages.remove(&lead);

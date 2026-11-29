@@ -141,6 +141,12 @@ pub struct GuiClientState {
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
     /// The Emby collection selection, by library index.
     pub(crate) emby_feed_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
+    /// A non-Music aggregate destination's checked member libraries, by lead
+    /// library index (change `aggregate-libraries` design D4). Distinct from
+    /// `library_groups` (a Music destination's groups) and `emby_feed_sets`
+    /// (a feed-view library's folders), so a membership change clears it
+    /// without touching another destination's selection.
+    pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The feed-group targets one library's refresh wants, in paint order
     /// (gui-list-header-buttons design D7a): the queue the selection step
     /// takes its next fetch from, so a refresh refetches the targets the
@@ -241,6 +247,7 @@ impl GuiClientState {
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_sets: std::collections::HashMap::new(),
+            emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),
             emby_roots_refreshing: std::collections::HashSet::new(),

@@ -64,6 +64,18 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
             app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
             app
         }
+        GuiCollectionTarget::EmbyLibraries(_) => {
+            let mut app = make_app_stub();
+            for (id, name) in [("lib-a", "Movies A"), ("lib-b", "Movies B")] {
+                let mut library = make_item(name, "CollectionFolder");
+                library.id = id.into();
+                library.collection_type = "movies".into();
+                library.is_folder = true;
+                app.push_library_for_test(LibraryTab::new(library));
+            }
+            app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+            app
+        }
     }
 }
 
@@ -84,6 +96,9 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
         }
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
             state.emby_feed_sets.insert(*lib_idx, selection);
+        }
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => {
+            state.emby_library_sets.insert(*lib_idx, selection);
         }
     });
 }
@@ -108,6 +123,12 @@ fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiColl
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
         GuiCollectionTarget::EmbyFeed(lib_idx) => state
             .emby_feed_sets
+            .get(lib_idx)
+            .expect("the set was restored")
+            .set
+            .clone(),
+        GuiCollectionTarget::EmbyLibraries(lib_idx) => state
+            .emby_library_sets
             .get(lib_idx)
             .expect("the set was restored")
             .set
