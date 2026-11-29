@@ -18,7 +18,6 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::list::ListRow;
 use crate::window::components::list::ListSink;
-use crate::window::components::list::RowExtra;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{RowBoxes, row_boxes};
 use crate::window::components::list::viewport::window::RowLayout;
@@ -49,7 +48,6 @@ impl<Key, Extra> ListRows<Key, Extra> {
     ) -> Self
     where
         Key: Clone + 'static,
-        Extra: RowExtra,
     {
         let rows: Arc<[ListRow<Key, Extra>]> = rows.into();
         let layout = RowLayout::new(&rows, heights);
@@ -87,7 +85,7 @@ pub fn use_list_rows<Key, Extra, Deps>(
 ) -> ListRows<Key, Extra>
 where
     Key: Clone + 'static,
-    Extra: RowExtra,
+    Extra: Clone + 'static,
     Deps: PartialEq + Clone + 'static,
 {
     let mut cache: RowCache<Key, Extra, Deps> = use_hook(|| CopyValue::new(None));

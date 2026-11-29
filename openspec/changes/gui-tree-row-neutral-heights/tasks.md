@@ -22,7 +22,7 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 - [x] 2.1b In `list/viewport/heights.rs`, make `of(row)` read `row.extra_height`, with no `RowExtra`
   bound. Delete `tree_facts`, `TreeRowFacts` and the `LeafFacts` fixture in `viewport/tests.rs`. Add
   the layout-total contract of design Tests.
-- [ ] 2.1c Remove the now-unused `Extra: RowExtra` bounds in `list/viewport/{cached,scroll,window,reorder}.rs`
+- [x] 2.1c Remove the now-unused `Extra: RowExtra` bounds in `list/viewport/{cached,scroll,window,reorder}.rs`
   and `list_states.rs`. Verify: `rg -n "RowExtra" list/viewport window/list_states.rs` prints nothing.
   `host/branch.rs` and `host/leaf.rs` read `TreeExtra` temporarily through a local helper if they
   still need the facts; group 3 deletes it.

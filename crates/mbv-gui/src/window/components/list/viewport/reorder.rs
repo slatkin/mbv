@@ -33,7 +33,7 @@ use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::scroll::ListScroll;
-use crate::window::components::list::{ListRow, ListSink, RowExtra, RowState, role_takes_press};
+use crate::window::components::list::{ListRow, ListSink, RowState, role_takes_press};
 
 /// The ghost card's corner radius, in logical pixels: the Queue's drag ghost.
 const GHOST_RADIUS_PX: f32 = 6.0;
@@ -158,7 +158,7 @@ pub(super) struct ReorderMarker<Extra> {
 /// Every row's box, in paint order, for a list whose `Reorder` capability is on
 /// (design D3, D9): the level's keys through its sink, and the level's heights,
 /// laid out from the list's first row.
-pub(super) fn row_boxes<Key: Clone + 'static, Extra: RowExtra>(
+pub(super) fn row_boxes<Key: Clone + 'static, Extra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
     sink: &ListSink<Key>,
@@ -230,7 +230,7 @@ pub(super) struct ReorderPress<Extra> {
     row: ListRow<GuiRowKey, Extra>,
 }
 
-impl<Extra: RowExtra> ReorderPress<Extra> {
+impl<Extra: Clone + 'static> ReorderPress<Extra> {
     /// Arm the window's drag for this row at the press (design D9). Only the
     /// primary button drags, as the panel divider's press rules; motion past the
     /// threshold starts the drag, so a press that does not move stays a click and
@@ -326,7 +326,7 @@ pub(super) struct RowDrag<Extra> {
     pub(super) art: Option<Element>,
 }
 
-impl<Extra: RowExtra + RowPainter> ReorderCapability<Extra> {
+impl<Extra: RowPainter> ReorderCapability<Extra> {
     /// The capability of one list paint: its marker, its measured top edge, the
     /// scroll store the drag resolves the pointer against, and the window's drag
     /// gesture when the tree provides one.
@@ -398,7 +398,7 @@ fn resolve(
 /// The drag's painted parts, inside the anchored row's box (design D9): the
 /// insertion line at the row's top or bottom edge, and the ghost card at the
 /// line. `None` while no drag runs or the drop anchors on another row.
-pub(super) fn reorder_art<Extra: RowExtra + RowPainter>(
+pub(super) fn reorder_art<Extra: RowPainter>(
     marker: Option<&ReorderMarker<Extra>>,
     anchor: &GuiRowKey,
     height: f32,

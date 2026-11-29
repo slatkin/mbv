@@ -38,11 +38,11 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
+use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
     ListMove, ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
     scroll_step, scroll_top_to_show_cursor,
 };
-use crate::window::components::list::{ListRow, RowExtra};
 
 #[cfg(test)]
 mod tests;
@@ -384,7 +384,7 @@ impl ListStates {
     /// Report a list's measured viewport height: the rows in view follow it,
     /// the offset stays inside the narrower range, and `selected` scrolls back
     /// into view when the measurement moved it.
-    pub fn measure<Key: PartialEq, Extra: RowExtra>(
+    pub fn measure<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
@@ -402,7 +402,7 @@ impl ListStates {
 
     /// Scroll a list so `key` shows whole: the offset a rail press, a reveal,
     /// or a key that moves the list to a row leaves.
-    pub fn reveal<Key: PartialEq, Extra: RowExtra>(
+    pub fn reveal<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],

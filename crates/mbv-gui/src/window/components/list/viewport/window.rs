@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::bridge::frame::list::GuiRowKey;
 
 use super::heights::RowHeights;
-use crate::window::components::list::{ListRow, ListSink, RowExtra};
+use crate::window::components::list::{ListRow, ListSink};
 
 /// The rows a `RowsInView` report adds above and below the painted window (a
 /// `gui-delineated-rows` design D7 rule the base keeps): the row art of the
@@ -47,7 +47,7 @@ pub struct RowLayout {
 impl RowLayout {
     /// Lay `rows` out at `heights`.
     #[must_use]
-    pub fn new<Key, Extra: RowExtra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
+    pub fn new<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
         let mut tops = Vec::with_capacity(rows.len() + 1);
         let mut edge = 0.0;
         tops.push(edge);

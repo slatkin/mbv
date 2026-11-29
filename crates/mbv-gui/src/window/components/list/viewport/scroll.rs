@@ -16,7 +16,7 @@
 use dioxus_native::prelude::{ReadableExt, Signal, WritableExt};
 
 use super::window::RowLayout;
-use crate::window::components::list::{ListRow, RowExtra};
+use crate::window::components::list::ListRow;
 
 /// A list movement the window's movement keys name (design D3, D7): row by row
 /// for Up and Down, one viewport for Page Up and Page Down, and the list's ends
@@ -116,7 +116,7 @@ pub fn scroll_step(layout: &RowLayout, view: ListScroll, mv: ListMove) -> f32 {
 
 /// The index of the selected row, `None` while no selection names a row: the
 /// one key-position scan a reveal makes over the rows.
-fn selected_index<Key: PartialEq, Extra: RowExtra>(
+fn selected_index<Key: PartialEq, Extra>(
     rows: &[ListRow<Key, Extra>],
     selected: Option<&Key>,
 ) -> Option<usize> {
@@ -128,7 +128,7 @@ fn selected_index<Key: PartialEq, Extra: RowExtra>(
 /// below, and an unchanged, clamped offset while it already shows. A selection
 /// that names no row moves nothing, and an unmeasured viewport scrolls nothing.
 #[must_use]
-pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra: RowExtra>(
+pub fn scroll_top_to_show_cursor<Key: PartialEq, Extra>(
     rows: &[ListRow<Key, Extra>],
     layout: &RowLayout,
     selected: Option<&Key>,
@@ -209,7 +209,7 @@ pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
 /// — no viewport before it — scrolls nothing. The key position is scanned once,
 /// and the reveal reuses it.
 #[must_use]
-pub fn measure_scroll_top<Key: PartialEq, Extra: RowExtra>(
+pub fn measure_scroll_top<Key: PartialEq, Extra>(
     rows: &[ListRow<Key, Extra>],
     layout: &RowLayout,
     selected: Option<&Key>,
