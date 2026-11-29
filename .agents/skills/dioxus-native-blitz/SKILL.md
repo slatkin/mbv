@@ -207,7 +207,7 @@ Hard rules:
 // Context: the root provides, descendants consume by type.
 provide_context(sections.clone());
 let link = consume_context::<CoreLink>();
-let epoch = try_consume_context::<LayoutEpoch>();
+let reporter = try_consume_context::<LayoutReporter>();
 
 // Effects: run after render; track the signals the body reads.
 use_effect(move || { sync_link.sync(); });
@@ -224,8 +224,8 @@ use_future(move || async move {
 
 The window has no `setTimeout` and no `requestAnimationFrame`.
 `src/window/clock.rs` provides both as a `Clock`: a timer thread with a
-deadline queue, and a frame gate on presented frames. Use it; never start a
-frame loop that repaints on vsync (it held the main thread near half a core).
+deadline queue. Use it; never start a frame loop that repaints on vsync (it
+held the main thread near half a core).
 
 ## Events
 
@@ -286,16 +286,15 @@ Blitz does not paint `text-overflow`. Use the `Truncate` component
 (`src/window/truncate.rs`): it measures the text with the bundled faces and
 writes a cut that ends in `…`. Pass the `TextStyle` of the box's class string
 (family, size, weight, letter spacing). Keep the `truncate` class on the box so
-it still clips. A box with no measured width clips its whole text; it never
-paints the ellipsis alone. A first measure sets a window-wide re-measure that
-the next presented frame resolves.
+it still clips. A box that has not reported yet holds a zero width: the first
+resolve that lays it out queues its `onresize`, and the cut re-runs on the
+measured border-box width.
 
 ## Blitz gaps you will hit
 
 | Gap | Handling |
 | --- | --- |
 | No `text-overflow: ellipsis` | `Truncate` measures and cuts (`src/window/truncate.rs`) |
-| No `ResizeObserver` | `onmounted` events and the layout epoch; a presented frame's change fact bumps the epoch once (`WindowEvent::Frame`) |
 | No net-handler error callback | the net provider sends `ArtEvent::Failed`; the window retries with a capped backoff (1 s to 30 s) |
 | Some DOM event kinds panic | no handler for them; `src/window/input.rs` owns the vocabulary |
 | Animations and transforms repaint the whole window | accepted; they run only while shown |
@@ -314,14 +313,14 @@ A short map; `docs/architecture/gui-client.md` owns the detail.
 
 - One process: the core thread (`src/core_thread.rs`) runs the Client core
   tick; the window (`src/window/`) holds the interaction state and paints.
-- The channel: the core sends `WindowEvent::Batch`, `Timer`, `Frame`, `Art`,
+- The channel: the core sends `WindowEvent::Batch`, `Timer`, `Art`,
   `Viewport`, `Quit`; the root's drain task dispatches them; `CoreLink`
   carries the window's typed inputs back. No serde, no commands, no events
   through the DOM.
 - Sections: one signal per section (`src/window/sections.rs`), written only
   when the batch's revision differs from the held one.
 - The root (`src/window/app.rs`) provides the contexts: `Sections`, the
-  `Clock`, the `LayoutEpoch`, `ArtEvents`, `PanelWidthsStore`, the pointer
+  `Clock`, the `LayoutReporter`, `ArtEvents`, `PanelWidthsStore`, the pointer
   target, `ViewportSize`, `CoreLink`.
 - The launch copy (`src/window/launch.rs`) is a vendored copy of
   `dioxus-native`'s `launch_cfg_with_props`, marked `This crate:` at every
