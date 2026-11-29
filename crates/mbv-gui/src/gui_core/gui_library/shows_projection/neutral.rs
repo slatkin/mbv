@@ -49,7 +49,7 @@
 //! | --- | --- |
 //! | `id` | the row's key, `shows-season:{series_id}:{id}` |
 //! | `name` | the row's title cell |
-//! | `episodes` | `Leaf` rows at depth two, keyed `shows-episode:{episode_id}`; `None` paints no child row, and a landed season with no episode is not expandable |
+//! | `episodes` | `Leaf` rows at depth two, keyed `shows-episode:{episode_id}`; `None` paints no child row and leaves the row's facts empty, a landed season's count paints them as `3 episodes`, and a landed season with no episode is not expandable |
 //!
 //! [`GuiShowsEpisodeRow`] → one `Leaf` row of the tree or of the Hero's
 //! body:
@@ -439,7 +439,7 @@ fn season_row(series: &GuiShowsSeries, season: &GuiShowsSeasonNode) -> GuiListRo
             number: None,
             title: season.name.clone(),
             subtitle: None,
-            facts: Vec::new(),
+            facts: season_facts(season),
             trailing: None,
         },
         play: None,
@@ -456,6 +456,22 @@ fn season_row(series: &GuiShowsSeries, season: &GuiShowsSeasonNode) -> GuiListRo
             toggle: expandable,
         },
     }
+}
+
+/// The season row's one fact: `3 episodes` as one plain segment, singular when
+/// one, and empty while the season's episodes have not landed.
+fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
+    let Some(episodes) = season.episodes.as_ref() else {
+        return Vec::new();
+    };
+    let count = episodes.len();
+    vec![GuiMetaSegmentFrame {
+        text: format!(
+            "{count} {}",
+            if count == 1 { "episode" } else { "episodes" }
+        ),
+        kind: GuiMetaKindFrame::Plain,
+    }]
 }
 
 /// One episode row of the tree: a leaf at depth two whose key is the tree's own

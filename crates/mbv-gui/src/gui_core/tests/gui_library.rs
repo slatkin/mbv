@@ -20,6 +20,7 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
+mod branch_facts;
 mod destinations;
 mod home_emby_resolve;
 mod launch;
