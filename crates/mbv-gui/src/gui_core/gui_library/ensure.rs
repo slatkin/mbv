@@ -106,7 +106,13 @@ impl GuiCore {
     /// presents no destination loads nothing, and the pass runs for the active
     /// destination only, whose steps then hold their own idempotent guards.
     /// It returns that destination, so the caller does not resolve it again.
+    ///
+    /// The pass reconciles the destination mapping first (change
+    /// `aggregate-libraries` design D2): a runtime membership change clears the
+    /// affected destination's per-destination state before any step reads it,
+    /// so the pass never loads for a selection the new membership invalidated.
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
+        super::aggregate::sync_destination_members(&self.app, &mut self.gui);
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)

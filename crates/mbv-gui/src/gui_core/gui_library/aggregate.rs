@@ -7,9 +7,15 @@
 //! The mapping is the GUI's alone. The core keeps one tab per library and its
 //! tab count and positions do not change, so `GuiDestinationKind` stays
 //! lead-index based and a non-lead member has no destination of its own.
+//!
+//! The module also reconciles a runtime membership change (design D2): the
+//! frame path compares the mapping with the member sets it last observed and
+//! clears a destination's per-destination state when its members change.
 
 use mbv_client_core::App;
 use mbv_config::Config;
+
+use crate::gui_core::gui_client_state::GuiClientState;
 
 /// One Emby destination the GUI presents: a single library, or an aggregate
 /// of two or more member libraries of one collection type.
@@ -116,6 +122,46 @@ pub(crate) fn members(app: &App, lead: usize) -> Vec<usize> {
         .into_iter()
         .find(|destination| destination.lead == lead)
         .map_or_else(Vec::new, |destination| destination.members)
+}
+
+/// Reconcile the destinations the catalog maps now against the member sets
+/// the GUI last observed (design D2): a destination whose member set changed,
+/// or whose lead left the mapping, clears its per-destination state, and the
+/// observation takes the current mapping. The frame path calls it once per
+/// pass, so a runtime settings edit or a home-fetch catalog rebuild that
+/// changed an aggregate's members reverts the destination to its single
+/// library without a manual refresh, and no lead-keyed member selector, pick,
+/// union pick, or artist page leaks into the reverted destination.
+///
+/// The comparison is by member set, never by tab position: an aggregate and
+/// its single-library form share the lead's position, so only the members
+/// tell them apart.
+pub(crate) fn sync_destination_members(app: &App, gui: &mut GuiClientState) {
+    let current: Vec<(usize, Vec<usize>)> = emby_destinations(app)
+        .into_iter()
+        .map(|destination| (destination.lead, destination.members))
+        .collect();
+    for (lead, members) in std::mem::take(&mut gui.destination_members) {
+        let unchanged = current.iter().any(|(current_lead, current_members)| {
+            *current_lead == lead && *current_members == members
+        });
+        if !unchanged {
+            clear_destination_state(gui, lead);
+        }
+    }
+    gui.destination_members = current;
+}
+
+/// Clear one destination's per-destination GUI state, by its lead library
+/// index (design D2): the member selector's checked set, the group picks, the
+/// union pick, and the artist page. The member libraries' content caches stay,
+/// because a landed album or root list is still the library's own content;
+/// only the state that names a destination's selection goes.
+fn clear_destination_state(gui: &mut GuiClientState, lead: usize) {
+    gui.library_groups.remove(&lead);
+    gui.library_picks.retain(|(lib_idx, _), _| *lib_idx != lead);
+    gui.music_union_picks.remove(&lead);
+    gui.music_artist_pages.remove(&lead);
 }
 
 /// The collection type that makes `lib_idx` eligible for aggregation, or

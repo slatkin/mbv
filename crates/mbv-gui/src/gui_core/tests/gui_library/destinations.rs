@@ -13,6 +13,7 @@ use crate::gui_core::gui_library::{
     GuiEmbyDestination, destination_of, emby_destinations, members,
 };
 use mbv_config::LibraryAggregation;
+use mbv_ui_model::music_grouping::ArtistKey;
 
 /// A stub `App` whose catalog holds `libraries` in order, each as a
 /// collection folder of the given collection type (`""` for a typeless one).
@@ -284,6 +285,63 @@ fn the_current_tab_names_the_movies_destination() {
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
 
     assert_eq!(gui_library_tabs(&app).current, Some(2));
+}
+
+/// A runtime membership change clears the aggregate's per-destination state
+/// (design D2; the spec's "Membership changes at runtime"): hiding one of two
+/// members reverts the destination to the remaining library's own tab, and the
+/// lead-keyed member selector, picks, union pick, and artist page do not leak
+/// into it. The first pass observes the aggregate, so the change is the second
+/// pass's, as a settings edit or a catalog rebuild makes it while mbv runs.
+#[test]
+fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
+    let mut app = app_with_two_music_libraries();
+    stub_gui_state(|gui| {
+        gui.library_groups.insert(
+            0,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec!["grp-a".to_string()]),
+            },
+        );
+        gui.library_picks
+            .insert((0, "grp-a".to_string()), "alb-a".to_string());
+        gui.music_union_picks.insert(0, "alb-union".to_string());
+        gui.music_artist_pages
+            .insert(0, ArtistKey::Fallback("An Artist".to_string()));
+    });
+
+    let aggregate = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate destination paints its section");
+    assert_eq!(aggregate.tabs[0].label, "music");
+
+    app.config_for_test(|config| config.hidden_libraries.push("music b".to_string()));
+    let reverted = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the remaining destination paints its section");
+
+    assert_eq!(
+        reverted
+            .tabs
+            .iter()
+            .map(|tab| (tab.position, tab.label.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "Music A"), (2, "Movies")],
+        "the destination reverts to the remaining library's own tab"
+    );
+    stub_gui_state(|gui| {
+        assert!(
+            !gui.library_groups.contains_key(&0),
+            "the member selector's checked set cleared"
+        );
+        assert!(gui.library_picks.is_empty(), "the group picks cleared");
+        assert!(
+            !gui.music_union_picks.contains_key(&0),
+            "the union pick cleared"
+        );
+        assert!(
+            !gui.music_artist_pages.contains_key(&0),
+            "the artist page cleared"
+        );
+    });
 }
 
 /// A Music item's right-click item menu offers the played-state entries no

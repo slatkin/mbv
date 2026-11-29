@@ -52,6 +52,12 @@ pub struct GuiClientState {
     /// the pointer is not over the artwork. Persisted as
     /// `gui_player_auto_hide`.
     pub(crate) player_auto_hide: bool,
+    /// The Emby destinations' member sets the GUI last observed, by lead
+    /// library index (change `aggregate-libraries` design D2): each
+    /// destination's members in catalog order. The frame path compares the
+    /// catalog's current mapping against it, so a membership change clears
+    /// that destination's per-destination state once and only then.
+    pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
     /// The library tab's collection selection, by library index.
     pub(crate) library_groups: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The music library's album-list state, by library index, then by group
@@ -204,6 +210,7 @@ impl GuiClientState {
     pub(crate) fn new(player_auto_hide: bool) -> Self {
         Self {
             player_auto_hide,
+            destination_members: Vec::new(),
             library_groups: std::collections::HashMap::new(),
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
