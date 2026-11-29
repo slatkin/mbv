@@ -119,6 +119,7 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame,
     GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame, GuiHeroPillFrame,
 };
+use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
 };
@@ -145,9 +146,12 @@ use super::{episode_row_id, season_row_id, series_row_id};
 /// act names it, and the core resolves it to the destination's own view.
 pub(super) const VIEW_CHOICE_ID: &str = "view";
 
-/// The choice id the Hero body's season dropdown carries (design D7): the
-/// `Choose` act names it, and the core resolves it to the select-season
-/// command.
+/// The choice id the header's member selector carries (change
+/// `aggregate-libraries` design D4): the `Choose` act names it, and the core
+/// resolves it to the member toggle or All.
+pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
+
+/// The choice id the Hero body's season dropdown carries (design D7).
 pub(super) const SEASONS_CHOICE_ID: &str = "seasons";
 
 /// The word the season dropdown's trigger paints while no season is selected.
@@ -312,16 +316,16 @@ fn selected_title(projection: &GuiShowsProjection) -> Option<String> {
         .map(|row| row.title.clone())
 }
 
-/// The list header's facts (design D6): the Emby mark, the view dropdown, the
-/// New view's sort control, the refresh control, the All tree's Expand all and
-/// Collapse all controls, and the `/` filter field, which names the whole
-/// library because the list paints no collection selector.
+/// The list header's facts (design D6): the Emby mark, the view dropdown and —
+/// on an aggregate destination's All list — the member-library selector beside
+/// it, the New view's sort control, the refresh control, the All tree's Expand
+/// all and Collapse all controls, and the `/` filter field.
 fn list_header(lib_idx: usize, projection: &GuiShowsProjection) -> GuiListHeaderFrame {
     let tree = projection.view == GuiLibraryView::All;
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: projection.sort.clone(),
-        choices: vec![view_choice(lib_idx, projection)],
+        choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter shows".to_owned(),
             label: "Filter series".to_owned(),
@@ -330,6 +334,17 @@ fn list_header(lib_idx: usize, projection: &GuiShowsProjection) -> GuiListHeader
         expand_all: tree,
         collapse_all: tree,
     }
+}
+
+/// The header's dropdowns (design D6, D7; change `aggregate-libraries` design
+/// D4): the view dropdown every Shows list paints, and the member-library
+/// selector an aggregate All list paints beside it.
+fn header_choices(lib_idx: usize, projection: &GuiShowsProjection) -> Vec<GuiChoiceFrame> {
+    let mut choices = vec![view_choice(lib_idx, projection)];
+    if let Some(collections) = projection.collections.as_ref() {
+        choices.push(collections_choice(COLLECTIONS_CHOICE_ID, collections));
+    }
+    choices
 }
 
 /// The view dropdown's data (design D6, D7): the active view's own label as
