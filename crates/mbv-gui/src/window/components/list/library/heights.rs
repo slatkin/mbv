@@ -5,7 +5,7 @@
 //! is a 28 px one, so the heading height follows the frame's rail: a list whose
 //! frame carries letters paints letter headings, and a list whose frame carries
 //! none paints section headings (design D6). A flat list's rows are 56 px; a tree
-//! list's nested parents and leaves keep the tree's 30 px and 28 px, and its
+//! list's nested parents and leaves keep the tree's 42 px and 28 px, and its
 //! top-level rows stay 56 px. The spacer between two sections and a draft field
 //! row carry their own heights.
 
@@ -16,7 +16,7 @@ use crate::window::components::list::viewport::RowHeights;
 const LIBRARY_ROW_HEIGHT: f32 = 56.0;
 
 /// A tree parent's height, in logical pixels.
-const TREE_BRANCH_ROW_HEIGHT: f32 = 30.0;
+const TREE_BRANCH_ROW_HEIGHT: f32 = 42.0;
 
 /// A tree leaf's height, in logical pixels.
 const TREE_LEAF_ROW_HEIGHT: f32 = 28.0;

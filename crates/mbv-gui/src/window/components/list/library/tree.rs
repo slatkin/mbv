@@ -27,14 +27,13 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListId, GuiListNoticeFrame, GuiListRowFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::components::list::row::LevelRow;
+use crate::window::components::list::row::{LevelRow, TreeRowFacts, WellEdge};
 use crate::window::components::list::viewport::{
     ListRows, ViewportWiring, list_viewport, reset_scroll_top,
 };
@@ -47,10 +46,14 @@ use crate::window::sections::SectionRef;
 use super::header::library_list_header;
 use super::heights::library_heights;
 use super::rail::LibraryLetterRail;
-use super::rows::{filter_match, rail_entries};
+use super::rows::rail_entries;
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
+
+mod paint;
+
+use paint::painted;
 
 #[cfg(test)]
 mod tests;
@@ -62,6 +65,19 @@ mod tests;
 pub(super) enum TreeExtra {
     /// The row paints the shared cells alone.
     None,
+    /// The row is a branch: it opens to show children, and it carries its
+    /// painted sibling position (design D4).
+    Branch {
+        /// The 0-based count of the painted `Branch` rows under the row's
+        /// root: a filter re-counts it, and a scroll never changes it.
+        sibling: usize,
+    },
+    /// The row is a leaf: it carries its place in its painted run (design
+    /// D3), which sets the well's gaps above and below the row.
+    Leaf {
+        /// The leaf's place in its run.
+        well: WellEdge,
+    },
     /// The row is the rename draft's: the input paints the draft's text, and
     /// its commit and cancel return to the view.
     Rename {
@@ -78,6 +94,14 @@ pub(super) enum TreeExtra {
 }
 
 impl RowExtra for TreeExtra {
+    fn tree_facts(&self) -> Option<TreeRowFacts> {
+        match self {
+            Self::Branch { sibling } => Some(TreeRowFacts::Branch { sibling: *sibling }),
+            Self::Leaf { well } => Some(TreeRowFacts::Leaf { well: *well }),
+            Self::None | Self::Rename { .. } => None,
+        }
+    }
+
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element> {
         let TreeExtra::Rename {
             draft,
@@ -352,130 +376,6 @@ pub(super) fn key_rows(frame: &GuiListFrame, state: &ListState) -> Vec<ListRow<G
             }
         })
         .collect()
-}
-
-/// The tree's painted rows and their open facts (design D6, D11): the frame's
-/// rows under the open nodes, the filter, and the rename draft.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct TreePaint {
-    /// The rows the tree paints, in paint order.
-    pub rows: Vec<ListRow<GuiRowKey, TreeExtra>>,
-    /// The painted open fact of each row that opens, keyed by its key.
-    pub open: HashMap<GuiRowKey, bool>,
-}
-
-/// The subtree scan (design D6): for each row, whether a descendant's title
-/// matches the filter, so a match is never orphaned. The reverse walk folds
-/// each row's kept fact into its depth's slot, so a shallower row reads its
-/// whole subtree.
-fn subtree_kept(frame: &GuiListFrame, matches: &[bool]) -> Vec<bool> {
-    let mut kept_below: Vec<bool> = Vec::new();
-    let mut kept = vec![false; frame.rows.len()];
-    for (index, row) in frame.rows.iter().enumerate().rev() {
-        let depth = row.depth;
-        kept[index] = kept_below
-            .get(depth + 1..)
-            .is_some_and(|below| below.iter().any(|&below| below));
-        let row_kept = matches[index] || kept[index];
-        if kept_below.len() < depth + 1 {
-            kept_below.resize(depth + 1, false);
-        }
-        kept_below[depth] = kept_below.get(depth).is_some_and(|&held| held) || row_kept;
-        kept_below.truncate(depth + 1);
-    }
-    kept
-}
-
-/// The painted open fact of one item row (the machine's answer): under a
-/// narrowing filter a node with a kept descendant paints open unless the user
-/// closed it; outside a filter the window's open set decides.
-fn row_open(state: &ListState, narrowing: bool, kept: bool, key: &GuiRowKey) -> bool {
-    if narrowing {
-        kept && !state.filter_closed.contains(key)
-    } else {
-        state.open.contains(key)
-    }
-}
-
-/// The walk that picks the tree's painted rows: a row paints when its title
-/// matches the filter or a descendant's does, and when every ancestor painted
-/// open; a `Field` row paints under its parent while the draft names it, open
-/// parent or not.
-fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
-    let filter_narrowing = narrowing(&state.filter);
-    // A field row carries no searchable text: its title is the input's
-    // accessible name, so the filter keeps it whatever the user typed.
-    let matches: Vec<bool> = frame
-        .rows
-        .iter()
-        .map(|row| row.role == GuiRowRole::Field || filter_match(&row.cells.title, &state.filter))
-        .collect();
-    let subtree_kept = subtree_kept(frame, &matches);
-    let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
-    let mut open_facts: HashMap<GuiRowKey, bool> = HashMap::new();
-    let mut chain_open: Vec<bool> = Vec::new();
-    let mut pending_heading: Option<GuiListRowFrame> = None;
-    let mut pending_spacer: Option<GuiListRowFrame> = None;
-    let mut emitted = false;
-    for (index, row) in frame.rows.iter().enumerate() {
-        match row.role {
-            GuiRowRole::Heading => pending_heading = Some(row.clone()),
-            GuiRowRole::Spacer => {
-                if emitted {
-                    pending_spacer = Some(row.clone());
-                }
-            }
-            // The draft's row paints under its parent while the draft names
-            // it, open parent or not — the rename of a closed playlist paints
-            // the same way (design D6). Its open fact is the parent's, so its
-            // guide follows the parent's.
-            GuiRowRole::Field => {
-                let named = state
-                    .rename
-                    .as_ref()
-                    .is_some_and(|draft| draft.key == row.key);
-                let parent_open = rows
-                    .last()
-                    .filter(|last| last.depth + 1 == row.depth)
-                    .and_then(|last| open_facts.get(&last.key).copied());
-                if named && let Some(parent_open) = parent_open {
-                    open_facts.insert(row.key.clone(), parent_open);
-                    rows.push(ListRow::from_frame(row.clone(), TreeExtra::None));
-                }
-            }
-            GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
-                if (!matches[index] && !subtree_kept[index])
-                    || !ancestors_open(&chain_open, row.depth)
-                {
-                    continue;
-                }
-                let open = row_open(state, filter_narrowing, subtree_kept[index], &row.key);
-                if let Some(spacer) = pending_spacer.take() {
-                    rows.push(ListRow::from_frame(spacer, TreeExtra::None));
-                }
-                if let Some(heading) = pending_heading.take() {
-                    rows.push(ListRow::from_frame(heading, TreeExtra::None));
-                }
-                if row.expandable {
-                    open_facts.insert(row.key.clone(), open);
-                }
-                rows.push(ListRow::from_frame(row.clone(), TreeExtra::None));
-                chain_open.truncate(row.depth);
-                chain_open.push(open);
-                emitted = true;
-            }
-        }
-    }
-    TreePaint {
-        rows,
-        open: open_facts,
-    }
-}
-
-/// Whether every ancestor of a row at `depth` painted open: the walk's chain
-/// holds the painted open fact of the current ancestor at each depth.
-fn ancestors_open(chain_open: &[bool], depth: usize) -> bool {
-    depth == 0 || (chain_open.len() >= depth && chain_open[..depth].iter().all(|&open| open))
 }
 
 /// The tree's own half of its acts (design D7): the write each act does to the

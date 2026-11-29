@@ -19,10 +19,12 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::list_states::{ListStates, RenameDraft};
+use crate::window::list_states::{ListState, ListStates, RenameDraft};
 
-use super::{TreeExtra, intent_sink, rename_cells, subtree_kept, write_act};
+use super::paint::{TreePaint, painted, subtree_kept};
+use super::{TreeExtra, intent_sink, rename_cells, write_act};
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -82,15 +84,15 @@ fn field_row() -> GuiListRowFrame {
     }
 }
 
-/// One leaf row at `depth`, titled with its paint position.
-fn depth_row(index: usize, depth: usize) -> GuiListRowFrame {
+/// One row of `role` at `depth`, keyed and titled with `name`.
+fn role_row(name: &str, role: GuiRowRole, depth: usize, expandable: bool) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: key(&format!("row-{index}")),
-        role: GuiRowRole::Leaf,
+        key: key(name),
+        role,
         depth,
         cells: GuiRowCellsFrame {
             number: None,
-            title: format!("row {index}"),
+            title: name.to_owned(),
             subtitle: None,
             facts: Vec::new(),
             trailing: None,
@@ -99,7 +101,7 @@ fn depth_row(index: usize, depth: usize) -> GuiListRowFrame {
         playing: false,
         span: None,
         art: None,
-        expandable: false,
+        expandable,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,
@@ -107,29 +109,101 @@ fn depth_row(index: usize, depth: usize) -> GuiListRowFrame {
     }
 }
 
-/// A tree frame whose rows sit at `depths`, in paint order.
-fn depth_frame(depths: &[usize]) -> GuiListFrame {
+/// One leaf row at `depth`, titled with its paint position.
+fn depth_row(index: usize, depth: usize) -> GuiListRowFrame {
+    role_row(&format!("row-{index}"), GuiRowRole::Leaf, depth, false)
+}
+
+/// The tree frame's header: the plain Shows band.
+fn header() -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Title("Shows".to_owned()),
+        sort: None,
+        choices: Vec::new(),
+        filter: None,
+        refresh: GuiListRefreshFrame::None,
+        expand_all: true,
+        collapse_all: true,
+    }
+}
+
+/// A tree frame of `rows`, in paint order.
+fn tree_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Tree,
         selected: None,
-        header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Title("Shows".to_owned()),
-            sort: None,
-            choices: Vec::new(),
-            filter: None,
-            refresh: GuiListRefreshFrame::None,
-            expand_all: true,
-            collapse_all: true,
-        }),
-        rows: depths
+        header: Box::new(header()),
+        rows: rows.into(),
+        letters: None,
+        notice: None,
+    }
+}
+
+/// A tree frame whose rows sit at `depths`, in paint order.
+fn depth_frame(depths: &[usize]) -> GuiListFrame {
+    tree_frame(
+        depths
             .iter()
             .enumerate()
             .map(|(index, &depth)| depth_row(index, depth))
             .collect(),
-        letters: None,
-        notice: None,
-    }
+    )
+}
+
+/// The painted branch rows as their title and sibling position, in paint
+/// order.
+fn painted_siblings(paint: &TreePaint) -> Vec<(String, usize)> {
+    paint
+        .rows
+        .iter()
+        .filter_map(|row| match &row.extra {
+            TreeExtra::Branch { sibling } => Some((row.cells.title.clone(), *sibling)),
+            TreeExtra::None | TreeExtra::Leaf { .. } | TreeExtra::Rename { .. } => None,
+        })
+        .collect()
+}
+
+/// The painted leaf rows' well edges, in paint order.
+fn painted_wells(paint: &TreePaint) -> Vec<WellEdge> {
+    paint
+        .rows
+        .iter()
+        .filter_map(|row| match &row.extra {
+            TreeExtra::Leaf { well } => Some(*well),
+            TreeExtra::None | TreeExtra::Branch { .. } | TreeExtra::Rename { .. } => None,
+        })
+        .collect()
+}
+
+/// A tree of two roots, each holding branch children; the filter keeps the
+/// second root's first branch alone.
+fn sibling_frame() -> GuiListFrame {
+    tree_frame(vec![
+        role_row("Show A", GuiRowRole::Root, 0, true),
+        role_row("First season", GuiRowRole::Branch, 1, true),
+        role_row("Second season", GuiRowRole::Branch, 1, true),
+        role_row("Show B", GuiRowRole::Root, 0, true),
+        role_row("Third season", GuiRowRole::Branch, 1, true),
+    ])
+}
+
+/// A tree of two roots whose first root holds a leaf run, a branch with its own
+/// leaf run, and the second root a leaf run: each run is `len` leaves long.
+fn wells_frame(len: usize) -> GuiListFrame {
+    let mut rows = vec![role_row("Show", GuiRowRole::Root, 0, true)];
+    rows.extend(
+        (0..len).map(|index| role_row(&format!("show-leaf-{index}"), GuiRowRole::Leaf, 1, false)),
+    );
+    rows.push(role_row("Season", GuiRowRole::Branch, 1, true));
+    rows.extend(
+        (0..len).map(|index| role_row(&format!("season-leaf-{index}"), GuiRowRole::Leaf, 2, false)),
+    );
+    rows.push(role_row("Other", GuiRowRole::Root, 0, true));
+    rows.extend(
+        (0..len).map(|index| role_row(&format!("other-leaf-{index}"), GuiRowRole::Leaf, 1, false)),
+    );
+    tree_frame(rows)
 }
 
 /// The commit the row's rename input carries.
@@ -226,6 +300,76 @@ fn the_subtree_scan_keeps_a_parent_whose_descendant_matches(#[case] depths: &[us
     assert!(
         !kept[last],
         "the scan folded the matching row's own match into its subtree fact"
+    );
+}
+
+/// Contract (design D4): the painted branch rows of one root count from 0,
+/// restart under the next root, and re-count when a filter drops a branch.
+#[test]
+fn a_branch_sibling_counts_the_painted_branches_under_its_root() {
+    let frame = sibling_frame();
+    let state = ListState {
+        open: vec![key("Show A"), key("Show B")],
+        ..ListState::default()
+    };
+    assert_eq!(
+        painted_siblings(&painted(&frame, &state)),
+        vec![
+            ("First season".to_owned(), 0),
+            ("Second season".to_owned(), 1),
+            ("Third season".to_owned(), 0),
+        ],
+        "the painted branches did not count from 0 under each root"
+    );
+    let filtered = ListState {
+        filter: "second".to_owned(),
+        ..state
+    };
+    assert_eq!(
+        painted_siblings(&painted(&frame, &filtered)),
+        vec![("Second season".to_owned(), 0)],
+        "the filter did not re-count the branches it kept"
+    );
+}
+
+/// Contract (design D3): a leaf's well edge follows its place in its painted
+/// run, and a branch or root row ends the run.
+#[rstest]
+#[case(1, vec![WellEdge::Only, WellEdge::Only, WellEdge::Only])]
+#[case(
+    2,
+    vec![
+        WellEdge::First,
+        WellEdge::Last,
+        WellEdge::First,
+        WellEdge::Last,
+        WellEdge::First,
+        WellEdge::Last,
+    ]
+)]
+#[case(
+    3,
+    vec![
+        WellEdge::First,
+        WellEdge::Middle,
+        WellEdge::Last,
+        WellEdge::First,
+        WellEdge::Middle,
+        WellEdge::Last,
+        WellEdge::First,
+        WellEdge::Middle,
+        WellEdge::Last,
+    ]
+)]
+fn a_leaf_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected: Vec<WellEdge>) {
+    let state = ListState {
+        open: vec![key("Show"), key("Season"), key("Other")],
+        ..ListState::default()
+    };
+    assert_eq!(
+        painted_wells(&painted(&wells_frame(len), &state)),
+        expected,
+        "a leaf's well edge did not follow its painted run"
     );
 }
 
