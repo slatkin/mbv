@@ -80,7 +80,7 @@ Units may land non-compiling intermediate states; each unit records what the nex
 
 ## 4. After-measurement and documentation (design D7)
 
-- [ ] 4.1a Update `benches/list_window.rs` to the new API: the harness publishes the fixture's
+- [x] 4.1a Update `benches/list_window.rs` to the new API: the harness publishes the fixture's
   `PaintedLayout` once in setup (build the layout with `RowLayout::new` over the fixture rows),
   and the `measure` bench passes the layout. Run `cargo bench -p mbv-gui --bench list_window`;
   copy both medians beside the 1.1a baseline numbers in the commit message body. Verify: the
