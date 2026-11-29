@@ -7,6 +7,7 @@
 
 use mbv_config::GuiGroupPick;
 use mbv_emby_model::EmbyItem;
+use mbv_ui_model::browse::BrowseLevel;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
@@ -138,14 +139,25 @@ fn library_collection_target_reject_reason(app: &App, lib_idx: usize) -> Option<
     None
 }
 
-/// Why the collection group `group_id` cannot apply to `lib_idx` (design D5,
-/// D6): the library itself cannot serve a collection command, or the library's
-/// group list holds no group `group_id` (a stale frame's key). A group list that
-/// has not landed yet admits the key, because the list is what would name it
-/// stale.
+/// Why the collection key `group_id` cannot apply to `lib_idx` (design D5,
+/// D6): the library itself cannot serve a collection command, or the catalog
+/// holds no collection `group_id` (a stale frame's key). For an aggregate the
+/// key is a member library id; for a single library it is a group id. A group
+/// list that has not landed yet admits the key, because the list is what would
+/// name it stale.
 fn collection_reject_reason(app: &App, lib_idx: usize, group_id: &str) -> Option<&'static str> {
     if let Some(reason) = library_collection_target_reject_reason(app, lib_idx) {
         return Some(reason);
+    }
+    if let Some(members) = aggregate_members(app, lib_idx) {
+        return if members
+            .iter()
+            .any(|member| app.emby_library_id(*member) == Some(group_id))
+        {
+            None
+        } else {
+            Some("the library is not one of the aggregate's members")
+        };
     }
     let level = super::launch::music_group_level(app, lib_idx)?;
     if level.items.iter().any(|group| group.id == group_id) {
@@ -259,24 +271,77 @@ fn spawn_group_albums_fetch(
 
 /// The Grouped Music destination's collection-command site
 /// (gui-collection-dropdown design D5): the destination-level and stale-key
-/// rejects, the group catalog, and the one selection install the shared
-/// collection path calls.
+/// rejects, the group or member catalog, and the one selection install the
+/// shared collection path calls. An aggregate destination's members replace
+/// its groups (change `aggregate-libraries` design D3).
 pub(super) struct GuiMusicCollectionSite(pub(super) usize);
+
+/// The member library indexes of the aggregate destination at `lead`, or
+/// `None` when `lead` is a single library. An aggregate has two or more
+/// members; a single library's destination holds only itself.
+fn aggregate_members(app: &App, lead: usize) -> Option<Vec<usize>> {
+    let members = super::aggregate::members(app, lead);
+    (members.len() > 1).then_some(members)
+}
+
+/// One Music destination's collection catalog (design D3): a single library's
+/// groups, or an aggregate destination's member libraries.
+enum MusicCatalog<'a> {
+    Groups(&'a BrowseLevel),
+    Libraries { app: &'a App, members: Vec<usize> },
+}
+
+impl MusicCatalog<'_> {
+    /// Whether the catalog holds the collection `key`: a group id or a member
+    /// library id.
+    fn holds(&self, key: &str) -> bool {
+        match self {
+            Self::Groups(level) => level.items.iter().any(|group| group.id == key),
+            Self::Libraries { app, members } => members
+                .iter()
+                .any(|member| app.emby_library_id(*member).is_some_and(|id| id == key)),
+        }
+    }
+}
 
 impl GuiCollectionSite for GuiMusicCollectionSite {
     fn noun(&self) -> GuiCollectionNoun {
         GuiCollectionNoun::Groups
     }
 
-    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        let level = super::launch::music_group_level(app, self.0)?;
-        if level.loading {
-            return None;
+    fn noun_for(&self, app: &App) -> GuiCollectionNoun {
+        if aggregate_members(app, self.0).is_some() {
+            GuiCollectionNoun::Libraries
+        } else {
+            GuiCollectionNoun::Groups
         }
-        Some(move |key: &str| level.items.iter().any(|group| group.id == key))
+    }
+
+    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
+        let catalog = if let Some(members) = aggregate_members(app, self.0) {
+            MusicCatalog::Libraries { app, members }
+        } else {
+            let level = super::launch::music_group_level(app, self.0)?;
+            if level.loading {
+                return None;
+            }
+            MusicCatalog::Groups(level)
+        };
+        Some(move |key: &str| catalog.holds(key))
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
+        if let Some(members) = aggregate_members(app, self.0) {
+            return members
+                .into_iter()
+                .filter_map(|member| {
+                    Some((
+                        app.emby_library_id(member)?.to_string(),
+                        app.emby_library_name(member)?.to_string(),
+                    ))
+                })
+                .collect::<Vec<_>>();
+        }
         super::projection::music_groups(app, self.0)
     }
 
@@ -339,6 +404,14 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
+        // An aggregate's checked set names member libraries, not groups, so it
+        // stores alone until the member-open fan-out lands; the group install
+        // would read the set as group ids.
+        if aggregate_members(app, self.0).is_some() {
+            gui.library_groups
+                .insert(self.0, GuiCollectionSelection { set });
+            return;
+        }
         install_library_collection(app, gui, self.0, set);
     }
 }

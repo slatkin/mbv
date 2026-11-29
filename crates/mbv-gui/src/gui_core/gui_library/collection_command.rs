@@ -58,6 +58,14 @@ pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The noun the destination's selector reads (design D6).
     fn noun(&self) -> GuiCollectionNoun;
 
+    /// The noun the selector reads for this catalog (design D6): the site's
+    /// fixed noun, except a Music destination whose members replace its groups
+    /// and therefore name libraries. The default keeps every other site's
+    /// noun independent of the catalog.
+    fn noun_for(&self, _app: &App) -> GuiCollectionNoun {
+        self.noun()
+    }
+
     /// The catalog the retention retains against (design D1): a key
     /// predicate over the landed catalog — `None` while the catalog has not
     /// landed, the list that would name a key stale, which keeps the stored
@@ -240,5 +248,5 @@ fn site_collections(
     target: GuiCollectionTarget,
 ) -> GuiCollections {
     let set = site.effective_set(app, gui);
-    GuiCollections::new(target, set.as_ref(), site.noun(), site.scopes(app))
+    GuiCollections::new(target, set.as_ref(), site.noun_for(app), site.scopes(app))
 }

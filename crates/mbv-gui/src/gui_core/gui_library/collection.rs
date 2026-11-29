@@ -171,10 +171,12 @@ pub enum GuiCollectionTarget {
 }
 
 /// The noun a destination's collections take (design D6): the trigger label
-/// reads "2 groups", "2 shows", "2 subscriptions", or "2 folders".
+/// reads "2 groups", "2 libraries", "2 shows", "2 subscriptions", or "2
+/// folders".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiCollectionNoun {
     Groups,
+    Libraries,
     Shows,
     Subscriptions,
     Folders,
@@ -187,6 +189,7 @@ impl GuiCollectionNoun {
     pub fn word(self) -> &'static str {
         match self {
             Self::Groups => "groups",
+            Self::Libraries => "libraries",
             Self::Shows => "shows",
             Self::Subscriptions => "subscriptions",
             Self::Folders => "folders",
@@ -199,6 +202,7 @@ impl GuiCollectionNoun {
     pub fn find_placeholder(self) -> &'static str {
         match self {
             Self::Groups => "Find a group",
+            Self::Libraries => "Find a library",
             Self::Shows => "Find a show",
             Self::Subscriptions => "Find a subscription",
             Self::Folders => "Find a folder",

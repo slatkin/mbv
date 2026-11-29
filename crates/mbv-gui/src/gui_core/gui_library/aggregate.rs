@@ -112,10 +112,8 @@ pub(crate) fn destination_of(app: &App, lib_idx: usize) -> Option<usize> {
 }
 
 /// The member library indexes of the destination whose lead is `lead` (design
-/// D1), in catalog order. Empty when no destination has that lead. The
-/// member selector and the union projection read it; until they land, only the
-/// mapping's tests do.
-#[cfg(test)]
+/// D1), in catalog order. Empty when no destination has that lead. The member
+/// selector reads it; the union projection reads it when it lands.
 #[must_use]
 pub(crate) fn members(app: &App, lead: usize) -> Vec<usize> {
     emby_destinations(app)
