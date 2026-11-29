@@ -20,6 +20,7 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 mod aggregate_music;
 mod aggregate_union;
+mod aggregate_union_loads;
 mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
 mod branch_facts;

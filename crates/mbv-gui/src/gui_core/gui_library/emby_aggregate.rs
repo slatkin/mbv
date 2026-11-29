@@ -162,6 +162,54 @@ pub(in crate::gui_core::gui_library) fn union_row_known(
     landing
 }
 
+/// Open one checked member whose nav stack holds no level (design D4, task
+/// 5.2): the destination opens its members through the core's own activation,
+/// one member per pass, so each open's own root load starts alone. All opens
+/// every member and a checked set only its members. Returns whether a member
+/// opened.
+pub(in crate::gui_core::gui_library) fn open_checked_member(
+    app: &mut App,
+    gui: &GuiClientState,
+    lead: usize,
+) -> bool {
+    let Some(member) = checked_members(app, gui, lead)
+        .into_iter()
+        .find(|member| app.emby_library_level(*member).is_none())
+    else {
+        return false;
+    };
+    app.activate_library_position(member);
+    true
+}
+
+/// Start the next checked member's root-list fetch (design D4, task 5.2): the
+/// union list reads every checked member's own root store, so each member gets
+/// its own completion fetch, one per pass, in catalog order. A member whose
+/// fetch is in flight holds the next member back, so two member roots never
+/// load in parallel, and a member whose store is loaded or failed is never
+/// asked again by a repaint. Returns whether a fetch started.
+pub(in crate::gui_core::gui_library) fn ensure_checked_member_root(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lead: usize,
+) -> bool {
+    let members = checked_members(app, gui, lead);
+    if members
+        .iter()
+        .any(|member| matches!(gui.emby_roots.get(member), Some(GuiEmbyRootItems::Loading)))
+    {
+        return false;
+    }
+    let Some(member) = members
+        .into_iter()
+        .find(|member| !gui.emby_roots.contains_key(member))
+    else {
+        return false;
+    };
+    super::emby::fetch_emby_root_items(app, gui, member);
+    gui.emby_roots.contains_key(&member)
+}
+
 impl GuiCore {
     /// A non-Music aggregate destination's union list (design D3, D4): the
     /// checked members' loaded root items in one list, ordered by the

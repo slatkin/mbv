@@ -315,6 +315,12 @@ impl GuiDestinationLoads for ShowsLoads {
 /// root step fetches its root list, and a feed-view library's selection step
 /// fetches the first target of its checked set. A library is one kind or the
 /// other, so the two steps never both have work.
+///
+/// A non-Music aggregate destination takes the same two steps over its checked
+/// members instead (change `aggregate-libraries` design D4): the root step
+/// opens the members, one per pass, and the selection step starts their
+/// root-list fetches, one per pass, so the union list's own stores fill without
+/// a parallel load per member.
 #[derive(Debug)]
 struct EmbyLoads {
     lib_idx: usize,
@@ -322,9 +328,18 @@ struct EmbyLoads {
 
 impl GuiDestinationLoads for EmbyLoads {
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if !super::emby::emby_library(app, self.lib_idx)
-            || app.is_feed_home_video_library(self.lib_idx)
-        {
+        if !super::emby::emby_library(app, self.lib_idx) {
+            return GuiStepOutcome::Continue;
+        }
+        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
+            // All opens every member and a checked set only its members; one
+            // open per pass keeps each member's own root load alone.
+            if super::emby_aggregate::open_checked_member(app, gui, self.lib_idx) {
+                return GuiStepOutcome::LoadStarted;
+            }
+            return GuiStepOutcome::Continue;
+        }
+        if app.is_feed_home_video_library(self.lib_idx) {
             return GuiStepOutcome::Continue;
         }
         super::emby::fetch_emby_root_items(app, gui, self.lib_idx);
@@ -332,9 +347,18 @@ impl GuiDestinationLoads for EmbyLoads {
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if !super::emby::emby_library(app, self.lib_idx)
-            || !app.is_feed_home_video_library(self.lib_idx)
-        {
+        if !super::emby::emby_library(app, self.lib_idx) {
+            return GuiStepOutcome::Continue;
+        }
+        if super::emby_aggregate::is_member_aggregate(app, self.lib_idx) {
+            // The union list reads every checked member's own root store, so
+            // each member gets its own completion fetch, one per pass.
+            if super::emby_aggregate::ensure_checked_member_root(app, gui, self.lib_idx) {
+                return GuiStepOutcome::LoadStarted;
+            }
+            return GuiStepOutcome::Continue;
+        }
+        if !app.is_feed_home_video_library(self.lib_idx) {
             return GuiStepOutcome::Continue;
         }
         super::emby::ensure_emby_feed_fetch(app, gui, self.lib_idx);

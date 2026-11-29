@@ -233,6 +233,16 @@ pub(in crate::gui_core::gui_library) fn open_emby(
         if matches!(gui.emby_roots.get(&lib_idx), Some(GuiEmbyRootItems::Failed)) {
             gui.emby_roots.remove(&lib_idx);
         }
+        // An aggregate's checked members retry on the same open (change
+        // `aggregate-libraries` design D4): each member's own list is what the
+        // union reads, so a member that failed before retries here too.
+        for member in super::emby_aggregate::checked_members(app, gui, lib_idx) {
+            if member != lib_idx
+                && matches!(gui.emby_roots.get(&member), Some(GuiEmbyRootItems::Failed))
+            {
+                gui.emby_roots.remove(&member);
+            }
+        }
     }
     // The ordered load pass is the GUI core's, so the open step hands the core
     // the App and the state it holds, and takes both back.
