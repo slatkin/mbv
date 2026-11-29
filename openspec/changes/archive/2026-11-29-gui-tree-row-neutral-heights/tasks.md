@@ -42,5 +42,5 @@ wait; never in the background, never sleep, never poll. Use no lint suppression.
 
 - [x] 4.1 In `docs/invariants/30-*.md`, add one line under "How the code maintains it today": row
   height is a neutral per-row fact; the tree look is painted by the tree level.
-- [ ] 4.2 The user looks at Music, Shows All and Playlists, open and closed, filter on, next to Movies
+- [x] 4.2 The user looks at Music, Shows All and Playlists, open and closed, filter on, next to Movies
   (design D6). Report done only after that.

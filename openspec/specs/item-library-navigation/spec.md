@@ -13,7 +13,11 @@ instead of a generic ancestor chain.
 When the shell navigates an Emby library to a chosen item (queue "Go to
 Library", Search sidebar activation), the landing state SHALL be derived per
 destination kind from the item's type, not by rebuilding every ancestor as a
-browse level. A Movie or generic video item SHALL land on the library's root
+browse level. The target destination SHALL be the one that holds the item's own
+library: for a library that is a member of an aggregate destination, that
+aggregate destination, with the item's library selected as the only checked
+member. The target SHALL NOT be the first library of the item's collection
+type. A Movie or generic video item SHALL land on the library's root
 browse level with the cursor on the item. A Series SHALL land on the root
 browse level with the cursor on the series. An Episode or Season SHALL resolve
 its owning Series and land on that show; a Season or Episode SHALL never exist
@@ -45,6 +49,12 @@ a real-tick render check).
 - **WHEN** the user chooses "Go to Library" on a queued Movie
 - **THEN** the movie's library tab becomes the active tab selection with the
   cursor resting on the movie in the root browse level
+
+#### Scenario: Track from the second of several music libraries
+
+- **WHEN** the user chooses "Go to Library" on a queued Music track whose library is the second member of an aggregate Music destination
+- **THEN** the aggregate Music destination becomes the active tab selection
+- **AND** only the track's own library is checked in its selector
 
 ### Requirement: A navigated show opens its detail presentation
 
