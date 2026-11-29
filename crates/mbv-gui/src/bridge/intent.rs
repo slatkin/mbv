@@ -155,8 +155,6 @@ pub enum GuiPointerGesture {
     DoubleClick,
     /// A right press.
     Context,
-    /// One wheel step, in the direction's signed amount.
-    Wheel(f32),
     /// A scrubber's seek to the carried fraction of the bar.
     Seek(f32),
 }

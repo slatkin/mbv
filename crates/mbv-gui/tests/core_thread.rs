@@ -27,15 +27,16 @@ use mbv_gui::bridge::frame::GuiPanelToggles;
 use mbv_gui::bridge::frame::chrome::{GuiStatusBar, GuiToast, GuiToasts};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::{GuiPlayhead, GuiQueuePlayback};
-use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
+use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueSummary, queue_list_id, queue_row_key};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
-use mbv_gui::bridge::intent::{GuiPointerAct, GuiPointerGesture};
+use mbv_gui::bridge::intent::{GuiListAct, GuiListIntent, GuiPointerAct, GuiPointerGesture};
 use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{CoreInput, CoreThread, QuitSink, SectionSink};
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::QueueSlotId;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 mod core_thread {
@@ -107,9 +108,14 @@ pub(crate) fn press_act(target: RegionTarget) -> CoreInput {
     pointer_act(target, GuiPointerGesture::Press)
 }
 
-/// A right press on `target`, as the component that painted it reports it.
-pub(crate) fn context_act(target: RegionTarget) -> CoreInput {
-    pointer_act(target, GuiPointerGesture::Context)
+/// The QUEUE list's `Menu` act for `slot`: a right press on a queue row
+/// arrives this way (design D7), because the list paints no row region and
+/// names the row by its stable key.
+pub(crate) fn menu_act(slot: u64) -> CoreInput {
+    CoreInput::List(GuiListIntent::new(
+        queue_list_id(),
+        GuiListAct::Menu(queue_row_key(QueueSlotId::from_raw(slot))),
+    ))
 }
 
 /// A press the window root received and no control claimed, as the root

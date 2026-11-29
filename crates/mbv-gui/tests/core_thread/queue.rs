@@ -1,6 +1,6 @@
 //! The canvas queue's row contracts (add-tauri-gui-client row 6.5, design
 //! D8): a press on the header's filter control runs the `/` chord's text
-//! entry, a right press on a row opens the row menu over that row, and a
+//! entry, the QUEUE list's `Menu` act opens the row menu over that row, and a
 //! menu entry's press executes through the Client core.
 
 use mbv_client_core::{
@@ -12,7 +12,7 @@ use mbv_gui::bridge::layout::{QueueTargetId, RegionTarget};
 use mbv_queue::NamedQueueId;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
-use crate::{context_act, measured_layout, press_act, queue_key, test_core, test_core_with};
+use crate::{measured_layout, menu_act, press_act, queue_key, test_core, test_core_with};
 
 /// The slot moves the Owner received, as `(slot_id, to_index)`.
 fn slot_moves(cmd_rx: &std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) -> Vec<(u64, usize)> {
@@ -28,7 +28,7 @@ fn slot_moves(cmd_rx: &std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) -> Vec<(u64
 }
 
 /// A row-menu entry's press executes the painted entry through the Client
-/// core: the menu the row's right press opened, Remove from queue, sends the
+/// core: the menu the row's `Menu` act opened, Remove from queue, sends the
 /// Owner the pressed row's slot removal (add-tauri-gui-client row 6.5's row
 /// menu). The menu's entries and its anchor are the frame test's contract.
 #[test]
@@ -39,9 +39,7 @@ fn a_row_menu_entry_press_removes_its_row() {
     assert!(test.core.step());
     test.held();
 
-    test.tx
-        .send(context_act(RegionTarget::Queue(QueueTargetId::Slot(2))))
-        .unwrap();
+    test.tx.send(menu_act(2)).unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_some());
 
@@ -104,21 +102,22 @@ fn the_row_menu_frame_carries_the_row_it_opened_on() {
     };
     assert_eq!(*anchor_slot, 1);
 
-    // Esc dismisses it; a right press on the third row then opens it over
-    // that row.
+    // Esc dismisses it; the third row's `Menu` act then opens it over that
+    // row.
     test.tx
         .send(queue_key(KeyEvent::new(Key::Esc, KeyModifiers::NONE)))
         .unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_none());
 
-    test.tx
-        .send(context_act(RegionTarget::Queue(QueueTargetId::Slot(3))))
-        .unwrap();
+    test.tx.send(menu_act(3)).unwrap();
     assert!(test.core.step());
     let frame = test.held();
     let Some(GuiOverlayFrame::RowMenu { anchor_slot, .. }) = frame.overlay() else {
-        panic!("the right press opened the row menu: {:?}", frame.overlay());
+        panic!(
+            "the row's Menu act opened the row menu: {:?}",
+            frame.overlay()
+        );
     };
     assert_eq!(*anchor_slot, 3);
 }

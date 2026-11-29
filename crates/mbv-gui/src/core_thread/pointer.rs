@@ -45,10 +45,8 @@ impl CoreThread {
         let target = act.target;
         match target {
             RegionTarget::Queue(_) => {
-                let Self { core, queue, .. } = self;
-                let mut leaf = QueueLeaf::new(queue);
-                if let Some(msg) = leaf.act(target, act.gesture) {
-                    core.handle_gui_surface_msg(msg);
+                if let Some(msg) = QueueLeaf::act(target, act.gesture) {
+                    self.core.handle_gui_surface_msg(msg);
                 }
             }
             RegionTarget::QueuePlayback(_) => {

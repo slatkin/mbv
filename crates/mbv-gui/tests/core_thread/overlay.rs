@@ -12,11 +12,11 @@ use mbv_client_core::{
     stub_app_with_cast_target, stub_app_with_track_choices,
 };
 use mbv_config::TestStateDirGuard;
-use mbv_gui::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
+use mbv_gui::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use mbv_gui::core_thread::CoreInput;
 use rstest::rstest;
 
-use crate::{context_act, measured_layout, outside_press, press_act, test_core, test_core_with};
+use crate::{measured_layout, menu_act, outside_press, press_act, test_core, test_core_with};
 
 /// Which overlay a dismissal case opens.
 #[derive(Debug, Clone, Copy)]
@@ -35,25 +35,17 @@ fn overlay_core(kind: Overlay) -> crate::TestCore {
     }
 }
 
-/// The target whose press opens the case's overlay. The row menu opens on a
-/// right press over a row (the window paints no actions button); the popover
-/// and the chooser open on a left press over their controls.
-fn opener_target(kind: Overlay) -> RegionTarget {
-    match kind {
-        Overlay::RowMenu => RegionTarget::Queue(QueueTargetId::Slot(2)),
-        Overlay::TrackPopover => RegionTarget::QueuePlayback(QueuePlaybackTargetId::AudioChip),
-        Overlay::TargetChooser => {
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlaybackTarget)
-        }
-    }
-}
-
-/// The opener act for `kind`: the row menu's right press, every other
-/// overlay's left press.
+/// The opener act for `kind`: the row menu's list act, every other overlay's
+/// left press over its control.
 fn opener_act(kind: Overlay) -> CoreInput {
     match kind {
-        Overlay::RowMenu => context_act(opener_target(kind)),
-        Overlay::TrackPopover | Overlay::TargetChooser => press_act(opener_target(kind)),
+        Overlay::RowMenu => menu_act(2),
+        Overlay::TrackPopover => press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::AudioChip,
+        )),
+        Overlay::TargetChooser => press_act(RegionTarget::QueuePlayback(
+            QueuePlaybackTargetId::PlaybackTarget,
+        )),
     }
 }
 
@@ -93,9 +85,7 @@ fn the_dismissing_press_does_not_activate_the_row_beneath() {
     assert!(test.core.step());
     test.held();
 
-    test.tx
-        .send(context_act(RegionTarget::Queue(QueueTargetId::Slot(2))))
-        .unwrap();
+    test.tx.send(menu_act(2)).unwrap();
     assert!(test.core.step());
     assert!(test.held().overlay().is_some());
 
