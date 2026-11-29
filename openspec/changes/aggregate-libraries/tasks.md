@@ -4,7 +4,7 @@
 
 ## 1. Config
 
-- [ ] 1.1 In `crates/mbv-config`, add the per-type aggregation setting (`aggregate_libraries` default true, `aggregate_name` default none) to `Config`, parse it from `[library.<type>]` in `parse.rs`, and write it in `save.rs` only when it differs from the default. Verify with `make test PKG=mbv-config`: an absent section yields the defaults, and a set value round-trips through save and parse.
+- [x] 1.1 In `crates/mbv-config`, add the per-type aggregation setting (`aggregate_libraries` default true, `aggregate_name` default none) to `Config`, parse it from `[library.<type>]` in `parse.rs`, and write it in `save.rs` only when it differs from the default. Verify with `make test PKG=mbv-config`: an absent section yields the defaults, and a set value round-trips through save and parse.
 
 ## 2. GUI destination mapping
 
