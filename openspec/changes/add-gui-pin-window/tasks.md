@@ -129,14 +129,14 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 6. The inner edge handle
 
-- [ ] 6.1 Add `crates/mbv-gui/src/window/pin/edge_handle.rs` (design D8): the handle at the edge
+- [x] 6.1 Add `crates/mbv-gui/src/window/pin/edge_handle.rs` (design D8): the handle at the edge
   away from the docked edge in the Queue view and the Full view, none in the rail, pointer capture
   through `PanelDivider`'s rules, the distance-from-docked-edge measure, and one `set_size` per
   presented frame. Save through `drag_pinned_queue_width` or `drag_full_view_width` at the
   release. Add
   the pure `drag_target_width(edge, pointer_x, window_width, press_offset)` with a `#[case]`
   table for the left and the right dock. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.2 Add one mock test: a drag from 400 px to 500 px in the Queue view, whose container is
+- [x] 6.2 Add one mock test: a drag from 400 px to 500 px in the Queue view, whose container is
   the 400 px window, saves 500 px at the release, and a refused `set_size` during the drag
   keeps the last accepted width. Verify:
   `make test PKG=mbv-gui` passes.
