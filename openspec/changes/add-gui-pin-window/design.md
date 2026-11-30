@@ -31,8 +31,7 @@ These facts shape the design:
   captures its `WindowId` for the `Quit` close (`window/app.rs`). A winit window is destroyed
   only when its last `Arc` drops.
 - The Mini arrangement picks its one column from `MiniView` and from `playlists_open`
-  (`painted_view`, `queue_column_shows`, `library_column_shows` in `window/app.rs`). The
-  header's Playlists icon calls `open_playlists`, not `destination_pressed`.
+  (`painted_view`, `queue_column_shows`, `library_column_shows` in `window/app.rs`).
 - `clamp_queue_width(width, container_width)` caps the Queue column at
   `max(400, min(800, container_width - 480))`, so the Library column keeps its Mini room.
 - The GUI launch location is saved on the core thread from `GuiCore::gui_launch_state`
@@ -224,7 +223,7 @@ window. That proves the doc hand-over before any pinwin code exists.
 
 While the window is pinned, the pure `pinned_columns(view)` picks the columns, and the root
 reads it in place of `queue_column_shows` and `library_column_shows`. The Queue view shows the
-Queue column only, and the Full view shows both columns. `MiniView` and `playlists_open` do
+Queue column only, and the Full view shows both columns. `MiniView` does
 not change the pick. A pin leaves `MiniView` as it was, so an Unpin shows the Mini pick that
 the window had before the pin.
 
@@ -264,12 +263,6 @@ the pin.
   `MiniView`. In the Queue view it sets the Full view after it activates the destination. In
   the Full view, a press on the already active destination sets the Queue view. An unpinned
   window keeps today's rule.
-- **Playlists.** While pinned, the Playlists icon goes through the same rule. In the Queue view
-  its press opens the Playlists screen and sets the Full view. In the Full view, a press while
-  the screen shows closes it and sets the Queue view, and a press while it does not show opens
-  it and keeps the Full view. A Playlists screen that opens by any other route (the
-  `playlists_open` action) in the Queue view also sets the Full view, because the Queue view
-  has no Library column to paint it in.
 - **Play.** The core increments `user_play_epoch: u64` inside
   `collapse_pinned_view_after_play`, which every user play tail already calls after the Owner
   accepts the replace, and which the websocket Play handler never calls. The GUI frame projects

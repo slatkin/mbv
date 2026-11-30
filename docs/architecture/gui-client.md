@@ -161,9 +161,7 @@ The writers are the drain and the press handlers. The drain writes the state whe
 re-create commits (`WindowEvent::PinCommitted`: a pin sets the Queue view, an
 unpin sets `Unpinned`), when a section batch carries an accepted user play or
 a collapse turned on, and on an unguarded focus loss. The header destination
-press, the Playlists icon press (in the Library bar), and the root's effect for
-a Playlists screen that opens by another route also write it, each through a
-pure rule in
+press also writes it, through a pure rule in
 `pin/state.rs`. None of them touches the Mini pick (`MiniView`), so an unpin
 returns to the pre-pin Mini pick.
 
@@ -181,9 +179,6 @@ The transitions, as the drain and the header apply them:
 | Header destination press | Queue view | Full view |
 | Header destination press, already active destination | Full view | Queue view |
 | Header destination press, other destination | Full view | Full view |
-| Playlists icon press that opens the screen | Queue view or Full view | Full view |
-| Playlists icon press that closes the shown screen | Full view | Queue view |
-| Playlists screen opens by another route | Queue view | Full view |
 | Accepted user play in the batch | Full view | Queue view |
 | Collapse turned on in the batch | Full view | Queue view |
 | Unguarded focus loss | Full view | Queue view |

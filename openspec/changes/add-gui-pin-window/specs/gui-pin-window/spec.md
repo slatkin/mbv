@@ -102,7 +102,7 @@ The Full view SHALL first open at the Queue column width plus the Wide arrangeme
 
 ### Requirement: The header moves between the views
 
-In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view. The Playlists icon SHALL follow the same rule: in the Full view, a press while the Playlists screen shows SHALL close the screen and return to the Queue view. When the Playlists screen opens in the Queue view by any other route, the window SHALL open the Full view.
+In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view.
 
 #### Scenario: A tab opens the Full view
 
@@ -115,19 +115,6 @@ In a pinned window, a press on a destination tab, the Home icon, or the Playlist
 - **GIVEN** the pinned window shows the Full view with Shows active
 - **WHEN** the user presses the Shows tab
 - **THEN** the window returns to the Queue view
-
-#### Scenario: The Playlists icon opens the Full view
-
-- **GIVEN** the pinned window shows the Queue view
-- **WHEN** the user presses the Playlists icon
-- **THEN** the window grows to the Full view with the Playlists screen in the Library column
-- **AND** the Queue column keeps the Queue panel
-
-#### Scenario: The Playlists icon returns to the Queue view
-
-- **GIVEN** the pinned window shows the Full view with the Playlists screen
-- **WHEN** the user presses the Playlists icon
-- **THEN** the Playlists screen closes and the window returns to the Queue view
 
 #### Scenario: Another tab keeps the Full view
 

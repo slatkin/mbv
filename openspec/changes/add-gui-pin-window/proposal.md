@@ -23,7 +23,7 @@ running window, that the mouse drives, and that lets the window shrink to its co
   configured width. The Queue view follows the Queue column width (the 72 px rail included).
   The Full view starts at the natural Wide width and remembers the last width the user dragged
   it to.
-- New: the mouse moves between the views. A destination press in the header, the Playlists icon included, opens
+- New: the mouse moves between the views. A destination press in the header opens
   the Full view. A press on the active destination returns to the Queue view. A play from the Library and
   a keyboard focus loss also return to the Queue view. The rail's expand control and the
   footer's collapse control move between the Queue view and the rail. A drag on the window's

@@ -103,13 +103,10 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 - [x] 5.1 Change `destination_pressed` in `crates/mbv-gui/src/window/app.rs` for the pinned rules
   (design D7 *Header*). While pinned, make the root read `pinned_columns` in place of
-  `queue_column_shows` and `library_column_shows` (design D6). Route the Playlists icon through
-  the pinned rule, and set the Full view when the Playlists screen opens in the Queue view by
-  another route (design D7 *Playlists*). Extend the existing `destination_pressed` tests with
-  the three pinned cases from spec `gui-pin-window` "The header moves between the views". Add a
-  `#[case]` table for `pinned_columns` (Queue view with `MiniView::Library`, Full view), and one
-  test: a Playlists press in the Queue view sets the Full view. Verify:
-  `make test PKG=mbv-gui` passes.
+  `queue_column_shows` and `library_column_shows` (design D6). Extend the existing
+  `destination_pressed` tests with the three pinned cases from spec `gui-pin-window` "The header
+  moves between the views". Add a `#[case]` table for `pinned_columns` (Queue view with
+  `MiniView::Library`, Full view). Verify: `make test PKG=mbv-gui` passes.
 - [x] 5.2 Project `user_play_epoch` and the `[panel]` config in the GUI frame's `panel` section
   (`crates/mbv-gui/src/bridge/frame.rs`), and set the Queue view when the counter changes in the
   pinned Full view (design D7 *Play*). Add one test: a counter change in the Full view sets the
@@ -126,6 +123,16 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   the pinned case. Verify: `make test PKG=mbv-gui` passes.
 - [x] 5.5 Update `docs/architecture/gui-client.md` with the pin state, the views, and the
   transitions. Verify: `rg -n 'Full view' docs/architecture/gui-client.md` finds the section.
+- [ ] 5.6 Remove the Playlists-specific pin path from the code. Delete `pinned_playlists_view`
+  from `crates/mbv-gui/src/window/pin/state.rs`, the `playlists_pressed` helper and the
+  `on_playlists_pressed` callback plumbing from `crates/mbv-gui/src/window/app.rs`,
+  `crates/mbv-gui/src/window/app/views.rs`, and
+  `crates/mbv-gui/src/window/components/library_top_bar.rs`, the root effect that forces the
+  Full view when the Playlists screen opens in the Queue view, and the test
+  `pinned_playlists_press_picks_the_view` in `crates/mbv-gui/src/window/pin/tests.rs`. The
+  Playlists icon then goes through the same generic destination-press path as every other
+  header destination, keyed on whether its own screen shows. Verify: `make checks PKG=mbv-gui`
+  passes.
 
 ## 6. The inner edge handle
 
