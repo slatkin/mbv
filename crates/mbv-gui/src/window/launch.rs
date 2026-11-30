@@ -69,6 +69,22 @@ fn window_attributes() -> WindowAttributes {
         ))
 }
 
+/// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
+/// The spike carries no payload: there is no pin state yet, so the handler
+/// re-creates a normal window. The pin state is the field to add when the panel
+/// host arrives.
+#[derive(Debug)]
+pub struct RedockEvent;
+
+/// An embedder command the drain sends the shell (design D5). `CloseCurrent`
+/// names no window: `proxy_wake_up` closes the current one, so a quit after a
+/// re-dock still ends the event loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellCommand {
+    /// Close the window the application currently holds.
+    CloseCurrent,
+}
+
 /// The dioxus-native application, owned by this crate (D5): the copy of
 /// `DioxusNativeApplication` (`dioxus-native` 0.8.0-alpha.4
 /// `src/dioxus_application.rs`), so the window's views are reachable and a
@@ -111,6 +127,10 @@ struct MbvApplication {
     /// (`gui-pointer-target-interaction` D1), written after each window event
     /// from the node Blitz resolved as hovered, and only when it changed.
     pointer_target: PointerTargetStore,
+    /// The window the application currently holds (design D5): the one the
+    /// last re-dock inserted, or the first window. The re-dock replaces it, and
+    /// `ShellCommand::CloseCurrent` closes it.
+    current_window: Option<WindowId>,
 }
 
 impl MbvApplication {
@@ -135,6 +155,7 @@ impl MbvApplication {
             loads,
             load_framed: false,
             pointer_target,
+            current_window: None,
         }
     }
 
@@ -153,6 +174,63 @@ impl MbvApplication {
         self.inner.proxy.send_event(BlitzShellEvent::RequestRedraw {
             doc_id: self.doc_id,
         });
+    }
+
+    /// The re-dock (`gui-pin-window` design D5, steps 2 to 4): the current
+    /// window's doc and renderer move into a new toplevel with the normal
+    /// attributes. The `VirtualDom` and its signals live in the doc, so they
+    /// survive. The spike has no panel host, so a press re-creates a normal
+    /// window.
+    fn redock(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let Some(old_id) = self.current_window else {
+            return;
+        };
+        let Some(mut old) = self.inner.windows.remove(&old_id) else {
+            return;
+        };
+        let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
+        let renderer = old.renderer.clone();
+        // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
+        // so the clone above is the one the new view resumes.
+        drop(old);
+        let config = WindowConfig::with_attributes(doc, renderer, window_attributes());
+        let mut view = View::init(config, event_loop, &self.inner.proxy);
+        view.resume();
+        let window_id = view.window_id();
+        let winit_window = Arc::clone(&view.window);
+        let renderer = view.renderer.clone();
+        let doc = view.downcast_doc_mut::<DioxusDocument>();
+        // Re-provide the window-bound contexts. The new window replaces the
+        // old ones, which drops the last `Arc` of the old toplevel here. No
+        // `initial_build`: the tree is already built.
+        let shell_provider = Arc::<dyn blitz_traits::shell::ShellProvider>::clone(
+            &doc.inner.borrow().shell_provider,
+        );
+        doc.vdom
+            .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
+        doc.vdom
+            .in_scope(ScopeId::ROOT, move || provide_context(renderer));
+        doc.vdom
+            .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
+        view.request_redraw();
+        self.inner.windows.insert(window_id, view);
+        self.current_window = Some(window_id);
+    }
+
+    /// Answer a `ShellCommand` (design D5): `CloseCurrent` closes the current
+    /// window through the shell's own `CloseWindow`, which exits the loop when
+    /// no window remains.
+    fn handle_shell_command(&mut self, event_loop: &dyn ActiveEventLoop, command: ShellCommand) {
+        match command {
+            ShellCommand::CloseCurrent => {
+                if let Some(window_id) = self.current_window {
+                    self.inner.handle_blitz_shell_event(
+                        event_loop,
+                        BlitzShellEvent::CloseWindow { window_id },
+                    );
+                }
+            }
+        }
     }
 
     /// The source's `handle_dioxus_native_event`, with one arm: `This crate:`
@@ -251,6 +329,7 @@ impl ApplicationHandler for MbvApplication {
             // And then request redraw
             window.request_redraw();
 
+            self.current_window = Some(window_id);
             self.inner.windows.insert(window_id, window);
         }
 
@@ -304,6 +383,10 @@ impl ApplicationHandler for MbvApplication {
                 BlitzShellEvent::Embedder(event) => {
                     if let Some(event) = event.downcast_ref::<DioxusNativeEvent>() {
                         self.handle_dioxus_native_event(event_loop, event);
+                    } else if event.downcast_ref::<RedockEvent>().is_some() {
+                        self.redock(event_loop);
+                    } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
+                        self.handle_shell_command(event_loop, *command);
                     }
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
@@ -390,6 +473,16 @@ impl MbvApplication {
         // it reached the tree above.
         let _ = self.events.unbounded_send(WindowEvent::Viewport);
     }
+}
+
+/// The document a moved-out view keeps in its place until it drops (design D5,
+/// step 2): an empty tree that nothing rebuilds.
+fn placeholder_document() -> DioxusDocument {
+    DioxusDocument::new(VirtualDom::new(placeholder_app), DocumentConfig::default())
+}
+
+fn placeholder_app() -> Element {
+    rsx! {}
 }
 
 /// Create the window's event loop (D4 step 6). The window creates it before the
