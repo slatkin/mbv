@@ -53,8 +53,9 @@ These facts shape the design:
 
 **Non-Goals:**
 
-- No change to the TUI pin, Pin swap, the Tray, or `--toggle`.
-- No hide or show of the GUI window from the Tray or a compositor key.
+- No change to the TUI pin, Pin swap, or `mbv-tui --toggle`. The Tray's left click changes
+  only its target (D12).
+- No saved hidden state: a hidden window is not remembered across a re-dock or a launch.
 - No coordination between a GUI panel and a TUI panel. Two panels at the same edge overlap.
 - No top or bottom dock: `[panel] side` has only `left` and `right`.
 - No relaunch fallback. If the live re-dock fails in practice, a relaunch Pin is a new change.
@@ -111,6 +112,13 @@ pub mod embed {
         pub fn set_reserve(&self, reserve: Reserve) -> Result<(), PanelError>;
         /// The logical size of the panel's output, once known.
         pub fn output_size(&self) -> Option<(u32, u32)>;
+        /// v0.5.1 (D12): hide the docked panel (commit no buffer, release the reserved
+        /// strip, give up the keyboard), show it again (map it at the same size, give the
+        /// reserved strip back, take the keyboard under on-demand), or toggle between the
+        /// two. A call in the state it asks for changes nothing. A new panel starts shown.
+        pub fn hide(&self) -> Result<(), PanelError>;
+        pub fn show(&self) -> Result<(), PanelError>;
+        pub fn toggle(&self) -> Result<(), PanelError>;
     }
 
     pub struct PanelOptions {
@@ -376,7 +384,54 @@ The `README.md` gets one sentence that says the `mbv` binary is distributed unde
 GPL-3.0-or-later because it links pinwin. The crate `license` fields stay MIT, because they
 describe the source.
 
+### D12. Hide and show
+
+The pinned window hides and shows as the TUI pinned panel does, and one compositor key works
+for both Clients.
+
+**pinwin.** pinwin `v0.5.1` adds `Host::hide`, `Host::show`, and `Host::toggle` to the embed
+API (D2). They run the proxy's existing hide path (`src/proxy/hide.rs`), which the daemon build
+alone compiles today: a hide ends a running tween, commits no buffer, and releases the reserved
+strip; a show re-sends the layer state, gives the strip back, and takes the keyboard under the
+on-demand mode. The embed build publishes no bus event. The dependency tag moves to `v0.5.1`.
+
+**The trigger.** The `mbv` GUI binary accepts `--toggle` before anything else runs: no applog,
+no config load, no window. It runs the new Owner action `toggle-panel` through the local
+Owner-action client path that `mbv-tui --swap-panel` and `--open` use, and exits 0 on
+`OwnerActionAccepted`. A refusal, or no running Owner, exits 1 with the reason on stderr when
+stdin is a terminal, otherwise as a desktop notification, as `mbv-tui --toggle` reports.
+`OwnerAction::cli_flag` names `--toggle` for the GUI binary, and the action stays out of
+`OwnerAction::ALL`, so `mbv-tui`'s help and flag lookup keep its direct pinwin `--toggle`.
+
+**The Owner.** One resolver serves the `toggle-panel` Owner action and the Tray's
+`TransportCommand::TogglePanel`. It picks the newest attached pinned surface of either kind:
+
+- a Client that reported a pinned window (below): the Owner sends it
+  `CtrlEvent::TogglePinnedWindow` and accepts;
+- a Client with the `pinned-surface` capability (a TUI pinned panel): the Owner runs the
+  existing `TogglePanelHook` and accepts;
+- none: the Owner refuses with "no pinned mbv window is open", and the Tray path drops it.
+
+**The pinned-window fact.** The GUI advertises the new additive capability `pinned-window` in
+its Hello and sends `CtrlCmd::ReportPinnedWindow { pinned }` when it attaches and after each
+committed re-dock (D5 step 4). The Owner keeps the fact per Client and drops it with the
+Client. It is not `pinned-surface`: Pin swap never reads it, so the GUI still takes no part in
+Pin swap (spec "The pinned GUI is separate from the TUI pinned panel"). The core carries the
+report and the event as neutral Client facts; the core names no panel host. The GUI's core
+thread forwards a received toggle to the window as `WindowEvent::TogglePinnedWindow`, and the
+window calls `PanelHost::toggle` while pinned and ignores it while unpinned. A host `Err` logs
+one warning and shows no toast, because the window that would show it is hidden.
+
+**The window while hidden.** The GUI keeps no hidden fact. A hide gives up the keyboard, so
+the D7 focus-loss rule moves a Full view to the Queue view, and a show restores the Queue view
+at its width. A Pin, an Unpin, and a pinned start open a new panel, which starts shown.
+
 ## Risks / Trade-offs
+
+- [A hidden window has no buffer on screen, so the compositor sends no frame callbacks, and a
+  Blitz redraw can wait for one.] → The window has nothing to show while hidden, and the show
+  maps it and resumes the callbacks. A redraw that stays stuck after a show is a defect for the
+  manual check.
 
 - [A pinwin proxy defect ends every Wayland GUI window, also for a user who never pins.] → The
   embed contract has no exit and no cross-API panic. A host that ends closes the connection,
@@ -387,7 +442,8 @@ describe the source.
   re-dock first with no pinwin code. If the re-dock fails, the relaunch Pin becomes a new
   change.
 - [The prerequisite pinwin `v0.5.0` does not exist yet.] → The `PanelHost` seam lets task groups
-  1 to 8 land and pass the gates against the mock. Only task group 9 needs the tag.
+  1 to 8 land and pass the gates against the mock. Only task group 9 needs the tag. Task group 12
+  needs `v0.5.1` for its last wiring row only.
 - [`WAYLAND_SOCKET` is set while two Rust threads run.] → Both threads are Rust-only, and std
   serializes its own environment access. The variable is gone before the core thread spawns,
   so no C library on another thread reads it.

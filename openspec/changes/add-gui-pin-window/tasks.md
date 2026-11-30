@@ -208,10 +208,73 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 - [x] 11.2 Run `make check-code-file-lines` and split any file over 800 lines along its
   responsibility seam. Verify: exit 0.
 
+## 12. Hide and show
+
+Design D12, spec "The pinned window hides and shows" and "A hidden pinned window keeps its
+state". Rows 12.2 to 12.6 build against the `PanelHost` mock and need no pinwin code; only 12.7
+needs the `v0.5.1` tag.
+
+- [ ] 12.1 In `~/Dev/pinwin` (authorized 2026-11-30): add `Host::hide`, `Host::show`, and
+  `Host::toggle` to the embed API over the proxy's existing hide path (`src/proxy/hide.rs`),
+  compiled for the `embed` feature with no bus event; document them in the README and the
+  embed module docs; bump to `0.5.1` and tag `v0.5.1`. pinwin's rules for the embed library
+  hold: no new automated tests, and the gates are `cargo fmt`, `cargo clippy -D warnings`, and
+  the build, with no test run. Verify: `cargo build --no-default-features --features embed`
+  passes and `git tag` lists `v0.5.1`.
+- [ ] 12.2 In `crates/mbv-ctrl`, follow `docs/recipes.md` "Add a ctrl protocol variant" for
+  each new item: `OwnerAction::TogglePanel` (wire `toggle-panel`, `cli_flag` `--toggle`, kept
+  out of `OwnerAction::ALL` with a doc line that says why), the capability `pinned-window`,
+  `CtrlCmd::ReportPinnedWindow { pinned }`, and `CtrlEvent::TogglePinnedWindow`. Every
+  boundary-crossing variant gets an exhaustive arm or a documented no-op. Verify:
+  `make checks PKG=mbv-ctrl` and `make test PKG=mbv-ctrl` pass.
+- [ ] 12.3 In `crates/mbv-daemon`, keep the reported pinned-window fact per Client and drop it
+  with the Client. Add one toggle resolver that `owner_action::run` and
+  `TransportCommand::TogglePanel` both call: the newest pinned surface of either kind gets
+  `CtrlEvent::TogglePinnedWindow` (a pinned GUI) or the existing `TogglePanelHook` (a
+  `pinned-surface` Client); none refuses with "no pinned mbv window is open". Pin swap reads
+  only `pinned-surface`, unchanged. One test per outcome: a pinned GUI gets the event, a TUI
+  pinned panel runs the hook, the newer of the two wins, and none refuses. Verify:
+  `make test PKG=mbv-daemon` passes.
+- [ ] 12.4 In `crates/mbv-client-core`, let a Client advertise `pinned-window`, send
+  `ReportPinnedWindow` through an `App` intent method, and land `TogglePinnedWindow` as a
+  neutral Client fact that the Client drains. The TUI never advertises the capability, so its
+  arm is a documented no-op. Verify: `make checks PKG=mbv-client-core` and
+  `make test PKG=mbv-client-core` pass.
+- [ ] 12.5 In `crates/mbv-gui`, add `toggle` to `PanelHost` and the recording mock. Advertise
+  `pinned-window`, report the pinned state on attach and after each committed re-dock (design
+  D5 step 4), and forward a drained toggle to the window as
+  `WindowEvent::TogglePinnedWindow`. The window calls `PanelHost::toggle` while pinned, ignores
+  the event while unpinned, and logs one warning on an `Err`. Mock tests: a toggle while pinned
+  calls the host, and a toggle while unpinned does not. Verify: `make test PKG=mbv-gui` passes.
+- [ ] 12.6 In `crates/mbv-gui/src/main.rs`, handle `--toggle` before anything else runs: run
+  `OwnerAction::TogglePanel` through the local Owner-action client path, exit 0 when accepted,
+  and exit 1 with the reason on stderr when stdin is a terminal, otherwise as a desktop
+  notification. Verify: `make checks PKG=mbv-gui` passes.
+- [ ] 12.7 Move the `pinwin` dependency to tag `v0.5.1` and implement `PinwinHost::toggle` over
+  `Host::toggle`. This is the untested boundary. Verify: `cargo tree -p mbv-gui -i pinwin`
+  shows `v0.5.1` and `make checks PKG=mbv-gui` passes.
+- [ ] 12.8 Docs: add the *Pinned surface* term to `CONTEXT.md` (a TUI pinned panel or a pinned
+  GUI window; the toggle acts on the newest). Describe the hide and show in
+  `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md`, and rewrite the guide's
+  stale passages that still say the pinwin adapter, the edge handle, and the pinned start are
+  not built. Verify: `rg -n 'Not built yet|until the pinwin adapter lands' docs/architecture/gui-client.md`
+  finds nothing.
+
+## 13. Gates again
+
+- [ ] 13.1 Run `make format`, `make checks`, and `make test` in the foreground, and fix every red
+  gate, whoever introduced it. Verify: all three exit 0.
+- [ ] 13.2 Run `make check-code-file-lines` and split any file over 800 lines along its
+  responsibility seam. Verify: exit 0.
+
 ## Workflow follow-up
 
-- Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`.
-  It is a pinwin OpenSpec change that only the user authorizes in `~/Dev/pinwin`. Task group 9
-  waits for it.
+- Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`,
+  and its hide, show, and toggle calls in tag `v0.5.1` (design D12). Each is a pinwin change in
+  `~/Dev/pinwin`; the user authorized both. Task group 9 waits for `v0.5.0`, and row 12.7 for
+  `v0.5.1`.
+- Manual checks for the user: a compositor key bound to `mbv --toggle` hides and shows the
+  pinned window, the strip is released while hidden, the Tray left click does the same, and a
+  show after a hide paints at once (design D12 risk).
 - Sync the delta specs into `openspec/specs/` and archive the change only when the user approves
   the PR for merge, as the last commit before the merge.
