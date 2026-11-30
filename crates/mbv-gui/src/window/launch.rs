@@ -20,6 +20,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 
+use crate::core_thread::CoreInput;
+use crate::window::app::ROOT_ELEMENT_ID;
+use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
+use crate::window::clock::Clock;
+use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
+use crate::window::net::{MbvNetProvider, NetLoads};
+use crate::window::pin::host::{PanelOptions, PinAvailability};
+use crate::window::pin::request::{apply_pin_request, pin_host_request};
+use crate::window::pin::start::{PinStart, open_startup_pin};
+use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
     BlitzApplication, BlitzShellEvent, BlitzShellProxy, EventLoop, View, WindowConfig,
@@ -36,17 +46,6 @@ use dioxus_native::winit::window::{WindowAttributes, WindowId};
 use dioxus_native::{
     DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
 };
-use mbv_config::PanelConfig;
-
-use crate::core_thread::CoreInput;
-use crate::window::app::ROOT_ELEMENT_ID;
-use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
-use crate::window::clock::Clock;
-use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
-use crate::window::net::{MbvNetProvider, NetLoads};
-use crate::window::pin::host::{PanelOptions, PinAvailability};
-use crate::window::pin::request::{apply_pin_request, pin_host_request};
-use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
 /// The Wayland app id of the window (D5). It is the GUI's current id, so the
 /// desktop entry still matches.
@@ -94,6 +93,40 @@ fn redock_attributes(pinned: bool, restore_size: LogicalSize<f64>) -> WindowAttr
 /// The minimum surface size of a normal window (D5) on `attributes`.
 fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_min_surface_size(LogicalSize::new(MIN_SURFACE_WIDTH, MIN_SURFACE_HEIGHT))
+}
+
+/// The attributes of the first window (`gui-pin-window` design D10), decided in
+/// `can_create_surfaces` before `View::init`. A saved pin that the panel host
+/// accepts opens the window with no minimum surface size, because the host owns
+/// its size. A refusal opens a normal window, and so does an unavailable host,
+/// which logs a warning when a pin was saved. The helper sends no core command.
+fn startup_attributes(start: &PinStart, pin: &PinAvailability) -> WindowAttributes {
+    let pinned = match pin {
+        PinAvailability::Available(host) => open_startup_pin(start, &**host),
+        PinAvailability::Unavailable => {
+            if start.saved_pinned() {
+                tracing::warn!(
+                    target: "gui_pin",
+                    "pinning is unavailable; the window opens unpinned"
+                );
+            }
+            false
+        }
+    };
+    if pinned {
+        base_attributes()
+    } else {
+        window_attributes()
+    }
+}
+
+/// The first window before its attributes are decided (`gui-pin-window` design
+/// D10): the document and renderer, and the startup pin context the attributes
+/// read. `can_create_surfaces` decides the attributes and opens the window.
+struct PendingWindow {
+    doc: Box<dyn blitz_dom::Document>,
+    renderer: DioxusNativeWindowRenderer,
+    start: PinStart,
 }
 
 /// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
@@ -164,8 +197,9 @@ pub enum ShellCommand {
 /// The window events the window half consumes report after the shell has
 /// handled them (D9, D10).
 struct MbvApplication {
-    /// The source's `pending_window`.
-    pending_window: Option<WindowConfig<DioxusNativeWindowRenderer>>,
+    /// The source's `pending_window`, here the first window held until
+    /// `can_create_surfaces` decides its attributes (design D10).
+    pending_window: Option<PendingWindow>,
     /// The source's `inner`: the Blitz window set, its proxy, and its event
     /// queue. `This crate:` the source keeps it private, and the viewport
     /// handling below reads `inner.windows` directly.
@@ -213,7 +247,7 @@ impl MbvApplication {
     fn new(
         proxy: BlitzShellProxy,
         event_queue: Receiver<BlitzShellEvent>,
-        config: WindowConfig<DioxusNativeWindowRenderer>,
+        pending: PendingWindow,
         doc_id: usize,
         events: WindowEventSender,
         viewport_size: ViewportSize,
@@ -223,7 +257,7 @@ impl MbvApplication {
         core: CoreLink,
     ) -> Self {
         Self {
-            pending_window: Some(config),
+            pending_window: Some(pending),
             inner: BlitzApplication::new(proxy, event_queue),
             doc_id,
             events,
@@ -413,7 +447,11 @@ impl ApplicationHandler for MbvApplication {
 
     /// The source's `can_create_surfaces`, over this crate's root contexts.
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if let Some(config) = self.pending_window.take() {
+        if let Some(pending) = self.pending_window.take() {
+            // The attributes are decided before `View::init` and `initial_build`,
+            // so a startup pin opens the panel before the first build (D10).
+            let attributes = startup_attributes(&pending.start, &self.pin);
+            let config = WindowConfig::with_attributes(pending.doc, pending.renderer, attributes);
             let mut window = View::init(config, event_loop, &self.inner.proxy);
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
@@ -635,9 +673,9 @@ pub fn create_event_loop() -> EventLoop {
 /// `events` with `event_receiver` are the window channel's two ends: every
 /// producer pushes through the sender, and the root drains the receiver.
 /// `pin` is the panel host the root context carries (`gui-pin-window` design
-/// D2); `PinAvailability::Unavailable` hides the Pin control. `panel` is the
-/// `[panel]` configuration the root context carries, so a pinned size reads
-/// the user's settings.
+/// D2); `PinAvailability::Unavailable` hides the Pin control. `start` is the
+/// startup pin context (design D10): the root context carries it, and the first
+/// window's attributes read it.
 ///
 /// # Panics
 ///
@@ -651,7 +689,7 @@ pub fn launch(
     event_receiver: UnboundedReceiver<WindowEvent>,
     clock: Arc<dyn Clock>,
     pin: PinAvailability,
-    panel: PanelConfig,
+    start: PinStart,
 ) {
     let winit_proxy = event_loop.create_proxy();
     let (proxy, event_queue) = BlitzShellProxy::new(winit_proxy);
@@ -688,7 +726,7 @@ pub fn launch(
     // read it, and the shell's redock drives it.
     let pin = Rc::new(pin);
     vdom.provide_root_context(Rc::clone(&pin));
-    vdom.provide_root_context(panel);
+    vdom.provide_root_context(start.clone());
 
     let doc = DioxusDocument::new(
         vdom,
@@ -707,12 +745,16 @@ pub fn launch(
         features: None,
         limits: None,
     });
-    let config = WindowConfig::with_attributes(Box::new(doc) as _, renderer, window_attributes());
+    let pending = PendingWindow {
+        doc: Box::new(doc) as _,
+        renderer,
+        start,
+    };
 
     let application = MbvApplication::new(
         proxy,
         event_queue,
-        config,
+        pending,
         doc_id,
         events,
         viewport_size,

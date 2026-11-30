@@ -14,7 +14,7 @@ use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
-use mbv_config::{PanelConfig, load_gui_panel_widths, save_gui_panel_widths};
+use mbv_config::save_gui_panel_widths;
 
 use crate::bridge::keys::DomKey;
 use crate::bridge::playlists::GuiPlaylistsCommand;
@@ -42,6 +42,7 @@ use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
+use crate::window::pin::start::{PinStart, initial_pin_state};
 use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
     pinned_play_view,
@@ -324,10 +325,11 @@ pub fn App() -> Element {
     provide_context(art_events);
     let fired = use_hook(FiredTimers::new);
     provide_context(fired);
-    // The startup `[panel]` config seeds the panel section, so a pinned read
-    // before the first batch sees the user's layout (`add-gui-pin-window`).
-    let panel = consume_context::<PanelConfig>();
-    let sections = use_hook(|| Sections::with_panel_config(panel.clone()));
+    // The startup pin context (`gui-pin-window` design D10). Its `[panel]` config
+    // seeds the panel section, so a pinned read before the first batch sees the
+    // user's layout, and its saved widths seed the width store below.
+    let start = use_hook(consume_context::<PinStart>);
+    let sections = use_hook(|| Sections::with_panel_config(start.panel().clone()));
     provide_context(sections.clone());
     // The window's list interaction state (gui-component-architecture design
     // D11): one map keyed by a list instance's id, beside the per-destination
@@ -349,14 +351,14 @@ pub fn App() -> Element {
     provide_context(playhead.clone());
     let reporter = use_layout_reporter();
     provide_context(reporter);
-    let widths_store = use_hook(|| {
-        PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
-    });
+    let widths_store =
+        use_hook(|| PanelWidthsStore::new(start.widths(), Arc::new(save_gui_panel_widths)));
     provide_context(widths_store.clone());
-    // The window-scope pin state (design D6): `Unpinned` at launch. The size
-    // effect reads it, and the redock commits it through the drain once an
-    // accepted re-create lands.
-    let pin_state = use_signal(|| PinState::Unpinned);
+    // The window-scope pin state (design D6). It starts from the startup pin
+    // decision (D10): the Queue view when the host accepted the saved pin before
+    // the first build, otherwise unpinned. The size effect reads it, and the
+    // redock commits it through the drain once an accepted re-create lands.
+    let pin_state = use_signal(|| initial_pin_state(&start));
     provide_context(pin_state);
     use_pinned_size(pin_state, &sections, &widths_store);
     // The window's one drag gesture (gui-component-architecture design D9):

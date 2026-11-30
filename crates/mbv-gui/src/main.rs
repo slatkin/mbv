@@ -16,6 +16,7 @@ use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
 use mbv_gui::window::launch::{create_event_loop, launch};
 use mbv_gui::window::pin::host::PinAvailability;
+use mbv_gui::window::pin::start::PinStart;
 use mimalloc::MiMalloc;
 
 #[global_allocator]
@@ -54,17 +55,13 @@ fn main() {
             let _ = events.unbounded_send(WindowEvent::Quit);
         }
     });
-    // The window's event loop (D4 step 6): created before the core thread
-    // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
-    // the roundtrip first.
-    let event_loop = create_event_loop();
-    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit);
-    // The window's clocks (D10): the timer thread and the frame gate. The
-    // root's drain task routes a passed timer to the surface that asked for
-    // it, and the playhead gates its frames.
-    let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
-    // The `[panel]` settings a pinned window docks with (`gui-pin-window`
-    // design D4). A configuration that fails to load leaves the defaults.
+    // The startup state (`gui-pin-window` design D4 step 3), loaded once before
+    // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
+    // settings a pinned window docks with. The core thread reads the same launch
+    // state file itself; that second read is intended. A configuration that
+    // fails to load leaves the panel defaults.
+    let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
+    let widths = mbv_config::load_gui_panel_widths();
     let panel = match mbv_config::load_config() {
         Ok(config) => config.panel,
         Err(error) => {
@@ -76,6 +73,16 @@ fn main() {
             PanelConfig::default()
         }
     };
+    let start = PinStart::new(panel, widths, launch_state.pinned);
+    // The window's event loop (D4 step 6): created before the core thread
+    // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
+    // the roundtrip first.
+    let event_loop = create_event_loop();
+    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit);
+    // The window's clocks (D10): the timer thread and the frame gate. The
+    // root's drain task routes a passed timer to the surface that asked for
+    // it, and the playhead gates its frames.
+    let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
     // No panel host is wired yet, so the Pin control stays hidden.
     launch(
         App,
@@ -85,7 +92,7 @@ fn main() {
         event_receiver,
         clock,
         PinAvailability::Unavailable,
-        panel,
+        start,
     );
     // The window has closed. Close the core thread, then hold the process
     // until its exit teardown completes (D4): the run's shared teardown
