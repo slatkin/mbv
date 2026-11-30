@@ -123,7 +123,7 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   the pinned case. Verify: `make test PKG=mbv-gui` passes.
 - [x] 5.5 Update `docs/architecture/gui-client.md` with the pin state, the views, and the
   transitions. Verify: `rg -n 'Full view' docs/architecture/gui-client.md` finds the section.
-- [ ] 5.6 Remove the Playlists-specific pin path from the code. Delete `pinned_playlists_view`
+- [x] 5.6 Remove the Playlists-specific pin path from the code. Delete `pinned_playlists_view`
   from `crates/mbv-gui/src/window/pin/state.rs`, the `playlists_pressed` helper and the
   `on_playlists_pressed` callback plumbing from `crates/mbv-gui/src/window/app.rs`,
   `crates/mbv-gui/src/window/app/views.rs`, and
