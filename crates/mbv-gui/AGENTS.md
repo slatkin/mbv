@@ -64,6 +64,16 @@ handshake refuses an Owner with a different build id.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
   cache, and the bundled fonts load through the window's net provider. Artwork
   bytes never cross the channel.
+- Startup order (`add-gui-pin-window` D4) in `main.rs`: claim the swap token,
+  init `applog`, load the launch state, widths, and `[panel]`, then
+  `pinwin::embed::Host::start` when `WAYLAND_DISPLAY` is set. A failed start
+  logs one warning and passes `PinAvailability::Unavailable`. On success,
+  `WAYLAND_SOCKET` is set to the host's client fd, with the `unsafe` SAFETY
+  note in `main.rs`. Then create the event loop, spawn the core thread, and
+  call `launch`. Winit's Wayland connection reads and removes `WAYLAND_SOCKET`
+  before the core thread spawns, so the Owner never sees it (its spawn strips
+  it too, `owner_link/start.rs`). Set `WAYLAND_SOCKET` only here, and never
+  after the event loop exists.
 
 ## Keyboard and pointer
 

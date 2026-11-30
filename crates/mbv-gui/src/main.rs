@@ -5,6 +5,7 @@
 //! window's commands back. The window shares this process, so this is the only
 //! GUI program.
 
+use std::os::fd::IntoRawFd;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
@@ -16,6 +17,7 @@ use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
 use mbv_gui::window::launch::{create_event_loop, launch};
 use mbv_gui::window::pin::host::PinAvailability;
+use mbv_gui::window::pin::pinwin_host::PinwinHost;
 use mbv_gui::window::pin::start::PinStart;
 use mimalloc::MiMalloc;
 
@@ -74,6 +76,9 @@ fn main() {
         }
     };
     let start = PinStart::new(panel, widths, launch_state.pinned);
+    // The panel host (D4 steps 4 and 5): the proxy starts before the event loop,
+    // and its client end becomes the window's Wayland connection.
+    let pin = start_panel_host();
     // The window's event loop (D4 step 6): created before the core thread
     // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
     // the roundtrip first.
@@ -83,7 +88,6 @@ fn main() {
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
     let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
-    // No panel host is wired yet, so the Pin control stays hidden.
     launch(
         App,
         event_loop,
@@ -91,7 +95,7 @@ fn main() {
         events,
         event_receiver,
         clock,
-        PinAvailability::Unavailable,
+        pin,
         start,
     );
     // The window has closed. Close the core thread, then hold the process
@@ -101,6 +105,37 @@ fn main() {
     // failed send is expected.
     let _ = core.send(CoreInput::Close);
     join_core(core_handle);
+}
+
+/// Start the panel host and hand the window its Wayland connection (D4 steps 4
+/// and 5). Without `WAYLAND_DISPLAY` the Pin control stays hidden. A host that
+/// fails to start logs one warning and hides it the same way.
+fn start_panel_host() -> PinAvailability {
+    let display = match std::env::var("WAYLAND_DISPLAY") {
+        Ok(display) if !display.is_empty() => display,
+        _ => return PinAvailability::Unavailable,
+    };
+    let (host, client) = match pinwin::embed::Host::start(&display) {
+        Ok(started) => started,
+        Err(error) => {
+            tracing::warn!(
+                target: "gui_pin",
+                error = %error,
+                "the panel host did not start; the Pin control is hidden"
+            );
+            return PinAvailability::Unavailable;
+        }
+    };
+    let fd = client.into_raw_fd();
+    // Safety: when this runs, the only live threads are the main thread and the
+    // pinwin proxy thread `Host::start` just spawned. The proxy reads no
+    // environment variable, and `applog::init` spawns no thread. No thread can
+    // read or write the environment concurrently. winit's Wayland connection
+    // reads `WAYLAND_SOCKET` and removes it, and it takes ownership of the fd
+    // from here, so `into_raw_fd` gives up this process's close. The core
+    // thread spawns after that removal, so the Owner never sees the variable.
+    unsafe { std::env::set_var("WAYLAND_SOCKET", fd.to_string()) };
+    PinAvailability::Available(Box::new(PinwinHost::new(host)))
 }
 
 /// Hold the process until the core thread's exit teardown completed (D4). A
