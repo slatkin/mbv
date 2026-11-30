@@ -78,6 +78,17 @@ fn is_collapsed(width: f32) -> bool {
     width > 0.0 && width < SEARCH_COLLAPSE_BAR_WIDTH_PX
 }
 
+/// A header press the root answers (design D7 *Header*, D8). A destination
+/// control names its position; the Playlists icon names its screen's state
+/// before the press, which is the active fact its press reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderPress {
+    /// A destination tab, or the Home icon at [`HOME_POSITION`].
+    Destination(usize),
+    /// The Playlists icon, with whether its screen shows before the press.
+    Playlists { screen_shows: bool },
+}
+
 /// The props of the Library top bar (the `LibraryTopBar` props, in
 /// order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -96,20 +107,15 @@ pub struct LibraryTopBarProps {
     /// current, as the Home icon does on its content.
     #[props(default)]
     pub playlists_active: bool,
-    /// A destination press reported to the root (design D8), carrying the
-    /// pressed position: the root shows the Library in place of the Queue
-    /// while the Mini arrangement holds, and the active destination's own
-    /// control puts the Queue back.
+    /// A header press reported to the root (design D8): a destination press
+    /// carries its position, and the Playlists icon's press carries its
+    /// screen's state. The root shows the Library in place of the Queue while
+    /// the Mini arrangement holds, and the active control puts the Queue back.
     #[props(default)]
-    pub on_destination_opened: Option<Callback<usize>>,
+    pub on_destination_opened: Option<Callback<HeaderPress>>,
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
-    /// A Playlists icon press, handed to the root instead of the toggle the
-    /// bar sends itself when absent. The root sends the same toggle and then
-    /// applies the pinned view rule (design D7 *Playlists*).
-    #[props(default)]
-    pub on_playlists_pressed: Option<Callback<()>>,
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
@@ -151,7 +157,7 @@ fn destinations_dropdown(
     library: &LibraryState,
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
-    on_destination_opened: Option<Callback<usize>>,
+    on_destination_opened: Option<Callback<HeaderPress>>,
 ) -> BarMenu {
     let label = tabs
         .iter()
@@ -203,14 +209,14 @@ pub(crate) const HOME_POSITION: usize = 0;
 fn open_destination(
     library: &LibraryState,
     position: usize,
-    on_destination_opened: Option<Callback<usize>>,
+    on_destination_opened: Option<Callback<HeaderPress>>,
 ) {
     // A destination opens over the Playlists screen: the screen closes first
     // (a close with the screen shut changes nothing).
     library.link.playlists(GuiPlaylistsCommand::Close);
     library.open_destination(position);
     if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(position);
+        on_destination_opened.call(HeaderPress::Destination(position));
     }
 }
 
@@ -223,9 +229,16 @@ fn open_settings(library: &LibraryState) {
 
 /// Open the Playlists screen, and close it while it shows — the
 /// `playlists_open` action's toggle: the icon beside Home is the screen's
-/// route.
-fn open_playlists(library: &LibraryState) {
+/// route. The root hears the press with the screen's state before it.
+fn open_playlists(
+    library: &LibraryState,
+    screen_shows: bool,
+    on_destination_opened: Option<Callback<HeaderPress>>,
+) {
     library.link.playlists(GuiPlaylistsCommand::Toggle);
+    if let Some(on_destination_opened) = on_destination_opened {
+        on_destination_opened.call(HeaderPress::Playlists { screen_shows });
+    }
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
@@ -349,15 +362,15 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         Callback::new(move |()| open_destination(&home_library, HOME_POSITION, home_opened)),
     );
     let playlists_library = library.clone();
-    let playlists_pressed = props.on_playlists_pressed;
+    let playlists_opened = props.on_destination_opened;
+    let playlists_shows = props.playlists_active;
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
         props.playlists_active,
         "data-library-playlists",
-        Callback::new(move |()| match playlists_pressed {
-            Some(on_pressed) => on_pressed.call(()),
-            None => open_playlists(&playlists_library),
+        Callback::new(move |()| {
+            open_playlists(&playlists_library, playlists_shows, playlists_opened);
         }),
     );
 

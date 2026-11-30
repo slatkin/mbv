@@ -57,19 +57,6 @@ pub fn pinned_destination_view(view: PinnedView, already_active: bool) -> Pinned
     }
 }
 
-/// The view a pinned window takes after a Playlists icon press (design D7
-/// *Playlists*). The Queue view opens or toggles the screen and takes the Full
-/// view. The Full view takes the Queue view when the press closes a shown
-/// screen, and keeps the Full view when it opens one. `screen_shows` is the
-/// screen's state before the press.
-#[must_use]
-pub fn pinned_playlists_view(view: PinnedView, screen_shows: bool) -> PinnedView {
-    match (view, screen_shows) {
-        (PinnedView::Queue, _) | (PinnedView::Full, false) => PinnedView::Full,
-        (PinnedView::Full, true) => PinnedView::Queue,
-    }
-}
-
 /// The view a pinned window takes after an accepted user play (design D7
 /// *Play*). The Full view takes the Queue view; the Queue view writes nothing.
 /// `played` is whether the `panel` section's `user_play_epoch` moved in the

@@ -17,7 +17,6 @@ use futures_util::StreamExt;
 use mbv_config::save_gui_panel_widths;
 
 use crate::bridge::keys::DomKey;
-use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
@@ -27,7 +26,7 @@ use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
-use crate::window::components::library_top_bar::LibraryTopBar;
+use crate::window::components::library_top_bar::{HeaderPress, LibraryTopBar};
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
@@ -59,7 +58,7 @@ use crate::window::{input, resize};
 use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider};
 use views::{
     MiniView, destination_pressed, header_facts, library_column_shows, painted_view,
-    playlists_pressed, queue_column_shows,
+    queue_column_shows,
 };
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
@@ -528,28 +527,6 @@ pub fn App() -> Element {
         ),
     };
     let two_columns = queue_visible && library_visible;
-    // A Playlists screen that opens by another route while the Queue view is
-    // pinned sets the Full view, the only pinned view with a Library column to
-    // paint it in (design D7 *Playlists*). The effect reads the screen section
-    // and peeks the pin state, so its own write does not re-run it.
-    let mut opened_playlists_pin = pin_state;
-    let opened_sections = sections.clone();
-    use_effect(move || {
-        let shows = opened_sections.playlists.read().is_some();
-        if !shows {
-            return;
-        }
-        let state = *opened_playlists_pin.peek();
-        if state
-            == (PinState::Pinned {
-                view: PinnedView::Queue,
-            })
-        {
-            opened_playlists_pin.set(PinState::Pinned {
-                view: PinnedView::Full,
-            });
-        }
-    });
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -559,26 +536,15 @@ pub fn App() -> Element {
     let header_home_active = header.home_active;
     let mut opened_mini_view = mini_view;
     let mut opened_pin = pin_state;
-    let on_destination_opened = Callback::new(move |pressed: usize| {
+    let on_destination_opened = Callback::new(move |press: HeaderPress| {
         destination_pressed(
             arrangement,
             &mut opened_pin,
             &mut opened_mini_view,
-            pressed,
+            press,
             header_current_tab,
             header_home_active,
         );
-    });
-    // The Playlists icon's press (design D7 *Playlists*): the bar sends the
-    // toggle through this callback alone, and the pinned rule follows it. The
-    // screen's state is read before the toggle goes out.
-    let playlists_link = CoreLink::clone(&link);
-    let playlists_sections = sections.clone();
-    let mut playlists_pin = pin_state;
-    let on_playlists_pressed = Callback::new(move |()| {
-        let screen_shows = playlists_sections.playlists.peek().is_some();
-        playlists_link.playlists(GuiPlaylistsCommand::Toggle);
-        playlists_pressed(&mut playlists_pin, screen_shows);
     });
     // The container's backdrop holds one fill at every focus state (user
     // decision 2026-11-15), unlike the TUI's focus-reactive
@@ -691,7 +657,6 @@ pub fn App() -> Element {
                             home_active: header.home_active && !playlists_open,
                             playlists_active: playlists_open,
                             on_destination_opened: Some(on_destination_opened),
-                            on_playlists_pressed: Some(on_playlists_pressed),
                             mini: arrangement == GuiArrangement::Mini,
                         }
                     }

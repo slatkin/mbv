@@ -1,14 +1,14 @@
 //! The view and header helpers of the window root (`window/app.rs`): the Mini
-//! panel pick, the pinned and Mini column rules, the header's destination and
-//! Playlists presses, and the header facts they read. Moved out of the root to
+//! panel pick, the pinned and Mini column rules, the header's press rule, and
+//! the header facts it reads. Moved out of the root to
 //! keep it under the push-time line cap; the root imports every name it uses.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::library_top_bar::HOME_POSITION;
-use crate::window::pin::state::{PinState, pinned_destination_view, pinned_playlists_view};
+use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress};
+use crate::window::pin::state::{PinState, pinned_destination_view};
 use crate::window::sections::Sections;
 
 /// The panel the Mini arrangement shows (design D8): the Queue until a press
@@ -61,27 +61,31 @@ pub(crate) fn library_column_shows(
     panel_shows && (arrangement != GuiArrangement::Mini || view == MiniView::Library)
 }
 
-/// The window's answer to a header destination press (design D8): in Mini the
-/// Library panel takes the Queue column's place. While the Library shows, a
-/// press on the already active destination's own control — its tab, or the
-/// Home icon while the Home content is present — puts the Queue back, so the
-/// active destination's control is the Queue/Library toggle there. Every other
-/// arrangement paints both columns, so the press leaves the view alone.
+/// The window's answer to a header press (design D8, D7 *Header*). A
+/// destination tab or the Home icon names its position, and the Playlists icon
+/// names its screen's state. `already_active` is the press's own active fact:
+/// the destination's, or the screen's. The rule is the same for every press.
 ///
-/// While the window is pinned, the press sets the pinned view instead and
-/// leaves the Mini pick alone (design D7 *Header*), in every arrangement.
+/// While the window is pinned, the press sets the pinned view instead, in every
+/// arrangement. Unpinned, Mini takes the Library panel into the Queue column's
+/// place: while the Library shows, a press on the already active destination's
+/// own control — its tab, or the Home icon while the Home content is present —
+/// puts the Queue back, so that control is the Queue/Library toggle there. The
+/// Playlists screen never moves the Mini pick (`painted_view` shows it), so its
+/// press leaves the pick alone, and closing the screen returns to it. Every
+/// other arrangement paints both columns, so the press leaves the view alone.
 pub(crate) fn destination_pressed(
     arrangement: GuiArrangement,
     pin_state: &mut Signal<PinState>,
     view: &mut Signal<MiniView>,
-    pressed: usize,
+    press: HeaderPress,
     current_tab: Option<usize>,
     home_active: bool,
 ) {
-    let already_active = if pressed == HOME_POSITION {
-        home_active
-    } else {
-        current_tab == Some(pressed)
+    let already_active = match press {
+        HeaderPress::Destination(HOME_POSITION) => home_active,
+        HeaderPress::Destination(pressed) => current_tab == Some(pressed),
+        HeaderPress::Playlists { screen_shows } => screen_shows,
     };
     let state = *pin_state.peek();
     if let PinState::Pinned { view: pinned } = state {
@@ -90,7 +94,7 @@ pub(crate) fn destination_pressed(
         });
         return;
     }
-    if arrangement != GuiArrangement::Mini {
+    if arrangement != GuiArrangement::Mini || matches!(press, HeaderPress::Playlists { .. }) {
         return;
     }
     let showing_library = *view.peek() == MiniView::Library;
@@ -99,20 +103,6 @@ pub(crate) fn destination_pressed(
     } else {
         MiniView::Library
     });
-}
-
-/// The window's answer to a Playlists icon press (design D7 *Playlists*). The
-/// bar's toggle has already gone to the core; while the window is pinned, the
-/// press sets the pinned view. `screen_shows` is the screen's state before the
-/// press. An unpinned window changes nothing here: the Mini pick stays as it
-/// was.
-pub(crate) fn playlists_pressed(pin_state: &mut Signal<PinState>, screen_shows: bool) {
-    let state = *pin_state.peek();
-    if let PinState::Pinned { view } = state {
-        pin_state.set(PinState::Pinned {
-            view: pinned_playlists_view(view, screen_shows),
-        });
-    }
 }
 
 /// The global header's facts (design D7): the presented destination tabs, the

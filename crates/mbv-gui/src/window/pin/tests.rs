@@ -179,8 +179,8 @@ mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
         PinState, PinnedColumns, PinnedView, full_view_width, pinned_collapse_view, pinned_columns,
-        pinned_destination_view, pinned_focus_loss_view, pinned_play_view, pinned_playlists_view,
-        pinned_reserve, pinned_tween, queue_view_width,
+        pinned_destination_view, pinned_focus_loss_view, pinned_play_view, pinned_reserve,
+        pinned_tween, queue_view_width,
     };
     use super::{dragged, no_gutters, toggles};
 
@@ -215,30 +215,6 @@ mod state_rules {
         #[case] expected: PinnedView,
     ) {
         assert_eq!(pinned_destination_view(view, already_active), expected);
-    }
-
-    #[rstest::rstest]
-    #[case::queue_view_press_opens_and_takes_the_full_view(
-        PinnedView::Queue,
-        false,
-        PinnedView::Full
-    )]
-    #[case::full_view_press_that_closes_the_screen_takes_the_queue_view(
-        PinnedView::Full,
-        true,
-        PinnedView::Queue
-    )]
-    #[case::full_view_press_that_opens_the_screen_keeps_the_full_view(
-        PinnedView::Full,
-        false,
-        PinnedView::Full
-    )]
-    fn pinned_playlists_press_picks_the_view(
-        #[case] view: PinnedView,
-        #[case] screen_shows: bool,
-        #[case] expected: PinnedView,
-    ) {
-        assert_eq!(pinned_playlists_view(view, screen_shows), expected);
     }
 
     #[rstest::rstest]
