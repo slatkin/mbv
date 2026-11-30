@@ -18,20 +18,20 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   panel host; Avoid: pinned panel, which stays the TUI's term), *Queue view*, *Full view*, and
   *Panel host*. Add a sentence to *Pinned panel* that says it is the TUI's surface. Verify:
   `rg -n '^Pinned window:|^Queue view:|^Full view:|^Panel host:' CONTEXT.md` finds four lines.
-- [ ] 1.3 Add `pinned: bool` (serde default `false`) to `mbv_config::GuiLaunchState`, and
+- [x] 1.3 Add `pinned: bool` (serde default `false`) to `mbv_config::GuiLaunchState`, and
   `full_view: Option<u32>` (serde default) to `GuiPanelWidths` (design D6, D10). Extend the
   existing round-trip tests in `crates/mbv-config/src/tests/` with one case each that loads a
   file without the field. Verify: `make test PKG=mbv-config` passes.
-- [ ] 1.4 In `crates/mbv-client-core`, add `user_play_epoch: u64` to `App`, increment it in
+- [x] 1.4 In `crates/mbv-client-core`, add `user_play_epoch: u64` to `App`, increment it in
   `collapse_pinned_view_after_play` before the pinned-width check, and add the
   `pub fn user_play_epoch(&self) -> u64` read (design D7). Add one test to the
   `mbv-client-core` test binary (`crates/mbv-client-core/tests/core_api/`), not to the TUI's
   `pinned_view_toggle.rs`: `collapse_pinned_view_after_play_for_test` on an unpinned app moves
   the counter. Verify: `make test PKG=mbv-client-core` passes and runs that test.
-- [ ] 1.5 Remove `WAYLAND_SOCKET` from the Owner spawn in
+- [x] 1.5 Remove `WAYLAND_SOCKET` from the Owner spawn in
   `crates/mbv-client-core/src/app/owner_link/start.rs`, next to `CLAIMED_ENV` (design D4).
   Verify: `make checks PKG=mbv-client-core` passes.
-- [ ] 1.6 Change `SettingKey::scope` in `crates/mbv-ui-model/src/settings.rs`: `PanelSide`,
+- [x] 1.6 Change `SettingKey::scope` in `crates/mbv-ui-model/src/settings.rs`: `PanelSide`,
   `PanelReserve`, the four gutters, `PanelAccent`, `PanelAccentColor`, and `PanelAccentWidth`
   become `AllClients`, and `PanelWidth`, `PanelWidthExpanded`, and the navigation key `Panel`
   stay `TuiOnly` (design D9). Update the existing scope test cases. Verify:
