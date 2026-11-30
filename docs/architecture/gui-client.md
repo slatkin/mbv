@@ -102,6 +102,50 @@ the dialog's three choices answers it, and each answer runs the shared
 `App::apply_daemon_lost_intent` — the same action the TUI's modal handler
 runs — so the GUI holds no recovery path of its own.
 
+## The live re-dock
+
+A Pin or Unpin press re-creates the window in the same process, with the
+`VirtualDom` kept (`gui-pin-window` design D5). The press sends
+`BlitzShellEvent::Embedder(Arc<RedockEvent>)` through the `BlitzShellProxy`
+context, and `MbvApplication::proxy_wake_up` (`src/window/launch.rs`) answers
+it with `redock`. The spike has no panel host yet, so a press re-creates a
+normal window; that proves the doc hand-over before any pinwin code exists.
+
+The re-dock is a hand-over of the doc, not a rebuild of the tree. `redock`
+takes the old `View` out of `windows`, moves its `DioxusDocument` out (a
+placeholder goes in its place), clones its renderer, and drops the old view,
+which suspends the renderer. It then calls `View::init` with
+`WindowConfig::with_attributes(doc, renderer, attributes)` and `resume()`, as
+blitz-shell's `can_create_surfaces` does, and the attributes come from the pure
+`redock_attributes(pinned, restore_size)`: a pinned window has no minimum
+surface size, so the 72 px rail fits, and an unpinned window has the normal
+minimum and the logical size it had before the pin. Because every signal and
+every component's local state live in the doc, they all survive.
+
+`View::init` gives the doc a new shell provider over the new window, and
+`redock` re-provides the window-bound contexts at the root scope again: the
+shell provider, the renderer, and the new `Arc<dyn Window>`. It inserts the
+view under its new `WindowId`, records that id as the application's current
+window, and requests a redraw. The context swap drops the last `Arc` of the
+old window, so the old toplevel is destroyed there.
+
+For that last `Arc` to drop, no component holds the window or its id past its
+first render. The root does not call `use_window()`: it seeds
+`use_container_size` from a `consume_context::<Arc<dyn Window>>()` read inside
+the seed closure, which keeps no clone, and later sizes arrive through
+`ViewportSize`. The drain carries no `WindowId` either: its `Quit` sends the
+embedder event `ShellCommand::CloseCurrent`, and `proxy_wake_up` answers it
+with `CloseWindow` for the application's current window, so a quit after a
+re-dock still ends the event loop.
+
+The window's own focus change needs no handler: a `RedockGuard` in the pin
+state arms when a re-dock starts and clears at the current window's first
+`RedrawRequested` (the first presented frame). A `Focused(false)` while it is
+armed is a focus change the GUI's own re-dock caused, and the launch copy
+forwards it as `WindowEvent::FocusLost { guarded }` with the guard's state at
+the loss; the drain treats the event as a no-op today, and the Queue view's
+return on a loss is not built yet.
+
 ## The bridge contract
 
 The core sends the window one message, `WindowEvent::Batch`, on the window
