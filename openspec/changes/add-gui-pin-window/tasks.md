@@ -214,7 +214,7 @@ Design D12, spec "The pinned window hides and shows" and "A hidden pinned window
 state". Rows 12.2 to 12.6 build against the `PanelHost` mock and need no pinwin code; only 12.7
 needs the `v0.5.1` tag.
 
-- [ ] 12.1 In `~/Dev/pinwin` (authorized 2026-11-30): add `Host::hide`, `Host::show`, and
+- [x] 12.1 In `~/Dev/pinwin` (authorized 2026-11-30): add `Host::hide`, `Host::show`, and
   `Host::toggle` to the embed API over the proxy's existing hide path (`src/proxy/hide.rs`),
   compiled for the `embed` feature with no bus event; document them in the README and the
   embed module docs; bump to `0.5.1` and tag `v0.5.1`. pinwin's rules for the embed library
