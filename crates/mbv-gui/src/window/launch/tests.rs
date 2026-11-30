@@ -10,7 +10,9 @@ use blitz_dom::LocalName;
 use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
+use dioxus_native::winit::dpi::{LogicalSize, Size};
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use rstest::rstest;
 
 use crate::bridge::frame::list::GuiListId;
 use crate::window::app::ROOT_ELEMENT_ID;
@@ -18,7 +20,7 @@ use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::{focus_within, restore_root_focus};
+use super::{focus_within, redock_attributes, restore_root_focus};
 
 /// The window's root, as `window::app` paints it: the element that carries the
 /// window's one `keydown` handler, with a queue row as a `button` beside a text
@@ -146,6 +148,28 @@ fn the_restore_keeps_the_focus_a_text_input_took() {
         Some(field),
         "the field keeps the keyboard"
     );
+}
+
+/// Contract (`gui-pin-window` design D5, step 3): a pinned re-dock has no
+/// minimum surface size, so the 72 px rail fits, and it sets no size of its own;
+/// an unpinned re-dock has the window's minimum and the logical size it had
+/// before the pin.
+#[rstest]
+#[case::pinned(true, None, None)]
+#[case::unpinned(
+    false,
+    Some(Size::from(LogicalSize::new(400.0, 200.0))),
+    Some(Size::from(LogicalSize::new(960.0, 640.0)))
+)]
+fn redock_attributes_size_the_window_by_its_pin_state(
+    #[case] pinned: bool,
+    #[case] minimum: Option<Size>,
+    #[case] restored: Option<Size>,
+) {
+    let attributes = redock_attributes(pinned, LogicalSize::new(960.0, 640.0));
+
+    assert_eq!(attributes.min_surface_size, minimum);
+    assert_eq!(attributes.surface_size, restored);
 }
 
 /// The store test's props: the handle the root provides its signal through,

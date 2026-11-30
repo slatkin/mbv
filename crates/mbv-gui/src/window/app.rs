@@ -11,8 +11,6 @@ use std::sync::{Arc, LazyLock};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
-use dioxus_native::use_window;
-use dioxus_native::winit::window::WindowId;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
 use mbv_config::{load_gui_panel_widths, save_gui_panel_widths};
@@ -31,6 +29,7 @@ use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
+use crate::window::launch::ShellCommand;
 use crate::window::layout::{
     ViewportSize, container_resize, use_container_size, use_layout_reporter,
 };
@@ -88,7 +87,6 @@ fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSect
 #[derive(Clone)]
 struct Drain {
     proxy: BlitzShellProxy,
-    window_id: WindowId,
     art_events: ArtEvents,
     fired: FiredTimers,
     sections: Sections,
@@ -100,10 +98,11 @@ impl Drain {
     /// Dispatch one drained event (D4).
     fn dispatch(&mut self, event: WindowEvent) {
         match event {
+            // The quit names no window: the shell closes the window the
+            // application holds current (`gui-pin-window` design D5).
             WindowEvent::Quit => {
-                self.proxy.send_event(BlitzShellEvent::CloseWindow {
-                    window_id: self.window_id,
-                });
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
             }
             // A viewport change needs no drain work. The layout size does not
             // arrive here: the launch copy writes it into the tree before the
@@ -370,8 +369,6 @@ pub(crate) const ROOT_ELEMENT_ID: &str = "mbv-root";
 
 #[component]
 pub fn App() -> Element {
-    let window = use_window();
-    let window_id = window.id();
     let slot = use_hook(consume_context::<EventSlot>);
     let art_events = use_hook(ArtEvents::new);
     provide_context(art_events);
@@ -489,14 +486,13 @@ pub fn App() -> Element {
     // measurement reports to the core and hands to `Panel`, so the state the
     // window paints and the capacity the core applies come from one size.
     let viewport_size = use_hook(consume_context::<ViewportSize>);
-    let container = use_container_size(viewport_size, &window);
+    let container = use_container_size(viewport_size);
 
     // The window channel's drain (D4): every event from outside the tree
     // dispatches here.
     use_window_drain(
         Drain {
             proxy: use_hook(consume_context::<BlitzShellProxy>),
-            window_id,
             art_events,
             fired,
             sections: sections.clone(),

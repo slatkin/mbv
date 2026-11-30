@@ -57,16 +57,39 @@ const MIN_SURFACE_WIDTH: f64 = 400.0;
 /// `minHeight` 200.
 const MIN_SURFACE_HEIGHT: f64 = 200.0;
 
+/// The attributes every window the launch copy opens carries: the title and
+/// the Wayland app id.
+fn base_attributes() -> WindowAttributes {
+    WindowAttributes::default()
+        .with_title("mbv")
+        .with_platform_attributes(Box::new(
+            WindowAttributesWayland::default().with_name(APP_ID, "mbv"),
+        ))
+}
+
 /// The layout of the window the launch copy opens (D5): the title, the
 /// minimum surface size the earlier window carried, and the Wayland app id.
 /// Pure, so the attributes are checkable without a window.
 fn window_attributes() -> WindowAttributes {
-    WindowAttributes::default()
-        .with_title("mbv")
-        .with_min_surface_size(LogicalSize::new(MIN_SURFACE_WIDTH, MIN_SURFACE_HEIGHT))
-        .with_platform_attributes(Box::new(
-            WindowAttributesWayland::default().with_name(APP_ID, "mbv"),
-        ))
+    with_minimum_size(base_attributes())
+}
+
+/// The attributes of a re-dock (`gui-pin-window` design D5, step 3). A pinned
+/// window has no minimum surface size, so the 72 px rail fits, and its size is
+/// the panel host's to set. An unpinned window has the minimum of
+/// [`window_attributes`] and the logical size it had before the pin,
+/// `restore_size`. Pure, so the attributes are checkable without a window.
+fn redock_attributes(pinned: bool, restore_size: LogicalSize<f64>) -> WindowAttributes {
+    if pinned {
+        base_attributes()
+    } else {
+        with_minimum_size(base_attributes()).with_surface_size(restore_size)
+    }
+}
+
+/// The minimum surface size of a normal window (D5) on `attributes`.
+fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
+    attributes.with_min_surface_size(LogicalSize::new(MIN_SURFACE_WIDTH, MIN_SURFACE_HEIGHT))
 }
 
 /// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
@@ -188,12 +211,20 @@ impl MbvApplication {
         let Some(mut old) = self.inner.windows.remove(&old_id) else {
             return;
         };
+        // The logical size the old window has now, which the new one restores.
+        let scale = old.window.scale_factor();
+        let surface = old.window.surface_size();
+        let restore_size = LogicalSize::new(
+            f64::from(surface.width) / scale,
+            f64::from(surface.height) / scale,
+        );
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();
         // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
         // so the clone above is the one the new view resumes.
         drop(old);
-        let config = WindowConfig::with_attributes(doc, renderer, window_attributes());
+        let attributes = redock_attributes(false, restore_size);
+        let config = WindowConfig::with_attributes(doc, renderer, attributes);
         let mut view = View::init(config, event_loop, &self.inner.proxy);
         view.resume();
         let window_id = view.window_id();
