@@ -37,6 +37,7 @@ enum CommandShape {
     SwapPrepared,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
+    RunOwnerActionTogglePanel,
     UnifiedQueue(UnifiedShape),
     NamedQueue(NamedQueueShape),
     UnifiedAdoptQueue,
@@ -79,6 +80,7 @@ impl CommandShape {
                 | CommandShape::SwapPrepared
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
+                | CommandShape::RunOwnerActionTogglePanel
                 | CommandShape::UnifiedAdoptQueue => shapes.push(shape),
             }
         }
@@ -103,6 +105,7 @@ impl CommandShape {
             CommandShape::SwapPrepared => "SwapPrepared".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
+            CommandShape::RunOwnerActionTogglePanel => "RunOwnerAction.TogglePanel".into(),
             CommandShape::UnifiedQueue(shape) => shape.name().into(),
             CommandShape::NamedQueue(shape) => shape.name().into(),
             CommandShape::UnifiedAdoptQueue => "UnifiedAdoptQueue".into(),
@@ -140,6 +143,9 @@ impl CommandShape {
                 CtrlCmd::RunOwnerAction(OwnerAction::SwapPanel)
             }
             CommandShape::RunOwnerActionOpen => CtrlCmd::RunOwnerAction(OwnerAction::Open),
+            CommandShape::RunOwnerActionTogglePanel => {
+                CtrlCmd::RunOwnerAction(OwnerAction::TogglePanel)
+            }
             CommandShape::UnifiedQueue(shape) => shape.build(),
             CommandShape::NamedQueue(shape) => shape.build(),
             CommandShape::UnifiedAdoptQueue => CtrlCmd::UnifiedAdoptQueue {
@@ -366,6 +372,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::RunOwnerAction(action) => match action {
             OwnerAction::SwapPanel => CommandShape::RunOwnerActionSwapPanel,
             OwnerAction::Open => CommandShape::RunOwnerActionOpen,
+            OwnerAction::TogglePanel => CommandShape::RunOwnerActionTogglePanel,
         },
         CtrlCmd::UnifiedQueueReplace {
             start_position_secs: Some(_),

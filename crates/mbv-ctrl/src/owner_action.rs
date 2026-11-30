@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-/// An action the Owner process runs on request from the Tray or its one CLI
-/// flag. Each variant has exactly one `mbv-tui` CLI flag; `cli_flag`, `help`,
-/// `from_cli_flag`, and `ALL` are the only places a flag string lives.
+/// An action the Owner process runs on request from the Tray or a CLI flag.
+/// Each variant has exactly one CLI flag; `cli_flag`, `help`, `from_cli_flag`,
+/// and `ALL` are the only places a flag string lives. A variant outside `ALL`
+/// has its flag owned by another binary (see `TogglePanel`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum OwnerAction {
     /// Move the session between the pinned panel and a terminal by replacing
@@ -14,11 +15,19 @@ pub enum OwnerAction {
     /// and stays for compatibility.
     #[serde(rename = "open-terminal")]
     Open,
+    /// Show or hide the newest pinned surface. The flag `--toggle` is the GUI
+    /// binary's. `mbv-tui` keeps its own direct pinwin `--toggle`, so this
+    /// variant stays out of `ALL` and `from_cli_flag` never returns it.
+    #[serde(rename = "toggle-panel")]
+    TogglePanel,
 }
 
 impl OwnerAction {
-    /// Every Owner action, in help-listing order. Hand-kept: a variant
-    /// missing from this list has no flag and no help row.
+    /// Every Owner action that `mbv-tui` lists and resolves, in help-listing
+    /// order. Hand-kept: a variant missing from this list has no `mbv-tui`
+    /// flag and no help row. `TogglePanel` is left out on purpose: `mbv-tui`
+    /// help and flag lookup must keep its direct pinwin `--toggle`, and the
+    /// GUI binary sends `TogglePanel` for its own `--toggle`.
     pub const ALL: &'static [OwnerAction] = &[OwnerAction::SwapPanel, OwnerAction::Open];
 
     /// The one `mbv-tui` CLI flag that runs this action.
@@ -27,6 +36,7 @@ impl OwnerAction {
         match self {
             OwnerAction::SwapPanel => "--swap-panel",
             OwnerAction::Open => "--open",
+            OwnerAction::TogglePanel => "--toggle",
         }
     }
 
@@ -36,6 +46,7 @@ impl OwnerAction {
         match self {
             OwnerAction::SwapPanel => "move the session between the pinned panel and a terminal",
             OwnerAction::Open => "open the mbv window",
+            OwnerAction::TogglePanel => "show or hide the pinned window",
         }
     }
 

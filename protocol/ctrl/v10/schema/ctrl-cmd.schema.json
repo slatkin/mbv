@@ -666,7 +666,7 @@
       ]
     },
     "OwnerAction": {
-      "description": "An action the Owner process runs on request from the Tray or its one CLI\nflag. Each variant has exactly one `mbv-tui` CLI flag; `cli_flag`, `help`,\n`from_cli_flag`, and `ALL` are the only places a flag string lives.",
+      "description": "An action the Owner process runs on request from the Tray or a CLI flag.\nEach variant has exactly one CLI flag; `cli_flag`, `help`, `from_cli_flag`,\nand `ALL` are the only places a flag string lives. A variant outside `ALL`\nhas its flag owned by another binary (see `TogglePanel`).",
       "oneOf": [
         {
           "const": "swap-panel",
@@ -676,6 +676,11 @@
         {
           "const": "open-terminal",
           "description": "Start a fresh GUI Client window attached to this Owner, with no\neffect on any attached Client. The wire name predates the GUI Client\nand stays for compatibility.",
+          "type": "string"
+        },
+        {
+          "const": "toggle-panel",
+          "description": "Show or hide the newest pinned surface. The flag `--toggle` is the GUI\nbinary's. `mbv-tui` keeps its own direct pinwin `--toggle`, so this\nvariant stays out of `ALL` and `from_cli_flag` never returns it.",
           "type": "string"
         }
       ]

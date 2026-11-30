@@ -20,5 +20,10 @@ pub(super) fn run(daemon: &mut DaemonLoop, action: OwnerAction) -> Result<(), St
             let now = Instant::now();
             daemon.pin_swap.open(now)
         }
+        // Refused until the pinned-window capability lands: a CLI `--toggle`
+        // must report failure rather than claim it hid or showed a window.
+        OwnerAction::TogglePanel => {
+            Err("toggling the pinned window is not supported yet".to_string())
+        }
     }
 }

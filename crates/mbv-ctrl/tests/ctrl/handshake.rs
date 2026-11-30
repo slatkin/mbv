@@ -221,6 +221,14 @@ fn owner_action_cli_flags_round_trip() {
     }
 }
 
+// add-gui-pin-window D12: `--toggle` belongs to the GUI binary, so `mbv-tui`'s
+// flag lookup must not resolve it and `ALL` must not list its action.
+#[test]
+fn toggle_panel_is_outside_mbv_tui_flag_lookup() {
+    assert_eq!(OwnerAction::TogglePanel.cli_flag(), "--toggle");
+    assert_eq!(OwnerAction::from_cli_flag("--toggle"), None);
+}
+
 #[test]
 fn owner_action_hello_advertises_owner_action_capability() {
     let hello = CtrlHello::current_owner_action("control-123".into());
