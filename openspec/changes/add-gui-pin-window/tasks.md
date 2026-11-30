@@ -62,21 +62,21 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 3. The pin module
 
-- [ ] 3.1 Create `crates/mbv-gui/src/window/pin.rs` with `pin/host.rs`: `trait PanelHost` with
+- [x] 3.1 Create `crates/mbv-gui/src/window/pin.rs` with `pin/host.rs`: `trait PanelHost` with
   the design D2 control methods, the GUI-side `PanelOptions`, `Reserve`, `Edge`, and `Gutters`
   types, `PinAvailability`, and a recording test mock in `pin/tests.rs` that can answer a
   scripted `Err`. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 3.2 Add `pin/state.rs`: `PinState`, `PinnedView`, and the pure `pinned_columns`,
+- [x] 3.2 Add `pin/state.rs`: `PinState`, `PinnedView`, and the pure `pinned_columns`,
   `queue_view_width` (over the stored dragged width, not the painted `panel_widths` value),
   `full_view_width` (with the design D6 clamp), `pinned_reserve`, and `pinned_tween` functions.
   Add one `#[case]` table per function, with only cases that have different outcomes. Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 3.3 Add `PanelWidthsStore::drag_full_view_width` and the `full_view` signal, and include it
+- [x] 3.3 Add `PanelWidthsStore::drag_full_view_width` and the `full_view` signal, and include it
   in `save` and `reset_panel_widths` (design D6, D8). Add
   `PanelWidthsStore::drag_pinned_queue_width`, which clamps to 400..800 px with no container
   room (design D8). Extend the existing reset test so that it covers `full_view`. Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 3.4 Add the root effect that sends one `set_size` when the computed pinned width changes
+- [x] 3.4 Add the root effect that sends one `set_size` when the computed pinned width changes
   (design D6), with the reserve and tween functions from 3.2. Add one test against the mock: a
   collapse in the Queue view sends exactly one `set_size` with the rail width. Verify:
   `make test PKG=mbv-gui` passes.
