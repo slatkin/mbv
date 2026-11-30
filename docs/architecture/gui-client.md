@@ -108,8 +108,10 @@ A Pin or Unpin press re-creates the window in the same process, with the
 `VirtualDom` kept (`gui-pin-window` design D5). The press sends
 `BlitzShellEvent::Embedder(Arc<RedockEvent>)` through the `BlitzShellProxy`
 context, and `MbvApplication::proxy_wake_up` (`src/window/launch.rs`) answers
-it with `redock`. The spike has no panel host yet, so a press re-creates a
-normal window; that proves the doc hand-over before any pinwin code exists.
+it with `redock`. `main.rs` passes `PinAvailability::Unavailable` until the
+pinwin adapter lands, so the Pin control is hidden and no press reaches
+`redock` in the shipped wiring. The pin rules in `src/window/pin/` are
+the part that is already built; see The pinned window below.
 
 The re-dock is a hand-over of the doc, not a rebuild of the tree. `redock`
 takes the old `View` out of `windows`, moves its `DioxusDocument` out (a
@@ -138,13 +140,76 @@ embedder event `ShellCommand::CloseCurrent`, and `proxy_wake_up` answers it
 with `CloseWindow` for the application's current window, so a quit after a
 re-dock still ends the event loop.
 
-The window's own focus change needs no handler: a `RedockGuard` in the pin
-state arms when a re-dock starts and clears at the current window's first
+The window's own focus change needs no handler: a `RedockGuard` in the launch
+copy arms when a re-dock starts and clears at the current window's first
 `RedrawRequested` (the first presented frame). A `Focused(false)` while it is
 armed is a focus change the GUI's own re-dock caused, and the launch copy
 forwards it as `WindowEvent::FocusLost { guarded }` with the guard's state at
-the loss; the drain treats the event as a no-op today, and the Queue view's
-return on a loss is not built yet.
+the loss. The drain returns a pinned Full view to the Queue view on an
+unguarded loss (The pinned window).
+
+## The pinned window
+
+`PinState` (`src/window/pin/state.rs`) is the window-scope signal. It holds
+`Unpinned`, or `Pinned` with the view the window shows: the Queue view (the
+Queue column alone) or the Full view (the Library column beside it). It is
+window-side only; the core keeps no copy. The window starts `Unpinned`, and
+the launch does not start pinned yet. After a commit the drain sends
+`GuiPinCommand::Pinned` to the core.
+
+The writers are the drain and the press handlers. The drain writes the state when a
+re-create commits (`WindowEvent::PinCommitted`: a pin sets the Queue view, an
+unpin sets `Unpinned`), when a section batch carries an accepted user play or
+a collapse turned on, and on an unguarded focus loss. The header destination
+press, the Playlists icon press (in the Library bar), and the root's effect for
+a Playlists screen that opens by another route also write it, each through a
+pure rule in
+`pin/state.rs`. None of them touches the Mini pick (`MiniView`), so an unpin
+returns to the pre-pin Mini pick.
+
+The Queue view paints the Queue column alone. The Full view paints the Library
+column beside it, and only while the panel has content to show. `pinned_columns`
+holds that rule. While pinned, the global header is hidden when the panel is
+collapsed, so the rail paints beside the Queue alone.
+
+The transitions, as the drain and the header apply them:
+
+| Event | From | To |
+| --- | --- | --- |
+| Re-create commit, pin | `Unpinned` | Queue view |
+| Re-create commit, unpin | Any | `Unpinned` |
+| Header destination press | Queue view | Full view |
+| Header destination press, already active destination | Full view | Queue view |
+| Header destination press, other destination | Full view | Full view |
+| Playlists icon press that opens the screen | Queue view or Full view | Full view |
+| Playlists icon press that closes the shown screen | Full view | Queue view |
+| Playlists screen opens by another route | Queue view | Full view |
+| Accepted user play in the batch | Full view | Queue view |
+| Collapse turned on in the batch | Full view | Queue view |
+| Unguarded focus loss | Full view | Queue view |
+| Guarded focus loss, expand, or a plain batch | Any | No change |
+
+An accepted user play raises the core's neutral `user_play_epoch`
+(`collapse_pinned_view_after_play`, which every user play tail calls). The
+`panel` section carries the epoch, so a change in one batch is the play. The
+websocket Play handler and enqueue never move it, so a remote-control action
+does not change the pinned view. The collapse is applied in the queue-only
+window too; the Full view takes the Queue view first, so the rail never sits
+beside an open Library column.
+
+The pin size effect (`src/window/pin/size_effect.rs`, `use_pinned_size`) sends
+one `set_size` per changed request. The Queue view's width is the Queue
+column's painted width, from the stored dragged width, and it is the rail
+width while collapsed. The Full view's width is the saved Full width, or the
+expanded Queue width plus the Library's wide threshold by default. It stays at
+least the expanded Queue width plus the Library's Mini threshold, and at most
+the host output width less the gutters; the output bound wins on a narrow
+output. The Queue view follows the `[panel]` reserve setting (push when it is
+on, cover when it is off), and the Full view always covers. A left dock snaps
+(0 ms tween); a right dock keeps the default tween.
+
+Not built yet: the pinwin adapter, edge-resize of the pinned window, and
+starting pinned from saved settings.
 
 ## The bridge contract
 
@@ -597,11 +662,12 @@ through `LayoutReporter::report_container_size` — the same measurement
 `LayoutReport.container_size` carries to the core — so the painted state and
 the list capacity follow one size.
 
-The `z` toggle (`GuiPanelToggles.collapsed`) applies only while the Library
-panel shows beside the panel (`Panel` masks it with `library_visible`, and
-`QueueFooter` paints its collapse control only then): a queue-only window has
-nothing to give the freed width to, so the toggle stays in the core and paints
-nothing there. Beside the Library panel it wins over every size and paints
+The `z` toggle (`GuiPanelToggles.collapsed`) applies while the Library
+panel shows beside the panel or while the window is pinned (`Panel` masks it
+with `library_visible` or `pinned`, and `QueueFooter` paints its collapse
+control on the same condition): an unpinned queue-only window has nothing to
+give the freed width to, so the toggle stays in the core and paints nothing
+there. A pinned window's width is the rail's own. Beside the Library panel it wins over every size and paints
 the 72 px rail at the window's right edge: a progress ring around the
 artwork, play/pause, next, the
 remaining time, and a control that expands the panel again. A measured
