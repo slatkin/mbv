@@ -553,14 +553,15 @@ button[data-control] {
 }
 
 /* The Library top bar's routes and the Queue header's controls. The top bar
-   icons sit in the header's 56 px band: the Home and Playlists marks in a
-   44 px box, the Settings cog in a 34 px one. The Queue header's controls are
+   icons sit in the header's 56 px band: the Home and Playlists marks and the
+   Settings and Pin controls each in a 28 px box, so each pair sits close
+   (user request 2026-11-30). The Queue header's controls are
    the header's own 32 px squares on the queue's `--ef-*` palette, with its
    raised pointer fill. The bar that holds them sets `--hover-veil:
    transparent`, so the shared veil never washes these pairs. */
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"] {
-	--control-width: 44px;
+	--control-width: 28px;
 	--control-height: 44px;
 	--control-padding: 0;
 	--control-radius: 0;
@@ -572,7 +573,7 @@ button[data-control] {
 }
 
 [data-control="icon"][data-control-kind="top-bar-trail"] {
-	--control-width: 34px;
+	--control-width: 28px;
 	--control-height: 34px;
 	--control-padding: 0;
 	--control-radius: 6px;

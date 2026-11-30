@@ -25,8 +25,9 @@
 //! control (user request 2026-11-19): the route out of the Library Status
 //! bar, responsive to the bar's measured width — wide enough it paints the
 //! field inline, too narrow it paints the Search icon whose panel carries
-//! the field. The Settings control stays at the bar's trailing edge
-//! (add-gui-settings-screen design D11 *Mouse-centric*): a press opens the
+//! the field. The Pin control sits at the bar's trailing edge while it shows,
+//! with the Settings control just inside it (user request 2026-11-30); the
+//! Pin press sends the re-dock request, and a Settings press opens the
 //! Settings screen at Services, so the pointer has its own way into the
 //! screen.
 //!
@@ -444,11 +445,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });
 
-    // The trail runs Search, the Pin control while it shows, then Settings at the
-    // bar's trailing edge (add-gui-settings-screen design D11).
-    let mut trail = vec![search];
+    // The trail runs Search, then Settings, then the Pin control at the bar's
+    // trailing edge (user request 2026-11-30: the pin is the outermost
+    // control).
+    let mut trail = vec![search, settings];
     trail.extend(pin);
-    trail.push(settings);
 
     rsx! {
         Bar {
