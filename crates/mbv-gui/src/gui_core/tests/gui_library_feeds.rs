@@ -219,6 +219,7 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =

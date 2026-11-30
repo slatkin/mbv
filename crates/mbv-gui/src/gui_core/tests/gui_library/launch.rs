@@ -226,6 +226,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -271,6 +272,7 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert!(
@@ -322,6 +324,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert!(
@@ -364,6 +367,7 @@ fn a_saved_group_no_longer_held_restores_as_all() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -480,6 +484,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert_eq!(
@@ -520,6 +525,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -626,6 +632,7 @@ fn the_shows_view_survives_a_restart() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
     // The Client state belongs to one Client, so the fresh start begins with a
     // fresh one (task 8.1): the state the old file restores into carries no

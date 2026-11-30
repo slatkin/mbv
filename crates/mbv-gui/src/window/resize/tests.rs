@@ -121,13 +121,15 @@ fn a_dragged_width_is_saved_and_read_back_on_the_next_start() {
         fixture.saved(),
         vec![GuiPanelWidths {
             queue: None,
-            list: Some(420)
+            list: Some(420),
+            full_view: None,
         }]
     );
     // The next start reads the saved widths back (D14).
     let mut next_start = built_store(GuiPanelWidths {
         queue: None,
         list: Some(420),
+        full_view: None,
     });
     let _doc = &mut next_start.doc;
     assert_eq!(next_start.store.dragged().list, Some(420.0));

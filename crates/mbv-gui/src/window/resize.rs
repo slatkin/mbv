@@ -237,6 +237,7 @@ impl PanelWidthsStore {
         let widths = GuiPanelWidths {
             queue: saved_width(self.queue.cloned()),
             list: saved_width(self.list.cloned()),
+            full_view: None,
         };
         (self.saver)(&widths);
     }
