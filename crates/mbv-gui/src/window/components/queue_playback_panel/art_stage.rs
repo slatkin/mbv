@@ -363,6 +363,14 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                 class: "flex items-center",
                 style: "{transport_style} gap: calc(8px * var(--player-scale));",
                 IconButton {
+                    glyph: ControlGlyph::Stop,
+                    label: "Stop".to_owned(),
+                    look: IconButtonLook::Toolbar,
+                    tone: stop_tone,
+                    onpress: props.rows.stop,
+                    attrs: vec![Attribute::new("data-target", "stop", None, false)],
+                }
+                IconButton {
                     glyph: if props.paused {
                         ControlGlyph::Play
                     } else {
@@ -373,14 +381,6 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                     tone: IconButtonTone::OnAccent,
                     onpress: props.rows.play_pause,
                     attrs: vec![Attribute::new("data-target", "playPause", None, false)],
-                }
-                IconButton {
-                    glyph: ControlGlyph::Stop,
-                    label: "Stop".to_owned(),
-                    look: IconButtonLook::Toolbar,
-                    tone: stop_tone,
-                    onpress: props.rows.stop,
-                    attrs: vec![Attribute::new("data-target", "stop", None, false)],
                 }
                 {transport}
                 div {
