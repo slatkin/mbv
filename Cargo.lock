@@ -1390,6 +1390,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "debug-fn"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24efe21bd9a78102d1225f10f0a41d9d5b43f4df7ae8235f39a9c79e4d476c1e"
+
+[[package]]
 name = "debug_timer"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1904,6 +1910,12 @@ dependencies = [
  "libc",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "error_reporter"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31ae425815400e5ed474178a7a22e275a9687086a12ca63ec793ff292d8fdae8"
 
 [[package]]
 name = "euclid"
@@ -2870,6 +2882,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "isnt"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1697e6b71679da96d5c41bb9035116141baadbf59a60625fd66cb3c9584e7b0"
+
+[[package]]
 name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3355,6 +3373,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "linearize"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8c5e7ca4987243a1ced6f0ecad7c7731650479bdc52997687eff4e912fef9f"
+dependencies = [
+ "cfg-if",
+ "linearize-derive",
+ "rand 0.10.4",
+ "rand 0.8.6",
+ "rand 0.9.4",
+ "version_check",
+]
+
+[[package]]
+name = "linearize-derive"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "401d53eac39730352d7443646e75fda6cb933bf6dff060fe20a4f0d979f1bef3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3815,6 +3858,7 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "parley",
+ "pinwin",
  "rstest",
  "serde_json",
  "time",
@@ -5130,6 +5174,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pinwin"
+version = "0.5.0"
+source = "git+https://github.com/slatkin/pinwin?tag=v0.5.0#621491137ea2a1cb8ac9b428b790421ce8ccfd8f"
+dependencies = [
+ "libc",
+ "wl-proxy",
+]
+
+[[package]]
 name = "pipewire"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5899,6 +5952,12 @@ dependencies = [
  "syn 3.0.10",
  "unicode-ident",
 ]
+
+[[package]]
+name = "run-on-drop"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c9afdcca45aed5b357d64e0d033f6400c07a668aa4f9b92d25d39a884889457"
 
 [[package]]
 name = "rust_cast"
@@ -7342,6 +7401,32 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "uapi"
+version = "0.2.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb8320ab1373fa204a09cf43bdd4dfbfff9baceaa0cdf8094457d2970b078844"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "uapi-proc",
+]
+
+[[package]]
+name = "uapi-proc"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e194673ba0ac02f578bd42c15ee5b55d91ec568773d992d2f9024229c58f387"
+dependencies = [
+ "lazy_static",
+ "libc",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "ucd-trie"
@@ -9236,6 +9321,25 @@ dependencies = [
  "serde_json",
  "unicode-xid",
  "wasmparser",
+]
+
+[[package]]
+name = "wl-proxy"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "584de8edba9ab0affddd66eb881039aca4c17b52ba7a452a21fa66627dda6b99"
+dependencies = [
+ "debug-fn",
+ "error_reporter",
+ "isnt",
+ "linearize",
+ "log",
+ "parking_lot",
+ "phf 0.14.0",
+ "run-on-drop",
+ "smallvec",
+ "thiserror 2.0.18",
+ "uapi",
 ]
 
 [[package]]

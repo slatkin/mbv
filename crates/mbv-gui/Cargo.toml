@@ -109,6 +109,11 @@ num-traits = { version = "0.2", default-features = false }
 # workspace `time` crate the TUI's projections share, with `local-offset` for
 # the window's own zone.
 time = { workspace = true, features = ["local-offset"] }
+# The pinned window's panel host (`add-gui-pin-window` design D1, D2): the GUI
+# links pinwin's `embed` library and runs its proxy in-process. The `embed`
+# feature builds no tray, daemon socket, or TOML/JSON code, and the GUI never
+# runs the pinwin executable.
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.0", default-features = false, features = ["embed"] }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build
