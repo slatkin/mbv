@@ -7,6 +7,7 @@ pub mod host;
 pub mod panel_settings;
 pub mod request;
 pub mod size_effect;
+pub mod start;
 pub mod state;
 
 #[cfg(test)]

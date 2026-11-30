@@ -10,6 +10,7 @@ use crate::bridge::frame::GuiPanelToggles;
 use crate::window::resize::DraggedWidths;
 
 mod edge_handle;
+mod start;
 
 /// One control call as the mock received it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
