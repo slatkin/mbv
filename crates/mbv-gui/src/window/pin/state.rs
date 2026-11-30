@@ -45,6 +45,31 @@ pub fn pinned_columns(view: PinnedView) -> PinnedColumns {
     }
 }
 
+/// The view a pinned window takes after a header destination press (design D7
+/// *Header*). The Queue view takes the Full view once the destination
+/// activates; the Full view takes the Queue view on a press on the already
+/// active destination, and keeps the Full view on any other.
+#[must_use]
+pub fn pinned_destination_view(view: PinnedView, already_active: bool) -> PinnedView {
+    match (view, already_active) {
+        (PinnedView::Queue, _) | (PinnedView::Full, false) => PinnedView::Full,
+        (PinnedView::Full, true) => PinnedView::Queue,
+    }
+}
+
+/// The view a pinned window takes after a Playlists icon press (design D7
+/// *Playlists*). The Queue view opens or toggles the screen and takes the Full
+/// view. The Full view takes the Queue view when the press closes a shown
+/// screen, and keeps the Full view when it opens one. `screen_shows` is the
+/// screen's state before the press.
+#[must_use]
+pub fn pinned_playlists_view(view: PinnedView, screen_shows: bool) -> PinnedView {
+    match (view, screen_shows) {
+        (PinnedView::Queue, _) | (PinnedView::Full, false) => PinnedView::Full,
+        (PinnedView::Full, true) => PinnedView::Queue,
+    }
+}
+
 /// The width of the Queue view: the Queue column's painted width, computed
 /// from the stored dragged width rather than the clamped `panel_widths` value,
 /// so the pinned window can grow past the container it sits in. The rail

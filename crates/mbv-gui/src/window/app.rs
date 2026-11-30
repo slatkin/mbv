@@ -17,6 +17,7 @@ use mbv_config::{PanelConfig, load_gui_panel_widths, save_gui_panel_widths};
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
+use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
@@ -39,7 +40,9 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
-use crate::window::pin::state::{PinState, PinnedView};
+use crate::window::pin::state::{
+    PinState, PinnedView, pinned_columns, pinned_destination_view, pinned_playlists_view,
+};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -305,27 +308,52 @@ pub(crate) fn library_column_shows(
 /// Home icon while the Home content is present — puts the Queue back, so the
 /// active destination's control is the Queue/Library toggle there. Every other
 /// arrangement paints both columns, so the press leaves the view alone.
+///
+/// While the window is pinned, the press sets the pinned view instead and
+/// leaves the Mini pick alone (design D7 *Header*), in every arrangement.
 pub(crate) fn destination_pressed(
     arrangement: GuiArrangement,
+    pin_state: &mut Signal<PinState>,
     view: &mut Signal<MiniView>,
     pressed: usize,
     current_tab: Option<usize>,
     home_active: bool,
 ) {
-    if arrangement != GuiArrangement::Mini {
-        return;
-    }
     let already_active = if pressed == HOME_POSITION {
         home_active
     } else {
         current_tab == Some(pressed)
     };
+    let state = *pin_state.peek();
+    if let PinState::Pinned { view: pinned } = state {
+        pin_state.set(PinState::Pinned {
+            view: pinned_destination_view(pinned, already_active),
+        });
+        return;
+    }
+    if arrangement != GuiArrangement::Mini {
+        return;
+    }
     let showing_library = *view.peek() == MiniView::Library;
     view.set(if showing_library && already_active {
         MiniView::Queue
     } else {
         MiniView::Library
     });
+}
+
+/// The window's answer to a Playlists icon press (design D7 *Playlists*). The
+/// bar's toggle has already gone to the core; while the window is pinned, the
+/// press sets the pinned view. `screen_shows` is the screen's state before the
+/// press. An unpinned window changes nothing here: the Mini pick stays as it
+/// was.
+pub(crate) fn playlists_pressed(pin_state: &mut Signal<PinState>, screen_shows: bool) {
+    let state = *pin_state.peek();
+    if let PinState::Pinned { view } = state {
+        pin_state.set(PinState::Pinned {
+            view: pinned_playlists_view(view, screen_shows),
+        });
+    }
 }
 
 /// The global header's facts (design D7): the presented destination tabs, the
@@ -572,9 +600,41 @@ pub fn App() -> Element {
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
     let mini = painted_view(mini_view.cloned(), playlists_open);
-    let queue_visible = queue_column_shows(panel_shows, arrangement, mini);
-    let library_visible = library_column_shows(panel_shows, arrangement, mini);
+    // While pinned, the pinned view picks the columns in place of the Mini
+    // pick (design D6). The Library column still needs its content.
+    let (queue_visible, library_visible) = match pin_state.cloned() {
+        PinState::Pinned { view } => {
+            let columns = pinned_columns(view);
+            (columns.queue, panel_shows && columns.library)
+        }
+        PinState::Unpinned => (
+            queue_column_shows(panel_shows, arrangement, mini),
+            library_column_shows(panel_shows, arrangement, mini),
+        ),
+    };
     let two_columns = queue_visible && library_visible;
+    // A Playlists screen that opens by another route while the Queue view is
+    // pinned sets the Full view, the only pinned view with a Library column to
+    // paint it in (design D7 *Playlists*). The effect reads the screen section
+    // and peeks the pin state, so its own write does not re-run it.
+    let mut opened_playlists_pin = pin_state;
+    let opened_sections = sections.clone();
+    use_effect(move || {
+        let shows = opened_sections.playlists.read().is_some();
+        if !shows {
+            return;
+        }
+        let state = *opened_playlists_pin.peek();
+        if state
+            == (PinState::Pinned {
+                view: PinnedView::Queue,
+            })
+        {
+            opened_playlists_pin.set(PinState::Pinned {
+                view: PinnedView::Full,
+            });
+        }
+    });
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -583,14 +643,27 @@ pub fn App() -> Element {
     let header_current_tab = header.current_tab;
     let header_home_active = header.home_active;
     let mut opened_mini_view = mini_view;
+    let mut opened_pin = pin_state;
     let on_destination_opened = Callback::new(move |pressed: usize| {
         destination_pressed(
             arrangement,
+            &mut opened_pin,
             &mut opened_mini_view,
             pressed,
             header_current_tab,
             header_home_active,
         );
+    });
+    // The Playlists icon's press (design D7 *Playlists*): the bar sends the
+    // toggle through this callback alone, and the pinned rule follows it. The
+    // screen's state is read before the toggle goes out.
+    let playlists_link = CoreLink::clone(&link);
+    let playlists_sections = sections.clone();
+    let mut playlists_pin = pin_state;
+    let on_playlists_pressed = Callback::new(move |()| {
+        let screen_shows = playlists_sections.playlists.peek().is_some();
+        playlists_link.playlists(GuiPlaylistsCommand::Toggle);
+        playlists_pressed(&mut playlists_pin, screen_shows);
     });
     // The container's backdrop holds one fill at every focus state (user
     // decision 2026-11-15), unlike the TUI's focus-reactive
@@ -701,6 +774,7 @@ pub fn App() -> Element {
                             home_active: header.home_active && !playlists_open,
                             playlists_active: playlists_open,
                             on_destination_opened: Some(on_destination_opened),
+                            on_playlists_pressed: Some(on_playlists_pressed),
                             mini: arrangement == GuiArrangement::Mini,
                         }
                     }

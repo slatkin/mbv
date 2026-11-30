@@ -43,7 +43,6 @@ use std::rc::Rc;
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
-use mbv_config::PanelConfig;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
@@ -106,6 +105,11 @@ pub struct LibraryTopBarProps {
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
+    /// A Playlists icon press, handed to the root instead of the toggle the
+    /// bar sends itself when absent. The root sends the same toggle and then
+    /// applies the pinned view rule (design D7 *Playlists*).
+    #[props(default)]
+    pub on_playlists_pressed: Option<Callback<()>>,
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
@@ -265,14 +269,13 @@ fn press_pins(state: PinState) -> bool {
 }
 
 /// The contexts a Pin press reads when it computes the panel options (design
-/// D5 step 1): the panel's toggles and dragged widths, and the `[panel]`
-/// settings. The root provides all three; a header without them has no Pin
-/// press to answer.
+/// D5 step 1): the panel's live toggles, which carry the `[panel]` config, and
+/// the dragged widths. The root provides both; a header without them has no
+/// Pin press to answer.
 #[derive(Clone)]
 struct PinInputs {
     sections: Sections,
     widths: PanelWidthsStore,
-    panel: PanelConfig,
 }
 
 /// Send the re-dock request a Pin or Unpin press asks for (design D5). The
@@ -284,12 +287,8 @@ fn request_redock(shell: Option<&BlitzShellProxy>, inputs: Option<&PinInputs>, s
         return;
     };
     let pinned = press_pins(state);
-    let options = redock_options(
-        pinned,
-        &inputs.sections.panel.cloned(),
-        &inputs.widths.dragged(),
-        &inputs.panel,
-    );
+    let toggles = inputs.sections.panel.cloned();
+    let options = redock_options(pinned, &toggles, &inputs.widths.dragged(), &toggles.config);
     shell.send_event(BlitzShellEvent::embedder_event(RedockEvent {
         pinned,
         options,
@@ -350,12 +349,16 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         Callback::new(move |()| open_destination(&home_library, HOME_POSITION, home_opened)),
     );
     let playlists_library = library.clone();
+    let playlists_pressed = props.on_playlists_pressed;
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
         props.playlists_active,
         "data-library-playlists",
-        Callback::new(move |()| open_playlists(&playlists_library)),
+        Callback::new(move |()| match playlists_pressed {
+            Some(on_pressed) => on_pressed.call(()),
+            None => open_playlists(&playlists_library),
+        }),
     );
 
     // The tab strip, or the Mini arrangement's destination dropdown.
@@ -407,7 +410,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         Some(PinInputs {
             sections: try_consume_context::<Sections>()?,
             widths: try_consume_context::<PanelWidthsStore>()?,
-            panel: try_consume_context::<PanelConfig>()?,
         })
     });
     let pin_available = pin_host
