@@ -90,12 +90,10 @@ where
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows: &[ListRow<S::Key, S::Extra>] = &wiring.cached.rows;
     let layout = &wiring.cached.layout;
-    let heights = wiring.heights;
     let notice = wiring.source.notice().cloned();
     let view = wiring.scroll;
     let padding = wiring.padding;
     let sink = wiring.source.sink();
-    let caps = wiring.source.caps();
 
     // The `Reorder` capability's facts (design D9): every row's box, which a
     // press resolves its drop against, and the drag the list paints. The
@@ -103,9 +101,11 @@ where
     // anchors on; the scroller's box comes from the measurement below.
     let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
     let viewport: Signal<ListBox> = use_signal(ListBox::default);
-    let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
+    // The row a pointer last pressed in this list: a press moves the core's
+    // pick to the row under the pointer, and that pick change is no
+    // navigation, so the pick reveal leaves the row where the user sees it.
+    let pressed: Signal<Option<S::Key>> = use_signal(|| None);
     let reorder = ReorderCapability::new(marker, viewport, wiring.store);
-    let drag = reorder.drag();
 
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
@@ -123,7 +123,7 @@ where
     let below = total - layout.top(scrolled.end);
 
     let (measured_resize, content_resize) =
-        use_reveal_on_resize(wiring, mounted, viewport, rows, layout, total);
+        use_reveal_on_resize(wiring, mounted, viewport, rows, layout, total, pressed);
     use_scroll_mirror(mounted, view.scroll_top);
     use_measure_unmeasured(mounted, sink.list().to_string(), view, wiring.on_measure);
 
@@ -166,51 +166,73 @@ where
                         "aria-hidden": "true",
                     }
                     for (offset, row) in painted.iter().enumerate() {
-                        {
-                            let index = scrolled.start + offset;
-                            let state = painted_state(row, wiring.source.row_state(row), caps);
-                            let subtree = subtree_facts(rows, index, state.open);
-                            let height = heights.of(row);
-                            let key = sink.row_key(row.key.clone());
-                            let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
-                                vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
-                            } else {
-                                Vec::new()
-                            };
-                            let id = key.to_string();
-                            let host_row = row.clone().into_key(key);
-                            let sender = sink.sender();
-                            let RowDrag { press, art } =
-                                reorder.row(boxes, drag.as_ref(), &sender, &host_row, height);
-                            rsx! {
-                                li {
-                                    key: "{id}",
-                                    style: "position: relative; height: {height}px;",
-                                    onpointerdown: move |event: PointerEvent| {
-                                        if let Some(press) = press.as_ref() {
-                                            press.arm(&event);
-                                        }
-                                    },
-                                    ..row_attrs,
-                                    RowHost::<S::Extra> {
-                                        row: host_row,
-                                        state,
-                                        subtree,
-                                        height,
-                                        sender,
-                                    }
-                                    if let Some(art) = art {
-                                        {art}
-                                    }
-                                }
-                            }
-                        }
+                        {painted_row(wiring, row, scrolled.start + offset, &reorder, pressed)}
                     }
                     li {
                         style: "height: {below}px;",
                         "aria-hidden": "true",
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Paint one row of the window: its box, its pointer marker and height, the
+/// press that arms the reorder drag and records the row a pointer pressed (so
+/// the pick reveal can tell a press's pick from a navigation's), the row's
+/// host, and the drag's art while the row anchors one.
+fn painted_row<S>(
+    wiring: &ViewportWiring<'_, S>,
+    row: &ListRow<S::Key, S::Extra>,
+    index: usize,
+    reorder: &ReorderCapability<S::Extra>,
+    mut pressed: Signal<Option<S::Key>>,
+) -> Element
+where
+    S: ListSource,
+    S::Extra: RowPainter,
+{
+    let rows = &wiring.cached.rows;
+    let caps = wiring.source.caps();
+    let heights = wiring.heights;
+    let sink = wiring.source.sink();
+    let state = painted_state(row, wiring.source.row_state(row), caps);
+    let subtree = subtree_facts(rows, index, state.open);
+    let height = heights.of(row);
+    let key = sink.row_key(row.key.clone());
+    let row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
+        vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
+    } else {
+        Vec::new()
+    };
+    let id = key.to_string();
+    let host_row = row.clone().into_key(key);
+    let pressed_key = row.key.clone();
+    let sender = sink.sender();
+    let boxes = wiring.cached.boxes().filter(|_| caps.has(ListCap::Reorder));
+    let RowDrag { press, art } =
+        reorder.row(boxes, reorder.drag().as_ref(), &sender, &host_row, height);
+    rsx! {
+        li {
+            key: "{id}",
+            style: "position: relative; height: {height}px;",
+            onpointerdown: move |event: PointerEvent| {
+                pressed.set(Some(pressed_key.clone()));
+                if let Some(press) = press.as_ref() {
+                    press.arm(&event);
+                }
+            },
+            ..row_attrs,
+            RowHost::<S::Extra> {
+                row: host_row,
+                state,
+                subtree,
+                height,
+                sender,
+            }
+            if let Some(art) = art {
+                {art}
             }
         }
     }
@@ -318,6 +340,7 @@ fn use_reveal_on_resize<S: ListSource>(
     rows: &[ListRow<S::Key, S::Extra>],
     layout: &RowLayout,
     total: f32,
+    pressed: Signal<Option<S::Key>>,
 ) -> (
     impl FnMut(Event<ResizeData>) + 'static,
     impl FnMut(Event<ResizeData>) + 'static,
@@ -336,6 +359,7 @@ fn use_reveal_on_resize<S: ListSource>(
         (wiring.source.id().to_string(), total),
         pick_span(rows, layout, wiring.source),
         wiring.scroll.viewport_height > 0.0,
+        pressed,
     );
     (measured, content)
 }
@@ -387,9 +411,12 @@ fn pick_span<S: ListSource>(
     Some((pick.clone(), layout.span(index)?))
 }
 
-/// Scroll a list to its picked row when the core moves the pick: a pick the
-/// core moved (a Search result or a Home Hero opened in its library) can sit far
-/// below the window, and nothing else scrolls to it. The reveal waits for the
+/// Scroll a list to its picked row when a navigation moves the pick: a pick a
+/// navigation moved (a Search result or a Home Hero opened in its library) can
+/// sit far below the window, and nothing else scrolls to it. A pick the user's
+/// own press on the row moved is no navigation — the row the press found stays
+/// where it is — so the shell passes the row a pointer last pressed, and the
+/// reveal writes nothing while the pick names it. The reveal waits for the
 /// viewport's measurement and for the row to exist. While the user has not
 /// scrolled, a change of the row's place — rows landing above it as pages load —
 /// scrolls to it again; once the offset differs from the one this hook wrote,
@@ -401,6 +428,7 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
     place: (String, f32),
     pick: Option<(Key, (f32, f32))>,
     measured: bool,
+    pressed: Signal<Option<Key>>,
 ) {
     let mut shown: Signal<Option<(String, Key, f32)>> = use_signal(|| None);
     use_effect(use_reactive(
@@ -411,6 +439,13 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
                 return;
             };
             if !measured {
+                return;
+            }
+            // A pick the user's own press on the row moved is no navigation:
+            // the row stays where the press found it, and the reveal writes
+            // nothing.
+            if pressed.peek().as_ref() == Some(&key) {
+                shown.set(None);
                 return;
             }
             if let Some((held_list, held_key, written)) = shown.peek().as_ref()

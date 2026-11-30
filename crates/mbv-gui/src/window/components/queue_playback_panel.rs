@@ -169,6 +169,10 @@ pub fn QueuePlaybackPanel() -> Element {
                 link.clone(),
                 RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
             ),
+            stop: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
+            ),
             previous: press_act(
                 link.clone(),
                 RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous),

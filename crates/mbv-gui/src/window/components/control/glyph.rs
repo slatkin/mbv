@@ -23,7 +23,7 @@ use crate::window::icons::{
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
     Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
     Plus, RefreshCcw, RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings,
-    Shuffle, SkipBack, SkipForward, SquarePen, SquarePlay, X, Zap,
+    Shuffle, SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
@@ -92,6 +92,8 @@ pub enum ControlGlyph {
     ChevronsRight,
     /// The player's Pause.
     Pause,
+    /// The player's Stop: a filled square.
+    Stop,
     /// The player's previous track.
     SkipBack,
     /// The player's next track.
@@ -146,6 +148,11 @@ impl ControlGlyph {
             // and the stroke paint the one colour.
             Self::Pause => rsx! {
                 Pause { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }
+            },
+            // A Stop in this window is the filled square: its body takes the
+            // control's ink and its stroke adds nothing.
+            Self::Stop => rsx! {
+                Square { size, stroke_width: 0.0, fill: "currentColor".to_owned(), class }
             },
             Self::SkipBack => rsx! {
                 SkipBack { size, stroke_width: stroke, fill: "currentColor".to_owned(), class }

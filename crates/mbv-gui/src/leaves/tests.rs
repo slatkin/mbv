@@ -76,6 +76,31 @@ fn a_painted_target_emits_its_leafs_msg(
     assert_eq!(emitted(leaf, target, gesture), Some(expected));
 }
 
+/// Contract (design D5): a press on the Stop target emits `PlaybackRequest::Stop`
+/// only while the transport reports Stop available.
+#[rstest]
+#[case::available(true, Some(Msg::Playback(PlaybackRequest::Stop)))]
+#[case::unavailable(false, None)]
+fn a_stop_press_emits_stop_only_while_available(
+    #[case] available: bool,
+    #[case] expected: Option<Msg>,
+) {
+    let painted = PaintedChoices::default();
+    let availability = TransportAvailability {
+        stop: available,
+        previous: true,
+        next: true,
+    };
+    let mut leaf = PlaybackLeaf::new(availability, &painted);
+    assert_eq!(
+        leaf.act(
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
+            GuiPointerGesture::Press,
+        ),
+        expected
+    );
+}
+
 /// A left press on the player menu's auto-hide entry runs the entry
 /// through the select request, whose App-side effect applies the same
 /// execution the menu's Enter applies and closes the menu with it
