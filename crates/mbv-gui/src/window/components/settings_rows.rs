@@ -62,6 +62,7 @@ pub fn SettingsRows() -> Element {
                 row.kind,
                 GuiSettingRowKind::Toggle
                     | GuiSettingRowKind::Cycle
+                    | GuiSettingRowKind::Stepper
                     | GuiSettingRowKind::Pick
                     | GuiSettingRowKind::Info
             )

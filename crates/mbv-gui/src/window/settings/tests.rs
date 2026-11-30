@@ -104,9 +104,27 @@ fn dom(value: &str) -> DomKey {
     }
 }
 
+/// One keydown with Shift held, as the DOM names it.
+fn dom_shifted(value: &str) -> DomKey {
+    let mut key = dom(value);
+    key.modifiers.shift_key = true;
+    key
+}
+
 /// Route one keydown against the frame and record the outcome.
 fn press(state: &SettingsState, facts: &Facts, name: &str, value: &str, frame: &GuiSettingsFrame) {
-    let outcome = super::keys::route_settings_key(&dom(value), frame, state, KeyTarget::None);
+    press_key(state, facts, name, &dom(value), frame);
+}
+
+/// Route one prepared keydown against the frame and record the outcome.
+fn press_key(
+    state: &SettingsState,
+    facts: &Facts,
+    name: &str,
+    key: &DomKey,
+    frame: &GuiSettingsFrame,
+) {
+    let outcome = super::keys::route_settings_key(key, frame, state, KeyTarget::None);
     facts
         .lock()
         .expect("facts")

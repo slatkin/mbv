@@ -15,18 +15,21 @@
 
 use dioxus_native::prelude::*;
 
+use mbv_ui_model::settings::SettingKey;
+
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
+use crate::gui_core::is_gui_panel_row;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
 use crate::window::sections::Sections;
 
-use super::entries::{SettingsEntry, settings_entries};
+use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pick_menu::PickMenuState;
 
 /// The rows a Page Up or Page Down step spans in a Settings pane (`state.ts`'s
@@ -229,6 +232,7 @@ pub fn cursor_entry_id(entries: &[SettingsEntry], ui: &SettingsUiState) -> Optio
 pub fn entry_id_string(entry: &SettingsEntry) -> String {
     match entry {
         SettingsEntry::Setting { id, .. }
+        | SettingsEntry::Stepper { id, .. }
         | SettingsEntry::Choice { id, .. }
         | SettingsEntry::ChoicesApply { id, .. }
         | SettingsEntry::Route { id, .. }
@@ -480,8 +484,18 @@ impl SettingsState {
     /// design D11's Enter, and Space on a toggle or a choice mark): the
     /// cursor row's own command, or the edit the row opens.
     pub fn activate_settings_entry(&self, entry: &SettingsEntry) {
+        self.activate_settings_entry_shifted(entry, false);
+    }
+
+    /// Activate one content entry with the Shift state of the key that did it.
+    /// Shift changes only a stepper's step (ten, not one); every other entry
+    /// activates as [`Self::activate_settings_entry`] does.
+    pub fn activate_settings_entry_shifted(&self, entry: &SettingsEntry, shift: bool) {
         match entry {
             SettingsEntry::Setting { row, .. } => self.activate_setting_row(row),
+            SettingsEntry::Stepper { row, direction, .. } => {
+                self.step_panel_row(&row.key, step_delta(*direction, shift));
+            }
             SettingsEntry::Choice {
                 row_key,
                 choice,
@@ -565,6 +579,9 @@ impl SettingsState {
                 // GUI's row sends the reset command (design D5).
                 self.link.settings(GuiSettingsCommand::ResetUiState);
             }
+            GuiSettingRowKind::Toggle | GuiSettingRowKind::Cycle if is_gui_panel_key(&row.key) => {
+                self.step_panel_row(&row.key, 1);
+            }
             _ => {
                 self.link.settings(GuiSettingsCommand::Activate {
                     setting: row.key.clone(),
@@ -572,6 +589,23 @@ impl SettingsState {
             }
         }
     }
+
+    /// Send one GUI Panel step (`panelStep`) for `key`. A key that is not a
+    /// GUI Panel row sends nothing.
+    fn step_panel_row(&self, key: &str, delta: i32) {
+        if is_gui_panel_key(key) {
+            self.link.settings(GuiSettingsCommand::PanelStep {
+                setting: key.to_owned(),
+                delta,
+            });
+        }
+    }
+}
+
+/// Whether a wire row name is a GUI Panel row: the same predicate the core's
+/// panel guard applies, so the window and the core agree on which rows step.
+fn is_gui_panel_key(key: &str) -> bool {
+    SettingKey::from_name(key).is_some_and(is_gui_panel_row)
 }
 
 /// Submit the form that holds the keyboard against the frame the section

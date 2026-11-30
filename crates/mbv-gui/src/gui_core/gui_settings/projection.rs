@@ -82,13 +82,14 @@ pub struct GuiSettingsRowProjection {
     pub values: Option<Vec<String>>,
 }
 
-/// The ways an F2 row is edited (design D9, D13): a toggle, a cycle, a pick
-/// from a value list, a choice list, or an action. `Info` is a read-only row
-/// that takes no edit (the version rows).
+/// The ways an F2 row is edited (design D9, D13): a toggle, a cycle, a
+/// stepper, a pick from a value list, a choice list, or an action. `Info` is a
+/// read-only row that takes no edit (the version rows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsRowKind {
     Toggle,
     Cycle,
+    Stepper,
     Pick,
     ChoiceList,
     Action,
@@ -417,7 +418,7 @@ fn gui_settings_row_choices(
 }
 
 /// How an F2 row is edited (design D9, D13). A boolean row is a toggle, the
-/// three value rows are picks from their list, a stepper row a cycle, and a
+/// three value rows are picks from their list, a stepper row a stepper, and a
 /// collection row a choice list — except the three collection rows that run an
 /// action. The two navigation keys (`Services`, `Keys`) never reach a row:
 /// their sections carry their own content.
@@ -427,7 +428,8 @@ fn gui_settings_row_kind(key: SettingKey) -> GuiSettingsRowKind {
     }
     match setting_kind(key) {
         SettingValueKind::Boolean => GuiSettingsRowKind::Toggle,
-        SettingValueKind::Text | SettingValueKind::Stepper => GuiSettingsRowKind::Cycle,
+        SettingValueKind::Text => GuiSettingsRowKind::Cycle,
+        SettingValueKind::Stepper => GuiSettingsRowKind::Stepper,
         SettingValueKind::Collection
             if matches!(
                 key,

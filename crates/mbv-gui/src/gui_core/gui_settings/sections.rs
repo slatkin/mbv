@@ -17,7 +17,7 @@ use crate::gui_core::GuiCore;
 /// Whether `setting` is a Panel row the GUI window may change: a
 /// `PANEL_SETTING_KEYS` row whose scope is `AllClients`. The width rows are
 /// `TuiOnly`, so they stay out even though they sit in that list.
-fn is_gui_panel_row(setting: SettingKey) -> bool {
+pub(crate) fn is_gui_panel_row(setting: SettingKey) -> bool {
     PANEL_SETTING_KEYS.contains(&setting) && setting.scope() == SettingScope::AllClients
 }
 

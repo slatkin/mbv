@@ -27,6 +27,7 @@ pub use self::projection::{
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
     GuiSettingsServicesProjection, GuiSettingsSetupProjection,
 };
+pub(crate) use self::sections::is_gui_panel_row;
 
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::{

@@ -67,6 +67,7 @@ pub use self::gui_playlists::{
     GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
     GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,
 };
+pub(crate) use self::gui_settings::is_gui_panel_row;
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,
     GuiSettingsFeedsProjection, GuiSettingsGroup, GuiSettingsKeyRefusalProjection,

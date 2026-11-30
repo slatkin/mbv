@@ -17,11 +17,29 @@ use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiS
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiServiceEntry};
 use crate::bridge::settings::GuiChoicesKind;
 
+/// The two controls a stepper row paints (design D9): the minus, then the plus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepDirection {
+    Minus,
+    Plus,
+}
+
+/// The delta one stepper activation sends (design D9): one step, or ten with
+/// Shift. The minus control negates it.
+#[must_use]
+pub fn step_delta(direction: StepDirection, shift: bool) -> i32 {
+    let magnitude = if shift { 10 } else { 1 };
+    match direction {
+        StepDirection::Minus => -magnitude,
+        StepDirection::Plus => magnitude,
+    }
+}
+
 /// The one grammar for an entry's `id` (`entries.ts`'s `entryId`): the
 /// entries builder and every section component name the same control with
 /// these builders.
 pub mod entry_id {
-    use super::{GuiServiceActionIntent, GuiServiceEntry};
+    use super::{GuiServiceActionIntent, GuiServiceEntry, StepDirection};
 
     /// The wire name of one Service entry, as the settings command names it.
     fn service_entry_name(entry: GuiServiceEntry) -> &'static str {
@@ -52,6 +70,16 @@ pub mod entry_id {
     #[must_use]
     pub fn setting(key: &str) -> String {
         format!("setting:{key}")
+    }
+
+    /// One stepper control of a stepper row.
+    #[must_use]
+    pub fn stepper(key: &str, direction: StepDirection) -> String {
+        let name = match direction {
+            StepDirection::Minus => "minus",
+            StepDirection::Plus => "plus",
+        };
+        format!("stepper:{key}:{name}")
     }
 
     /// One mark of a choice list.
@@ -152,6 +180,13 @@ pub mod entry_id {
 pub enum SettingsEntry {
     /// An F2 row's activation.
     Setting { id: String, row: GuiSettingRow },
+    /// One stepper control of a stepper row: Enter sends one step, or ten
+    /// with Shift.
+    Stepper {
+        id: String,
+        row: GuiSettingRow,
+        direction: StepDirection,
+    },
     /// One mark of a choice list: Space toggles it.
     Choice {
         id: String,
@@ -231,11 +266,21 @@ fn marked_ids(row: &GuiSettingRow, marks: &[(String, Vec<String>)]) -> Vec<Strin
 }
 
 /// The entries one F2 row produces (`entries.ts`'s `rowEntries`): a toggle,
-/// cycle, or action row is one entry; a choice list is its marks plus its
-/// Apply control, painted under the row's own header line. The apply kind is
-/// the one the frame carries (design D11 *Choice kind*), never a derivation
-/// from the row's name.
+/// cycle, or action row is one entry; a stepper row is its minus then its plus
+/// control; a choice list is its marks plus its Apply control, painted under
+/// the row's own header line. The apply kind is the one the frame carries
+/// (design D11 *Choice kind*), never a derivation from the row's name.
 fn row_entries(row: &GuiSettingRow, marks: &[(String, Vec<String>)]) -> Vec<SettingsEntry> {
+    if row.kind == GuiSettingRowKind::Stepper {
+        return [StepDirection::Minus, StepDirection::Plus]
+            .into_iter()
+            .map(|direction| SettingsEntry::Stepper {
+                id: entry_id::stepper(&row.key, direction),
+                row: row.clone(),
+                direction,
+            })
+            .collect();
+    }
     if row.kind != GuiSettingRowKind::ChoiceList {
         return vec![SettingsEntry::Setting {
             id: entry_id::setting(&row.key),
