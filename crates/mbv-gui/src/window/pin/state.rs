@@ -87,6 +87,29 @@ pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinnedView> {
     }
 }
 
+/// The view a pinned window takes when the panel's collapse turns on (design D7
+/// *Rail*). The Full view takes the Queue view first, so the rail paints beside
+/// the Queue alone. The Queue view writes nothing, and so does an expand.
+/// `collapsed_before` and `collapsed_after` are the `panel` section's
+/// `collapsed` bit around the batch's write, so every collapse route counts.
+#[must_use]
+pub fn pinned_collapse_view(
+    state: PinState,
+    collapsed_before: bool,
+    collapsed_after: bool,
+) -> Option<PinnedView> {
+    match (state, collapsed_before, collapsed_after) {
+        (
+            PinState::Pinned {
+                view: PinnedView::Full,
+            },
+            false,
+            true,
+        ) => Some(PinnedView::Queue),
+        _ => None,
+    }
+}
+
 /// The view a pinned window takes after a focus loss (design D7 *Drawer*). The
 /// Full view takes the Queue view on a loss the re-dock guard did not cause;
 /// the Queue view and a guarded loss write nothing.

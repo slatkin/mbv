@@ -77,6 +77,15 @@ pub(super) fn queue_divider(
     }
 }
 
+/// The window facts the Queue panel's mount takes from the root (design D7
+/// *Rail*, D10): whether the Library panel shows beside the Queue, and whether
+/// the window is pinned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct QueueFacts {
+    pub(super) library_visible: bool,
+    pub(super) pinned: bool,
+}
+
 /// The Queue column's mount (design D8): the Player panel over the measured
 /// container, in the column class the arrangement and the collapsed state
 /// pick, and the divider's resized width while two columns paint.
@@ -86,7 +95,7 @@ pub(super) fn queue_column(
     class: &'static str,
     width: f32,
     container: Signal<LayoutSize>,
-    library_visible: bool,
+    facts: QueueFacts,
 ) -> Element {
     if !visible {
         return rsx! {};
@@ -102,7 +111,8 @@ pub(super) fn queue_column(
             },
             Panel {
                 container: container.cloned(),
-                library_visible,
+                library_visible: facts.library_visible,
+                pinned: facts.pinned,
             }
         }
     }

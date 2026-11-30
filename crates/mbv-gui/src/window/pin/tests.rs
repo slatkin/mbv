@@ -173,7 +173,7 @@ fn no_gutters() -> Gutters {
 mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
-        PinState, PinnedColumns, PinnedView, full_view_width, pinned_columns,
+        PinState, PinnedColumns, PinnedView, full_view_width, pinned_collapse_view, pinned_columns,
         pinned_destination_view, pinned_focus_loss_view, pinned_play_view, pinned_playlists_view,
         pinned_reserve, pinned_tween, queue_view_width,
     };
@@ -277,6 +277,41 @@ mod state_rules {
         #[case] expected: Option<PinnedView>,
     ) {
         assert_eq!(pinned_focus_loss_view(state, guarded), expected);
+    }
+
+    /// Contract (gui-pin-window design D7 *Rail*): a collapse that turns on in
+    /// the pinned Full view moves the window to the Queue view first; the other
+    /// cases write nothing.
+    #[rstest::rstest]
+    #[case::a_collapse_turning_on_in_the_full_view_takes_the_queue_view(
+        PinState::Pinned { view: PinnedView::Full },
+        false,
+        true,
+        Some(PinnedView::Queue)
+    )]
+    #[case::a_collapse_turning_on_in_the_queue_view_writes_nothing(
+        PinState::Pinned { view: PinnedView::Queue },
+        false,
+        true,
+        None
+    )]
+    #[case::an_expand_in_the_full_view_writes_nothing(
+        PinState::Pinned { view: PinnedView::Full },
+        true,
+        false,
+        None
+    )]
+    #[case::an_unpinned_collapse_writes_nothing(PinState::Unpinned, false, true, None)]
+    fn pinned_collapse_picks_the_view(
+        #[case] state: PinState,
+        #[case] collapsed_before: bool,
+        #[case] collapsed_after: bool,
+        #[case] expected: Option<PinnedView>,
+    ) {
+        assert_eq!(
+            pinned_collapse_view(state, collapsed_before, collapsed_after),
+            expected
+        );
     }
 
     #[rstest::rstest]

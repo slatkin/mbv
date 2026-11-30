@@ -40,7 +40,8 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
 use crate::window::pin::state::{
-    PinState, PinnedView, pinned_columns, pinned_focus_loss_view, pinned_play_view,
+    PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
+    pinned_play_view,
 };
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -50,7 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
-use render::{library_column, overlay_layer, queue_column, queue_divider};
+use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider};
 use views::{
     MiniView, destination_pressed, header_facts, library_column_shows, painted_view,
     playlists_pressed, queue_column_shows,
@@ -158,12 +159,19 @@ impl Drain {
             // A section batch writes the stores (D6). A user play the batch
             // carries moves a pinned Full view to the Queue view (`gui-pin-window`
             // design D7 *Play*): the epoch compares before and after the write.
+            // A collapse the batch turns on does the same (design D7 *Rail*), so
+            // every collapse route, and the render that follows it, meets the
+            // Queue view.
             WindowEvent::Batch(batch) => {
                 let epoch_before = self.sections.panel.peek().user_play_epoch;
+                let collapsed_before = self.sections.panel.peek().collapsed;
                 apply_batch(&mut self.sections, &mut self.playhead, &batch);
                 let played = self.sections.panel.peek().user_play_epoch != epoch_before;
+                let collapsed = self.sections.panel.peek().collapsed;
                 let state = *self.pin_state.peek();
-                if let Some(view) = pinned_play_view(state, played) {
+                let view = pinned_play_view(state, played)
+                    .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
+                if let Some(view) = view {
                     self.pin_state.set(PinState::Pinned { view });
                 }
             }
@@ -271,9 +279,10 @@ fn window_key_router(
 }
 
 /// The Queue column's class for its one root slot. Two columns pin its width;
-/// a queue-only panel fills the window. A queue-only panel never paints the
-/// collapsed rail (the `Panel` gates the collapse toggle on the Library
-/// panel beside it), so no class end-aligns a rail.
+/// a queue-only panel fills the window. An unpinned queue-only panel never
+/// paints the collapsed rail (the `Panel` gates the collapse toggle on the
+/// Library panel beside it); a pinned one is rail-wide, so the class still
+/// fills the window and no class end-aligns a rail.
 ///
 /// `min-w-0` works around a Blitz 0.3.0-beta.4 defect. A flex item's automatic
 /// minimum width makes taffy measure the column at min-content, and that
@@ -488,6 +497,8 @@ pub fn App() -> Element {
     let mini = painted_view(mini_view.cloned(), playlists_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
+    let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    let header_hidden = pinned && panel.collapsed;
     let (queue_visible, library_visible) = match pin_state.cloned() {
         PinState::Pinned { view } => {
             let columns = pinned_columns(view);
@@ -651,7 +662,9 @@ pub fn App() -> Element {
                     // keeps the box the arrangement measures, so the header's
                     // 56 px band sits outside that measure.
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                    if !settings_open {
+                    // A pinned collapsed window has no header: the rail paints
+                    // beside the Queue alone (gui-pin-window design D7 *Rail*).
+                    if !settings_open && !header_hidden {
                         LibraryTopBar {
                             tabs: header.tabs.clone(),
                             // The Playlists screen is the selected destination
@@ -697,7 +710,10 @@ pub fn App() -> Element {
                                 queue_column_class(two_columns),
                                 widths.queue,
                                 container,
-                                library_visible,
+                                QueueFacts {
+                                    library_visible,
+                                    pinned,
+                                },
                             )}
                         }
                     }
