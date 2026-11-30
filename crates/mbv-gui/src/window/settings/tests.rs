@@ -7,32 +7,64 @@
 //! and no IPC runs. The asserted commands are the neutral shapes the core
 //! thread receives.
 
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_config::PanelConfig;
 
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::state::{PinState, PinnedView};
+use crate::window::sections::Sections;
+use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 
 mod feeds;
 mod keys;
+mod pin;
 mod rows;
 
 /// The facts one scenario recorded, in its run order.
 type Facts = Arc<Mutex<Vec<String>>>;
 
 /// One scenario the harness runs against the built store.
-type Scenario = std::rc::Rc<dyn Fn(&SettingsState, &Facts)>;
+type Scenario = Rc<dyn Fn(&SettingsState, &Facts)>;
+
+/// The pinned context a scenario starts from: the pin view, the startup
+/// `[panel]` config the sections carry, and the host the launch provides.
+#[derive(Clone)]
+struct PinnedFixture {
+    view: PinnedView,
+    panel: PanelConfig,
+    host: Rc<PinAvailability>,
+}
+
+/// What the harness builds the store from: the core channel, the recorder, the
+/// scenario, and the pinned context when the scenario needs one.
+#[derive(Clone)]
+struct Fixture {
+    tx: mpsc::Sender<CoreInput>,
+    facts: Facts,
+    scenario: Scenario,
+    pinned: Option<PinnedFixture>,
+}
 
 /// The root: creates the store once and runs the scenario in one effect.
-fn harness((tx, facts, scenario): (mpsc::Sender<CoreInput>, Facts, Scenario)) -> Element {
-    let state = use_hook(|| SettingsState::new(CoreLink::new(tx)));
+fn harness(fixture: Fixture) -> Element {
+    let Fixture {
+        tx,
+        facts,
+        scenario,
+        pinned,
+    } = fixture;
+    let state = use_hook(move || build_store(tx, pinned));
     use_effect(move || {
         scenario(&state, &facts);
     });
@@ -41,25 +73,51 @@ fn harness((tx, facts, scenario): (mpsc::Sender<CoreInput>, Facts, Scenario)) ->
     }
 }
 
+/// The store the harness mounts: the plain store, or the store with the
+/// pinned context attached (design D9) over a fresh pin signal and sections.
+fn build_store(tx: mpsc::Sender<CoreInput>, pinned: Option<PinnedFixture>) -> SettingsState {
+    let state = SettingsState::new(CoreLink::new(tx));
+    let Some(pinned) = pinned else {
+        return state;
+    };
+    let pin = Signal::new(PinState::Pinned { view: pinned.view });
+    let sections = Sections::with_panel_config(pinned.panel);
+    state.with_pin(PinnedSettings::new(pin, sections, Some(pinned.host)))
+}
+
 /// Run one scenario against a fresh store and return the facts it recorded
 /// and the commands the core link received. Bounded by construction: the
 /// effect runs once and the poll loop stops when the document goes idle.
 fn run(
     scenario: impl Fn(&SettingsState, &Facts) + 'static,
 ) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
+    run_with(None, scenario)
+}
+
+/// [`run`] over a store with the pinned context attached.
+fn run_pinned(
+    pinned: PinnedFixture,
+    scenario: impl Fn(&SettingsState, &Facts) + 'static,
+) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
+    run_with(Some(pinned), scenario)
+}
+
+fn run_with(
+    pinned: Option<PinnedFixture>,
+    scenario: impl Fn(&SettingsState, &Facts) + 'static,
+) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
     let (tx, rx) = mpsc::channel::<CoreInput>();
     let facts: Facts = Arc::new(Mutex::new(Vec::new()));
+    let fixture = Fixture {
+        tx,
+        facts: Arc::clone(&facts),
+        scenario: Rc::new(move |state: &SettingsState, recorded: &Facts| {
+            scenario(state, recorded);
+        }),
+        pinned,
+    };
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(
-            harness,
-            (
-                tx,
-                Arc::clone(&facts),
-                std::rc::Rc::new(move |state: &SettingsState, recorded: &Facts| {
-                    scenario(state, recorded);
-                }),
-            ),
-        ),
+        VirtualDom::new_with_props(harness, fixture),
         DocumentConfig::default(),
     );
     doc.initial_build();

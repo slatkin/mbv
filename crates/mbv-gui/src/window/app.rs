@@ -7,6 +7,7 @@
 //! trees exactly as `App` does. The `sync` on mount asks the core for
 //! its first full batch, as the `onMount` `sync` did.
 
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
@@ -39,7 +40,8 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::edge_handle::PinEdgeHandle;
-use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
     pinned_play_view,
@@ -49,6 +51,7 @@ use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
 use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::Sections;
+use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
@@ -321,7 +324,10 @@ pub fn App() -> Element {
     provide_context(art_events);
     let fired = use_hook(FiredTimers::new);
     provide_context(fired);
-    let sections = use_hook(Sections::new);
+    // The startup `[panel]` config seeds the panel section, so a pinned read
+    // before the first batch sees the user's layout (`add-gui-pin-window`).
+    let panel = consume_context::<PanelConfig>();
+    let sections = use_hook(|| Sections::with_panel_config(panel.clone()));
     provide_context(sections.clone());
     // The window's list interaction state (gui-component-architecture design
     // D11): one map keyed by a list instance's id, beside the per-destination
@@ -352,13 +358,7 @@ pub fn App() -> Element {
     // accepted re-create lands.
     let pin_state = use_signal(|| PinState::Unpinned);
     provide_context(pin_state);
-    let panel = consume_context::<PanelConfig>();
-    use_pinned_size(
-        pin_state,
-        &sections,
-        &widths_store,
-        PinnedSizeSettings::from_panel(&panel),
-    );
+    use_pinned_size(pin_state, &sections, &widths_store);
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
     // element that captured the pointer drives it. The root only clears the
@@ -381,7 +381,16 @@ pub fn App() -> Element {
     // The Settings screen's interaction store (D15, row 8.1): the port of
     // `lib/settings/state.ts`'s and `pick-menu.ts`'s module stores as one
     // context value, over the core link the commands go through.
-    let settings_state = use_hook(|| SettingsState::new(CoreLink::clone(&link)));
+    // The pinned Panel-step context (design D9): the pin state, the live sections,
+    // and the panel host the launch provides, when there is one.
+    let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
+    let settings_state = use_hook(|| {
+        SettingsState::new(CoreLink::clone(&link)).with_pin(PinnedSettings::new(
+            pin_state,
+            sections.clone(),
+            pin_host.clone(),
+        ))
+    });
     provide_context(settings_state.clone());
     // The pointer target (gui-pointer-target-interaction design D1): the one
     // value a GUI key's routing reads. The launch copy writes it after each

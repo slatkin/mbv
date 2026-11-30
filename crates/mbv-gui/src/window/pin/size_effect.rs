@@ -16,9 +16,9 @@ use crate::bridge::frame::GuiPanelToggles;
 use crate::window::resize::{DraggedWidths, PanelWidthsStore};
 use crate::window::sections::Sections;
 
-/// The `[panel]` settings a pinned size depends on. The root reads them from
-/// the configuration loaded at startup. Starting pinned and saving the pin
-/// belong to row 8.1.
+/// The `[panel]` settings a pinned size depends on. The effect derives them
+/// from the live `[panel]` section on every run. Starting pinned and saving
+/// the pin belong to row 8.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PinnedSizeSettings {
     pub edge: Edge,
@@ -105,12 +105,7 @@ pub fn sync_size(
 /// and the dragged widths, and sends one `set_size` when the computed width
 /// changes. Without a panel host in context (the launch provides
 /// `PinAvailability` to every window), the effect does nothing.
-pub fn use_pinned_size(
-    pin: Signal<PinState>,
-    sections: &Sections,
-    widths: &PanelWidthsStore,
-    settings: PinnedSizeSettings,
-) {
+pub fn use_pinned_size(pin: Signal<PinState>, sections: &Sections, widths: &PanelWidthsStore) {
     let availability = use_hook(try_consume_context::<Rc<PinAvailability>>);
     let sections = sections.clone();
     let widths = widths.clone();
@@ -122,13 +117,14 @@ pub fn use_pinned_size(
         let PinAvailability::Available(host) = availability else {
             return;
         };
+        let panel = sections.panel.cloned();
         let request = size_request(
             pin.cloned(),
-            &sections.panel.cloned(),
+            &panel,
             &widths.dragged(),
             widths.full_view(),
             host.output_size(),
-            settings,
+            PinnedSizeSettings::from_panel(&panel.config),
         );
         let mut last = *sent.peek();
         if let Err(error) = sync_size(&**host, &mut last, request) {

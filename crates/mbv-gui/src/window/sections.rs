@@ -140,12 +140,29 @@ impl Sections {
     /// clippy-mandated name.
     #[must_use]
     pub fn new() -> Self {
+        Self::seeded(fresh_panel())
+    }
+
+    /// The fresh-window stores with the startup `[panel]` config already in the
+    /// panel section (design D6 of `add-gui-pin-window`), so a reader before the
+    /// first batch sees the user's layout, not the default. The first batch that
+    /// carries a panel section still replaces it by revision.
+    #[must_use]
+    pub fn with_panel_config(config: PanelConfig) -> Self {
+        Self::seeded(GuiPanelToggles {
+            config,
+            ..fresh_panel()
+        })
+    }
+
+    /// The fresh-window stores over `panel` as the panel section's value.
+    fn seeded(panel: GuiPanelToggles) -> Self {
         Self {
             attach: Signal::new(None),
             theme: Signal::new(None),
             queue: Signal::new(SectionRef::new(fresh_queue())),
             summary: Signal::new(fresh_summary()),
-            panel: Signal::new(fresh_panel()),
+            panel: Signal::new(panel),
             overlay: Signal::new(None),
             playback: Signal::new(fresh_playback()),
             footer: Signal::new(fresh_footer()),

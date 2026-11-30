@@ -23,14 +23,16 @@ use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
-use crate::gui_core::is_gui_panel_row;
+use crate::gui_core::{GuiPinCommand, is_gui_panel_row};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
+use crate::window::pin::panel_settings::PanelSettingOutcome;
 use crate::window::sections::Sections;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pick_menu::PickMenuState;
+use super::pin::PinnedSettings;
 
 /// The rows a Page Up or Page Down step spans in a Settings pane (`state.ts`'s
 /// `SETTINGS_PAGE`).
@@ -181,6 +183,9 @@ pub struct SettingsState {
     /// The core link the Settings commands go through
     /// (`lib/bridge/settings.ts`'s `sendSettingsCommand`).
     pub link: CoreLink,
+    /// The pinned Panel-step context (design D9). `None` leaves every Panel step
+    /// on the ordinary `PanelStep` path.
+    pinned: Option<PinnedSettings>,
 }
 
 impl std::fmt::Debug for SettingsState {
@@ -259,7 +264,16 @@ impl SettingsState {
             ui: Signal::new(SettingsUiState::initial()),
             pick_menu: Signal::new(None),
             link,
+            pinned: None,
         }
+    }
+
+    /// The store with the pinned Panel-step context attached (design D9). A
+    /// Panel step on a pinned window then passes through the pinned helper.
+    #[must_use]
+    pub fn with_pin(mut self, pinned: PinnedSettings) -> Self {
+        self.pinned = Some(pinned);
+        self
     }
 
     /// A pointer press on an entry's row (`state.ts`'s `pressSettingsEntry`,
@@ -597,15 +611,42 @@ impl SettingsState {
         }
     }
 
-    /// Send one GUI Panel step (`panelStep`) for `key`. A key that is not a
-    /// GUI Panel row sends nothing.
+    /// Send one GUI Panel step for `key`. While the window is pinned, the step
+    /// first passes through the pinned helper (design D9): an accepted step
+    /// saves its candidate, an accent step also flashes the next-pin toast, and
+    /// a refused step saves nothing. Otherwise the ordinary `PanelStep` is sent.
+    /// A key that is not a GUI Panel row sends nothing.
     fn step_panel_row(&self, key: &str, delta: i32) {
-        if is_gui_panel_key(key) {
-            self.link.settings(GuiSettingsCommand::PanelStep {
+        if !is_gui_panel_key(key) {
+            return;
+        }
+        let outcome = self
+            .pinned
+            .as_ref()
+            .zip(SettingKey::from_name(key))
+            .and_then(|(pinned, setting)| pinned.step(setting, delta));
+        match outcome {
+            None => self.link.settings(GuiSettingsCommand::PanelStep {
                 setting: key.to_owned(),
                 delta,
-            });
+            }),
+            Some(PanelSettingOutcome::Accepted(config)) => self.save_panel(key, config),
+            Some(PanelSettingOutcome::AccentDeferred(config)) => {
+                self.save_panel(key, config);
+                self.link.pin(GuiPinCommand::AccentDeferred);
+            }
+            Some(PanelSettingOutcome::Refused { reason }) => {
+                self.link.pin(GuiPinCommand::Refused { reason });
+            }
         }
+    }
+
+    /// Save one Panel row's full candidate layout (`panelSet`).
+    fn save_panel(&self, key: &str, config: mbv_config::PanelConfig) {
+        self.link.settings(GuiSettingsCommand::PanelSet {
+            setting: key.to_owned(),
+            config,
+        });
     }
 }
 
