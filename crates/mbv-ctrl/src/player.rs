@@ -412,6 +412,11 @@ pub enum PlayerEvent {
     /// Client core adopts it; this enum keeps both shapes on one variant so the
     /// playback dispatch stays one arm.
     NamedQueue(crate::NamedQueueEvent),
+    /// The Owner asks this Client to show or hide its pinned window, forwarded
+    /// from `CtrlEvent::TogglePinnedWindow`. It is the neutral Client fact the
+    /// Client core drains, not a playback observation (add-gui-pin-window D12).
+    /// Sent only to a Client that advertised `pinned-window`.
+    TogglePinnedWindow,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

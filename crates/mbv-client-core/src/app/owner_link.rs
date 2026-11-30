@@ -181,6 +181,9 @@ pub(in crate::app) fn hello_claims(
         pin_swap: crate::app::pin::pin_swap_hello(),
         swap_token: crate::app::pin::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
+        // No Client claims `pinned-window` yet; the GUI claims it through core
+        // capabilities in a later add-gui-pin-window row.
+        pinned_window: false,
     }
 }
 

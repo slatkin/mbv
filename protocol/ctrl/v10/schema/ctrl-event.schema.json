@@ -1475,6 +1475,11 @@
             "NamedQueue"
           ],
           "type": "object"
+        },
+        {
+          "const": "TogglePinnedWindow",
+          "description": "The Owner asks this Client to show or hide its pinned window, forwarded\nfrom `CtrlEvent::TogglePinnedWindow`. It is the neutral Client fact the\nClient core drains, not a playback observation (add-gui-pin-window D12).\nSent only to a Client that advertised `pinned-window`.",
+          "type": "string"
         }
       ]
     },

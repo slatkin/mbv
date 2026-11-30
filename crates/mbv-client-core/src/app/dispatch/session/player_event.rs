@@ -89,7 +89,11 @@ impl App {
             | PlayerEvent::IntroEnded
             | PlayerEvent::SwapPrepare
             | PlayerEvent::SwapQuit
-            | PlayerEvent::PipePlaybackStatus(_) => PlayerEventFlow::Proceed,
+            | PlayerEvent::PipePlaybackStatus(_)
+            // The pinned-window toggle is a Client fact the core drains in a
+            // later add-gui-pin-window row; until then it is a documented no-op.
+            // The TUI never advertises `pinned-window`, so it never receives it.
+            | PlayerEvent::TogglePinnedWindow => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
                 PlayerEventFlow::Proceed

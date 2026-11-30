@@ -108,6 +108,7 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
         &crate::ClientHelloClaims {
             pin_swap: Some(crate::PinSwapHello::default()),
             named_queues: false,
+            pinned_window: false,
             swap_token: None,
         },
     )
@@ -494,6 +495,7 @@ fn connect_with_advertised_hello(
         &crate::ClientHelloClaims {
             pin_swap: Some(crate::PinSwapHello::default()),
             named_queues: false,
+            pinned_window: false,
             swap_token: None,
         },
     )
@@ -656,6 +658,7 @@ fn a_late_partial_seed_line_is_never_consumed() {
         &crate::ClientHelloClaims {
             pin_swap: Some(crate::PinSwapHello::default()),
             named_queues: false,
+            pinned_window: false,
             swap_token: None,
         },
         Duration::from_millis(200),

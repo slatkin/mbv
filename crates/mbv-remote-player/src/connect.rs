@@ -68,11 +68,12 @@ fn apply_ctrl_event(
             send_if_notifying(notify, event_tx, PlayerEvent::PlaybackOutput(state));
         }
         // Shutdown replies are handled by RemotePlayer's request-completion path.
-        // The pinned-window toggle is a Client fact the core acts on in a later
-        // add-gui-pin-window row; this read loop keeps no window state.
-        CtrlEvent::ShutdownAccepted
-        | CtrlEvent::ShutdownRejected { .. }
-        | CtrlEvent::TogglePinnedWindow => {}
+        CtrlEvent::ShutdownAccepted | CtrlEvent::ShutdownRejected { .. } => {}
+        // The pinned-window toggle is a neutral Client fact: this read loop keeps
+        // no window state, so it forwards the event for the Client core to drain.
+        CtrlEvent::TogglePinnedWindow => {
+            send_if_notifying(notify, event_tx, PlayerEvent::TogglePinnedWindow);
+        }
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
         // documented no-op here, grouped with the other reply-only no-ops.
@@ -750,6 +751,7 @@ pub fn connect_stub_daemon_pair() -> Result<
         &crate::ClientHelloClaims {
             pin_swap: Some(crate::PinSwapHello::default()),
             named_queues: false,
+            pinned_window: false,
             swap_token: None,
         },
     )

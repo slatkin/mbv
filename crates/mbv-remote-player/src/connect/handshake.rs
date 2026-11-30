@@ -251,6 +251,11 @@ where
                 .capabilities
                 .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
         }
+        // `pinned-window` (add-gui-pin-window D12): only a Client that owns a
+        // pinned window claims it, so the Owner can toggle that window.
+        if claims.pinned_window {
+            client_hello = client_hello.with_pinned_window();
+        }
     }
     client_hello.protocol_version = compatibility.client_protocol_version;
     let client_hello = serde_json::to_string(&CtrlCmd::Hello(client_hello))

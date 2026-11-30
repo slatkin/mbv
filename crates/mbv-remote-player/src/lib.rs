@@ -124,6 +124,10 @@ pub struct ClientHelloClaims {
     /// D7). Only the GUI Client's link to the local Owner claims it; the TUI
     /// Client shows the current queue by its connection rule and never does.
     pub named_queues: bool,
+    /// Advertise `pinned-window`: this Client owns a pinned window the Owner
+    /// can show or hide (add-gui-pin-window D12). Only the Client role's Hello
+    /// carries it; restricted-role hellos stay plain.
+    pub pinned_window: bool,
 }
 
 impl RemotePlayer {
