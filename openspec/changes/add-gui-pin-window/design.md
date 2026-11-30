@@ -96,14 +96,15 @@ pub mod embed {
         /// Connect upstream to `display` (a WAYLAND_DISPLAY value the caller read), check
         /// layer-shell, spawn the proxy thread, and return the client end of a socketpair.
         /// The thread reads no environment variable.
-        pub fn start(display: &std::ffi::OsStr)
+        pub fn start(display: &str)
             -> Result<(Host, std::os::unix::net::UnixStream), StartError>;
         /// Arm one panel: the next toplevel the client opens docks with `options`.
-        pub fn open_panel(&self, options: &PanelOptions) -> Result<(), PanelError>;
+        /// Takes the options by value.
+        pub fn open_panel(&self, options: PanelOptions) -> Result<(), PanelError>;
         /// Disarm the panel: the next toplevel the client opens passes through, also while
         /// the panel's own window still exists. The panel ends when that window is destroyed.
         pub fn release_panel(&self) -> Result<(), PanelError>;
-        pub fn set_size(&self, px: u32, reserve: Reserve, ms: Option<u32>)
+        pub fn set_size(&self, px: u32, reserve: Reserve, tween_ms: Option<u32>)
             -> Result<(), PanelError>;
         pub fn set_edge(&self, edge: Edge) -> Result<(), PanelError>;
         pub fn set_gutters(&self, gutters: Gutters) -> Result<(), PanelError>;
@@ -116,14 +117,19 @@ pub mod embed {
         pub edge: Edge,              // Left | Right (Top | Bottom unused by mbv)
         pub size_px: u32,
         pub reserve: Reserve,        // Push | Cover | None
-        pub focus_ring: Option<(u8, u8, u8, u32)>,
-        pub gutters: Gutters,        // top, bottom, left, right: i32
-        pub tween_ms: u32,
+        pub focus_ring: FocusRing,   // On { color: Rgb, width: NonZeroU32 } | Off
+        pub gutters: Gutters,        // Gutters::new(left, right, top, bottom): i32
+        pub tween_ms: Option<u32>,   // mbv always passes Some
     }
     // Layer: overlay. Keyboard: on-demand. Fixed for the embed panel.
-    // PanelError and StartError implement Display with pinwin's reason text.
+    // PanelError and StartError are enums; the adapter maps each through Display
+    // to pinwin's reason text.
 }
 ```
+
+The GUI-side `PanelOptions` (D3) keeps `focus_ring: Option<(red, green, blue, width)>` and
+`tween_ms: u32`; the adapter maps `None` and a zero width to `FocusRing::Off`, and passes
+`Some(tween_ms)`.
 
 The contract rules are these:
 
