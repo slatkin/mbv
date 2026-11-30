@@ -4,6 +4,7 @@
 
 pub mod edge_handle;
 pub mod host;
+pub mod panel_settings;
 pub mod request;
 pub mod size_effect;
 pub mod state;

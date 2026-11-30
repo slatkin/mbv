@@ -10,6 +10,31 @@ use crate::test_core;
 /// A refused pin flashes the host's reason as a warning toast (spec "A refused
 /// pin leaves the window as it was"): the window keeps its state, and the user
 /// reads why the pin did not take.
+/// An accent step saved while pinned flashes a neutral toast that says the
+/// accent applies on the next pin (design D9).
+#[test]
+fn an_accent_step_while_pinned_flashes_the_next_pin_toast() {
+    let mut test = test_core(2);
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::AccentDeferred))
+        .unwrap();
+    assert!(test.core.step());
+    let toasts = test
+        .held()
+        .toasts()
+        .0
+        .iter()
+        .map(|toast| (toast.text.clone(), toast.severity))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        toasts,
+        vec![(
+            "Accent changes apply on the next pin".to_owned(),
+            GuiToastSeverity::Neutral
+        )],
+    );
+}
+
 #[test]
 fn a_refused_pin_flashes_the_host_reason_as_a_warning_toast() {
     let mut test = test_core(2);

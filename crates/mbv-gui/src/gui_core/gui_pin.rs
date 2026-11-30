@@ -8,6 +8,10 @@ use mbv_client_core::dispatch::notify::ToastSeverity;
 
 use crate::gui_core::GuiCore;
 
+/// The neutral toast an accent step flashes while the window is pinned (design
+/// D9). The text lives in mbv-gui, not in the core.
+const ACCENT_DEFERRED_TOAST: &str = "Accent changes apply on the next pin";
+
 /// One pin request the window reports to the core (design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiPinCommand {
@@ -18,6 +22,9 @@ pub enum GuiPinCommand {
     /// The panel host refused the pin, and the window stays as it was. The
     /// reason is the host's own text, shown to the user as a warning toast.
     Refused { reason: String },
+    /// An accent step saved while pinned. The window keeps its accent until
+    /// the next pin, so the core flashes a neutral toast that says so.
+    AccentDeferred,
 }
 
 impl GuiCore {
@@ -28,6 +35,10 @@ impl GuiCore {
             GuiPinCommand::Pinned(_) => {}
             GuiPinCommand::Refused { reason } => {
                 self.app.flash(reason, ToastSeverity::Warning);
+            }
+            GuiPinCommand::AccentDeferred => {
+                self.app
+                    .flash(ACCENT_DEFERRED_TOAST.to_owned(), ToastSeverity::Neutral);
             }
         }
     }

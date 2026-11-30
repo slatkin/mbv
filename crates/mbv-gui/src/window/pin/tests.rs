@@ -16,7 +16,9 @@ mod edge_handle;
 enum Call {
     Open(PanelOptions),
     Release,
+    SetEdge(Edge),
     SetGutters(Gutters),
+    SetReserve(Reserve),
     SetSize {
         px: u32,
         reserve: Reserve,
@@ -78,16 +80,16 @@ impl PanelHost for RecordingHost {
         })
     }
 
-    fn set_edge(&self, _edge: Edge) -> Result<(), PanelError> {
-        Ok(())
+    fn set_edge(&self, edge: Edge) -> Result<(), PanelError> {
+        self.answer(Call::SetEdge(edge))
     }
 
     fn set_gutters(&self, gutters: Gutters) -> Result<(), PanelError> {
         self.answer(Call::SetGutters(gutters))
     }
 
-    fn set_reserve(&self, _reserve: Reserve) -> Result<(), PanelError> {
-        Ok(())
+    fn set_reserve(&self, reserve: Reserve) -> Result<(), PanelError> {
+        self.answer(Call::SetReserve(reserve))
     }
 
     fn output_size(&self) -> Option<(u32, u32)> {
@@ -492,6 +494,107 @@ mod host_request {
             })
         );
         assert_eq!(host.calls(), [Call::Open(options)]);
+    }
+}
+
+mod panel_settings {
+    use mbv_config::PanelConfig;
+    use mbv_ui_model::settings::SettingKey;
+
+    use super::super::host::Gutters;
+    use super::super::panel_settings::{PanelSettingOutcome, pinned_panel_setting};
+    use super::super::state::PinnedView;
+    use super::{Call, RecordingHost};
+
+    fn panel() -> PanelConfig {
+        PanelConfig {
+            gutter_top: 4,
+            gutter_bottom: 6,
+            gutter_left: 8,
+            gutter_right: 10,
+            reserve: true,
+            ..PanelConfig::default()
+        }
+    }
+
+    /// Design D9: a refused gutter step sends the full gutter set to the host,
+    /// and the outcome carries the host's reason, with no candidate to save.
+    #[test]
+    fn a_refused_gutter_step_reports_the_host_reason_and_saves_nothing() {
+        let host = RecordingHost::default();
+        host.refuse_next("gutter outside the screen");
+
+        let outcome = pinned_panel_setting(
+            SettingKey::PanelGutterTop,
+            &panel(),
+            1,
+            PinnedView::Queue,
+            &host,
+        );
+
+        assert_eq!(
+            outcome,
+            Some(PanelSettingOutcome::Refused {
+                reason: "gutter outside the screen".to_owned(),
+            })
+        );
+        assert_eq!(
+            host.calls(),
+            [Call::SetGutters(Gutters {
+                top: 5,
+                bottom: 6,
+                left: 8,
+                right: 10,
+            })]
+        );
+    }
+
+    /// Design D9: a Reserve space step in the Full view makes no host call, and
+    /// the candidate is accepted for the next Queue view.
+    #[test]
+    fn a_reserve_step_in_the_full_view_accepts_without_a_host_call() {
+        let host = RecordingHost::default();
+
+        let outcome = pinned_panel_setting(
+            SettingKey::PanelReserve,
+            &panel(),
+            1,
+            PinnedView::Full,
+            &host,
+        );
+
+        assert_eq!(
+            outcome,
+            Some(PanelSettingOutcome::Accepted(PanelConfig {
+                reserve: false,
+                ..panel()
+            }))
+        );
+        assert_eq!(host.calls(), [] as [Call; 0]);
+    }
+
+    /// Design D9: an Accent step makes no host call and is deferred to the
+    /// next pin.
+    #[test]
+    fn an_accent_step_defers_to_the_next_pin_without_a_host_call() {
+        let host = RecordingHost::default();
+
+        let outcome = pinned_panel_setting(
+            SettingKey::PanelAccent,
+            &panel(),
+            1,
+            PinnedView::Queue,
+            &host,
+        );
+
+        assert_eq!(
+            outcome,
+            Some(PanelSettingOutcome::AccentDeferred(PanelConfig {
+                accent: !panel().accent,
+                ..panel()
+            }))
+        );
+        assert_eq!(host.calls(), [] as [Call; 0]);
     }
 }
 
