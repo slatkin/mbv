@@ -221,13 +221,13 @@ needs the `v0.5.1` tag.
   hold: no new automated tests, and the gates are `cargo fmt`, `cargo clippy -D warnings`, and
   the build, with no test run. Verify: `cargo build --no-default-features --features embed`
   passes and `git tag` lists `v0.5.1`.
-- [ ] 12.2 In `crates/mbv-ctrl`, follow `docs/recipes.md` "Add a ctrl protocol variant" for
+- [x] 12.2 In `crates/mbv-ctrl`, follow `docs/recipes.md` "Add a ctrl protocol variant" for
   each new item: `OwnerAction::TogglePanel` (wire `toggle-panel`, `cli_flag` `--toggle`, kept
   out of `OwnerAction::ALL` with a doc line that says why), the capability `pinned-window`,
   `CtrlCmd::ReportPinnedWindow { pinned }`, and `CtrlEvent::TogglePinnedWindow`. Every
   boundary-crossing variant gets an exhaustive arm or a documented no-op. Verify:
   `make checks PKG=mbv-ctrl` and `make test PKG=mbv-ctrl` pass.
-- [ ] 12.3 In `crates/mbv-daemon`, keep the reported pinned-window fact per Client and drop it
+- [x] 12.3 In `crates/mbv-daemon`, keep the reported pinned-window fact per Client and drop it
   with the Client. Add one toggle resolver that `owner_action::run` and
   `TransportCommand::TogglePanel` both call: the newest pinned surface of either kind gets
   `CtrlEvent::TogglePinnedWindow` (a pinned GUI) or the existing `TogglePanelHook` (a
