@@ -203,9 +203,9 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 11. Gates
 
-- [ ] 11.1 Run `make format`, `make checks`, and `make test` in the foreground, and fix every red
+- [x] 11.1 Run `make format`, `make checks`, and `make test` in the foreground, and fix every red
   gate, whoever introduced it. Verify: all three exit 0.
-- [ ] 11.2 Run `make check-code-file-lines` and split any file over 800 lines along its
+- [x] 11.2 Run `make check-code-file-lines` and split any file over 800 lines along its
   responsibility seam. Verify: exit 0.
 
 ## Workflow follow-up
