@@ -253,7 +253,7 @@ needs the `v0.5.1` tag.
 - [ ] 12.7 Move the `pinwin` dependency to tag `v0.5.1` and implement `PinwinHost::toggle` over
   `Host::toggle`. This is the untested boundary. Verify: `cargo tree -p mbv-gui -i pinwin`
   shows `v0.5.1` and `make checks PKG=mbv-gui` passes.
-- [ ] 12.8 Docs: add the *Pinned surface* term to `CONTEXT.md` (a TUI pinned panel or a pinned
+- [x] 12.8 Docs: add the *Pinned surface* term to `CONTEXT.md` (a TUI pinned panel or a pinned
   GUI window; the toggle acts on the newest). Describe the hide and show in
   `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md`, and rewrite the guide's
   stale passages that still say the pinwin adapter, the edge handle, and the pinned start are
