@@ -7,14 +7,14 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 1. Records, config, and core facts
 
-- [ ] 1.1 Write `docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md` (read
+- [x] 1.1 Write `docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md` (read
   `docs/adr/README.md` first). It amends ADR 0033 for the GUI only, records design D1 and its
   rejected options, and states the GPL-3.0-or-later combined-work consequence. Add an
   "Amended by ADR 0045 for the GUI Client" line to ADR 0033. In the root `AGENTS.md`, change
   "mbv links no pinwin library" to say that the GUI links pinwin's `embed` library (ADR 0045)
   and the TUI runs the `pinwin` program. Verify: both ADR files exist, ADR 0033 names 0045, and
   `rg -n 'links no pinwin library' AGENTS.md` finds nothing.
-- [ ] 1.2 Add the `CONTEXT.md` terms *Pinned window* (the GUI window docked by its in-process
+- [x] 1.2 Add the `CONTEXT.md` terms *Pinned window* (the GUI window docked by its in-process
   panel host; Avoid: pinned panel, which stays the TUI's term), *Queue view*, *Full view*, and
   *Panel host*. Add a sentence to *Pinned panel* that says it is the TUI's surface. Verify:
   `rg -n '^Pinned window:|^Queue view:|^Full view:|^Panel host:' CONTEXT.md` finds four lines.
