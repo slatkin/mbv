@@ -39,10 +39,10 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 2. Spike: the live window re-create
 
-- [ ] 2.1 In `crates/mbv-gui/src/window/launch.rs`, split out `pub fn create_event_loop()`.
+- [x] 2.1 In `crates/mbv-gui/src/window/launch.rs`, split out `pub fn create_event_loop()`.
   Make `launch` take the event loop, and update `main.rs` to create the loop before it spawns
   the core thread (design D4, steps 6 to 8). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 2.2 Add the `RedockEvent` embedder event and its handler in `MbvApplication::proxy_wake_up`.
+- [x] 2.2 Add the `RedockEvent` embedder event and its handler in `MbvApplication::proxy_wake_up`.
   The handler moves the doc and the renderer from the old `View` into a new one, calls
   `view.resume()`, re-provides the root contexts, and registers the new `WindowId` as the
   current window (design D5 steps 2 to 4). It has no panel host yet. Remove the root's
@@ -53,11 +53,11 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   test for the pinned (no minimum size) and unpinned (minimum and restore size) attributes.
   Verify: `make test PKG=mbv-gui` passes, and
   `rg -n 'use_window\(|window_id' crates/mbv-gui/src/window/app.rs` finds nothing.
-- [ ] 2.3 Add `RedockGuard` (design D5): it is set when a re-dock starts and cleared by the new
+- [x] 2.3 Add `RedockGuard` (design D5): it is set when a re-dock starts and cleared by the new
   window's first presented frame. Forward `Focused(false)` from `window_event` as
   `WindowEvent::FocusLost` on the window channel. Add one test: a focus loss while the guard is
   set reports as guarded. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 2.4 Record the re-dock in `docs/architecture/gui-client.md` (doc hand-over, contexts,
+- [x] 2.4 Record the re-dock in `docs/architecture/gui-client.md` (doc hand-over, contexts,
   guard). Verify: `rg -n 'RedockEvent' docs/architecture/gui-client.md` finds the section.
 
 ## 3. The pin module
