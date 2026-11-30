@@ -235,18 +235,18 @@ needs the `v0.5.1` tag.
   only `pinned-surface`, unchanged. One test per outcome: a pinned GUI gets the event, a TUI
   pinned panel runs the hook, the newer of the two wins, and none refuses. Verify:
   `make test PKG=mbv-daemon` passes.
-- [ ] 12.4 In `crates/mbv-client-core`, let a Client advertise `pinned-window`, send
+- [x] 12.4 In `crates/mbv-client-core`, let a Client advertise `pinned-window`, send
   `ReportPinnedWindow` through an `App` intent method, and land `TogglePinnedWindow` as a
   neutral Client fact that the Client drains. The TUI never advertises the capability, so its
   arm is a documented no-op. Verify: `make checks PKG=mbv-client-core` and
   `make test PKG=mbv-client-core` pass.
-- [ ] 12.5 In `crates/mbv-gui`, add `toggle` to `PanelHost` and the recording mock. Advertise
+- [x] 12.5 In `crates/mbv-gui`, add `toggle` to `PanelHost` and the recording mock. Advertise
   `pinned-window`, report the pinned state on attach and after each committed re-dock (design
   D5 step 4), and forward a drained toggle to the window as
   `WindowEvent::TogglePinnedWindow`. The window calls `PanelHost::toggle` while pinned, ignores
   the event while unpinned, and logs one warning on an `Err`. Mock tests: a toggle while pinned
   calls the host, and a toggle while unpinned does not. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 12.6 In `crates/mbv-gui/src/main.rs`, handle `--toggle` before anything else runs: run
+- [x] 12.6 In `crates/mbv-gui/src/main.rs`, handle `--toggle` before anything else runs: run
   `OwnerAction::TogglePanel` through the local Owner-action client path, exit 0 when accepted,
   and exit 1 with the reason on stderr when stdin is a terminal, otherwise as a desktop
   notification. Verify: `make checks PKG=mbv-gui` passes.
