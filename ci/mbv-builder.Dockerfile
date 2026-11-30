@@ -36,7 +36,7 @@ RUN printf 'Server = https://archive.archlinux.org/repos/2026/08/18/$repo/os/$ar
       > /etc/pacman.d/mirrorlist \
  && pacman -Syu --noconfirm \
  && pacman -S --noconfirm --needed \
-      rustup clang nasm mpv pipewire openssl dpkg github-cli git openssh \
+      rustup clang lld nasm mpv pipewire openssl dpkg github-cli git openssh \
       zig wayland libxkbcommon fontconfig ttf-dejavu ast-grep \
       editorconfig-checker sccache cargo-nextest cargo-audit cargo-deb \
       cargo-hack \
@@ -45,6 +45,10 @@ RUN printf 'Server = https://archive.archlinux.org/repos/2026/08/18/$repo/os/$ar
 # Package roles, for the next person who edits the list:
 #   rustup                toolchain manager; the real toolchain is below
 #   clang nasm zig        native build-script tooling (aws-lc-rs, ring, etc.)
+#   lld                   linker for .cargo/config.toml's -fuse-ld=lld
+#                         build-speed flag; GCC 16 errors when ld.lld is
+#                         absent, so the image must carry it before a commit
+#                         with that flag is pushed
 #   mpv pipewire openssl  pkg-config probes in build scripts; libmpv linking
 #   dpkg                  cargo-deb assembles .deb packages
 #   github-cli git openssh  checkout, release upload, AUR push

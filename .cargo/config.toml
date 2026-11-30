@@ -9,4 +9,12 @@
 # behavior), so the release workflow must not set RUSTFLAGS or the binary
 # silently falls back to baseline. Verified: build.yml sets no RUSTFLAGS.
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-cpu=x86-64-v2"]
+rustflags = [
+    "-C", "target-cpu=x86-64-v2",
+    # Local build-speed choice: link with lld instead of GNU ld, mainly to
+    # speed up the incremental relink of the big GUI binary. It needs lld on
+    # the machine (the mbv-builder CI image only gains it when
+    # ci/mbv-builder.Dockerfile is rebuilt and pushed — see the lld entry in
+    # its package list).
+    "-C", "link-arg=-fuse-ld=lld",
+]

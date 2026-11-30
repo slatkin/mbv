@@ -142,13 +142,26 @@ debug = 1
 # variable and type DWARF. With full debuginfo the Blitz, stylo, and wgpu stack
 # made `mbv-gui` 1.1 GB (85% DWARF) and `target/debug` grew past 900 GB, which
 # stalled the dev machine's disk on every build.
+#
+# Local build-speed choices (2026-11-30): incremental = true keeps
+# incremental compilation on for the dev profile, and split-debuginfo =
+# "unpacked" splits DWARF out of the build artifacts so a relink copies
+# smaller executables instead of rewriting debuginfo-carrying ones.
 [profile.dev]
 debug = "line-tables-only"
+incremental = true
+split-debuginfo = "unpacked"
 
 # Dependencies carry no debuginfo: the workspace crates keep their line tables,
 # and a panic inside a dependency still names its function from the symbol
 # table. Line tables alone left `mbv-gui` at 406 MB, 60% of it DWARF.
+# `mbv-gui` drops even its line tables: its line-table DWARF is still the
+# single largest artifact cost in a dev build, and a GUI panic's backtrace
+# names its function from the symbol table like a dependency's does.
 [profile.dev.package."*"]
+debug = false
+
+[profile.dev.package.mbv-gui]
 debug = false
 
 # The GUI's render stack at the debug profile's opt-level 0 makes every resize
