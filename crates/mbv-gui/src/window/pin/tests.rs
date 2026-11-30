@@ -6,12 +6,19 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use super::host::{Edge, Gutters, PanelError, PanelHost, PanelOptions, Reserve};
+use crate::bridge::frame::GuiPanelToggles;
+use crate::window::resize::DraggedWidths;
 
 /// One control call as the mock received it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Call {
     Open(PanelOptions),
     SetGutters(Gutters),
+    SetSize {
+        px: u32,
+        reserve: Reserve,
+        tween_ms: Option<u32>,
+    },
 }
 
 #[derive(Default)]
@@ -60,13 +67,12 @@ impl PanelHost for RecordingHost {
         Ok(())
     }
 
-    fn set_size(
-        &self,
-        _px: u32,
-        _reserve: Reserve,
-        _tween_ms: Option<u32>,
-    ) -> Result<(), PanelError> {
-        Ok(())
+    fn set_size(&self, px: u32, reserve: Reserve, tween_ms: Option<u32>) -> Result<(), PanelError> {
+        self.answer(Call::SetSize {
+            px,
+            reserve,
+            tween_ms,
+        })
     }
 
     fn set_edge(&self, _edge: Edge) -> Result<(), PanelError> {
@@ -140,35 +146,34 @@ fn scripted_refusal_is_returned_once_and_each_call_is_recorded() {
     );
 }
 
+fn toggles(collapsed: bool) -> GuiPanelToggles {
+    GuiPanelToggles {
+        collapsed,
+        queue_folded: false,
+        ui_reset_epoch: 0,
+    }
+}
+
+fn dragged(queue: Option<f32>) -> DraggedWidths {
+    DraggedWidths { queue, list: None }
+}
+
+fn no_gutters() -> Gutters {
+    Gutters {
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+    }
+}
+
 mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
         PinnedColumns, PinnedView, full_view_width, pinned_columns, pinned_reserve, pinned_tween,
         queue_view_width,
     };
-    use crate::bridge::frame::GuiPanelToggles;
-    use crate::window::resize::DraggedWidths;
-
-    fn toggles(collapsed: bool) -> GuiPanelToggles {
-        GuiPanelToggles {
-            collapsed,
-            queue_folded: false,
-            ui_reset_epoch: 0,
-        }
-    }
-
-    fn dragged(queue: Option<f32>) -> DraggedWidths {
-        DraggedWidths { queue, list: None }
-    }
-
-    fn no_gutters() -> Gutters {
-        Gutters {
-            top: 0,
-            bottom: 0,
-            left: 0,
-            right: 0,
-        }
-    }
+    use super::{dragged, no_gutters, toggles};
 
     #[rstest::rstest]
     #[case::queue_view_shows_the_queue_only(
@@ -247,5 +252,63 @@ mod state_rules {
     #[case::right_dock_keeps_the_default_tween(Edge::Right, None)]
     fn pinned_tween_follows_the_edge(#[case] edge: Edge, #[case] expected: Option<u32>) {
         assert_eq!(pinned_tween(edge), expected);
+    }
+}
+
+mod size_sync {
+    use super::super::host::{Edge, PanelHost, Reserve};
+    use super::super::size_effect::{PinnedSizeSettings, SizeRequest, size_request, sync_size};
+    use super::super::state::{PinState, PinnedView};
+    use super::{Call, RecordingHost, dragged, no_gutters, toggles};
+
+    fn settings() -> PinnedSizeSettings {
+        PinnedSizeSettings {
+            edge: Edge::Left,
+            reserve: true,
+            gutters: no_gutters(),
+        }
+    }
+
+    /// The request the Queue view makes at `collapsed`, with no drag and no
+    /// output size.
+    fn queue_request(collapsed: bool) -> Option<SizeRequest> {
+        size_request(
+            PinState::Pinned {
+                view: PinnedView::Queue,
+            },
+            &toggles(collapsed),
+            &dragged(None),
+            None,
+            None,
+            settings(),
+        )
+    }
+
+    #[test]
+    fn collapse_in_the_queue_view_sends_one_set_size_at_the_rail_width() {
+        let host = RecordingHost::default();
+        let panel: Box<dyn PanelHost> = Box::new(host.clone());
+        let mut sent = None;
+        sync_size(panel.as_ref(), &mut sent, queue_request(false))
+            .expect("the mock accepts the expanded width");
+
+        sync_size(panel.as_ref(), &mut sent, queue_request(true))
+            .expect("the mock accepts the rail width");
+
+        assert_eq!(
+            host.calls(),
+            [
+                Call::SetSize {
+                    px: 400,
+                    reserve: Reserve::Push,
+                    tween_ms: Some(0),
+                },
+                Call::SetSize {
+                    px: 72,
+                    reserve: Reserve::Push,
+                    tween_ms: Some(0),
+                },
+            ]
+        );
     }
 }

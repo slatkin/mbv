@@ -13,7 +13,7 @@ use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
-use mbv_config::{load_gui_panel_widths, save_gui_panel_widths};
+use mbv_config::{PanelConfig, load_gui_panel_widths, save_gui_panel_widths};
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
@@ -37,6 +37,8 @@ use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
+use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
+use crate::window::pin::state::PinState;
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -402,6 +404,17 @@ pub fn App() -> Element {
         PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
     });
     provide_context(widths_store.clone());
+    // The window-scope pin state (design D6): `Unpinned` until the Pin control
+    // lands. The root's size effect reads it, and the launch's host, when one
+    // is in context, receives the pinned width.
+    let pin_state = use_signal(|| PinState::Unpinned);
+    provide_context(pin_state);
+    use_pinned_size(
+        pin_state,
+        &sections,
+        &widths_store,
+        PinnedSizeSettings::from_panel(&PanelConfig::default()),
+    );
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
     // element that captured the pointer drives it. The root only clears the
