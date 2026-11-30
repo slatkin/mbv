@@ -381,6 +381,74 @@ mod state_rules {
     }
 }
 
+mod edge_drag {
+    use super::super::edge_handle::{clamp_pinned_drag_width, drag_target_width};
+    use super::super::host::{Edge, Gutters};
+    use super::super::state::PinnedView;
+    use super::{dragged, no_gutters};
+
+    /// Contract (gui-pin-window design D8): the target is the distance from the
+    /// docked edge plus the press offset, and the right dock reads the live
+    /// window width. A right-dock case after the window grew leftward keeps the
+    /// handle under the pointer at the start width.
+    #[rstest::rstest]
+    #[case::left_first_move_reproduces_the_start_width(Edge::Left, 50.0, 1000.0, 450.0, 500.0)]
+    #[case::right_first_move_reproduces_the_start_width(Edge::Right, 900.0, 1000.0, 400.0, 500.0)]
+    #[case::right_dock_after_live_growth_uses_the_live_width(
+        Edge::Right,
+        1100.0,
+        1200.0,
+        400.0,
+        500.0
+    )]
+    fn drag_target_width_measures_from_the_docked_edge(
+        #[case] edge: Edge,
+        #[case] pointer_x: f64,
+        #[case] window_width: f64,
+        #[case] press_offset: f64,
+        #[case] expected: f32,
+    ) {
+        assert_eq!(
+            drag_target_width(edge, pointer_x, window_width, press_offset),
+            expected
+        );
+    }
+
+    /// Contract (gui-pin-window design D8, D6): a Queue target holds to the
+    /// Queue panel's 400..800 px range; a Full target holds to the expanded
+    /// Queue plus the Library's Mini threshold, and to the output minus the
+    /// horizontal gutters.
+    #[rstest::rstest]
+    #[case::queue_below_the_canvas_width_clamps_up(PinnedView::Queue, 300.0, None, 400.0)]
+    #[case::queue_past_the_cap_clamps_down(PinnedView::Queue, 1000.0, None, 800.0)]
+    #[case::full_below_the_floor_clamps_up(PinnedView::Full, 500.0, None, 880.0)]
+    #[case::full_floor_follows_the_stored_queue_width(PinnedView::Full, 500.0, Some(600.0), 1080.0)]
+    #[case::full_in_range_holds(PinnedView::Full, 1200.0, None, 1200.0)]
+    #[case::full_past_the_output_clamps_to_gutters_gap(PinnedView::Full, 2500.0, None, 1900.0)]
+    fn pinned_drag_width_clamps_to_the_view_bounds(
+        #[case] view: PinnedView,
+        #[case] width: f32,
+        #[case] stored_queue: Option<f32>,
+        #[case] expected: f32,
+    ) {
+        let gutters = Gutters {
+            left: 10,
+            right: 10,
+            ..no_gutters()
+        };
+        assert_eq!(
+            clamp_pinned_drag_width(
+                view,
+                width,
+                &dragged(stored_queue),
+                Some((1920, 1080)),
+                gutters
+            ),
+            expected
+        );
+    }
+}
+
 mod host_request {
     use super::super::request::{PinHostRequest, apply_pin_request};
     use super::*;
