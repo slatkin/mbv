@@ -17,8 +17,7 @@ use crate::window::resize::{DraggedWidths, PanelWidthsStore};
 use crate::window::sections::Sections;
 
 /// The `[panel]` settings a pinned size depends on. The effect derives them
-/// from the live `[panel]` section on every run. Starting pinned and saving
-/// the pin belong to row 8.1.
+/// from the live `[panel]` section on every run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PinnedSizeSettings {
     pub edge: Edge,

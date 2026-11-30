@@ -13,8 +13,7 @@ use super::host::{PanelHost, PanelOptions};
 use super::request::redock_options;
 use super::state::{PinState, PinnedView};
 use crate::bridge::frame::GuiPanelToggles;
-use crate::window::input::f32_from_f64;
-use crate::window::resize::DraggedWidths;
+use crate::window::resize::{DraggedWidths, saved_width_px};
 
 /// The startup pin context. It is cloneable so the launch and the root can hold
 /// it. The accepted flag is shared between clones: `Rc<Cell<bool>>` is enough
@@ -73,13 +72,13 @@ impl PinStart {
 }
 
 /// The stored widths as the dragged widths a startup width computation reads.
-/// The `u32` CSS pixels widen to `f32` the way `PanelWidthsStore::new` widens
-/// them, so a startup width and a live width agree.
+/// They widen through `saved_width_px`, as `PanelWidthsStore::new` does, so a
+/// startup width and a live width agree.
 #[must_use]
 pub fn dragged_from_widths(widths: GuiPanelWidths) -> DraggedWidths {
     DraggedWidths {
-        queue: widths.queue.map(|width| f32_from_f64(f64::from(width))),
-        list: widths.list.map(|width| f32_from_f64(f64::from(width))),
+        queue: widths.queue.map(saved_width_px),
+        list: widths.list.map(saved_width_px),
     }
 }
 

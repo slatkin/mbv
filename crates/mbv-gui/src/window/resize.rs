@@ -151,23 +151,21 @@ impl std::fmt::Debug for PanelWidthsStore {
     }
 }
 
+/// A saved width, in CSS pixels, as the `f32` the window holds.
+#[must_use]
+pub(crate) fn saved_width_px(width: u32) -> f32 {
+    f32_from_f64(f64::from(width))
+}
+
 impl PanelWidthsStore {
     /// The store a start builds (D14): the widths the previous launch saved,
     /// and the writer every later change sends through.
     #[must_use]
     pub fn new(from_launch: GuiPanelWidths, write_widths: WidthsSaver) -> Self {
         Self {
-            queue: Signal::new(
-                from_launch
-                    .queue
-                    .map(|width| f32_from_f64(f64::from(width))),
-            ),
-            list: Signal::new(from_launch.list.map(|width| f32_from_f64(f64::from(width)))),
-            full_view: Signal::new(
-                from_launch
-                    .full_view
-                    .map(|width| f32_from_f64(f64::from(width))),
-            ),
+            queue: Signal::new(from_launch.queue.map(saved_width_px)),
+            list: Signal::new(from_launch.list.map(saved_width_px)),
+            full_view: Signal::new(from_launch.full_view.map(saved_width_px)),
             last_ui_reset_epoch: Signal::new(None),
             saver: write_widths,
         }
