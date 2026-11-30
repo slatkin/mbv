@@ -124,37 +124,49 @@ pub fn LibrarySearchControl() -> Element {
     // The expansion is read through a subscribed read (`peek` would arm no
     // re-render): the render paints the icon or the field on it.
     let expanded = library.ui.read().search_expanded;
-    let field = expanded.then(|| paint_search_box(list, &library, &query));
+    let field = expanded.then(|| paint_search_field(&library, &query));
     let expand_library = library.clone();
 
-    // The one wrapper (design D9) holds the field inline, or the icon alone. The
-    // expanded field's width is definite as well as its flex basis: a flex basis
-    // alone sizes the item but leaves the bar's trailing group with the field's
-    // intrinsic (text) width, so the group runs wider than its slots and the
-    // Settings control stops short of the bar's right edge. The width is the
-    // intrinsic size the group reads, and the shrink still lets the field give
-    // way. The results dropdown anchors to this wrapper.
+    // The one wrapper (design D9) is the positioning context the results
+    // dropdown anchors to; it clips nothing, so the dropdown escapes the slide
+    // box. The slide box inside it carries the width the expansion animates
+    // (user request 2026-11-30): the box persists across both states, so its
+    // width transition plays on the expansion and the collapse — the icon's
+    // 44 px while closed, the field's 220 px while open — and its overflow
+    // clips the field the widening or narrowing box does not cover yet. The
+    // width is definite in both states: a flex basis alone sizes the item but
+    // leaves the bar's trailing group with the field's intrinsic (text) width,
+    // so the group runs wider than its slots and the Settings control stops
+    // short of the bar's right edge.
     rsx! {
         div {
             class: "relative flex flex-none items-center",
             "data-library-search": expanded.then_some(""),
-            style: if expanded {
-                "flex: 0 1 220px; width: 220px; min-width: 0;"
-            } else {
-                ""
-            },
-            if let Some(field) = field {
-                {field}
-            } else {
-                IconButton {
-                    glyph: ControlGlyph::Search,
-                    label: "Search".to_owned(),
-                    look: IconButtonLook::TopBar,
-                    attrs: vec![Attribute::new("data-library-search-control", "", None, false)],
-                    onpress: move |()| {
-                        expand_library.expand_search();
-                        expand_library.focus_search_field();
-                    },
+            div {
+                class: "flex items-center overflow-hidden",
+                style: if expanded {
+                    "transition: width 160ms ease-out; flex: 0 1 220px; width: 220px; min-width: 0;"
+                } else {
+                    "transition: width 160ms ease-out; flex: none; width: 44px;"
+                },
+                if let Some(field) = field {
+                    {field}
+                } else {
+                    IconButton {
+                        glyph: ControlGlyph::Search,
+                        label: "Search".to_owned(),
+                        look: IconButtonLook::TopBar,
+                        attrs: vec![Attribute::new("data-library-search-control", "", None, false)],
+                        onpress: move |()| {
+                            expand_library.expand_search();
+                            expand_library.focus_search_field();
+                        },
+                    }
+                }
+            }
+            if expanded {
+                if let Some(list) = list {
+                    { paint_search_results(list) }
                 }
             }
         }
@@ -171,14 +183,11 @@ const RESULTS_MAX_HEIGHT_PX: f32 = 320.0;
 const SEARCH_CARD_STYLE: &str = "background: var(--canvas-library-panel); border: 1px solid var(--canvas-border); border-radius: 6px;";
 
 /// The field and its results dropdown the frame carries (design D9): the markup
-/// the expanded control paints. The field is FIELD BASE's Search look; the
-/// results sit beside it and anchor to the control's own positioned wrapper.
-/// The handlers clone their own state handles (D4), as every call site does.
-fn paint_search_box(
-    list: Option<&SectionRef<GuiListFrame>>,
-    library: &LibraryState,
-    query: &str,
-) -> Element {
+/// The field the expanded control paints: FIELD BASE's Search look. The
+/// results paint beside the slide box, anchored to the control's own
+/// positioned wrapper. The handlers clone their own state handles (D4), as
+/// every call site does.
+fn paint_search_field(library: &LibraryState, query: &str) -> Element {
     let focus_library = library.clone();
     let blur_library = library.clone();
     let input_library = library.clone();
@@ -201,9 +210,6 @@ fn paint_search_box(
             on_focus: move |()| focus_library.focus_search_field(),
             on_blur: move |()| blur_library.blur_search_field(),
             input_attrs: vec![Attribute::new("data-library-search-input", "", None, false)],
-        }
-        if let Some(list) = list {
-            { paint_search_results(list) }
         }
     }
 }
