@@ -455,7 +455,7 @@ The app-wide layout state. It is one of Mini, Narrow, or Wide. The three values 
 _Avoid_: layout mode, view mode, panel state, responsive mode, breakpoint mode
 
 Pinned panel:
-The Wayland layer-shell surface that pinwin shows beside tiled windows. pinwin hosts the Pin terminal in it, and that terminal runs the mbv TUI. It is a desktop window made only by a pinned launch. It is not one of the in-TUI Panel regions, that is Tab, Library, Queue, and the rest. A plain terminal launch draws the same TUI with no pinned panel. At most one panel named `mbv` runs per Wayland display. It can be hidden and shown with `mbv-tui --toggle` or with a left click on the Tray while mbv keeps running, and a second `--pin` shows it.
+The Wayland layer-shell surface that pinwin shows beside tiled windows. pinwin hosts the Pin terminal in it, and that terminal runs the mbv TUI. It is the TUI's surface; the GUI Client docks its own Pinned window in-process instead (ADR 0045). It is a desktop window made only by a pinned launch. It is not one of the in-TUI Panel regions, that is Tab, Library, Queue, and the rest. A plain terminal launch draws the same TUI with no pinned panel. At most one panel named `mbv` runs per Wayland display. It can be hidden and shown with `mbv-tui --toggle` or with a left click on the Tray while mbv keeps running, and a second `--pin` shows it.
 _Avoid_: panel (bare — reserved for the in-TUI regions), layer-shell panel, dock, sidebar, tray
 
 Pinned panel width:
@@ -489,6 +489,22 @@ _Avoid_: `--desktop`, pin setting, pinning option
 Panel gutter:
 One of the four `[panel]` margins. They are `gutter_top`, `gutter_bottom`, `gutter_left`, and `gutter_right`. They use pixels and can be negative. They offset the Pinned panel from the screen edges. The F2 Panel page or `config.toml` edits them. While pinned, a layout that the panel rejects leaves both the panel and the stored value unchanged. It differs from the in-TUI Library layout gutters and the Selected-row bar gutter treatment.
 _Avoid_: gutter (bare), margin, padding, inset, spacing
+
+Pinned window:
+The GUI Client's window while its Panel host docks it as a layer-shell panel. The Panel host runs pinwin's proxy on one thread in the `mbv` process, so the window is mbv's own toplevel and a Pin or Unpin press moves it without a restart. It has two views, the Queue view and the Full view. It is the GUI's counterpart of the Pinned panel, which stays the TUI's surface (ADR 0045). It is not one of the in-TUI Panel regions.
+_Avoid_: pinned panel (reserved for the TUI's surface), GUI panel, layer-shell panel, dock, sidebar
+
+Queue view:
+The collapsed pinned state of the Pinned window. It shows the Queue column alone and follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. A play from the Library and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the TUI's Pinned panel width and not Panel mode.
+_Avoid_: collapsed view, collapsed panel, queue mode, Panel mode (reserved for the in-TUI layout state)
+
+Full view:
+The expanded pinned state of the Pinned window. It shows the Library and the Queue column, starts at the natural Wide width, and remembers the last width the user dragged on the window. It always covers the tiled windows, so a view change moves none. A destination press on the active destination and a play from the Library return to the Queue view.
+_Avoid_: expanded view, wide view, library view, Panel mode (reserved for the in-TUI layout state)
+
+Panel host:
+The GUI Client's in-process panel host: pinwin's proxy, linked through pinwin's `embed` library, running on one thread in the `mbv` process (ADR 0045). It docks the Pinned window and applies its width, edge, gutters, reserve mode, and focus accent. It is not the external `pinwin` program, which the TUI runs.
+_Avoid_: pinwin (bare — the external program), proxy (bare), panel daemon, panel server
 
 Zebra stripe:
 The alternating-row secondary background on Wide media lists. Grouping Heading rows and Spacer rows keep the surface fill outside the sequence. Member rows of each group alternate from the secondary fill at the first member of the group. A stripe then follows row position in its group and not the screen row it lands on. A Spacer row between groups sits outside the sequence and keeps the surface fill. A list with no Heading above a row counts from its first row, which is unstriped. A selected row paints the selected-row bar instead of its stripe.

@@ -4,6 +4,8 @@ status: accepted
 
 # pinwin Is an External App Host
 
+**Amended by ADR 0045 (2026-11-30) for the GUI Client:** the GUI links pinwin's `embed` library and hosts pinwin's proxy in the `mbv` process, so the external-program decision holds for the TUI only. See `0045-the-gui-hosts-pinwin-in-its-own-process.md`.
+
 ## Context
 
 mbv linked the pinwin 0.3.4 crate. A `--pin` launch called `pinwin::Panel`,
