@@ -40,13 +40,19 @@ pub struct QueueHeaderProjection {
 /// The canvas panel's collapse and queue-fold facts (design D10): the front
 /// end picks the panel layout from its container size plus these two
 /// toggles. The TUI Client has no canvas panel, so it never reads them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The user-play counter and the `[panel]` config ride the same section
+/// (design D7 of `add-gui-pin-window`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelTogglesProjection {
     /// The `z` toggle: the panel collapsed to the 72 px rail.
     pub collapsed: bool,
     /// The `q` toggle: the expanded panel's queue folded to its one-line
     /// summary.
     pub queue_folded: bool,
+    /// The core's user-play counter (design D7 of `add-gui-pin-window`).
+    pub user_play_epoch: u64,
+    /// The `[panel]` configuration, a clone of the core's config.
+    pub config: mbv_config::PanelConfig,
 }
 
 /// One row of the open row menu as the frame carries it: the label, the key

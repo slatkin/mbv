@@ -29,6 +29,7 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::theme::{GuiRole, GuiTheme};
 use crate::bridge::frame::{GuiAttachState, GuiPanelToggles};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
+use mbv_config::PanelConfig;
 
 mod shared;
 
@@ -301,12 +302,15 @@ fn fresh_summary() -> GuiQueueSummary {
     }
 }
 
-/// The fresh panel toggles: expanded and unfolded.
+/// The fresh panel toggles: expanded and unfolded, zero epochs, and the default
+/// `[panel]` config.
 fn fresh_panel() -> GuiPanelToggles {
     GuiPanelToggles {
         collapsed: false,
         queue_folded: false,
         ui_reset_epoch: 0,
+        user_play_epoch: 0,
+        config: PanelConfig::default(),
     }
 }
 

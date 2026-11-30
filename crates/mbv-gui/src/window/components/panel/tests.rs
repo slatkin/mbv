@@ -51,6 +51,8 @@ fn collapsed(queue_folded: bool) -> GuiPanelToggles {
         collapsed: true,
         queue_folded,
         ui_reset_epoch: 0,
+        user_play_epoch: 0,
+        config: mbv_config::PanelConfig::default(),
     }
 }
 

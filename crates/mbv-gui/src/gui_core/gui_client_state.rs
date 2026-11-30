@@ -23,6 +23,9 @@ mod row_menu;
 mod state;
 mod target;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::overlay::GuiOverlay;
 pub use self::projection::{
     GuiConfirmButtonProjection, GuiConfirmButtonTone, GuiOverlayProjection, PanelTogglesProjection,
@@ -45,12 +48,16 @@ impl GuiCore {
         self.gui.player_auto_hide
     }
 
-    /// The canvas panel's collapse and queue-fold facts (design D10).
+    /// The canvas panel's collapse and queue-fold facts (design D10), with the
+    /// core's user-play counter and a clone of its `[panel]` config (design D7
+    /// of `add-gui-pin-window`).
     #[must_use]
     pub fn panel_toggles_projection(&self) -> PanelTogglesProjection {
         PanelTogglesProjection {
             collapsed: self.gui.panel_toggles.collapsed,
             queue_folded: self.gui.panel_toggles.queue_folded,
+            user_play_epoch: self.app.user_play_epoch(),
+            config: self.app.config_snapshot().panel,
         }
     }
 

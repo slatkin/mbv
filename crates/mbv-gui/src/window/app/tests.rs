@@ -137,6 +137,8 @@ fn the_ui_reset_effect_settles() {
         collapsed: false,
         queue_folded: false,
         ui_reset_epoch: 1,
+        user_play_epoch: 0,
+        config: mbv_config::PanelConfig::default(),
     });
     assert!(fixture.settles(), "the effect did not settle after a reset");
 }

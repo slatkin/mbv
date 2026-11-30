@@ -25,6 +25,8 @@ fn expanded() -> GuiPanelToggles {
         collapsed: false,
         queue_folded: false,
         ui_reset_epoch: 0,
+        user_play_epoch: 0,
+        config: mbv_config::PanelConfig::default(),
     }
 }
 
