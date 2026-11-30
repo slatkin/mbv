@@ -1,0 +1,8 @@
+//! The pinned window (`add-gui-pin-window`): the GUI window docked by its
+//! in-process panel host. This module holds the seam the pin logic calls. The
+//! pinwin adapter that implements `PanelHost` lands in task group 9.
+
+pub mod host;
+
+#[cfg(test)]
+mod tests;
