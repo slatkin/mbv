@@ -131,6 +131,48 @@ pub(crate) struct PeerHelloCapabilities {
     /// without it never receives one of those events.
     pub(crate) named_queues: NamedQueues,
     pub(crate) queue_transport: QueueTransport,
+    /// The `pinned-window` capability the peer advertised (add-gui-pin-window
+    /// D12). Only such a peer may report its window pinned.
+    pub(crate) pinned_window: PinnedWindow,
+}
+
+/// Whether one Hello advertised `pinned-window` (add-gui-pin-window D12). A
+/// state rather than a bool, like [`NamedQueues`], keeps
+/// [`PeerHelloCapabilities`] under the excessive-bools lint.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum PinnedWindow {
+    /// The peer did not advertise `pinned-window`.
+    #[default]
+    Unsupported,
+    /// The peer advertised `pinned-window`.
+    Supported,
+}
+
+impl PinnedWindow {
+    /// The capability a Hello advertised.
+    pub(crate) fn of(advertised: bool) -> Self {
+        if advertised {
+            Self::Supported
+        } else {
+            Self::Unsupported
+        }
+    }
+
+    /// Whether this peer may report its window pinned.
+    pub(crate) fn is_supported(self) -> bool {
+        self == Self::Supported
+    }
+}
+
+/// The pinned surface the pinned-panel toggle reaches (add-gui-pin-window
+/// D12): the newest attached one of either kind.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PinnedSurfaceTarget {
+    /// A GUI Client that reported its window pinned; it receives
+    /// `CtrlEvent::TogglePinnedWindow`.
+    Window(CtrlClientId),
+    /// A pinned TUI panel; the Owner runs the toggle hook.
+    Panel,
 }
 
 struct CtrlClient {
@@ -148,6 +190,11 @@ struct CtrlClient {
     shows_named_queue: Option<NamedQueueId>,
     role: CtrlConnectionRole,
     swap_surface: Option<SwapSurface>,
+    /// The pinned state this connection last reported with
+    /// `CtrlCmd::ReportPinnedWindow` (add-gui-pin-window D12). It lives with
+    /// the connection, so it ends with it. It is not `swap_surface`: Pin swap
+    /// never reads it.
+    pinned_window_reported: bool,
 }
 
 pub(crate) type ClientRegistry = Arc<Mutex<CtrlClients>>;
@@ -261,6 +308,7 @@ impl CtrlClients {
             shows_named_queue: None,
             role,
             swap_surface,
+            pinned_window_reported: false,
         });
         if role == CtrlConnectionRole::Client && self.authority == AuthorityHolder::None {
             self.authority = AuthorityHolder::Ctrl;
@@ -305,6 +353,42 @@ impl CtrlClients {
                 client.transport == CtrlTransport::Local && client.swap_surface == Some(surface)
             })
             .map(|client| client.id)
+    }
+
+    /// Records the pinned state connection `id` reports. Only a peer that
+    /// advertised `pinned-window` at Hello may report it; a report from any
+    /// other peer is ignored and the stored fact stays as it was.
+    pub(crate) fn set_pinned_window_reported(&mut self, id: CtrlClientId, pinned: bool) {
+        if let Some(client) = self
+            .connection
+            .iter_mut()
+            .find(|client| client.id == id && client.capabilities.pinned_window.is_supported())
+        {
+            client.pinned_window_reported = pinned;
+        }
+    }
+
+    /// The newest attached `Client` that is a pinned surface of either kind
+    /// (add-gui-pin-window D12). A connection that reported its window pinned
+    /// is a GUI target. Otherwise a local connection with the
+    /// [`SwapSurface::Pinned`] surface is a TUI target. Pin swap still reads
+    /// only [`Self::newest_swap_client`].
+    pub(crate) fn newest_pinned_surface(&self) -> Option<PinnedSurfaceTarget> {
+        self.connection
+            .iter()
+            .rev()
+            .filter(|client| client.role == CtrlConnectionRole::Client)
+            .find_map(|client| {
+                if client.pinned_window_reported {
+                    Some(PinnedSurfaceTarget::Window(client.id))
+                } else if client.transport == CtrlTransport::Local
+                    && client.swap_surface == Some(SwapSurface::Pinned)
+                {
+                    Some(PinnedSurfaceTarget::Panel)
+                } else {
+                    None
+                }
+            })
     }
 
     pub(crate) fn remove(&mut self, id: CtrlClientId) {
@@ -702,5 +786,47 @@ mod tests {
             CtrlConnectionRole::OwnerAction,
         );
         assert_eq!(admin_only.attached_clients.load(), AttachedClients::None);
+    }
+
+    fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
+        let (tx, _rx) = mpsc::channel();
+        clients.connect_with_role(
+            tx,
+            CtrlTransport::Local,
+            false,
+            false,
+            PeerHelloCapabilities {
+                pinned_window: PinnedWindow::Supported,
+                ..PeerHelloCapabilities::default()
+            },
+            None,
+            CtrlConnectionRole::Client,
+        )
+    }
+
+    /// Contract: add-gui-pin-window D12 — the toggle reaches the newest
+    /// pinned surface of either kind, so the newer of a pinned GUI window and
+    /// a pinned TUI panel wins whichever attached last.
+    #[test]
+    fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
+        let mut clients = clients();
+        let window = connect_pinned_window(&mut clients);
+        clients.set_pinned_window_reported(window, true);
+        connect_surface(
+            &mut clients,
+            CtrlTransport::Local,
+            Some(SwapSurface::Pinned),
+        );
+        assert_eq!(
+            clients.newest_pinned_surface(),
+            Some(PinnedSurfaceTarget::Panel)
+        );
+
+        let newer_window = connect_pinned_window(&mut clients);
+        clients.set_pinned_window_reported(newer_window, true);
+        assert_eq!(
+            clients.newest_pinned_surface(),
+            Some(PinnedSurfaceTarget::Window(newer_window))
+        );
     }
 }

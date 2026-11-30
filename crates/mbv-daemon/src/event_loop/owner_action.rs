@@ -20,10 +20,8 @@ pub(super) fn run(daemon: &mut DaemonLoop, action: OwnerAction) -> Result<(), St
             let now = Instant::now();
             daemon.pin_swap.open(now)
         }
-        // Refused until the pinned-window capability lands: a CLI `--toggle`
-        // must report failure rather than claim it hid or showed a window.
-        OwnerAction::TogglePanel => {
-            Err("toggling the pinned window is not supported yet".to_string())
-        }
+        // The shared pinned-surface resolver (add-gui-pin-window D12): a CLI
+        // `--toggle` with no pinned mbv window is refused, not reported as done.
+        OwnerAction::TogglePanel => daemon.toggle_pinned_surface(),
     }
 }

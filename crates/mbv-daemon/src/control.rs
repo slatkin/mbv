@@ -426,8 +426,9 @@ fn dispatch_ctrl_command(
             let _ = ctx.merged_tx.send(DaemonEvent::Shutdown);
         }
         // `ApplyServiceSetup` runs on the packaged daemon's owner-admin
-        // path. `ReportPinnedWindow` is a documented no-op until a later
-        // add-gui-pin-window row records the pin fact; it changes no state.
+        // path. `ReportPinnedWindow` is recorded by the event loop before
+        // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
+        // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
         // The commands the event loop consumes before this dispatcher: the
         // swap machine takes its target's `SwapPrepared` (tray-pin-swap task

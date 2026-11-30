@@ -43,6 +43,17 @@ impl DaemonLoop {
         if let CtrlCmd::ApplyServiceSetup { kind, revision } = cmd {
             return self.handle_apply_service_setup(kind, revision, client_id, reply_tx);
         }
+        if let CtrlCmd::ReportPinnedWindow { pinned } = cmd {
+            // Records the pinned fact on this connection only (add-gui-pin-window
+            // D12); it is not `pinned-surface`, so Pin swap never reads it. A peer
+            // that did not advertise `pinned-window` is ignored: the registry keeps
+            // its stored fact and nothing is sent back.
+            self.ctrl_clients
+                .lock()
+                .unwrap()
+                .set_pinned_window_reported(client_id, pinned);
+            return EventOutcome::CONTINUE;
+        }
         if let CtrlCmd::RunOwnerAction(action) = cmd {
             // Owner actions run through the one owner-action handler
             // (tray-pin-swap design D7); the reply goes to this connection

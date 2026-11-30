@@ -68,6 +68,7 @@ fn ctrl_client_capabilities(
                     playback_output: info.supports_playback_output(),
                     emby_session_output: info.supports_emby_session_output(),
                     named_queues: crate::ctrl::NamedQueues::of(info.supports_named_queues()),
+                    pinned_window: crate::ctrl::PinnedWindow::of(info.supports_pinned_window()),
                     queue_transport: crate::ctrl::QueueTransport {
                         abs_episode: audiobookshelf.queue,
                         abs_book: audiobookshelf.book_queue,

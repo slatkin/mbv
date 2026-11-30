@@ -288,10 +288,13 @@ impl DaemonLoop {
             mbv_ctrl::TransportCommand::OwnerAction(action) => {
                 let _ = owner_action::run(self, action);
             }
-            // The pinned-panel toggle runs only while a pinned Client is
-            // attached (tray-panel-toggle design D1).
+            // The Tray's pinned toggle reaches the same resolver as the
+            // `toggle-panel` Owner action (add-gui-pin-window D12). The Tray
+            // path drops the result; a refusal is only logged.
             mbv_ctrl::TransportCommand::TogglePanel => {
-                self.toggle_pinned_panel();
+                if let Err(reason) = self.toggle_pinned_surface() {
+                    tracing::debug!(name: "daemon.panel_toggle.no_pinned_client", target: "panel_toggle", reason = %reason, "the pinned toggle does nothing");
+                }
             }
             mbv_ctrl::TransportCommand::Step(direction) => {
                 // The owner's one step rule (design D7): the same funnel the
@@ -307,21 +310,27 @@ impl DaemonLoop {
         self.handle_transport(mbv_ctrl::TransportCommand::Step(direction));
     }
 
-    /// Runs the pinned-panel toggle when a pinned Client is attached
-    /// (tray-panel-toggle design D1). With no pinned Client there is no
-    /// pinned panel, so the request does nothing and the Owner logs it.
-    fn toggle_pinned_panel(&mut self) {
-        let pinned = self
-            .ctrl_clients
-            .lock()
-            .unwrap()
-            .newest_swap_client(crate::ctrl::SwapSurface::Pinned)
-            .is_some();
-        if !pinned {
-            tracing::debug!(name: "daemon.panel_toggle.no_pinned_client", target: "panel_toggle", "no pinned client is attached; the pinned panel request does nothing");
-            return;
+    /// The one pinned-surface toggle (add-gui-pin-window D12), shared by the
+    /// `toggle-panel` Owner action and the Tray's `TogglePanel`. The newest
+    /// attached pinned surface of either kind is the target: a pinned GUI
+    /// window gets `TogglePinnedWindow`, and a pinned TUI panel runs the toggle
+    /// hook. With neither, the request is refused.
+    pub(super) fn toggle_pinned_surface(&mut self) -> Result<(), String> {
+        let target = self.ctrl_clients.lock().unwrap().newest_pinned_surface();
+        match target {
+            Some(crate::ctrl::PinnedSurfaceTarget::Window(client_id)) => {
+                self.ctrl_clients
+                    .lock()
+                    .unwrap()
+                    .send_to_client(client_id, &CtrlEvent::TogglePinnedWindow);
+                Ok(())
+            }
+            Some(crate::ctrl::PinnedSurfaceTarget::Panel) => {
+                (self.toggle_panel)();
+                Ok(())
+            }
+            None => Err("no pinned mbv window is open".to_string()),
         }
-        (self.toggle_panel)();
     }
 
     /// Broadcasts the canonical owner queue to every ctrl peer.
