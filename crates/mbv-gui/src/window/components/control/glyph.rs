@@ -224,6 +224,7 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
         GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Panel => rsx! { Pin { size, stroke_width: stroke, class } },
         GuiSettingsSection::Session => rsx! { Clock { size, stroke_width: stroke, class } },
         GuiSettingsSection::Library => rsx! { Library { size, stroke_width: stroke, class } },
         GuiSettingsSection::Queue => rsx! { ListOrdered { size, stroke_width: stroke, class } },

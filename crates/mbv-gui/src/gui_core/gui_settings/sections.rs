@@ -60,6 +60,7 @@ impl GuiCore {
             }
             GuiSettingsSection::Services
             | GuiSettingsSection::Display
+            | GuiSettingsSection::Panel
             | GuiSettingsSection::Session
             | GuiSettingsSection::Queue
             | GuiSettingsSection::Mpv

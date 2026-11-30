@@ -95,3 +95,38 @@ fn the_display_section_lists_only_system_notifications() {
         vec![SettingKey::SystemNotifications]
     );
 }
+
+/// The Panel section lists the nine all-clients Panel rows and hides the two
+/// `TuiOnly` width rows (`add-gui-pin-window` design D4).
+#[test]
+fn the_panel_section_lists_the_nine_all_clients_rows() {
+    assert_eq!(
+        GuiSettingsSection::Panel.shown_rows(),
+        vec![
+            SettingKey::PanelSide,
+            SettingKey::PanelReserve,
+            SettingKey::PanelGutterTop,
+            SettingKey::PanelGutterBottom,
+            SettingKey::PanelGutterLeft,
+            SettingKey::PanelGutterRight,
+            SettingKey::PanelAccent,
+            SettingKey::PanelAccentColor,
+            SettingKey::PanelAccentWidth,
+        ]
+    );
+}
+
+/// The sidebar lists Panel immediately after Display (the spec's sidebar
+/// order): the closed order places it there and it is shown.
+#[test]
+fn the_sidebar_lists_panel_immediately_after_display() {
+    let sections = GuiSettingsSection::shown_sections();
+    let display = sections
+        .iter()
+        .position(|section| *section == GuiSettingsSection::Display);
+
+    assert_eq!(
+        display.and_then(|index| sections.get(index + 1)),
+        Some(&GuiSettingsSection::Panel)
+    );
+}

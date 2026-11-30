@@ -29,7 +29,9 @@ pub use self::projection::{
 };
 
 use mbv_ui_model::context_menu::MultiSelectKind;
-use mbv_ui_model::settings::{SETTING_SECTIONS, SettingKey, SettingScope, SettingsDestination};
+use mbv_ui_model::settings::{
+    PANEL_SETTING_KEYS, SETTING_SECTIONS, SettingKey, SettingScope, SettingsDestination,
+};
 
 use crate::gui_core::GuiCore;
 
@@ -42,6 +44,7 @@ pub enum GuiSettingsSection {
     Services,
     Playback,
     Display,
+    Panel,
     Session,
     Library,
     Queue,
@@ -54,10 +57,11 @@ pub enum GuiSettingsSection {
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement).
-    pub const ALL: [GuiSettingsSection; 11] = [
+    pub const ALL: [GuiSettingsSection; 12] = [
         Self::Services,
         Self::Playback,
         Self::Display,
+        Self::Panel,
         Self::Session,
         Self::Library,
         Self::Queue,
@@ -70,7 +74,9 @@ impl GuiSettingsSection {
 
     /// The `SETTING_SECTIONS` entry the section draws its F2 rows from.
     /// `Sessions` carries no F2 rows: its content is the playback-target
-    /// chooser (design D3).
+    /// chooser (design D3). `Panel` carries none either: its `SETTING_SECTIONS`
+    /// entry is the TUI navigation key, so its rows come from
+    /// `PANEL_SETTING_KEYS` in `shown_rows`.
     fn setting_section(self) -> Option<&'static str> {
         match self {
             Self::Services => Some("Services"),
@@ -83,15 +89,22 @@ impl GuiSettingsSection {
             Self::Feeds => Some("Feeds"),
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
-            Self::Sessions => None,
+            Self::Panel | Self::Sessions => None,
         }
     }
 
     /// The F2 rows the section shows (design D4): the `SETTING_SECTIONS` rows
     /// of the section's name, filtered to the keys whose scope is
-    /// `AllClients`. Empty for `Sessions`.
+    /// `AllClients`. `Panel` shows the `PANEL_SETTING_KEYS` rows under the same
+    /// scope filter. Empty for `Sessions`.
     #[must_use]
     pub fn shown_rows(self) -> Vec<SettingKey> {
+        if self == Self::Panel {
+            return PANEL_SETTING_KEYS
+                .into_iter()
+                .filter(|key| key.scope() == SettingScope::AllClients)
+                .collect();
+        }
         let Some(name) = self.setting_section() else {
             return Vec::new();
         };
@@ -113,11 +126,7 @@ impl GuiSettingsSection {
     pub fn shown_sections() -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|section| {
-                section
-                    .setting_section()
-                    .is_none_or(|_| !section.shown_rows().is_empty())
-            })
+            .filter(|section| *section == Self::Sessions || !section.shown_rows().is_empty())
             .collect()
     }
 }
