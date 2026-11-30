@@ -25,6 +25,15 @@ impl App {
             .send_ctrl_cmd(CtrlCmd::SwapPrepared)
     }
 
+    /// Report the pinned-window state on the local Owner link (design D12 of
+    /// `add-gui-pin-window`): the suspended home link while attached to a peer,
+    /// else the current link while local. `false` when attached to a peer with
+    /// no home link, where no local Owner receives it.
+    pub fn report_pinned_window(&mut self, pinned: bool) -> bool {
+        self.local_owner_link()
+            .is_some_and(|owner| owner.send_ctrl_cmd(CtrlCmd::ReportPinnedWindow { pinned }))
+    }
+
     /// Hold the cover-paint size of the queue card as the geometry
     /// checkpoint. The card painter supplies the size it painted, and passes
     /// `measure` `false` for a paint through the dimmed backdrop's halfblock

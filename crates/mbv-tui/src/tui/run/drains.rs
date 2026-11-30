@@ -49,6 +49,9 @@ impl Model {
         match lifecycle {
             ClientLifecycle::SwapPrepare => self.prepare_pin_swap(&PinSwapLink::Home),
             ClientLifecycle::SwapQuit => self.quit_swapped_out(),
+            // The TUI never advertises `pinned-window`, so the Owner never
+            // sends this toggle to it. Documented no-op: it never reaches pinwin.
+            ClientLifecycle::TogglePinnedWindow => {}
         }
     }
 
@@ -66,6 +69,9 @@ impl Model {
                 match lifecycle {
                     ClientLifecycle::SwapPrepare => self.prepare_pin_swap(&PinSwapLink::Active),
                     ClientLifecycle::SwapQuit => self.quit_swapped_out(),
+                    // The TUI never advertises `pinned-window` (see the home
+                    // link above): documented no-op, never routed to pinwin.
+                    ClientLifecycle::TogglePinnedWindow => {}
                 }
                 false
             }

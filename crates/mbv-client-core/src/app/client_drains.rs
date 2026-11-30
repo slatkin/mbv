@@ -32,6 +32,9 @@ pub enum ClientLifecycle {
     SwapPrepare,
     /// The Owner asks this Client to quit because it has been swapped out.
     SwapQuit,
+    /// The Owner toggles this Client's pinned window. Only a Client that
+    /// advertised `pinned-window` receives it; the App never dispatches it.
+    TogglePinnedWindow,
 }
 
 impl ClientLifecycle {
@@ -43,6 +46,7 @@ impl ClientLifecycle {
         match event {
             PlayerEvent::SwapPrepare => Some(Self::SwapPrepare),
             PlayerEvent::SwapQuit => Some(Self::SwapQuit),
+            PlayerEvent::TogglePinnedWindow => Some(Self::TogglePinnedWindow),
             _ => None,
         }
     }

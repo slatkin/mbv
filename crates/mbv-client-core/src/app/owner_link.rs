@@ -167,7 +167,8 @@ pub fn attach_owner(
 
 /// The Hello claims one connection to `endpoint` makes, built from
 /// `capabilities` (design D6a of `decouple-client-core`). A Client that shows
-/// one queue entry at a time claims `named-queues` on its local Owner link.
+/// one queue entry at a time claims `named-queues` on its local Owner link,
+/// and one that reports its pinned window claims `pinned-window` there too.
 /// The Pin-swap claim follows this process's claimed Pin-swap participation
 /// (`pin_swap_hello`, claimed at start-up). Every Client presents the swap
 /// token it was started with, so an Owner Open launch of the GUI Client
@@ -181,9 +182,7 @@ pub(in crate::app) fn hello_claims(
         pin_swap: crate::app::pin::pin_swap_hello(),
         swap_token: crate::app::pin::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
-        // No Client claims `pinned-window` yet; the GUI claims it through core
-        // capabilities in a later add-gui-pin-window row.
-        pinned_window: false,
+        pinned_window: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
     }
 }
 

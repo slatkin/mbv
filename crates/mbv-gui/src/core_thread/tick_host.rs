@@ -269,10 +269,14 @@ impl ClientTickHost for CoreThread {
                 HomeEventDrain::Empty => break,
                 // The GUI Client never joins the Pin swap — its attach
                 // claims a GUI Client and so sends a plain Hello — so the
-                // lifecycle arms consume their event with no action.
+                // lifecycle arms consume their event with no action. The
+                // pinned-window toggle is consumed as a no-op until the
+                // window forwarding of add-gui-pin-window row 12.5 lands.
                 HomeEventDrain::Consumed
                 | HomeEventDrain::Client(
-                    ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit,
+                    ClientLifecycle::SwapPrepare
+                    | ClientLifecycle::SwapQuit
+                    | ClientLifecycle::TogglePinnedWindow,
                 ) => had_events = true,
             }
         }
@@ -285,8 +289,14 @@ impl ClientTickHost for CoreThread {
     fn drain_player_events(&mut self, input_received: &mut bool) -> bool {
         match self.core.app_mut().drain_player_event() {
             PlayerEventDrain::Empty => false,
-            // The GUI Client never joins the Pin swap (see the home drain).
-            PlayerEventDrain::Client(ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit) => {
+            // The GUI Client never joins the Pin swap (see the home drain). The
+            // pinned-window toggle is consumed as a no-op until row 12.5 forwards
+            // it to the window.
+            PlayerEventDrain::Client(
+                ClientLifecycle::SwapPrepare
+                | ClientLifecycle::SwapQuit
+                | ClientLifecycle::TogglePinnedWindow,
+            ) => {
                 *input_received = true;
                 false
             }

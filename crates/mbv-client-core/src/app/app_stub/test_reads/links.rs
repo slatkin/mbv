@@ -113,6 +113,22 @@ impl App {
         HOME_COMMANDS.with(took_swap_prepared)
     }
 
+    /// Whether the active connection has received a `ReportPinnedWindow` with
+    /// `pinned` since the last take, draining what it received.
+    #[cfg(any(test, feature = "test"))]
+    #[must_use]
+    pub fn took_pinned_window_report_on_active_for_test(&mut self, pinned: bool) -> bool {
+        ACTIVE_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
+    }
+
+    /// Whether the suspended home link has received a `ReportPinnedWindow` with
+    /// `pinned` since the last take, draining what it received.
+    #[cfg(any(test, feature = "test"))]
+    #[must_use]
+    pub fn took_pinned_window_report_on_home_for_test(&mut self, pinned: bool) -> bool {
+        HOME_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
+    }
+
     /// Suspend the home Player the `suspended_local` seam installed and
     /// deliver its Player events over `event_rx`, so a test drains one
     /// injected `PlayerEvent` inside a step: what the home link sends is the
@@ -272,6 +288,21 @@ fn took_swap_prepared(slot: &std::cell::RefCell<Option<mpsc::Receiver<CtrlCmd>>>
     receiver
         .try_iter()
         .any(|command| matches!(command, CtrlCmd::SwapPrepared))
+}
+
+/// Whether `slot`'s stub Player received a `ReportPinnedWindow` carrying
+/// `pinned` since the last take, draining what it received.
+fn took_pinned_window_report(
+    slot: &std::cell::RefCell<Option<mpsc::Receiver<CtrlCmd>>>,
+    pinned: bool,
+) -> bool {
+    let mut slot = slot.borrow_mut();
+    let Some(receiver) = slot.as_mut() else {
+        return false;
+    };
+    receiver.try_iter().any(
+        |command| matches!(command, CtrlCmd::ReportPinnedWindow { pinned: sent } if sent == pinned),
+    )
 }
 
 impl App {

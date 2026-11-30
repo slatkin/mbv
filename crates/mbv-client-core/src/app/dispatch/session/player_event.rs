@@ -90,9 +90,10 @@ impl App {
             | PlayerEvent::SwapPrepare
             | PlayerEvent::SwapQuit
             | PlayerEvent::PipePlaybackStatus(_)
-            // The pinned-window toggle is a Client fact the core drains in a
-            // later add-gui-pin-window row; until then it is a documented no-op.
-            // The TUI never advertises `pinned-window`, so it never receives it.
+            // The pinned-window toggle is a Client fact: both drains intercept it
+            // as `ClientLifecycle::TogglePinnedWindow` before this dispatch, so
+            // this arm only keeps the match exhaustive for direct dispatch. The
+            // TUI never advertises `pinned-window`, so it never receives it.
             | PlayerEvent::TogglePinnedWindow => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
