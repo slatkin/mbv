@@ -7,9 +7,9 @@
 
 ## 2. Panel
 
-- [ ] 2.1 Add a `stop` handler to `ControlRowHandles` and wire it with `press_act(... QueuePlaybackTargetId::Stop)` in `queue_playback_panel.rs`; verify it compiles.
-- [ ] 2.2 Paint the Stop `IconButton` (`Toolbar` look, `Danger` tone, `Muted` when `availability.stop` is false) directly after play/pause in `art_stage.rs`; verify `make checks PKG=mbv-gui` passes.
-- [ ] 2.3 Add one test that a press on the Stop target emits `PlaybackRequest::Stop` when available and nothing when unavailable (extend the existing `leaves.rs` press tests; name the contract: Stop intent and its gating); verify `make test PKG=mbv-gui` passes.
+- [x] 2.1 Add a `stop` handler to `ControlRowHandles` and wire it with `press_act(... QueuePlaybackTargetId::Stop)` in `queue_playback_panel.rs`; verify it compiles.
+- [x] 2.2 Paint the Stop `IconButton` (`Toolbar` look, `Danger` tone, `Muted` when `availability.stop` is false) directly after play/pause in `art_stage.rs`; verify `make checks PKG=mbv-gui` passes.
+- [x] 2.3 Add one test that a press on the Stop target emits `PlaybackRequest::Stop` when available and nothing when unavailable (extend the existing `leaves.rs` press tests; name the contract: Stop intent and its gating); verify `make test PKG=mbv-gui` passes.
 
 ## 3. Remote end-of-session check
 
