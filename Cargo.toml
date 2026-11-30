@@ -216,3 +216,18 @@ opt-level = 2
 
 [profile.dev.package.wgpu-hal]
 opt-level = 2
+
+# The pinned Blitz beta.6 crashes the window when a form control (every mbv
+# control paints a `<button>`) is inserted and dropped within one batch of
+# mutations: the mutator's flush looks the dropped node up and panics with
+# "invalid SlotMap key used" (`blitz-dom` form.rs). Upstream fixed it in
+# DioxusLabs/blitz#1298, but no published beta carries the fix, so the stack
+# resolves to the `slatkin/blitz` fork's `beta.6-flush-fix` rev: the beta.6
+# tag plus that one backport. The sibling crates patch alongside so the whole
+# graph unifies on one source. Drop this section once a published beta
+# carries the fix.
+[patch.crates-io]
+blitz-dom = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
+blitz-traits = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
+blitz-shell = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
+blitz-paint = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
