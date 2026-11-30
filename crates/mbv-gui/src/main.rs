@@ -13,7 +13,7 @@ use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
-use mbv_gui::window::launch::launch;
+use mbv_gui::window::launch::{create_event_loop, launch};
 use mimalloc::MiMalloc;
 
 #[global_allocator]
@@ -52,12 +52,16 @@ fn main() {
             let _ = events.unbounded_send(WindowEvent::Quit);
         }
     });
+    // The window's event loop (D4 step 6): created before the core thread
+    // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
+    // the roundtrip first.
+    let event_loop = create_event_loop();
     let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
     let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
-    launch(App, core.clone(), events, event_receiver, clock);
+    launch(App, event_loop, core.clone(), events, event_receiver, clock);
     // The window has closed. Close the core thread, then hold the process
     // until its exit teardown completes (D4): the run's shared teardown
     // persists its state, and the join would otherwise let the process exit

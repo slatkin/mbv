@@ -21,7 +21,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
-    BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig,
+    BlitzApplication, BlitzShellEvent, BlitzShellProxy, EventLoop, View, WindowConfig,
     create_default_event_loop,
 };
 use blitz_traits::net::NetProvider;
@@ -392,8 +392,17 @@ impl MbvApplication {
     }
 }
 
-/// Open the window and run its event loop until the window closes (D5). `app`
-/// is the root component, `core` is the core thread's channel (D4), and
+/// Create the window's event loop (D4 step 6). The window creates it before the
+/// core thread spawns: winit removes `WAYLAND_SOCKET`, and the proxy thread
+/// answers the roundtrip.
+#[must_use]
+pub fn create_event_loop() -> EventLoop {
+    create_default_event_loop()
+}
+
+/// Open the window on `event_loop` and run it until the window closes (D5).
+/// `app` is the root component, `event_loop` comes from [`create_event_loop`],
+/// `core` is the core thread's channel (D4), and
 /// `events` with `event_receiver` are the window channel's two ends: every
 /// producer pushes through the sender, and the root drains the receiver.
 ///
@@ -403,12 +412,12 @@ impl MbvApplication {
 /// for example a host with no GPU, gap G14).
 pub fn launch(
     app: fn() -> Element,
+    event_loop: EventLoop,
     core: Sender<CoreInput>,
     events: WindowEventSender,
     event_receiver: UnboundedReceiver<WindowEvent>,
     clock: Arc<dyn Clock>,
 ) {
-    let event_loop = create_default_event_loop();
     let winit_proxy = event_loop.create_proxy();
     let (proxy, event_queue) = BlitzShellProxy::new(winit_proxy);
 
