@@ -17,4 +17,4 @@
 
 ## 4. Docs
 
-- [ ] 4.1 Run `make format` and `make check-code-file-lines`; verify both are clean.
+- [x] 4.1 Run `make format` and `make check-code-file-lines`; verify both are clean.
