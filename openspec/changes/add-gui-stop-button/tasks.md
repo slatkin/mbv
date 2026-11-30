@@ -13,7 +13,7 @@
 
 ## 3. Remote end-of-session check
 
-- [ ] 3.1 Read the Emby Session and Cast stop paths in the Owner and confirm `Player::stop` ends the remote session; record the finding in design.md D6, and verify by a cited code path. A defect found is fixed in this task.
+- [x] 3.1 Read the Emby Session and Cast stop paths in the Owner and confirm `Player::stop` ends the remote session; record the finding in design.md D6, and verify by a cited code path. A defect found is fixed in this task.
 
 ## 4. Docs
 
