@@ -12,6 +12,8 @@ Services supported: Emby, Audiobookshelf, media RSS feeds.
 
 It requires mpv, obviously.
 
+The `mbv` binary is distributed under GPL-3.0-or-later because it links pinwin.
+
 ![mbv GUI client](assets/screenshot-gui.png)
 
 ![mbv GUI client with the queue collapsed](assets/screenshot-gui-narrow.png)
