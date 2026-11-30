@@ -23,6 +23,10 @@ pub struct GuiPanelWidths {
     /// `None` at its default.
     #[serde(default)]
     pub list: Option<u32>,
+    /// The full-view width in CSS pixels, `None` at its default. An older file
+    /// without the field loads as `None`.
+    #[serde(default)]
+    pub full_view: Option<u32>,
 }
 
 /// The state-directory file the widths persist under (D14), beside the GUI

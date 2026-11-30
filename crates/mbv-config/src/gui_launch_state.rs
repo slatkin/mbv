@@ -52,6 +52,10 @@ pub struct GuiLaunchState {
     /// and each destination opens on its own default sort.
     #[serde(default)]
     pub sorts: Vec<GuiLaunchListSort>,
+    /// Whether the GUI window was pinned at exit. An older file without the
+    /// field loads as unpinned.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 /// The three views a GUI Shows destination can show (gui-collection-dropdown
@@ -184,6 +188,7 @@ pub fn first_launch() -> GuiLaunchState {
         collections: Vec::new(),
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     }
 }
 

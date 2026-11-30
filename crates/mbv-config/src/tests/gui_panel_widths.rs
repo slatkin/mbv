@@ -12,6 +12,7 @@ fn both_dragged() -> GuiPanelWidths {
     GuiPanelWidths {
         queue: Some(500),
         list: Some(420),
+        full_view: Some(960),
     }
 }
 
@@ -24,6 +25,24 @@ fn gui_panel_widths_round_trips_a_dragged_width() {
     save_gui_panel_widths_at(&path, &widths);
 
     assert_eq!(load_gui_panel_widths_at(&path), widths);
+}
+
+/// An earlier build wrote no full-view width: the file still loads with its
+/// saved columns, and the full-view width reads as its default (design D10).
+#[test]
+fn gui_panel_widths_without_full_view_loads_the_default() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui-panel-widths.toml");
+    std::fs::write(&path, "queue = 500\nlist = 420\n").unwrap();
+
+    assert_eq!(
+        load_gui_panel_widths_at(&path),
+        GuiPanelWidths {
+            queue: Some(500),
+            list: Some(420),
+            full_view: None,
+        }
+    );
 }
 
 #[test]
