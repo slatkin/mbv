@@ -1,8 +1,8 @@
 //! The GUI side of the panel host seam (design D2, D3). The pin logic calls
 //! only `PanelHost`: the control methods, the panel's options, and the refusal
-//! type. The pinwin adapter that implements the trait lands in task group 9.
-//! Until then `main.rs` passes `PinAvailability::Unavailable`, which hides the
-//! Pin control.
+//! type. `pinwin_host::PinwinHost` implements the trait. `main.rs` passes
+//! `PinAvailability::Unavailable` when no host starts, which hides the Pin
+//! control.
 
 use std::fmt;
 
