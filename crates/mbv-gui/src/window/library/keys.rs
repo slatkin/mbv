@@ -223,12 +223,10 @@ fn route_search_key(
     search: Option<&GuiListFrame>,
 ) -> KeyOutcome {
     match key.key.as_str() {
+        // The close collapses the Search control to its icon with the search
+        // (`close_library_search`, user request 2026-11-30).
         "Escape" => {
             state.close_library_search();
-            // The collapsed control's panel closes with the search (user
-            // request 2026-11-19): the guard inside makes it a no-op while
-            // the field paints inline.
-            state.close_search_panel();
             KeyOutcome::Handled
         }
         "ArrowDown" => {
@@ -259,13 +257,13 @@ fn route_search_key(
 /// keybinds. Only one element holds DOM focus, so the order against the field
 /// the Panel routes is safe.
 ///
-/// The chord arms the field only while a mounted element paints it: the control
-/// mounts it while it paints the field — inline, or inside its collapsed panel
-/// — so a collapsed-and-closed control holds no field, and the chord opens the
-/// panel instead: the field the panel paints mounts and takes the keyboard the
-/// next frame (user request 2026-11-19). It runs before the open-field checks —
-/// even while the filter holds the keyboard, where the DOM focus move closes the
-/// filter the way any other focus move does.
+/// The chord expands the Search control and arms its field (user request
+/// 2026-11-30): the expansion mounts the field on the next frame, and the armed
+/// focus fact moves DOM focus into it then. A collapsed control paints the icon
+/// alone, so it holds no field until the chord or the icon's press expands it.
+/// The chord runs before the open-field checks, even while the filter holds the
+/// keyboard, where the DOM focus move closes the filter the way any other focus
+/// move does.
 ///
 /// `None` while neither the chord nor a focused field answers the key, so the
 /// rest of the routing does.
@@ -280,16 +278,13 @@ pub(crate) fn route_search_hold_key(
         && !key.modifiers.shift_key
         && matches!(key.key.as_str(), "k" | "K")
     {
-        // The chord opens the collapsed panel first (user request 2026-11-19):
-        // the field the panel paints mounts and takes the keyboard the next
-        // frame. The call is unconditional — an open while the field paints
-        // inline, or while the panel is already open, is `open_search_panel`'s
-        // own no-op.
-        state.open_search_panel();
-        if state.search_field_mounted() {
-            state.focus_search_field();
-            return Some(KeyOutcome::Handled);
-        }
+        // The chord expands the Search control and arms its field (user request
+        // 2026-11-30). Both calls are unconditional: an expand while already
+        // expanded is `expand_search`'s own no-op, and the armed focus fact
+        // follows into DOM focus when the field mounts on the next frame.
+        state.expand_search();
+        state.focus_search_field();
+        return Some(KeyOutcome::Handled);
     }
     // (2) The focused Search field takes the keys: its hold on the keyboard is
     // DOM focus, which no panel key runs while it types (the key-leak rule),

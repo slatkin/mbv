@@ -1,17 +1,19 @@
-//! The Library's Search control (user request 2026-11-19): the global search
-//! field at the top bar's right end, moved back out of the Library Status bar.
-//! The bar's measure decides between the two forms: wide enough, the field
-//! paints inline; too narrow, the control paints the
-//! Search icon whose press opens a dropdown panel that carries the same field
-//! and results. The results open downward — the bar sits at the window's
-//! top edge — and the collapsed panel's own surface stops the outside-press
-//! rule that closes it.
+//! The Library's Search control (user request 2026-11-19, expanded inline by
+//! user request 2026-11-30): the global search field at the top bar's right
+//! end, moved back out of the Library Status bar. The control paints a Search
+//! icon at rest, at every window width. A press on the icon, or the `Ctrl+K`
+//! chord, expands the field inline in the bar and focuses it. The expansion
+//! collapses back to the icon on Esc, on a result activation, or on a blur
+//! while the query is empty; a blur with a non-empty query keeps it open. The
+//! results open downward under the control — the bar sits at the window's top
+//! edge.
 //!
 //! The field's mount, focus, and highlight facts are the store's
-//! (`window/library/search.rs`); the control mounts the field while it paints
-//! it, in either form, and retracts the facts when it stops painting it — so
-//! the collapsed-and-closed control arms no keyboard, and the key router's
-//! `Ctrl+K` gate stays honest.
+//! (`window/library/search.rs`), and the expansion is the store's
+//! `search_expanded` fact (`window/library/state.rs`). The control mounts the
+//! field while it paints it and retracts the facts when it stops painting it —
+//! so the collapsed control arms no keyboard, and the key router's `Ctrl+K` gate
+//! stays honest.
 //!
 //! The field itself is FIELD BASE's (`gui-component-architecture` task 4.8): this
 //! control names the Search look, hands the field the store's writes and its
@@ -36,35 +38,23 @@ use crate::window::sections::SectionRef;
 #[cfg(test)]
 mod tests;
 
-/// The props of the Search control: the bar's collapse decision.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub struct LibrarySearchControlProps {
-    /// The top bar's collapse decision (user request 2026-11-19): `true`
-    /// paints the icon-and-panel form, `false` the inline field.
-    pub collapsed: bool,
-}
-
-/// The Library Search control.
+/// The Library Search control: the Search icon while collapsed, the inline
+/// field and its results while expanded.
 #[component]
-pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
+pub fn LibrarySearchControl() -> Element {
     let library = consume_context::<LibraryState>();
 
     // The field's mount fact (design D3, step 3): the key router arms and
-    // routes the field only while the control paints it — inline, or inside
-    // the collapsed panel. The effect re-runs when the collapse or the panel
-    // fact changes, so a collapse that hides the field retracts the facts
-    // with it, and the teardown retracts them when the bar unmounts. The
-    // reads subscribe to the ui store (`read`, never `peek`: the effect
-    // must re-run on its facts) and never touch the search state the mount
+    // routes the field only while the control paints it. The effect re-runs
+    // when the expansion changes, so a collapse that hides the field retracts
+    // the facts with it, and the teardown retracts them when the bar unmounts.
+    // The read subscribes to the ui store (`read`, never `peek`: the effect
+    // must re-run on its fact) and never touches the search state the mount
     // writes, so the effect cannot loop on its own write.
     let mount_library = library.clone();
     use_effect(move || {
-        let (collapsed, panel_open) = {
-            let ui = mount_library.ui.read();
-            (ui.search_control.collapsed, ui.search_control.panel_open)
-        };
-        let painted = !collapsed || panel_open;
-        if painted {
+        let expanded = mount_library.ui.read().search_expanded;
+        if expanded {
             mount_library.mount_search_field();
         } else {
             mount_library.unmount_search_field();
@@ -73,11 +63,10 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
     let drop_library = library.clone();
     use_drop(move || drop_library.unmount_search_field());
 
-    // The field follows the focus fact into DOM focus and out of it (design
-    // D3, step 2): `Ctrl+K` arms the fact in the key router, and a press
-    // elsewhere retracts it through this same element's blur event. The
-    // effect that reads the fact is FIELD BASE's; the control reads it to name
-    // the field's open state.
+    // The field follows the focus fact into DOM focus and out of it (design D3,
+    // step 2): the icon's press and `Ctrl+K` arm the fact, and a press elsewhere
+    // retracts it through this same element's blur event. The effect that reads
+    // the fact is FIELD BASE's.
 
     // A results frame keeps the held highlight by id (design D9): a first
     // landing and an id a new frame no longer carries — a new query's rows,
@@ -132,87 +121,59 @@ pub fn LibrarySearchControl(props: LibrarySearchControlProps) -> Element {
         pick_lists.select(&frame.id, held.map(GuiRowKey::new));
     });
 
-    let toggle_library = library.clone();
+    // The expansion is read through a subscribed read (`peek` would arm no
+    // re-render): the render paints the icon or the field on it.
+    let expanded = library.ui.read().search_expanded;
+    let field = expanded.then(|| paint_search_box(list, &library, &query));
+    let expand_library = library.clone();
 
-    let field = paint_search_box(list, &library, &query);
-
-    // The collapsed panel's open fact: the render reads it through a
-    // subscribed read (`peek` would arm no re-render).
-    let panel_open = library.ui.read().search_control.panel_open;
-    // Both forms paint the one wrapper (design D9): the collapsed form hangs
-    // the icon and panel off it and is the control's own surface — a press
-    // inside it stops the outside-press rule, so typing into the field and
-    // pressing a row act on the control instead of closing it — while the
-    // inline form holds no panel, so its presses stay outside-presses.
+    // The one wrapper (design D9) holds the field inline, or the icon alone. The
+    // expanded field's width is definite as well as its flex basis: a flex basis
+    // alone sizes the item but leaves the bar's trailing group with the field's
+    // intrinsic (text) width, so the group runs wider than its slots and the
+    // Settings control stops short of the bar's right edge. The width is the
+    // intrinsic size the group reads, and the shrink still lets the field give
+    // way. The results dropdown anchors to this wrapper.
     rsx! {
         div {
             class: "relative flex flex-none items-center",
-            onpointerdown: move |event: PointerEvent| {
-                if props.collapsed {
-                    event.stop_propagation();
-                }
-            },
-            "data-library-search": (!props.collapsed).then_some(""),
-            // The inline field's width is definite as well as its flex basis:
-            // a flex basis alone sizes the item but leaves the bar's trailing
-            // group with the field's intrinsic (text) width, so the group runs
-            // wider than its slots and the Settings control stops short of the
-            // bar's right edge. The width is the intrinsic size the group
-            // reads, and the shrink still lets the field give way.
-            style: if props.collapsed {
-                ""
-            } else {
+            "data-library-search": expanded.then_some(""),
+            style: if expanded {
                 "flex: 0 1 220px; width: 220px; min-width: 0;"
+            } else {
+                ""
             },
-            if props.collapsed {
+            if let Some(field) = field {
+                {field}
+            } else {
                 IconButton {
                     glyph: ControlGlyph::Search,
                     label: "Search".to_owned(),
                     look: IconButtonLook::TopBar,
-                    attrs: vec![
-                        Attribute::new("aria-haspopup", "menu", None, false),
-                        Attribute::new(
-                            "aria-expanded",
-                            if panel_open { "true" } else { "false" },
-                            None,
-                            false,
-                        ),
-                        Attribute::new("data-library-search-control", "", None, false),
-                    ],
-                    onpress: move |()| toggle_library.toggle_search_panel(),
+                    attrs: vec![Attribute::new("data-library-search-control", "", None, false)],
+                    onpress: move |()| {
+                        expand_library.expand_search();
+                        expand_library.focus_search_field();
+                    },
                 }
-                if panel_open {
-                    // The collapsed control's panel: the same field and
-                    // results in the Library panel card's look, anchored under
-                    // the icon. The results open downward with the card.
-                    div {
-                        class: "absolute z-20 flex flex-col",
-                        style: "top: calc(100% + 4px); right: 0; width: 280px; z-index: 35; {SEARCH_CARD_STYLE} padding: 6px;",
-                        "data-library-search-panel": "",
-                        {field}
-                    }
-                }
-            } else {
-                {field}
             }
         }
     }
 }
 
-/// The results card's height cap, in logical pixels: the height the results
+/// The results dropdown's height cap, in logical pixels: the height the results
 /// dropdown capped its scroller at before LIBRARY LIST painted the rows (task
 /// 6.4c). A longer list scrolls inside the card.
 const RESULTS_MAX_HEIGHT_PX: f32 = 320.0;
 
-/// The card the Search dropdowns paint in: the Library panel card look the
-/// collapsed panel and the results list share.
+/// The card the Search results paint in: the Library panel card look the
+/// results list shares.
 const SEARCH_CARD_STYLE: &str = "background: var(--canvas-library-panel); border: 1px solid var(--canvas-border); border-radius: 6px;";
 
-/// The field, its results dropdown the frame carries (design D9): the markup
-/// both forms paint. The field is FIELD BASE's Search look; the results sit
-/// beside it and anchor to the consumer's own positioned box, which is the
-/// control's wrapper inline and the collapsed panel's card. The handlers clone
-/// their own state handles (D4), as every call site does.
+/// The field and its results dropdown the frame carries (design D9): the markup
+/// the expanded control paints. The field is FIELD BASE's Search look; the
+/// results sit beside it and anchor to the control's own positioned wrapper.
+/// The handlers clone their own state handles (D4), as every call site does.
 fn paint_search_box(
     list: Option<&SectionRef<GuiListFrame>>,
     library: &LibraryState,

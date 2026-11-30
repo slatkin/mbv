@@ -12,9 +12,14 @@ use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
+use rstest::rstest;
+
+use crate::bridge::frame::list::GuiListId;
+use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
+use crate::window::library::keys::route_search_hold_key;
 use crate::window::library::search::initial_library_search;
 use crate::window::library::state::LibraryState;
 use crate::window::sections::Sections;
@@ -233,4 +238,84 @@ fn a_field_blur_retracts_the_keyboard_without_closing_anything() {
         ["focused=false mounted=true query=\"bat\" highlight=Some(\"r1\")"]
     );
     assert_eq!(commands(&rx), []);
+}
+
+/// The `Ctrl+K` keydown the chord routes.
+fn ctrl_k() -> DomKey {
+    DomKey {
+        key: "k".to_owned(),
+        code: "KeyK".to_owned(),
+        meta_key: false,
+        repeat: false,
+        modifiers: DomModifiers {
+            shift_key: false,
+            ctrl_key: true,
+            alt_key: false,
+        },
+    }
+}
+
+/// `Ctrl+K` expands the Search control and arms its field (user request
+/// 2026-11-30): the chord is handled, and both facts hold before the field
+/// mounts on the next frame.
+#[test]
+fn ctrl_k_expands_the_control_and_arms_the_field() {
+    let (facts, _rx, _clock) = run(|state, _clock, facts| {
+        let handled = route_search_hold_key(&ctrl_k(), &Sections::new(), state).is_some();
+        note(
+            facts,
+            &format!(
+                "handled={handled} expanded={} focused={}",
+                state.search_expanded(),
+                state.search_field_focused()
+            ),
+        );
+    });
+    assert_eq!(facts, ["handled=true expanded=true focused=true"]);
+}
+
+/// A blur collapses the expansion only while the query is empty (user request
+/// 2026-11-30): an empty field has no search to keep, and a held query keeps
+/// the expansion open as the search context.
+#[rstest]
+#[case::empty_query("", false)]
+#[case::held_query("bat", true)]
+fn a_blur_keeps_the_expansion_only_while_the_query_is_held(
+    #[case] query: &str,
+    #[case] expanded: bool,
+) {
+    let query = query.to_owned();
+    let (facts, _rx, _clock) = run(move |state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.set_search_query(query.clone());
+        state.blur_search_field();
+        note(facts, &format!("expanded={}", state.search_expanded()));
+    });
+    assert_eq!(facts, [format!("expanded={expanded}")]);
+}
+
+/// Esc collapses the expansion with the field (user request 2026-11-30).
+#[test]
+fn esc_collapses_the_expansion_with_the_field() {
+    let (facts, _rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.focus_search_field();
+        state.close_library_search();
+        note(facts, &format!("expanded={}", state.search_expanded()));
+    });
+    assert_eq!(facts, ["expanded=false"]);
+}
+
+/// A result activation collapses the expansion to the icon (user request
+/// 2026-11-30).
+#[test]
+fn activating_a_result_collapses_the_expansion() {
+    let (facts, _rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.activate_search_row(&GuiListId::new("search"), "r1");
+        note(facts, &format!("expanded={}", state.search_expanded()));
+    });
+    assert_eq!(facts, ["expanded=false"]);
 }

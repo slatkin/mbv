@@ -6,9 +6,9 @@
 //! side padding, its top border, and its list-column fill.
 //!
 //! No Search field paints here (user request 2026-11-19): the top bar paints
-//! it at its right end, as `LibrarySearchControl` — inline while the bar has
-//! room, and otherwise as an icon whose press opens a panel that carries the
-//! same field, hint, and results. That control owns the field's mount, its
+//! it at its right end, as `LibrarySearchControl` — a Search icon at rest,
+//! which its press expands into the field, hint, and results (user request
+//! 2026-11-30). That control owns the field's mount, its
 //! keyboard hold, and its results dropdown; see
 //! [`crate::window::components::library_search_control`] and
 //! [`crate::window::library::search`]. The keys that act on the results route

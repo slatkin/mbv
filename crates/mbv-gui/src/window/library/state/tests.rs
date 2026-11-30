@@ -78,20 +78,21 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 
 /// Issue 1028: one close point. A popover that joins `close_popovers` is
 /// closed by the root press and by a destination change, so none can stick.
+/// The Search control is no popover: the same close leaves an expansion open
+/// (user request 2026-11-30).
 #[test]
-fn close_popovers_closes_the_destination_dropdown_and_the_search_panel() {
+fn close_popovers_closes_the_destination_dropdown_and_keeps_the_search_expanded() {
     let (facts, _rx) = run(|state, facts| {
-        state.set_search_collapsed(true);
         state.toggle_destinations_dropdown();
-        state.open_search_panel();
+        state.expand_search();
         state.close_popovers();
         let ui = state.ui.peek();
         let mut facts = facts.lock().expect("facts");
         facts.push(format!("destinations={:?}", ui.destinations));
-        facts.push(format!("search_panel={}", ui.search_control.panel_open));
+        facts.push(format!("search_expanded={}", ui.search_expanded));
     });
     assert_eq!(
         facts,
-        ["destinations=DropdownState(None)", "search_panel=false"]
+        ["destinations=DropdownState(None)", "search_expanded=true"]
     );
 }

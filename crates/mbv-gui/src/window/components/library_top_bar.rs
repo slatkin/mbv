@@ -23,9 +23,8 @@
 //!
 //! The Search control sits at the bar's right end, before the Settings
 //! control (user request 2026-11-19): the route out of the Library Status
-//! bar, responsive to the bar's measured width — wide enough it paints the
-//! field inline, too narrow it paints the Search icon whose panel carries
-//! the field. The Pin control sits at the bar's trailing edge while it shows,
+//! bar. It paints a Search icon at rest, and the field inline in the bar once
+//! a press or `Ctrl+K` expands it (user request 2026-11-30). The Pin control sits at the bar's trailing edge while it shows,
 //! with the Settings control just inside it (user request 2026-11-30); the
 //! Pin press sends the re-dock request, and a Settings press opens the
 //! Settings screen at Services, so the pointer has its own way into the
@@ -49,14 +48,13 @@ use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSearch, BarSlot, BarTab, BarTabsProps,
+    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::launch::RedockEvent;
-use crate::window::layout::width_resize;
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::redock_options;
@@ -64,20 +62,6 @@ use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
-
-/// The bar width under which the Search control paints the icon-and-panel
-/// form (user request 2026-11-19): the bar's fixed controls alone — the Home
-/// and Playlists icons, the tab strip's minimum, the Settings control, and
-/// the paddings — leave less than this for the inline field beside them. A
-/// width of zero is a bar the layout has not measured yet, which paints the
-/// inline form: the first measure runs with the bar's real width.
-const SEARCH_COLLAPSE_BAR_WIDTH_PX: f32 = 560.0;
-
-/// Whether a bar of `width` paints the Search control collapsed. An unmeasured
-/// bar (zero width) paints the inline form.
-fn is_collapsed(width: f32) -> bool {
-    width > 0.0 && width < SEARCH_COLLAPSE_BAR_WIDTH_PX
-}
 
 /// A header press the root answers (design D7 *Header*, D8). A destination
 /// control names its position; the Playlists icon names its screen's state
@@ -338,20 +322,6 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinI
 pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let library = consume_context::<LibraryState>();
 
-    // The bar's own measured width: the Search control's collapse decision
-    // reads it (user request 2026-11-19), and the band's `onresize` handler
-    // writes it, as the tab strip's slot writes its own.
-    let bar_width = use_signal(|| 0.0_f32);
-    let bar_resize = width_resize(bar_width);
-    // The collapse decision (user request 2026-11-19): the prop and the store
-    // both take it from `is_collapsed`. The store carries it so the key
-    // router's `Ctrl+K` can open the collapsed control's panel; the effect
-    // re-runs on every measured width, and a store write the fact already
-    // holds changes nothing.
-    let collapsed = is_collapsed(bar_width.cloned());
-    let collapse_library = library.clone();
-    use_effect(move || collapse_library.set_search_collapsed(is_collapsed(bar_width.cloned())));
-
     // The lead's two routes, each pressing its own destination or screen.
     let home_library = library.clone();
     let home_opened = props.on_destination_opened;
@@ -412,9 +382,9 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     };
 
     // The Search control, before the Settings control at the bar's right end
-    // (user request 2026-11-19): the responsive field-or-icon form. The
-    // control reads the Search section itself.
-    let search = BarSlot::Search(BarSearch { collapsed });
+    // (user request 2026-11-19): the icon at rest, the field once expanded
+    // (user request 2026-11-30). The control reads the Search section itself.
+    let search = BarSlot::Search;
     // The Pin control shows only with a panel host in context (design D7). The
     // tests' header has none, so the lookups stay optional.
     let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
@@ -457,7 +427,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             lead: vec![home, playlists],
             title,
             trail,
-            onresize: Some(Callback::new(bar_resize)),
             attrs: vec![
                 Attribute::new("aria-label", "Libraries", None, false),
                 Attribute::new("role", "navigation", None, false),
