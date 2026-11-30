@@ -151,15 +151,37 @@ fn a_new_ui_reset_epoch_resets_both_widths() {
     );
     store.drag_queue_width(500.0, 1600.0);
     store.drag_list_width(500.0, 1200.0);
+    store.drag_full_view_width(960.0);
+    assert_eq!(fixture.saved().last().and_then(|w| w.full_view), Some(960));
 
     assert!(store.note_ui_reset_epoch(12));
     assert_eq!(store.dragged(), DraggedWidths::default());
+    assert_eq!(store.full_view(), None);
     assert_eq!(fixture.saved().last(), Some(&GuiPanelWidths::default()));
 
     // A frame carrying the same epoch resets nothing.
     store.drag_queue_width(500.0, 1600.0);
     assert!(!store.note_ui_reset_epoch(12));
     assert_eq!(store.dragged().queue, Some(500.0));
+}
+
+/// Design D8: a pinned Queue drag clamps to the Queue panel's
+/// 400..800 px with no container room, so a pinned Queue view is not capped at
+/// the 400 px a docked drag keeps.
+#[rstest]
+#[case::below_the_canvas_width(300.0, 400.0)]
+#[case::inside_the_range(640.0, 640.0)]
+#[case::above_the_cap(1000.0, 800.0)]
+fn a_pinned_queue_drag_clamps_to_the_queue_panel_range(
+    #[case] dragged_width: f32,
+    #[case] expected: f32,
+) {
+    let fixture = built_store(GuiPanelWidths::default());
+    let mut store = fixture.store.clone();
+
+    store.drag_pinned_queue_width(dragged_width);
+
+    assert_eq!(store.dragged().queue, Some(expected));
 }
 
 /// Contract 10 (the live resize jerk of `e978b31aa`, D9): the size the launch

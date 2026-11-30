@@ -127,6 +127,9 @@ pub fn panel_widths(
 pub struct PanelWidthsStore {
     queue: Signal<Option<f32>>,
     list: Signal<Option<f32>>,
+    /// The Full view's pinned width (design D6), `None` at its default. It is
+    /// read through `pin::state::full_view_width`, which clamps it.
+    full_view: Signal<Option<f32>>,
     /// The `ui_reset_epoch` the window last saw (the `gui-settings-screen`
     /// design's reset counter): the first frame seeds it, and a change resets
     /// the widths.
@@ -139,6 +142,7 @@ impl std::fmt::Debug for PanelWidthsStore {
         f.debug_struct("PanelWidthsStore")
             .field("queue", &self.queue.peek().clone())
             .field("list", &self.list.peek().clone())
+            .field("full_view", &self.full_view.peek().clone())
             .field(
                 "last_ui_reset_epoch",
                 &self.last_ui_reset_epoch.peek().clone(),
@@ -159,6 +163,11 @@ impl PanelWidthsStore {
                     .map(|width| f32_from_f64(f64::from(width))),
             ),
             list: Signal::new(from_launch.list.map(|width| f32_from_f64(f64::from(width)))),
+            full_view: Signal::new(
+                from_launch
+                    .full_view
+                    .map(|width| f32_from_f64(f64::from(width))),
+            ),
             last_ui_reset_epoch: Signal::new(None),
             saver: write_widths,
         }
@@ -188,6 +197,32 @@ impl PanelWidthsStore {
         self.save();
     }
 
+    /// The Full view's pinned width the session holds, `None` at its default.
+    #[must_use]
+    pub fn full_view(&self) -> Option<f32> {
+        self.full_view.cloned()
+    }
+
+    /// A drag on the Queue view's pinned edge handle (D8): the width clamps to
+    /// the Queue panel's 400..800 px with no container room, because the
+    /// pinned Queue view has no Library column to leave room for. Saved (D14).
+    pub fn drag_pinned_queue_width(&mut self, width: f32) {
+        self.queue.set(Some(
+            width
+                .round()
+                .clamp(QUEUE_PANEL_WIDTH_PX, QUEUE_PANEL_MAX_WIDTH_PX),
+        ));
+        self.save();
+    }
+
+    /// A drag on the Full view's pinned edge handle (D8): the width is held
+    /// and saved. The clamp to the Queue floor and the host output is applied
+    /// where the width is read (`pin::state::full_view_width`, D6).
+    pub fn drag_full_view_width(&mut self, width: f32) {
+        self.full_view.set(Some(width.round()));
+        self.save();
+    }
+
     /// A double-click on the Queue panel's divider: the canvas width again.
     pub fn reset_queue_width(&mut self) {
         self.queue.set(None);
@@ -206,6 +241,7 @@ impl PanelWidthsStore {
     pub fn reset_panel_widths(&mut self) {
         self.queue.set(None);
         self.list.set(None);
+        self.full_view.set(None);
         self.save();
     }
 
@@ -237,7 +273,7 @@ impl PanelWidthsStore {
         let widths = GuiPanelWidths {
             queue: saved_width(self.queue.cloned()),
             list: saved_width(self.list.cloned()),
-            full_view: None,
+            full_view: saved_width(self.full_view.cloned()),
         };
         (self.saver)(&widths);
     }
