@@ -2,8 +2,8 @@
 
 ## 1. Control layer
 
-- [ ] 1.1 Add a `Stop` glyph to `ControlGlyph` in `crates/mbv-gui/src/window/components/control/glyph.rs`; verify `make checks PKG=mbv-gui` compiles.
-- [ ] 1.2 Add an `IconButtonTone::Danger` (red theme role) in `control/icon_button.rs` and its stylesheet rule; verify the stylesheet regeneration step in `crates/mbv-gui/AGENTS.md` runs clean and `make checks PKG=mbv-gui` passes.
+- [x] 1.1 Add a `Stop` glyph to `ControlGlyph` in `crates/mbv-gui/src/window/components/control/glyph.rs`; verify `make checks PKG=mbv-gui` compiles.
+- [x] 1.2 Add an `IconButtonTone::Danger` (red theme role) in `control/icon_button.rs` and its stylesheet rule; verify the stylesheet regeneration step in `crates/mbv-gui/AGENTS.md` runs clean and `make checks PKG=mbv-gui` passes.
 
 ## 2. Panel
 
