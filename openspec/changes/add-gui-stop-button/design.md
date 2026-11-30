@@ -41,9 +41,21 @@ user asked for "next to the play/pause button". It goes in the row's leading clu
 like the other handlers. Availability gating stays in the existing `leaves.rs` arm; the tone uses
 the same `availability.stop` flag the panel already receives for previous and next tones.
 
-**D6. Stop ends the session.** Stop reaches `Player::stop` on the shown queue's owner. That path
-already serves the `stop` keybind, so the remote session end is the same behaviour the keybind has.
-The spec states the user-visible result, not the mechanism.
+**D6. Stop ends the session.** A user or keybind Stop reaches the Owner's `handle_stop`, which calls
+`stop_active_output(..., StopScope::Everything)`. The Local arm calls `Player::stop`. The Emby
+Session arm sends the Emby transport Stop command, ending the device session through
+`POST /Sessions/{id}/Playing/Stop`. The Cast arm sends
+`device.media.stop(transport_id, media_session_id)` to end receiver media; it does not merely
+pause. A literal `Player::stop` is therefore local-run only, and D6 does not claim that
+`Player::stop` itself directly ends a remote session. This is the same behaviour the existing
+`stop` keybind path has. The spec states the user-visible result, not the mechanism. Citations:
+`crates/mbv-player/src/proxy.rs:115` → `crates/mbv-remote-player/src/lib.rs:380` sends
+`PlaybackIntentAction::Stop`; `crates/mbv-daemon/src/control/playback.rs:270` →
+`crates/mbv-daemon/src/control.rs:284` `handle_stop` → `crates/mbv-daemon/src/cast.rs:289`
+`stop_active_output(..., StopScope::Everything)`; Emby:
+`crates/mbv-daemon/src/cast.rs:603-608` → `crates/mbv-daemon/src/emby_session/command.rs:157,170-172`
+→ `POST /Sessions/{id}/Playing/Stop`; Cast: `crates/mbv-daemon/src/cast.rs:550-581` →
+`crates/mbv-cast/src/client.rs:319-324` → `device.media.stop(transport_id, media_session_id)`.
 
 ## Risks / Trade-offs
 
