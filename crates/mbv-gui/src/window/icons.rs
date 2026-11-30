@@ -1,4 +1,4 @@
-//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 46 icons the window
+//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 47 icons the window
 //! paints, as inline `svg` components over the child elements of
 //! `@lucide/svelte` 1.70.0. Lucide is ISC-licensed; the notice is
 //! `assets/vendor/lucide-ISC.txt`.
@@ -461,6 +461,11 @@ lucide_icons! {
     SquarePlay("square-play", "play-square") {
         rect { x: "3", y: "3", width: "18", height: "18", rx: "2" }
         path { d: "M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" }
+    }
+
+    /// The Lucide `square` icon: the player's Stop body.
+    Square("square") {
+        rect { width: "18", height: "18", x: "3", y: "3", rx: "2" }
     }
 
     /// The Lucide `x` icon.
