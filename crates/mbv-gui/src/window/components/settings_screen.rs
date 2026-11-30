@@ -120,6 +120,9 @@ pub(crate) struct SettingsPaneScaffold {
     /// A control's press: the entry's activation through the section's full
     /// entry list, the same one the keyboard's Enter runs.
     pub onpress: Callback<String>,
+    /// A stepper control's press: the same activation as `onpress`, with the
+    /// Shift state the press was made with.
+    pub onpress_shifted: Callback<(String, bool)>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<String>,
 }
@@ -134,14 +137,20 @@ pub(crate) fn settings_pane() -> Option<SettingsPaneScaffold> {
     let view = settings_section_view(&sections, &settings)?;
     let press_settings = settings.clone();
     let press_entries = view.entries;
+    let shifted_settings = settings.clone();
+    let shifted_entries = press_entries.clone();
     let onpress = Callback::new(move |id: String| {
         press_settings.press_settings_entry(&press_entries, &id);
+    });
+    let onpress_shifted = Callback::new(move |(id, shift): (String, bool)| {
+        shifted_settings.press_settings_entry_shifted(&shifted_entries, &id, shift);
     });
     Some(SettingsPaneScaffold {
         sections,
         settings,
         frame: view.frame,
         onpress,
+        onpress_shifted,
         cursor_id: view.cursor_id,
     })
 }

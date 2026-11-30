@@ -77,6 +77,15 @@ pub(super) fn press(disabled: bool, onpress: Option<Callback<()>>) {
     press_now(onpress);
 }
 
+/// A press that reports the Shift state it was made with: a stepper's press
+/// steps by ten when Shift is held. A disabled control takes none.
+pub(super) fn press_shifted(disabled: bool, onpress: Callback<bool>, shift: bool) {
+    if disabled {
+        return;
+    }
+    onpress.call(shift);
+}
+
 /// A press on a control that has no disabled state.
 pub(super) fn press_now(onpress: Option<Callback<()>>) {
     if let Some(onpress) = onpress {

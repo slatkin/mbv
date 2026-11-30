@@ -123,6 +123,40 @@ fn enter_steps_a_panel_row_by_one_and_shift_enter_by_minus_ten() {
     );
 }
 
+/// Contract (design D9): a shifted pointer press on a stepper's minus control
+/// moves the cursor onto that control and sends panelStep by minus ten, the
+/// command Shift+Enter on it sends. The headless test calls the store method
+/// the click handler runs, because no test dispatches a click with modifiers.
+#[test]
+fn a_shifted_press_on_a_stepper_minus_moves_the_cursor_and_steps_by_minus_ten() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let content = GuiSettingsContent::Rows {
+            rows: vec![stepper_row("panelGutterTop", "Top gutter")],
+        };
+        let entries = settings_entries(&content, &[]);
+        // The cursor starts on the plus control, so the press must move it.
+        cursor_at(state, GuiSettingsSection::Queue, 1);
+        state.press_settings_entry_shifted(
+            &entries,
+            &entry_id::stepper("panelGutterTop", StepDirection::Minus),
+            true,
+        );
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", state.ui.peek().content_cursor));
+    });
+    assert_eq!(facts, vec!["cursor=0"]);
+    assert_eq!(
+        settings_commands(&rx),
+        vec![crate::gui_core::GuiSettingsCommand::PanelStep {
+            setting: mbv_ui_model::settings::SettingKey::from_name("panelGutterTop")
+                .expect("the fixture names a declared setting"),
+            delta: -10,
+        }],
+    );
+}
+
 /// Contract (design D9): Space on a GUI Panel toggle sends panelStep by one,
 /// not activate.
 #[test]

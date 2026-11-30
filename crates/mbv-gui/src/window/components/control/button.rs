@@ -7,7 +7,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::control::style::{ControlFace, control_style, press};
+use crate::window::components::control::style::{ControlFace, control_style, press, press_shifted};
 use crate::window::components::cursor_reveal::cursor_reveal;
 
 /// The button's kind: the fill, the border, and the ink it paints.
@@ -55,6 +55,10 @@ pub struct ButtonProps {
     /// A press on the button.
     #[props(default)]
     pub onpress: Option<Callback<()>>,
+    /// A press that reports whether Shift was held. When set, it runs in place
+    /// of `onpress`: a stepper's press steps by ten with Shift.
+    #[props(default)]
+    pub onpress_shift: Option<Callback<bool>>,
     /// The consumer's own attributes: its hooks and its content-entry facts.
     #[props(default)]
     pub attrs: Vec<Attribute>,
@@ -72,6 +76,7 @@ pub fn Button(props: ButtonProps) -> Element {
     };
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
+    let onpress_shift = props.onpress_shift;
     let disabled = props.disabled;
     // The button that paints the cursor reveals itself, as every cursor row
     // does.
@@ -82,7 +87,14 @@ pub fn Button(props: ButtonProps) -> Element {
             style: control_style(),
             disabled: props.disabled,
             onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
-            onclick: move |_| press(disabled, onpress),
+            onclick: move |event: MouseEvent| match onpress_shift {
+                Some(onpress_shift) => press_shifted(
+                    disabled,
+                    onpress_shift,
+                    event.modifiers().contains(Modifiers::SHIFT),
+                ),
+                None => press(disabled, onpress),
+            },
             ..attrs,
             "{props.label}"
         }

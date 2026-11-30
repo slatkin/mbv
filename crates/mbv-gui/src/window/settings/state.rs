@@ -267,6 +267,13 @@ impl SettingsState {
     /// content pane, then the row's activation runs — the one gesture a click
     /// always means.
     pub fn press_settings_entry(&self, entries: &[SettingsEntry], id: &str) {
+        self.press_settings_entry_shifted(entries, id, false);
+    }
+
+    /// A pointer press on an entry with the Shift state of the press (design
+    /// D9): the same cursor move and activation as [`Self::press_settings_entry`],
+    /// where Shift steps a stepper by ten.
+    pub fn press_settings_entry_shifted(&self, entries: &[SettingsEntry], id: &str, shift: bool) {
         let Some(index) = entries
             .iter()
             .position(|candidate| entry_id_string(candidate) == id)
@@ -278,7 +285,7 @@ impl SettingsState {
             ui.pane = SettingsPane::Content;
             ui.content_cursor = index;
         });
-        self.activate_settings_entry(&entries[index]);
+        self.activate_settings_entry_shifted(&entries[index], shift);
     }
 
     /// Open a section (`state.ts`'s `selectSettingsSection`, design D11): the
