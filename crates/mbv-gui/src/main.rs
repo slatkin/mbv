@@ -14,6 +14,7 @@ use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
 use mbv_gui::window::launch::{create_event_loop, launch};
+use mbv_gui::window::pin::host::PinAvailability;
 use mimalloc::MiMalloc;
 
 #[global_allocator]
@@ -61,7 +62,16 @@ fn main() {
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
     let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
-    launch(App, event_loop, core.clone(), events, event_receiver, clock);
+    // No panel host is wired yet, so the Pin control stays hidden.
+    launch(
+        App,
+        event_loop,
+        core.clone(),
+        events,
+        event_receiver,
+        clock,
+        PinAvailability::Unavailable,
+    );
     // The window has closed. Close the core thread, then hold the process
     // until its exit teardown completes (D4): the run's shared teardown
     // persists its state, and the join would otherwise let the process exit

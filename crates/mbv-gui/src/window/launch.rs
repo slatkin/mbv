@@ -16,6 +16,7 @@
 //! `DioxusDocument` moved into a view cannot be reached from outside. The
 //! differences from the pinned source are marked `This crate:` at each site.
 
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -42,6 +43,7 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender
 use crate::window::clock::Clock;
 use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
+use crate::window::pin::host::PinAvailability;
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
 /// The Wayland app id of the window (D5). It is the GUI's current id, so the
@@ -93,11 +95,14 @@ fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
 }
 
 /// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
-/// The spike carries no payload: there is no pin state yet, so the handler
-/// re-creates a normal window. The pin state is the field to add when the panel
-/// host arrives.
+/// `pinned` is the state the press asks for. The handler still re-creates a
+/// normal window whatever the payload says; the pinned re-dock lands with the
+/// panel host.
 #[derive(Debug)]
-pub struct RedockEvent;
+pub struct RedockEvent {
+    /// Whether the press asks for the pinned state.
+    pub pinned: bool,
+}
 
 /// The re-dock guard (`gui-pin-window` design D5): armed when a re-dock starts,
 /// cleared by the new window's first presented frame. A focus loss while it is
@@ -458,7 +463,12 @@ impl ApplicationHandler for MbvApplication {
                 BlitzShellEvent::Embedder(event) => {
                     if let Some(event) = event.downcast_ref::<DioxusNativeEvent>() {
                         self.handle_dioxus_native_event(event_loop, event);
-                    } else if event.downcast_ref::<RedockEvent>().is_some() {
+                    } else if let Some(redock) = event.downcast_ref::<RedockEvent>() {
+                        tracing::debug!(
+                            target: "gui_pin",
+                            pinned = redock.pinned,
+                            "the window re-docks"
+                        );
                         self.redock(event_loop);
                     } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
                         self.handle_shell_command(event_loop, *command);
@@ -573,6 +583,8 @@ pub fn create_event_loop() -> EventLoop {
 /// `core` is the core thread's channel (D4), and
 /// `events` with `event_receiver` are the window channel's two ends: every
 /// producer pushes through the sender, and the root drains the receiver.
+/// `pin` is the panel host the root context carries (`gui-pin-window` design
+/// D2); `PinAvailability::Unavailable` hides the Pin control.
 ///
 /// # Panics
 ///
@@ -585,6 +597,7 @@ pub fn launch(
     events: WindowEventSender,
     event_receiver: UnboundedReceiver<WindowEvent>,
     clock: Arc<dyn Clock>,
+    pin: PinAvailability,
 ) {
     let winit_proxy = event_loop.create_proxy();
     let (proxy, event_queue) = BlitzShellProxy::new(winit_proxy);
@@ -617,6 +630,7 @@ pub fn launch(
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
     vdom.provide_root_context(proxy.clone());
+    vdom.provide_root_context(Rc::new(pin));
 
     let doc = DioxusDocument::new(
         vdom,

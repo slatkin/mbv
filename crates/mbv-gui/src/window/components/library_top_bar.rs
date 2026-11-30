@@ -34,7 +34,14 @@
 //! routes are icon controls, the tab strip is the bar's tab slot with its
 //! overflow window, the Mini dropdown is a menu slot, and the Search control is
 //! the bar's one stateful content slot.
+//!
+//! The Pin control sits beside the Settings control while a panel host is in
+//! context (`gui-pin-window` design D7). Its press sends the re-dock request
+//! through the shell proxy (design D5); the press never changes the pin state.
 
+use std::rc::Rc;
+
+use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
@@ -47,8 +54,11 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
+use crate::window::launch::RedockEvent;
 use crate::window::layout::width_resize;
 use crate::window::library::state::LibraryState;
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
 
 /// The bar width under which the Search control paints the icon-and-panel
@@ -245,6 +255,46 @@ fn route_icon(
     })
 }
 
+/// Whether a Pin press asks for the pinned state: the opposite of `state`.
+fn press_pins(state: PinState) -> bool {
+    matches!(state, PinState::Unpinned)
+}
+
+/// Send the re-dock request a Pin or Unpin press asks for (design D5). Without
+/// a shell proxy in context the press has no channel, so it does nothing.
+fn request_redock(shell: Option<&BlitzShellProxy>, state: PinState) {
+    let Some(shell) = shell else {
+        return;
+    };
+    shell.send_event(BlitzShellEvent::embedder_event(RedockEvent {
+        pinned: press_pins(state),
+    }));
+}
+
+/// The Pin control beside Settings (design D7): Pin while unpinned, Unpin while
+/// pinned.
+fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>) -> BarSlot {
+    let pinned = !press_pins(state);
+    let (glyph, label) = if pinned {
+        (ControlGlyph::PinOff, "Unpin")
+    } else {
+        (ControlGlyph::Pin, "Pin")
+    };
+    BarSlot::Icon(BarIcon {
+        glyph,
+        label: label.to_owned(),
+        title: Some(label.to_owned()),
+        look: IconButtonLook::TopBarTrail,
+        tone: IconButtonTone::Look,
+        disabled: false,
+        spin: false,
+        onpress: Some(Callback::new(move |()| {
+            request_redock(shell.as_ref(), state);
+        })),
+        attrs: vec![Attribute::new("data-library-pin", "", None, false)],
+    })
+}
+
 /// The window's global header.
 #[component]
 pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
@@ -323,6 +373,17 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     // (user request 2026-11-19): the responsive field-or-icon form. The
     // control reads the Search section itself.
     let search = BarSlot::Search(BarSearch { collapsed });
+    // The Pin control shows only with a panel host in context (design D7). The
+    // tests' header has none, so the lookups stay optional.
+    let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
+    let pin_state = use_hook(try_consume_context::<Signal<PinState>>);
+    let shell = use_hook(try_consume_context::<BlitzShellProxy>);
+    let pin_available = pin_host
+        .as_deref()
+        .is_some_and(|availability| matches!(availability, PinAvailability::Available(_)));
+    let pin = pin_state
+        .filter(|_| pin_available)
+        .map(|state| pin_slot(state.cloned(), shell));
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
@@ -336,12 +397,18 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });
 
+    // The trail runs Search, the Pin control while it shows, then Settings at the
+    // bar's trailing edge (add-gui-settings-screen design D11).
+    let mut trail = vec![search];
+    trail.extend(pin);
+    trail.push(settings);
+
     rsx! {
         Bar {
             look: BarLook::TopBar,
             lead: vec![home, playlists],
             title,
-            trail: vec![search, settings],
+            trail,
             onresize: Some(Callback::new(bar_resize)),
             attrs: vec![
                 Attribute::new("aria-label", "Libraries", None, false),
@@ -357,3 +424,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
