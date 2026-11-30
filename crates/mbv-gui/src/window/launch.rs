@@ -99,6 +99,36 @@ fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
 #[derive(Debug)]
 pub struct RedockEvent;
 
+/// The re-dock guard (`gui-pin-window` design D5): armed when a re-dock starts,
+/// cleared by the new window's first presented frame. A focus loss while it is
+/// armed is a focus change the GUI's own re-dock caused.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct RedockGuard {
+    armed: bool,
+}
+
+impl RedockGuard {
+    fn arm(&mut self) {
+        self.armed = true;
+    }
+
+    fn clear(&mut self) {
+        self.armed = false;
+    }
+
+    fn is_armed(self) -> bool {
+        self.armed
+    }
+}
+
+/// The event a focus loss sends (`gui-pin-window` design D5), carrying the
+/// guard's state at the loss.
+fn focus_lost(guard: RedockGuard) -> WindowEvent {
+    WindowEvent::FocusLost {
+        guarded: guard.is_armed(),
+    }
+}
+
 /// An embedder command the drain sends the shell (design D5). `CloseCurrent`
 /// names no window: `proxy_wake_up` closes the current one, so a quit after a
 /// re-dock still ends the event loop.
@@ -154,6 +184,9 @@ struct MbvApplication {
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
     /// `ShellCommand::CloseCurrent` closes it.
     current_window: Option<WindowId>,
+    /// The re-dock guard (`gui-pin-window` design D5): armed by a re-dock, cleared
+    /// by the new window's first presented frame.
+    redock_guard: RedockGuard,
 }
 
 impl MbvApplication {
@@ -179,6 +212,7 @@ impl MbvApplication {
             load_framed: false,
             pointer_target,
             current_window: None,
+            redock_guard: RedockGuard::default(),
         }
     }
 
@@ -211,6 +245,7 @@ impl MbvApplication {
         let Some(mut old) = self.inner.windows.remove(&old_id) else {
             return;
         };
+        self.redock_guard.arm();
         // The logical size the old window has now, which the new one restores.
         let scale = old.window.scale_factor();
         let surface = old.window.surface_size();
@@ -380,6 +415,7 @@ impl ApplicationHandler for MbvApplication {
             WinitWindowEvent::SurfaceResized(_) | WinitWindowEvent::ScaleFactorChanged { .. }
         );
         let redraw = matches!(event, WinitWindowEvent::RedrawRequested);
+        let focused_out = matches!(event, WinitWindowEvent::Focused(false));
         // The frame takes the pending net answer before the shell resolves
         // (D12): that resolve applies the answer and lays out again, and the
         // take lets the next answer request its own frame.
@@ -389,6 +425,14 @@ impl ApplicationHandler for MbvApplication {
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).
         self.inner.window_event(event_loop, window_id, event);
+        // The current window's first presented frame ends the re-dock guard
+        // (D5): the shell's handler above has painted it.
+        if redraw && self.current_window == Some(window_id) {
+            self.redock_guard.clear();
+        }
+        if focused_out {
+            let _ = self.events.unbounded_send(focus_lost(self.redock_guard));
+        }
         // `This crate:` D8. A click Blitz clears the DOM focus of, and the
         // removal of a focused node, would otherwise leave the window with no
         // keyboard at all (see [`restore_root_focus`]).

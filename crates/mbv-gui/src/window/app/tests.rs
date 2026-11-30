@@ -149,6 +149,7 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::Art(_) => "art",
         WindowEvent::Timer(_) => "timer",
         WindowEvent::Viewport => "viewport",
+        WindowEvent::FocusLost { .. } => "focus_lost",
     }
 }
 

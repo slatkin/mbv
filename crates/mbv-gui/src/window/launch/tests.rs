@@ -16,11 +16,12 @@ use rstest::rstest;
 
 use crate::bridge::frame::list::GuiListId;
 use crate::window::app::ROOT_ELEMENT_ID;
+use crate::window::channel::WindowEvent;
 use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::{focus_within, redock_attributes, restore_root_focus};
+use super::{RedockGuard, focus_lost, focus_within, redock_attributes, restore_root_focus};
 
 /// The window's root, as `window::app` paints it: the element that carries the
 /// window's one `keydown` handler, with a queue row as a `button` beside a text
@@ -170,6 +171,19 @@ fn redock_attributes_size_the_window_by_its_pin_state(
 
     assert_eq!(attributes.min_surface_size, minimum);
     assert_eq!(attributes.surface_size, restored);
+}
+
+/// Contract (`gui-pin-window` design D5): a focus loss while the re-dock guard
+/// is armed reports as guarded, so the root can tell the change the re-dock caused.
+#[test]
+fn a_focus_loss_while_the_redock_guard_is_armed_reports_as_guarded() {
+    let mut guard = RedockGuard::default();
+    guard.arm();
+
+    assert!(matches!(
+        focus_lost(guard),
+        WindowEvent::FocusLost { guarded: true }
+    ));
 }
 
 /// The store test's props: the handle the root provides its signal through,

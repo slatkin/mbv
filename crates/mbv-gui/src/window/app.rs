@@ -107,8 +107,10 @@ impl Drain {
             // A viewport change needs no drain work. The layout size does not
             // arrive here: the launch copy writes it into the tree before the
             // frame that resolves at the new size (D9), so this event would be
-            // a turn late for it.
-            WindowEvent::Viewport => {}
+            // a turn late for it. A focus loss carries its re-dock guard
+            // (`gui-pin-window` design D5); the Queue view's return on a loss is
+            // not built yet, so it changes nothing here either.
+            WindowEvent::Viewport | WindowEvent::FocusLost { .. } => {}
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
             // A passed timer reaches the surface that armed it (D10); the

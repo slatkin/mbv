@@ -44,6 +44,10 @@ pub enum WindowEvent {
     /// frame that resolves at the new size (D9), because a channel hop lands a
     /// turn after that resolve.
     Viewport,
+    /// The window lost its keyboard focus (`gui-pin-window` design D5). `guarded`
+    /// is set while the re-dock guard holds, so the loss is one the GUI's own
+    /// re-dock caused.
+    FocusLost { guarded: bool },
 }
 
 /// The window channel's sender, cloned by every producer (D4).
