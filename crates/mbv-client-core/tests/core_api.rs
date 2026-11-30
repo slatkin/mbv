@@ -15,4 +15,5 @@ mod core_api {
     mod library_route;
     mod owner_restart;
     mod queue_view;
+    mod user_play_epoch;
 }

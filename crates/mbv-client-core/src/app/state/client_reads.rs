@@ -27,6 +27,14 @@ impl App {
         self.shown_entry
     }
 
+    /// How many accepted user plays the core has seen (design D7 of
+    /// `add-gui-pin-window`). A Client compares two reads to learn that a play
+    /// landed since its last read; the websocket Play handler never moves it.
+    #[must_use]
+    pub fn user_play_epoch(&self) -> u64 {
+        self.user_play_epoch
+    }
+
     /// The local Owner's Named queues in queue order, as the last published
     /// list holds them.
     #[must_use]

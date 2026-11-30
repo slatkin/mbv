@@ -468,8 +468,11 @@ impl App {
     /// (pinned-play-collapses-to-queue design D1). Only the expanded width
     /// collapses, so the collapsed-width and not-pinned plays do nothing;
     /// the pending guard lives in [`App::request_pinned_view`], which caps
-    /// a multi-item play at one request (design D4).
+    /// a multi-item play at one request (design D4). The user-play epoch
+    /// moves before that width check, so it counts every accepted user play
+    /// whatever the width (design D7).
     pub(in crate::app) fn collapse_pinned_view_after_play(&mut self) {
+        self.user_play_epoch += 1;
         if self.pinned_width == mbv_ui_model::settings::PinnedWidth::Expanded {
             self.request_pinned_view(mbv_ui_model::settings::PinnedWidth::Collapsed);
         }

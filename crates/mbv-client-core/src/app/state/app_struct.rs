@@ -667,6 +667,10 @@ pub struct App {
     /// is set, `x` and F2 Panel steps are ignored (design D4/D6/D7).
     pub(in crate::app) pinned_request_pending:
         Option<crate::app::state::pinned_request::PinnedRequestPending>,
+    /// Counts each accepted user play tail (`collapse_pinned_view_after_play`),
+    /// expanded or not. The websocket Play handler never moves it. Never
+    /// persisted (design D7 of `add-gui-pin-window`).
+    pub(in crate::app) user_play_epoch: u64,
     /// The configured `Accent color` when it lay outside the row's fixed
     /// palette, held while Settings is open so cycling can return to it
     /// (issue #875). Cleared each time Settings mounts; never persisted.

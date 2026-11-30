@@ -158,6 +158,7 @@ impl App {
             single_panel: false,
             pinned_width: mbv_ui_model::settings::PinnedWidth::default(),
             pinned_request_pending: None,
+            user_play_epoch: 0,
             accent_custom: None,
 
             pending_overlay: None,
