@@ -15,8 +15,9 @@ const ACCENT_DEFERRED_TOAST: &str = "Accent changes apply on the next pin";
 /// One pin request the window reports to the core (design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiPinCommand {
-    /// The pin state the window holds after an accepted re-create. The core
-    /// holds it for the orderly-exit launch-state save.
+    /// The actual pin state: the window's startup fact, or the state an
+    /// accepted re-dock committed. The core holds it for the orderly-exit
+    /// launch-state save and reports it to the local Owner.
     Pinned(bool),
     /// The panel host refused the pin, and the window stays as it was. The
     /// reason is the host's own text, shown to the user as a warning toast.
@@ -27,12 +28,22 @@ pub enum GuiPinCommand {
 }
 
 impl GuiCore {
-    /// Apply one pin command (design D10). An accepted pin is held for the
-    /// launch-state save; a refusal flashes the host's reason as a warning
-    /// toast.
+    /// Apply one pin command (design D10). A pinned fact is held for the
+    /// launch-state save and reported to the local Owner; a refusal flashes the
+    /// host's reason as a warning toast.
     pub fn apply_gui_pin_command(&mut self, command: GuiPinCommand) {
         match command {
-            GuiPinCommand::Pinned(pinned) => self.gui.pinned = pinned,
+            GuiPinCommand::Pinned(pinned) => {
+                self.gui.pinned = pinned;
+                // No local Owner link takes the report: not a user-visible error.
+                if !self.app.report_pinned_window(pinned) {
+                    tracing::trace!(
+                        target: "gui_pin",
+                        pinned,
+                        "no local Owner link took the pinned-window report"
+                    );
+                }
+            }
             GuiPinCommand::Refused { reason } => {
                 self.app.flash(reason, ToastSeverity::Warning);
             }
@@ -43,8 +54,8 @@ impl GuiCore {
         }
     }
 
-    /// Seed the held pin state from the saved GUI launch location (design D10):
-    /// a launch that never re-accepts a pin still saves the pin it started with.
+    /// Seed the held pin state from the saved GUI launch location (design D10),
+    /// until the window's startup pinned fact lands.
     pub(crate) fn seed_saved_pin(&mut self, pinned: bool) {
         self.gui.pinned = pinned;
     }

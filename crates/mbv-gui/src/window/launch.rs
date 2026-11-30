@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 
 use crate::core_thread::CoreInput;
+use crate::gui_core::GuiPinCommand;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
 use crate::window::clock::Clock;
@@ -458,6 +459,11 @@ impl ApplicationHandler for MbvApplication {
             // The attributes are decided before `View::init` and `initial_build`,
             // so a startup pin opens the panel before the first build (D10).
             let attributes = startup_attributes(&pending.start, &self.pin);
+            // The startup pinned fact (row 12.5 of `add-gui-pin-window`): the pin
+            // state the host accepted, sent once. A refused or unsaved pin sends
+            // `false`, so the core never reports a saved pin the host did not take.
+            self.core
+                .pin(GuiPinCommand::Pinned(pending.start.accepted()));
             let config = WindowConfig::with_attributes(pending.doc, pending.renderer, attributes);
             let mut window = View::init(config, event_loop, &self.inner.proxy);
             let winit_window = Arc::clone(&window.window);

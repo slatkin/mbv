@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::gui_core::GuiCore;
+use crate::gui_core::{GuiCore, GuiPinCommand};
 use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, load_config};
 use mbv_config::ensure_runtime_dir;
 use mbv_surfaces::FocusStack;
@@ -84,7 +84,8 @@ pub enum CoreInput {
     Playlists(crate::gui_core::GuiPlaylistsCommand),
     /// One pin request the window reports (design D10 of `add-gui-pin-window`):
     /// a refusal flashes the host's reason as a warning toast, and an accepted
-    /// pin is a documented no-op until launch-state persistence holds it.
+    /// pin's state is held for the launch-state save and reported to the local
+    /// Owner (`ReportPinnedWindow`).
     Pin(crate::gui_core::GuiPinCommand),
     /// One neutral list act (design D7 of `gui-component-architecture`): the
     /// core resolves it against the frames the window painted and runs the
@@ -178,16 +179,19 @@ pub fn spawn(sink: SectionSink, quit: QuitSink) -> (Sender<CoreInput>, JoinHandl
         let outcome = {
             let mut campaign = AttachCampaign::new(&rx, &sink, &quit, &steps);
             let outcome = campaign.run();
-            (outcome, campaign.sent_revisions())
+            (outcome, campaign.sent_revisions(), campaign.pinned_fact())
         };
         match outcome {
-            (Ok(app), sent) => {
+            (Ok(app), sent, pinned) => {
                 let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit);
                 core.resume_after_attach(sent);
+                if let Some(pinned) = pinned {
+                    core.apply_pre_attach_pin(pinned);
+                }
                 core.install_waker(waker_tx);
                 core.run();
             }
-            (Err(end), _) => tracing::info!(
+            (Err(end), _, _) => tracing::info!(
                 name: "gui_core.attach_ended",
                 target: "gui_core",
                 end = ?end,
@@ -293,8 +297,9 @@ impl CoreThread {
         // saved location — or one that fails to load — restores no saved
         // collection sets. Every start opens on Home, whatever the file holds.
         let saved = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
-        // The held pin state starts at the saved one (design D10 of `gui-pin-window`):
-        // a launch that never re-accepts a pin still saves the pin it started with.
+        // The held pin state starts at the saved one until the window's startup
+        // pin fact (row 12.5 of `add-gui-pin-window`) carries the actual state the
+        // host accepted.
         core.seed_saved_pin(saved.pinned);
         let launch_restore = GuiLaunchRestore::Destination(saved);
         let mut thread = Self {
@@ -360,6 +365,14 @@ impl CoreThread {
     /// the campaign's, so the window applies it.
     pub fn resume_after_attach(&mut self, sent: SentRevisions) {
         self.ledger.resume(sent);
+    }
+
+    /// Apply the window's startup pin fact that the attach campaign held before
+    /// the attach (row 12.5 of `add-gui-pin-window`). It applies directly, so
+    /// no input queued behind it can be overtaken by a stale fact.
+    pub fn apply_pre_attach_pin(&mut self, pinned: bool) {
+        self.core
+            .apply_gui_pin_command(GuiPinCommand::Pinned(pinned));
     }
 
     /// Adopt the wait cadence a test pins; production keeps

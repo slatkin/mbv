@@ -1,11 +1,29 @@
 //! The pin command half of the core-thread contract (design D10 of
 //! `add-gui-pin-window`): a refused pin reports the host's reason to the user.
 
+use mbv_client_core::stub_app_with_queue_and_cmd_rx;
 use mbv_gui::bridge::frame::chrome::GuiToastSeverity;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::GuiPinCommand;
 
-use crate::test_core;
+use crate::{test_core, test_core_with};
+
+/// A pinned fact reaches the local Owner as `ReportPinnedWindow` with the same
+/// state (row 12.5 of `add-gui-pin-window`): the Owner records what the window
+/// actually shows.
+#[test]
+fn a_pinned_fact_reports_the_pinned_state_to_the_local_owner() {
+    let (app, cmd_rx) = stub_app_with_queue_and_cmd_rx(2);
+    let mut test = test_core_with(app);
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
+        .unwrap();
+    assert!(test.core.step());
+    assert!(cmd_rx.try_iter().any(|command| matches!(
+        command,
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: true }
+    )));
+}
 
 /// A refused pin flashes the host's reason as a warning toast (spec "A refused
 /// pin leaves the window as it was"): the window keeps its state, and the user
