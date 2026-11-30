@@ -108,10 +108,11 @@ A Pin or Unpin press re-creates the window in the same process, with the
 `VirtualDom` kept (`gui-pin-window` design D5). The press sends
 `BlitzShellEvent::Embedder(Arc<RedockEvent>)` through the `BlitzShellProxy`
 context, and `MbvApplication::proxy_wake_up` (`src/window/launch.rs`) answers
-it with `redock`. `main.rs` passes `PinAvailability::Unavailable` until the
-pinwin adapter lands, so the Pin control is hidden and no press reaches
-`redock` in the shipped wiring. The pin rules in `src/window/pin/` are
-the part that is already built; see The pinned window below.
+it with `redock`. The window holds the host through `PinAvailability`
+(`src/window/pin/host.rs`): `Available` when the panel host started, and
+`Unavailable` otherwise, which hides the Pin control. The pin rules in
+`src/window/pin/` cover the press, the state, and the host seam; see The
+pinned window below.
 
 The re-dock is a hand-over of the doc, not a rebuild of the tree. `redock`
 takes the old `View` out of `windows`, moves its `DioxusDocument` out (a
@@ -153,9 +154,16 @@ unguarded loss (The pinned window).
 `PinState` (`src/window/pin/state.rs`) is the window-scope signal. It holds
 `Unpinned`, or `Pinned` with the view the window shows: the Queue view (the
 Queue column alone) or the Full view (the Library column beside it). It is
-window-side only; the core keeps no copy. The window starts `Unpinned`, and
-the launch does not start pinned yet. After a commit the drain sends
-`GuiPinCommand::Pinned` to the core.
+window-side only; the core keeps no copy. The launch loads the saved pinned
+bit beside the saved widths and the `[panel]` section into the startup pin
+context `PinStart` (`src/window/pin/start.rs`), and a saved pin opens the
+panel in `can_create_surfaces`, before `View::init`: `open_startup_pin` arms
+the host, a refusal logs one warning and the window opens unpinned, and the
+root's first build reads the accepted flag directly. A pinned start takes
+the Queue view (design D10). After a commit the drain sends
+`GuiPinCommand::Pinned` to the core, which holds the fact for the
+launch-state save and reports it to the local Owner
+(`App::report_pinned_window`).
 
 The writers are the drain and the press handlers. The drain writes the state when a
 re-create commits (`WindowEvent::PinCommitted`: a pin sets the Queue view, an
@@ -203,14 +211,39 @@ output. The Queue view follows the `[panel]` reserve setting (push when it is
 on, cover when it is off), and the Full view always covers. A left dock snaps
 (0 ms tween); a right dock keeps the default tween.
 
-Not built yet: the pinwin adapter, edge-resize of the pinned window, and
-starting pinned from saved settings.
+## The hide and show toggle
+
+The Owner's pinned-surface toggle (`add-gui-pin-window` design D12) acts on
+the newest attached Pinned surface, so it can target the GUI's Pinned
+window. The Owner resolves the target: a pinned GUI window receives
+`CtrlEvent::TogglePinnedWindow`, a pinned TUI panel runs the TUI's toggle
+hook, and with no pinned surface attached the action refuses. The core
+thread forwards `CtrlEvent::TogglePinnedWindow` to the window as
+`WindowEvent::TogglePinnedWindow` through the `PinToggleSink` edge that
+`main.rs` wires. While pinned, the window calls `PanelHost::toggle`, which
+changes only the panel's surface; the pin stays set. While unpinned, the
+window ignores the event. A host refusal logs one warning and shows no
+toast, because the window that would show it is the one that is hidden.
+The hidden window keeps no hidden fact in GUI state: a hide gives up
+keyboard focus, so the unguarded focus-loss rule returns a Full view to
+the Queue view, and a show restores the Queue view at its width. A Pin,
+an Unpin, and a pinned start open the window shown.
+
+`mbv --toggle` asks the Owner for the same toggle before any startup work
+runs: no applog, no configuration load, no window. A failure reports on
+stderr when stdin is a terminal and as a desktop notification otherwise.
+The Tray's left click resolves through the same Owner path, so it toggles
+a pinned GUI window too. The `PanelHost::toggle` contract is the seam; the
+`PinwinHost` implementation over pinwin's embed host is the change's last
+wiring step, and a toggle through the real host may refuse until it lands.
 
 ## The bridge contract
 
-The core sends the window one message, `WindowEvent::Batch`, on the window
-channel. It carries a `GuiSectionBatch` (`src/bridge/sections.rs`), the one
-update the core sends for a tick. The batch is a Rust value that crosses the
+The core sends the window its updates on the window channel as `WindowEvent`
+values (`src/window/channel.rs`): the batch, the quit edge, the art answers,
+the timers, the focus and re-dock facts, and the Owner's pinned-window
+toggle. The one update a tick sends is `WindowEvent::Batch`; it carries a
+`GuiSectionBatch` (`src/bridge/sections.rs`). The batch is a Rust value that crosses the
 channel as it is: no serialization runs. The batch has one optional field
 for each window section; a present field is a `GuiSection { revision, value }`,
 and an absent field means the window already holds that section's revision.

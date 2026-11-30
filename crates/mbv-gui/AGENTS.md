@@ -64,9 +64,12 @@ handshake refuses an Owner with a different build id.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
   cache, and the bundled fonts load through the window's net provider. Artwork
   bytes never cross the channel.
-- Startup order (`add-gui-pin-window` D4) in `main.rs`: claim the swap token,
-  init `applog`, load the launch state, widths, and `[panel]`, then
-  `pinwin::embed::Host::start` when `WAYLAND_DISPLAY` is set. A failed start
+- Startup order (`add-gui-pin-window` D4) in `main.rs`: `--toggle` runs before
+  everything, because it must work with no window and no configuration loaded
+  (it runs the Owner's `TogglePanel` action and exits). A normal launch then
+  claims the swap token, init `applog`, loads the launch state, widths, and
+  `[panel]` into the `PinStart` startup pin context, then starts
+  `pinwin::embed::Host` when `WAYLAND_DISPLAY` is set. A failed start
   logs one warning and passes `PinAvailability::Unavailable`. On success,
   `WAYLAND_SOCKET` is set to the host's client fd, with the `unsafe` SAFETY
   note in `main.rs`. Then create the event loop, spawn the core thread, and
@@ -74,6 +77,19 @@ handshake refuses an Owner with a different build id.
   before the core thread spawns, so the Owner never sees it (its spawn strips
   it too, `owner_link/start.rs`). Set `WAYLAND_SOCKET` only here, and never
   after the event loop exists.
+- A saved pinned launch opens the Pinned window pinned: `open_startup_pin`
+  (`src/window/pin/start.rs`) arms the host in `can_create_surfaces`, before
+  `View::init`, and the root's first build reads the accepted flag. A refusal
+  logs one warning and the window opens unpinned. A pinned start takes the
+  Queue view (D10).
+- The Owner's pinned-surface toggle (D12) can hide and show this window: the
+  core thread forwards `CtrlEvent::TogglePinnedWindow` as
+  `WindowEvent::TogglePinnedWindow`, and the window calls `PanelHost::toggle`
+  while pinned and ignores it while unpinned. A host refusal logs one warning;
+  no toast shows, because the hidden window would have to show it. A hide
+  gives up keyboard focus, so the focus-loss rule returns a Full view to the
+  Queue view. Keep no hidden fact in GUI state; the full path is in
+  `docs/architecture/gui-client.md`.
 
 ## Keyboard and pointer
 

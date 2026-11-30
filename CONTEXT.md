@@ -160,7 +160,7 @@ Any mbv process on the user machine. It runs one of the three programs `mbv`, `m
 _Avoid_: client side (of mbvd), frontend, desktop daemon
 
 Tray:
-The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item that requests a Pin swap. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the pinned panel, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
+The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item that requests a Pin swap. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the newest attached Pinned surface, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
 _Avoid_: systray, status icon, indicator, mbvd tray
 
 Pin swap:
@@ -493,6 +493,10 @@ _Avoid_: gutter (bare), margin, padding, inset, spacing
 Pinned window:
 The GUI Client's window while its Panel host docks it as a layer-shell panel. The Panel host runs pinwin's proxy on one thread in the `mbv` process, so the window is mbv's own toplevel and a Pin or Unpin press moves it without a restart. It has two views, the Queue view and the Full view. It is the GUI's counterpart of the Pinned panel, which stays the TUI's surface (ADR 0045). It is not one of the in-TUI Panel regions.
 _Avoid_: pinned panel (reserved for the TUI's surface), GUI panel, layer-shell panel, dock, sidebar
+
+Pinned surface:
+The shared abstraction over the two pinned Client windows: the TUI's Pinned panel or a pinned GUI Pinned window. Each Client owns its own surface: the Pinned panel is the Wayland surface pinwin shows, and the Pinned window is the Panel host's docked toplevel. The Owner's pinned-surface toggle acts on the newest attached one of either kind, and with none attached it refuses. `mbv --toggle` and a Tray left click reach that Owner action; `mbv-tui --toggle` reaches the Pinned panel's own hide and show. It names no width, view, or mode.
+_Avoid_: pinned window (bare — reserved for the GUI's surface), pinned panel (reserved for the TUI's surface), pinned area, panel toggle
 
 Queue view:
 The collapsed pinned state of the Pinned window. It shows the Queue column alone and follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. A play from the Library and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the TUI's Pinned panel width and not Panel mode.
