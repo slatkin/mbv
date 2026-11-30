@@ -62,6 +62,28 @@ fn the_setup_commands_mask_their_secret(#[case] command: GuiSettingsCommand, #[c
     assert!(logged.contains("<redacted>"));
 }
 
+/// The `panelSet` route saves a GUI Panel row's candidate and ignores a
+/// `TuiOnly` width row (`add-gui-pin-window` design D9): a stale window's
+/// command for a terminal width changes nothing. One `#[case]` per outcome.
+#[rstest]
+#[case::gutter_row_saves(SettingKey::PanelGutterTop, true)]
+#[case::tui_only_width_row_is_ignored(SettingKey::PanelWidth, false)]
+fn panel_set_saves_only_gui_panel_rows(#[case] setting: SettingKey, #[case] saved: bool) {
+    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
+    let config = mbv_config::PanelConfig {
+        gutter_top: 4,
+        ..mbv_config::PanelConfig::default()
+    };
+
+    core.apply_gui_settings_command(GuiSettingsCommand::PanelSet {
+        setting,
+        config: config.clone(),
+    });
+
+    let stored = core.app().with_config(|c| c.panel.clone());
+    assert_eq!(stored == config, saved);
+}
+
 /// The Display section hides the terminal settings the GUI has no effect in
 /// (the spec's *Settings with no effect on the GUI are hidden*): the image
 /// protocol and mouse support rows are `TuiOnly` (design D4), so only the

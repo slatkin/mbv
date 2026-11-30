@@ -4,6 +4,7 @@
 //! feed URL, a chord — never row positions, so a command built from a stale
 //! frame addresses what that frame painted or nothing.
 
+use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::panel_targets::ChooserTargetKey;
@@ -137,6 +138,18 @@ pub enum GuiSettingsCommand {
     RefreshSessions,
     /// Reset the GUI's UI state (row 5.6, design D10).
     ResetUiState,
+    /// Step one Panel row by `delta` through `App::apply_panel_setting` (`add-gui-pin-window`
+    /// design D9). The window sends it while the window is not pinned.
+    PanelStep {
+        setting: mbv_ui_model::settings::SettingKey,
+        delta: i32,
+    },
+    /// Save a Panel row's full candidate layout that the pinned window's host
+    /// accepted, through `App::set_panel_config` (design D9 step 4).
+    PanelSet {
+        setting: mbv_ui_model::settings::SettingKey,
+        config: PanelConfig,
+    },
 }
 
 impl GuiCore {
@@ -150,9 +163,13 @@ impl GuiCore {
             command = ?command,
             "the GUI Settings screen sent a command"
         );
+        // A `PanelSet` is a value the pinned host already accepted, so it saves
+        // even when the Settings screen closed while the request was pending.
         if !matches!(
             command,
-            GuiSettingsCommand::Open | GuiSettingsCommand::ResetUiState
+            GuiSettingsCommand::Open
+                | GuiSettingsCommand::ResetUiState
+                | GuiSettingsCommand::PanelSet { .. }
         ) && !self.gui_settings_is_open()
         {
             Self::log_ignored_gui_settings_command("stale", "the Settings screen is closed");
@@ -221,6 +238,12 @@ impl GuiCore {
                 self.apply_gui_settings_select_target(&target);
             }
             GuiSettingsCommand::RefreshSessions => self.refresh_playback_targets(),
+            GuiSettingsCommand::PanelStep { setting, delta } => {
+                self.apply_gui_settings_panel_step(setting, delta);
+            }
+            GuiSettingsCommand::PanelSet { setting, config } => {
+                self.apply_gui_settings_panel_set(setting, config);
+            }
             // The reset's steps span the App and the core thread (design D10):
             // the GUI's tick host applies the whole reset through
             // `CoreThread::reset_gui_ui_state`, so the Client core's arm starts

@@ -4,8 +4,10 @@ use crate::app::pin::{PanelReserveMode, PinnedSettingRequest};
 use crate::app::state::playback::HomeContent;
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::overlay::OverlayRequest;
+use mbv_ui_model::settings::PANEL_SETTING_KEYS;
 use mbv_ui_model::settings::PinnedWidth;
 use mbv_ui_model::settings::SettingKey;
+use mbv_ui_model::settings::SettingScope;
 use mbv_ui_model::settings::SettingsDestination;
 use mbv_ui_model::ui_util::{cycle_lang, next_subtitle_mode};
 use std::time::{Duration, Instant};
@@ -164,6 +166,26 @@ impl App {
             _ => return,
         }
         self.push_subtitle_prefs();
+        self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
+    }
+
+    /// Save one Panel row's full candidate layout (`add-gui-pin-window` design
+    /// D9 step 4): the window's pinned path computed the candidate and the
+    /// host accepted it. The candidate replaces `config.panel` whole and arms
+    /// the same deferred save the unpinned `apply_panel_setting` branch arms.
+    /// It flashes nothing and leaves the pinned width and the pending request
+    /// alone; the window owns the host interaction and its toasts. `key` names
+    /// the row for the guard: a key that is not an all-clients Panel row (the
+    /// terminal width rows, or any other setting) changes nothing.
+    ///
+    /// # Panics
+    ///
+    /// Panics while writing the configuration when its lock is poisoned.
+    pub fn set_panel_config(&mut self, key: SettingKey, config: mbv_config::PanelConfig) {
+        if !PANEL_SETTING_KEYS.contains(&key) || key.scope() != SettingScope::AllClients {
+            return;
+        }
+        self.config.lock().unwrap().panel = config;
         self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
     }
 

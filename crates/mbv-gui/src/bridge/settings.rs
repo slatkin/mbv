@@ -85,6 +85,15 @@ pub enum GuiSettingsCommand {
     RefreshSessions,
     /// Reset the GUI's UI state.
     ResetUiState,
+    /// Step one Panel row by `delta` (`add-gui-pin-window` design D9): `setting`
+    /// is the row's stable setting name.
+    PanelStep { setting: String, delta: i32 },
+    /// Save a Panel row's full candidate layout the pinned window accepted
+    /// (design D9 step 4): `setting` is the row's stable setting name.
+    PanelSet {
+        setting: String,
+        config: mbv_config::PanelConfig,
+    },
 }
 
 /// One choice-list kind the `applyChoices` command names (design D5): the
@@ -205,5 +214,17 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         }
         GuiSettingsCommand::RefreshSessions => crate::gui_core::GuiSettingsCommand::RefreshSessions,
         GuiSettingsCommand::ResetUiState => crate::gui_core::GuiSettingsCommand::ResetUiState,
+        GuiSettingsCommand::PanelStep { setting, delta } => {
+            crate::gui_core::GuiSettingsCommand::PanelStep {
+                setting: SettingKey::from_name(&setting)?,
+                delta,
+            }
+        }
+        GuiSettingsCommand::PanelSet { setting, config } => {
+            crate::gui_core::GuiSettingsCommand::PanelSet {
+                setting: SettingKey::from_name(&setting)?,
+                config,
+            }
+        }
     })
 }
