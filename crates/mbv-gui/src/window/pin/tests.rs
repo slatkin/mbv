@@ -9,6 +9,8 @@ use super::host::{Edge, Gutters, PanelError, PanelHost, PanelOptions, Reserve};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::resize::DraggedWidths;
 
+mod edge_handle;
+
 /// One control call as the mock received it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Call {

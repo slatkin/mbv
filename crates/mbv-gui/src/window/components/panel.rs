@@ -26,6 +26,7 @@ mod strip;
 mod style;
 
 pub use divider::{DividerName, DividerSide, PanelDivider, PanelDividerProps};
+pub(crate) use style::{pin_edge_attrs, pin_edge_style};
 
 use dioxus_native::prelude::*;
 

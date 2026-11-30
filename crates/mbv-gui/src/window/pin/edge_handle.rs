@@ -3,12 +3,21 @@
 //! into a target width. The component that paints the handle and captures the
 //! pointer is not here, so these functions run without a window.
 
-use num_traits::ToPrimitive;
+use std::rc::Rc;
 
-use super::host::{Edge, Gutters};
-use super::state::{PinnedView, full_view_width};
+use dioxus_native::prelude::*;
+use num_traits::ToPrimitive;
+use tracing::debug;
+
+use super::host::{Edge, Gutters, PanelHost, PinAvailability};
+use super::size_effect::{PinnedSizeSettings, size_request};
+use super::state::{PinState, PinnedView, full_view_width, pinned_reserve};
+use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::{QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX};
-use crate::window::resize::DraggedWidths;
+use crate::window::channel::CoreLink;
+use crate::window::components::panel::{pin_edge_attrs, pin_edge_style};
+use crate::window::resize::{DraggedWidths, PanelWidthsStore};
+use crate::window::sections::Sections;
 
 /// The target width of an edge drag at pointer position `pointer_x` (design D8).
 ///
@@ -49,5 +58,297 @@ pub fn clamp_pinned_drag_width(
     match view {
         PinnedView::Queue => width.clamp(QUEUE_PANEL_WIDTH_PX, QUEUE_PANEL_MAX_WIDTH_PX),
         PinnedView::Full => full_view_width(Some(width), dragged, output, gutters),
+    }
+}
+
+/// The props of the pinned edge handle: the pinned view it resizes. The dock,
+/// the reserve, and the gutters come from the live `[panel]` section at each
+/// event, not from the start.
+#[derive(Props, Clone, Debug, PartialEq)]
+pub struct PinEdgeHandleProps {
+    /// The pinned view the handle resizes: the Queue view or the Full view.
+    pub view: PinnedView,
+    /// The window's measured container. A right dock measures its pointer
+    /// distance from this width, which grows while the window grows.
+    pub container: Signal<LayoutSize>,
+}
+
+/// One drag under way (design D8): the view it resizes, the dock, the press
+/// offset, the width the press started from, and the last width the host
+/// accepted, which the release saves.
+#[derive(Clone, Copy, PartialEq)]
+struct ActiveDrag {
+    view: PinnedView,
+    edge: Edge,
+    press_offset: f64,
+    start_width: f32,
+    last_accepted: f32,
+}
+
+/// The signals and handles one handle's events read and write. Every field is
+/// a handle, so each event closure holds its own clone.
+#[derive(Clone)]
+struct DragEnv {
+    host: Option<Rc<PinAvailability>>,
+    sections: Sections,
+    widths: PanelWidthsStore,
+    container: Signal<LayoutSize>,
+    drag: Signal<Option<ActiveDrag>>,
+    /// The latest raw target a move reported and no `set_size` has taken yet.
+    pending: Signal<Option<f32>>,
+}
+
+impl DragEnv {
+    /// The panel host, when the window has one.
+    fn panel_host(&self) -> Option<&dyn PanelHost> {
+        match self.host.as_deref()? {
+            PinAvailability::Available(host) => Some(&**host),
+            PinAvailability::Unavailable => None,
+        }
+    }
+
+    /// The live `[panel]` settings the pinned size reads.
+    fn settings(&self) -> PinnedSizeSettings {
+        PinnedSizeSettings::from_panel(&self.sections.panel.peek().config)
+    }
+
+    /// The live container width the distance measure reads.
+    fn window_width(&self) -> f64 {
+        f64::from(self.container.peek().width)
+    }
+
+    /// Starts a drag at `pointer_x` on `view`. The start width is the width
+    /// the pinned window paints, and the press offset makes the first move at
+    /// the press point return that width (design D8).
+    fn begin(&self, view: PinnedView, pointer_x: f64) -> Option<ActiveDrag> {
+        let host = self.panel_host()?;
+        let settings = self.settings();
+        let start = {
+            let panel = self.sections.panel.peek();
+            size_request(
+                PinState::Pinned { view },
+                &panel,
+                &self.widths.dragged(),
+                self.widths.full_view(),
+                host.output_size(),
+                settings,
+            )
+            .map_or(0.0, |request| {
+                num_traits::cast::<u32, f32>(request.px).unwrap_or(0.0)
+            })
+        };
+        let distance = drag_target_width(settings.edge, pointer_x, self.window_width(), 0.0);
+        Some(ActiveDrag {
+            view,
+            edge: settings.edge,
+            press_offset: f64::from(start) - f64::from(distance),
+            start_width: start,
+            last_accepted: start,
+        })
+    }
+
+    /// Writes the drag under way. A signal handle is a copy, so the write
+    /// needs no borrow of the env.
+    fn set_drag(&self, value: Option<ActiveDrag>) {
+        let mut drag = self.drag;
+        drag.set(value);
+    }
+
+    /// Writes the pending raw target.
+    fn set_pending(&self, value: Option<f32>) {
+        let mut pending = self.pending;
+        pending.set(value);
+    }
+
+    /// Takes the pending raw target, leaving none pending.
+    fn take_pending(&self) -> Option<f32> {
+        let raw = *self.pending.peek();
+        if raw.is_some() {
+            self.set_pending(None);
+        }
+        raw
+    }
+
+    /// Sends one raw target to the host, clamped first (design D8). An accepted
+    /// call records its width. A refused call keeps the last accepted width and
+    /// logs a warning; no toast shows.
+    fn send(&self, raw: f32) {
+        let Some(mut active) = *self.drag.peek() else {
+            return;
+        };
+        let Some(host) = self.panel_host() else {
+            return;
+        };
+        let settings = self.settings();
+        let width = clamp_pinned_drag_width(
+            active.view,
+            raw,
+            &self.widths.dragged(),
+            host.output_size(),
+            settings.gutters,
+        );
+        let px = width.round().max(0.0).to_u32().unwrap_or(u32::MAX);
+        match host.set_size(px, pinned_reserve(active.view, settings.reserve), Some(0)) {
+            Ok(()) => {
+                active.last_accepted = width;
+                self.set_drag(Some(active));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "gui_pin",
+                    reason = error.reason(),
+                    "the panel host refused set_size"
+                );
+            }
+        }
+    }
+
+    /// Ends the drag on a release or a capture the system takes. A target the
+    /// moves left pending goes to the host once more, then the last accepted
+    /// width saves through the store for the view it resized (design D8). A
+    /// width no move changed saves nothing.
+    fn finish(&self) {
+        if self.drag.peek().is_none() {
+            return;
+        }
+        if let Some(raw) = self.take_pending() {
+            self.send(raw);
+        }
+        let Some(active) = *self.drag.peek() else {
+            return;
+        };
+        if active.last_accepted.to_bits() != active.start_width.to_bits() {
+            let mut widths = self.widths.clone();
+            match active.view {
+                PinnedView::Queue => widths.drag_pinned_queue_width(active.last_accepted),
+                PinnedView::Full => widths.drag_full_view_width(active.last_accepted),
+            }
+        }
+        self.set_drag(None);
+    }
+
+    /// Drops the drag and any pending target with no save, for an unmount
+    /// mid-drag.
+    fn cancel(&self) {
+        if self.drag.peek().is_some() {
+            self.set_drag(None);
+        }
+        if self.pending.peek().is_some() {
+            self.set_pending(None);
+        }
+    }
+}
+
+/// The pinned window's inner-edge handle (design D8, tasks 6.1 and 6.2): a
+/// band on the panel row's edge away from the dock, mounted only while the
+/// window is pinned in the Queue or the Full view. Its drag captures the
+/// pointer on the press, as `PanelDivider` does. A move records a pending
+/// target, and the effect sends at most one `set_size` per render. The
+/// release saves the last width the host accepted.
+#[component]
+pub fn PinEdgeHandle(props: PinEdgeHandleProps) -> Element {
+    let view = props.view;
+    let drag = use_signal(|| Option::<ActiveDrag>::None);
+    let pending = use_signal(|| Option::<f32>::None);
+    // The mounted handle the press captures the pointer through.
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    let env = DragEnv {
+        host: use_hook(try_consume_context::<Rc<PinAvailability>>),
+        sections: use_hook(consume_context::<Sections>),
+        widths: use_hook(consume_context::<PanelWidthsStore>),
+        container: props.container,
+        drag,
+        pending,
+    };
+    // The core link the kept moves report the pointer activity through, as
+    // `PanelDivider` does.
+    let activity_link = try_consume_context::<CoreLink>();
+
+    // A handle that unmounts mid-drag ends the drag with no save, as
+    // `PanelDivider` ends its own.
+    let drop_env = env.clone();
+    use_drop(move || drop_env.cancel());
+
+    // The drain: at most one `set_size` per render, from the latest pending
+    // target. The effect reads `pending` alone, so its own writes do not
+    // re-queue a send it already made.
+    let effect_env = env.clone();
+    use_effect(move || {
+        if let Some(raw) = effect_env.pending.cloned() {
+            effect_env.set_pending(None);
+            effect_env.send(raw);
+        }
+    });
+
+    let dock = PinnedSizeSettings::from_panel(&env.sections.panel.read().config).edge;
+    let dragging = drag.cloned().is_some();
+
+    let press_env = env.clone();
+    let on_pointerdown = move |event: PointerEvent| {
+        // Only the primary button drags, as `PanelDivider`'s press does.
+        if !matches!(
+            event.data.trigger_button(),
+            Some(dioxus_html::input_data::MouseButton::Primary)
+        ) {
+            return;
+        }
+        event.prevent_default();
+        let Some(active) = press_env.begin(view, event.data.client_coordinates().x) else {
+            return;
+        };
+        press_env.set_drag(Some(active));
+        // The capture starts with the press, so the drag's moves and its
+        // release reach the handle wherever the pointer goes.
+        if let Some(mounted) = mounted.cloned() {
+            let pending = mounted.set_pointer_capture(event.pointer_id());
+            spawn(async move {
+                if let Err(error) = pending.await {
+                    debug!(
+                        ?error,
+                        "the pinned edge handle could not capture the pointer"
+                    );
+                }
+            });
+        }
+    };
+    let move_env = env.clone();
+    let on_pointermove = move |event: PointerEvent| {
+        let Some(active) = *move_env.drag.peek() else {
+            return;
+        };
+        let target = drag_target_width(
+            active.edge,
+            event.data.client_coordinates().x,
+            move_env.window_width(),
+            active.press_offset,
+        );
+        move_env.set_pending(Some(target));
+        // The captured move is this handle's to report (design D4 of the
+        // divider), so the window root does not report it again.
+        if let Some(link) = activity_link.as_ref() {
+            link.pointer_activity();
+        }
+        event.stop_propagation();
+    };
+    let up_env = env.clone();
+    let on_pointerup = move |_: PointerEvent| up_env.finish();
+    let lost_env = env.clone();
+    let on_lost_pointer_capture = move |_: PointerEvent| lost_env.finish();
+
+    rsx! {
+        button {
+            "type": "button",
+            "aria-label": "Resize the pinned panel",
+            style: pin_edge_style(dock == Edge::Left),
+            onmounted: move |event: Event<MountedData>| {
+                let mut mounted = mounted;
+                mounted.set(Some(event));
+            },
+            onpointerdown: on_pointerdown,
+            onpointermove: on_pointermove,
+            onpointerup: on_pointerup,
+            onlostpointercapture: on_lost_pointer_capture,
+            ..pin_edge_attrs(dragging),
+        }
     }
 }

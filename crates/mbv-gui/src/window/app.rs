@@ -38,6 +38,7 @@ use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
+use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
 use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
@@ -498,6 +499,12 @@ pub fn App() -> Element {
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
     let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    // The inner-edge handle paints while the pinned window shows the Queue or
+    // the Full view, never on the collapsed rail (design D8).
+    let edge_view = match pin_state.cloned() {
+        PinState::Pinned { view } if !panel.collapsed => Some(view),
+        PinState::Pinned { .. } | PinState::Unpinned => None,
+    };
     let header_hidden = pinned && panel.collapsed;
     let (queue_visible, library_visible) = match pin_state.cloned() {
         PinState::Pinned { view } => {
@@ -715,6 +722,9 @@ pub fn App() -> Element {
                                     pinned,
                                 },
                             )}
+                            if let Some(view) = edge_view {
+                                PinEdgeHandle { view, container }
+                            }
                         }
                     }
                 }
