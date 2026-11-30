@@ -132,6 +132,11 @@ pub type SectionSink = Box<dyn Fn(GuiSectionBatch) + Send + 'static>;
 /// capture it with a channel.
 pub type QuitSink = Box<dyn Fn() + Send + 'static>;
 
+/// The edge that forwards the Owner's pinned-window toggle to the window
+/// (`gui-pin-window` design D12): `main` wires it to
+/// `WindowEvent::TogglePinnedWindow`. The tests capture it with a channel.
+pub type PinToggleSink = Box<dyn Fn() + Send + 'static>;
+
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
 /// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
@@ -145,7 +150,11 @@ pub type QuitSink = Box<dyn Fn() + Send + 'static>;
 /// join holds the process until it completes, so a quit or a window close
 /// persists its state before the process exits.
 #[must_use]
-pub fn spawn(sink: SectionSink, quit: QuitSink) -> (Sender<CoreInput>, JoinHandle<()>) {
+pub fn spawn(
+    sink: SectionSink,
+    quit: QuitSink,
+    pin_toggle: PinToggleSink,
+) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
     // the commands' managed state.
@@ -183,7 +192,7 @@ pub fn spawn(sink: SectionSink, quit: QuitSink) -> (Sender<CoreInput>, JoinHandl
         };
         match outcome {
             (Ok(app), sent, pinned) => {
-                let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit);
+                let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle);
                 core.resume_after_attach(sent);
                 if let Some(pinned) = pinned {
                     core.apply_pre_attach_pin(pinned);
@@ -226,6 +235,8 @@ pub struct CoreThread {
     /// The edge that closes the window (design D9): a routed quit key closes
     /// the window through it, as the mismatch state's Quit does.
     quit: QuitSink,
+    /// The edge that forwards the Owner's pinned-window toggle (design D12).
+    pin_toggle: PinToggleSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -255,6 +266,7 @@ impl CoreThread {
         rx: Receiver<CoreInput>,
         sink: SectionSink,
         quit: QuitSink,
+        pin_toggle: PinToggleSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
@@ -312,6 +324,7 @@ impl CoreThread {
             rx,
             sink,
             quit,
+            pin_toggle,
             pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),

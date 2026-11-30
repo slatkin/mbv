@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 
 use futures_channel::mpsc::unbounded;
 use mbv_config::PanelConfig;
-use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
+use mbv_gui::core_thread::{CoreInput, PinToggleSink, QuitSink, SectionSink};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
@@ -57,6 +57,14 @@ fn main() {
             let _ = events.unbounded_send(WindowEvent::Quit);
         }
     });
+    // The Owner's pinned-window toggle (`gui-pin-window` design D12): the core
+    // thread forwards it, and the window calls the host while pinned.
+    let pin_toggle: PinToggleSink = Box::new({
+        let events = events.clone();
+        move || {
+            let _ = events.unbounded_send(WindowEvent::TogglePinnedWindow);
+        }
+    });
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
     // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
     // settings a pinned window docks with. The core thread reads the same launch
@@ -83,7 +91,7 @@ fn main() {
     // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
     // the roundtrip first.
     let event_loop = create_event_loop();
-    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit);
+    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.

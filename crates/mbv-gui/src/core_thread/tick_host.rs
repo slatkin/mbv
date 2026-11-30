@@ -269,15 +269,19 @@ impl ClientTickHost for CoreThread {
                 HomeEventDrain::Empty => break,
                 // The GUI Client never joins the Pin swap — its attach
                 // claims a GUI Client and so sends a plain Hello — so the
-                // lifecycle arms consume their event with no action. The
-                // pinned-window toggle is consumed as a no-op until the
-                // window forwarding of add-gui-pin-window row 12.5 lands.
+                // swap arms consume their event with no action.
                 HomeEventDrain::Consumed
                 | HomeEventDrain::Client(
-                    ClientLifecycle::SwapPrepare
-                    | ClientLifecycle::SwapQuit
-                    | ClientLifecycle::TogglePinnedWindow,
-                ) => had_events = true,
+                    ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit,
+                ) => {
+                    had_events = true;
+                }
+                // The Owner's pinned-window toggle, held on the suspended home
+                // link while a peer is active, reaches the window (design D12).
+                HomeEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
+                    (self.pin_toggle)();
+                    had_events = true;
+                }
             }
         }
         if had_events {
@@ -289,15 +293,16 @@ impl ClientTickHost for CoreThread {
     fn drain_player_events(&mut self, input_received: &mut bool) -> bool {
         match self.core.app_mut().drain_player_event() {
             PlayerEventDrain::Empty => false,
-            // The GUI Client never joins the Pin swap (see the home drain). The
-            // pinned-window toggle is consumed as a no-op until row 12.5 forwards
-            // it to the window.
-            PlayerEventDrain::Client(
-                ClientLifecycle::SwapPrepare
-                | ClientLifecycle::SwapQuit
-                | ClientLifecycle::TogglePinnedWindow,
-            ) => {
+            // The GUI Client never joins the Pin swap (see the home drain).
+            PlayerEventDrain::Client(ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit) => {
                 *input_received = true;
+                false
+            }
+            // The Owner's pinned-window toggle reaches the window (design D12):
+            // the window calls the host while pinned and ignores it while unpinned.
+            PlayerEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
+                *input_received = true;
+                (self.pin_toggle)();
                 false
             }
             PlayerEventDrain::Handled { restart } => {
