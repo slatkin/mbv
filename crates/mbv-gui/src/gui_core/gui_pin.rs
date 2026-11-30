@@ -42,4 +42,10 @@ impl GuiCore {
             }
         }
     }
+
+    /// Seed the held pin state from the saved GUI launch location (design D10):
+    /// a launch that never re-accepts a pin still saves the pin it started with.
+    pub(crate) fn seed_saved_pin(&mut self, pinned: bool) {
+        self.gui.pinned = pinned;
+    }
 }

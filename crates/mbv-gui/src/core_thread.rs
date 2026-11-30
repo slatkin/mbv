@@ -292,9 +292,11 @@ impl CoreThread {
         // and this file is the only location it restores. A start with no
         // saved location — or one that fails to load — restores no saved
         // collection sets. Every start opens on Home, whatever the file holds.
-        let launch_restore = GuiLaunchRestore::Destination(
-            mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch),
-        );
+        let saved = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
+        // The held pin state starts at the saved one (design D10 of `gui-pin-window`):
+        // a launch that never re-accepts a pin still saves the pin it started with.
+        core.seed_saved_pin(saved.pinned);
+        let launch_restore = GuiLaunchRestore::Destination(saved);
         let mut thread = Self {
             core,
             focus,
