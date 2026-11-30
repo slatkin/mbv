@@ -1,0 +1,60 @@
+//! The panel options a Pin press opens the panel with (`gui-pin-window` design
+//! D5, step 1). The document computes them from its own state at the press, so
+//! the shell only executes them. A pin always targets the Queue view.
+
+use mbv_config::PanelConfig;
+
+use super::host::PanelOptions;
+use super::size_effect::{PinnedSizeSettings, size_request};
+use super::state::{PinState, PinnedView};
+use crate::bridge::frame::GuiPanelToggles;
+use crate::window::resize::DraggedWidths;
+
+/// The tween length, in milliseconds, when the pinned rule leaves it to the
+/// host (a right dock, `pinned_tween` returns `None`): the panel's own default
+/// (design D6).
+pub const PANEL_DEFAULT_TWEEN_MS: u32 = 200;
+
+/// The options a Pin press opens the panel with, or `None` for an Unpin, which
+/// releases the panel and carries none. The width is the Queue view's, read
+/// from the stored dragged width, so the panel opens at the width the user set.
+#[must_use]
+pub fn redock_options(
+    pinned: bool,
+    toggles: &GuiPanelToggles,
+    dragged: &DraggedWidths,
+    panel: &PanelConfig,
+) -> Option<PanelOptions> {
+    if !pinned {
+        return None;
+    }
+    let settings = PinnedSizeSettings::from_panel(panel);
+    let request = size_request(
+        PinState::Pinned {
+            view: PinnedView::Queue,
+        },
+        toggles,
+        dragged,
+        None,
+        None,
+        settings,
+    )?;
+    Some(PanelOptions {
+        edge: settings.edge,
+        size_px: request.px,
+        reserve: request.reserve,
+        focus_ring: focus_ring(panel),
+        gutters: settings.gutters,
+        tween_ms: request.tween_ms.unwrap_or(PANEL_DEFAULT_TWEEN_MS),
+    })
+}
+
+/// The focus ring the `[panel]` accent draws, as `(red, green, blue, width_px)`,
+/// or `None` while the accent is off.
+fn focus_ring(panel: &PanelConfig) -> Option<(u8, u8, u8, u32)> {
+    if !panel.accent {
+        return None;
+    }
+    let [red, green, blue] = panel.accent_color.0;
+    Some((red, green, blue, u32::from(panel.accent_width.get())))
+}

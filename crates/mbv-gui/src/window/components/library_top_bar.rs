@@ -43,6 +43,7 @@ use std::rc::Rc;
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
+use mbv_config::PanelConfig;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
@@ -58,8 +59,11 @@ use crate::window::launch::RedockEvent;
 use crate::window::layout::width_resize;
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
+use crate::window::pin::request::redock_options;
 use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
+use crate::window::resize::PanelWidthsStore;
+use crate::window::sections::Sections;
 
 /// The bar width under which the Search control paints the icon-and-panel
 /// form (user request 2026-11-19): the bar's fixed controls alone — the Home
@@ -260,20 +264,41 @@ fn press_pins(state: PinState) -> bool {
     matches!(state, PinState::Unpinned)
 }
 
-/// Send the re-dock request a Pin or Unpin press asks for (design D5). Without
-/// a shell proxy in context the press has no channel, so it does nothing.
-fn request_redock(shell: Option<&BlitzShellProxy>, state: PinState) {
-    let Some(shell) = shell else {
+/// The contexts a Pin press reads when it computes the panel options (design
+/// D5 step 1): the panel's toggles and dragged widths, and the `[panel]`
+/// settings. The root provides all three; a header without them has no Pin
+/// press to answer.
+#[derive(Clone)]
+struct PinInputs {
+    sections: Sections,
+    widths: PanelWidthsStore,
+    panel: PanelConfig,
+}
+
+/// Send the re-dock request a Pin or Unpin press asks for (design D5). The
+/// press computes the panel options from the state it reads now (design D5
+/// step 1). Without a shell proxy or the press's inputs the press has no
+/// channel, so it does nothing.
+fn request_redock(shell: Option<&BlitzShellProxy>, inputs: Option<&PinInputs>, state: PinState) {
+    let (Some(shell), Some(inputs)) = (shell, inputs) else {
         return;
     };
+    let pinned = press_pins(state);
+    let options = redock_options(
+        pinned,
+        &inputs.sections.panel.cloned(),
+        &inputs.widths.dragged(),
+        &inputs.panel,
+    );
     shell.send_event(BlitzShellEvent::embedder_event(RedockEvent {
-        pinned: press_pins(state),
+        pinned,
+        options,
     }));
 }
 
 /// The Pin control beside Settings (design D7): Pin while unpinned, Unpin while
 /// pinned.
-fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>) -> BarSlot {
+fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinInputs>) -> BarSlot {
     let pinned = !press_pins(state);
     let (glyph, label) = if pinned {
         (ControlGlyph::PinOff, "Unpin")
@@ -289,7 +314,7 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>) -> BarSlot {
         disabled: false,
         spin: false,
         onpress: Some(Callback::new(move |()| {
-            request_redock(shell.as_ref(), state);
+            request_redock(shell.as_ref(), inputs.as_ref(), state);
         })),
         attrs: vec![Attribute::new("data-library-pin", "", None, false)],
     })
@@ -378,12 +403,19 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
     let pin_state = use_hook(try_consume_context::<Signal<PinState>>);
     let shell = use_hook(try_consume_context::<BlitzShellProxy>);
+    let pin_inputs = use_hook(|| -> Option<PinInputs> {
+        Some(PinInputs {
+            sections: try_consume_context::<Sections>()?,
+            widths: try_consume_context::<PanelWidthsStore>()?,
+            panel: try_consume_context::<PanelConfig>()?,
+        })
+    });
     let pin_available = pin_host
         .as_deref()
         .is_some_and(|availability| matches!(availability, PinAvailability::Available(_)));
     let pin = pin_state
         .filter(|_| pin_available)
-        .map(|state| pin_slot(state.cloned(), shell));
+        .map(|state| pin_slot(state.cloned(), shell, pin_inputs));
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,

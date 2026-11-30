@@ -409,11 +409,12 @@ pub fn App() -> Element {
     // is in context, receives the pinned width.
     let pin_state = use_signal(|| PinState::Unpinned);
     provide_context(pin_state);
+    let panel = consume_context::<PanelConfig>();
     use_pinned_size(
         pin_state,
         &sections,
         &widths_store,
-        PinnedSizeSettings::from_panel(&PanelConfig::default()),
+        PinnedSizeSettings::from_panel(&panel),
     );
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the

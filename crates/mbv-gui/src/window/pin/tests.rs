@@ -255,6 +255,85 @@ mod state_rules {
     }
 }
 
+mod redock_options {
+    use std::num::NonZeroU16;
+
+    use mbv_config::{PanelAccentColor, PanelConfig, PanelSide};
+
+    use super::super::host::{Edge, Gutters, PanelOptions, Reserve};
+    use super::super::request::redock_options;
+    use super::{dragged, toggles};
+
+    fn panel() -> PanelConfig {
+        PanelConfig {
+            side: PanelSide::Right,
+            reserve: false,
+            gutter_top: 4,
+            gutter_bottom: 6,
+            gutter_left: 8,
+            gutter_right: 10,
+            accent: true,
+            accent_color: PanelAccentColor([0x10, 0x20, 0x30]),
+            accent_width: NonZeroU16::new(3).unwrap_or(NonZeroU16::MIN),
+            ..PanelConfig::default()
+        }
+    }
+
+    #[test]
+    fn an_unpin_carries_no_panel_options() {
+        let options = redock_options(false, &toggles(false), &dragged(Some(560.0)), &panel());
+        assert_eq!(options, None);
+    }
+
+    #[test]
+    fn a_pin_opens_the_queue_view_width_with_the_panel_config() {
+        let options = redock_options(true, &toggles(false), &dragged(Some(560.0)), &panel());
+        assert_eq!(
+            options,
+            Some(PanelOptions {
+                edge: Edge::Right,
+                size_px: 560,
+                reserve: Reserve::Cover,
+                focus_ring: Some((0x10, 0x20, 0x30, 3)),
+                gutters: Gutters {
+                    top: 4,
+                    bottom: 6,
+                    left: 8,
+                    right: 10,
+                },
+                tween_ms: 200,
+            })
+        );
+    }
+
+    #[test]
+    fn a_left_dock_pin_snaps_at_the_rail_width_when_collapsed() {
+        let config = PanelConfig {
+            side: PanelSide::Left,
+            reserve: true,
+            accent: false,
+            ..panel()
+        };
+        let options = redock_options(true, &toggles(true), &dragged(Some(560.0)), &config);
+        assert_eq!(
+            options,
+            Some(PanelOptions {
+                edge: Edge::Left,
+                size_px: 72,
+                reserve: Reserve::Push,
+                focus_ring: None,
+                gutters: Gutters {
+                    top: 4,
+                    bottom: 6,
+                    left: 8,
+                    right: 10,
+                },
+                tween_ms: 0,
+            })
+        );
+    }
+}
+
 mod size_sync {
     use super::super::host::{Edge, PanelHost, Reserve};
     use super::super::size_effect::{PinnedSizeSettings, SizeRequest, size_request, sync_size};

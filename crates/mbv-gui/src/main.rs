@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use futures_channel::mpsc::unbounded;
+use mbv_config::PanelConfig;
 use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -62,6 +63,19 @@ fn main() {
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
     let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
+    // The `[panel]` settings a pinned window docks with (`gui-pin-window`
+    // design D4). A configuration that fails to load leaves the defaults.
+    let panel = match mbv_config::load_config() {
+        Ok(config) => config.panel,
+        Err(error) => {
+            tracing::warn!(
+                target: "gui_pin",
+                error = %error,
+                "configuration failed to load; the panel uses its defaults"
+            );
+            PanelConfig::default()
+        }
+    };
     // No panel host is wired yet, so the Pin control stays hidden.
     launch(
         App,
@@ -71,6 +85,7 @@ fn main() {
         event_receiver,
         clock,
         PinAvailability::Unavailable,
+        panel,
     );
     // The window has closed. Close the core thread, then hold the process
     // until its exit teardown completes (D4): the run's shared teardown

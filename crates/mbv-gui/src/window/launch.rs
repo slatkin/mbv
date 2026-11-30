@@ -36,6 +36,7 @@ use dioxus_native::winit::window::{WindowAttributes, WindowId};
 use dioxus_native::{
     DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
 };
+use mbv_config::PanelConfig;
 
 use crate::core_thread::CoreInput;
 use crate::window::app::ROOT_ELEMENT_ID;
@@ -43,7 +44,7 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender
 use crate::window::clock::Clock;
 use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
-use crate::window::pin::host::PinAvailability;
+use crate::window::pin::host::{PanelOptions, PinAvailability};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
 /// The Wayland app id of the window (D5). It is the GUI's current id, so the
@@ -102,6 +103,10 @@ fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
 pub struct RedockEvent {
     /// Whether the press asks for the pinned state.
     pub pinned: bool,
+    /// The options a pinned re-dock opens the panel with, computed by the
+    /// document at the press (design D5 step 1): `Some` for a Pin, `None` for an
+    /// Unpin.
+    pub options: Option<PanelOptions>,
 }
 
 /// The re-dock guard (`gui-pin-window` design D5): armed when a re-dock starts,
@@ -584,7 +589,9 @@ pub fn create_event_loop() -> EventLoop {
 /// `events` with `event_receiver` are the window channel's two ends: every
 /// producer pushes through the sender, and the root drains the receiver.
 /// `pin` is the panel host the root context carries (`gui-pin-window` design
-/// D2); `PinAvailability::Unavailable` hides the Pin control.
+/// D2); `PinAvailability::Unavailable` hides the Pin control. `panel` is the
+/// `[panel]` configuration the root context carries, so a pinned size reads
+/// the user's settings.
 ///
 /// # Panics
 ///
@@ -598,6 +605,7 @@ pub fn launch(
     event_receiver: UnboundedReceiver<WindowEvent>,
     clock: Arc<dyn Clock>,
     pin: PinAvailability,
+    panel: PanelConfig,
 ) {
     let winit_proxy = event_loop.create_proxy();
     let (proxy, event_queue) = BlitzShellProxy::new(winit_proxy);
@@ -631,6 +639,7 @@ pub fn launch(
     vdom.provide_root_context(pointer_target_store.clone());
     vdom.provide_root_context(proxy.clone());
     vdom.provide_root_context(Rc::new(pin));
+    vdom.provide_root_context(panel);
 
     let doc = DioxusDocument::new(
         vdom,

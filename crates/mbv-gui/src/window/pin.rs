@@ -3,6 +3,7 @@
 //! pinwin adapter that implements `PanelHost` lands in task group 9.
 
 pub mod host;
+pub mod request;
 pub mod size_effect;
 pub mod state;
 
