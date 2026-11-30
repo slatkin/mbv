@@ -101,7 +101,7 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 5. The views
 
-- [ ] 5.1 Change `destination_pressed` in `crates/mbv-gui/src/window/app.rs` for the pinned rules
+- [x] 5.1 Change `destination_pressed` in `crates/mbv-gui/src/window/app.rs` for the pinned rules
   (design D7 *Header*). While pinned, make the root read `pinned_columns` in place of
   `queue_column_shows` and `library_column_shows` (design D6). Route the Playlists icon through
   the pinned rule, and set the Full view when the Playlists screen opens in the Queue view by
@@ -110,21 +110,21 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   `#[case]` table for `pinned_columns` (Queue view with `MiniView::Library`, Full view), and one
   test: a Playlists press in the Queue view sets the Full view. Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 5.2 Project `user_play_epoch` and the `[panel]` config in the GUI frame's `panel` section
+- [x] 5.2 Project `user_play_epoch` and the `[panel]` config in the GUI frame's `panel` section
   (`crates/mbv-gui/src/bridge/frame.rs`), and set the Queue view when the counter changes in the
   pinned Full view (design D7 *Play*). Add one test: a counter change in the Full view sets the
   Queue view, and a change in the Queue view sends nothing. Verify: `make test PKG=mbv-gui`
   passes.
-- [ ] 5.3 Set the Queue view on `WindowEvent::FocusLost` in the pinned Full view with the guard
+- [x] 5.3 Set the Queue view on `WindowEvent::FocusLost` in the pinned Full view with the guard
   clear (design D7 *Drawer*). Add one test for the Full view case. Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 5.4 In `crates/mbv-gui/src/window/components/panel.rs`, mask `collapsed` with
+- [x] 5.4 In `crates/mbv-gui/src/window/components/panel.rs`, mask `collapsed` with
   `library_visible || pinned`, and give `QueueFooter` the same condition for its collapse
   control (issue #1066). A collapse in the Full view sets the Queue view first. Skip the
   `LibraryTopBar` mount while the window is pinned and collapsed (design D7 *Rail*). Update the
   existing "queue-only window does not collapse" test so that it names the unpinned case, and add
   the pinned case. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 5.5 Update `docs/architecture/gui-client.md` with the pin state, the views, and the
+- [x] 5.5 Update `docs/architecture/gui-client.md` with the pin state, the views, and the
   transitions. Verify: `rg -n 'Full view' docs/architecture/gui-client.md` finds the section.
 
 ## 6. The inner edge handle
