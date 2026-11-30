@@ -249,11 +249,11 @@ pub fn ChipsAndBadge(props: ChipsAndBadgeProps) -> Element {
     }
 }
 
-/// The glyph tone a transport control's availability gives it: the primary role
-/// while it acts, the muted role while it does not.
-fn availability_tone(available: bool) -> IconButtonTone {
+/// The glyph tone a transport control's availability gives it: its acting
+/// role while it acts, the muted role while it does not.
+fn availability_tone(available: bool, acting: IconButtonTone) -> IconButtonTone {
     if available {
-        IconButtonTone::Primary
+        acting
     } else {
         IconButtonTone::Muted
     }
@@ -291,17 +291,13 @@ impl std::fmt::Debug for ControlRowProps {
 #[component]
 pub fn ControlRow(props: ControlRowProps) -> Element {
     let playhead = consume_context::<Playhead>();
-    // The transport's glyphs paint in the primary role while their control
-    // acts, and muted while it does not.
-    let previous_tone = availability_tone(props.availability.previous);
-    let next_tone = availability_tone(props.availability.next);
-    // The Stop control paints in the red role while it acts, and muted while
-    // nothing plays (design D5: the same `availability.stop` flag).
-    let stop_tone = if props.availability.stop {
-        IconButtonTone::Danger
-    } else {
-        IconButtonTone::Muted
-    };
+    // The transport's glyphs paint in their acting role while their control
+    // acts, and muted while it does not: the primary role for the track
+    // controls, the red role for Stop (design D5: the same
+    // `availability.stop` flag).
+    let previous_tone = availability_tone(props.availability.previous, IconButtonTone::Primary);
+    let next_tone = availability_tone(props.availability.next, IconButtonTone::Primary);
+    let stop_tone = availability_tone(props.availability.stop, IconButtonTone::Danger);
     // The clocks are the playhead's prediction (design D5 of
     // `gui-art-player-overlay`); the remaining label dims slightly (0.85) to
     // stay secondary, as it did on the scrubber's clock line.
