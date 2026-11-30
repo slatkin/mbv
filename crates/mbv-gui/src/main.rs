@@ -5,12 +5,15 @@
 //! window's commands back. The window shares this process, so this is the only
 //! GUI program.
 
+use std::io::IsTerminal;
 use std::os::fd::IntoRawFd;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use futures_channel::mpsc::unbounded;
 use mbv_config::PanelConfig;
+use mbv_ctrl::OwnerAction;
+use mbv_desktop::launch::notify;
 use mbv_gui::core_thread::{CoreInput, PinToggleSink, QuitSink, SectionSink};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -25,6 +28,15 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() {
+    // `--toggle` runs before anything else (`gui-pin-window` design D12): no
+    // applog, no config load, no window. It asks the Owner to toggle the pinned
+    // window and returns; a failure exits 1 through `report_toggle_failure`.
+    if std::env::args().skip(1).any(|arg| arg == "--toggle") {
+        if let Err(error) = mbv_remote_player::run_local_owner_action(OwnerAction::TogglePanel) {
+            report_toggle_failure(&format!("mbv: {error}"));
+        }
+        return;
+    }
     reject_bitmap_emoji_font();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
@@ -113,6 +125,19 @@ fn main() {
     // failed send is expected.
     let _ = core.send(CoreInput::Close);
     join_core(core_handle);
+}
+
+/// Report a failed `--toggle` and exit 1: stderr when stdin is a terminal,
+/// otherwise a desktop notification, because a compositor key has no terminal.
+fn report_toggle_failure(message: &str) -> ! {
+    if std::io::stdin().is_terminal() {
+        // Direct write: `print_stderr` is denied for this crate, and a failed
+        // stderr write has no recovery before the exit below.
+        let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("{message}\n"));
+    } else {
+        notify(message);
+    }
+    std::process::exit(1);
 }
 
 /// Start the panel host and hand the window its Wayland connection (D4 steps 4

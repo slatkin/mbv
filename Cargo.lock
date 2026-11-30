@@ -3841,6 +3841,7 @@ dependencies = [
  "mbv-core",
  "mbv-ctrl",
  "mbv-daemon",
+ "mbv-desktop",
  "mbv-emby",
  "mbv-emby-model",
  "mbv-feed",

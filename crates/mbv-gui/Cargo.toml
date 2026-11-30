@@ -32,6 +32,9 @@ mbv-core = { path = "../mbv-core" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-emby = { path = "../mbv-emby" }
 mbv-daemon = { path = "../mbv-daemon" }
+# The `--toggle` failure notification reuses the launch edge the TUI notifies
+# through (`mbv_desktop::launch::notify`); `mbv-client-core` already links it.
+mbv-desktop = { path = "../mbv-desktop" }
 # The scrubber hover preview resolves the pointer fraction to the Emby
 # tick position it names (the `ticks_to_seconds`/`seconds_to_ticks` pair).
 mbv-emby-model = { path = "../mbv-emby-model" }
