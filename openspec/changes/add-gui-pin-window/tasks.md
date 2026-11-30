@@ -83,20 +83,20 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 4. Pin and Unpin
 
-- [ ] 4.1 Provide `PinAvailability` as a root context from `launch`, with `Unavailable` from
+- [x] 4.1 Provide `PinAvailability` as a root context from `launch`, with `Unavailable` from
   `main.rs` for now. Add the pin control to `LibraryTopBar` beside the Settings control
   (`HeaderIconButton` with the Lucide `pin` and `pin-off` glyphs added to the icon set). Paint it
   only while `Available` (design D7). Its press sends `RedockEvent` through the
   `BlitzShellProxy` context. Verify: a headless test finds no pin control with `Unavailable` and
   one with the mock `Available`.
-- [ ] 4.2 Wire the host into the `RedockEvent` handler: `open_panel` with the Queue view width,
+- [x] 4.2 Wire the host into the `RedockEvent` handler: `open_panel` with the Queue view width,
   the `[panel]` edge, gutters, accent, and reserve before a pinned re-create; `release_panel`
   before an unpinned one; `GuiPinCommand::Pinned(bool)` to the core thread after each accepted
   re-create (design D10); and a refusal that sends `GuiPinCommand::Refused { reason }` and skips
   the re-create (design D5 step 1). Handle `GuiPinCommand` in `crates/mbv-gui/src/core_thread.rs`
   with `App::flash`. Add one test: a scripted `open_panel` refusal leaves `PinState::Unpinned`
   and sends one `Refused`. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 4.3 Remember the logical window size at a pin and pass it as the restore size at an Unpin
+- [x] 4.3 Remember the logical window size at a pin and pass it as the restore size at an Unpin
   (design D5 step 3). Verify: the 2.2 attributes test covers the restore size.
 
 ## 5. The views
