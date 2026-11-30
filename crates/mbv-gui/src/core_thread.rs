@@ -82,6 +82,10 @@ pub enum CoreInput {
     /// One Playlists screen request: the window content's `playlists`
     /// command, applied through [`GuiCore::apply_gui_playlists_command`].
     Playlists(crate::gui_core::GuiPlaylistsCommand),
+    /// One pin request the window reports (design D10 of `add-gui-pin-window`):
+    /// a refusal flashes the host's reason as a warning toast, and an accepted
+    /// pin is a documented no-op until launch-state persistence holds it.
+    Pin(crate::gui_core::GuiPinCommand),
     /// One neutral list act (design D7 of `gui-component-architecture`): the
     /// core resolves it against the frames the window painted and runs the
     /// destination's own command. An act the window owns resolves to nothing.

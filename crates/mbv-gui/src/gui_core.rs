@@ -12,6 +12,7 @@
 
 mod gui_client_state;
 mod gui_library;
+mod gui_pin;
 mod gui_playlists;
 mod gui_settings;
 mod input;
@@ -61,6 +62,7 @@ pub use self::gui_library::{
 };
 #[cfg(test)]
 pub(crate) use self::gui_library::{gui_active_destination, gui_library_tabs};
+pub use self::gui_pin::GuiPinCommand;
 pub use self::gui_playlists::{
     GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
     GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,

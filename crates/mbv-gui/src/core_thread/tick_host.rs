@@ -505,6 +505,13 @@ impl ClientTickHost for CoreThread {
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_playlists_command(command);
                 }
+                CoreInput::Pin(command) => {
+                    // A pin request changes the toast stack at most, so it marks
+                    // the gated sections like the other request arms.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    self.core.apply_gui_pin_command(command);
+                }
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
                 CoreInput::PointerAct(act) => {

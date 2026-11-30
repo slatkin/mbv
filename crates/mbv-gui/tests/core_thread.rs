@@ -46,6 +46,7 @@ mod core_thread {
     mod launch;
     mod library;
     mod overlay;
+    mod pin;
     mod playhead;
     mod pointer;
     mod queue;

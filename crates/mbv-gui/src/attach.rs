@@ -273,6 +273,7 @@ impl<'a> AttachCampaign<'a> {
                 | CoreInput::Library(_)
                 | CoreInput::Settings(_)
                 | CoreInput::Playlists(_)
+                | CoreInput::Pin(_)
                 | CoreInput::List(_)
                 | CoreInput::Hero(_)
                 | CoreInput::PointerAct(_),
@@ -333,6 +334,7 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
                     | CoreInput::Playlists(_)
+                    | CoreInput::Pin(_)
                     | CoreInput::List(_)
                     | CoreInput::Hero(_),
                 ) => {}
@@ -399,6 +401,7 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Library(_)
                     | CoreInput::Settings(_)
                     | CoreInput::Playlists(_)
+                    | CoreInput::Pin(_)
                     | CoreInput::List(_)
                     | CoreInput::Hero(_)
                     | CoreInput::PointerAct(_),
