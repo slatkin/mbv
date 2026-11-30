@@ -139,3 +139,113 @@ fn scripted_refusal_is_returned_once_and_each_call_is_recorded() {
         [Call::SetGutters(gutters), Call::SetGutters(gutters)]
     );
 }
+
+mod state_rules {
+    use super::super::host::{Edge, Gutters, Reserve};
+    use super::super::state::{
+        PinnedColumns, PinnedView, full_view_width, pinned_columns, pinned_reserve, pinned_tween,
+        queue_view_width,
+    };
+    use crate::bridge::frame::GuiPanelToggles;
+    use crate::window::resize::DraggedWidths;
+
+    fn toggles(collapsed: bool) -> GuiPanelToggles {
+        GuiPanelToggles {
+            collapsed,
+            queue_folded: false,
+            ui_reset_epoch: 0,
+        }
+    }
+
+    fn dragged(queue: Option<f32>) -> DraggedWidths {
+        DraggedWidths { queue, list: None }
+    }
+
+    fn no_gutters() -> Gutters {
+        Gutters {
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+        }
+    }
+
+    #[rstest::rstest]
+    #[case::queue_view_shows_the_queue_only(
+        PinnedView::Queue,
+        PinnedColumns { queue: true, library: false }
+    )]
+    #[case::full_view_shows_both_columns(
+        PinnedView::Full,
+        PinnedColumns { queue: true, library: true }
+    )]
+    fn pinned_columns_picks_by_view(#[case] view: PinnedView, #[case] expected: PinnedColumns) {
+        assert_eq!(pinned_columns(view), expected);
+    }
+
+    #[rstest::rstest]
+    #[case::collapsed_is_the_rail(true, Some(600.0), 72.0)]
+    #[case::expanded_defaults_to_the_canvas_width(false, None, 400.0)]
+    #[case::expanded_uses_the_stored_drag(false, Some(600.0), 600.0)]
+    fn queue_view_width_reads_the_stored_drag(
+        #[case] collapsed: bool,
+        #[case] stored: Option<f32>,
+        #[case] expected: f32,
+    ) {
+        assert_eq!(
+            queue_view_width(&toggles(collapsed), &dragged(stored)),
+            expected
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::default_is_expanded_queue_plus_wide_min(
+        None,
+        None,
+        Some((1920, 1080)),
+        1280.0
+    )]
+    #[case::a_saved_width_in_range_wins(Some(1200.0), None, Some((1920, 1080)), 1200.0)]
+    #[case::a_saved_width_below_the_floor_clamps_up(Some(300.0), None, Some((1920, 1080)), 880.0)]
+    #[case::a_saved_width_past_the_output_clamps_to_gutters_gap(
+        Some(2500.0),
+        None,
+        Some((1920, 1080)),
+        1900.0
+    )]
+    fn full_view_width_clamps_to_the_floor_and_the_output(
+        #[case] saved: Option<f32>,
+        #[case] stored_queue: Option<f32>,
+        #[case] output: Option<(u32, u32)>,
+        #[case] expected: f32,
+    ) {
+        let gutters = Gutters {
+            left: 10,
+            right: 10,
+            ..no_gutters()
+        };
+        assert_eq!(
+            full_view_width(saved, &dragged(stored_queue), output, gutters),
+            expected
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::queue_view_pushes_when_reserve_is_on(PinnedView::Queue, true, Reserve::Push)]
+    #[case::queue_view_covers_when_reserve_is_off(PinnedView::Queue, false, Reserve::Cover)]
+    #[case::full_view_always_covers(PinnedView::Full, true, Reserve::Cover)]
+    fn pinned_reserve_follows_the_view(
+        #[case] view: PinnedView,
+        #[case] reserve: bool,
+        #[case] expected: Reserve,
+    ) {
+        assert_eq!(pinned_reserve(view, reserve), expected);
+    }
+
+    #[rstest::rstest]
+    #[case::left_dock_snaps(Edge::Left, Some(0))]
+    #[case::right_dock_keeps_the_default_tween(Edge::Right, None)]
+    fn pinned_tween_follows_the_edge(#[case] edge: Edge, #[case] expected: Option<u32>) {
+        assert_eq!(pinned_tween(edge), expected);
+    }
+}
