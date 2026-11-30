@@ -9,7 +9,7 @@ core the GUI is always unpinned.
 
 These facts shape the design:
 
-- winit-wayland `0.31.0-beta.3` (pinned by blitz-shell `0.3.0-beta.4`) has no layer-shell
+- winit-wayland `0.31.0-beta.4` (pinned by blitz-shell `=0.3.0-beta.6`) has no layer-shell
   support. `EventLoop::new` connects through `Connection::connect_to_env()`, which reads
   `WAYLAND_SOCKET`, removes it, and sets `CLOEXEC` on the fd. It does one registry roundtrip
   during `EventLoop::new`.
@@ -22,8 +22,21 @@ These facts shape the design:
   configures at the end.
 - blitz-shell `View` has public `doc`, `renderer`, and `window` fields, `View::init` is public,
   `View` suspends the renderer in `Drop`, and `BlitzShellEvent::Embedder` carries any embedder
-  event to the `ApplicationHandler`. mbv's `window/launch.rs` is a copy of
-  `launch_cfg_with_props` that already handles the `Embedder` route.
+  event to the `ApplicationHandler`. `View::init` does not resume the renderer: blitz-shell's
+  own `can_create_surfaces` calls `view.resume()` after each `View::init`. mbv's
+  `window/launch.rs` is a copy of `launch_cfg_with_props` that already handles the `Embedder`
+  route.
+- The root holds the window that it mounted with: `App` reads it through `use_window()`, which
+  is `use_hook(consume_context::<Arc<dyn Window>>)`, and the window drain's `use_future`
+  captures its `WindowId` for the `Quit` close (`window/app.rs`). A winit window is destroyed
+  only when its last `Arc` drops.
+- The Mini arrangement picks its one column from `MiniView` and from `playlists_open`
+  (`painted_view`, `queue_column_shows`, `library_column_shows` in `window/app.rs`). The
+  header's Playlists icon calls `open_playlists`, not `destination_pressed`.
+- `clamp_queue_width(width, container_width)` caps the Queue column at
+  `max(400, min(800, container_width - 480))`, so the Library column keeps its Mini room.
+- The GUI launch location is saved on the core thread from `GuiCore::gui_launch_state`
+  (`core_thread/launch_restore.rs`), not by the window.
 - The GUI paints the Library column, the Queue divider, and the Queue column in that fixed
   order (`window/app.rs`). The arrangement comes from the Library column width
   (`window/arrangement.rs`): Mini below 480 px, Wide from 880 px. The Queue column is 400 px by
@@ -88,7 +101,8 @@ pub mod embed {
             -> Result<(Host, std::os::unix::net::UnixStream), StartError>;
         /// Arm one panel: the next toplevel the client opens docks with `options`.
         pub fn open_panel(&self, options: &PanelOptions) -> Result<(), PanelError>;
-        /// End the panel when its window is destroyed; the next toplevel passes through.
+        /// Disarm the panel: the next toplevel the client opens passes through, also while
+        /// the panel's own window still exists. The panel ends when that window is destroyed.
         pub fn release_panel(&self) -> Result<(), PanelError>;
         pub fn set_size(&self, px: u32, reserve: Reserve, ms: Option<u32>)
             -> Result<(), PanelError>;
@@ -146,6 +160,8 @@ The new start order is:
 1. `claim_swap_token`.
 2. `applog::init`.
 3. Load `GuiLaunchState.pinned` and `GuiPanelWidths`.
+   Also load the `[panel]` section of the configuration (`mbv_config::load_config`, defaults
+   on an error), because a pinned start docks before the core thread's first frame (D10).
 4. If `WAYLAND_DISPLAY` is set, `Host::start(display)`. On an error, log one warning and use
    `Unavailable`.
 5. On success, set `WAYLAND_SOCKET` to the client fd (`unsafe std::env::set_var` with a SAFETY
@@ -172,18 +188,28 @@ A Pin or Unpin press sends `BlitzShellEvent::Embedder(Arc<RedockEvent>)` through
    core and stop (spec "A refused pin leaves the window as it was"). For an Unpin, call
    `release_panel`, and remember nothing else.
 2. Take the old `View` out of `windows`. Move its `doc` out (swap in an empty `DioxusDocument`)
-   and clone its `renderer`. Drop the old `View`, which suspends the renderer and destroys the
-   toplevel.
-3. Call `View::init` with `WindowConfig::with_attributes(doc, renderer, attributes)`. The
-   attributes come from the pure `redock_attributes(pinned, restore_size)`: a pinned window has
-   no minimum surface size, so the 72 px rail fits. An unpinned window has today's minimum and
-   the logical size that it had before the pin.
+   and clone its `renderer`. Drop the old `View`, which suspends the renderer.
+3. Call `View::init` with `WindowConfig::with_attributes(doc, renderer, attributes)`, then
+   `view.resume()`, as blitz-shell's `can_create_surfaces` does. `View::init` gives the doc a
+   new shell provider over the new window. The attributes come from the pure
+   `redock_attributes(pinned, restore_size)`: a pinned window has no minimum surface size, so
+   the 72 px rail fits. An unpinned window has today's minimum and the logical size that it had
+   before the pin.
 4. Provide the shell provider, the renderer, and the new `Arc<dyn Window>` at the root scope
-   again, insert the view under its new `WindowId`, and request a redraw.
+   again, insert the view under its new `WindowId`, record that id as `MbvApplication`'s
+   current window, and request a redraw. The context swap drops the last `Arc` of the old
+   window, so the old toplevel is destroyed here.
 
 The VirtualDom, every signal, and every component's local state live in the doc, so they
-survive. `use_container_size` reads the window only to seed its first value, and later sizes
-come through `ViewportSize`.
+survive. For step 4 to drop the last `Arc`, no component holds the window or its id past its
+first render:
+
+- `App` does not call `use_window()`. It seeds `use_container_size` from a
+  `consume_context::<Arc<dyn Window>>()` read inside the seed closure, which keeps no clone.
+  Later sizes come through `ViewportSize`.
+- The drain's `Quit` sends the embedder event `ShellCommand::CloseCurrent` and carries no
+  `WindowId`. `MbvApplication::proxy_wake_up` answers it with `CloseWindow` for its current
+  window, so a quit after a re-dock still ends the event loop.
 
 A `RedockGuard` in the pin state ignores focus events from the start of a re-dock until the new
 window's first presented frame (spec "A focus change that the GUI's own re-dock causes").
@@ -194,12 +220,24 @@ window. That proves the doc hand-over before any pinwin code exists.
 ### D6. The pin state and the width rules
 
 `window/pin/state.rs` holds `PinState { Unpinned, Pinned { view: PinnedView } }` with
-`PinnedView { Queue, Full }` in a window-scope `Signal`. The pure width function is:
+`PinnedView { Queue, Full }` in a window-scope `Signal`.
+
+While the window is pinned, the pure `pinned_columns(view)` picks the columns, and the root
+reads it in place of `queue_column_shows` and `library_column_shows`. The Queue view shows the
+Queue column only, and the Full view shows both columns. `MiniView` and `playlists_open` do
+not change the pick. A pin leaves `MiniView` as it was, so an Unpin shows the Mini pick that
+the window had before the pin.
+
+The pure width function is:
 
 ```text
 queue view width = queue_column_width(toggles, dragged_queue_width)   // 72 when collapsed
 full view width  = saved full_view, else queue view width (expanded) + LIBRARY_WIDE_MIN_WIDTH_PX
 ```
+
+`dragged_queue_width` is the stored value (`DraggedWidths.queue`, else 400 px), not the painted
+`panel_widths` value: `panel_widths` clamps it to the container, and in the Queue view the
+container is the window itself, so the window could never grow past 400 px.
 
 The Full view width is clamped between the expanded queue width plus
 `LIBRARY_MINI_MAX_WIDTH_PX` and the host's `output_size` width minus the gutters, when it is
@@ -226,6 +264,12 @@ the pin.
   `MiniView`. In the Queue view it sets the Full view after it activates the destination. In
   the Full view, a press on the already active destination sets the Queue view. An unpinned
   window keeps today's rule.
+- **Playlists.** While pinned, the Playlists icon goes through the same rule. In the Queue view
+  its press opens the Playlists screen and sets the Full view. In the Full view, a press while
+  the screen shows closes it and sets the Queue view, and a press while it does not show opens
+  it and keeps the Full view. A Playlists screen that opens by any other route (the
+  `playlists_open` action) in the Queue view also sets the Full view, because the Queue view
+  has no Library column to paint it in.
 - **Play.** The core increments `user_play_epoch: u64` inside
   `collapse_pinned_view_after_play`, which every user play tail already calls after the Owner
   accepts the replace, and which the websocket Play handler never calls. The GUI frame projects
@@ -253,22 +297,30 @@ and `width - x` on a right dock. The target width is that distance plus the offs
 press.
 
 Each pointer move sends at most one `set_size(target, reserve, Some(0))` per presented frame.
-At the release, the Queue view saves through `PanelWidthsStore::drag_queue_width` (which clamps
-to 400..800 px), and the Full view saves through a new `PanelWidthsStore::drag_full_view_width`.
+At the release, the Queue view saves through a new
+`PanelWidthsStore::drag_pinned_queue_width`, which clamps to `QUEUE_PANEL_WIDTH_PX..=
+QUEUE_PANEL_MAX_WIDTH_PX` (400..800 px) with no container room. `drag_queue_width` is not
+used here: its clamp leaves the Library column its Mini room, and in the Queue view that caps
+every drag at 400 px. The Full view saves through a new
+`PanelWidthsStore::drag_full_view_width`. An unpinned window paints a stored width through
+`panel_widths`, which narrows it to the container as today.
 A refused size keeps the last accepted width and shows no toast during the drag.
 
 ### D9. The Panel settings in the GUI
 
-In `mbv-ui-model` `SettingKey::scope`, `Panel`, `PanelSide`, `PanelReserve`, the four gutters,
-`PanelAccent`, `PanelAccentColor`, and `PanelAccentWidth` become `AllClients`. `PanelWidth` and
-`PanelWidthExpanded` stay `TuiOnly`. The TUI ignores the scope.
+In `mbv-ui-model` `SettingKey::scope`, `PanelSide`, `PanelReserve`, the four gutters,
+`PanelAccent`, `PanelAccentColor`, and `PanelAccentWidth` become `AllClients`. `PanelWidth`,
+`PanelWidthExpanded`, and the navigation key `Panel` (the entry that opens the TUI's Panel
+page) stay `TuiOnly`. The TUI ignores the scope.
 
-The GUI sidebar lists Panel after Display. Side and Accent color are cycle controls, Reserve
+The GUI sidebar lists Panel after Display. Its rows are `PANEL_SETTING_KEYS`, filtered to
+`AllClients`. They do not come from the `SETTING_SECTIONS` entry named "Panel", which holds
+only the navigation key. Side and Accent color are cycle controls, Reserve
 space and Accent are toggles, and the gutters and Accent width are steppers with a minus and a
-plus control. A Shift press steps by 10, as the TUI's Shift step does. Every Panel control sends
-the new `GuiSettingsCommand::PanelStep { setting, delta }`, and the core thread calls
-`App::apply_panel_setting(key, delta)`. For the core the GUI is unpinned, so that call validates
-and saves.
+plus control. A Shift press steps by 10, as the TUI's Shift step does. While the window is not pinned,
+every Panel control sends the new `GuiSettingsCommand::PanelStep { setting, delta }`, and the
+core thread calls `App::apply_panel_setting(key, delta)`. For the core the GUI is unpinned, so
+that call validates and saves.
 
 While the window is pinned, the pin module handles a Side, Reserve space, or gutter step before
 the core does:
@@ -278,11 +330,20 @@ the core does:
    None)`.
 3. Call `set_edge`, `set_gutters`, or `set_reserve` on the host. A Reserve space step in the
    Full view calls nothing.
-4. On `Ok`, send `PanelStep`. On `Err`, send the new `GuiPinCommand::Refused { reason }`, and
-   the core thread calls `App::flash(reason, Warning)`. Nothing is saved.
+4. On `Ok`, or when step 3 called nothing, send the new
+   `GuiSettingsCommand::PanelSet { setting, config }` with that candidate. The core thread calls
+   the new `App::set_panel_config(key, config)`, which saves the given candidate as
+   `apply_panel_setting`'s unpinned branch saves its own. On `Err`, send the new
+   `GuiPinCommand::Refused { reason }`, and the core thread calls `App::flash(reason, Warning)`.
+   Nothing is saved.
 
-An accent step while pinned sends `PanelStep` and `GuiPinCommand::AccentDeferred`, which shows
-a neutral toast. The toast texts live in mbv-gui.
+The pinned path sends the value that the host accepted, never a delta. A delta would be
+recomputed from the core's config, so two presses before the next frame would apply one step
+to the window and save two. With the value, two such presses compute the same candidate from
+the same projection, and the window and the saved value stay equal.
+
+An accent step while pinned sends `PanelSet` and `GuiPinCommand::AccentDeferred`, which shows a
+neutral toast. The toast texts live in mbv-gui.
 
 Alternative: make the core's pinned-request path a Client port (rejected). The core's pinned
 logic also drives the TUI's `PanelMode`, `pinned_width`, and `x` binding, so a GUI port would
@@ -290,10 +351,16 @@ need a second meaning for each of them.
 
 ### D10. The pinned state at start and at exit
 
-`GuiLaunchState` gets `pinned: bool` (serde default `false`). The orderly exit that already saves
-the launch location also writes it. At start, when the value is `true` and the host is
-`Available`, `can_create_surfaces` calls `open_panel` with the Queue view width before it calls
-`View::init` with the pinned attributes. A refusal logs a warning and opens a normal window. The
+`GuiLaunchState` gets `pinned: bool` (serde default `false`). The launch location is saved on
+the core thread from `GuiCore`, which cannot read the window's `PinState`. The window therefore
+sends `GuiPinCommand::Pinned(bool)` to the core thread at each accepted Pin and Unpin, `GuiCore`
+holds the value, and `GuiCore::gui_launch_state` carries it. The orderly exit that already saves
+the launch location writes it, and the window writes no launch-state file. The Client core
+(`mbv-client-core`) still knows nothing about the pin. At start, when the value is `true` and
+the host is `Available`, `can_create_surfaces` calls `open_panel` with the Queue view width, the
+edge, gutters, reserve, and accent from the `[panel]` section that `main.rs` loaded (D4 step
+3), before it calls `View::init` with the pinned attributes. The first frame's projected
+`PanelConfig` replaces that value. A refusal logs a warning and opens a normal window. The
 saved value changes only at the next orderly exit.
 
 ### D11. Licence notices

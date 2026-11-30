@@ -10,8 +10,10 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 - [ ] 1.1 Write `docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md` (read
   `docs/adr/README.md` first). It amends ADR 0033 for the GUI only, records design D1 and its
   rejected options, and states the GPL-3.0-or-later combined-work consequence. Add an
-  "Amended by ADR 0045 for the GUI Client" line to ADR 0033. Verify: both files exist and ADR 0033
-  names 0045.
+  "Amended by ADR 0045 for the GUI Client" line to ADR 0033. In the root `AGENTS.md`, change
+  "mbv links no pinwin library" to say that the GUI links pinwin's `embed` library (ADR 0045)
+  and the TUI runs the `pinwin` program. Verify: both ADR files exist, ADR 0033 names 0045, and
+  `rg -n 'links no pinwin library' AGENTS.md` finds nothing.
 - [ ] 1.2 Add the `CONTEXT.md` terms *Pinned window* (the GUI window docked by its in-process
   panel host; Avoid: pinned panel, which stays the TUI's term), *Queue view*, *Full view*, and
   *Panel host*. Add a sentence to *Pinned panel* that says it is the TUI's surface. Verify:
@@ -22,16 +24,17 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   file without the field. Verify: `make test PKG=mbv-config` passes.
 - [ ] 1.4 In `crates/mbv-client-core`, add `user_play_epoch: u64` to `App`, increment it in
   `collapse_pinned_view_after_play` before the pinned-width check, and add the
-  `pub fn user_play_epoch(&self) -> u64` read (design D7). Extend the existing
-  `collapse_pinned_view_after_play` test with an assert that the counter moves on an unpinned
-  play. Verify: `make test PKG=mbv-client-core` passes.
+  `pub fn user_play_epoch(&self) -> u64` read (design D7). Add one test to the
+  `mbv-client-core` test binary (`crates/mbv-client-core/tests/core_api/`), not to the TUI's
+  `pinned_view_toggle.rs`: `collapse_pinned_view_after_play_for_test` on an unpinned app moves
+  the counter. Verify: `make test PKG=mbv-client-core` passes and runs that test.
 - [ ] 1.5 Remove `WAYLAND_SOCKET` from the Owner spawn in
   `crates/mbv-client-core/src/app/owner_link/start.rs`, next to `CLAIMED_ENV` (design D4).
   Verify: `make checks PKG=mbv-client-core` passes.
-- [ ] 1.6 Change `SettingKey::scope` in `crates/mbv-ui-model/src/settings.rs`: `Panel`,
-  `PanelSide`, `PanelReserve`, the four gutters, `PanelAccent`, `PanelAccentColor`, and
-  `PanelAccentWidth` become `AllClients`, and `PanelWidth` and `PanelWidthExpanded` stay
-  `TuiOnly` (design D9). Update the existing scope test cases. Verify:
+- [ ] 1.6 Change `SettingKey::scope` in `crates/mbv-ui-model/src/settings.rs`: `PanelSide`,
+  `PanelReserve`, the four gutters, `PanelAccent`, `PanelAccentColor`, and `PanelAccentWidth`
+  become `AllClients`, and `PanelWidth`, `PanelWidthExpanded`, and the navigation key `Panel`
+  stay `TuiOnly` (design D9). Update the existing scope test cases. Verify:
   `make test PKG=mbv-ui-model` passes.
 
 ## 2. Spike: the live window re-create
@@ -40,11 +43,16 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   Make `launch` take the event loop, and update `main.rs` to create the loop before it spawns
   the core thread (design D4, steps 6 to 8). Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 2.2 Add the `RedockEvent` embedder event and its handler in `MbvApplication::proxy_wake_up`.
-  The handler moves the doc and the renderer from the old `View` into a new one, re-provides the
-  root contexts, and registers the new `WindowId` (design D5 steps 2 to 4). It has no panel host
-  yet. Add the pure `redock_attributes(pinned, restore_size)` with a `#[case]` test for the
-  pinned (no minimum size) and unpinned (minimum and restore size) attributes. Verify:
-  `make test PKG=mbv-gui` passes.
+  The handler moves the doc and the renderer from the old `View` into a new one, calls
+  `view.resume()`, re-provides the root contexts, and registers the new `WindowId` as the
+  current window (design D5 steps 2 to 4). It has no panel host yet. Remove the root's
+  `use_window()` hook and the drain's `WindowId`: seed `use_container_size` from a
+  `consume_context` read inside its seed closure, and make the drain's `Quit` send
+  `ShellCommand::CloseCurrent`, which `proxy_wake_up` answers with `CloseWindow` for the current
+  window (design D5). Add the pure `redock_attributes(pinned, restore_size)` with a `#[case]`
+  test for the pinned (no minimum size) and unpinned (minimum and restore size) attributes.
+  Verify: `make test PKG=mbv-gui` passes, and
+  `rg -n 'use_window\(|window_id' crates/mbv-gui/src/window/app.rs` finds nothing.
 - [ ] 2.3 Add `RedockGuard` (design D5): it is set when a re-dock starts and cleared by the new
   window's first presented frame. Forward `Focused(false)` from `window_event` as
   `WindowEvent::FocusLost` on the window channel. Add one test: a focus loss while the guard is
@@ -58,13 +66,16 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   the design D2 control methods, the GUI-side `PanelOptions`, `Reserve`, `Edge`, and `Gutters`
   types, `PinAvailability`, and a recording test mock in `pin/tests.rs` that can answer a
   scripted `Err`. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 3.2 Add `pin/state.rs`: `PinState`, `PinnedView`, and the pure `queue_view_width`,
+- [ ] 3.2 Add `pin/state.rs`: `PinState`, `PinnedView`, and the pure `pinned_columns`,
+  `queue_view_width` (over the stored dragged width, not the painted `panel_widths` value),
   `full_view_width` (with the design D6 clamp), `pinned_reserve`, and `pinned_tween` functions.
   Add one `#[case]` table per function, with only cases that have different outcomes. Verify:
   `make test PKG=mbv-gui` passes.
 - [ ] 3.3 Add `PanelWidthsStore::drag_full_view_width` and the `full_view` signal, and include it
-  in `save` and `reset_panel_widths` (design D6, D8). Extend the existing reset test so that it
-  covers `full_view`. Verify: `make test PKG=mbv-gui` passes.
+  in `save` and `reset_panel_widths` (design D6, D8). Add
+  `PanelWidthsStore::drag_pinned_queue_width`, which clamps to 400..800 px with no container
+  room (design D8). Extend the existing reset test so that it covers `full_view`. Verify:
+  `make test PKG=mbv-gui` passes.
 - [ ] 3.4 Add the root effect that sends one `set_size` when the computed pinned width changes
   (design D6), with the reserve and tween functions from 3.2. Add one test against the mock: a
   collapse in the Queue view sends exactly one `set_size` with the rail width. Verify:
@@ -80,7 +91,8 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   one with the mock `Available`.
 - [ ] 4.2 Wire the host into the `RedockEvent` handler: `open_panel` with the Queue view width,
   the `[panel]` edge, gutters, accent, and reserve before a pinned re-create; `release_panel`
-  before an unpinned one; and a refusal that sends `GuiPinCommand::Refused { reason }` and skips
+  before an unpinned one; `GuiPinCommand::Pinned(bool)` to the core thread after each accepted
+  re-create (design D10); and a refusal that sends `GuiPinCommand::Refused { reason }` and skips
   the re-create (design D5 step 1). Handle `GuiPinCommand` in `crates/mbv-gui/src/core_thread.rs`
   with `App::flash`. Add one test: a scripted `open_panel` refusal leaves `PinState::Unpinned`
   and sends one `Refused`. Verify: `make test PKG=mbv-gui` passes.
@@ -90,8 +102,13 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 ## 5. The views
 
 - [ ] 5.1 Change `destination_pressed` in `crates/mbv-gui/src/window/app.rs` for the pinned rules
-  (design D7 *Header*). Extend the existing `destination_pressed` tests with the three pinned
-  cases from spec `gui-pin-window` "The header moves between the views". Verify:
+  (design D7 *Header*). While pinned, make the root read `pinned_columns` in place of
+  `queue_column_shows` and `library_column_shows` (design D6). Route the Playlists icon through
+  the pinned rule, and set the Full view when the Playlists screen opens in the Queue view by
+  another route (design D7 *Playlists*). Extend the existing `destination_pressed` tests with
+  the three pinned cases from spec `gui-pin-window` "The header moves between the views". Add a
+  `#[case]` table for `pinned_columns` (Queue view with `MiniView::Library`, Full view), and one
+  test: a Playlists press in the Queue view sets the Full view. Verify:
   `make test PKG=mbv-gui` passes.
 - [ ] 5.2 Project `user_play_epoch` and the `[panel]` config in the GUI frame's `panel` section
   (`crates/mbv-gui/src/bridge/frame.rs`), and set the Queue view when the counter changes in the
@@ -115,11 +132,13 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 - [ ] 6.1 Add `crates/mbv-gui/src/window/pin/edge_handle.rs` (design D8): the handle at the edge
   away from the docked edge in the Queue view and the Full view, none in the rail, pointer capture
   through `PanelDivider`'s rules, the distance-from-docked-edge measure, and one `set_size` per
-  presented frame. Save through `drag_queue_width` or `drag_full_view_width` at the release. Add
+  presented frame. Save through `drag_pinned_queue_width` or `drag_full_view_width` at the
+  release. Add
   the pure `drag_target_width(edge, pointer_x, window_width, press_offset)` with a `#[case]`
   table for the left and the right dock. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.2 Add one mock test: a drag in the Queue view saves the clamped Queue width at the
-  release, and a refused `set_size` during the drag keeps the last accepted width. Verify:
+- [ ] 6.2 Add one mock test: a drag from 400 px to 500 px in the Queue view, whose container is
+  the 400 px window, saves 500 px at the release, and a refused `set_size` during the drag
+  keeps the last accepted width. Verify:
   `make test PKG=mbv-gui` passes.
 
 ## 7. The Panel settings section
@@ -128,21 +147,27 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
   `crates/mbv-gui/src/gui_core/gui_settings/command.rs` to `App::apply_panel_setting` (design D9).
   Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 7.2 Add the Panel section to the GUI Settings sidebar after Display, with the cycle,
-  toggle, and stepper controls of design D9 (the Shift press steps by 10). Extend the existing
+  toggle, and stepper controls of design D9 (the Shift press steps by 10). Its rows are
+  `PANEL_SETTING_KEYS` filtered to `AllClients`, not the `SETTING_SECTIONS` "Panel" entry. Extend the existing
   sidebar-order test and hidden-settings test for spec `gui-settings-screen` "The sidebar lists
   the sections in a fixed order" and "Settings with no effect on the GUI are hidden". Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 7.3 Add the pinned interception of design D9 steps 1 to 4 and `GuiPinCommand::AccentDeferred`.
-  Add one mock test: a refused gutter step sends `Refused` and no `PanelStep`. Add one more: a
-  Reserve space step in the Full view sends `PanelStep` and calls no host method. Verify:
+- [ ] 7.3 Add `App::set_panel_config(key, config)` in `crates/mbv-client-core` and
+  `GuiSettingsCommand::PanelSet { setting, config }` routed to it (design D9 step 4). Add the
+  pinned interception of design D9 steps 1 to 4 and `GuiPinCommand::AccentDeferred`. Add one
+  mock test: a refused gutter step sends `Refused` and no `PanelSet`. Add one more: a Reserve
+  space step in the Full view sends `PanelSet` and calls no host method. Verify:
   `make test PKG=mbv-gui` passes.
 
 ## 8. Pinned at start
 
-- [ ] 8.1 Write `GuiLaunchState.pinned` at the orderly exit from the `PinState`, and open the
-  first window pinned in `can_create_surfaces` when the saved value is `true` and the host is
-  `Available`. A refusal logs a warning and opens a normal window (design D10). Add one test: a
-  saved `true` with `Unavailable` creates unpinned attributes. Verify: `make test PKG=mbv-gui`
+- [ ] 8.1 Hold the value of `GuiPinCommand::Pinned` in `GuiCore`, and carry it in
+  `GuiCore::gui_launch_state`, so the core thread's orderly-exit save writes it (design D10). In
+  `main.rs`, load the `[panel]` section with the launch state (design D4 step 3) and pass it to
+  `launch`. Open the first window pinned in `can_create_surfaces`, with that `[panel]` value,
+  when the saved value is `true` and the host is `Available`. A refusal logs a warning and opens
+  a normal window. Add one test: a saved `true` with `Unavailable` creates unpinned attributes.
+  Extend the existing launch-state test: a held `Pinned(true)` appears in `gui_launch_state`. Verify: `make test PKG=mbv-gui`
   passes.
 
 ## 9. The pinwin wiring

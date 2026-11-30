@@ -63,13 +63,20 @@ When the panel host refuses a pin, for example because the layout leaves the out
 
 ### Requirement: A pinned window has a Queue view and a Full view
 
-A pinned window SHALL show one of two views. The Queue view SHALL show the Queue panel alone, and the window width SHALL be the Queue column width: the rail width while the panel is collapsed, otherwise the Queue column's dragged or default width. The Full view SHALL show the Library and the Queue panel. A pin SHALL start in the Queue view. The views SHALL take their widths from these rules and from no `[panel]` width key.
+A pinned window SHALL show one of two views. The Queue view SHALL show the Queue panel alone, and the window width SHALL be the Queue column width: the rail width while the panel is collapsed, otherwise the Queue column's dragged or default width. The Full view SHALL show the Library and the Queue panel. A pin SHALL start in the Queue view. The Queue view SHALL show the Queue panel alone also when the window showed the Library in the Mini arrangement before the pin, and an Unpin SHALL return to the panel that the window showed before the pin. The views SHALL take their widths from these rules and from no `[panel]` width key.
 
 #### Scenario: Queue view width follows the Queue column
 
 - **GIVEN** the user dragged the Queue column to 520 px in an earlier session
 - **WHEN** the user pins the window
 - **THEN** the window is 520 px wide and shows the Queue panel alone
+
+#### Scenario: Pin from a Mini window that shows the Library
+
+- **GIVEN** the window is not pinned, the arrangement is Mini, and the Library shows in the Queue column's place
+- **WHEN** the user pins the window
+- **THEN** the pinned window shows the Queue panel alone
+- **AND** an Unpin shows the Library again
 
 #### Scenario: Pinned width keys have no effect
 
@@ -95,7 +102,7 @@ The Full view SHALL first open at the Queue column width plus the Wide arrangeme
 
 ### Requirement: The header moves between the views
 
-In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view.
+In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view. The Playlists icon SHALL follow the same rule: in the Full view, a press while the Playlists screen shows SHALL close the screen and return to the Queue view. When the Playlists screen opens in the Queue view by any other route, the window SHALL open the Full view.
 
 #### Scenario: A tab opens the Full view
 
@@ -108,6 +115,19 @@ In a pinned window, a press on a destination tab, the Home icon, or the Playlist
 - **GIVEN** the pinned window shows the Full view with Shows active
 - **WHEN** the user presses the Shows tab
 - **THEN** the window returns to the Queue view
+
+#### Scenario: The Playlists icon opens the Full view
+
+- **GIVEN** the pinned window shows the Queue view
+- **WHEN** the user presses the Playlists icon
+- **THEN** the window grows to the Full view with the Playlists screen in the Library column
+- **AND** the Queue column keeps the Queue panel
+
+#### Scenario: The Playlists icon returns to the Queue view
+
+- **GIVEN** the pinned window shows the Full view with the Playlists screen
+- **WHEN** the user presses the Playlists icon
+- **THEN** the Playlists screen closes and the window returns to the Queue view
 
 #### Scenario: Another tab keeps the Full view
 

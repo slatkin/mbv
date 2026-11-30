@@ -23,8 +23,8 @@ running window, that the mouse drives, and that lets the window shrink to its co
   configured width. The Queue view follows the Queue column width (the 72 px rail included).
   The Full view starts at the natural Wide width and remembers the last width the user dragged
   it to.
-- New: the mouse moves between the views. A destination press in the header opens the Full
-  view. A press on the active destination returns to the Queue view. A play from the Library and
+- New: the mouse moves between the views. A destination press in the header, the Playlists icon included, opens
+  the Full view. A press on the active destination returns to the Queue view. A play from the Library and
   a keyboard focus loss also return to the Queue view. The rail's expand control and the
   footer's collapse control move between the Queue view and the rail. A drag on the window's
   inner edge resizes the current view.
@@ -73,15 +73,15 @@ running window, that the mouse drives, and that lets the window shrink to its co
   in `window/launch.rs`, a new `window/pin` module (the panel host seam, the views, the edge
   drag, the drawer rule), the header's Pin control, the `Panel` component and `QueueFooter`
   collapse rule, the Settings Panel section, and the `pinwin` dependency.
-- `crates/mbv-client-core`: a neutral user-play counter that the GUI reads, the Settings scope
-  of the Panel keys, a pure next-value function for a Panel row step, and `WAYLAND_SOCKET`
-  removal on the Owner spawn.
+- `crates/mbv-client-core`: a neutral user-play counter that the GUI reads,
+  `App::set_panel_config` (the save of a Panel value that the panel host accepted), and
+  `WAYLAND_SOCKET` removal on the Owner spawn.
 - `crates/mbv-ui-model`: the `SettingScope` of the Panel keys.
 - `crates/mbv-config`: `GuiLaunchState.pinned` and `GuiPanelWidths.full_view`.
 - Packaging: `LICENSES/GPL-3.0.txt`, `PKGBUILD`, `PKGBUILD-git`, the `.deb` assets in
   `crates/mbv-tui/Cargo.toml`, the release tarball step and its check in
   `.github/workflows/build.yml`, and the `Makefile` install.
-- Docs: a new ADR that amends ADR 0033 for the GUI, `CONTEXT.md` terms, and
-  `crates/mbv-gui/AGENTS.md`.
+- Docs: a new ADR that amends ADR 0033 for the GUI, `CONTEXT.md` terms, the pinwin paragraph
+  of the root `AGENTS.md`, and `crates/mbv-gui/AGENTS.md`.
 - Runtime: the `pinwin` program is not needed by the GUI. A compositor without layer-shell, an
   X11 session, or a proxy start failure hides the Pin control.
