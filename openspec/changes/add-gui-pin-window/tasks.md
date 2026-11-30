@@ -187,7 +187,7 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 10. Licence notices
 
-- [ ] 10.1 Add `LICENSES/GPL-3.0.txt`, copied from `~/Dev/pinwin/LICENSE`. Add it to the `.deb`
+- [x] 10.1 Add `LICENSES/GPL-3.0.txt`, copied from `~/Dev/pinwin/LICENSE`. Add it to the `.deb`
   assets in `crates/mbv-tui/Cargo.toml`, the tarball step and the `dpkg-deb` check in
   `.github/workflows/build.yml`, `PKGBUILD` and `PKGBUILD-git` (with
   `license=('MIT' 'GPL-3.0-or-later')`), and the `Makefile` install. Add the `README.md` sentence
