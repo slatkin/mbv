@@ -4,10 +4,11 @@
 
 use mbv_config::PanelConfig;
 
-use super::host::PanelOptions;
+use super::host::{PanelHost, PanelOptions};
 use super::size_effect::{PinnedSizeSettings, size_request};
 use super::state::{PinState, PinnedView};
 use crate::bridge::frame::GuiPanelToggles;
+use crate::gui_core::GuiPinCommand;
 use crate::window::resize::DraggedWidths;
 
 /// The tween length, in milliseconds, when the pinned rule leaves it to the
@@ -57,4 +58,44 @@ fn focus_ring(panel: &PanelConfig) -> Option<(u8, u8, u8, u32)> {
     }
     let [red, green, blue] = panel.accent_color.0;
     Some((red, green, blue, u32::from(panel.accent_width.get())))
+}
+
+/// One call the shell makes of the panel host for a re-dock (`gui-pin-window`
+/// design D5, step 2). The shell executes it; it computes no options itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinHostRequest {
+    /// Arm the panel with the options the document computed at the press.
+    Open(PanelOptions),
+    /// Disarm the panel: the next toplevel passes through.
+    Release,
+}
+
+/// The host request a Pin or Unpin press makes, or `None` for a Pin that
+/// carries no options: that press has nothing to execute and drops.
+#[must_use]
+pub fn pin_host_request(pinned: bool, options: Option<PanelOptions>) -> Option<PinHostRequest> {
+    match (pinned, options) {
+        (true, Some(options)) => Some(PinHostRequest::Open(options)),
+        (true, None) => None,
+        (false, _) => Some(PinHostRequest::Release),
+    }
+}
+
+/// Run one host request. An accepted call answers `Pinned` with the state it
+/// set; a refusal answers `Refused` with the host's reason. The caller leaves
+/// the window and the pin state as they were on a refusal.
+pub fn apply_pin_request(
+    host: &dyn PanelHost,
+    request: PinHostRequest,
+) -> Result<GuiPinCommand, GuiPinCommand> {
+    let (result, pinned) = match request {
+        PinHostRequest::Open(options) => (host.open_panel(&options), true),
+        PinHostRequest::Release => (host.release_panel(), false),
+    };
+    match result {
+        Ok(()) => Ok(GuiPinCommand::Pinned(pinned)),
+        Err(error) => Err(GuiPinCommand::Refused {
+            reason: error.reason().to_owned(),
+        }),
+    }
 }

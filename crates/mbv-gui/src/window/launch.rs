@@ -45,6 +45,7 @@ use crate::window::clock::Clock;
 use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pin::host::{PanelOptions, PinAvailability};
+use crate::window::pin::request::{apply_pin_request, pin_host_request};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 
 /// The Wayland app id of the window (D5). It is the GUI's current id, so the
@@ -96,9 +97,8 @@ fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
 }
 
 /// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
-/// `pinned` is the state the press asks for. The handler still re-creates a
-/// normal window whatever the payload says; the pinned re-dock lands with the
-/// panel host.
+/// `pinned` is the state the press asks for. The handler runs the panel host's
+/// request first and re-creates the window only after the host accepts it.
 #[derive(Debug)]
 pub struct RedockEvent {
     /// Whether the press asks for the pinned state.
@@ -197,6 +197,14 @@ struct MbvApplication {
     /// The re-dock guard (`gui-pin-window` design D5): armed by a re-dock, cleared
     /// by the new window's first presented frame.
     redock_guard: RedockGuard,
+    /// The panel host the re-dock drives (`gui-pin-window` design D2).
+    /// `Unavailable` makes a press a logged drop.
+    pin: Rc<PinAvailability>,
+    /// The core link a refused host answer is sent through (design D10).
+    core: CoreLink,
+    /// The logical size the window had at its last pin. The next unpin restores
+    /// it (design D5, step 4).
+    restore_size: Option<LogicalSize<f64>>,
 }
 
 impl MbvApplication {
@@ -211,6 +219,8 @@ impl MbvApplication {
         viewport_size: ViewportSize,
         loads: NetLoads,
         pointer_target: PointerTargetStore,
+        pin: Rc<PinAvailability>,
+        core: CoreLink,
     ) -> Self {
         Self {
             pending_window: Some(config),
@@ -223,6 +233,9 @@ impl MbvApplication {
             pointer_target,
             current_window: None,
             redock_guard: RedockGuard::default(),
+            pin,
+            core,
+            restore_size: None,
         }
     }
 
@@ -243,32 +256,62 @@ impl MbvApplication {
         });
     }
 
-    /// The re-dock (`gui-pin-window` design D5, steps 2 to 4): the current
-    /// window's doc and renderer move into a new toplevel with the normal
-    /// attributes. The `VirtualDom` and its signals live in the doc, so they
-    /// survive. The spike has no panel host, so a press re-creates a normal
-    /// window.
-    fn redock(&mut self, event_loop: &dyn ActiveEventLoop) {
+    /// The re-dock (`gui-pin-window` design D5): the panel host runs first, and
+    /// the window moves only when it accepts. A refusal goes to the core and
+    /// leaves the window and the pin state as they were. An accepted request
+    /// moves the current window's doc and renderer into a new toplevel, with the
+    /// pinned or the normal attributes. The `VirtualDom` and its signals live in
+    /// the doc, so they survive. The pin state changes later, when the drain
+    /// receives [`WindowEvent::PinCommitted`].
+    fn redock(&mut self, event_loop: &dyn ActiveEventLoop, redock: &RedockEvent) {
         let Some(old_id) = self.current_window else {
             return;
         };
+        if !self.inner.windows.contains_key(&old_id) {
+            return;
+        }
+        let Some(request) = pin_host_request(redock.pinned, redock.options) else {
+            tracing::warn!(
+                target: "gui_pin",
+                "a Pin press carries no panel options; the press drops"
+            );
+            return;
+        };
+        let answer = match &*self.pin {
+            PinAvailability::Available(host) => apply_pin_request(&**host, request),
+            PinAvailability::Unavailable => {
+                tracing::debug!(target: "gui_pin", "no panel host; the press drops");
+                return;
+            }
+        };
+        if let Err(refusal) = answer {
+            self.core.pin(refusal);
+            return;
+        }
         let Some(mut old) = self.inner.windows.remove(&old_id) else {
             return;
         };
         self.redock_guard.arm();
-        // The logical size the old window has now, which the new one restores.
+        // The logical size the old window has now. A pin remembers it, and an
+        // unpin restores it, falling back to this size when none was remembered.
         let scale = old.window.scale_factor();
         let surface = old.window.surface_size();
-        let restore_size = LogicalSize::new(
+        let current = LogicalSize::new(
             f64::from(surface.width) / scale,
             f64::from(surface.height) / scale,
         );
+        let restore_size = if redock.pinned {
+            self.restore_size = Some(current);
+            current
+        } else {
+            self.restore_size.take().unwrap_or(current)
+        };
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();
         // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
         // so the clone above is the one the new view resumes.
         drop(old);
-        let attributes = redock_attributes(false, restore_size);
+        let attributes = redock_attributes(redock.pinned, restore_size);
         let config = WindowConfig::with_attributes(doc, renderer, attributes);
         let mut view = View::init(config, event_loop, &self.inner.proxy);
         view.resume();
@@ -291,6 +334,9 @@ impl MbvApplication {
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
+        let _ = self.events.unbounded_send(WindowEvent::PinCommitted {
+            pinned: redock.pinned,
+        });
     }
 
     /// Answer a `ShellCommand` (design D5): `CloseCurrent` closes the current
@@ -474,7 +520,7 @@ impl ApplicationHandler for MbvApplication {
                             pinned = redock.pinned,
                             "the window re-docks"
                         );
-                        self.redock(event_loop);
+                        self.redock(event_loop, redock);
                     } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
                         self.handle_shell_command(event_loop, *command);
                     }
@@ -615,16 +661,16 @@ pub fn launch(
     // (D7), and the root's context copy lets the document's fetch paths find
     // it, as the original copy's provider context does.
     let vdom = VirtualDom::new(app);
+    // The core link is shared by the root context and the shell's redock, which
+    // answers a refused host request through it (`gui-pin-window` design D10).
+    let link = CoreLink::new(core.clone());
     // The net answers the document fetches (D7, D12): the provider sets the
     // flag and this loop presents the frame whose report resolves and measures
     // them.
     let loads = NetLoads::new();
-    let net_provider: Arc<dyn NetProvider> = Arc::new(MbvNetProvider::new(
-        core.clone(),
-        events.clone(),
-        loads.clone(),
-    ));
-    vdom.provide_root_context(CoreLink::new(core));
+    let net_provider: Arc<dyn NetProvider> =
+        Arc::new(MbvNetProvider::new(core, events.clone(), loads.clone()));
+    vdom.provide_root_context(link.clone());
     vdom.provide_root_context(Arc::clone(&net_provider));
     vdom.provide_root_context(clock);
     vdom.provide_root_context(EventSlot::new(event_receiver));
@@ -638,7 +684,10 @@ pub fn launch(
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
     vdom.provide_root_context(proxy.clone());
-    vdom.provide_root_context(Rc::new(pin));
+    // The host is shared the same way: the root's size effect and Pin control
+    // read it, and the shell's redock drives it.
+    let pin = Rc::new(pin);
+    vdom.provide_root_context(Rc::clone(&pin));
     vdom.provide_root_context(panel);
 
     let doc = DioxusDocument::new(
@@ -669,6 +718,8 @@ pub fn launch(
         viewport_size,
         loads,
         pointer_target_store,
+        pin,
+        link,
     );
     event_loop
         .run_app(application)

@@ -150,6 +150,7 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::Timer(_) => "timer",
         WindowEvent::Viewport => "viewport",
         WindowEvent::FocusLost { .. } => "focus_lost",
+        WindowEvent::PinCommitted { .. } => "pin_committed",
     }
 }
 

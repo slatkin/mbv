@@ -18,6 +18,7 @@ use mbv_config::{PanelConfig, load_gui_panel_widths, save_gui_panel_widths};
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
 use crate::bridge::sections::GuiSectionBatch;
+use crate::gui_core::GuiPinCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
@@ -38,7 +39,7 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
-use crate::window::pin::state::PinState;
+use crate::window::pin::state::{PinState, PinnedView};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -94,6 +95,11 @@ struct Drain {
     sections: Sections,
     playhead: Playhead,
     library: LibraryState,
+    /// The window-scope pin state. The drain is its only writer: a commit lands
+    /// here after the re-create succeeds (`gui-pin-window` design D5).
+    pin_state: Signal<PinState>,
+    /// The core link an accepted pin reports through (design D10).
+    link: CoreLink,
 }
 
 impl Drain {
@@ -113,6 +119,19 @@ impl Drain {
             // (`gui-pin-window` design D5); the Queue view's return on a loss is
             // not built yet, so it changes nothing here either.
             WindowEvent::Viewport | WindowEvent::FocusLost { .. } => {}
+            // A re-dock the host accepted and the shell re-created commits the
+            // pin state (design D5, step 4), then tells the core.
+            WindowEvent::PinCommitted { pinned } => {
+                let state = if pinned {
+                    PinState::Pinned {
+                        view: PinnedView::Queue,
+                    }
+                } else {
+                    PinState::Unpinned
+                };
+                self.pin_state.set(state);
+                self.link.pin(GuiPinCommand::Pinned(pinned));
+            }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
             // A passed timer reaches the surface that armed it (D10); the
@@ -404,9 +423,9 @@ pub fn App() -> Element {
         PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
     });
     provide_context(widths_store.clone());
-    // The window-scope pin state (design D6): `Unpinned` until the Pin control
-    // lands. The root's size effect reads it, and the launch's host, when one
-    // is in context, receives the pinned width.
+    // The window-scope pin state (design D6): `Unpinned` at launch. The size
+    // effect reads it, and the redock commits it through the drain once an
+    // accepted re-create lands.
     let pin_state = use_signal(|| PinState::Unpinned);
     provide_context(pin_state);
     let panel = consume_context::<PanelConfig>();
@@ -514,6 +533,8 @@ pub fn App() -> Element {
             sections: sections.clone(),
             playhead: playhead.clone(),
             library: library.clone(),
+            pin_state,
+            link: link.clone(),
         },
         slot,
     );

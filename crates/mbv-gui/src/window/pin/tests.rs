@@ -13,6 +13,7 @@ use crate::window::resize::DraggedWidths;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Call {
     Open(PanelOptions),
+    Release,
     SetGutters(Gutters),
     SetSize {
         px: u32,
@@ -64,7 +65,7 @@ impl PanelHost for RecordingHost {
     }
 
     fn release_panel(&self) -> Result<(), PanelError> {
-        Ok(())
+        self.answer(Call::Release)
     }
 
     fn set_size(&self, px: u32, reserve: Reserve, tween_ms: Option<u32>) -> Result<(), PanelError> {
@@ -252,6 +253,50 @@ mod state_rules {
     #[case::right_dock_keeps_the_default_tween(Edge::Right, None)]
     fn pinned_tween_follows_the_edge(#[case] edge: Edge, #[case] expected: Option<u32>) {
         assert_eq!(pinned_tween(edge), expected);
+    }
+}
+
+mod host_request {
+    use super::super::request::{PinHostRequest, apply_pin_request};
+    use super::*;
+    use crate::gui_core::GuiPinCommand;
+
+    #[test]
+    fn an_accepted_pin_opens_the_panel_and_reports_pinned() {
+        let host = RecordingHost::default();
+        let options = panel_options();
+
+        let answer = apply_pin_request(&host, PinHostRequest::Open(options));
+
+        assert_eq!(answer, Ok(GuiPinCommand::Pinned(true)));
+        assert_eq!(host.calls(), [Call::Open(options)]);
+    }
+
+    #[test]
+    fn an_accepted_unpin_releases_the_panel_and_reports_unpinned() {
+        let host = RecordingHost::default();
+
+        let answer = apply_pin_request(&host, PinHostRequest::Release);
+
+        assert_eq!(answer, Ok(GuiPinCommand::Pinned(false)));
+        assert_eq!(host.calls(), [Call::Release]);
+    }
+
+    #[test]
+    fn a_refused_open_reports_the_host_reason_and_records_the_call() {
+        let host = RecordingHost::default();
+        host.refuse_next("the output has no room");
+        let options = panel_options();
+
+        let answer = apply_pin_request(&host, PinHostRequest::Open(options));
+
+        assert_eq!(
+            answer,
+            Err(GuiPinCommand::Refused {
+                reason: "the output has no room".to_owned(),
+            })
+        );
+        assert_eq!(host.calls(), [Call::Open(options)]);
     }
 }
 

@@ -21,6 +21,7 @@ use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
+use crate::gui_core::GuiPinCommand;
 use crate::window::clock::TimerId;
 use crate::window::net::ArtEvent;
 
@@ -48,6 +49,10 @@ pub enum WindowEvent {
     /// is set while the re-dock guard holds, so the loss is one the GUI's own
     /// re-dock caused.
     FocusLost { guarded: bool },
+    /// A re-dock the panel host accepted and the re-create completed
+    /// (`gui-pin-window` design D5, step 4). The drain commits the pin state
+    /// from it; the shell sends it only after the new window is in place.
+    PinCommitted { pinned: bool },
 }
 
 /// The window channel's sender, cloned by every producer (D4).
@@ -167,6 +172,13 @@ impl CoreLink {
     /// section listener is subscribed.
     pub fn sync(&self) {
         self.push(CoreInput::Sync, "sync");
+    }
+
+    /// The pin command (`gui-pin-window` design D10): a refused host answer,
+    /// which the core shows as a toast, or the pin state an accepted re-dock
+    /// committed.
+    pub fn pin(&self, command: GuiPinCommand) {
+        self.push(CoreInput::Pin(command), "pin");
     }
 
     /// Push one input into the core channel (D4).

@@ -17,7 +17,8 @@ use crate::window::resize::{DraggedWidths, PanelWidthsStore};
 use crate::window::sections::Sections;
 
 /// The `[panel]` settings a pinned size depends on. The root reads them from
-/// the configuration; until the startup load lands, it passes the defaults.
+/// the configuration loaded at startup. Starting pinned and saving the pin
+/// belong to row 8.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PinnedSizeSettings {
     pub edge: Edge,
@@ -102,8 +103,8 @@ pub fn sync_size(
 
 /// The root effect (design D6): it watches the pin state, the collapse toggle,
 /// and the dragged widths, and sends one `set_size` when the computed width
-/// changes. Without a panel host in context (`PinAvailability` is provided by
-/// the launch in a later task), the effect does nothing.
+/// changes. Without a panel host in context (the launch provides
+/// `PinAvailability` to every window), the effect does nothing.
 pub fn use_pinned_size(
     pin: Signal<PinState>,
     sections: &Sections,
