@@ -143,16 +143,16 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 7. The Panel settings section
 
-- [ ] 7.1 Add `GuiSettingsCommand::PanelStep { setting, delta }` and route it in
+- [x] 7.1 Add `GuiSettingsCommand::PanelStep { setting, delta }` and route it in
   `crates/mbv-gui/src/gui_core/gui_settings/command.rs` to `App::apply_panel_setting` (design D9).
   Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 7.2 Add the Panel section to the GUI Settings sidebar after Display, with the cycle,
+- [x] 7.2 Add the Panel section to the GUI Settings sidebar after Display, with the cycle,
   toggle, and stepper controls of design D9 (the Shift press steps by 10). Its rows are
   `PANEL_SETTING_KEYS` filtered to `AllClients`, not the `SETTING_SECTIONS` "Panel" entry. Extend the existing
   sidebar-order test and hidden-settings test for spec `gui-settings-screen` "The sidebar lists
   the sections in a fixed order" and "Settings with no effect on the GUI are hidden". Verify:
   `make test PKG=mbv-gui` passes.
-- [ ] 7.3 Add `App::set_panel_config(key, config)` in `crates/mbv-client-core` and
+- [x] 7.3 Add `App::set_panel_config(key, config)` in `crates/mbv-client-core` and
   `GuiSettingsCommand::PanelSet { setting, config }` routed to it (design D9 step 4). Add the
   pinned interception of design D9 steps 1 to 4 and `GuiPinCommand::AccentDeferred`. Add one
   mock test: a refused gutter step sends `Refused` and no `PanelSet`. Add one more: a Reserve
