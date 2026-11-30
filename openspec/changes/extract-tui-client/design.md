@@ -125,7 +125,9 @@ A v10 TUI is rejected by a v11 Owner at the handshake, which already rejects eve
 
 `mbv-client-core` drops the pinwin argument builders and reserve modes, the pinned request seam
 (`state/pinned_request.rs`), `claim_panel_identity`, `claim_pin_swap_participant`, the Pin swap Hello
-claims, and the collapse-after-play call. It keeps the open token claim (`claim_swap_token` and
+claims, and the pinned-view collapse inside the collapse-after-play call. The call itself stays,
+reduced to the `user_play_epoch` increment that `add-gui-pin-window` adds to it, because the GUI pin
+window's play-collapse reads that counter. It keeps the open token claim (`claim_swap_token` and
 `swap_token`), which the GUI calls at startup, in a smaller module. Removing a `pub` item breaks the
 compile of every reader, so the compiler lists the readers once the delete is done. Where a GUI
 reader appears, the item stays and the task notes why.
@@ -156,7 +158,7 @@ that names the TUI repository. Mixed capabilities are MODIFIED deltas with the f
 Panel mode, Pinned launch, and TUI launch state terms. Its remaining Client terms say the GUI Client.
 The deltas already in `specs/` cover the capabilities that this change's code removals touch directly,
 and the whole-capability removals that are plainly terminal presentation. D11 covers the rest. A new
-ADR, `0045-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
+ADR, `0046-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
 amends the Clients rule of ADR 0043 by pointer only. ADRs 0042 to 0044 keep their text, as history.
 
 ### D11. The remaining specs follow one sweep rule
@@ -196,9 +198,9 @@ the deltas for `owner-program` and `daemon-lifecycle` do.
 ## Migration Plan
 
 1. Create and verify the TUI repository from the pinned revision.
-2. Remove the Pin swap and pinned-panel code from the Owner, the daemon, ctrl, and the core, and
-   regenerate the protocol at v11.
-3. Remove the four crates, the TUI launch state, and the TUI config keys.
+2. Remove the four crates.
+3. Remove the Pin swap and pinned-panel code from the Owner, the daemon, ctrl, and the core,
+   regenerate the protocol at v11, and remove the TUI launch state and the TUI config keys.
 4. Move packaging, and update CI and the Makefile.
 5. Apply the spec deltas and the doc changes, and add the ADR.
 

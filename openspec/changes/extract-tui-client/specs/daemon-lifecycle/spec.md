@@ -110,7 +110,8 @@ local Owner action request (`owner-actions`) is not a client and SHALL be admitt
 
 #### Scenario: Open with Stay Alive off
 
-- **WHEN** `stay_alive` is false, one Client is attached, and the user chooses **Open** from the Tray
+- **WHEN** `stay_alive` is false, one Client is attached, and an Owner action asks the Owner
+  process to open
 - **THEN** the daemon SHALL admit the GUI Client it started
 - **THEN** a Client started by the user during the launch SHALL be refused with the
   exclusive-owner reason

@@ -98,11 +98,14 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `run_local_owner_action` and the swap token claim. Verify with `make test PKG=mbv-remote-player`.
 - [ ] 3.7 In `mbv-client-core`, remove the pinwin argument builders and `PanelReserveMode`
   (`pin.rs`), `claim_panel_identity`, `claim_pin_swap_participant` (`pin/swap.rs`),
-  `state/pinned_request.rs`, the pinned fields of `panel_focus.rs`, `collapse_pinned_view_after_play`,
-  the handling of `SwapPrepare` and `SwapQuit` in `client_drains.rs`, `teardown.rs`, and
-  `shell_writes/playback.rs`, and `tests/pin_swap.rs`. Keep `claim_swap_token` and `swap_token`, in a
-  module named for the Open token. Where a removal breaks a reader in `mbv-gui`, delete the reader if
-  it only served the TUI, and keep the item if the GUI needs it. Verify with
+  `state/pinned_request.rs`, the pinned fields of `panel_focus.rs`, the handling of `SwapPrepare` and
+  `SwapQuit` in `client_drains.rs`, `teardown.rs`, and `shell_writes/playback.rs`, and
+  `tests/pin_swap.rs`. Reduce `collapse_pinned_view_after_play` to the `user_play_epoch` increment
+  that `add-gui-pin-window` adds to it, and rename it for the epoch: the GUI pin window's
+  play-collapse reads that counter (`gui-pin-window`, *A play from the Full view returns to the
+  Queue view*), so the increment and its call sites stay. Keep `claim_swap_token` and `swap_token`,
+  in a module named for the Open token. Where a removal breaks a reader in `mbv-gui`, delete the
+  reader if it only served the TUI, and keep the item if the GUI needs it. Verify with
   `make checks PKG=mbv-client-core` and `make checks PKG=mbv-gui`.
 - [ ] 3.8 Change every user-facing message that tells the user to run `mbv -q`
   (`crates/mbv-client-core/src/app/owner_link.rs` twice, `crates/mbv-remote-player/src/error.rs`,
@@ -158,10 +161,10 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `README.md`'s first paragraph and `docs/recipes.md`'s TUI steps and proofs. Verify with
   `rg -n -i 'mbv-tui|tuirealm|ratatui' AGENTS.md README.md docs/recipes.md crates/mbv-gui/AGENTS.md`
   returning nothing.
-- [ ] 5.3 Write `docs/adr/0045-the-tui-client-lives-in-its-own-repository.md` after reading
+- [ ] 5.3 Write `docs/adr/0046-the-tui-client-lives-in-its-own-repository.md` after reading
   `docs/adr/README.md`. It records the decision, the reason, and the pin model, states no protocol
   version or branch status, and points at `ctrl-protocol` for the version. Add a one-line pointer to it
-  in ADRs 0042 and 0043 without changing their text. Verify the file exists and `rg -n '0045' docs/adr`
+  in ADRs 0042 and 0043 without changing their text. Verify the file exists and `rg -n '0046' docs/adr`
   lists the two pointers.
 - [ ] 5.4 Update `docs/invariants/` and `docs/architecture/` files that name the removed crates or the
   Pin swap (find them with `rg -l -i 'mbv-tui|mbv-components|mbv-render|pin swap' docs`). Verify the same
@@ -174,9 +177,12 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
 Each task writes one delta file `specs/<capability>/spec.md` per capability it names, by the sweep rule
 in `design.md` (D11), using the matching entry in `spec-sweep.md` as the lead and reading the main spec
 in full first. A task is done when every capability it names has a delta, or a recorded reason in the
-commit message that it needs none. Verify each task with `openspec validate extract-tui-client` (exit 0)
-and `rg -n -i '\bTUI\b|mbv-tui|terminal' openspec/changes/extract-tui-client/specs/<capability>/spec.md`,
-which returns text only inside a REMOVED block's Reason or Migration.
+commit message that it needs none. Verify each task with `openspec validate extract-tui-client`
+(exit 0) and a read of every match of
+`rg -n -i '\bTUI\b|mbv-tui|terminal' openspec/changes/extract-tui-client/specs/<capability>/spec.md`.
+A match is allowed in a REMOVED or RENAMED requirement header, in its Reason or Migration, and in a
+scenario name the validator forces the delta to keep. Every other match is a defect the task fixes.
+ADDED and MODIFIED requirement and scenario bodies use Client wording.
 
 - [ ] 6.1 Daemon and playback family: `local-daemon-stay-alive`, `local-daemon-single-instance`,
   `local-daemon-thin-client`, `daemon-disconnect-handling`, `daemon-multi-connection`,
@@ -214,9 +220,10 @@ which returns text only inside a REMOVED block's Reason or Migration.
 
 - Do not sync the deltas into `openspec/specs/` or archive the change until the user approves the PR
   for merge (`AGENTS.md`, *Workflow*, item 5).
-- At sync time, rewrite the Purpose lines of `owner-actions`, `owner-program`, and `local-daemon-tray`,
-  which the delta format cannot change, and drop the empty capabilities (`pin-swap`, `panel-mode`,
-  `tui-launch-state`, `tui-state-reset`, `interactive-component-framework`, `mouse-input`).
+- At sync time, rewrite every Purpose line that names the TUI or `mbv-tui` — the delta format
+  cannot change one. They include `owner-actions`, `owner-program`, `local-daemon-tray`, `gui-client`,
+  `toast-notification-semantics`, and `pinned-launch`. Also drop the empty capabilities (`pin-swap`,
+  `panel-mode`, `tui-launch-state`, `tui-state-reset`, `interactive-component-framework`, `mouse-input`).
 - After `add-gui-pin-window` is archived, reword its requirement *The pinned GUI is separate from the
   TUI pinned panel* in `gui-pin-window`: the TUI pinned panel no longer exists in this repository.
 - Publishing `~/Dev/mbv-tui` to GitHub is the user's act and is not a task.
