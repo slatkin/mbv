@@ -179,14 +179,14 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 9. The pinwin wiring
 
-- [ ] 9.1 Add the dependency `pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.0", default-features = false, features = ["embed"] }`
+- [x] 9.1 Add the dependency `pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.0", default-features = false, features = ["embed"] }`
   to `crates/mbv-gui/Cargo.toml` with a comment that names design D1 and D2. Verify:
   `cargo tree -p mbv-gui -i pinwin` shows the tag, and `cargo tree -p mbv-gui -i ksni` shows no
   path through pinwin.
-- [ ] 9.2 Add `PinwinHost` in `crates/mbv-gui/src/window/pin/pinwin_host.rs`: the `PanelHost`
+- [x] 9.2 Add `PinwinHost` in `crates/mbv-gui/src/window/pin/pinwin_host.rs`: the `PanelHost`
   implementation over `pinwin::embed::Host` that maps the GUI-side types to pinwin's. This is the
   untested boundary. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 9.3 In `main.rs`, add design D4 steps 3 to 5: start the host when `WAYLAND_DISPLAY` is set,
+- [x] 9.3 In `main.rs`, add design D4 steps 3 to 5: start the host when `WAYLAND_DISPLAY` is set,
   log one warning on an error, set `WAYLAND_SOCKET` with its SAFETY note, and pass
   `PinAvailability::Available(PinwinHost)` to `launch`. Record the start order and the
   `WAYLAND_SOCKET` rule in `crates/mbv-gui/AGENTS.md`. Verify: `make checks PKG=mbv-gui` passes
