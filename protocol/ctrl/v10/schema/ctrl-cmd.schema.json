@@ -1959,6 +1959,27 @@
     },
     {
       "additionalProperties": false,
+      "description": "Report whether this Client's window is pinned. Requires the\n`pinned-window` capability; additive — no protocol-version bump. A fact\nreport only: the Owner records it and changes no queue state.",
+      "properties": {
+        "ReportPinnedWindow": {
+          "properties": {
+            "pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pinned"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "ReportPinnedWindow"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Create one Named queue, resting and empty. The Owner broadcasts\n`CtrlEvent::NamedQueueList` and answers `op` with the new queue's own\nsnapshot as `QueueOpResult::Applied`, whose data names the queue\n(design D3, D6 of `gui-named-queues`).",
       "properties": {
         "NamedQueueCreate": {

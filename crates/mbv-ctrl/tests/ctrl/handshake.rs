@@ -212,6 +212,15 @@ fn pin_swap_builder_advertises_swap_capabilities_and_token() {
     assert_eq!(hello.swap_token.as_deref(), Some("t"));
 }
 
+// add-gui-pin-window D12 (row 12.2): the GUI advertises `pinned-window` through
+// the builder; the TUI's `current()` Hello never does.
+#[test]
+fn pinned_window_builder_advertises_capability_only_when_asked() {
+    let hello = CtrlHello::current_control_client("control-123".into()).with_pinned_window();
+    assert!(hello.supports_pinned_window());
+    assert!(!CtrlHello::current().supports_pinned_window());
+}
+
 // tray-pin-swap 1.3: each Owner action has exactly one CLI flag (spec
 // `owner-actions`).
 #[test]

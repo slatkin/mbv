@@ -2377,6 +2377,11 @@
       "type": "object"
     },
     {
+      "const": "TogglePinnedWindow",
+      "description": "The Owner asks a Client whose window reported `pinned` to toggle it:\nhide it when shown, show it when hidden. Sent only to peers that\nadvertised `pinned-window` and reported pinned. Additive — no\nprotocol-version bump.",
+      "type": "string"
+    },
+    {
       "additionalProperties": false,
       "description": "The local Owner's Named queues in queue order and the current queue.\nSent when a Client attaches and after every create, rename, close,\nand swap (design D3 of `gui-named-queues`).",
       "properties": {

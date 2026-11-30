@@ -85,6 +85,13 @@ pub enum CtrlEvent {
     /// `UnifiedQueueState` and `StatusOnly`.
     PlaybackOutput(OutputState),
 
+    /// The Owner asks a Client whose window reported `pinned` to toggle it:
+    /// hide it when shown, show it when hidden. Sent only to peers that
+    /// advertised `pinned-window` and reported pinned. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "TogglePinnedWindow")]
+    TogglePinnedWindow,
+
     // ── Named queue events (require `named-queues`) ─────────────────────
     /// The local Owner's Named queues in queue order and the current queue.
     /// Sent when a Client attaches and after every create, rename, close,

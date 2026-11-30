@@ -4,9 +4,9 @@ use super::{
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PIN_SWAP, CTRL_CAP_PINNED_SURFACE,
-    CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -117,6 +117,14 @@ impl CtrlHello {
     #[must_use]
     pub fn with_swap_token(mut self, swap_token: Option<String>) -> Self {
         self.swap_token = swap_token;
+        self
+    }
+
+    /// Add the `pinned-window` capability to a GUI Client Hello. The TUI never
+    /// calls this, so `current()` does not advertise it.
+    #[must_use]
+    pub fn with_pinned_window(mut self) -> Self {
+        self.capabilities.push(CTRL_CAP_PINNED_WINDOW.to_string());
         self
     }
 
@@ -309,6 +317,13 @@ impl CtrlHello {
         self.capabilities
             .iter()
             .any(|cap| cap == CTRL_CAP_PINNED_SURFACE)
+    }
+
+    #[must_use]
+    pub fn supports_pinned_window(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == CTRL_CAP_PINNED_WINDOW)
     }
 
     pub fn validate_control_credential(&self, expected: &str) -> Result<(), CtrlError> {

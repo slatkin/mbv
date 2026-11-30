@@ -69,6 +69,7 @@ enum EventShape {
     PlaybackOutput(commands::OutputChoice),
     NamedQueueList,
     NamedQueueSnapshot,
+    TogglePinnedWindow,
 }
 
 impl EventShape {
@@ -113,7 +114,8 @@ impl EventShape {
                 | EventShape::AudiobookshelfProgress
                 | EventShape::AudiobookshelfBookProgress
                 | EventShape::NamedQueueList
-                | EventShape::NamedQueueSnapshot => shapes.push(shape),
+                | EventShape::NamedQueueSnapshot
+                | EventShape::TogglePinnedWindow => shapes.push(shape),
             }
         }
         shapes
@@ -147,6 +149,7 @@ impl EventShape {
             EventShape::PlaybackOutput(choice) => format!("PlaybackOutput.{}", choice.name()),
             EventShape::NamedQueueList => "NamedQueueList".into(),
             EventShape::NamedQueueSnapshot => "NamedQueueSnapshot".into(),
+            EventShape::TogglePinnedWindow => "TogglePinnedWindow".into(),
         }
     }
 
@@ -203,6 +206,7 @@ impl EventShape {
                 queues: named_queue_entries(),
                 current: named_queue_id(),
             },
+            EventShape::TogglePinnedWindow => CtrlEvent::TogglePinnedWindow,
             EventShape::NamedQueueSnapshot => CtrlEvent::NamedQueueSnapshot {
                 queue: resting_queue_id(),
                 data: named_queue_state(),
@@ -244,6 +248,7 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::PlaybackOutput(state) => EventShape::PlaybackOutput(output_state_of(state)),
         CtrlEvent::NamedQueueList { .. } => EventShape::NamedQueueList,
         CtrlEvent::NamedQueueSnapshot { .. } => EventShape::NamedQueueSnapshot,
+        CtrlEvent::TogglePinnedWindow => EventShape::TogglePinnedWindow,
     }
 }
 

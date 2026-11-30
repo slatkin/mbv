@@ -188,6 +188,14 @@ pub enum CtrlCmd {
     #[serde(rename = "SwitchPlaybackOutput")]
     SwitchPlaybackOutput(OutputSelection),
 
+    /// Report whether this Client's window is pinned. Requires the
+    /// `pinned-window` capability; additive — no protocol-version bump. A fact
+    /// report only: the Owner records it and changes no queue state.
+    #[serde(rename = "ReportPinnedWindow")]
+    ReportPinnedWindow {
+        pinned: bool,
+    },
+
     // ── Named queue commands (require `named-queues`) ───────────────────
     /// Create one Named queue, resting and empty. The Owner broadcasts
     /// `CtrlEvent::NamedQueueList` and answers `op` with the new queue's own
@@ -298,7 +306,8 @@ impl CtrlCmd {
             | CtrlCmd::UnifiedQueueRefresh { .. }
             | CtrlCmd::UnifiedQueueApplyProgress { .. }
             | CtrlCmd::SelectPlaybackOutput(_)
-            | CtrlCmd::SwitchPlaybackOutput(_) => OwnerGate::Any,
+            | CtrlCmd::SwitchPlaybackOutput(_)
+            | CtrlCmd::ReportPinnedWindow { .. } => OwnerGate::Any,
         }
     }
 
@@ -339,7 +348,9 @@ impl CtrlCmd {
             | CtrlCmd::NamedQueueShow { .. }
             // The output is not part of the persisted queue (design D3).
             | CtrlCmd::SelectPlaybackOutput(_)
-            | CtrlCmd::SwitchPlaybackOutput(_) => false,
+            | CtrlCmd::SwitchPlaybackOutput(_)
+            // A pin report is a client fact, not queue state (design D12).
+            | CtrlCmd::ReportPinnedWindow { .. } => false,
         }
     }
 
