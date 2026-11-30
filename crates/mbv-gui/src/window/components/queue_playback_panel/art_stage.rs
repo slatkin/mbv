@@ -91,6 +91,8 @@ pub(super) fn player_scale(stage_height: f32) -> f32 {
 pub struct ControlRowHandles {
     /// A press on the play/pause button.
     pub play_pause: Option<Callback<()>>,
+    /// A press on the Stop button.
+    pub stop: Option<Callback<()>>,
     /// A press on the previous button.
     pub previous: Option<Callback<()>>,
     /// A press on the back-10 s button.
@@ -293,6 +295,13 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
     // acts, and muted while it does not.
     let previous_tone = availability_tone(props.availability.previous);
     let next_tone = availability_tone(props.availability.next);
+    // The Stop control paints in the red role while it acts, and muted while
+    // nothing plays (design D5: the same `availability.stop` flag).
+    let stop_tone = if props.availability.stop {
+        IconButtonTone::Danger
+    } else {
+        IconButtonTone::Muted
+    };
     // The clocks are the playhead's prediction (design D5 of
     // `gui-art-player-overlay`); the remaining label dims slightly (0.85) to
     // stay secondary, as it did on the scrubber's clock line.
@@ -368,6 +377,14 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                     tone: IconButtonTone::OnAccent,
                     onpress: props.rows.play_pause,
                     attrs: vec![Attribute::new("data-target", "playPause", None, false)],
+                }
+                IconButton {
+                    glyph: ControlGlyph::Stop,
+                    label: "Stop".to_owned(),
+                    look: IconButtonLook::Toolbar,
+                    tone: stop_tone,
+                    onpress: props.rows.stop,
+                    attrs: vec![Attribute::new("data-target", "stop", None, false)],
                 }
                 {transport}
                 div {
