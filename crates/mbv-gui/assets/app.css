@@ -520,9 +520,10 @@ button[data-control] {
 }
 
 /* The player's glyph inks: the transport's glyphs paint in the primary role
-   while their control acts and muted while it does not, the collapsed rail's
-   next control paints strong, and the play circle's glyph takes the accent
-   while paused and the focus accent while it plays. */
+   while their control acts and muted while it does not, the Stop control
+   paints the red role, the collapsed rail's next control paints strong, and
+   the play circle's glyph takes the accent while paused and the focus accent
+   while it plays. */
 [data-control="icon"][data-control-tone="primary"] {
 	--control-ink: var(--mbv-textPrimary);
 }
@@ -533,6 +534,10 @@ button[data-control] {
 
 [data-control="icon"][data-control-tone="muted"] {
 	--control-ink: var(--mbv-textMuted);
+}
+
+[data-control="icon"][data-control-tone="danger"] {
+	--control-ink: var(--ef-red);
 }
 
 [data-control="icon"][data-control-tone="accent"] {

@@ -125,6 +125,8 @@ pub enum IconButtonTone {
     Strong,
     /// The muted role: a transport control that does not act.
     Muted,
+    /// The red role: the player's Stop control.
+    Danger,
     /// The accent role: the play circle while the transport is paused.
     Accent,
     /// The focus accent: the play circle while the transport plays.
@@ -143,6 +145,7 @@ impl IconButtonTone {
             Self::Primary => Some("primary"),
             Self::Strong => Some("strong"),
             Self::Muted => Some("muted"),
+            Self::Danger => Some("danger"),
             Self::Accent => Some("accent"),
             Self::Focus => Some("focus"),
             Self::OnAccent => Some("on-accent"),
