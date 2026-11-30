@@ -44,7 +44,7 @@ use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
 use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
-    pinned_play_view,
+    pinned_play_view, toggle_pinned_window,
 };
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -111,6 +111,9 @@ struct Drain {
     pin_state: Signal<PinState>,
     /// The core link an accepted pin reports through (design D10).
     link: CoreLink,
+    /// The panel host the toggle reaches (design D12): the root's own context
+    /// value, the one the pin paths read. `None` when no host started.
+    pin_host: Option<Rc<PinAvailability>>,
 }
 
 impl Drain {
@@ -149,6 +152,20 @@ impl Drain {
                 };
                 self.pin_state.set(state);
                 self.link.pin(GuiPinCommand::Pinned(pinned));
+            }
+            // The Owner's toggle, forwarded by the core (`gui-pin-window` design
+            // D12). A pinned window hides or shows its panel; an unpinned one
+            // ignores it. A refusal logs one warning and shows no toast, because
+            // the window that would show it is the one that is hidden.
+            WindowEvent::TogglePinnedWindow => {
+                let state = *self.pin_state.peek();
+                if let Some(Err(error)) = toggle_pinned_window(state, self.pin_host.as_deref()) {
+                    tracing::warn!(
+                        target: "gui_pin",
+                        reason = error.reason(),
+                        "the pinned window toggle was refused"
+                    );
+                }
             }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
@@ -469,6 +486,7 @@ pub fn App() -> Element {
             library: library.clone(),
             pin_state,
             link: link.clone(),
+            pin_host: pin_host.clone(),
         },
         slot,
     );

@@ -6,7 +6,7 @@
 
 use num_traits::ToPrimitive;
 
-use super::host::{Edge, Gutters, Reserve};
+use super::host::{Edge, Gutters, PanelError, PinAvailability, Reserve};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::arrangement::{
     LIBRARY_MINI_MAX_WIDTH_PX, LIBRARY_WIDE_MIN_WIDTH_PX, QUEUE_PANEL_WIDTH_PX, queue_column_width,
@@ -109,6 +109,21 @@ pub fn pinned_focus_loss_view(state: PinState, guarded: bool) -> Option<PinnedVi
             },
             false,
         ) => Some(PinnedView::Queue),
+        _ => None,
+    }
+}
+
+/// The window's answer to a toggle the core forwarded (`gui-pin-window` design
+/// D12). A pinned window with a host calls the host's toggle and returns its
+/// answer. `None` means the window ignores the toggle: it is unpinned, or no
+/// host is present.
+#[must_use]
+pub fn toggle_pinned_window(
+    state: PinState,
+    host: Option<&PinAvailability>,
+) -> Option<Result<(), PanelError>> {
+    match (state, host) {
+        (PinState::Pinned { .. }, Some(PinAvailability::Available(panel))) => Some(panel.toggle()),
         _ => None,
     }
 }

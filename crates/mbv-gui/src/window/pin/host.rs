@@ -94,6 +94,10 @@ pub trait PanelHost {
 
     fn set_reserve(&self, reserve: Reserve) -> Result<(), PanelError>;
 
+    /// Hides or shows the already-open panel. The pin stays set, so the host
+    /// moves only the panel's surface (`gui-pin-window` design D12).
+    fn toggle(&self) -> Result<(), PanelError>;
+
     /// The logical size of the panel's output, once the host knows it.
     fn output_size(&self) -> Option<(u32, u32)>;
 }

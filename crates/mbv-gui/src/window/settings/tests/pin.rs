@@ -34,6 +34,10 @@ impl PanelHost for FixedHost {
         self.answer()
     }
 
+    fn toggle(&self) -> Result<(), PanelError> {
+        Ok(())
+    }
+
     fn release_panel(&self) -> Result<(), PanelError> {
         self.answer()
     }

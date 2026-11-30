@@ -17,6 +17,7 @@ mod start;
 enum Call {
     Open(PanelOptions),
     Release,
+    Toggle,
     SetEdge(Edge),
     SetGutters(Gutters),
     SetReserve(Reserve),
@@ -71,6 +72,10 @@ impl PanelHost for RecordingHost {
 
     fn release_panel(&self) -> Result<(), PanelError> {
         self.answer(Call::Release)
+    }
+
+    fn toggle(&self) -> Result<(), PanelError> {
+        self.answer(Call::Toggle)
     }
 
     fn set_size(&self, px: u32, reserve: Reserve, tween_ms: Option<u32>) -> Result<(), PanelError> {
@@ -651,6 +656,41 @@ mod redock_options {
                 tween_ms: 0,
             })
         );
+    }
+}
+
+mod toggle {
+    use super::super::host::PinAvailability;
+    use super::super::state::{PinState, PinnedView, toggle_pinned_window};
+    use super::{Call, RecordingHost};
+
+    /// Contract (gui-pin-window design D12): a toggle while pinned reaches the
+    /// host once, through the helper the window's drain calls.
+    #[test]
+    fn a_toggle_while_pinned_calls_the_host_once() {
+        let host = RecordingHost::default();
+        let availability = PinAvailability::Available(Box::new(host.clone()));
+        let state = PinState::Pinned {
+            view: PinnedView::Queue,
+        };
+
+        let answer = toggle_pinned_window(state, Some(&availability));
+
+        assert_eq!(answer, Some(Ok(())));
+        assert_eq!(host.calls(), [Call::Toggle]);
+    }
+
+    /// Contract (gui-pin-window design D12): a toggle while unpinned is ignored,
+    /// so the host sees no call.
+    #[test]
+    fn a_toggle_while_unpinned_makes_no_host_call() {
+        let host = RecordingHost::default();
+        let availability = PinAvailability::Available(Box::new(host.clone()));
+
+        let answer = toggle_pinned_window(PinState::Unpinned, Some(&availability));
+
+        assert_eq!(answer, None);
+        assert_eq!(host.calls(), [] as [Call; 0]);
     }
 }
 

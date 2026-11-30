@@ -32,6 +32,10 @@ impl PanelHost for IdleHost {
         Ok(())
     }
 
+    fn toggle(&self) -> Result<(), PanelError> {
+        Ok(())
+    }
+
     fn release_panel(&self) -> Result<(), PanelError> {
         Ok(())
     }

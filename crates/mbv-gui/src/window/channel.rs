@@ -53,6 +53,10 @@ pub enum WindowEvent {
     /// (`gui-pin-window` design D5, step 4). The drain commits the pin state
     /// from it; the shell sends it only after the new window is in place.
     PinCommitted { pinned: bool },
+    /// The Owner's toggle fact, forwarded by the core thread (`gui-pin-window`
+    /// design D12). A pinned window hides or shows its panel through the host;
+    /// an unpinned window ignores it.
+    TogglePinnedWindow,
 }
 
 /// The window channel's sender, cloned by every producer (D4).
