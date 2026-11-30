@@ -81,12 +81,18 @@ fn window_attributes() -> WindowAttributes {
 /// window has no minimum surface size, so the 72 px rail fits, and its size is
 /// the panel host's to set. An unpinned window has the minimum of
 /// [`window_attributes`] and the logical size it had before the pin,
-/// `restore_size`. Pure, so the attributes are checkable without a window.
-fn redock_attributes(pinned: bool, restore_size: LogicalSize<f64>) -> WindowAttributes {
+/// `restore_size`. With no remembered size (a window born pinned), it sets no
+/// surface size and the compositor picks one. Pure, so the attributes are
+/// checkable without a window.
+fn redock_attributes(pinned: bool, restore_size: Option<LogicalSize<f64>>) -> WindowAttributes {
     if pinned {
         base_attributes()
     } else {
-        with_minimum_size(base_attributes()).with_surface_size(restore_size)
+        let attributes = with_minimum_size(base_attributes());
+        match restore_size {
+            Some(size) => attributes.with_surface_size(size),
+            None => attributes,
+        }
     }
 }
 
@@ -326,19 +332,20 @@ impl MbvApplication {
             return;
         };
         self.redock_guard.arm();
-        // The logical size the old window has now. A pin remembers it, and an
-        // unpin restores it, falling back to this size when none was remembered.
-        let scale = old.window.scale_factor();
-        let surface = old.window.surface_size();
-        let current = LogicalSize::new(
-            f64::from(surface.width) / scale,
-            f64::from(surface.height) / scale,
-        );
+        // A pin remembers the logical size the old window has now, and an unpin
+        // restores it. An unpin with no remembered size (a window born pinned)
+        // passes `None`, so the normal window does not reopen at the narrow
+        // pinned size.
         let restore_size = if redock.pinned {
-            self.restore_size = Some(current);
-            current
+            let scale = old.window.scale_factor();
+            let surface = old.window.surface_size();
+            self.restore_size = Some(LogicalSize::new(
+                f64::from(surface.width) / scale,
+                f64::from(surface.height) / scale,
+            ));
+            None
         } else {
-            self.restore_size.take().unwrap_or(current)
+            self.restore_size.take()
         };
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();

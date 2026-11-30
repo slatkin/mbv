@@ -162,20 +162,29 @@ fn the_restore_keeps_the_focus_a_text_input_took() {
 /// Contract (`gui-pin-window` design D5, step 3): a pinned re-dock has no
 /// minimum surface size, so the 72 px rail fits, and it sets no size of its own;
 /// an unpinned re-dock has the window's minimum and the logical size it had
-/// before the pin.
+/// before the pin. A window born pinned has no such size, so its unpinned
+/// re-dock sets none and keeps the minimum.
 #[rstest]
-#[case::pinned(true, None, None)]
+#[case::pinned(true, Some(LogicalSize::new(960.0, 640.0)), None, None)]
 #[case::unpinned(
     false,
+    Some(LogicalSize::new(960.0, 640.0)),
     Some(Size::from(LogicalSize::new(400.0, 200.0))),
     Some(Size::from(LogicalSize::new(960.0, 640.0)))
 )]
+#[case::unpinned_without_a_remembered_size(
+    false,
+    None,
+    Some(Size::from(LogicalSize::new(400.0, 200.0))),
+    None
+)]
 fn redock_attributes_size_the_window_by_its_pin_state(
     #[case] pinned: bool,
+    #[case] restore_size: Option<LogicalSize<f64>>,
     #[case] minimum: Option<Size>,
     #[case] restored: Option<Size>,
 ) {
-    let attributes = redock_attributes(pinned, LogicalSize::new(960.0, 640.0));
+    let attributes = redock_attributes(pinned, restore_size);
 
     assert_eq!(attributes.min_surface_size, minimum);
     assert_eq!(attributes.surface_size, restored);
