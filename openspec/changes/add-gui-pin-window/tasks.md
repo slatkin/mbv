@@ -161,7 +161,7 @@ background, and never poll or sleep. Task groups 1 to 8 build against the `Panel
 
 ## 8. Pinned at start
 
-- [ ] 8.1 Hold the value of `GuiPinCommand::Pinned` in `GuiCore`, and carry it in
+- [x] 8.1 Hold the value of `GuiPinCommand::Pinned` in `GuiCore`, and carry it in
   `GuiCore::gui_launch_state`, so the core thread's orderly-exit save writes it (design D10). In
   `main.rs`, load the `[panel]` section with the launch state (design D4 step 3) and pass it to
   `launch`. Open the first window pinned in `can_create_surfaces`, with that `[panel]` value,
