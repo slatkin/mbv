@@ -39,7 +39,9 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::size_effect::{PinnedSizeSettings, use_pinned_size};
-use crate::window::pin::state::{PinState, PinnedView, pinned_columns};
+use crate::window::pin::state::{
+    PinState, PinnedView, pinned_columns, pinned_focus_loss_view, pinned_play_view,
+};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -119,10 +121,17 @@ impl Drain {
             // A viewport change needs no drain work. The layout size does not
             // arrive here: the launch copy writes it into the tree before the
             // frame that resolves at the new size (D9), so this event would be
-            // a turn late for it. A focus loss carries its re-dock guard
-            // (`gui-pin-window` design D5); the Queue view's return on a loss is
-            // not built yet, so it changes nothing here either.
-            WindowEvent::Viewport | WindowEvent::FocusLost { .. } => {}
+            // a turn late for it.
+            WindowEvent::Viewport => {}
+            // A focus loss the re-dock guard did not cause sets the Queue view
+            // when the window is pinned in the Full view (`gui-pin-window`
+            // design D7 *Drawer*).
+            WindowEvent::FocusLost { guarded } => {
+                let state = *self.pin_state.peek();
+                if let Some(view) = pinned_focus_loss_view(state, guarded) {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
+            }
             // A re-dock the host accepted and the shell re-created commits the
             // pin state (design D5, step 4), then tells the core.
             WindowEvent::PinCommitted { pinned } => {
@@ -146,9 +155,17 @@ impl Drain {
                 self.library.on_search_timer(timer);
                 self.fired.push(timer);
             }
-            // A section batch writes the stores (D6).
+            // A section batch writes the stores (D6). A user play the batch
+            // carries moves a pinned Full view to the Queue view (`gui-pin-window`
+            // design D7 *Play*): the epoch compares before and after the write.
             WindowEvent::Batch(batch) => {
+                let epoch_before = self.sections.panel.peek().user_play_epoch;
                 apply_batch(&mut self.sections, &mut self.playhead, &batch);
+                let played = self.sections.panel.peek().user_play_epoch != epoch_before;
+                let state = *self.pin_state.peek();
+                if let Some(view) = pinned_play_view(state, played) {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
             }
         }
     }

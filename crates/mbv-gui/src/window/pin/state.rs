@@ -70,6 +70,39 @@ pub fn pinned_playlists_view(view: PinnedView, screen_shows: bool) -> PinnedView
     }
 }
 
+/// The view a pinned window takes after an accepted user play (design D7
+/// *Play*). The Full view takes the Queue view; the Queue view writes nothing.
+/// `played` is whether the `panel` section's `user_play_epoch` moved in the
+/// batch. An unpinned window writes nothing.
+#[must_use]
+pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinnedView> {
+    match (state, played) {
+        (
+            PinState::Pinned {
+                view: PinnedView::Full,
+            },
+            true,
+        ) => Some(PinnedView::Queue),
+        _ => None,
+    }
+}
+
+/// The view a pinned window takes after a focus loss (design D7 *Drawer*). The
+/// Full view takes the Queue view on a loss the re-dock guard did not cause;
+/// the Queue view and a guarded loss write nothing.
+#[must_use]
+pub fn pinned_focus_loss_view(state: PinState, guarded: bool) -> Option<PinnedView> {
+    match (state, guarded) {
+        (
+            PinState::Pinned {
+                view: PinnedView::Full,
+            },
+            false,
+        ) => Some(PinnedView::Queue),
+        _ => None,
+    }
+}
+
 /// The width of the Queue view: the Queue column's painted width, computed
 /// from the stored dragged width rather than the clamped `panel_widths` value,
 /// so the pinned window can grow past the container it sits in. The rail

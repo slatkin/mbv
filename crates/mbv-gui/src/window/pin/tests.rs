@@ -173,8 +173,9 @@ fn no_gutters() -> Gutters {
 mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
-        PinnedColumns, PinnedView, full_view_width, pinned_columns, pinned_destination_view,
-        pinned_playlists_view, pinned_reserve, pinned_tween, queue_view_width,
+        PinState, PinnedColumns, PinnedView, full_view_width, pinned_columns,
+        pinned_destination_view, pinned_focus_loss_view, pinned_play_view, pinned_playlists_view,
+        pinned_reserve, pinned_tween, queue_view_width,
     };
     use super::{dragged, no_gutters, toggles};
 
@@ -233,6 +234,49 @@ mod state_rules {
         #[case] expected: PinnedView,
     ) {
         assert_eq!(pinned_playlists_view(view, screen_shows), expected);
+    }
+
+    #[rstest::rstest]
+    #[case::a_play_takes_the_queue_view_from_the_full_view(
+        PinState::Pinned { view: PinnedView::Full },
+        true,
+        Some(PinnedView::Queue)
+    )]
+    #[case::a_play_in_the_queue_view_writes_nothing(
+        PinState::Pinned { view: PinnedView::Queue },
+        true,
+        None
+    )]
+    fn pinned_play_picks_the_view(
+        #[case] state: PinState,
+        #[case] played: bool,
+        #[case] expected: Option<PinnedView>,
+    ) {
+        assert_eq!(pinned_play_view(state, played), expected);
+    }
+
+    #[rstest::rstest]
+    #[case::an_unguarded_loss_from_the_full_view_takes_the_queue_view(
+        PinState::Pinned { view: PinnedView::Full },
+        false,
+        Some(PinnedView::Queue)
+    )]
+    #[case::a_guarded_loss_from_the_full_view_writes_nothing(
+        PinState::Pinned { view: PinnedView::Full },
+        true,
+        None
+    )]
+    #[case::a_loss_in_the_queue_view_writes_nothing(
+        PinState::Pinned { view: PinnedView::Queue },
+        false,
+        None
+    )]
+    fn pinned_focus_loss_picks_the_view(
+        #[case] state: PinState,
+        #[case] guarded: bool,
+        #[case] expected: Option<PinnedView>,
+    ) {
+        assert_eq!(pinned_focus_loss_view(state, guarded), expected);
     }
 
     #[rstest::rstest]
