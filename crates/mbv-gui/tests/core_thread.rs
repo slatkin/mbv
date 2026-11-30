@@ -20,7 +20,7 @@ use mbv_client_core::{
 };
 use mbv_config::{
     LaunchPanelFocus, TUI_LAUNCH_STATE_VERSION, TabIdentity, TestStateDirGuard, TuiLaunchState,
-    gui_launch_state_path, load_tui_launch_state, save_tui_launch_state,
+    gui_launch_state_path, load_gui_launch_state, load_tui_launch_state, save_tui_launch_state,
 };
 use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
@@ -34,7 +34,7 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{CoreInput, CoreThread, QuitSink, SectionSink};
-use mbv_gui::gui_core::GuiCore;
+use mbv_gui::gui_core::{GuiCore, GuiPinCommand};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::QueueSlotId;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
@@ -491,6 +491,9 @@ fn an_announced_owner_shutdown_ends_the_run_and_saves_the_launch_location() {
         !gui_launch_state_path().exists(),
         "nothing writes the GUI launch location while the window is open"
     );
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
+        .unwrap();
 
     test.core.run();
 
@@ -502,6 +505,8 @@ fn an_announced_owner_shutdown_ends_the_run_and_saves_the_launch_location() {
         gui_launch_state_path().exists(),
         "the run's exit boundary saved the GUI launch location"
     );
+    let saved = load_gui_launch_state().expect("the saved GUI launch location loads");
+    assert!(saved.pinned, "the accepted pin was saved at exit");
 }
 
 /// The visual slot's artwork rides the playback section when the image is

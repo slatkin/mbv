@@ -15,9 +15,8 @@ const ACCENT_DEFERRED_TOAST: &str = "Accent changes apply on the next pin";
 /// One pin request the window reports to the core (design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiPinCommand {
-    /// The pin state the window holds after an accepted re-create. Holding it
-    /// for launch-state persistence is a later slice's work, so for now the
-    /// core takes it as a no-op.
+    /// The pin state the window holds after an accepted re-create. The core
+    /// holds it for the orderly-exit launch-state save.
     Pinned(bool),
     /// The panel host refused the pin, and the window stays as it was. The
     /// reason is the host's own text, shown to the user as a warning toast.
@@ -28,11 +27,12 @@ pub enum GuiPinCommand {
 }
 
 impl GuiCore {
-    /// Apply one pin command (design D10). A refusal flashes the host's reason
-    /// as a warning toast; an accepted pin changes no core state yet.
+    /// Apply one pin command (design D10). An accepted pin is held for the
+    /// launch-state save; a refusal flashes the host's reason as a warning
+    /// toast.
     pub fn apply_gui_pin_command(&mut self, command: GuiPinCommand) {
         match command {
-            GuiPinCommand::Pinned(_) => {}
+            GuiPinCommand::Pinned(pinned) => self.gui.pinned = pinned,
             GuiPinCommand::Refused { reason } => {
                 self.app.flash(reason, ToastSeverity::Warning);
             }
