@@ -15,6 +15,7 @@ rules:
     - A version older than the latest stable states its reason in the design.
     - Leave no dependency, version, renderer, or backend choice open for implementation.
   tasks:
+    - tasks.md lists agent work tasks and nothing else. No preamble, no process or workflow notes, no follow-up section, no sync, archive, delete, review, push, or release steps, and nothing addressed to the user.
     - Keep tasks small enough for one agent without filling its compact window.
     - Do not require acceptance testing in tasks. Acceptance testing is post-implementation.
     - Never add user testing, live testing, manual checks, or acceptance testing to a plan, as a task, a gate, a follow-up, or a note. Tasks and gates are for agents only. Never tell the user what to do or test.

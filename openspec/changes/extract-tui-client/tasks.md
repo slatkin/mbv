@@ -1,12 +1,5 @@
 # Tasks
 
-The groups run in order. Group 1 creates the TUI repository from the current `main` and records the
-pinned revision. Group 2 removes the four crates. Group 3 removes the Pin swap and pinned-panel code
-from the shared crates and bumps the protocol. A unit may leave the workspace unable to build, as long
-as it records what the next unit must fix in its commit message. Run every `make` target in the
-foreground and wait for it. The gates for the whole change are `make format`, `make checks`, and
-`make test`.
-
 ## 1. The TUI repository
 
 - [ ] 1.1 Record the `main` commit hash as `TUI_PIN_REV` in the commit message of the first
@@ -172,8 +165,3 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   Pin swap (find them with `rg -l -i 'mbv-tui|mbv-components|mbv-render|pin swap' docs`). Verify the same
   search returns only ADRs and deliberate history.
 - [ ] 5.5 Run `make format`, `make checks`, and `make test` one last time. Verify all three exit 0.
-
-## Workflow follow-up
-
-- `openspec/specs/` is not updated by this change, and no delta is synced. Delete this change
-  directory after implementation; do not archive it.
