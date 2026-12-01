@@ -28,14 +28,12 @@ use std::time::Instant;
 mod fill_state;
 mod home_content;
 mod home_recently_added;
-mod launch_restore;
 mod waker;
 
 pub(in crate::app) use self::fill_state::{
     LevelFillAction, LevelFillState, MAX_ALBUM_TRACKS_CACHE, MAX_SERIES_DETAIL_CACHE,
     TvUpcomingFetchState, insert_capped,
 };
-pub(in crate::app) use self::launch_restore::LaunchRestore;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -302,8 +300,6 @@ pub struct App {
     /// gate the mini view, the hidden empty queue column, and the visualizer
     /// and visual-slot hide setters.
     pub(in crate::app) client_capabilities: ClientCapabilities,
-    /// The one startup snapshot and its tab-scoped destination re-anchor.
-    pub(in crate::app) launch_restore: LaunchRestore,
     /// Whether this Client presents the letter-range pill row. A Client that
     /// presents none (the GUI) turns it off, so no default pill, and no
     /// landing, narrows a library's list to one letter group the Client
@@ -693,41 +689,12 @@ impl App {
             .map_or_else(Default::default, |toast| toast.severity)
     }
 
-    /// A pinned launch's default screen is always the Queue panel, never the
-    /// Library: it overrides both saved sources of Panel focus — the persisted
-    /// `panel_focus` pref read at construct and the saved launch snapshot's
-    /// `panel_focus` that `reanchor_pending_launch_destination` re-applies —
-    /// so a Library-focused snapshot cannot land the pinned panel on the
-    /// Library column. Runs before the restore settles, so only the
-    /// `Pending` snapshot can exist here; the user can still switch focus
-    /// once the session runs, and teardown keeps saving the actual focus.
-    /// Adopt the GUI Client's launch-location rule (design D6a): the GUI's
-    /// own launch location replaces the TUI's, so this `App` starts with
-    /// `LaunchRestore::Done` and no TUI launch state moves its tab or Panel
-    /// focus. A Client that arranges its own launch calls it before its first
-    /// step; the TUI Client never does, so the TUI's launch restore does not
-    /// change.
-    pub fn skip_launch_restore(&mut self) {
-        self.launch_restore = LaunchRestore::Done;
-    }
-
     /// Declare that this Client presents no letter-range pill row. Every
     /// library list then holds its whole listing: no first-load default pill,
     /// and no navigation landing narrows the list to the landed item's letter
     /// group. The TUI Client never calls it, so its pills do not change.
     pub fn disable_letter_pills(&mut self) {
         self.letter_pills = false;
-    }
-
-    pub fn pin_launch_focus_to_queue(&mut self) {
-        // Written directly, not through `set_panel_focus`: at construct time
-        // the shell has not recorded a terminal size yet, and this rule must
-        // not depend on which branch a size-dependent setter would take.
-        self.panel_focus = PanelFocus::Queue;
-        self.focus_queue_initial_item();
-        if let LaunchRestore::Pending(state) = &mut self.launch_restore {
-            state.panel_focus = mbv_config::LaunchPanelFocus::Queue;
-        }
     }
 }
 

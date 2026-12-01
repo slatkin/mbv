@@ -1,8 +1,6 @@
 //! Versioned GUI launch location: the destination and the selected collections
 //! of each destination that a completed GUI Client session leaves for the next
-//! start (`add-gui-library-panel` design D9). Additive beside
-//! [`super::TuiLaunchState`]: the TUI never reads this file, and the GUI never
-//! writes the TUI's.
+//! start (`add-gui-library-panel` design D9).
 //
 // The snapshot holds stable Service identities only — a `TabIdentity` for the
 // destination and each collection set's destination, and the collection
@@ -13,7 +11,8 @@
 // holds) belongs to the Client, not to this file.
 
 use super::launch_state::{LaunchStateError, load_state_at, write_state_at};
-use super::{TabIdentity, state_dir};
+use super::state_dir;
+use mbv_queue::ServiceKind;
 use std::path::{Path, PathBuf};
 
 /// Current on-disk format version. The loader accepts only this version and
@@ -24,6 +23,19 @@ pub const GUI_LAUNCH_STATE_VERSION: u32 = 1;
 
 const fn default_gui_launch_state_version() -> u32 {
     GUI_LAUNCH_STATE_VERSION
+}
+
+/// Stable identity of a selectable Library tab: the fixed Home/Feeds tabs,
+/// or a Service library keyed by Service kind plus library ID.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TabIdentity {
+    Home,
+    Feeds,
+    ServiceLibrary {
+        kind: ServiceKind,
+        library_id: String,
+    },
 }
 
 /// One GUI launch location: the active destination and the selected
@@ -168,8 +180,7 @@ pub fn gui_launch_state_path() -> PathBuf {
 }
 
 /// Serialize the location and write it atomically over the GUI launch-state
-/// file, through the same write path the TUI snapshot uses (see
-/// [`super::save_tui_launch_state`]).
+/// file.
 pub fn save_gui_launch_state(state: &GuiLaunchState) -> Result<(), LaunchStateError> {
     save_gui_launch_state_at(&gui_launch_state_path(), state)
 }

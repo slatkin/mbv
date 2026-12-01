@@ -414,7 +414,7 @@ fn warn_old_panel_width_keys(panel: &toml::Value) {
         name: "config.panel.old_width_keys",
         target: "config",
         keys = %present.join(", "),
-        "ignoring old [panel] column keys; use width and width_expanded in logical pixels"
+        "ignoring old [panel] column keys; they no longer set the panel width"
     );
 }
 

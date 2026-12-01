@@ -5,7 +5,6 @@
 //! the field, the clamp, and the ordering in the core.
 
 use crate::app::App;
-use crate::app::state::app_struct::LaunchRestore;
 use mbv_ui_model::settings::{PanelFocus, PanelMode};
 
 impl App {
@@ -91,16 +90,13 @@ impl App {
         self.settings_destination = mbv_ui_model::settings::SettingsDestination::Main;
     }
 
-    /// Abandon the pending launch, navigation, landing, deep-selection, and
-    /// overlay intent a UI-state reset discards (#745).
+    /// Abandon the pending navigation, landing, deep-selection, and overlay
+    /// intent a UI-state reset discards (#745).
     ///
-    /// Launch restoration is abandoned first, so a catalog arrival racing the
-    /// reset cannot re-settle the snapshot (invariant
-    /// `11-tab-changes-settle-launch-restoration`). The prefix bit and the
+    /// The prefix bit and the
     /// confirm prompt go with it; the core focus stack's hold is the Client's
     /// to release, as it is the Client's to take.
     pub fn abandon_pending_ui_intents(&mut self) {
-        self.launch_restore = LaunchRestore::Done;
         self.pending_navigate_tab_switch = None;
         self.pending_series_landing = None;
         self.pending_series_handoff = None;
@@ -110,12 +106,6 @@ impl App {
         self.pending_overlay = None;
         self.confirm_logout = false;
         self.prefix_armed = false;
-    }
-
-    /// Finish the launch restore a settled destination just consumed: the
-    /// snapshot is spent, so it never re-applies.
-    pub fn finish_launch_restore(&mut self) {
-        self.launch_restore = LaunchRestore::Done;
     }
 
     /// Hold the given width as the queue column's width (the Client's

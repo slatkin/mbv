@@ -280,11 +280,9 @@ impl CoreThread {
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
-        // keeps its own launch location, so the TUI's Mini check, its hidden
-        // empty queue column, and its launch state never apply here. The GUI's
-        // own launch location replaces the TUI's (design D6a), on top of the
+        // keeps its own launch location, so the TUI's Mini check and its hidden
+        // empty queue column never apply here. These rules sit on top of the
         // capabilities `attach_owner` recorded for this Client.
-        core.app_mut().skip_launch_restore();
         // The GUI presents no letter-pill row, so no list narrows to a group.
         core.app_mut().disable_letter_pills();
         let mut focus = FocusStack::new();

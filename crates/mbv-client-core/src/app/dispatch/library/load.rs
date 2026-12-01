@@ -372,8 +372,6 @@ impl App {
                 ..crate::app::LibraryTab::new(view.clone())
             });
         }
-
-        self.resolve_launch_service_tab(mbv_queue::ServiceKind::Emby);
     }
 
     /// Compute the Home Continue Watching snapshot. Continue Watching and

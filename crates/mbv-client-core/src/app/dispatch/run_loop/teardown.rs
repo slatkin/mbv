@@ -7,14 +7,6 @@ use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Save the launch snapshot the shell supplied at teardown. The failure is
-/// logged and never blocks the exit.
-pub fn save_launch_state(launch_state: &mbv_config::TuiLaunchState) {
-    if let Err(error) = mbv_config::save_tui_launch_state(launch_state) {
-        tracing::warn!(name: "launch_state.save.failed", target: "launch_state", error = %error, "TUI launch state save failed");
-    }
-}
-
 fn join_visualizer_capture(handle: Option<JoinHandle<()>>) {
     if let Some(handle) = handle {
         mbv_visualizer::join_worker(handle);
@@ -54,8 +46,8 @@ impl App {
     /// lifetime policy applies — a coordinated shutdown request to this
     /// machine's local daemon when Stay Alive is off, read at this boundary.
     ///
-    /// The quit timeout is this `App`'s configured `quit_timeout_secs`. The
-    /// TUI shell saves its launch snapshot before this call. A failed shutdown
+    /// The quit timeout is this `App`'s configured `quit_timeout_secs`. A
+    /// failed shutdown
     /// request sets the
     /// post-terminal message the TUI prints after its terminal is restored; a
     /// terminal-less Client drops it with the `App`, and the
