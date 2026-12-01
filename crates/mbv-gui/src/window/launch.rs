@@ -30,6 +30,7 @@ use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pin::host::{PanelOptions, PinAvailability};
 use crate::window::pin::request::{apply_pin_request, pin_host_request};
 use crate::window::pin::start::{PinStart, open_startup_pin};
+use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -47,6 +48,9 @@ use dioxus_native::winit::window::{WindowAttributes, WindowId};
 use dioxus_native::{
     DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
 };
+use redock_guard::{RedockGuard, focus_lost};
+
+mod redock_guard;
 
 /// The Wayland app id of the window (D5). It is the GUI's current id, so the
 /// desktop entry still matches.
@@ -149,36 +153,6 @@ pub struct RedockEvent {
     pub options: Option<PanelOptions>,
 }
 
-/// The re-dock guard (`gui-pin-window` design D5): armed when a re-dock starts,
-/// cleared by the new window's first presented frame. A focus loss while it is
-/// armed is a focus change the GUI's own re-dock caused.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct RedockGuard {
-    armed: bool,
-}
-
-impl RedockGuard {
-    fn arm(&mut self) {
-        self.armed = true;
-    }
-
-    fn clear(&mut self) {
-        self.armed = false;
-    }
-
-    fn is_armed(self) -> bool {
-        self.armed
-    }
-}
-
-/// The event a focus loss sends (`gui-pin-window` design D5), carrying the
-/// guard's state at the loss.
-fn focus_lost(guard: RedockGuard) -> WindowEvent {
-    WindowEvent::FocusLost {
-        guarded: guard.is_armed(),
-    }
-}
-
 /// An embedder command the drain sends the shell (design D5). `CloseCurrent`
 /// names no window: `proxy_wake_up` closes the current one, so a quit after a
 /// re-dock still ends the event loop.
@@ -186,6 +160,8 @@ fn focus_lost(guard: RedockGuard) -> WindowEvent {
 pub enum ShellCommand {
     /// Close the window the application currently holds.
     CloseCurrent,
+    /// The panel host accepted a toggle (design D12): the frame gate follows it.
+    PanelToggled,
 }
 
 /// The dioxus-native application, owned by this crate (D5): the copy of
@@ -250,6 +226,8 @@ struct MbvApplication {
     /// window) and at each accepted re-dock. A pin press while pinned is
     /// redundant, so a pinned window's own width never becomes `restore_size`.
     window_pinned: bool,
+    /// The panel's visibility after the accepted toggles (design D12).
+    panel_visibility: PanelVisibility,
 }
 
 impl MbvApplication {
@@ -282,6 +260,7 @@ impl MbvApplication {
             core,
             restore_size: None,
             window_pinned: false,
+            panel_visibility: PanelVisibility::default(),
         }
     }
 
@@ -330,7 +309,12 @@ impl MbvApplication {
             return;
         };
         let answer = match &*self.pin {
-            PinAvailability::Available(host) => apply_pin_request(&**host, request),
+            PinAvailability::Available(host) => {
+                if redock.pinned {
+                    self.panel_visibility.show_before_pin(&**host);
+                }
+                apply_pin_request(&**host, request)
+            }
             PinAvailability::Unavailable => {
                 tracing::debug!(target: "gui_pin", "no panel host; the press drops");
                 return;
@@ -388,6 +372,11 @@ impl MbvApplication {
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
         self.window_pinned = redock.pinned;
+        apply_frame_gate(
+            self.panel_visibility,
+            redock.pinned,
+            self.inner.windows.get_mut(&window_id),
+        );
         let _ = self.events.unbounded_send(WindowEvent::PinCommitted {
             pinned: redock.pinned,
         });
@@ -405,6 +394,13 @@ impl MbvApplication {
                         BlitzShellEvent::CloseWindow { window_id },
                     );
                 }
+            }
+            ShellCommand::PanelToggled => {
+                self.panel_visibility.toggle();
+                let view = self
+                    .current_window
+                    .and_then(|id| self.inner.windows.get_mut(&id));
+                apply_frame_gate(self.panel_visibility, self.window_pinned, view);
             }
         }
     }

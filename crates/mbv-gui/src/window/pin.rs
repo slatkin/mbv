@@ -10,6 +10,7 @@ pub mod request;
 pub mod size_effect;
 pub mod start;
 pub mod state;
+pub mod visibility;
 
 #[cfg(test)]
 mod tests;

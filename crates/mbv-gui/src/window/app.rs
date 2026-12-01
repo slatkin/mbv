@@ -144,6 +144,29 @@ impl Drain {
             .send_event(BlitzShellEvent::embedder_event(event));
     }
 
+    /// Toggle the panel for the Owner (`gui-pin-window` design D12). A pinned
+    /// window hides or shows its panel; an unpinned one ignores it. A refusal
+    /// logs one warning and shows no toast, because the window that would show
+    /// it is the one that is hidden.
+    fn toggle_panel(&mut self) {
+        let state = *self.pin_state.peek();
+        tracing::debug!(target: "gui_pin", ?state, "the pinned window toggle arrives");
+        match toggle_pinned_window(state, self.pin_host.as_deref()) {
+            // The shell stops or restarts the frames with the panel.
+            Some(Ok(())) => {
+                tracing::debug!(target: "gui_pin", "the panel host accepted the toggle");
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::PanelToggled));
+            }
+            Some(Err(error)) => tracing::warn!(
+                target: "gui_pin",
+                reason = error.reason(),
+                "the pinned window toggle was refused"
+            ),
+            None => {}
+        }
+    }
+
     /// Dispatch one drained event (D4).
     fn dispatch(&mut self, event: WindowEvent) {
         match event {
@@ -180,20 +203,8 @@ impl Drain {
                 self.pin_state.set(state);
                 self.link.pin(GuiPinCommand::Pinned(pinned));
             }
-            // The Owner's toggle, forwarded by the core (`gui-pin-window` design
-            // D12). A pinned window hides or shows its panel; an unpinned one
-            // ignores it. A refusal logs one warning and shows no toast, because
-            // the window that would show it is the one that is hidden.
-            WindowEvent::TogglePinnedWindow => {
-                let state = *self.pin_state.peek();
-                if let Some(Err(error)) = toggle_pinned_window(state, self.pin_host.as_deref()) {
-                    tracing::warn!(
-                        target: "gui_pin",
-                        reason = error.reason(),
-                        "the pinned window toggle was refused"
-                    );
-                }
-            }
+            // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
+            WindowEvent::TogglePinnedWindow => self.toggle_panel(),
             // The Owner's pin request (`gui-pin-window` design D13): the same re-dock
             // a header press sends, with the options computed from the state now. A
             // request the window already satisfies sends nothing.

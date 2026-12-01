@@ -347,6 +347,15 @@ needs the `v0.5.1` tag.
   state, because the Owner keeps no hidden fact. Add the matching requirement to the
   `local-daemon-tray` delta. Verify: the item toggles a pinned GUI window and a pinned TUI panel.
 
+## 18. Show after hide
+
+- [x] 18.1 Fix the live defect of 2026-12-01: a second `mbv --toggle` left the pinned window
+  hidden. A frame presented while the panel is hidden hung the GPU driver's FIFO present, so
+  the event loop stopped. The shell's frame gate (`window/pin/visibility.rs`, design D12 *The
+  window while hidden*) presents no frame while the panel is hidden, asks for a fresh frame on
+  show, and shows a hidden panel before a Pin. Verify live: hide and show twice; unpin while
+  hidden, then pin.
+
 ## Workflow follow-up
 
 - Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`,

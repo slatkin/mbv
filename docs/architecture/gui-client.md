@@ -235,10 +235,27 @@ thread forwards `CtrlEvent::TogglePinnedWindow` to the window as
 changes only the panel's surface; the pin stays set. While unpinned, the
 window ignores the event. A host refusal logs one warning and shows no
 toast, because the window that would show it is the one that is hidden.
-The hidden window keeps no hidden fact in GUI state: a hide gives up
-keyboard focus, so the unguarded focus-loss rule returns a Full view to
-the Queue view, and a show restores the Queue view at its width. A Pin,
-an Unpin, and a pinned start open the window shown.
+A hide gives up keyboard focus, so the unguarded focus-loss rule returns a
+Full view to the Queue view, and a show restores the Queue view at its
+width.
+
+The window presents no frame while its panel is hidden. The compositor
+sends no frame callback to a surface with no buffer, and pinwin drops each
+buffer the window attaches while hidden and never signals its explicit-sync
+release point. The GPU driver's FIFO present then waits for good, the event
+loop stops, and the next toggle never runs (live run, 2026-12-01: the
+window stayed hidden, and its main thread was blocked in `ppoll` inside the
+driver, not in the event loop's `epoll`). So the drain sends
+`ShellCommand::PanelToggled` after each toggle the host accepts, and the
+shell keeps one fact, `PanelVisibility` (`window/pin/visibility.rs`). A
+pinned window with a hidden panel has Blitz's `View::is_visible` false:
+Blitz still resolves the document but skips the present. A show sets it
+true and asks for a fresh frame. pinwin keeps its hidden flag when the
+panel window ends, so the fact outlives a re-dock too: an unpinned window
+always presents, and a Pin of a hidden panel calls `PanelHost::toggle`
+first (`PanelVisibility::show_before_pin`). With no panel window open, that
+toggle only clears pinwin's flag, so the new panel opens shown. A Pin, an
+Unpin, and a pinned start open the window shown.
 
 `mbv --toggle` asks the Owner for the same toggle before any startup work
 runs: no applog, no configuration load, no window. A failure reports on

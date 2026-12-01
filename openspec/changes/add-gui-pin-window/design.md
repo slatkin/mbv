@@ -422,9 +422,14 @@ thread forwards a received toggle to the window as `WindowEvent::TogglePinnedWin
 window calls `PanelHost::toggle` while pinned and ignores it while unpinned. A host `Err` logs
 one warning and shows no toast, because the window that would show it is hidden.
 
-**The window while hidden.** The GUI keeps no hidden fact. A hide gives up the keyboard, so
-the D7 focus-loss rule moves a Full view to the Queue view, and a show restores the Queue view
-at its width. A Pin, an Unpin, and a pinned start open a new panel, which starts shown.
+**The window while hidden.** A hide gives up the keyboard, so the D7 focus-loss rule moves a
+Full view to the Queue view, and a show restores the Queue view at its width. The GUI keeps one
+hidden fact, the shell's frame gate (amendment 2026-12-01): an accepted toggle flips it, a
+pinned window with a hidden panel presents no frame, and a show asks for a fresh frame. pinwin
+keeps its hidden flag when the panel window ends, so the gate does too: an Unpin of a hidden
+panel opens a shown floating window, and a later Pin toggles the host first, which only clears
+the host's flag while no panel window is open. A Pin, an Unpin, and a pinned start therefore
+open the window shown.
 
 ### D13. The Tray's Pin and Unpin drive the GUI window
 
@@ -466,9 +471,10 @@ approved (`docs/recipes.md`, step 1). No Client advertises `pin-swap`.
 ## Risks / Trade-offs
 
 - [A hidden window has no buffer on screen, so the compositor sends no frame callbacks, and a
-  Blitz redraw can wait for one.] → The window has nothing to show while hidden, and the show
-  maps it and resumes the callbacks. A redraw that stays stuck after a show is a defect for the
-  manual check.
+  frame presented while hidden can hang the GPU driver's FIFO present for good.] → The live
+  run of 2026-12-01 hit it: the window stayed hidden after a show, and its main thread was
+  blocked inside the driver. The shell's frame gate (D12 *The window while hidden*) presents no
+  frame while the panel is hidden and asks for a fresh frame after a show.
 
 - [A pinwin proxy defect ends every Wayland GUI window, also for a user who never pins.] → The
   embed contract has no exit and no cross-API panic. A host that ends closes the connection,

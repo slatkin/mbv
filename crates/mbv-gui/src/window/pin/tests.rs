@@ -662,6 +662,7 @@ mod redock_options {
 mod toggle {
     use super::super::host::PinAvailability;
     use super::super::state::{PinState, PinnedView, toggle_pinned_window};
+    use super::super::visibility::PanelVisibility;
     use super::{Call, RecordingHost};
 
     /// Contract (gui-pin-window design D12): a toggle while pinned reaches the
@@ -678,6 +679,21 @@ mod toggle {
 
         assert_eq!(answer, Some(Ok(())));
         assert_eq!(host.calls(), [Call::Toggle]);
+    }
+
+    /// Contract (spec "A hidden pinned window keeps its state": a Pin shows the
+    /// window): pinwin keeps its hidden flag when the panel window ends, so a
+    /// Pin after an Unpin of a hidden panel shows it before the new panel opens.
+    #[test]
+    fn a_pin_after_a_hidden_unpin_shows_the_panel_first() {
+        let host = RecordingHost::default();
+        let mut visibility = PanelVisibility::default();
+        visibility.toggle();
+
+        visibility.show_before_pin(&host);
+
+        assert_eq!(host.calls(), [Call::Toggle]);
+        assert!(visibility.gate(true, true).presents);
     }
 
     /// Contract (gui-pin-window design D12): a toggle while unpinned is ignored,

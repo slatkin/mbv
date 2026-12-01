@@ -88,7 +88,11 @@ handshake refuses an Owner with a different build id.
   while pinned and ignores it while unpinned. A host refusal logs one warning;
   no toast shows, because the hidden window would have to show it. A hide
   gives up keyboard focus, so the focus-loss rule returns a Full view to the
-  Queue view. Keep no hidden fact in GUI state; the full path is in
+  Queue view. The only hidden fact is the shell's frame gate
+  (`window/pin/visibility.rs`): an accepted toggle flips it, a hidden panel
+  presents no frame (`View::is_visible` is false), and a show asks for a fresh
+  frame. A frame presented while hidden hangs the GPU driver's FIFO present
+  for good. Keep no other hidden fact in GUI state; the full path is in
   `docs/architecture/gui-client.md`.
 - The Tray's Pin and Unpin send `CtrlEvent::SetPinnedWindow`. The window re-docks
   through the shared `redock_event` (`window/pin/request.rs`), as a header press does,
