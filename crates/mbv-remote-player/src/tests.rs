@@ -114,7 +114,6 @@ fn a_stop_intent_is_delivered_before_the_connection_closes() {
     let (player, _event_rx) = RemotePlayer::connect_endpoint(
         &super::DaemonEndpoint::Unix(path.clone()),
         &super::ClientHelloClaims {
-            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,

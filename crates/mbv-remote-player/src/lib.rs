@@ -98,14 +98,9 @@ pub(crate) use mbv_net::stream::SocketStream;
 /// claim decides the value, so this crate holds no global Client state.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ClientHelloClaims {
-    /// Advertise `pinned-surface`: this Client runs in the pinwin panel, so the
-    /// Owner's pinned-panel toggle can reach it. The TUI in a pinned panel is
-    /// the only Client that claims it.
-    pub pinned_surface: bool,
     /// The one-shot token a Client the Owner itself started for a window launch
-    /// (`Open`, or the Tray's Pin with no GUI window) carries. Independent of
-    /// `pinned_surface`, so the GUI Client still completes its launch. `None`
-    /// for every Client the user started.
+    /// (`Open`, or the Tray's Pin with no GUI window) carries. `None` for every
+    /// Client the user started.
     pub swap_token: Option<String>,
     /// Advertise `named-queues`: this Client reads the local Owner's Named
     /// queues and shows one of them at a time (gui-named-queues design D3,

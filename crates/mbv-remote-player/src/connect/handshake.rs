@@ -202,8 +202,8 @@ where
         .supports_control_auth
         .then(load_control_token)
         .transpose()?;
-    // The pinned-surface capability and the window-launch token belong to a
-    // Client connection only; the restricted-role handshakes stay plain.
+    // The window-launch token belongs to a Client connection only; the
+    // restricted-role handshakes stay plain.
     let mut client_hello = match role {
         HandshakeRole::ServiceSetupAdmin => CtrlHello::current_service_setup_admin(control_token),
         HandshakeRole::OwnerAction => {
@@ -218,9 +218,7 @@ where
                 Some(control_token) => CtrlHello::current_control_client(control_token),
                 None => CtrlHello::current(),
             };
-            hello
-                .with_swap_token(claims.swap_token.clone())
-                .with_pinned_surface(claims.pinned_surface)
+            hello.with_swap_token(claims.swap_token.clone())
         }
     };
     // A Client connection negotiates `playback-output` (cast-owner-output

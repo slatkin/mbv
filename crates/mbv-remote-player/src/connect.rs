@@ -83,15 +83,6 @@ fn apply_ctrl_event(
         CtrlEvent::ServiceSetupApplied { .. } | CtrlEvent::ServiceSetupRejected { .. } => {
             log_ignored_service_setup_event();
         }
-        // Retired: no Owner sends `SwapPrepare` or `SwapQuit` since the TUI Pin
-        // swap was removed. They are forwarded unchanged so the wire decode stays
-        // total, and the Client core ignores them.
-        CtrlEvent::SwapPrepare => {
-            send_if_notifying(notify, event_tx, PlayerEvent::SwapPrepare);
-        }
-        CtrlEvent::SwapQuit => {
-            send_if_notifying(notify, event_tx, PlayerEvent::SwapQuit);
-        }
         // Owner-action replies travel only on a dedicated owner-action
         // connection's reply path (tray-pin-swap task 4.5), never on a
         // Client connection.
@@ -755,7 +746,6 @@ pub fn connect_stub_daemon_pair() -> Result<
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,

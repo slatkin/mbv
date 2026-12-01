@@ -55,7 +55,6 @@ fn local_handshake_rejects_a_mismatched_owner_before_client_hello(
         HandshakeRole::Client,
         PeerBuild::MustMatch,
         &crate::ClientHelloClaims {
-            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,
@@ -123,7 +122,6 @@ fn local_handshake_accepts_an_owner_with_a_different_build_id() {
         SocketStream::Unix(client),
         PeerBuild::MustMatch,
         &crate::ClientHelloClaims {
-            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,
