@@ -250,7 +250,7 @@ needs the `v0.5.1` tag.
   `OwnerAction::TogglePanel` through the local Owner-action client path, exit 0 when accepted,
   and exit 1 with the reason on stderr when stdin is a terminal, otherwise as a desktop
   notification. Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 12.7 Move the `pinwin` dependency to tag `v0.5.1` and implement `PinwinHost::toggle` over
+- [x] 12.7 Move the `pinwin` dependency to tag `v0.5.1` and implement `PinwinHost::toggle` over
   `Host::toggle`. This is the untested boundary. Verify: `cargo tree -p mbv-gui -i pinwin`
   shows `v0.5.1` and `make checks PKG=mbv-gui` passes.
 - [x] 12.8 Docs: add the *Pinned surface* term to `CONTEXT.md` (a TUI pinned panel or a pinned
