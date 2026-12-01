@@ -25,8 +25,6 @@ workflow runs `cargo deb -p mbv-tui`. It must move before the crate leaves.
 **Goals:**
 - This repository builds, tests, lints, and packages with no TUI crate and no terminal UI dependency.
 - The TUI repository builds against a pinned revision of this repository, with its history.
-- Every spec that survives describes the GUI-era product. No spec names a program this repository does
-  not ship.
 
 **Non-Goals:**
 - Keeping the parked TUI working against a newer Owner. It updates its pin.
@@ -67,8 +65,7 @@ The new repository is `~/Dev/mbv-tui`. A fresh clone of this repository is filte
 crates/mbv-tui-support` so the four crates keep their history. If `git filter-repo` is not installed,
 the crates are copied in one import commit whose message names the source commit. The workspace holds
 the four crates, its own `[workspace.lints]` copy, `rust-toolchain.toml`, `rustfmt.toml`,
-`clippy.toml`, a Makefile with `checks`, `format`, `test`, and `build`, and the moved docs. The removed
-TUI-only specs land under `docs/specs/` as frozen reference. Publishing to GitHub is out of scope,
+`clippy.toml`, a Makefile with `checks`, `format`, `test`, and `build`, and the moved docs. Publishing to GitHub is out of scope,
 because it is an outward-facing act that the user does.
 
 Every crate of this repository that the TUI uses is a git dependency with `rev` set to one commit: the
@@ -165,35 +162,16 @@ and uninstall targets drop `mbv-tui`. `PKGBUILD` drops the `pinwin` optdepend. T
 block in `build.yml` drops the `mbv-tui` entries. The `make run`, `build`, and `build-release` targets
 build `mbv-owner` and `mbv-gui` only.
 
-### D10. Specs and docs follow the code in the same change
+### D10. Docs follow the code in the same change; specs do not
 
-Whole-capability removals are REMOVED deltas that list every requirement with a Reason and a Migration
-that names the TUI repository. Mixed capabilities are MODIFIED deltas with the full new text.
 `CONTEXT.md` drops or rewrites the TUI Client, Pin swap, Pinned panel, Pin terminal, Panel gutter,
 Panel mode, Pinned launch, and TUI launch state terms. Its remaining Client terms say the GUI Client.
-The deltas already in `specs/` cover the capabilities that this change's code removals touch directly,
-and the whole-capability removals that are plainly terminal presentation. D11 covers the rest. A new
-ADR, `0046-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
+A new ADR, `0046-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
 amends the Clients rule of ADR 0043 by pointer only. ADRs 0042 to 0044 keep their text, as history.
 
-### D11. The remaining specs follow one sweep rule
-
-About 60 more capabilities name the TUI as a Client or describe a terminal presentation. A read-only
-classification of them is in `spec-sweep.md`. Its many UNSURE entries share one decision rule, so the
-sweep needs no user decision. For each requirement:
-
-1. The code that satisfies it lives in `mbv-client-core`, `mbv-surfaces`, `mbv-ui-model`, `mbv-theme`,
-   or a Service or player crate, and `mbv-gui` reaches it (search `crates/mbv-gui/src` for the named
-   item). The requirement stays. Words that name the TUI, a terminal, a pill, a key chord, or a
-   program become Client wording through a MODIFIED delta.
-2. Only the four removed crates satisfied it, and `gui-client` or another GUI spec does not state it.
-   A REMOVED delta removes it.
-3. If the search leaves doubt, the requirement stays and is reworded. A wrong keep costs a stale
-   sentence. A wrong removal erases a rule.
-
-A MODIFIED delta keeps every scenario name of the old block, because the validator refuses a block
-that drops one. A requirement that must lose a scenario is removed and added again under a new name, as
-the deltas for `owner-program` and `daemon-lifecycle` do.
+This change writes no spec deltas and does not edit `openspec/specs/`. OpenSpec changes are deleted
+after implementation and never synced (user rule, 2026-12-01), so a delta would never reach the
+main specs. The main specs keep their TUI text.
 
 ## Risks / Trade-offs
 
@@ -205,11 +183,8 @@ the deltas for `owner-program` and `daemon-lifecycle` do.
   TUI still reads them.
 - [A v10 TUI cannot attach to a v11 Owner] -> Accepted. The TUI updates its pin when it wants to run
   against a new Owner.
-- [`openspec/specs/` lacks the GUI pin rules] -> `add-gui-pin-window` was deleted without a sync.
-  The `local-daemon-tray`, `owner-actions`, and `pinned-launch` deltas state the GUI pin rules that
-  a removed TUI rule would otherwise leave unstated.
-- [The removed specs lose their only copy] -> They stay in this repository's git history and in the
-  TUI repository's `docs/specs/`.
+- [`openspec/specs/` keeps TUI text and lacks the GUI pin rules] -> Accepted (D10). The code, the
+  ADRs, `CONTEXT.md`, and `docs/` are the record of current behavior.
 
 ## Migration Plan
 
@@ -218,7 +193,7 @@ the deltas for `owner-program` and `daemon-lifecycle` do.
 3. Remove the Pin swap and pinned-panel code from the Owner, the daemon, ctrl, and the core,
    regenerate the protocol at v11, and remove the TUI launch state and the TUI config keys.
 4. Move packaging, and update CI and the Makefile.
-5. Apply the spec deltas and the doc changes, and add the ADR.
+5. Apply the doc changes, and add the ADR.
 
 Rollback: revert the removal commits. The TUI repository stays unpublished until the user publishes it,
 so a rollback needs no outside step.

@@ -27,8 +27,7 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   this repository's flags. Move `docs/architecture/tui-frontend.md`,
   `interactive-tui-component-map.md`, `interactive-surface-ledger.md`, and
   `crates/mbv-tui/AGENTS.md` into it, and write a short `AGENTS.md` and `README.md` that state the
-  pin, how to bump it, and that the repository is parked. Copy the removed specs named in this
-  change's REMOVED deltas to `docs/specs/<capability>/spec.md`. Verify the files exist.
+  pin, how to bump it, and that the repository is parked. Verify the files exist.
 - [ ] 1.5 Build and test the TUI repository at the pin: run `make checks`, `make test`, and
   `make build` in `~/Dev/mbv-tui`, and fix only the repository's own wiring (paths, workspace
   inheritance, feature names). Verify all three exit 0 and `target/debug/mbv-tui --version` prints a
@@ -67,7 +66,10 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `RunOwnerAction`, `CTRL_CAP_OWNER_ACTION`, `CTRL_CAP_PINNED_WINDOW`, `ReportPinnedWindow`,
   `TogglePinnedWindow`, `SetPinnedWindow`, `TransportCommand::TogglePanel`, `swap_token`, and
   `SWAP_TOKEN_ENV` (design D6). Change their doc comments to drop the TUI and Pin swap wording. Set `CTRL_PROTOCOL_VERSION` to 11 and write the
-  version history in the doc comment of `protocol.rs` as the `ctrl-protocol` delta states. Verify with
+  version history in the doc comment of `protocol.rs`: version 11 removed the `SwapPrepare` and
+  `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and `pinned-surface`
+  capabilities; `swap-panel`, `toggle-panel`, and the `pinned-window` items stay; an earlier
+  reservation of 11 for the `run_identity` change was withdrawn and is unrelated. Verify with
   `make checks PKG=mbv-ctrl` (it may fail in other crates; record which).
 - [ ] 3.2 Open `protocol/ctrl/v11/`: copy `protocol/ctrl/v10/` to `v11/`, delete the fixtures for the
   removed items (`commands/SwapPrepared.json`, `events/SwapPrepare.json`, `events/SwapQuit.json`,
@@ -163,63 +165,16 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   returning nothing.
 - [ ] 5.3 Write `docs/adr/0046-the-tui-client-lives-in-its-own-repository.md` after reading
   `docs/adr/README.md`. It records the decision, the reason, and the pin model, states no protocol
-  version or branch status, and points at `ctrl-protocol` for the version. Add a one-line pointer to it
+  version or branch status, and points at `crates/mbv-ctrl/src/protocol.rs` for the version. Add a one-line pointer to it
   in ADRs 0042 and 0043 without changing their text. Verify the file exists and `rg -n '0046' docs/adr`
   lists the two pointers.
 - [ ] 5.4 Update `docs/invariants/` and `docs/architecture/` files that name the removed crates or the
   Pin swap (find them with `rg -l -i 'mbv-tui|mbv-components|mbv-render|pin swap' docs`). Verify the same
   search returns only ADRs and deliberate history.
-- [ ] 5.5 Run `openspec validate extract-tui-client` and confirm it reports the change valid. Run
-  `make format`, `make checks`, and `make test` one last time. Verify all four exit 0.
-
-## 6. Spec sweep
-
-Each task writes one delta file `specs/<capability>/spec.md` per capability it names, by the sweep rule
-in `design.md` (D11), using the matching entry in `spec-sweep.md` as the lead and reading the main spec
-in full first. A task is done when every capability it names has a delta, or a recorded reason in the
-commit message that it needs none. Verify each task with `openspec validate extract-tui-client`
-(exit 0) and a read of every match of
-`rg -n -i '\bTUI\b|mbv-tui|terminal' openspec/changes/extract-tui-client/specs/<capability>/spec.md`.
-A match is allowed in a REMOVED or RENAMED requirement header, in its Reason or Migration, and in a
-scenario name the validator forces the delta to keep. Every other match is a defect the task fixes.
-ADDED and MODIFIED requirement and scenario bodies use Client wording.
-
-- [ ] 6.1 Daemon and playback family: `local-daemon-stay-alive`, `local-daemon-single-instance`,
-  `local-daemon-thin-client`, `daemon-disconnect-handling`, `daemon-multi-connection`,
-  `local-owner-mpris`, `emby-remote-play`, `cast-session-control`, `daemon-playback-intents`,
-  `pipe-playout-latency`, `playback-resume`, `player-target-locality`, `non-audio-fall-through`,
-  `unified-playback-queue`, `owner-playback-output`, `queue-handoff`, `remote-queue-disconnect`, and
-  `named-queues`. Replace every `mbv -q` with the Tray's Quit item or an end of the `mbv-owner` process,
-  to match task 3.8.
-- [ ] 6.2 Startup, Service, logging, toast, and key specs: `service-independent-startup`,
-  `service-management`, `audiobookshelf-progress-refresh`, `audiobookshelf-service-setup`,
-  `application-logging`, `toast-notification-semantics`, `feed-subscriptions`, `configurable-keybinds`,
-  `semantic-input-arbitration`, and `client-interaction-core`. Keep the `pinned-launch` requirement
-  *Retired pinned width keybinding* where it is.
-- [ ] 6.3 Presentation specs, part one: `shared-list-components`, `ui-design-language`,
-  `ui-design-system`, `canonical-media-lists`, `library-panel`, `library-list-hero`,
-  `music-library-hero`, `queue-playback-panel`, and `queue-canonical-list`.
-- [ ] 6.4 Presentation specs, part two: `playlist-management`, `context-menu`,
-  `media-list-multi-select`, `twitch-url-playback`, `stable-music-library-grouping`,
-  `ast-grep-tripwires`, `system-audio-visualizer`, `idle-feed-rotation`, `sessions-sidebar`,
-  `global-search-sidebar`, `inline-library-search`, and `grouped-music-tree-browser`.
-- [ ] 6.5 Destination specs: `tv-tree-browsing`, `tv-letter-filtering`, `tv-library-content-modes`,
-  `feeds-service-wide-list`, `artist-keyboard-navigation`, `audiobookshelf-podcast-library-ui`,
-  `audiobookshelf-podcast-browsing`, `audiobookshelf-book-browsing`, `destination-latest-modes`,
-  `home-latest-sections`, `emby-library-aggregation`, `feed-home-video-group-view`,
-  `item-library-navigation`, and `service-browse-dispatch`.
-- [ ] 6.6 GUI specs: `gui-client`, `gui-settings-screen`, and `gui-queue-chooser`.
-- [ ] 6.7 Run `openspec validate extract-tui-client` and `rg -l -i '\bTUI\b|mbv-tui' openspec/specs`
-  after a trial sync of the deltas into a scratch copy of `openspec/specs` (copy the directory into
-  `.pi/scratch`, apply the deltas there by hand-checking each REMOVED and MODIFIED header against it).
-  Verify the listed files are only specs that deliberately keep TUI history.
+- [ ] 5.5 Run `make format`, `make checks`, and `make test` one last time. Verify all three exit 0.
 
 ## Workflow follow-up
 
-- Do not sync the deltas into `openspec/specs/` or archive the change until the user approves the PR
-  for merge (`AGENTS.md`, *Workflow*, item 5).
-- At sync time, rewrite every Purpose line that names the TUI or `mbv-tui` — the delta format
-  cannot change one. They include `owner-actions`, `owner-program`, `local-daemon-tray`, `gui-client`,
-  `toast-notification-semantics`, and `pinned-launch`. Also drop the empty capabilities (`pin-swap`,
-  `panel-mode`, `tui-launch-state`, `tui-state-reset`, `interactive-component-framework`, `mouse-input`).
+- `openspec/specs/` is not updated by this change, and no delta is synced. Delete this change
+  directory after implementation; do not archive it.
 - Publishing `~/Dev/mbv-tui` to GitHub is the user's act and is not a task.
