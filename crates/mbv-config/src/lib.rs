@@ -68,7 +68,6 @@ pub use paths::{
 #[cfg(test)]
 pub(crate) use paths::{checkout_fonts_dir, checkout_scripts_entry};
 mod state;
-mod ui_state_reset;
 #[doc(inline)]
 pub use state::{
     LastRemoteConnection, StayAliveQueueState, clear_queue_state, legacy_queue_for_owner_if_absent,
@@ -88,8 +87,6 @@ pub use named_queues::{
     load_or_migrate_named_queues_state, load_or_migrate_named_queues_state_at,
     save_named_queues_state, save_named_queues_state_at,
 };
-#[doc(inline)]
-pub use ui_state_reset::clear_saved_ui_presentation_state;
 mod image_cache;
 #[doc(inline)]
 pub use image_cache::{
