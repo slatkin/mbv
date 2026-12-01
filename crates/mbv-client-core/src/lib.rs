@@ -36,7 +36,6 @@ pub use self::app::owner_link::{
     OwnerStartOptions, OwnerState, attach_owner, exclusive_owner_refusal_text, find_owner,
     owner_program, refusal_text, start_owner,
 };
-pub use self::app::pin::claim_pin_swap_participant;
 
 /// The capabilities a Client builds at attach time and `attach_owner` takes
 /// in place of a Client kind (design D6a of `decouple-client-core`). A

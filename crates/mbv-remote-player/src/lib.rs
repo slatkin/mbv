@@ -93,31 +93,19 @@ pub use connect::signal_local_daemon_service_setup;
 pub use connect::{DaemonEndpoint, resolve_library_route};
 pub(crate) use mbv_net::stream::SocketStream;
 
-/// What a Client Hello advertises for the Pin swap (tray-pin-swap design
-/// D2): the `pin-swap` capability makes the Client a swap target that answers
-/// `SwapPrepared`, and `pinned` adds the `pinned-surface` capability.
-/// `None` in [`ClientHelloClaims::pin_swap`] sends a plain Client Hello, so
-/// the Owner never picks that Client as a swap target — the GUI Client, which
-/// is neither a terminal Client nor a pinned panel and cannot produce the
-/// swap's TUI launch snapshot, connects that way.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PinSwapHello {
-    /// Advertise `pinned-surface`: this Client runs in the pinwin panel.
-    pub pinned: bool,
-}
-
 /// What one Client connection claims in its Hello beyond the standard Client
 /// capabilities (gui-named-queues design D7). The Client kind that makes a
 /// claim decides the value, so this crate holds no global Client state.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ClientHelloClaims {
-    /// The Pin-swap advertisement (tray-pin-swap design D2): `Some` for a
-    /// Client that takes part in Pin swap, `None` for a plain Client Hello.
-    pub pin_swap: Option<PinSwapHello>,
-    /// The one-shot token a Client the Owner itself started carries: a Pin
-    /// swap replacement or an Open launch. Independent of `pin_swap`, so the
-    /// GUI Client, which takes no part in Pin swap, still completes an Open
-    /// launch. `None` for every Client the user started.
+    /// Advertise `pinned-surface`: this Client runs in the pinwin panel, so the
+    /// Owner's pinned-panel toggle can reach it. The TUI in a pinned panel is
+    /// the only Client that claims it.
+    pub pinned_surface: bool,
+    /// The one-shot token a Client the Owner itself started for a window launch
+    /// (`Open`, or the Tray's Pin with no GUI window) carries. Independent of
+    /// `pinned_surface`, so the GUI Client still completes its launch. `None`
+    /// for every Client the user started.
     pub swap_token: Option<String>,
     /// Advertise `named-queues`: this Client reads the local Owner's Named
     /// queues and shows one of them at a time (gui-named-queues design D3,
@@ -132,9 +120,9 @@ pub struct ClientHelloClaims {
 
 impl RemotePlayer {
     /// Connect to `endpoint` as a control Client, advertising `claims` in the
-    /// Client Hello. The TUI Client advertises Pin swap (tray-pin-swap design
-    /// D2/D6); the GUI Client sends a plain Hello and claims `named-queues` on
-    /// its link to the local Owner.
+    /// Client Hello. A TUI in a pinned panel advertises `pinned-surface`; the
+    /// GUI Client claims `named-queues` and `pinned-window` on its link to the
+    /// local Owner.
     pub fn connect_endpoint(
         endpoint: &DaemonEndpoint,
         claims: &ClientHelloClaims,

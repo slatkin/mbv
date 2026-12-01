@@ -752,7 +752,7 @@ pub fn connect_stub_daemon_pair() -> Result<
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pin_swap: Some(crate::PinSwapHello::default()),
+            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,

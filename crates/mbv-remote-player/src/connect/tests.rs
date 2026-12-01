@@ -106,7 +106,7 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pin_swap: Some(crate::PinSwapHello::default()),
+            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,
@@ -493,7 +493,7 @@ fn connect_with_advertised_hello(
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pin_swap: Some(crate::PinSwapHello::default()),
+            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,
@@ -656,7 +656,7 @@ fn a_late_partial_seed_line_is_never_consumed() {
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pin_swap: Some(crate::PinSwapHello::default()),
+            pinned_surface: false,
             named_queues: false,
             pinned_window: false,
             swap_token: None,

@@ -34,7 +34,6 @@ pub use mbv_client_core::owner_link::{
     OwnerStartOptions, OwnerState, attach_owner, exclusive_owner_refusal_text, find_owner,
     refusal_text, start_owner,
 };
-pub use mbv_client_core::pin::claim_pin_swap_participant;
 pub use mbv_feed::FeedPlatform;
 pub use mbv_images::ImageDecode;
 pub use mbv_ui_model::toast::{ToastCard, ToastId};

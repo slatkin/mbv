@@ -197,12 +197,14 @@ fn hello_without_swap_token_parses_to_none() {
     assert_eq!(hello.swap_token, None);
 }
 
+/// Contract: add-gui-pin-window D13 — a pinned panel advertises `pinned-surface`
+/// (the toggle reaches it), and no Hello advertises the retired `pin-swap`.
 #[test]
-fn pin_swap_builder_advertises_swap_capabilities_and_token() {
+fn pinned_surface_builder_advertises_pinned_surface_and_token_without_pin_swap() {
     let hello = CtrlHello::current_control_client("control-123".into())
-        .with_pin_swap(true)
+        .with_pinned_surface(true)
         .with_swap_token(Some("t".into()));
-    assert!(hello.capabilities.iter().any(|c| c == CTRL_CAP_PIN_SWAP));
+    assert!(!hello.capabilities.iter().any(|c| c == CTRL_CAP_PIN_SWAP));
     assert!(
         hello
             .capabilities
