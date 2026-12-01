@@ -262,9 +262,9 @@ needs the `v0.5.1` tag.
 
 ## 13. Gates again
 
-- [ ] 13.1 Run `make format`, `make checks`, and `make test` in the foreground, and fix every red
+- [x] 13.1 Run `make format`, `make checks`, and `make test` in the foreground, and fix every red
   gate, whoever introduced it. Verify: all three exit 0.
-- [ ] 13.2 Run `make check-code-file-lines` and split any file over 800 lines along its
+- [x] 13.2 Run `make check-code-file-lines` and split any file over 800 lines along its
   responsibility seam. Verify: exit 0.
 
 ## Workflow follow-up
