@@ -61,9 +61,7 @@ impl PanelHost for PinwinHost {
     }
 
     fn toggle(&self) -> Result<(), PanelError> {
-        // Row 12.7 replaces this refusal with `pinwin::embed::Host::toggle`,
-        // after the v0.5.1 dependency move. Until then the refusal is explicit.
-        Err(PanelError::new("the pinwin toggle is not wired yet"))
+        self.host.toggle().map_err(PanelError::from)
     }
 
     fn output_size(&self) -> Option<(u32, u32)> {
