@@ -32,4 +32,13 @@ impl OwnerAction {
             OwnerAction::TogglePanel => "--toggle",
         }
     }
+
+    /// Resolve a CLI flag to its action: the flag `cli_flag` names, or `None`.
+    /// Every variant resolves, so the `mbv` binary answers for all three.
+    #[must_use]
+    pub fn from_cli_flag(flag: &str) -> Option<Self> {
+        [Self::SwapPanel, Self::Open, Self::TogglePanel]
+            .into_iter()
+            .find(|action| action.cli_flag() == flag)
+    }
 }

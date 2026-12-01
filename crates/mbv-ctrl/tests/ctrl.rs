@@ -4,6 +4,7 @@ mod ctrl {
 
     mod conformance;
     mod handshake;
+    mod owner_action;
     mod queue;
     mod wire;
 

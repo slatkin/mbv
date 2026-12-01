@@ -64,9 +64,10 @@ handshake refuses an Owner with a different build id.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
   cache, and the bundled fonts load through the window's net provider. Artwork
   bytes never cross the channel.
-- Startup order (`add-gui-pin-window` D4) in `main.rs`: `--toggle` runs before
-  everything, because it must work with no window and no configuration loaded
-  (it runs the Owner's `TogglePanel` action and exits). A normal launch then
+- Startup order (`add-gui-pin-window` D4) in `main.rs`: an Owner-action flag
+  (`--toggle`, `--swap-panel`, `--open`) runs before everything, because it
+  must work with no window and no configuration loaded (it runs the Owner's
+  action through `run_local_owner_action` and exits). A normal launch then
   claims the swap token, init `applog`, loads the launch state, widths, and
   `[panel]` into the `PinStart` startup pin context, then starts
   `pinwin::embed::Host` when `WAYLAND_DISPLAY` is set. A failed start
