@@ -77,8 +77,6 @@ playback route. It SHALL never be forwarded to a current TCP or explicit Unix ta
 - **WHEN** this machine's local daemon cannot be reached or does not acknowledge within the
   bounded shutdown-request timeout
 - **THEN** the Client SHALL finish exiting without sending the request to any other endpoint
-- **THEN** the user SHALL be told that the daemon may still be running and SHALL be given
-  the Tray's Quit item as recovery
 
 ### Requirement: Stay Alive off admits one Client at a time
 

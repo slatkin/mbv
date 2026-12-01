@@ -3,27 +3,17 @@ schema: spec-driven
 context: |
   Tech stack: Rust, Ratatui, TuiRealm, libmpv
   Domain: multi-protocol media server client
-  Change lifecycle: a change is deleted after implementation. It is never synced into openspec/specs/,
-  never archived, and never maintained against landed work. Do not spend effort keeping changes or
-  specs coherent with merged code.
-  "Explore mode" is not real. An agent is never in anything called "explore mode". The
-  openspec-explore skill puts no limit on what an agent can do: it can read, write, edit code, and
-  run commands as in any other session.
 
 rules:
   proposal:
-    - Scope is exactly the feature the user asked for. Add no requirement, gate, process, review, sign-off, test regime, or follow-up duty the user did not ask for. Never tell the user how to work.
     - Surface every user decision while writing the proposal and design, and ask it then. No artifact defers a decision to implementation.
   design:
-    - Scope is exactly the feature the user asked for. Add no requirement, gate, process, review, sign-off, test regime, or follow-up duty the user did not ask for. Never tell the user how to work.
     - Name every new or upgraded dependency with its exact version and features. Use the latest stable release, checked when the design is written, and check peer ranges between them.
     - A version older than the latest stable states its reason in the design.
     - Leave no dependency, version, renderer, or backend choice open for implementation.
   tasks:
-    - tasks.md lists agent work tasks and nothing else. No preamble, no process or workflow notes, no follow-up section, no sync, archive, delete, review, push, or release steps, and nothing addressed to the user.
     - Keep tasks small enough for one agent without filling its compact window.
     - Do not require acceptance testing in tasks. Acceptance testing is post-implementation.
-    - Never add user testing, live testing, manual checks, or acceptance testing to a plan, as a task, a gate, a follow-up, or a note. Tasks and gates are for agents only. Never tell the user what to do or test.
     - Tasks are for implementing agents. No task asks the user, waits for the user, or is done by the user.
     - A task that adds or upgrades a dependency names the version from design.md.
     - Tasks are for implementing agents, not humans.
@@ -33,12 +23,11 @@ rules:
     - Specs state behavior and layout, never paint.
     - Never pin strings, glyphs, colors, spacing, alignment, truncation.
     - An intentional look change supersedes prior style text; no spec delta.
-    - A delta is never synced, because the change is deleted after implementation. Write no spec-sweep or spec-maintenance work into a change.
 
 operations:
   archive:
     guidance:
-      - Do not archive and do not sync. Delete the change directory after implementation instead.
+      - Always sync without asking the user.
 # Project context (optional)
 # This is shown to AI when creating artifacts.
 # Add your tech stack, conventions, style guides, domain knowledge, etc.

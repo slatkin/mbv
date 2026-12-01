@@ -67,8 +67,10 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
 - [ ] 3.1 In `mbv-ctrl`, remove `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`,
   `PlayerEvent::SwapPrepare`, `PlayerEvent::SwapQuit`, `CtrlCmd::SwapPrepared`, `CTRL_CAP_PIN_SWAP`,
   `CTRL_CAP_PINNED_SURFACE`, `ClientHello::with_pinned_surface`, and `supports_pinned_surface`.
-  Remove the `OwnerAction` CLI helpers `cli_flag`, `help`, `from_cli_flag`, and `ALL`: their only
-  reader was the `mbv-tui` CLI. Keep `OwnerAction::SwapPanel` unchanged — it is the Tray's Pin and
+  Remove the `OwnerAction` CLI helpers `help`, `from_cli_flag`, and `ALL`, and delete the two flag
+  tests in `crates/mbv-ctrl/tests/ctrl/handshake.rs` that exercise them: their only reader was the
+  `mbv-tui` CLI. Keep `cli_flag`: `restart_required_too_old` in `mbv-remote-player` formats it into
+  the user-facing restart error. Keep `OwnerAction::SwapPanel` unchanged — it is the Tray's Pin and
   Unpin of the GUI window, and its wire value `swap-panel` stays, as `open-terminal` and
   `swap_token` do — plus `OwnerAction::Open`, `OwnerAction::TogglePanel`, `RunOwnerAction`,
   `CTRL_CAP_OWNER_ACTION`, `CTRL_CAP_PINNED_WINDOW` with the pinned-window wire items
@@ -111,29 +113,39 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `Open` and `OpenPinned` branches with the inode check, and the detached launch stay. Update the
   `local_daemon.rs` tests to the renamed builder. Verify with `make test PKG=mbv-owner`.
 - [ ] 3.6 In `mbv-remote-player`, remove the pinned-surface Hello claim in `connect.rs` and
-  `connect/handshake.rs` (`with_pinned_surface` and the `pinned_surface` claim field) and the
-  matching tests in `connect/tests/hello.rs`. Keep the pinned-window claim (`with_pinned_window`
-  and the `pinned_window` field), the swap token claim, and `run_local_owner_action`. Verify with
-  `make test PKG=mbv-remote-player`.
+  `connect/handshake.rs` (`with_pinned_surface` and the `pinned_surface` claim field), the
+  `CtrlEvent::SwapPrepare` and `CtrlEvent::SwapQuit` arms in `connect.rs` that forward to the
+  `PlayerEvent` variants 3.1 removes, and the matching tests in `connect/tests/hello.rs`. Keep the
+  pinned-window claim (`with_pinned_window` and the `pinned_window` field), the swap token claim, and
+  `run_local_owner_action`. Verify with `make test PKG=mbv-remote-player`.
 - [ ] 3.7 In `mbv-client-core`, remove the pinwin argument builders and `PanelReserveMode`
-  (`pin.rs`), `claim_panel_identity`, `claim_pin_swap_participant` (`pin/swap.rs`),
-  `state/pinned_request.rs`, the pinned fields of `panel_focus.rs`, the handling of `SwapPrepare` and
-  `SwapQuit` in `client_drains.rs`, `teardown.rs`, and `shell_writes/playback.rs`, and
-  `tests/pin_swap.rs`. Reduce `collapse_pinned_view_after_play` to the `user_play_epoch` increment
-  that `add-gui-pin-window` adds to it, and rename it for the epoch: the GUI pin window's
-  play-collapse reads that counter (`gui-pin-window`, *A play from the Full view returns to the
-  Queue view*), so the increment and its call sites stay. Keep `claim_swap_token` and `swap_token`,
-  in a module named for the Open token. Where a removal breaks a reader in `mbv-gui`, delete the
-  reader if it only served the TUI, and keep the item if the GUI needs it. Verify with
-  `make checks PKG=mbv-client-core` and `make checks PKG=mbv-gui`.
+  (`pin.rs`: `PinnedSettingRequest`, `pinned_width_argv`, `set_edge_argv`, `set_gutters_argv`,
+  `set_reserve_argv`, `size_arg`, `focus_ring_arg`, `collapsed_reserve`, `spawn_pinned_request`,
+  `PINNED_REQUESTS`), `claim_panel_identity` and `is_pinned` (which also feeds the `pinned_surface`
+  Hello claim in `owner_link.rs`), `state/pinned_request.rs`, the pinned cases of `panel_focus.rs`,
+  the `pinned_width` field, `pinned_view_toggle`, `request_pinned_view`, `apply_pinned_view`, and the
+  `is_pinned()` branch of `cycle_panel_mode` (`dispatch/action.rs`), the `SwapPrepare` and `SwapQuit`
+  arms in `dispatch/session/player_event.rs`, and the pinned-request seams in `dispatch/settings.rs`,
+  `client_core.rs`, and `app_stub/test_reads/presentation.rs`. The merged tree has no `pin/swap.rs`
+  and no `tests/pin_swap.rs`: `add-gui-pin-window` removed them. Reduce
+  `collapse_pinned_view_after_play` to the `user_play_epoch` increment that `add-gui-pin-window` adds
+  to it, and rename it for the epoch: the GUI pin window's play-collapse reads that counter
+  (`gui-pin-window`, *A play from the Full view returns to the Queue view*), so the increment and its
+  call sites stay. Keep `claim_swap_token` and `swap_token`, in a module named for the Open token.
+  Where a removal breaks a reader in `mbv-gui`, delete the reader if it only served the TUI, and keep
+  the item if the GUI needs it. Verify with `make checks PKG=mbv-client-core` and
+  `make checks PKG=mbv-gui`.
 - [ ] 3.8 Change every user-facing message that tells the user to run `mbv -q`
-  (`crates/mbv-client-core/src/app/owner_link.rs` twice, `crates/mbv-remote-player/src/error.rs`,
+  (`crates/mbv-client-core/src/app/owner_link.rs` twice, the five shutdown-failure messages in
+  `crates/mbv-client-core/src/app/dispatch/run_loop/teardown.rs`, `crates/mbv-remote-player/src/error.rs`,
   `crates/mbv-gui/src/attach.rs`, and the matching assertion in `crates/mbv-gui/tests/attach.rs`) to
-  say: stop the Owner with the Tray's Quit item, or end the `mbv-owner` process. Keep comments that
-  explain history. Verify with `rg -n 'mbv -q' crates --glob '!**/tests/**'` returning only comments, and
-  with `make test PKG=mbv-client-core`, `make test PKG=mbv-remote-player`, and `make test PKG=mbv-gui`.
-- [ ] 3.9 In `mbv-config`, remove `PanelConfig.width`, `width_expanded`, `terminal`, and
-  `pin_terminal` with their parsing, `TuiLaunchState` and its loader, saver, and path
+  say: stop the Owner with the Tray's Quit item, or end the `mbv-owner` process. Keep the
+  `did not respond within timeout` fragment the teardown test asserts, and keep comments that explain
+  history. Verify with `rg -n 'mbv -q' crates --glob '!**/tests/**'` returning only comments, and with
+  `make test PKG=mbv-client-core`, `make test PKG=mbv-remote-player`, and `make test PKG=mbv-gui`.
+- [ ] 3.9 In `mbv-config`, remove `PanelConfig.width`, `width_expanded`, and `pin_terminal` with
+  their parsing (the `[panel] terminal` key already left with `add-gui-pin-window`),
+  `TuiLaunchState` and its loader, saver, and path
   (`launch_state.rs`), and the whole `ui_state_reset.rs` module with its tests
   (`clear_saved_ui_presentation_state` has no reader outside the TUI: confirm with
   `rg -n clear_saved_ui_presentation_state crates`). Keep `GuiLaunchState`. Verify with
@@ -146,8 +158,10 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `TogglePanel`, and the Pin swap capabilities found in `crates/mbvd/src/main.rs`. Verify with
   `make checks PKG=mbvd`.
 - [ ] 3.11 Run `make format`, `make checks`, and `make test`. Verify all exit 0 and that
-  `rg -n -i 'pin.swap|SwapPrepare|SwapQuit|pinned-surface' crates protocol/ctrl/v11`
-  returns only history comments and the `swap_token` field. The names `swap-panel` and `TogglePanel`
+  `rg -n -i 'pin.swap|SwapPrepare|SwapQuit|pinned-surface' crates protocol/ctrl/v11` returns only
+  history comments and the `swap_token` field, and that
+  `rg -n 'claim_panel_identity|PanelReserveMode|PinnedSettingRequest|PinnedRequestPending|pinned_request_pending|drain_pinned_requests|pinned_width_argv|set_edge_argv|set_gutters_argv|set_reserve_argv|focus_ring_arg|claimed_socket|collapse_pinned_view' crates`
+  returns nothing. The names `swap-panel` and `TogglePanel`
   stay in live code: they are the Tray's Pin and Unpin of the GUI window and the pinned-window
   toggle, not Pin swap vocabulary.
 

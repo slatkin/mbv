@@ -34,9 +34,9 @@ a pinned revision and updates only when it wants to.
   `--swap-panel`, `--open`, and `--help` of `mbv-tui` belong to the TUI repository. `mbv-owner` gains
   no flag. `mbv` keeps the two flags `add-gui-pin-window` gave it: `--toggle` and `--pin`. The Owner
   keeps accepting an Owner-action connection for `open` and `toggle-panel`.
-- Removed from configuration: the TUI-only `[panel]` keys `width`, `width_expanded`, `terminal`, and
-  `pin_terminal`, the TUI launch state, and the TUI UI-state reset. Saving the config keeps keys it
-  does not own.
+- Removed from configuration: the TUI-only `[panel]` keys `width`, `width_expanded`, and
+  `pin_terminal` (the `terminal` key left with `add-gui-pin-window`), the TUI launch state, and the
+  TUI UI-state reset. Saving the config keeps keys it does not own.
 - Changed: specs, `CONTEXT.md`, `AGENTS.md`, `README.md`, the Makefile, CI, and the packaging files
   stop naming the TUI as a Client of this repository.
 - Not changed: `mbv-client-core`, `mbv-surfaces`, `mbv-ui-model`, `mbv-ui-msg`, and the geometry types

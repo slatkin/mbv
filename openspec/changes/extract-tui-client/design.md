@@ -133,8 +133,9 @@ Removed from the wire: `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`, `PlayerE
 change), `OwnerAction::TogglePanel`, the `CTRL_CAP_PINNED_WINDOW` capability,
 `CtrlCmd::ReportPinnedWindow`, `CtrlEvent::TogglePinnedWindow`, and `CtrlEvent::SetPinnedWindow`.
 `OwnerAction::Open` keeps its wire value `open-terminal`, and `CTRL_CAP_OWNER_ACTION` stays. The
-`OwnerAction` CLI helpers (`cli_flag`, `help`, `from_cli_flag`, `ALL`) go, because their only
-reader was the `mbv-tui` CLI. `protocol/ctrl/v11/` opens with regenerated schemas and fixtures,
+`OwnerAction` CLI helpers `help`, `from_cli_flag`, and `ALL` go, because their only reader was the
+`mbv-tui` CLI. `cli_flag` stays: `restart_required_too_old` in `mbv-remote-player` formats it into
+the user-facing restart error. `protocol/ctrl/v11/` opens with regenerated schemas and fixtures,
 and `protocol/ctrl/v10/` stays unchanged as the record. The user approved the bump on 2026-11-29
 ("remove it"); the repository rule requires explicit approval.
 
@@ -143,19 +144,20 @@ A v10 TUI is rejected by a v11 Owner at the handshake, which already rejects eve
 ### D7. The core loses the pinned-panel code the TUI alone reads
 
 `mbv-client-core` drops the pinwin argument builders and reserve modes, the pinned request seam
-(`state/pinned_request.rs`), `claim_panel_identity`, `claim_pin_swap_participant`, the Pin swap Hello
-claims, and the pinned-view collapse inside the collapse-after-play call. The call itself stays,
-reduced to the `user_play_epoch` increment that `add-gui-pin-window` adds to it, because the GUI pin
-window's play-collapse reads that counter. It keeps the open token claim (`claim_swap_token` and
-`swap_token`), which the GUI calls at startup, in a smaller module. Removing a `pub` item breaks the
-compile of every reader, so the compiler lists the readers once the delete is done. Where a GUI
+(`state/pinned_request.rs`), `claim_panel_identity`, `is_pinned` with the `pinned_surface` Hello claim
+it feeds, the pinned-view toggle, and the pinned-view collapse inside the collapse-after-play call.
+The call itself stays, reduced to the `user_play_epoch` increment that `add-gui-pin-window` adds to
+it, because the GUI pin window's play-collapse reads that counter. It keeps the open token claim
+(`claim_swap_token` and `swap_token`), which the GUI calls at startup, in a smaller module. Removing a
+`pub` item breaks the compile of every reader, so the compiler lists the readers once the delete is
+done. Where a GUI
 reader appears, the item stays and the task notes why.
 
 ### D8. Configuration loses four keys and keeps the file
 
-`PanelConfig` drops `width`, `width_expanded`, `terminal`, and `pin_terminal`. The save path edits the
-parsed TOML document and writes only keys it owns, so the four keys stay in a user's file untouched. A
-test pins that. `[panel]` `side`, `reserve`, the gutters, and the accent stay for the GUI pin window.
+`PanelConfig` drops `width`, `width_expanded`, and `pin_terminal`; the `[panel] terminal` key already
+left with `add-gui-pin-window`. The save path edits the parsed TOML document and writes only keys it
+owns, so the retired keys stay in a user's file untouched. A test pins that. `[panel]` `side`, `reserve`, the gutters, and the accent stay for the GUI pin window.
 The TUI launch state file and its loader (`TuiLaunchState`, `load_tui_launch_state`,
 `save_tui_launch_state`) go. Its GUI twin (`GuiLaunchState`) stays. The `[keys]` registry in
 `mbv-keybinds` stays whole, so no key action is removed or ignored.
