@@ -79,8 +79,8 @@ impl std::fmt::Display for PanelAccentColor {
 /// The `[panel]` section: docking side, collapsed and expanded widths in
 /// logical pixels, whether the collapsed panel reserves its strip, four
 /// gutters in logical pixels (negative values are allowed), the focus accent
-/// stroke (flag, colour, width in pixels), and the two terminal argv
-/// prefixes. Every value is already validated; an out-of-range or malformed
+/// stroke (flag, colour, width in pixels), and the pin terminal argv
+/// prefix. Every value is already validated; an out-of-range or malformed
 /// TOML value was replaced with its default while parsing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelConfig {
@@ -108,19 +108,12 @@ pub struct PanelConfig {
     pub accent_color: PanelAccentColor,
     /// The focus accent stroke's width in pixels.
     pub accent_width: NonZeroU16,
-    /// Terminal emulator argv prefix used to relaunch the TUI when the Owner
-    /// process swaps the pinned panel for a terminal Client: the Owner appends
-    /// `mbv` and runs the argv. `None` when the
-    /// key is absent, empty, or malformed; callers fall back to `$TERMINAL -e`.
-    /// Not a F2 Panel row: it is edited in `config.toml` only.
-    pub terminal: Option<Vec<String>>,
     /// Terminal emulator argv prefix that runs mbv inside the panel: `--pin`
     /// appends the mbv exe and runs the argv. `None` when the key
     /// is absent, empty, or malformed; callers fall back to `$TERMINAL -e`.
-    /// Kept apart from `terminal` because the panel's terminal must open its
-    /// window in the process `pinwin run` starts, which a terminal that hands
-    /// the launch to a running copy does not. Not a F2 Panel row: it is edited
-    /// in `config.toml` only.
+    /// The panel's terminal must open its window in the process `pinwin run`
+    /// starts, which a terminal that hands the launch to a running copy does
+    /// not. Not a F2 Panel row: it is edited in `config.toml` only.
     pub pin_terminal: Option<Vec<String>>,
 }
 
@@ -138,7 +131,6 @@ impl Default for PanelConfig {
             accent: true,
             accent_color: DEFAULT_PANEL_ACCENT_COLOR,
             accent_width: DEFAULT_PANEL_ACCENT_WIDTH,
-            terminal: None,
             pin_terminal: None,
         }
     }

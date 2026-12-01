@@ -289,7 +289,6 @@ accent_width = 0
         accent: false,
         accent_color: PanelAccentColor([0x12, 0x34, 0x56]),
         accent_width: NonZeroU16::new(2).unwrap(),
-        terminal: Some(vec!["foot".to_string(), "-e".to_string()]),
         pin_terminal: Some(vec![
             "ghostty".to_string(),
             "--gtk-single-instance=false".to_string(),
@@ -375,20 +374,20 @@ side = "right"
     assert_eq!(cfg.panel.side, PanelSide::Right);
 }
 
-/// Contract: `[panel] terminal` parses a
+/// Contract: `[panel] pin_terminal` parses a
 /// non-empty array of strings into the argv prefix; an absent, empty, or
 /// otherwise malformed key gives `None` without disturbing the other
 /// `[panel]` keys.
 #[cfg(test)]
 #[rstest]
 #[case::set(
-    "terminal = [\"foot\", \"-e\"]",
+    "pin_terminal = [\"foot\", \"-e\"]",
     Some(vec!["foot".to_string(), "-e".to_string()])
 )]
 #[case::absent("", None)]
-#[case::malformed_element("terminal = [\"foot\", 5]", None)]
-#[case::malformed_empty("terminal = []", None)]
-fn panel_terminal_parses_set_absent_and_malformed(
+#[case::malformed_element("pin_terminal = [\"foot\", 5]", None)]
+#[case::malformed_empty("pin_terminal = []", None)]
+fn panel_pin_terminal_parses_set_absent_and_malformed(
     #[case] terminal_line: &str,
     #[case] expected: Option<Vec<String>>,
 ) {
@@ -398,7 +397,7 @@ fn panel_terminal_parses_set_absent_and_malformed(
         format!("[panel]\nside = \"right\"\n{terminal_line}\n")
     };
     let cfg = parse_config(&text).unwrap();
-    assert_eq!(cfg.panel.terminal, expected);
+    assert_eq!(cfg.panel.pin_terminal, expected);
     assert_eq!(
         cfg.panel.side,
         PanelSide::Right,

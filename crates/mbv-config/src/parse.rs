@@ -377,7 +377,6 @@ fn parse_panel_section(panel: Option<&toml::Value>) -> PanelConfig {
         accent: panel_bool(panel, "accent", defaults.accent),
         accent_color: panel_accent_color(panel, "accent_color", defaults.accent_color),
         accent_width: panel_accent_width(panel, "accent_width", defaults.accent_width),
-        terminal: panel_argv_prefix(panel, "terminal"),
         pin_terminal: panel_argv_prefix(panel, "pin_terminal"),
     }
 }
@@ -498,8 +497,8 @@ fn panel_fallback<T>(key: &str, value: &toml::Value, default: T) -> T {
     default
 }
 
-/// A `[panel]` terminal argv prefix: `terminal`
-/// and `pin_terminal`. An absent key is `None` silently; a present
+/// A `[panel]` terminal argv prefix (`pin_terminal`). An absent key is `None`
+/// silently; a present
 /// value that is not a non-empty array of strings (a non-array value, a
 /// non-string element, or an empty array) is malformed and falls back to
 /// `None` with the same per-key warning as the other `[panel]` keys.
