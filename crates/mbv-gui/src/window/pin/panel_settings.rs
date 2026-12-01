@@ -33,8 +33,7 @@ pub enum PanelSettingOutcome {
 ///
 /// `key` and `delta` are the step the user took, `config` is the projected
 /// `[panel]` value, and `view` is the pinned view the step happens in. Returns
-/// `None` for keys that are not GUI Panel rows: the two width rows and every
-/// non-Panel row. The caller passes the host it holds, so a refusal never
+/// `None` for keys that are not GUI Panel rows. The caller passes the host it holds, so a refusal never
 /// marks the candidate accepted.
 #[must_use]
 pub fn pinned_panel_setting(
@@ -44,9 +43,6 @@ pub fn pinned_panel_setting(
     view: PinnedView,
     host: &dyn PanelHost,
 ) -> Option<PanelSettingOutcome> {
-    if matches!(key, SettingKey::PanelWidth | SettingKey::PanelWidthExpanded) {
-        return None;
-    }
     let accent_custom = accent_color_outside_cycle(config.accent_color);
     let candidate = changed_panel_config(key, config.clone(), delta, accent_custom)?;
     if is_panel_accent_row(key) {

@@ -490,14 +490,6 @@ fn write_panel_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Co
         toml::Value::String(cfg.panel.side.as_str().to_string()),
     );
     panel.insert(
-        "width".to_string(),
-        toml::Value::Integer(i64::from(cfg.panel.width)),
-    );
-    panel.insert(
-        "width_expanded".to_string(),
-        toml::Value::Integer(i64::from(cfg.panel.width_expanded)),
-    );
-    panel.insert(
         "reserve".to_string(),
         toml::Value::Boolean(cfg.panel.reserve),
     );
@@ -526,18 +518,6 @@ fn write_panel_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Co
         "accent_width".to_string(),
         toml::Value::Integer(i64::from(cfg.panel.accent_width.get())),
     );
-    // The terminal argv prefix has no default value to write: an unset key
-    // stays absent, which parses back to `None`.
-    if let Some(argv) = cfg.panel.pin_terminal.as_ref() {
-        panel.insert(
-            "pin_terminal".to_string(),
-            toml::Value::Array(
-                argv.iter()
-                    .map(|arg| toml::Value::String(arg.clone()))
-                    .collect(),
-            ),
-        );
-    }
 }
 
 pub(super) fn write_config_text_at(path: &std::path::Path, text: &str) -> Result<(), ConfigError> {

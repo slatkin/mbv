@@ -601,7 +601,6 @@ mod redock_options {
             accent: true,
             accent_color: PanelAccentColor([0x10, 0x20, 0x30]),
             accent_width: NonZeroU16::new(3).unwrap_or(NonZeroU16::MIN),
-            ..PanelConfig::default()
         }
     }
 

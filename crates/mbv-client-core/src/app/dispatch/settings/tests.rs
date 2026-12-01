@@ -10,8 +10,6 @@ use mbv_config::{PanelConfig, PanelSide};
 fn candidate() -> PanelConfig {
     PanelConfig {
         side: PanelSide::Right,
-        width: 480,
-        width_expanded: 1200,
         gutter_top: 4,
         gutter_bottom: -8,
         gutter_left: 2,

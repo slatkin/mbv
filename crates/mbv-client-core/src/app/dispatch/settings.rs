@@ -68,8 +68,6 @@ fn setting_row_kind(key: SettingKey) -> SettingRowKind {
         | K::NoScripts
         | K::Autoload => SettingRowKind::ConfigToggle,
         K::PanelSide
-        | K::PanelWidth
-        | K::PanelWidthExpanded
         | K::PanelReserve
         | K::PanelGutterTop
         | K::PanelGutterBottom
