@@ -63,12 +63,16 @@ must follow what that branch ships:
   `CtrlEvent::TogglePinnedWindow`, the event that asks a window to pin or unpin
   (`SetPinnedWindow`), and `OwnerAction::TogglePanel` (wire value `toggle-panel`). This change must not
   remove them. Their hard-coded names belong in the v11 fixtures.
-- The TUI Pin swap machinery is removed in `add-gui-pin-window`, not here: `SwapDirection::Pin`,
-  then the Unpin swap, `SwapSurface`, the swap capabilities, and the swap events, as far as that
-  branch's removal commits reach. Groups 3 and 4 of `tasks.md` shrink by what it removes. The
-  reconciliation rule: before this change starts, diff the merged tree against the removal lists in
-  `design.md` (D4, D6, D7) and delete only what is left. The wire bump to v11 stays here and covers
-  every removal.
+- The TUI Pin swap behavior is removed in `add-gui-pin-window`, not here: `SwapDirection::Pin` and
+  `Unpin`, the Preparing phase, the terminal launch, `SwapSurface`, the Hello participant claims, the
+  client swap handlers, and the `[panel] terminal` key. The wire vocabulary is NOT removed there,
+  because a removal needs a protocol bump: `CtrlCmd::SwapPrepared`, `CtrlEvent::SwapPrepare` and
+  `SwapQuit`, `PlayerEvent::SwapPrepare` and `SwapQuit`, and `CTRL_CAP_PIN_SWAP` stay, documented as
+  retired. `OwnerAction::SwapPanel` (`swap-panel`, `--swap-panel`) stays too: it is the Tray's
+  Pin/Unpin action now. This change removes or renames that vocabulary in the v11 bump. Groups 3
+  and 4 of `tasks.md` shrink by what the branch removed. The reconciliation rule: before this change
+  starts, diff the merged tree against the removal lists in `design.md` (D4, D6, D7) and delete only
+  what is left.
 - Pinned GUI window code (`mbv-gui` pin module, `mbv-config` GUI launch state and panel widths, the
   `user_play_epoch` counter, `local_owner_connections`) is not TUI code and stays.
 
