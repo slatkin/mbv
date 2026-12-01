@@ -9,6 +9,7 @@ use super::size_effect::{PinnedSizeSettings, size_request};
 use super::state::{PinState, PinnedView};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::gui_core::GuiPinCommand;
+use crate::window::launch::RedockEvent;
 use crate::window::resize::DraggedWidths;
 
 /// The tween length, in milliseconds, when the pinned rule leaves it to the
@@ -48,6 +49,30 @@ pub fn redock_options(
         gutters: settings.gutters,
         tween_ms: request.tween_ms.unwrap_or(PANEL_DEFAULT_TWEEN_MS),
     })
+}
+
+/// The re-dock a Pin or Unpin asks for: the same request a header press sends,
+/// with the options computed from the state the press reads (design D5 step 1).
+/// The header press and the Owner's `SetPinnedWindow` (design D13) both build it
+/// here, so the options math has one owner.
+#[must_use]
+pub fn redock_event(
+    pinned: bool,
+    toggles: &GuiPanelToggles,
+    dragged: &DraggedWidths,
+) -> RedockEvent {
+    RedockEvent {
+        pinned,
+        options: redock_options(pinned, toggles, dragged, &toggles.config),
+    }
+}
+
+/// Whether an Owner pin request (`SetPinnedWindow`, design D13) changes the
+/// window. A request the window already satisfies does nothing: pin while pinned,
+/// or unpin while unpinned.
+#[must_use]
+pub fn set_pin_changes(state: PinState, pinned: bool) -> bool {
+    matches!(state, PinState::Unpinned) == pinned
 }
 
 /// The focus ring the `[panel]` accent draws, as `(red, green, blue, width_px)`,

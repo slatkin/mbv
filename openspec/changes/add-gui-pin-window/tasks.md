@@ -274,6 +274,35 @@ needs the `v0.5.1` tag.
   shell proxy, as Quit does. Spec *A pinned window can be closed*. Verify:
   `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass.
 
+## 15. Tray Pin and Unpin drive the GUI window
+
+- [x] 15.1 Protocol: add the additive `CtrlEvent::SetPinnedWindow { pinned }` (design D13) and the
+  neutral `PlayerEvent::SetPinnedWindow`, the remote-player mapping, the conformance shapes, and the
+  bless of `protocol/ctrl/v10` (no version bump). Verify: `cargo nextest run -p mbv-ctrl` passes.
+- [x] 15.2 Owner: `SwapPanel` picks GUI first (design D13): a pinned GUI gets
+  `SetPinnedWindow { pinned: false }`, a pinned TUI panel keeps its Unpin swap, an unpinned GUI gets
+  `SetPinnedWindow { pinned: true }`, and none opens `SwapDirection::OpenPinned` (`mbv --pin`). The
+  Pin direction to `mbv-tui --pin` is removed. The attached state counts a reported pinned window.
+  Tests: a pinned GUI unpins with no process, an unpinned GUI pins with no process, Pin with only a
+  TUI attached asks for `OpenPinned` and sends no `SwapPrepare`, and a reported pinned window sets
+  the state to Pinned. Verify: `cargo nextest run -p mbv-daemon -p mbv-owner` passes.
+- [x] 15.3 Client core and TUI: the new lifecycle arm is a documented no-op in the TUI drains and
+  the player-event dispatch. The TUI never advertises `pinned-window`. Verify:
+  `cargo nextest run -p mbv-client-core -p mbv-tui` passes.
+- [x] 15.4 GUI: the Owner's `SetPinnedWindow` reaches the window as `WindowEvent::SetPinnedWindow`.
+  The window's drain re-docks through the shared `redock_event` (the same options math as a header
+  press), and a satisfied request does nothing (`set_pin_changes`). `mbv --pin` starts the window
+  pinned. Tests: the core forwards `Set(value)` once, and the pin-change table. Verify:
+  `cargo nextest run -p mbv-gui` passes.
+- [x] 15.5 Dead-code report: after 15.2, the TUI pin-swap launch machinery has no Pin caller. The
+  `pin-swap` capability and `SwapSurface::Terminal` have no reader beyond their own marker. Listed
+  for a user decision in the final report; nothing removed in this row.
+- [x] 15.6 Specs and docs: rewrite the GUI requirement in `specs/gui-pin-window/spec.md`, add the
+  `specs/pin-swap/spec.md` MODIFIED deltas, and amend the proposal, design (non-goals, D12, D13), and
+  `CONTEXT.md` (Tray, Pin swap). Add a paragraph to `docs/architecture/gui-client.md` and
+  `crates/mbv-gui/AGENTS.md`. No sync or archive. Verify: `rg -n "starts .mbv-tui --pin." openspec/changes docs CONTEXT.md`
+  finds nothing.
+
 ## Workflow follow-up
 
 - Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`,

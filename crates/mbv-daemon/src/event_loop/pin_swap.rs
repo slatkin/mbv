@@ -172,12 +172,6 @@ impl PinSwapState {
         }
     }
 
-    /// Starts a swap from an Owner action (design D3). The direction and the
-    /// target come from the registry, not from the Tray label: a pinned
-    /// Client attached means Unpin against that Client, otherwise Pin against
-    /// the last-connected terminal Client — or no target at all, which
-    /// spawns directly. `Err` means the click did nothing: the busy refusal,
-    /// or an unresolvable command after the user was notified.
     /// Resolves the launch command through the runtime hook, notifying the
     /// user on failure. `launch` names the launch in the Owner log.
     fn resolve_command(
@@ -200,6 +194,13 @@ impl PinSwapState {
         }
     }
 
+    /// The Tray's Pin and Unpin, and the `swap-panel` Owner action (add-gui-pin-window
+    /// design D13). The GUI window takes the request first: a pinned GUI window is
+    /// unpinned, and an unpinned one is pinned, each by one `SetPinnedWindow`. No
+    /// TUI is launched for a GUI window. A pinned TUI panel still swaps back to a
+    /// terminal (Unpin, as before). With no pinned surface, the GUI window opens
+    /// born pinned. `Err` means the click did nothing: the busy refusal, or an
+    /// unresolvable command after the user was notified.
     pub(crate) fn start(
         &mut self,
         now: Instant,
@@ -210,36 +211,35 @@ impl PinSwapState {
         }
         let deadline = now + SWAP_DEADLINE;
         let clients = ctrl_clients.lock().unwrap();
-        let (direction, target) = match clients.newest_swap_client(SwapSurface::Pinned) {
-            Some(pinned) => (SwapDirection::Unpin, Some(pinned)),
-            None => (
-                SwapDirection::Pin,
-                clients.newest_swap_client(SwapSurface::Terminal),
-            ),
-        };
-        let command = match self.resolve_command(direction, "panel swap") {
-            Ok(command) => command,
-            Err(reason) => {
-                drop(clients);
-                return Err(reason);
-            }
-        };
-        match target {
-            Some(target) => {
-                // The command is resolved before `SwapPrepare` goes out, so
-                // an Unpin that cannot run saves nothing and touches no
-                // Client (design D5).
-                clients.send_to_client(target, &CtrlEvent::SwapPrepare);
-                tracing::info!(name: "daemon.pin_swap.prepare_sent", target: "pin_swap", client = %target, direction = ?direction, "SwapPrepare sent to the swap target");
-                self.phase = Phase::Preparing {
-                    target,
-                    command,
-                    deadline,
-                };
-            }
-            None => self.spawn_replacement(command, None, deadline, LaunchKind::Swap),
+        if let Some(window) = clients.newest_pinned_window() {
+            clients.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: false });
+            return Ok(());
         }
-        Ok(())
+        if let Some(panel) = clients.newest_swap_client(SwapSurface::Pinned) {
+            // The command is resolved before `SwapPrepare` goes out, so an Unpin
+            // that cannot run saves nothing and touches no Client (design D5).
+            let command = match self.resolve_command(SwapDirection::Unpin, "panel swap") {
+                Ok(command) => command,
+                Err(reason) => {
+                    drop(clients);
+                    return Err(reason);
+                }
+            };
+            clients.send_to_client(panel, &CtrlEvent::SwapPrepare);
+            tracing::info!(name: "daemon.pin_swap.prepare_sent", target: "pin_swap", client = %panel, direction = ?SwapDirection::Unpin, "SwapPrepare sent to the swap target");
+            self.phase = Phase::Preparing {
+                target: panel,
+                command,
+                deadline,
+            };
+            return Ok(());
+        }
+        if let Some(window) = clients.newest_unpinned_window() {
+            clients.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: true });
+            return Ok(());
+        }
+        drop(clients);
+        self.open_with(now, SwapDirection::OpenPinned)
     }
 
     /// The busy refusal for a request while the machine is not `Idle`. The
@@ -259,11 +259,17 @@ impl PinSwapState {
     /// one-shot token and the admission path completes the launch as it
     /// completes a swap.
     pub(crate) fn open(&mut self, now: Instant) -> Result<(), String> {
+        self.open_with(now, SwapDirection::Open)
+    }
+
+    /// Starts a GUI Client window for `direction` (`Open` or `OpenPinned`) with no
+    /// target. Shared by `open` and the Tray's Pin with no pinned surface.
+    fn open_with(&mut self, now: Instant, direction: SwapDirection) -> Result<(), String> {
         if !matches!(self.phase, Phase::Idle) {
             return Err(self.busy_message().to_string());
         }
         let deadline = now + SWAP_DEADLINE;
-        let command = self.resolve_command(SwapDirection::Open, "window client")?;
+        let command = self.resolve_command(direction, "window client")?;
         self.spawn_replacement(command, None, deadline, LaunchKind::Open);
         Ok(())
     }
@@ -427,298 +433,4 @@ impl PinSwapState {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ctrl::{
-        CtrlClients, CtrlConnectionRole, CtrlOutbound, CtrlTransport, PeerHelloCapabilities,
-    };
-
-    type NotifyCalls = Arc<Mutex<Vec<String>>>;
-
-    /// A swap-command hook that never runs: the returned command is only
-    /// carried through the `Preparing` phase, never spawned (no real process
-    /// in the tests that use this hook).
-    fn fake_command() -> SwapCommandHook {
-        Box::new(|_direction| Ok(Command::new("mbv-test-never-spawned")))
-    }
-
-    fn unresolvable_command() -> SwapCommandHook {
-        Box::new(|_direction| Err("no terminal is configured".to_string()))
-    }
-
-    fn notify_recorder() -> (NotifyHook, NotifyCalls) {
-        let calls: NotifyCalls = Arc::new(Mutex::new(Vec::new()));
-        let hook: NotifyHook = Box::new({
-            let calls = Arc::clone(&calls);
-            move |message: &str| calls.lock().unwrap().push(message.to_string())
-        });
-        (hook, calls)
-    }
-
-    fn pending_token() -> Arc<PendingSwapToken> {
-        Arc::new(PendingSwapToken::default())
-    }
-
-    fn notified(calls: &NotifyCalls) -> Vec<String> {
-        calls.lock().unwrap().clone()
-    }
-
-    /// A registry with one local terminal Client attached, plus the receiver
-    /// of that Client's event stream.
-    fn registry_with_terminal_client() -> (ClientRegistry, mpsc::Receiver<CtrlOutbound>) {
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let clients = Arc::new(Mutex::new(CtrlClients::new(
-            merged_tx,
-            Arc::new(mbv_ctrl::AttachedClientsCell::default()),
-            Arc::new(PendingSwapToken::default()),
-        )));
-        let (client_tx, client_rx) = mpsc::channel::<CtrlOutbound>();
-        clients.lock().unwrap().connect_with_role(
-            client_tx,
-            CtrlTransport::Local,
-            false,
-            false,
-            PeerHelloCapabilities::default(),
-            Some(SwapSurface::Terminal),
-            CtrlConnectionRole::Client,
-        );
-        (clients, client_rx)
-    }
-
-    /// The first event the Client received, decoded back to a `CtrlEvent`.
-    fn last_client_event(client_rx: &mpsc::Receiver<CtrlOutbound>) -> Option<CtrlEvent> {
-        let event = client_rx.try_recv().ok()?;
-        let CtrlOutbound::Event(json) = event else {
-            return None;
-        };
-        serde_json::from_str(&json).ok()
-    }
-
-    /// Contract: spec pin-swap "New Client never attaches" — past the 10 s
-    /// deadline the swap abandons, the user is notified that it timed out,
-    /// and the machine is idle again so a later click can start a swap.
-    #[test]
-    fn deadline_abandons_and_notifies() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, pending_token());
-        let start = Instant::now();
-
-        swap.start(start, &clients).unwrap();
-        assert!(matches!(
-            last_client_event(&client_rx),
-            Some(CtrlEvent::SwapPrepare)
-        ));
-
-        swap.poll(start);
-        assert!(matches!(swap.phase, Phase::Preparing { .. }));
-
-        swap.poll(start + SWAP_DEADLINE);
-        let messages = notified(&calls);
-        assert_eq!(messages.len(), 1);
-        assert!(messages[0].contains("timed out"));
-        assert!(matches!(swap.phase, Phase::Idle));
-        // Not busy any more: a later click starts a swap instead of being
-        // refused.
-        swap.start(start + SWAP_DEADLINE, &clients).unwrap();
-    }
-
-    /// Contract: spec pin-swap "Second click during a swap" — a request while
-    /// the machine is not `Idle` starts nothing and returns the busy refusal.
-    #[test]
-    fn second_click_while_running_is_refused() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, pending_token());
-        let now = Instant::now();
-
-        swap.start(now, &clients).unwrap();
-        let busy = swap.start(now, &clients);
-
-        assert_eq!(busy, Err(BUSY_MESSAGE.to_string()));
-        // Still exactly one `SwapPrepare`: the refused click sent nothing.
-        assert!(matches!(
-            last_client_event(&client_rx),
-            Some(CtrlEvent::SwapPrepare)
-        ));
-        assert!(client_rx.try_recv().is_err());
-        assert_eq!(notified(&calls), Vec::<String>::new());
-        assert!(matches!(swap.phase, Phase::Preparing { .. }));
-    }
-
-    /// Contract: spec pin-swap "Neither set" — an unresolvable command
-    /// notifies the user with the reason, sends no `SwapPrepare`, and the
-    /// machine stays idle.
-    #[test]
-    fn unresolvable_command_notifies_without_swapping() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let mut swap =
-            PinSwapState::new(unresolvable_command(), notify, merged_tx, pending_token());
-        let now = Instant::now();
-
-        let result = swap.start(now, &clients);
-
-        assert_eq!(result, Err("no terminal is configured".to_string()));
-        assert_eq!(
-            notified(&calls),
-            vec!["no terminal is configured".to_string()]
-        );
-        assert!(client_rx.try_recv().is_err());
-        assert!(matches!(swap.phase, Phase::Idle));
-    }
-
-    /// Contract: tray-pin-swap design D4 / task 3.4 — when the replacement
-    /// Client attaches (the admission path consumed the pending token), the
-    /// replaced target is told to quit and the machine returns to `Idle`, so
-    /// a later click can start a new swap.
-    #[test]
-    fn swap_admitted_sends_swap_quit_to_the_target_and_returns_to_idle() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, pending_token());
-        let target = clients
-            .lock()
-            .unwrap()
-            .newest_swap_client(SwapSurface::Terminal);
-        swap.phase = Phase::Awaiting {
-            target,
-            token: "token-1".to_string(),
-            deadline: Instant::now(),
-            kind: LaunchKind::Swap,
-        };
-
-        swap.on_swap_admitted("token-1", &clients);
-
-        assert!(matches!(
-            last_client_event(&client_rx),
-            Some(CtrlEvent::SwapQuit)
-        ));
-        assert!(matches!(swap.phase, Phase::Idle));
-        assert_eq!(notified(&calls), Vec::<String>::new());
-    }
-
-    /// Contract: reviewer finding in tray-pin-swap tasks 3.3–3.4 — a stale
-    /// or mismatched `SwapPrepared`-style admit must not disturb a swap that
-    /// is still live: the phase and the pending token stay untouched, so the
-    /// real replacement can still attach and complete the swap.
-    #[test]
-    fn mismatched_admit_leaves_the_live_swap_untouched() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let pending = pending_token();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, Arc::clone(&pending));
-        let target = clients
-            .lock()
-            .unwrap()
-            .newest_swap_client(SwapSurface::Terminal);
-        swap.phase = Phase::Awaiting {
-            target,
-            token: "token-live".to_string(),
-            deadline: Instant::now(),
-            kind: LaunchKind::Swap,
-        };
-        pending.publish("token-live".to_string());
-
-        swap.on_swap_admitted("token-stale", &clients);
-
-        assert!(
-            matches!(&swap.phase, Phase::Awaiting { token, .. } if token == "token-live"),
-            "stale admit disturbed the live swap"
-        );
-        assert!(pending.take_matching(Some("token-live")));
-        assert!(client_rx.try_recv().is_err());
-        assert_eq!(notified(&calls), Vec::<String>::new());
-    }
-
-    /// Contract: spec pin-swap "Open starts a terminal Client" — `open`
-    /// asks the hook for the terminal command without reading the registry:
-    /// when the command is unresolvable it notifies, sends no `SwapPrepare`,
-    /// and stays idle. (Hermetic: the hook refuses, so no process spawns.)
-    #[test]
-    fn open_resolves_without_touching_attached_clients() {
-        let (_clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let hook: SwapCommandHook = Box::new({
-            let asked = Arc::clone(&asked);
-            move |direction| {
-                asked.lock().unwrap().push(direction);
-                Err("no terminal is configured".to_string())
-            }
-        });
-        let mut swap = PinSwapState::new(hook, notify, merged_tx, pending_token());
-        let now = Instant::now();
-
-        let result = swap.open(now);
-
-        assert_eq!(result, Err("no terminal is configured".to_string()));
-        assert_eq!(*asked.lock().unwrap(), vec![SwapDirection::Open]);
-        assert!(
-            client_rx.try_recv().is_err(),
-            "open must not send SwapPrepare"
-        );
-        assert!(matches!(swap.phase, Phase::Idle));
-        assert_eq!(
-            notified(&calls),
-            vec!["no terminal is configured".to_string()]
-        );
-    }
-
-    /// Contract: spec pin-swap "Open starts a terminal Client" — the admit
-    /// of an Open launch's one-shot token completes the launch without a
-    /// `SwapQuit` (nothing is being replaced) and returns the machine to
-    /// `Idle`.
-    #[test]
-    fn open_admit_completes_without_swap_quit() {
-        let (clients, client_rx) = registry_with_terminal_client();
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let pending = pending_token();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, Arc::clone(&pending));
-        pending.publish("token-open".to_string());
-        swap.phase = Phase::Awaiting {
-            target: None,
-            token: "token-open".to_string(),
-            deadline: Instant::now(),
-            kind: LaunchKind::Open,
-        };
-
-        swap.on_swap_admitted("token-open", &clients);
-
-        assert!(
-            client_rx.try_recv().is_err(),
-            "admit must not send SwapQuit"
-        );
-        assert!(matches!(swap.phase, Phase::Idle));
-        assert_eq!(notified(&calls), Vec::<String>::new());
-    }
-
-    /// Contract: spec pin-swap "Open shares the Pin swap launch rules" —
-    /// past the deadline without the replacement attaching, the Open launch
-    /// abandons with the Open timeout text and the machine returns to `Idle`.
-    #[test]
-    fn open_deadline_notifies_opening_timed_out() {
-        let (notify, calls) = notify_recorder();
-        let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-        let mut swap = PinSwapState::new(fake_command(), notify, merged_tx, pending_token());
-        let start = Instant::now();
-        swap.phase = Phase::Awaiting {
-            target: None,
-            token: "token-open".to_string(),
-            deadline: start + SWAP_DEADLINE,
-            kind: LaunchKind::Open,
-        };
-
-        swap.poll(start + SWAP_DEADLINE);
-
-        assert_eq!(notified(&calls), vec!["opening mbv timed out".to_string()]);
-        assert!(matches!(swap.phase, Phase::Idle));
-    }
-}
+mod tests;

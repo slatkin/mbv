@@ -74,6 +74,9 @@ fn apply_ctrl_event(
         CtrlEvent::TogglePinnedWindow => {
             send_if_notifying(notify, event_tx, PlayerEvent::TogglePinnedWindow);
         }
+        CtrlEvent::SetPinnedWindow { pinned } => {
+            send_if_notifying(notify, event_tx, PlayerEvent::SetPinnedWindow { pinned });
+        }
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
         // documented no-op here, grouped with the other reply-only no-ops.

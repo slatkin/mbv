@@ -59,10 +59,10 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
-use crate::window::launch::{RedockEvent, ShellCommand};
+use crate::window::launch::ShellCommand;
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
-use crate::window::pin::request::redock_options;
+use crate::window::pin::request::redock_event;
 use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
@@ -298,11 +298,8 @@ fn request_redock(shell: Option<&BlitzShellProxy>, inputs: Option<&PinInputs>, s
     };
     let pinned = press_pins(state);
     let toggles = inputs.sections.panel.cloned();
-    let options = redock_options(pinned, &toggles, &inputs.widths.dragged(), &toggles.config);
-    shell.send_event(BlitzShellEvent::embedder_event(RedockEvent {
-        pinned,
-        options,
-    }));
+    let event = redock_event(pinned, &toggles, &inputs.widths.dragged());
+    shell.send_event(BlitzShellEvent::embedder_event(event));
 }
 
 /// The Pin control beside Settings (design D7): Pin while unpinned, Unpin while

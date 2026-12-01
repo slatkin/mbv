@@ -90,6 +90,9 @@ handshake refuses an Owner with a different build id.
   gives up keyboard focus, so the focus-loss rule returns a Full view to the
   Queue view. Keep no hidden fact in GUI state; the full path is in
   `docs/architecture/gui-client.md`.
+- The Tray's Pin and Unpin send `CtrlEvent::SetPinnedWindow`. The window re-docks
+  through the shared `redock_event` (`window/pin/request.rs`), as a header press does,
+  and a request the window already satisfies does nothing (`add-gui-pin-window` D13).
 
 ## Keyboard and pointer
 

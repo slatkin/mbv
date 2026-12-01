@@ -92,6 +92,17 @@ pub enum CtrlEvent {
     #[serde(rename = "TogglePinnedWindow")]
     TogglePinnedWindow,
 
+    /// The Owner asks a Client whose window reported `pinned-window` to pin
+    /// (`pinned: true`) or unpin (`pinned: false`) its window: the same re-dock
+    /// a header Pin or Unpin press makes. The Tray's Pin and Unpin send it
+    /// (add-gui-pin-window D13). A request the window already satisfies does
+    /// nothing. Sent only to peers that advertised `pinned-window`. Additive —
+    /// no protocol-version bump.
+    #[serde(rename = "SetPinnedWindow")]
+    SetPinnedWindow {
+        pinned: bool,
+    },
+
     // ── Named queue events (require `named-queues`) ─────────────────────
     /// The local Owner's Named queues in queue order and the current queue.
     /// Sent when a Client attaches and after every create, rename, close,

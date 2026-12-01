@@ -607,12 +607,13 @@ impl SharedQueueState {
 /// menu cannot act on the wrong client.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SwapDirection {
-    /// Start a pinned panel TUI Client.
-    Pin,
-    /// Start a TUI Client in a terminal.
+    /// Start a TUI Client in a terminal, replacing a pinned TUI panel.
     Unpin,
     /// Start a GUI Client window, with no effect on any attached Client.
     Open,
+    /// Start a GUI Client window born pinned (`mbv --pin`), with no effect on any
+    /// attached Client (add-gui-pin-window design D13).
+    OpenPinned,
 }
 
 /// Resolves the command that starts the replacement Client (design D5).

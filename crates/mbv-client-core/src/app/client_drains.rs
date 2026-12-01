@@ -35,6 +35,10 @@ pub enum ClientLifecycle {
     /// The Owner toggles this Client's pinned window. Only a Client that
     /// advertised `pinned-window` receives it; the App never dispatches it.
     TogglePinnedWindow,
+    /// The Owner pins (`true`) or unpins (`false`) this Client's window. Only a
+    /// Client that advertised `pinned-window` receives it; the App never
+    /// dispatches it.
+    SetPinnedWindow { pinned: bool },
 }
 
 impl ClientLifecycle {
@@ -47,6 +51,9 @@ impl ClientLifecycle {
             PlayerEvent::SwapPrepare => Some(Self::SwapPrepare),
             PlayerEvent::SwapQuit => Some(Self::SwapQuit),
             PlayerEvent::TogglePinnedWindow => Some(Self::TogglePinnedWindow),
+            PlayerEvent::SetPinnedWindow { pinned } => {
+                Some(Self::SetPinnedWindow { pinned: *pinned })
+            }
             _ => None,
         }
     }

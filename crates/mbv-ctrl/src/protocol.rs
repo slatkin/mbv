@@ -91,7 +91,9 @@ pub const CTRL_CAP_PINNED_SURFACE: &str = "pinned-surface";
 /// Client advertises a GUI window it can pin (a pinned panel it can hide or
 /// show). It reports the pin state with `CtrlCmd::ReportPinnedWindow`, and the
 /// Owner sends it `CtrlEvent::TogglePinnedWindow` only when it reported
-/// pinned. The TUI never advertises it. Additive — no protocol-version bump.
+/// pinned. The Owner sends it `CtrlEvent::SetPinnedWindow` to pin or unpin the
+/// window (the Tray's Pin and Unpin). The TUI never advertises it. Additive —
+/// no protocol-version bump.
 pub const CTRL_CAP_PINNED_WINDOW: &str = "pinned-window";
 /// The environment variable the Owner sets on a Client it started for a Pin
 /// swap, carrying the one-shot swap token.

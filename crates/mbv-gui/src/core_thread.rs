@@ -132,10 +132,20 @@ pub type SectionSink = Box<dyn Fn(GuiSectionBatch) + Send + 'static>;
 /// capture it with a channel.
 pub type QuitSink = Box<dyn Fn() + Send + 'static>;
 
-/// The edge that forwards the Owner's pinned-window toggle to the window
-/// (`gui-pin-window` design D12): `main` wires it to
-/// `WindowEvent::TogglePinnedWindow`. The tests capture it with a channel.
-pub type PinToggleSink = Box<dyn Fn() + Send + 'static>;
+/// What the Owner asks the window to do with its pinned state (`gui-pin-window`
+/// design D12, D13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinnedWindowRequest {
+    /// Hide the window when shown, show it when hidden (the Owner's toggle).
+    Toggle,
+    /// Pin (`true`) or unpin (`false`) the window, as a header press does.
+    Set(bool),
+}
+
+/// The edge that forwards the Owner's pinned-window requests to the window
+/// (`gui-pin-window` design D12, D13): `main` wires it to the window channel.
+/// The tests capture it with a channel.
+pub type PinnedWindowSink = Box<dyn Fn(PinnedWindowRequest) + Send + 'static>;
 
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
@@ -153,7 +163,7 @@ pub type PinToggleSink = Box<dyn Fn() + Send + 'static>;
 pub fn spawn(
     sink: SectionSink,
     quit: QuitSink,
-    pin_toggle: PinToggleSink,
+    pin_toggle: PinnedWindowSink,
 ) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
@@ -236,7 +246,7 @@ pub struct CoreThread {
     /// the window through it, as the mismatch state's Quit does.
     quit: QuitSink,
     /// The edge that forwards the Owner's pinned-window toggle (design D12).
-    pin_toggle: PinToggleSink,
+    pin_toggle: PinnedWindowSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -266,7 +276,7 @@ impl CoreThread {
         rx: Receiver<CoreInput>,
         sink: SectionSink,
         quit: QuitSink,
-        pin_toggle: PinToggleSink,
+        pin_toggle: PinnedWindowSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and

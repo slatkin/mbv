@@ -14,7 +14,9 @@ use futures_channel::mpsc::unbounded;
 use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
-use mbv_gui::core_thread::{CoreInput, PinToggleSink, QuitSink, SectionSink};
+use mbv_gui::core_thread::{
+    CoreInput, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
@@ -71,10 +73,14 @@ fn main() {
     });
     // The Owner's pinned-window toggle (`gui-pin-window` design D12): the core
     // thread forwards it, and the window calls the host while pinned.
-    let pin_toggle: PinToggleSink = Box::new({
+    let pin_toggle: PinnedWindowSink = Box::new({
         let events = events.clone();
-        move || {
-            let _ = events.unbounded_send(WindowEvent::TogglePinnedWindow);
+        move |request| {
+            let event = match request {
+                PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
+                PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
+            };
+            let _ = events.unbounded_send(event);
         }
     });
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
@@ -95,7 +101,10 @@ fn main() {
             PanelConfig::default()
         }
     };
-    let start = PinStart::new(panel, widths, launch_state.pinned);
+    // `--pin` starts the window pinned (the Owner's Tray Pin with no GUI attached
+    // launches it so, `gui-pin-window` design D13). A saved pinned bit does the same.
+    let pin_at_start = launch_state.pinned || std::env::args().skip(1).any(|arg| arg == "--pin");
+    let start = PinStart::new(panel, widths, pin_at_start);
     // The panel host (D4 steps 4 and 5): the proxy starts before the event loop,
     // and its client end becomes the window's Wayland connection.
     let pin = start_panel_host();

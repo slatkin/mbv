@@ -94,7 +94,8 @@ impl App {
             // as `ClientLifecycle::TogglePinnedWindow` before this dispatch, so
             // this arm only keeps the match exhaustive for direct dispatch. The
             // TUI never advertises `pinned-window`, so it never receives it.
-            | PlayerEvent::TogglePinnedWindow => PlayerEventFlow::Proceed,
+            | PlayerEvent::TogglePinnedWindow
+            | PlayerEvent::SetPinnedWindow { .. } => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
                 PlayerEventFlow::Proceed

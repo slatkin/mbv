@@ -40,6 +40,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
+use crate::window::pin::request::{redock_event, set_pin_changes};
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
 use crate::window::pin::state::{
@@ -96,6 +97,10 @@ fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSect
     }
 }
 
+/// The warning a Pin request shows on a window with no panel host (X11, or a
+/// compositor without layer-shell).
+const NO_PIN_HOST_REASON: &str = "Pinning needs a Wayland session with layer-shell support";
+
 /// The drain task's state (D4): the contexts the event dispatch reads and
 /// writes. The root builds one and hands it to [`use_window_drain`].
 #[derive(Clone)]
@@ -114,9 +119,31 @@ struct Drain {
     /// The panel host the toggle reaches (design D12): the root's own context
     /// value, the one the pin paths read. `None` when no host started.
     pin_host: Option<Rc<PinAvailability>>,
+    /// The dragged widths a Pin or Unpin request reads for its re-dock options,
+    /// as a header press reads them (design D13).
+    widths: PanelWidthsStore,
 }
 
 impl Drain {
+    /// Re-dock for an Owner pin request (`gui-pin-window` design D13), as a header
+    /// press does. Without a panel host a Pin shows a warning toast instead.
+    fn request_pin(&mut self, pinned: bool) {
+        let available = matches!(
+            self.pin_host.as_deref(),
+            Some(PinAvailability::Available(_))
+        );
+        if pinned && !available {
+            self.link.pin(GuiPinCommand::Refused {
+                reason: NO_PIN_HOST_REASON.to_owned(),
+            });
+            return;
+        }
+        let toggles = self.sections.panel.cloned();
+        let event = redock_event(pinned, &toggles, &self.widths.dragged());
+        self.proxy
+            .send_event(BlitzShellEvent::embedder_event(event));
+    }
+
     /// Dispatch one drained event (D4).
     fn dispatch(&mut self, event: WindowEvent) {
         match event {
@@ -165,6 +192,15 @@ impl Drain {
                         reason = error.reason(),
                         "the pinned window toggle was refused"
                     );
+                }
+            }
+            // The Owner's pin request (`gui-pin-window` design D13): the same re-dock
+            // a header press sends, with the options computed from the state now. A
+            // request the window already satisfies sends nothing.
+            WindowEvent::SetPinnedWindow { pinned } => {
+                let state = *self.pin_state.peek();
+                if set_pin_changes(state, pinned) {
+                    self.request_pin(pinned);
                 }
             }
             // An art answer reaches its `ArtImage` through the store (D7).
@@ -487,6 +523,7 @@ pub fn App() -> Element {
             pin_state,
             link: link.clone(),
             pin_host: pin_host.clone(),
+            widths: widths_store.clone(),
         },
         slot,
     );

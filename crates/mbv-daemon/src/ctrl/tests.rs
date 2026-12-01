@@ -191,3 +191,19 @@ fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
         Some(PinnedSurfaceTarget::Window(newer_window))
     );
 }
+
+/// Contract: add-gui-pin-window design D13 — a GUI window that reports pinned
+/// makes the attached state `Pinned`, so the Tray labels Unpin, and its
+/// unpinned report returns the state to `Unpinned`.
+#[test]
+fn a_reported_pinned_window_sets_the_attached_state_to_pinned() {
+    let mut clients = clients();
+    let window = connect_pinned_window(&mut clients);
+    assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
+
+    clients.set_pinned_window_reported(window, true);
+    assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
+
+    clients.set_pinned_window_reported(window, false);
+    assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
+}

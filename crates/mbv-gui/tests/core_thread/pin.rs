@@ -3,7 +3,7 @@
 
 use mbv_client_core::{stub_app_with_local_daemon_events, stub_app_with_queue_and_cmd_rx};
 use mbv_gui::bridge::frame::chrome::GuiToastSeverity;
-use mbv_gui::core_thread::CoreInput;
+use mbv_gui::core_thread::{CoreInput, PinnedWindowRequest};
 use mbv_gui::gui_core::GuiPinCommand;
 
 use crate::{test_core, test_core_with};
@@ -24,6 +24,22 @@ fn an_owner_pin_toggle_forwards_once_to_the_window() {
     test.pin_toggles
         .try_recv()
         .expect_err("the toggle forwards once");
+}
+
+/// The Owner's pin request reaches the window with its value (design D13): the
+/// active link's `SetPinnedWindow` forwards `Set(pinned)`, and nothing else.
+#[test]
+fn an_owner_set_pin_request_forwards_its_value_to_the_window() {
+    let (app, events) = stub_app_with_local_daemon_events(2);
+    events
+        .send(mbv_ctrl::player::PlayerEvent::SetPinnedWindow { pinned: false })
+        .unwrap();
+    let mut test = test_core_with(app);
+    assert!(test.core.step());
+    assert_eq!(
+        test.pin_toggles.try_recv(),
+        Ok(PinnedWindowRequest::Set(false))
+    );
 }
 
 /// A pinned fact reaches the local Owner as `ReportPinnedWindow` with the same

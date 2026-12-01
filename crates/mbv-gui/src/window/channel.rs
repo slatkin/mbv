@@ -57,6 +57,10 @@ pub enum WindowEvent {
     /// design D12). A pinned window hides or shows its panel through the host;
     /// an unpinned window ignores it.
     TogglePinnedWindow,
+    /// The Owner's pin request, forwarded by the core thread (`gui-pin-window`
+    /// design D13). The window re-docks as a header press does, and does nothing
+    /// when its state already matches `pinned`.
+    SetPinnedWindow { pinned: bool },
 }
 
 /// The window channel's sender, cloned by every producer (D4).

@@ -262,15 +262,35 @@ While the window is pinned, a change to Side, Reserve space, or a gutter SHALL a
 - **WHEN** the user turns the accent off
 - **THEN** the value is saved, the window does not change, and a neutral toast says it applies at the next pin
 
-### Requirement: The pinned GUI is separate from the TUI pinned panel
+### Requirement: The pinned GUI window supersedes the TUI pin for the Tray
 
-The pinned GUI window SHALL NOT count as a pinned Client for Pin swap. The Tray's Pin swap item and `mbv-tui --toggle` SHALL NOT act on it. A Tray left click and `mbv --toggle` SHALL act on it ("The pinned window hides and shows"). The GUI SHALL need no `pinwin` program at run time.
+The pinned GUI window SHALL be the pin the Tray manages. The Tray's Pin and Unpin item SHALL pin and unpin the GUI window: while a pinned GUI window is attached, the menu shows **Unpin** and choosing it unpins that window; while a GUI window is attached unpinned, the menu shows **Pin** and choosing it pins that window. The Tray SHALL NOT launch `mbv-tui` for a GUI window, in either direction. With no GUI window attached and no pinned TUI panel attached, **Pin** SHALL start the GUI window already pinned. A pinned TUI panel that is attached on its own keeps its existing **Unpin** swap back to a terminal (pin-swap "Unpin replaces the pinned Client with a terminal Client"). The Tray's left click and `mbv --toggle` act on the pinned window as "The pinned window hides and shows" states. The GUI SHALL need no `pinwin` program at run time.
 
-#### Scenario: Tray with only a pinned GUI attached
+#### Scenario: Tray Unpin with a pinned GUI attached
 
-- **GIVEN** only a pinned GUI window is attached to the Owner process
+- **GIVEN** a pinned GUI window is attached to the Owner process
 - **WHEN** the user opens the Tray menu
-- **THEN** the menu shows Pin, and choosing it starts `mbv-tui --pin` and ends no Client
+- **THEN** the menu shows **Unpin** and no **Pin** item
+- **WHEN** the user chooses **Unpin**
+- **THEN** the window opens as a normal window, stays attached to the same Owner connection, and no `mbv-tui` process starts
+
+#### Scenario: Tray Pin with an unpinned GUI attached
+
+- **GIVEN** a GUI window is attached to the Owner process and is not pinned
+- **WHEN** the user chooses **Pin** in the Tray menu
+- **THEN** the same window docks at the `[panel] side` edge, and no `mbv-tui` process starts
+
+#### Scenario: Tray Pin with no GUI window attached
+
+- **GIVEN** no GUI window is attached and no pinned TUI panel is attached
+- **WHEN** the user chooses **Pin** in the Tray menu
+- **THEN** the Owner process starts a GUI window that opens pinned, and no `mbv-tui` process starts
+
+#### Scenario: A pinned GUI window that reports pinned shows Unpin
+
+- **GIVEN** a GUI window attached over the local transport reports that it is pinned
+- **WHEN** the menu opens
+- **THEN** the menu shows **Unpin**, the same as for a pinned TUI panel
 
 #### Scenario: mbv-tui --toggle with only a pinned GUI
 

@@ -53,10 +53,15 @@ running window, that the mouse drives, and that lets the window shrink to its co
   `v0.5.0` tag, and the embed hide, show, and toggle calls in a `v0.5.1` tag. Each is a pinwin
   OpenSpec change that only the user authorizes in that repository (both are authorized). This
   change states the API it needs in `design.md`.
-- Not changed: the TUI pinned panel, `mbv-tui --pin`, `mbv-tui --toggle`, and the Pin swap.
-  The GUI never advertises `pinned-surface` and takes no part in Pin swap. The Tray left click
-  changes only in its target: it toggles the newest pinned surface, which can now be a pinned
-  GUI window.
+- Changed: the Tray's Pin and Unpin pin and unpin the GUI window, which supersedes the TUI pin
+  for the Tray (user report 2026-12-01: Pin with only a pinned GUI attached launched `mbv-tui
+  --pin`, which is wrong). Pin pins an unpinned GUI window, Unpin unpins a pinned one, and with
+  no GUI window Pin opens a GUI window that starts pinned. The Tray never launches `mbv-tui` for
+  a GUI window. The Owner sends the request as `CtrlEvent::SetPinnedWindow` (design D13).
+- Not changed: the TUI pinned panel, `mbv-tui --pin`, and `mbv-tui --toggle`. The Unpin of a
+  pinned TUI panel still swaps it back to a terminal (pin-swap "Unpin replaces the pinned Client
+  with a terminal Client"). The Tray left click changes only in its target: it toggles the
+  newest pinned surface, which can be a pinned GUI window.
 
 ## Capabilities
 

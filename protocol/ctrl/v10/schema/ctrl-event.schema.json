@@ -1480,6 +1480,27 @@
           "const": "TogglePinnedWindow",
           "description": "The Owner asks this Client to show or hide its pinned window, forwarded\nfrom `CtrlEvent::TogglePinnedWindow`. It is the neutral Client fact the\nClient core drains, not a playback observation (add-gui-pin-window D12).\nSent only to a Client that advertised `pinned-window`.",
           "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client to pin (`true`) or unpin (`false`) its window,\nforwarded from `CtrlEvent::SetPinnedWindow` (add-gui-pin-window D13). Like\nthe toggle, it is a neutral Client fact; only a `pinned-window` Client\nreceives it.",
+          "properties": {
+            "SetPinnedWindow": {
+              "properties": {
+                "pinned": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "pinned"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetPinnedWindow"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2385,6 +2406,27 @@
       "const": "TogglePinnedWindow",
       "description": "The Owner asks a Client whose window reported `pinned` to toggle it:\nhide it when shown, show it when hidden. Sent only to peers that\nadvertised `pinned-window` and reported pinned. Additive — no\nprotocol-version bump.",
       "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner asks a Client whose window reported `pinned-window` to pin\n(`pinned: true`) or unpin (`pinned: false`) its window: the same re-dock\na header Pin or Unpin press makes. The Tray's Pin and Unpin send it\n(add-gui-pin-window D13). A request the window already satisfies does\nnothing. Sent only to peers that advertised `pinned-window`. Additive —\nno protocol-version bump.",
+      "properties": {
+        "SetPinnedWindow": {
+          "properties": {
+            "pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pinned"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SetPinnedWindow"
+      ],
+      "type": "object"
     },
     {
       "additionalProperties": false,

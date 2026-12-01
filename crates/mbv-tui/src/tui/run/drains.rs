@@ -51,7 +51,7 @@ impl Model {
             ClientLifecycle::SwapQuit => self.quit_swapped_out(),
             // The TUI never advertises `pinned-window`, so the Owner never
             // sends this toggle to it. Documented no-op: it never reaches pinwin.
-            ClientLifecycle::TogglePinnedWindow => {}
+            ClientLifecycle::TogglePinnedWindow | ClientLifecycle::SetPinnedWindow { .. } => {}
         }
     }
 
@@ -71,7 +71,8 @@ impl Model {
                     ClientLifecycle::SwapQuit => self.quit_swapped_out(),
                     // The TUI never advertises `pinned-window` (see the home
                     // link above): documented no-op, never routed to pinwin.
-                    ClientLifecycle::TogglePinnedWindow => {}
+                    ClientLifecycle::TogglePinnedWindow
+                    | ClientLifecycle::SetPinnedWindow { .. } => {}
                 }
                 false
             }

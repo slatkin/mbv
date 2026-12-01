@@ -211,6 +211,16 @@ output. The Queue view follows the `[panel]` reserve setting (push when it is
 on, cover when it is off), and the Full view always covers. A left dock snaps
 (0 ms tween); a right dock keeps the default tween.
 
+## The Tray's Pin and Unpin
+
+The Tray's one Pin or Unpin item drives the pinned GUI window (`add-gui-pin-window` design D13).
+The Owner's `SwapPanel` action checks, in order: a local Client that reported `pinned` gets
+`CtrlEvent::SetPinnedWindow { pinned: false }`; a pinned TUI panel gets the existing Unpin swap;
+an unpinned `pinned-window` Client gets `SetPinnedWindow { pinned: true }`; with none, the Owner
+starts `mbv --pin`, a GUI window that opens pinned. The core thread forwards the request as
+`WindowEvent::SetPinnedWindow`. The window re-docks through the same `redock_event` as a header
+press, and a request the window already satisfies does nothing.
+
 ## The hide and show toggle
 
 The Owner's pinned-surface toggle (`add-gui-pin-window` design D12) acts on

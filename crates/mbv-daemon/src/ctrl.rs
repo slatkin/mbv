@@ -326,7 +326,9 @@ impl CtrlClients {
     /// path (`remove` and dropped-peer pruning both funnel through
     /// `retain_clients`).
     fn refresh_attached_clients(&mut self) {
-        let attached = if self.newest_swap_client(SwapSurface::Pinned).is_some() {
+        let attached = if self.newest_swap_client(SwapSurface::Pinned).is_some()
+            || self.newest_pinned_window().is_some()
+        {
             AttachedClients::Pinned
         } else if self.connection.iter().any(|client| {
             client.role == CtrlConnectionRole::Client && client.transport == CtrlTransport::Local
@@ -366,6 +368,36 @@ impl CtrlClients {
         {
             client.pinned_window_reported = pinned;
         }
+        // A pinned GUI window counts as an attached pinned Client (design D13), so
+        // the Tray's state follows the report.
+        self.refresh_attached_clients();
+    }
+
+    /// The newest local Client whose window reported pinned (add-gui-pin-window
+    /// D13). The Tray's Unpin asks this window to unpin.
+    pub(crate) fn newest_pinned_window(&self) -> Option<CtrlClientId> {
+        self.newest_pinned_window_where(true)
+    }
+
+    /// The newest local Client that can pin its window and reports it unpinned
+    /// (add-gui-pin-window D13). The Tray's Pin asks this window to pin.
+    pub(crate) fn newest_unpinned_window(&self) -> Option<CtrlClientId> {
+        self.newest_pinned_window_where(false)
+    }
+
+    /// The newest local `Client` with the `pinned-window` capability whose
+    /// reported state is `pinned`.
+    fn newest_pinned_window_where(&self, pinned: bool) -> Option<CtrlClientId> {
+        self.connection
+            .iter()
+            .rev()
+            .find(|client| {
+                client.role == CtrlConnectionRole::Client
+                    && client.transport == CtrlTransport::Local
+                    && client.capabilities.pinned_window.is_supported()
+                    && client.pinned_window_reported == pinned
+            })
+            .map(|client| client.id)
     }
 
     /// The newest attached `Client` that is a pinned surface of either kind

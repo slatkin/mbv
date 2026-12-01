@@ -750,4 +750,22 @@ mod size_sync {
             ]
         );
     }
+
+    /// Contract: add-gui-pin-window design D13 — an Owner pin request changes the
+    /// window only when the window is not already in the requested state.
+    #[rstest::rstest]
+    #[case::pin_while_unpinned_changes(PinState::Unpinned, true, true)]
+    #[case::unpin_while_pinned_changes(PinState::Pinned { view: PinnedView::Queue }, false, true)]
+    #[case::pin_while_pinned_does_nothing(PinState::Pinned { view: PinnedView::Full }, true, false)]
+    #[case::unpin_while_unpinned_does_nothing(PinState::Unpinned, false, false)]
+    fn an_owner_pin_request_changes_the_window_only_when_it_differs(
+        #[case] state: PinState,
+        #[case] pinned: bool,
+        #[case] changes: bool,
+    ) {
+        assert_eq!(
+            super::super::request::set_pin_changes(state, pinned),
+            changes
+        );
+    }
 }

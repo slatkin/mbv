@@ -18,7 +18,7 @@ use mbv_ui_model::settings::PanelFocus;
 use mbv_ui_msg::{KeyEvent, Msg, ServiceRequest};
 
 use super::intents::{self, ResolvedCommand};
-use super::{CoreInput, CoreThread};
+use super::{CoreInput, CoreThread, PinnedWindowRequest};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
 use crate::bridge::intent::{
@@ -276,10 +276,14 @@ impl ClientTickHost for CoreThread {
                 ) => {
                     had_events = true;
                 }
-                // The Owner's pinned-window toggle, held on the suspended home
-                // link while a peer is active, reaches the window (design D12).
+                // The Owner's pinned-window requests, held on the suspended home
+                // link while a peer is active, reach the window (design D12, D13).
                 HomeEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
-                    (self.pin_toggle)();
+                    (self.pin_toggle)(PinnedWindowRequest::Toggle);
+                    had_events = true;
+                }
+                HomeEventDrain::Client(ClientLifecycle::SetPinnedWindow { pinned }) => {
+                    (self.pin_toggle)(PinnedWindowRequest::Set(pinned));
                     had_events = true;
                 }
             }
@@ -302,7 +306,12 @@ impl ClientTickHost for CoreThread {
             // the window calls the host while pinned and ignores it while unpinned.
             PlayerEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
                 *input_received = true;
-                (self.pin_toggle)();
+                (self.pin_toggle)(PinnedWindowRequest::Toggle);
+                false
+            }
+            PlayerEventDrain::Client(ClientLifecycle::SetPinnedWindow { pinned }) => {
+                *input_received = true;
+                (self.pin_toggle)(PinnedWindowRequest::Set(pinned));
                 false
             }
             PlayerEventDrain::Handled { restart } => {

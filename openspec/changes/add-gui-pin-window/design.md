@@ -53,8 +53,8 @@ These facts shape the design:
 
 **Non-Goals:**
 
-- No change to the TUI pin, Pin swap, or `mbv-tui --toggle`. The Tray's left click changes
-  only its target (D12).
+- No change to the TUI pin or `mbv-tui --toggle`. The Tray's Pin and Unpin drive the GUI window
+  (D13), and the Tray's left click changes only its target (D12).
 - No saved hidden state: a hidden window is not remembered across a re-dock or a launch.
 - No coordination between a GUI panel and a TUI panel. Two panels at the same edge overlap.
 - No top or bottom dock: `[panel] side` has only `left` and `right`.
@@ -415,8 +415,8 @@ stdin is a terminal, otherwise as a desktop notification, as `mbv-tui --toggle` 
 **The pinned-window fact.** The GUI advertises the new additive capability `pinned-window` in
 its Hello and sends `CtrlCmd::ReportPinnedWindow { pinned }` when it attaches and after each
 committed re-dock (D5 step 4). The Owner keeps the fact per Client and drops it with the
-Client. It is not `pinned-surface`: Pin swap never reads it, so the GUI still takes no part in
-Pin swap (spec "The pinned GUI is separate from the TUI pinned panel"). The core carries the
+Client. It is not `pinned-surface`, so the TUI Unpin swap of a pinned TUI panel never reads it. The
+Tray's Pin and Unpin read it through D13. The core carries the
 report and the event as neutral Client facts; the core names no panel host. The GUI's core
 thread forwards a received toggle to the window as `WindowEvent::TogglePinnedWindow`, and the
 window calls `PanelHost::toggle` while pinned and ignores it while unpinned. A host `Err` logs
@@ -425,6 +425,40 @@ one warning and shows no toast, because the window that would show it is hidden.
 **The window while hidden.** The GUI keeps no hidden fact. A hide gives up the keyboard, so
 the D7 focus-loss rule moves a Full view to the Queue view, and a show restores the Queue view
 at its width. A Pin, an Unpin, and a pinned start open a new panel, which starts shown.
+
+### D13. The Tray's Pin and Unpin drive the GUI window
+
+The Tray's Pin swap item is the one pin the Tray manages, and the pinned GUI window supersedes
+the TUI pin for it. The Owner's `OwnerAction::SwapPanel` (the Tray item and `mbv-tui --swap-panel`)
+picks its action in this order, each step returning at the first match:
+
+1. A local Client that reported `pinned` (`pinned-window`, D12): the Owner sends it
+   `CtrlEvent::SetPinnedWindow { pinned: false }`. No process starts.
+2. A local `pinned-surface` Client (a TUI pinned panel): the existing Unpin swap, `SwapPrepare`
+   and then a terminal `mbv-tui` (spec pin-swap "Unpin replaces the pinned Client with a
+   terminal Client"). This is the one TUI launch that remains, and only for a TUI panel.
+3. A local `pinned-window` Client that reports unpinned: the Owner sends
+   `CtrlEvent::SetPinnedWindow { pinned: true }`. No process starts.
+4. None: the Owner starts `mbv --pin`, a GUI window that opens pinned (`SwapDirection::OpenPinned`).
+   It uses the Open launch path, so the one-shot token and the 10 s deadline apply. The GUI reads
+   `--pin` in `main.rs` as a saved pinned bit: `pin_at_start = launch_state.pinned || --pin`.
+
+The Tray label follows the same states. `AttachedClients::Pinned` holds when a pinned GUI window or
+a pinned TUI panel is attached, so the label is Unpin exactly when step 1 or 2 applies. A report
+calls `refresh_attached_clients`, so the label follows the window's pin state.
+
+`SetPinnedWindow` is an additive `CtrlEvent` (no version bump). The Owner sends it only to a
+connection that advertised `pinned-window`. The core carries it as the neutral Client fact
+`PlayerEvent::SetPinnedWindow` and `ClientLifecycle::SetPinnedWindow`. The GUI core thread forwards
+it through `PinnedWindowSink` as `PinnedWindowRequest::Set`, and the window's drain turns it into
+`WindowEvent::SetPinnedWindow`. The drain checks `set_pin_changes(state, pinned)`, so a request the
+window already satisfies sends nothing. Otherwise it sends the same `RedockEvent` a header press
+sends, built by the shared `redock_event` in `window/pin/request.rs`. The options math has one owner.
+A GUI window attaches with `pinned-window` even when no panel host started (X11, or no layer-shell).
+On such a window a `Set(true)` request shows the warning toast `NO_PIN_HOST_REASON` through
+`GuiPinCommand::Refused` and changes nothing. Gating the capability on the host is a follow-up.
+
+The TUI pin-swap paths that no caller reaches after this change are listed in tasks.md (row 15.5).
 
 ## Risks / Trade-offs
 

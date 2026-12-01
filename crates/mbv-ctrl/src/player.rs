@@ -417,6 +417,13 @@ pub enum PlayerEvent {
     /// Client core drains, not a playback observation (add-gui-pin-window D12).
     /// Sent only to a Client that advertised `pinned-window`.
     TogglePinnedWindow,
+    /// The Owner asks this Client to pin (`true`) or unpin (`false`) its window,
+    /// forwarded from `CtrlEvent::SetPinnedWindow` (add-gui-pin-window D13). Like
+    /// the toggle, it is a neutral Client fact; only a `pinned-window` Client
+    /// receives it.
+    SetPinnedWindow {
+        pinned: bool,
+    },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

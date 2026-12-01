@@ -25,18 +25,18 @@ use std::process::{Command, Stdio};
 
 use mbv_desktop::launch::{detach, terminal_prefix, toggle_panel};
 
-/// The TUI Client program: Pin swap and Unpin start it.
+/// The TUI Client program: Unpin starts it.
 const TUI_PROGRAM: &str = "mbv-tui";
 
-/// The GUI Client program: Open starts it.
+/// The GUI Client program: Open and the Tray's Pin with no GUI start it.
 const GUI_PROGRAM: &str = "mbv";
 
-/// The sibling Client program one launch starts: the GUI Client for Open,
-/// the TUI Client for Pin and Unpin (the pinned panel is a TUI Client).
+/// The sibling Client program one launch starts: the GUI Client for Open and
+/// `OpenPinned`, the TUI Client for Unpin (the pinned panel is a TUI Client).
 fn launch_program_name(direction: mbv_daemon::SwapDirection) -> &'static str {
     match direction {
-        mbv_daemon::SwapDirection::Open => GUI_PROGRAM,
-        mbv_daemon::SwapDirection::Pin | mbv_daemon::SwapDirection::Unpin => TUI_PROGRAM,
+        mbv_daemon::SwapDirection::Open | mbv_daemon::SwapDirection::OpenPinned => GUI_PROGRAM,
+        mbv_daemon::SwapDirection::Unpin => TUI_PROGRAM,
     }
 }
 
@@ -65,9 +65,9 @@ struct HeldProgram {
 
 /// The two sibling Client programs the Owner holds from start (design D9).
 struct HeldPrograms {
-    /// `mbv-tui`: Pin swap and Unpin start it.
+    /// `mbv-tui`: Unpin starts it.
     tui: Option<HeldProgram>,
-    /// `mbv`, the GUI Client: Open starts it.
+    /// `mbv`, the GUI Client: Open and `OpenPinned` start it.
     gui: Option<HeldProgram>,
 }
 
@@ -135,7 +135,7 @@ fn launch_path(held: &LaunchProgram, current_inode: Option<(u64, u64)>) -> &Path
 
 /// Pure argv resolution for the swap-launch command.
 ///
-/// Pin runs `mbv-tui --pin` (a new pinned panel Client, no terminal
+/// `OpenPinned` runs `mbv --pin` (a GUI window that starts pinned, no terminal
 /// involved). Unpin prefixes `mbv-tui` with the `[panel] terminal` argv
 /// prefix when set, otherwise `TERMINAL -e`; with neither set the launch
 /// cannot run, and the error names both sources so the desktop notification
@@ -160,7 +160,7 @@ fn swap_argv(
         None => return Err(missing_program(launch_program_name(direction))),
     };
     match direction {
-        mbv_daemon::SwapDirection::Pin => Ok(vec![exe, "--pin".to_string()]),
+        mbv_daemon::SwapDirection::OpenPinned => Ok(vec![exe, "--pin".to_string()]),
         mbv_daemon::SwapDirection::Open => Ok(vec![exe]),
         mbv_daemon::SwapDirection::Unpin => {
             let mut argv = terminal_prefix(panel_terminal, terminal_env, "terminal")
@@ -191,8 +191,10 @@ fn launch_swap_command(
     held: &HeldPrograms,
 ) -> Result<Command, String> {
     let held = match direction {
-        mbv_daemon::SwapDirection::Open => held.gui.as_ref(),
-        mbv_daemon::SwapDirection::Pin | mbv_daemon::SwapDirection::Unpin => held.tui.as_ref(),
+        mbv_daemon::SwapDirection::Open | mbv_daemon::SwapDirection::OpenPinned => {
+            held.gui.as_ref()
+        }
+        mbv_daemon::SwapDirection::Unpin => held.tui.as_ref(),
     };
     let current_inode = held.and_then(HeldProgram::current_inode);
     let program = held.map(HeldProgram::launch);
@@ -359,7 +361,7 @@ pub fn run_local_daemon_main() -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mbv_daemon::SwapDirection::{Open, Unpin};
+    use mbv_daemon::SwapDirection::{Open, OpenPinned, Unpin};
     use rstest::rstest;
 
     /// The `(dev, ino)` the Owner opened at start, and the one the path
@@ -403,18 +405,18 @@ mod tests {
     }
 
     /// tray-pin-swap spec pin-swap "Config value set" / "Only TERMINAL set" /
-    /// "Neither set", and the Pin direction; and 3-add-owner-program spec
+    /// "Neither set", and the `OpenPinned` direction (add-gui-pin-window D13); and 3-add-owner-program spec
     /// pin-swap "Launches start the Owner's own build after its binary file
     /// changes": a launch starts the held path while it still names the held
     /// inode, else the Owner's descriptor for that inode.
     #[rstest]
-    #[case::pin_runs_the_held_program_with_the_pin_flag(
-        mbv_daemon::SwapDirection::Pin,
+    #[case::open_pinned_runs_the_held_gui_with_the_pin_flag(
+        OpenPinned,
         Some(HELD),
         Some(HELD),
         Some(&["wezterm", "start", "--"][..]),
         Some("ghostty"),
-        vec!["/usr/bin/mbv-tui".to_string(), "--pin".to_string()]
+        vec!["/usr/bin/mbv".to_string(), "--pin".to_string()]
     )]
     #[case::unpin_uses_panel_terminal(
         mbv_daemon::SwapDirection::Unpin,
@@ -437,8 +439,8 @@ mod tests {
         Some("ghostty"),
         vec!["ghostty".to_string(), "-e".to_string(), "/usr/bin/mbv-tui".to_string()]
     )]
-    #[case::pin_after_the_tui_path_changed_starts_the_owner_descriptor(
-        mbv_daemon::SwapDirection::Pin,
+    #[case::open_pinned_after_the_gui_path_changed_starts_the_owner_descriptor(
+        OpenPinned,
         Some(HELD),
         Some(REPLACED),
         None,

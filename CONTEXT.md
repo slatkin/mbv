@@ -160,11 +160,11 @@ Any mbv process on the user machine. It runs one of the three programs `mbv`, `m
 _Avoid_: client side (of mbvd), frontend, desktop daemon
 
 Tray:
-The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item that requests a Pin swap. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the newest attached Pinned surface, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
+The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item. Unpin unpins a pinned GUI window or swaps a pinned TUI panel back to a terminal. Pin pins an unpinned GUI window, and with no GUI window it opens one that starts pinned. The Tray never launches `mbv-tui` for a GUI window. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the newest attached Pinned surface, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
 _Avoid_: systray, status icon, indicator, mbvd tray
 
 Pin swap:
-The Owner action that moves the session between the pinned panel and a terminal Client. The Owner process starts a new Client in the other mode, then ends the old one. Playback continues throughout. The Tray shows it as one Pin or Unpin item. The `--swap-panel` flag requests it.
+The Owner action behind the Tray's one Pin or Unpin item. It pins or unpins the GUI window first (add-gui-pin-window design D13). A pinned TUI panel alone still moves the session to a terminal Client: the Owner process starts a new Client in the other mode, then ends the old one. Playback continues throughout. The `--swap-panel` flag requests it.
 _Avoid_: pin toggle, repin, re-home
 
 Owner action:
