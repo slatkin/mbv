@@ -67,8 +67,8 @@ mod destinations;
 /// rule 5) sit in their own child module for the same reason.
 mod emby_service;
 
-/// The presentation fixtures a TUI-staying test drives — the pinned view, the
-/// visual-slot hide, the Home Latest launch window, a staged transfer, and the
+/// The presentation fixtures a TUI-staying test drives — the visual-slot hide,
+/// the Home Latest launch window, a staged transfer, and the
 /// music grouping's terminal states (`split-tui-gui-clients` design D4b rule
 /// 5) — sit in their own child module for the same reason.
 mod presentation;

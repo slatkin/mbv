@@ -1,11 +1,9 @@
 use super::super::super::App;
 use super::notify::ToastSeverity;
-use crate::app::pin::{PanelReserveMode, PinnedSettingRequest};
 use crate::app::state::playback::HomeContent;
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_model::settings::PANEL_SETTING_KEYS;
-use mbv_ui_model::settings::PinnedWidth;
 use mbv_ui_model::settings::SettingKey;
 use mbv_ui_model::settings::SettingScope;
 use mbv_ui_model::settings::SettingsDestination;
@@ -170,13 +168,11 @@ impl App {
     }
 
     /// Save one Panel row's full candidate layout (`add-gui-pin-window` design
-    /// D9 step 4): the window's pinned path computed the candidate and the
-    /// host accepted it. The candidate replaces `config.panel` whole and arms
-    /// the same deferred save the unpinned `apply_panel_setting` branch arms.
-    /// It flashes nothing and leaves the pinned width and the pending request
-    /// alone; the window owns the host interaction and its toasts. `key` names
-    /// the row for the guard: a key that is not an all-clients Panel row (the
-    /// terminal width rows, or any other setting) changes nothing.
+    /// D9 step 4): the window computed the candidate and its host accepted it.
+    /// The candidate replaces `config.panel` whole and arms the deferred save.
+    /// It flashes nothing; the window owns the host interaction and its toasts.
+    /// `key` names the row for the guard: a key that is not an all-clients Panel
+    /// row (the terminal width rows, or any other setting) changes nothing.
     ///
     /// # Panics
     ///
@@ -190,50 +186,15 @@ impl App {
     }
 
     /// Apply and persist one Panel value change: an activate steps the row up
-    /// by one step (`Side`
-    /// cycles and ignores the delta), a step applies the component's signed
-    /// delta (±1, or ±10 with Shift), and a width row counts each step as 10
-    /// logical pixels while every other row counts 1.
-    ///
-    /// While pinned, the row sends one `pinwin` request and only an accepted
-    /// request is saved: a width row asks for the width it edited, a `Side`
-    /// row moves the panel, and a gutter row
-    /// changes that gutter at the panel's current width. A refusal keeps the
-    /// previous value and flashes pinwin's reason as a Warning toast.
-    ///
-    /// While pinned, the width recorded is the one the edited row belongs to:
-    /// `Width` is `width`, `Expanded width` is `width_expanded`, any other row
-    /// keeps the current width. An unpinned launch never changes the active
-    /// width.
-    ///
-    /// The accent rows are not part of the layout and the accent is fixed at
-    /// panel start, so they send no
-    /// panel request; while pinned a `Neutral` toast announces that the change
-    /// applies on the next `mbv --pin` launch. The `Reserve space` row sends
-    /// one `set-reserve` from the collapsed width and, from the expanded width,
-    /// no request at all — there a push would reserve the full expanded strip
-    /// (change `panel-reserve-space`, design D4).
-    pub fn apply_panel_setting(&mut self, key: SettingKey, delta: i32) {
-        self.apply_panel_setting_pinned(key, delta, crate::app::pin::is_pinned());
-    }
-
-    /// The Panel-row path with the pinned decision supplied, so a test can
-    /// drive the pinned branch without claiming the process-wide identity.
+    /// by one step (`Side` cycles and ignores the delta), a step applies the
+    /// component's signed delta (±1, or ±10 with Shift), and a width row counts
+    /// each step as 10 logical pixels while every other row counts 1. The
+    /// candidate saves at once; the window owns its own pinned host requests.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
-    pub(in crate::app) fn apply_panel_setting_pinned(
-        &mut self,
-        key: SettingKey,
-        delta: i32,
-        pinned: bool,
-    ) {
-        // One request in flight: an F2 step while pinwin is still working is
-        // ignored, with no queue (design D4/D7).
-        if pinned && self.pinned_request_pending.is_some() {
-            return;
-        }
+    pub fn apply_panel_setting(&mut self, key: SettingKey, delta: i32) {
         let candidate = {
             let panel = self.config.lock().unwrap().panel.clone();
             self.accent_custom = self
@@ -244,88 +205,8 @@ impl App {
         let Some(candidate) = candidate else {
             return;
         };
-        let request = pinned_setting_request(key, &candidate, self.pinned_width);
-        // Outside a panel, and for a row that takes no request (an accent
-        // row, or the `Reserve space` row while expanded), the candidate
-        // saves as it is.
-        if let (Some(request), true) = (request, pinned) {
-            let edited_width = request.edited_width();
-            let pending = crate::app::state::pinned_request::PinnedRequestPending::Setting {
-                key,
-                edited_width,
-                candidate: candidate.clone(),
-            };
-            if let Err(reason) = self.begin_pinned_request(pending, &candidate, request) {
-                self.apply_panel_setting_outcome(true, key, edited_width, candidate, Err(reason));
-            }
-            return;
-        }
-        let edited_width = request.and_then(PinnedSettingRequest::edited_width);
-        self.apply_panel_setting_outcome(pinned, key, edited_width, candidate, Ok(()));
-    }
-
-    /// Apply a Panel row's candidate once the panel's request outcome is known:
-    /// only an accepted request saves,
-    /// and a refusal flashes pinwin's reason and keeps both the row's value and
-    /// the panel. A width row records the width it switched the panel to (the
-    /// request already derived it), and an accent row while pinned announces
-    /// the next launch.
-    ///
-    /// # Panics
-    ///
-    /// Panics while changing the configuration when its lock is poisoned.
-    pub(in crate::app) fn apply_panel_setting_outcome(
-        &mut self,
-        pinned: bool,
-        key: SettingKey,
-        edited_width: Option<PinnedWidth>,
-        candidate: mbv_config::PanelConfig,
-        applied: Result<(), String>,
-    ) {
-        if let Err(reason) = applied {
-            self.flash(reason, ToastSeverity::Warning);
-            return;
-        }
-        let saved_reserve = candidate.reserve;
         self.config.lock().unwrap().panel = candidate;
-        if pinned && let Some(edited) = edited_width {
-            self.note_pinned_width_applied(edited);
-        }
         self.settings_save_at = Some(Instant::now() + Duration::from_millis(500));
-        if pinned && mbv_ui_model::settings::is_panel_accent_row(key) {
-            self.flash(
-                "Accent changes apply on the next mbv --pin launch".into(),
-                ToastSeverity::Neutral,
-            );
-        }
-        // A saved `Reserve space` change tells the user when it visibly
-        // lands: a disable releases the held strip only on the next launch,
-        // and an enable while expanded reserves the strip on the next
-        // collapse (change `panel-reserve-space`, design D3/D4); while
-        // collapsed nothing announces an enable, because the strip visibly
-        // appears.
-        if pinned && key == SettingKey::PanelReserve {
-            if !saved_reserve {
-                self.flash(
-                    "The held strip is released on the next mbv --pin launch".into(),
-                    ToastSeverity::Neutral,
-                );
-            } else if self.pinned_width == PinnedWidth::Expanded {
-                self.flash(
-                    "The strip is reserved on the next collapse".into(),
-                    ToastSeverity::Neutral,
-                );
-            }
-        }
-    }
-
-    /// Record the width a running panel accepted (change
-    /// `panel-expand-toggle`): the active width only. The new terminal size
-    /// arrives as a normal `Resize` observer event and leaves the image cache
-    /// and `force_clear` alone (invariant 17). Both the width toggle and a
-    /// Panel settings step record through here.
-    pub(in crate::app) fn note_pinned_width_applied(&mut self, width: PinnedWidth) {
-        self.pinned_width = width;
     }
 
     fn open_settings_destination(&mut self, key: SettingKey) -> bool {
@@ -516,82 +397,6 @@ impl App {
         if key == SettingKey::Autoload {
             c.autoload = !c.autoload;
         }
-    }
-}
-
-/// The request a Panel row sends while pinned, or `None` for a row
-/// that takes none: an accent row is fixed at panel start, the
-/// `Reserve space` row sends nothing from the expanded width (a push there
-/// would reserve the full expanded strip; change `panel-reserve-space`,
-/// design D4), and any other Settings row is not a Panel layout value.
-/// `active_width` is the width the running panel shows.
-fn pinned_setting_request(
-    key: SettingKey,
-    candidate: &mbv_config::PanelConfig,
-    active_width: PinnedWidth,
-) -> Option<PinnedSettingRequest> {
-    match key {
-        SettingKey::PanelWidth | SettingKey::PanelWidthExpanded => {
-            mbv_ui_model::settings::panel_row_edited_width(key).map(PinnedSettingRequest::Width)
-        }
-        SettingKey::PanelSide => Some(PinnedSettingRequest::Side(candidate.side)),
-        SettingKey::PanelGutterTop => Some(PinnedSettingRequest::Gutter(
-            crate::app::pin::PanelGutter::Top,
-            candidate.gutter_top,
-        )),
-        SettingKey::PanelGutterBottom => Some(PinnedSettingRequest::Gutter(
-            crate::app::pin::PanelGutter::Bottom,
-            candidate.gutter_bottom,
-        )),
-        SettingKey::PanelGutterLeft => Some(PinnedSettingRequest::Gutter(
-            crate::app::pin::PanelGutter::Left,
-            candidate.gutter_left,
-        )),
-        SettingKey::PanelGutterRight => Some(PinnedSettingRequest::Gutter(
-            crate::app::pin::PanelGutter::Right,
-            candidate.gutter_right,
-        )),
-        SettingKey::PanelReserve => match active_width {
-            PinnedWidth::Collapsed => Some(PinnedSettingRequest::Reserve(
-                PanelReserveMode::for_flag(candidate.reserve),
-            )),
-            PinnedWidth::Expanded => None,
-        },
-        SettingKey::PanelAccent | SettingKey::PanelAccentColor | SettingKey::PanelAccentWidth => {
-            None
-        }
-        SettingKey::Services
-        | SettingKey::Keys
-        | SettingKey::Panel
-        | SettingKey::StayAlive
-        | SettingKey::AutoReconnect
-        | SettingKey::SavePlaylistOnQuit
-        | SettingKey::AlwaysPlayNext
-        | SettingKey::ConsumeVideos
-        | SettingKey::ConsumeAudio
-        | SettingKey::SavePlaylistOnConsume
-        | SettingKey::SavePlaylistOnConsumeAudio
-        | SettingKey::AlwaysSkipIntro
-        | SettingKey::ImageProtocol
-        | SettingKey::HiddenLibraries
-        | SettingKey::ShowAudioWindow
-        | SettingKey::UseMpvConfig
-        | SettingKey::NoScripts
-        | SettingKey::Autoload
-        | SettingKey::ShowSysTrayIcon
-        | SettingKey::SystemNotifications
-        | SettingKey::MouseSupport
-        | SettingKey::MyLanguages
-        | SettingKey::SubtitleMode
-        | SettingKey::FeedViewLibraries
-        | SettingKey::LibraryRoutes
-        | SettingKey::SubtitleLanguage
-        | SettingKey::AudioLanguage
-        | SettingKey::ManageFeeds
-        | SettingKey::ResetUiState
-        | SettingKey::LogOut
-        | SettingKey::ClientVersion
-        | SettingKey::OwnerVersion => None,
     }
 }
 

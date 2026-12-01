@@ -425,103 +425,19 @@ impl App {
         }
     }
 
-    /// `panel_mode_cycle_x` while pinned: flip the running panel between its
-    /// two pinned views, one
-    /// `set-size` request per press. The expanded width shows library-only
-    /// with library focus; the collapsed width shows queue-only with queue
-    /// focus and re-runs the mini-view initial-item path. A refused target
-    /// width keeps the current width and flashes the reason.
-    /// `cycle_panel_mode` guards pinned-ness, so the not-pinned arm here
-    /// is unreachable.
-    pub(in crate::app) fn pinned_view_toggle(&mut self) {
-        self.request_pinned_view(self.pinned_width.toggled());
-    }
-
-    /// Send one pinned view `set-size` request for `width` and hand the
-    /// pending record its outcome; on a synchronous refusal, apply the
-    /// rejection at once. Shared by `pinned_view_toggle` (the `x` toggle,
-    /// target `pinned_width.toggled()`) and
-    /// [`App::collapse_pinned_view_after_play`] (target `Collapsed`).
-    fn request_pinned_view(&mut self, width: mbv_ui_model::settings::PinnedWidth) {
-        // One request in flight: a press while pinwin is still working is
-        // ignored, with no queue (design D4/D6).
-        if self.pinned_request_pending.is_some() {
-            return;
-        }
-        let config = self.config.lock().unwrap().panel.clone();
-        let pending = crate::app::state::pinned_request::PinnedRequestPending::View(width);
-        if let Err(reason) = self.begin_pinned_request(
-            pending,
-            &config,
-            crate::app::pin::PinnedSettingRequest::Width(width),
-        ) {
-            self.apply_pinned_view(width, Err(reason));
-        }
-    }
-
-    /// Collapse the pinned panel to its queue view after a user tail's
-    /// accepted queue replace. Every user tail that starts playback calls
-    /// this after the accepted replace — `play_items_routed`,
-    /// `play_series_continuation`, `play_single_item`, `submit_queue_item`
-    /// (its `start_playback` arm), and `start_pending_queue_playback`; a new
-    /// user play tail must too. The websocket Play handler never does
-    /// (pinned-play-collapses-to-queue design D1). Only the expanded width
-    /// collapses, so the collapsed-width and not-pinned plays do nothing;
-    /// the pending guard lives in [`App::request_pinned_view`], which caps
-    /// a multi-item play at one request (design D4). The user-play epoch
-    /// moves before that width check, so it counts every accepted user play
-    /// whatever the width (design D7).
-    pub(in crate::app) fn collapse_pinned_view_after_play(&mut self) {
+    /// Advance the user-play epoch after a user tail's accepted queue replace.
+    /// Every user tail that starts playback calls this after the accepted
+    /// replace — `play_items_routed`, `play_series_continuation`,
+    /// `play_single_item`, `submit_queue_item` (its `start_playback` arm), and
+    /// `start_pending_queue_playback`; a new user play tail must too. The
+    /// websocket Play handler never does. The GUI pin window's play-collapse
+    /// reads the counter (`gui-pin-window`, *A play from the Full view returns
+    /// to the Queue view*).
+    pub(in crate::app) fn advance_user_play_epoch(&mut self) {
         self.user_play_epoch += 1;
-        if self.pinned_width == mbv_ui_model::settings::PinnedWidth::Expanded {
-            self.request_pinned_view(mbv_ui_model::settings::PinnedWidth::Collapsed);
-        }
-    }
-
-    /// Take an accepted target width and assign the matching pinned view, or
-    /// flash a refused request's reason and touch nothing.
-    ///
-    /// The view fields are written directly: at dispatch time the shell's
-    /// recorded terminal width still holds the pre-toggle width (the
-    /// terminal's `Resize` event arrives later), so on expand
-    /// `set_panel_focus` would take its mini-view early return and leave the
-    /// stored `panel_focus` stale.
-    pub(in crate::app) fn apply_pinned_view(
-        &mut self,
-        width: mbv_ui_model::settings::PinnedWidth,
-        applied: Result<(), String>,
-    ) {
-        if let Err(reason) = applied {
-            self.flash(reason, ToastSeverity::Warning);
-            return;
-        }
-        self.note_pinned_width_applied(width);
-        let (mode, focus) = match width {
-            mbv_ui_model::settings::PinnedWidth::Expanded => (
-                mbv_ui_model::settings::PanelMode::LibraryOnly,
-                mbv_ui_model::settings::PanelFocus::Library,
-            ),
-            mbv_ui_model::settings::PinnedWidth::Collapsed => (
-                mbv_ui_model::settings::PanelMode::QueueOnly,
-                mbv_ui_model::settings::PanelFocus::Queue,
-            ),
-        };
-        self.panel_mode = mode;
-        self.mini_view_focus = focus;
-        self.panel_focus = focus;
-        if width == mbv_ui_model::settings::PinnedWidth::Collapsed {
-            self.focus_queue_initial_item();
-        }
     }
 
     fn cycle_panel_mode(&mut self) {
-        // A pinned panel binds `x` to its two view states; the three-state
-        // cycle and the
-        // mini-view toggle are unreachable while pinned.
-        if crate::app::pin::is_pinned() {
-            self.pinned_view_toggle();
-            return;
-        }
         // Mini view (a narrow terminal, pushed by the TUI): it toggles
         // exactly two states, library-only ⇄ queue-only.
         if self.is_mini_view() {

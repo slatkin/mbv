@@ -7,6 +7,6 @@ use mbv_client_core::make_app_stub;
 fn collapse_after_play_moves_the_user_play_epoch_when_unpinned() {
     let mut app = make_app_stub();
     let before = app.user_play_epoch();
-    app.collapse_pinned_view_after_play_for_test();
+    app.advance_user_play_epoch_for_test();
     assert_eq!(app.user_play_epoch(), before + 1);
 }

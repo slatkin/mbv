@@ -193,7 +193,7 @@ impl App {
         if sent == QueueOpEdit::NotApplied {
             return;
         }
-        self.collapse_pinned_view_after_play();
+        self.advance_user_play_epoch();
         let _ = self
             .player
             .send_command(PlayerCommand::SetMute(self.mute_on));
@@ -275,7 +275,7 @@ impl App {
         if sent == QueueOpEdit::NotApplied {
             return true;
         }
-        self.collapse_pinned_view_after_play();
+        self.advance_user_play_epoch();
         let _ = self
             .player
             .send_command(PlayerCommand::SetMute(self.mute_on));
@@ -295,7 +295,7 @@ impl App {
         if sent == QueueOpEdit::NotApplied {
             return;
         }
-        self.collapse_pinned_view_after_play();
+        self.advance_user_play_epoch();
         let _ = self
             .player
             .send_command(PlayerCommand::SetMute(self.mute_on));
@@ -422,7 +422,7 @@ impl App {
         if sent == QueueOpEdit::NotApplied {
             return false;
         }
-        self.collapse_pinned_view_after_play();
+        self.advance_user_play_epoch();
         if answered {
             let _ = self
                 .player

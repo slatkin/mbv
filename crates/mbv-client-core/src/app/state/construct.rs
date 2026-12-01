@@ -156,8 +156,6 @@ impl App {
             toasts: crate::app::state::toasts::ToastList::default(),
             left_panel_area: mbv_ui_model::geom::Rect::default(),
             single_panel: false,
-            pinned_width: mbv_ui_model::settings::PinnedWidth::default(),
-            pinned_request_pending: None,
             user_play_epoch: 0,
             accent_custom: None,
 
@@ -268,7 +266,6 @@ impl App {
                 .checked_sub(Duration::from_secs(1))
                 .unwrap_or_else(Instant::now),
             refocus_at: None,
-            window_focused: true,
             album_artist_cache: std::collections::HashMap::new(),
             artist_name_item_ids: std::collections::HashMap::new(),
             artist_name_lookups: std::collections::HashMap::new(),

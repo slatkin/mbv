@@ -273,7 +273,6 @@ impl ClientCore {
             // no Emby client existed yet starts here, on the first tick that
             // has one.
             host.app_mut().start_pending_playback_target_refresh();
-            outcome.input_received |= host.app_mut().drain_pinned_requests();
             if host.app_mut().drain_feed_tab_results() {
                 outcome.input_received = true;
                 host.reproject_feed_content();

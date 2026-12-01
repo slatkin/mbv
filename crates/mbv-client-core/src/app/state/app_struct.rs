@@ -525,17 +525,12 @@ pub struct App {
     /// the beginning rather than mid-cycle. Used by all marquee callers
     /// (mini-view "On Now", standard title row, idle feed title).
     pub(in crate::app) last_nav_at: Instant,
-    /// The instant of the most recent terminal focus report, kept alongside
-    /// `window_focused` (`note_focus_gained`/`note_focus_lost`): `Some` from
-    /// the last `FocusGained`, `None` after `FocusLost`. No production code
-    /// reads it today; test stubs set it to a past instant to model an
-    /// already-focused window.
+    /// The instant of the most recent terminal focus report
+    /// (`note_focus_gained`/`note_focus_lost`): `Some` from the last
+    /// `FocusGained`, `None` after `FocusLost`. No production code reads it
+    /// today; test stubs set it to a past instant to model an already-focused
+    /// window.
     pub(in crate::app) refocus_at: Option<Instant>,
-    /// Whether the terminal window currently holds focus, per the terminal
-    /// focus reports (`note_focus_gained`/`note_focus_lost`). Defaults to
-    /// `true`: a launch with no focus report means the window is focused,
-    /// because pinwin reports only changes.
-    pub(in crate::app) window_focused: bool,
     /// Album id to album artist, bulk-filled per level by the fetches that
     /// group views read. Uncapped on purpose: it holds one short row per album
     /// in the library, and warm-up fills every group level at startup, so the
@@ -663,18 +658,9 @@ pub struct App {
     /// position. This prevents ordinary output restarts (buffering,
     /// startup) from becoming state writes.
     pub(in crate::app) feed_seek_pending_slot: Option<mbv_queue::QueueSlotId>,
-    /// The active width of the pinned panel; never persisted, so a launch
-    /// always starts collapsed.
-    /// Whether this launch is pinned at all comes from `pin::is_pinned()`,
-    /// the panel identity claimed at start-up.
-    pub(in crate::app) pinned_width: mbv_ui_model::settings::PinnedWidth,
-    /// The one panel request whose `pinwin` child is still running. While it
-    /// is set, `x` and F2 Panel steps are ignored (design D4/D6/D7).
-    pub(in crate::app) pinned_request_pending:
-        Option<crate::app::state::pinned_request::PinnedRequestPending>,
-    /// Counts each accepted user play tail (`collapse_pinned_view_after_play`),
-    /// expanded or not. The websocket Play handler never moves it. Never
-    /// persisted (design D7 of `add-gui-pin-window`).
+    /// Counts each accepted user play tail (`advance_user_play_epoch`). The
+    /// websocket Play handler never moves it. Never persisted (design D7 of
+    /// `add-gui-pin-window`).
     pub(in crate::app) user_play_epoch: u64,
     /// The configured `Accent color` when it lay outside the row's fixed
     /// palette, held while Settings is open so cycling can return to it
