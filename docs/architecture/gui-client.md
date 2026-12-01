@@ -32,8 +32,7 @@ exits.
 `src/core_thread.rs` runs one dedicated, synchronous thread. It loads the
 configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
-and `TransportChipKeys`) itself, and
-`CoreThread::new` calls `skip_launch_restore` on the attached `App` — and
+and `TransportChipKeys`) itself — and
 then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
 (ADR 0042). `GuiCore` wraps the attached `App` by composition and owns the
 `GuiClientState` beside it: every GUI-only field, the library stores the
@@ -193,7 +192,7 @@ The transitions, as the drain and the header apply them:
 | Guarded focus loss, expand, or a plain batch | Any | No change |
 
 An accepted user play raises the core's neutral `user_play_epoch`
-(`collapse_pinned_view_after_play`, which every user play tail calls). The
+(`advance_user_play_epoch`, which every user play tail calls). The
 `panel` section carries the epoch, so a change in one batch is the play. The
 websocket Play handler and enqueue never move it, so a remote-control action
 does not change the pinned view. The collapse is applied in the queue-only
@@ -1709,9 +1708,8 @@ nor its hidden empty queue column.
 
 ### The launch location
 
-The GUI keeps its own launch location (design D9). Its `App` starts with
-`LaunchRestore::Done`, so the TUI launch state never moves the GUI's tab,
-and the GUI never writes the TUI file. The file also carries a separate
+The GUI keeps its own launch location (design D9). It is the only launch
+location: the core carries no launch restoration of its own. The file also carries a separate
 `shows_view` field for the selected Shows destination view; an older file
 without the field loads as All. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
