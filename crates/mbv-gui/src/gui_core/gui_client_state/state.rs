@@ -187,6 +187,10 @@ pub struct GuiClientState {
     /// held only so the orderly exit saves it in the GUI launch location. It is
     /// not the Client core's TUI pin state, which the TUI Client owns.
     pub(crate) pinned: bool,
+    /// The local Owner connection count when the pinned fact was last reported
+    /// (`gui-pin-window` D12). A new local connection moves the count, and the
+    /// pinned fact is then re-reported on it.
+    pub(crate) pinned_reported_connections: u64,
     /// The UI-reset counter the GUI frame carries: the front end resets its
     /// interaction stores when the value changes.
     pub(crate) ui_reset_epoch: u64,
@@ -281,6 +285,7 @@ impl GuiClientState {
             settings_screen: None,
             playlists_screen_open: false,
             pinned: false,
+            pinned_reported_connections: 0,
             ui_reset_epoch: 0,
         }
     }

@@ -34,6 +34,19 @@ impl App {
             .is_some_and(|owner| owner.send_ctrl_cmd(CtrlCmd::ReportPinnedWindow { pinned }))
     }
 
+    /// How many Owner connections this Client has opened to its local Owner. A
+    /// Client compares it across ticks to learn that its pinned fact needs a
+    /// re-report on the new connection (`gui-pin-window` D12).
+    #[must_use]
+    pub fn local_owner_connections(&self) -> u64 {
+        self.local_owner_connections
+    }
+
+    /// Count one Owner connection this Client opened to its local Owner.
+    pub(in crate::app) fn note_local_owner_connection(&mut self) {
+        self.local_owner_connections = self.local_owner_connections.saturating_add(1);
+    }
+
     /// Hold the cover-paint size of the queue card as the geometry
     /// checkpoint. The card painter supplies the size it painted, and passes
     /// `measure` `false` for a paint through the dimmed backdrop's halfblock

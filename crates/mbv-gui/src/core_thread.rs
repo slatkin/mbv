@@ -611,7 +611,11 @@ impl CoreThread {
                 return false;
             }
         }
-        let outcome = ClientCore::tick(self, Instant::now()); // The run-loop quit signal the TUI's `'outer` loop breaks on
+        let outcome = ClientCore::tick(self, Instant::now());
+        // A tick that re-attached the local Owner re-reports the held pinned fact
+        // on the new connection (`gui-pin-window` D12).
+        self.core.resync_pinned_report();
+        // The run-loop quit signal the TUI's `'outer` loop breaks on
         // (`shell/run.rs`): an announced Owner shutdown sets it from the
         // App's drain half, and the GUI Client takes the same orderly exit
         // — the quit edge closes the window, and the run's exit boundary in

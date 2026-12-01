@@ -246,6 +246,10 @@ struct MbvApplication {
     /// The logical size the window had at its last pin. The next unpin restores
     /// it (design D5, step 4).
     restore_size: Option<LogicalSize<f64>>,
+    /// Whether the current window is pinned: set when it opens (a born-pinned
+    /// window) and at each accepted re-dock. A pin press while pinned is
+    /// redundant, so a pinned window's own width never becomes `restore_size`.
+    window_pinned: bool,
 }
 
 impl MbvApplication {
@@ -277,6 +281,7 @@ impl MbvApplication {
             pin,
             core,
             restore_size: None,
+            window_pinned: false,
         }
     }
 
@@ -309,6 +314,12 @@ impl MbvApplication {
             return;
         };
         if !self.inner.windows.contains_key(&old_id) {
+            return;
+        }
+        // A Pin press that arrives while the window is already pinned has nothing
+        // to re-dock. Its width is the pinned width, so recording it as the normal
+        // size would make the next unpin restore a narrow window.
+        if redock.pinned && self.window_pinned {
             return;
         }
         let Some(request) = pin_host_request(redock.pinned, redock.options) else {
@@ -376,6 +387,7 @@ impl MbvApplication {
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
+        self.window_pinned = redock.pinned;
         let _ = self.events.unbounded_send(WindowEvent::PinCommitted {
             pinned: redock.pinned,
         });
@@ -464,6 +476,7 @@ impl ApplicationHandler for MbvApplication {
             // `false`, so the core never reports a saved pin the host did not take.
             self.core
                 .pin(GuiPinCommand::Pinned(pending.start.accepted()));
+            self.window_pinned = pending.start.accepted();
             let config = WindowConfig::with_attributes(pending.doc, pending.renderer, attributes);
             let mut window = View::init(config, event_loop, &self.inner.proxy);
             let winit_window = Arc::clone(&window.window);

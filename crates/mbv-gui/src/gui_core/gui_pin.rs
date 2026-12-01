@@ -35,6 +35,7 @@ impl GuiCore {
         match command {
             GuiPinCommand::Pinned(pinned) => {
                 self.gui.pinned = pinned;
+                self.gui.pinned_reported_connections = self.app.local_owner_connections();
                 // No local Owner link takes the report: not a user-visible error.
                 if !self.app.report_pinned_window(pinned) {
                     tracing::trace!(
@@ -59,4 +60,34 @@ impl GuiCore {
     pub(crate) fn seed_saved_pin(&mut self, pinned: bool) {
         self.gui.pinned = pinned;
     }
+
+    /// Re-report the held pinned fact on a local Owner connection opened since
+    /// the last report (`gui-pin-window` D12). The Owner keeps the fact with one
+    /// connection, so a Client that re-attaches after an Owner loss or a route
+    /// change would otherwise leave the Owner unaware of the pin. Run after each
+    /// tick, so a re-attach made by the tick's input is re-reported in the same
+    /// step.
+    pub(crate) fn resync_pinned_report(&mut self) {
+        let connections = self.app.local_owner_connections();
+        if !pinned_report_due(
+            self.gui.pinned,
+            self.gui.pinned_reported_connections,
+            connections,
+        ) {
+            return;
+        }
+        self.gui.pinned_reported_connections = connections;
+        self.app.report_pinned_window(true);
+    }
 }
+
+/// Whether the held pinned fact needs a report: only a pinned window reports
+/// again, and only once a local connection opened since the last report. An
+/// unpinned fact needs none, because the Owner's default for a connection is
+/// unpinned.
+fn pinned_report_due(pinned: bool, reported_connections: u64, connections: u64) -> bool {
+    pinned && reported_connections != connections
+}
+
+#[cfg(test)]
+mod tests;

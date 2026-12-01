@@ -448,6 +448,11 @@ pub struct App {
     /// a remote session.
     pub(in crate::app) direct_remote_session_id: Option<String>,
     pub(in crate::app) suspended_local: Option<SuspendedLocalSession>,
+    /// How many Owner connections this Client has opened to its local Owner
+    /// (`DaemonEndpoint::Local`). A pinned-window fact lives with one connection
+    /// on the Owner, so a Client that re-attaches re-reports it (`gui-pin-window`
+    /// D12); the count moves at every such connect.
+    pub(in crate::app) local_owner_connections: u64,
     /// The library route currently driving playback, if any (#223):
     /// `Some(name)` holds the lowercased library name whose configured
     /// daemon is the active player target. `None` means local playback,

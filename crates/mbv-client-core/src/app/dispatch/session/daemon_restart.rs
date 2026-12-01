@@ -61,6 +61,7 @@ impl App {
         .map_err(|error| {
             std::io::Error::other(format!("failed to attach to local daemon: {error}"))
         })?;
+        self.note_local_owner_connection();
 
         let remote_unified_state = remote.unified_queue_state();
         let bootstrap = remote_unified_state
