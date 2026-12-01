@@ -150,11 +150,11 @@ impl Drain {
     /// it is the one that is hidden.
     fn toggle_panel(&mut self) {
         let state = *self.pin_state.peek();
-        tracing::debug!(target: "gui_pin", ?state, "the pinned window toggle arrives");
+        tracing::info!(target: "gui_pin", ?state, "the pinned window toggle arrives");
         match toggle_pinned_window(state, self.pin_host.as_deref()) {
             // The shell stops or restarts the frames with the panel.
             Some(Ok(())) => {
-                tracing::debug!(target: "gui_pin", "the panel host accepted the toggle");
+                tracing::info!(target: "gui_pin", "the panel host accepted the toggle");
                 self.proxy
                     .send_event(BlitzShellEvent::embedder_event(ShellCommand::PanelToggled));
             }

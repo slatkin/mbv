@@ -53,7 +53,7 @@ impl PanelVisibility {
         match host.toggle() {
             Ok(()) => {
                 self.hidden = false;
-                tracing::debug!(target: "gui_pin", "a Pin shows the hidden panel first");
+                tracing::info!(target: "gui_pin", "a Pin shows the hidden panel first");
             }
             Err(error) => tracing::warn!(
                 target: "gui_pin",
@@ -88,14 +88,14 @@ pub fn apply_frame_gate(
     };
     let gate = visibility.gate(pinned, view.is_visible);
     view.is_visible = gate.presents;
-    tracing::debug!(
+    tracing::info!(
         target: "gui_pin",
         presents = gate.presents,
         "the window frame gate is set"
     );
     if gate.redraw {
         view.request_redraw();
-        tracing::debug!(target: "gui_pin", "the shown window asks for a fresh frame");
+        tracing::info!(target: "gui_pin", "the shown window asks for a fresh frame");
     }
 }
 
