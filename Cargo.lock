@@ -4614,8 +4614,8 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "pinwin"
-version = "0.5.1"
-source = "git+https://github.com/slatkin/pinwin?tag=v0.5.1#7de25a924c9717ad474f8d16633c01e4130a36e9"
+version = "0.5.2"
+source = "git+https://github.com/slatkin/pinwin?tag=v0.5.2#0259b9501bff4224335d653d9ef164690b39f3f0"
 dependencies = [
  "libc",
  "wl-proxy",
