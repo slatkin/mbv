@@ -436,16 +436,17 @@ mod edge_drag {
 }
 
 mod host_request {
-    use super::super::request::{PinHostRequest, apply_pin_request};
+    use super::super::request::apply_pin_request;
     use super::*;
     use crate::gui_core::GuiPinCommand;
+    use crate::window::launch::RedockEvent;
 
     #[test]
     fn an_accepted_pin_opens_the_panel_and_reports_pinned() {
         let host = RecordingHost::default();
         let options = panel_options();
 
-        let answer = apply_pin_request(&host, PinHostRequest::Open(options));
+        let answer = apply_pin_request(&host, &RedockEvent::Pin(options));
 
         assert_eq!(answer, Ok(GuiPinCommand::Pinned(true)));
         assert_eq!(host.calls(), [Call::Open(options)]);
@@ -455,7 +456,7 @@ mod host_request {
     fn an_accepted_unpin_releases_the_panel_and_reports_unpinned() {
         let host = RecordingHost::default();
 
-        let answer = apply_pin_request(&host, PinHostRequest::Release);
+        let answer = apply_pin_request(&host, &RedockEvent::Unpin);
 
         assert_eq!(answer, Ok(GuiPinCommand::Pinned(false)));
         assert_eq!(host.calls(), [Call::Release]);
@@ -467,7 +468,7 @@ mod host_request {
         host.refuse_next("the output has no room");
         let options = panel_options();
 
-        let answer = apply_pin_request(&host, PinHostRequest::Open(options));
+        let answer = apply_pin_request(&host, &RedockEvent::Pin(options));
 
         assert_eq!(
             answer,

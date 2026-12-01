@@ -28,7 +28,7 @@ use crate::window::clock::Clock;
 use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pin::host::{PanelOptions, PinAvailability};
-use crate::window::pin::request::{apply_pin_request, pin_host_request};
+use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::{PinStart, open_startup_pin};
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
@@ -141,16 +141,23 @@ struct PendingWindow {
 }
 
 /// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
-/// `pinned` is the state the press asks for. The handler runs the panel host's
-/// request first and re-creates the window only after the host accepts it.
+/// The handler runs the panel host's request first and re-creates the window
+/// only after the host accepts it. A Pin carries the options the document
+/// computed at the press (design D5 step 1).
 #[derive(Debug)]
-pub struct RedockEvent {
-    /// Whether the press asks for the pinned state.
-    pub pinned: bool,
-    /// The options a pinned re-dock opens the panel with, computed by the
-    /// document at the press (design D5 step 1): `Some` for a Pin, `None` for an
-    /// Unpin.
-    pub options: Option<PanelOptions>,
+pub enum RedockEvent {
+    /// Pin: open the panel with these options.
+    Pin(PanelOptions),
+    /// Unpin: release the panel.
+    Unpin,
+}
+
+impl RedockEvent {
+    /// The pinned state the press asks for.
+    #[must_use]
+    pub fn pinned(&self) -> bool {
+        matches!(self, Self::Pin(_))
+    }
 }
 
 /// An embedder command the drain sends the shell (design D5). `CloseCurrent`
@@ -161,6 +168,8 @@ pub enum ShellCommand {
     /// Close the window the application currently holds.
     CloseCurrent,
     /// The panel host accepted a toggle (design D12): the frame gate follows it.
+    /// Only a pinned window toggles (`toggle_pinned_window`), so the gate is
+    /// always pinned.
     PanelToggled,
 }
 
@@ -298,25 +307,19 @@ impl MbvApplication {
         // A Pin press that arrives while the window is already pinned has nothing
         // to re-dock. Its width is the pinned width, so recording it as the normal
         // size would make the next unpin restore a narrow window.
-        if redock.pinned && self.window_pinned {
+        let pinned = redock.pinned();
+        if pinned && self.window_pinned {
             return;
         }
-        let Some(request) = pin_host_request(redock.pinned, redock.options) else {
-            tracing::warn!(
-                target: "gui_pin",
-                "a Pin press carries no panel options; the press drops"
-            );
-            return;
-        };
         let answer = match &*self.pin {
             PinAvailability::Available(host) => {
-                if redock.pinned {
+                if pinned {
                     self.panel_visibility.show_before_pin(&**host);
                     let _ = self.events.unbounded_send(WindowEvent::PanelVisibility {
                         hidden: self.panel_visibility.hidden(),
                     });
                 }
-                apply_pin_request(&**host, request)
+                apply_pin_request(&**host, redock)
             }
             PinAvailability::Unavailable => {
                 tracing::debug!(target: "gui_pin", "no panel host; the press drops");
@@ -335,7 +338,7 @@ impl MbvApplication {
         // restores it. An unpin with no remembered size (a window born pinned)
         // passes `None`, so the normal window does not reopen at the narrow
         // pinned size.
-        let restore_size = if redock.pinned {
+        let restore_size = if pinned {
             let scale = old.window.scale_factor();
             let surface = old.window.surface_size();
             self.restore_size = Some(LogicalSize::new(
@@ -351,7 +354,7 @@ impl MbvApplication {
         // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
         // so the clone above is the one the new view resumes.
         drop(old);
-        let attributes = redock_attributes(redock.pinned, restore_size);
+        let attributes = redock_attributes(pinned, restore_size);
         let config = WindowConfig::with_attributes(doc, renderer, attributes);
         let mut view = View::init(config, event_loop, &self.inner.proxy);
         view.resume();
@@ -366,15 +369,15 @@ impl MbvApplication {
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
-        self.window_pinned = redock.pinned;
+        self.window_pinned = pinned;
         apply_frame_gate(
             self.panel_visibility,
-            redock.pinned,
+            pinned,
             self.inner.windows.get_mut(&window_id),
         );
-        let _ = self.events.unbounded_send(WindowEvent::PinCommitted {
-            pinned: redock.pinned,
-        });
+        let _ = self
+            .events
+            .unbounded_send(WindowEvent::PinCommitted { pinned });
     }
 
     /// Answer a `ShellCommand` (design D5): `CloseCurrent` closes the current
@@ -398,7 +401,7 @@ impl MbvApplication {
                 let view = self
                     .current_window
                     .and_then(|id| self.inner.windows.get_mut(&id));
-                apply_frame_gate(self.panel_visibility, self.window_pinned, view);
+                apply_frame_gate(self.panel_visibility, true, view);
             }
         }
     }
@@ -562,7 +565,7 @@ impl ApplicationHandler for MbvApplication {
                     } else if let Some(redock) = event.downcast_ref::<RedockEvent>() {
                         tracing::debug!(
                             target: "gui_pin",
-                            pinned = redock.pinned,
+                            pinned = redock.pinned(),
                             "the window re-docks"
                         );
                         self.redock(event_loop, redock);

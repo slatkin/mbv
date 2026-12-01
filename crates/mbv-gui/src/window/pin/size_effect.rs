@@ -74,11 +74,30 @@ pub fn size_request(
         PinnedView::Queue => queue_view_width(toggles, dragged),
         PinnedView::Full => full_view_width(saved_full, dragged, output, settings.gutters),
     };
-    Some(SizeRequest {
+    Some(request_at(width, view, settings))
+}
+
+/// The Queue view's `set_size`, which a Pin press opens the panel with (design
+/// D5). The Queue view needs no host output, so the request is always present.
+#[must_use]
+pub fn queue_request(
+    toggles: &GuiPanelToggles,
+    dragged: &DraggedWidths,
+    settings: PinnedSizeSettings,
+) -> SizeRequest {
+    request_at(
+        queue_view_width(toggles, dragged),
+        PinnedView::Queue,
+        settings,
+    )
+}
+
+fn request_at(width: f32, view: PinnedView, settings: PinnedSizeSettings) -> SizeRequest {
+    SizeRequest {
         px: width_px(width),
         reserve: pinned_reserve(view, settings.reserve),
         tween_ms: pinned_tween(settings.edge),
-    })
+    }
 }
 
 /// Sends `request` to `host` when it differs from the last request sent, and

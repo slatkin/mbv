@@ -5,8 +5,8 @@
 use mbv_config::PanelConfig;
 
 use super::host::{PanelHost, PanelOptions};
-use super::size_effect::{PinnedSizeSettings, size_request};
-use super::state::{PinState, PinnedView};
+use super::size_effect::{PinnedSizeSettings, queue_request};
+use super::state::PinState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::gui_core::GuiPinCommand;
 use crate::window::launch::RedockEvent;
@@ -27,28 +27,26 @@ pub fn redock_options(
     dragged: &DraggedWidths,
     panel: &PanelConfig,
 ) -> Option<PanelOptions> {
-    if !pinned {
-        return None;
-    }
+    pinned.then(|| pin_options(toggles, dragged, panel))
+}
+
+/// The options a Pin opens the panel with: always present, because the Queue
+/// view's size needs no host output.
+fn pin_options(
+    toggles: &GuiPanelToggles,
+    dragged: &DraggedWidths,
+    panel: &PanelConfig,
+) -> PanelOptions {
     let settings = PinnedSizeSettings::from_panel(panel);
-    let request = size_request(
-        PinState::Pinned {
-            view: PinnedView::Queue,
-        },
-        toggles,
-        dragged,
-        None,
-        None,
-        settings,
-    )?;
-    Some(PanelOptions {
+    let request = queue_request(toggles, dragged, settings);
+    PanelOptions {
         edge: settings.edge,
         size_px: request.px,
         reserve: request.reserve,
         focus_ring: focus_ring(panel),
         gutters: settings.gutters,
         tween_ms: request.tween_ms.unwrap_or(PANEL_DEFAULT_TWEEN_MS),
-    })
+    }
 }
 
 /// The re-dock a Pin or Unpin asks for: the same request a header press sends,
@@ -61,9 +59,10 @@ pub fn redock_event(
     toggles: &GuiPanelToggles,
     dragged: &DraggedWidths,
 ) -> RedockEvent {
-    RedockEvent {
-        pinned,
-        options: redock_options(pinned, toggles, dragged, &toggles.config),
+    if pinned {
+        RedockEvent::Pin(pin_options(toggles, dragged, &toggles.config))
+    } else {
+        RedockEvent::Unpin
     }
 }
 
@@ -85,40 +84,22 @@ fn focus_ring(panel: &PanelConfig) -> Option<(u8, u8, u8, u32)> {
     Some((red, green, blue, u32::from(panel.accent_width.get())))
 }
 
-/// One call the shell makes of the panel host for a re-dock (`gui-pin-window`
-/// design D5, step 2). The shell executes it; it computes no options itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PinHostRequest {
-    /// Arm the panel with the options the document computed at the press.
-    Open(PanelOptions),
-    /// Disarm the panel: the next toplevel passes through.
-    Release,
-}
-
-/// The host request a Pin or Unpin press makes, or `None` for a Pin that
-/// carries no options: that press has nothing to execute and drops.
-#[must_use]
-pub fn pin_host_request(pinned: bool, options: Option<PanelOptions>) -> Option<PinHostRequest> {
-    match (pinned, options) {
-        (true, Some(options)) => Some(PinHostRequest::Open(options)),
-        (true, None) => None,
-        (false, _) => Some(PinHostRequest::Release),
-    }
-}
-
-/// Run one host request. An accepted call answers `Pinned` with the state it
-/// set; a refusal answers `Refused` with the host's reason. The caller leaves
-/// the window and the pin state as they were on a refusal.
+/// Runs the panel-host call a re-dock event asks for (`gui-pin-window` design
+/// D5, step 2). A Pin opens the panel with the options the document computed at
+/// the press; an Unpin releases it. The shell executes the call; it computes no
+/// options itself. An accepted call answers `Pinned` with the state it set; a
+/// refusal answers `Refused` with the host's reason. The caller leaves the window
+/// and the pin state as they were on a refusal.
 pub fn apply_pin_request(
     host: &dyn PanelHost,
-    request: PinHostRequest,
+    redock: &RedockEvent,
 ) -> Result<GuiPinCommand, GuiPinCommand> {
-    let (result, pinned) = match request {
-        PinHostRequest::Open(options) => (host.open_panel(&options), true),
-        PinHostRequest::Release => (host.release_panel(), false),
+    let result = match redock {
+        RedockEvent::Pin(options) => host.open_panel(options),
+        RedockEvent::Unpin => host.release_panel(),
     };
     match result {
-        Ok(()) => Ok(GuiPinCommand::Pinned(pinned)),
+        Ok(()) => Ok(GuiPinCommand::Pinned(redock.pinned())),
         Err(error) => Err(GuiPinCommand::Refused {
             reason: error.reason().to_owned(),
         }),
