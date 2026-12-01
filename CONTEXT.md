@@ -128,7 +128,7 @@ Stay-alive process:
 _Avoid_: Stay-alive process
 
 mbvd:
-The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv. They use the F3 Sessions sidebar. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with zero or more Services, and `mbvd --connect` administers its Services. The `packaged-daemon-service-runtime` and `ctrl-protocol` specs own its startup and ctrl authentication.
+The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv, through the playback-target chooser. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with zero or more Services, and `mbvd --connect` administers its Services. The `packaged-daemon-service-runtime` and `ctrl-protocol` specs own its startup and ctrl authentication.
 _Avoid_: system daemon, the daemon
 
 Client:
@@ -152,7 +152,7 @@ The interaction state of one interactive surface, held one time where both Clien
 _Avoid_: widget state, UI state (bare), duplicate state
 
 Local process:
-Any mbv process on the user machine. It runs one of the two programs `mbv` or `mbv-owner`. It is a Client or the Owner process. Control of mbvd or another device from F3 happens inside an already running Local process. Its Owner process and Tray keep running. Desktop features belong to Local processes and never to mbvd. The Tray and the Pinned window are examples.
+Any mbv process on the user machine. It runs one of the two programs `mbv` or `mbv-owner`. It is a Client or the Owner process. Control of mbvd or another device happens inside an already running Local process. Its Owner process and Tray keep running. Desktop features belong to Local processes and never to mbvd. The Tray and the Pinned window are examples.
 _Avoid_: client side (of mbvd), frontend, desktop daemon
 
 Tray:
@@ -164,7 +164,7 @@ A user action the Owner process runs on request. The request comes from the Tray
 _Avoid_: owner command, daemon action, admin action
 
 Player endpoint:
-The address used to reach a Player owner control socket. Local means the Owner process on this machine. A network address points at a remote owner. A remote owner is another machine Player owner or an mbvd. The user reaches it from the F3 Sessions sidebar or a Library route of a running mbv. mbvd is a daemon. The Owner process is not a daemon, on this machine or any other.
+The address used to reach a Player owner control socket. Local means the Owner process on this machine. A network address points at a remote owner. A remote owner is another machine Player owner or an mbvd. The user reaches it from the playback-target chooser or a Library route of a running mbv. mbvd is a daemon. The Owner process is not a daemon, on this machine or any other.
 _Avoid_: daemon endpoint, connection string, remote address, socket path
 
 ## Continuity
@@ -406,12 +406,8 @@ The place where explicit playback actions go. It is the *Playback output* of the
 _Avoid_: play target, output target, active player
 
 Kind-qualified target:
-The stable identity that a Sessions-sidebar activation names. It is Emby(id) or Cast(id). It resolves against the current target snapshot of the shell at dispatch time. Independent Emby and Cast discovery refreshes then cannot move an outstanding selection to a replacement at the old position. An absent key is a no-op. It differs from a display index or row number.
+The stable identity that a playback-target chooser activation names. It is Emby(id) or Cast(id). It resolves against the current target snapshot of the shell at dispatch time. Independent Emby and Cast discovery refreshes then cannot move an outstanding selection to a replacement at the old position. An absent key is a no-op. It differs from a display index or row number.
 _Avoid_: display index, row number, session index
-
-Three-line flat list:
-The reusable embedded flat presentation over the shared ordered Row flow. It paints one selectable item as one three-line unit. A flow position denotes an item, not a terminal line. Visible capacity derives from `stride = 3 + separator gap`. Only fully visible items publish hit geometry. All three lines form one stripe and selected-row-bar unit. Separator lines keep the surrounding surface fill, carry no target, and never resolve clicks. It stays embedded in its mounted parent. The parent keeps gesture recognition, chrome, and translation of target-bearing intents. The F3 Sessions sidebar is its first consumer.
-_Avoid_: session card, three-line card, card list, index-based card list
 
 ## Panels and surfaces
 
@@ -772,7 +768,7 @@ _Avoid_: episode, post, feed item, rss item
 A client can also reach playback on another device. It is found through Emby and not through the Owner process. The Owner process is never a remote session. This relation differs from Attach above, even though both involve one process that reaches a Player owner over a socket.
 
 Session:
-An Emby-tracked record that some device plays something. It exists apart from mbv, including for non-mbv devices. It is what the Sessions sidebar lists. Emby Sessions can advertise a private-LAN control port in `supported_commands` (`mbv-direct-tcp-port`).
+An Emby-tracked record that some device plays something. It exists apart from mbv, including for non-mbv devices. It is what the playback-target chooser and the Settings screen's Sessions section list. Emby Sessions can advertise a private-LAN control port in `supported_commands` (`mbv-direct-tcp-port`).
 _Avoid_: connection, stream, remote instance
 
 Session watch:
@@ -780,7 +776,7 @@ Retired term. An Emby Session without a direct endpoint becomes a *Session outpu
 _Avoid_: Session watch
 
 Direct remote control:
-A client with its own control-socket connection to the Player owner of another device. Connect moves only control: the client sees and edits the queue of the connected Player owner, and the music stays where it plays. Disconnect returns the queue panel to the local Owner queue and leaves the peer playing. It gives the same queue management as local playback, that is reorder, remove, and all of it. The device stays the connected row in the Sessions sidebar. Attachment does not erase that. The Owner process is never Direct remote control. Copying a queue between Player owners is *Queue handoff* or *Take*, never connect.
+A client with its own control-socket connection to the Player owner of another device. Connect moves only control: the client sees and edits the queue of the connected Player owner, and the music stays where it plays. Disconnect returns the queue panel to the local Owner queue and leaves the peer playing. It gives the same queue management as local playback, that is reorder, remove, and all of it. The device stays the connected row in the playback-target chooser. Attachment does not erase that. The Owner process is never Direct remote control. Copying a queue between Player owners is *Queue handoff* or *Take*, never connect.
 _Avoid_: green pill, remote takeover, queue management (alone)
 
 Queue handoff:
@@ -788,7 +784,7 @@ The Client action that copies the local Owner queue and its position to a direct
 _Avoid_: hand-off, push queue, copy on connect
 
 Take:
-The reverse of *Queue handoff*. The Client action that copies the queue and its position of a directly reachable peer Player owner to the local Owner, starts the copy here, and stops the peer. It works from a Sessions-sidebar row with or without a connection. It needs playback on the peer. It asks for confirmation before it replaces a populated local queue. It never stops the peer until the local Owner plays. It disconnects from the peer when it succeeds from a connection.
+The reverse of *Queue handoff*. The Client action that copies the queue and its position of a directly reachable peer Player owner to the local Owner, starts the copy here, and stops the peer. It works from a playback-target chooser row with or without a connection. It needs playback on the peer. It asks for confirmation before it replaces a populated local queue. It never stops the peer until the local Owner plays. It disconnects from the peer when it succeeds from a connection.
 _Avoid_: queue handoff (for the reverse), pull queue, control takeover
 
 Queue transfer:
@@ -800,13 +796,13 @@ Retired term. Each Player owner keeps its own queue. The queue panel shows the q
 _Avoid_: split view, pill state, Local scope, Remote scope, scope pill, scope switching, Queue scope
 
 Library route:
-A stored per-library assignment that sends playback of that library to a selected device. It is set from the library-routing picker and not from the Sessions sidebar. It is stored as `lowercased name -> tcp://host:port` endpoint (device name is transient in the picker and resolves at once to an endpoint before storage). It is independent of Session output and Direct remote control. Connection through the Sessions sidebar tears down an active route first. F2 Settings manages routes. Hand edit of `config.toml` is supported. Malformed non-`tcp://` values are logged and skipped.
+A stored per-library assignment that sends playback of that library to a selected device. It is set from the library-routing picker and not from the playback-target chooser. It is stored as `lowercased name -> tcp://host:port` endpoint (device name is transient in the picker and resolves at once to an endpoint before storage). It is independent of Session output and Direct remote control. Connection through the playback-target chooser tears down an active route first. The Settings screen manages routes. Hand edit of `config.toml` is supported. Malformed non-`tcp://` values are logged and skipped.
 _Avoid_: routing, daemon route
 
 ## Cast
 
 Cast receiver:
-A Google Cast device found on the LAN through mDNS. It appears as a row in the F3 target panel with Emby sessions. It is identified durably by its advertised identifier across address changes and not by a stored host or port. It is called a cast target once mbv attaches to it. That is the receiver in its role as the *Playback output* of the Owner.
+A Google Cast device found on the LAN through mDNS. It appears as a row in the playback-target chooser with Emby sessions. It is identified durably by its advertised identifier across address changes and not by a stored host or port. It is called a cast target once mbv attaches to it. That is the receiver in its role as the *Playback output* of the Owner.
 _Avoid_: chromecast device, TV, cast device
 
 Cast attachment:
