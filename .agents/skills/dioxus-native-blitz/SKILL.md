@@ -1,6 +1,6 @@
 ---
 name: dioxus-native-blitz
-description: Work on the mbv GUI Client — the Dioxus Native window over the Blitz rendering engine in crates/mbv-gui. Use when the user mentions the GUI, mbv-gui, the window, a GUI surface, Dioxus, Blitz, rsx!, components, signals, or GUI styling or input. Triggers include "add a GUI panel", "the window paints X wrong", "how does rsx work", "make a component", "the signal does not update", "a Blitz gap", "regenerate the stylesheet", "make run", "add a GUI surface to the Client". Do not use for TUI work (mbv-visual-tweak owns TUI appearance tweaks) or for changes outside crates/mbv-gui.
+description: Work on the mbv GUI Client — the Dioxus Native window over the Blitz rendering engine in crates/mbv-gui. Use when the user mentions the GUI, mbv-gui, the window, a GUI surface, Dioxus, Blitz, rsx!, components, signals, or GUI styling or input. Triggers include "add a GUI panel", "the window paints X wrong", "how does rsx work", "make a component", "the signal does not update", "a Blitz gap", "regenerate the stylesheet", "make run", "add a GUI surface to the Client". Do not use for changes outside crates/mbv-gui.
 ---
 
 # Dioxus Native on Blitz — the mbv GUI Client
@@ -21,8 +21,7 @@ questions.
    `0040` (a key's target follows the pointer), `0041` (one Queue entry).
 3. `openspec/specs/gui-client/spec.md` for the window's current contract.
 
-The GUI does not keep parity with the TUI. The design canvas is the reference.
-Do not copy a TUI convention into the window.
+The design canvas is the reference.
 
 ## Upstream references
 
