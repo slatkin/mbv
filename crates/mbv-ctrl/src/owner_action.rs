@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 /// has its flag owned by another binary (see `TogglePanel`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum OwnerAction {
-    /// Move the session between the pinned panel and a terminal by replacing
-    /// one Client with another; the Owner keeps playing.
+    /// The Tray's Pin and Unpin: unpin an attached pinned GUI window, pin an
+    /// unpinned one, or open a GUI window pinned when none is attached. The
+    /// wire name predates the TUI Pin-swap removal and stays for
+    /// compatibility; it no longer swaps a Client.
     #[serde(rename = "swap-panel")]
     SwapPanel,
     /// Start a fresh GUI Client window attached to this Owner, with no
@@ -44,7 +46,9 @@ impl OwnerAction {
     #[must_use]
     pub fn help(self) -> &'static str {
         match self {
-            OwnerAction::SwapPanel => "move the session between the pinned panel and a terminal",
+            OwnerAction::SwapPanel => {
+                "pin or unpin the GUI window (opens it pinned if none is open)"
+            }
             OwnerAction::Open => "open the mbv window",
             OwnerAction::TogglePanel => "show or hide the pinned window",
         }

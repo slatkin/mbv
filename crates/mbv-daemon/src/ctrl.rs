@@ -65,16 +65,6 @@ pub enum CtrlTransport {
     Tcp,
 }
 
-/// Which swap-capable surface a ctrl client runs on, derived at Hello from
-/// the `pin-swap` and `pinned-surface` capabilities (tray-pin-swap design
-/// D2, as amended: a pinned Client is a Pinned target even without
-/// `pin-swap`). Only a Terminal target requires `pin-swap`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum SwapSurface {
-    Terminal,
-    Pinned,
-}
-
 /// Which `QueueItem` kinds a ctrl peer transports in unified-queue
 /// commands, snapshots, and broadcasts, each independently negotiated at
 /// Hello (`abs-queue` for Audiobookshelf episodes, `abs-book-queue` for
@@ -189,11 +179,12 @@ struct CtrlClient {
     /// shows the current queue.
     shows_named_queue: Option<NamedQueueId>,
     role: CtrlConnectionRole,
-    swap_surface: Option<SwapSurface>,
+    /// The Hello advertised `pinned-surface`: a TUI running in a pinned panel.
+    /// Only the pinned-panel toggle reads it.
+    pinned_surface: bool,
     /// The pinned state this connection last reported with
     /// `CtrlCmd::ReportPinnedWindow` (add-gui-pin-window D12). It lives with
-    /// the connection, so it ends with it. It is not `swap_surface`: Pin swap
-    /// never reads it.
+    /// the connection, so it ends with it.
     pinned_window_reported: bool,
 }
 
@@ -286,18 +277,15 @@ impl CtrlClients {
         abs_progress: bool,
         abs_book_progress: bool,
         capabilities: PeerHelloCapabilities,
-        swap_surface: Option<SwapSurface>,
+        pinned_surface: bool,
         role: CtrlConnectionRole,
     ) -> CtrlClientId {
         let id = self.next_id;
         self.next_id += 1;
         self.held_client |= role == CtrlConnectionRole::Client;
-        // A non-Client role is never a Pin target (design D7), whatever its
-        // Hello advertised.
-        let swap_surface = match role {
-            CtrlConnectionRole::Client => swap_surface,
-            CtrlConnectionRole::ServiceSetupAdmin | CtrlConnectionRole::OwnerAction => None,
-        };
+        // A non-Client role never runs a pinned surface (design D7), whatever
+        // its Hello advertised.
+        let pinned_surface = pinned_surface && role == CtrlConnectionRole::Client;
         self.connection.push(CtrlClient {
             id,
             tx,
@@ -307,7 +295,7 @@ impl CtrlClients {
             capabilities,
             shows_named_queue: None,
             role,
-            swap_surface,
+            pinned_surface,
             pinned_window_reported: false,
         });
         if role == CtrlConnectionRole::Client && self.authority == AuthorityHolder::None {
@@ -318,17 +306,14 @@ impl CtrlClients {
     }
 
     /// Recomputes the shared attached-Clients state from the current
-    /// connection set (design D1): `Pinned` when a local Client runs the
-    /// pinned surface, otherwise `Unpinned` when at least one local
-    /// connection has the `Client` role (whether or not it advertises
-    /// `pin-swap`), otherwise `None`. Owner-action and admin roles and TCP
+    /// connection set (design D1): `Pinned` when a local GUI window reports
+    /// pinned, otherwise `Unpinned` when at least one local connection has the
+    /// `Client` role, otherwise `None`. Owner-action and admin roles and TCP
     /// connections never count. Called on connect and on every disconnect
     /// path (`remove` and dropped-peer pruning both funnel through
     /// `retain_clients`).
     fn refresh_attached_clients(&mut self) {
-        let attached = if self.newest_swap_client(SwapSurface::Pinned).is_some()
-            || self.newest_pinned_window().is_some()
-        {
+        let attached = if self.newest_pinned_window().is_some() {
             AttachedClients::Pinned
         } else if self.connection.iter().any(|client| {
             client.role == CtrlConnectionRole::Client && client.transport == CtrlTransport::Local
@@ -338,23 +323,6 @@ impl CtrlClients {
             AttachedClients::None
         };
         self.attached_clients.store(attached);
-    }
-
-    /// The newest local-transport Client whose swap surface is `surface`
-    /// (design D3): with [`SwapSurface::Pinned`] this is the pinned Client
-    /// the Unpin direction replaces; with [`SwapSurface::Terminal`] it is
-    /// the last-connected unpinned Client the Pin direction replaces (spec
-    /// pin-swap "Pin replaces the newest unpinned Client"). Only
-    /// local-transport Clients count (spec pin-swap "The Tray offers one Pin
-    /// swap action").
-    pub(crate) fn newest_swap_client(&self, surface: SwapSurface) -> Option<CtrlClientId> {
-        self.connection
-            .iter()
-            .rev()
-            .find(|client| {
-                client.transport == CtrlTransport::Local && client.swap_surface == Some(surface)
-            })
-            .map(|client| client.id)
     }
 
     /// Records the pinned state connection `id` reports. Only a peer that
@@ -402,9 +370,8 @@ impl CtrlClients {
 
     /// The newest attached `Client` that is a pinned surface of either kind
     /// (add-gui-pin-window D12). A connection that reported its window pinned
-    /// is a GUI target. Otherwise a local connection with the
-    /// [`SwapSurface::Pinned`] surface is a TUI target. Pin swap still reads
-    /// only [`Self::newest_swap_client`].
+    /// is a GUI target. Otherwise a local connection that advertised
+    /// `pinned-surface` is a TUI target.
     pub(crate) fn newest_pinned_surface(&self) -> Option<PinnedSurfaceTarget> {
         self.connection
             .iter()
@@ -413,9 +380,7 @@ impl CtrlClients {
             .find_map(|client| {
                 if client.pinned_window_reported {
                     Some(PinnedSurfaceTarget::Window(client.id))
-                } else if client.transport == CtrlTransport::Local
-                    && client.swap_surface == Some(SwapSurface::Pinned)
-                {
+                } else if client.transport == CtrlTransport::Local && client.pinned_surface {
                     Some(PinnedSurfaceTarget::Panel)
                 } else {
                     None

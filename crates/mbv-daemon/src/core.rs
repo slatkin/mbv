@@ -601,14 +601,11 @@ impl SharedQueueState {
     }
 }
 
-/// Which launch the swap launch machine resolves (tray-pin-swap design D5):
-/// a Pin swap direction, or Open. The daemon's swap state machine derives a
-/// swap direction from the registry, not from the Tray label, so a stale
-/// menu cannot act on the wrong client.
+/// Which GUI window launch the launch machine resolves (tray-pin-swap design
+/// D5, as amended: the TUI Pin swap is removed). The launch machine starts
+/// only GUI windows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SwapDirection {
-    /// Start a TUI Client in a terminal, replacing a pinned TUI panel.
-    Unpin,
     /// Start a GUI Client window, with no effect on any attached Client.
     Open,
     /// Start a GUI Client window born pinned (`mbv --pin`), with no effect on any

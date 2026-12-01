@@ -431,13 +431,12 @@ fn dispatch_ctrl_command(
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
         // The commands the event loop consumes before this dispatcher: the
-        // swap machine takes its target's `SwapPrepared` (tray-pin-swap task
-        // 3.3), the owner-action handler takes `RunOwnerAction` (task 3.5),
+        // owner-action handler takes `RunOwnerAction` (task 3.5),
         // and the Cast connector lives on the loop for the two output-prompt
         // answers (cast-owner-output task 3.2). Direct callers that bypass the
         // loop have no swap machine, owner-action path, or connector to
         // consult.
-        CtrlCmd::SwapPrepared => log_swap_prepared_outside_loop(),
+        CtrlCmd::SwapPrepared => log_retired_swap_prepared(),
         CtrlCmd::RunOwnerAction(_) => log_owner_action_outside_loop(),
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
@@ -560,10 +559,11 @@ fn reject_stale_index_jump(ctx: &CtrlContext<'_>) {
     );
 }
 
-/// Documented no-op: the swap machine on the event loop takes `SwapPrepared`,
-/// so a direct caller that bypasses the loop has none to hand it to.
-fn log_swap_prepared_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_swap_prepared.ignored", target: "daemon", "ignoring SwapPrepared outside the event-loop swap path");
+/// Documented no-op: the Owner no longer runs a TUI Pin swap, so no Client
+/// is asked to prepare and no `SwapPrepared` reply is awaited. A Client that
+/// still sends one is ignored.
+fn log_retired_swap_prepared() {
+    tracing::debug!(name: "daemon.ctrl_swap_prepared.retired", target: "daemon", "ignoring SwapPrepared: the Owner runs no TUI Pin swap");
 }
 
 /// Documented no-op: the event loop's owner-action handler takes

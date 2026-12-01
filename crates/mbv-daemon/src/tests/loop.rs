@@ -272,7 +272,7 @@ fn connect_pinned_window(
             pinned_window: crate::ctrl::PinnedWindow::Supported,
             ..Default::default()
         },
-        None,
+        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, rx)
@@ -290,7 +290,7 @@ fn transport_toggle_panel_runs_the_hook_for_a_pinned_tui_panel() {
         false,
         false,
         crate::ctrl::PeerHelloCapabilities::default(),
-        Some(crate::ctrl::SwapSurface::Pinned),
+        true,
         crate::ctrl::CtrlConnectionRole::Client,
     );
 

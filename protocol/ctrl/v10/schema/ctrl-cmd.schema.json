@@ -670,7 +670,7 @@
       "oneOf": [
         {
           "const": "swap-panel",
-          "description": "Move the session between the pinned panel and a terminal by replacing\none Client with another; the Owner keeps playing.",
+          "description": "The Tray's Pin and Unpin: unpin an attached pinned GUI window, pin an\nunpinned one, or open a GUI window pinned when none is attached. The\nwire name predates the TUI Pin-swap removal and stays for\ncompatibility; it no longer swaps a Client.",
           "type": "string"
         },
         {

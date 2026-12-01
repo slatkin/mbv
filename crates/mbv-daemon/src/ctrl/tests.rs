@@ -9,10 +9,12 @@ fn clients() -> CtrlClients {
     )
 }
 
+/// Attaches one plain Client; `pinned_surface` is its `pinned-surface`
+/// advertisement (a TUI in a pinned panel).
 fn connect_surface(
     clients: &mut CtrlClients,
     transport: CtrlTransport,
-    surface: Option<SwapSurface>,
+    pinned_surface: bool,
 ) -> CtrlClientId {
     let (tx, _rx) = mpsc::channel();
     clients.connect_with_role(
@@ -21,58 +23,9 @@ fn connect_surface(
         false,
         false,
         PeerHelloCapabilities::default(),
-        surface,
+        pinned_surface,
         CtrlConnectionRole::Client,
     )
-}
-
-/// Contract: spec pin-swap "Pin replaces the newest unpinned Client",
-/// two-Client scenario — the Pin target is the terminal Client that
-/// attached last, and falls back to the older one when it leaves.
-#[test]
-fn pin_targets_the_newest_attached_terminal_client() {
-    let mut clients = clients();
-    let first = connect_surface(
-        &mut clients,
-        CtrlTransport::Local,
-        Some(SwapSurface::Terminal),
-    );
-    let second = connect_surface(
-        &mut clients,
-        CtrlTransport::Local,
-        Some(SwapSurface::Terminal),
-    );
-
-    assert_eq!(
-        clients.newest_swap_client(SwapSurface::Terminal),
-        Some(second)
-    );
-
-    clients.remove(second);
-
-    assert_eq!(
-        clients.newest_swap_client(SwapSurface::Terminal),
-        Some(first)
-    );
-}
-
-/// Contract: spec pin-swap "The Tray offers one Pin swap action" — only
-/// Clients attached over the local transport count as swap targets, and
-/// a TCP pinned Client never sets the shared flag.
-#[test]
-fn tcp_clients_are_never_swap_clients() {
-    let mut clients = clients();
-    connect_surface(
-        &mut clients,
-        CtrlTransport::Tcp,
-        Some(SwapSurface::Terminal),
-    );
-    connect_surface(&mut clients, CtrlTransport::Tcp, Some(SwapSurface::Pinned));
-
-    assert_eq!(clients.newest_swap_client(SwapSurface::Terminal), None);
-    assert_eq!(clients.newest_swap_client(SwapSurface::Pinned), None);
-    // Two TCP Clients never count as attached local Clients (design D1).
-    assert_eq!(clients.attached_clients.load(), AttachedClients::None);
 }
 
 /// Contract: spec owner-actions "An Owner action request is not a
@@ -88,7 +41,7 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        None,
+        false,
         CtrlConnectionRole::OwnerAction,
     );
     let (tx, _rx) = mpsc::channel();
@@ -98,7 +51,7 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        None,
+        false,
         CtrlConnectionRole::ServiceSetupAdmin,
     );
 
@@ -106,34 +59,24 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
     assert_eq!(clients.authority, AuthorityHolder::None);
 }
 
-/// Contract: spec pin-swap "The Tray offers Open while no Client is
-/// attached" — the shared state is `Pinned` while a pinned Client is
-/// attached and `None` when it leaves (the Open item shows only for
-/// `None`).
+/// Contract: GUI pin supersedes TUI pin (add-gui-pin-window D13). A TUI in a
+/// pinned panel is not a pinned attached state: the Tray's state counts only
+/// a reported pinned GUI window, so the TUI leaves the state `Unpinned`.
 #[test]
-fn pinned_state_clears_when_the_pinned_client_leaves() {
+fn a_pinned_tui_panel_does_not_set_the_attached_state_to_pinned() {
     let mut clients = clients();
-    let pinned = connect_surface(
-        &mut clients,
-        CtrlTransport::Local,
-        Some(SwapSurface::Pinned),
-    );
+    connect_surface(&mut clients, CtrlTransport::Local, true);
 
-    assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
-
-    clients.remove(pinned);
-
-    assert_eq!(clients.attached_clients.load(), AttachedClients::None);
+    assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
 }
 
 /// Contract: spec pin-swap "The Tray offers Open while no Client is
-/// attached" — a local Client with no pinned surface reports `Unpinned`
-/// (whether or not it advertises `pin-swap`), while an Owner-action-role
-/// connection alone reports `None`.
+/// attached" — a local Client with no pinned surface reports `Unpinned`,
+/// while an Owner-action-role connection alone reports `None`.
 #[test]
 fn unpinned_local_clients_report_unpinned_and_owner_action_roles_report_none() {
     let mut registry = clients();
-    connect_surface(&mut registry, CtrlTransport::Local, None);
+    connect_surface(&mut registry, CtrlTransport::Local, false);
     assert_eq!(registry.attached_clients.load(), AttachedClients::Unpinned);
 
     let mut admin_only = clients();
@@ -144,10 +87,21 @@ fn unpinned_local_clients_report_unpinned_and_owner_action_roles_report_none() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        None,
+        false,
         CtrlConnectionRole::OwnerAction,
     );
     assert_eq!(admin_only.attached_clients.load(), AttachedClients::None);
+}
+
+/// Contract: TCP connections never count as attached local Clients (design
+/// D1), and a TCP pinned-surface Client is never the toggle target.
+#[test]
+fn tcp_clients_never_count_as_attached_or_as_a_pinned_surface() {
+    let mut clients = clients();
+    connect_surface(&mut clients, CtrlTransport::Tcp, true);
+
+    assert_eq!(clients.attached_clients.load(), AttachedClients::None);
+    assert_eq!(clients.newest_pinned_surface(), None);
 }
 
 fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
@@ -161,7 +115,7 @@ fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
             pinned_window: PinnedWindow::Supported,
             ..PeerHelloCapabilities::default()
         },
-        None,
+        false,
         CtrlConnectionRole::Client,
     )
 }
@@ -174,11 +128,7 @@ fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
     let mut clients = clients();
     let window = connect_pinned_window(&mut clients);
     clients.set_pinned_window_reported(window, true);
-    connect_surface(
-        &mut clients,
-        CtrlTransport::Local,
-        Some(SwapSurface::Pinned),
-    );
+    connect_surface(&mut clients, CtrlTransport::Local, true);
     assert_eq!(
         clients.newest_pinned_surface(),
         Some(PinnedSurfaceTarget::Panel)
@@ -206,4 +156,20 @@ fn a_reported_pinned_window_sets_the_attached_state_to_pinned() {
 
     clients.set_pinned_window_reported(window, false);
     assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
+}
+
+/// Contract: spec pin-swap "The Tray offers Open while no Client is
+/// attached" — the attached state is `Pinned` while a pinned GUI window is
+/// attached, and it returns to `None` when the window leaves (the Open item
+/// shows only for `None`).
+#[test]
+fn pinned_state_clears_when_the_pinned_window_leaves() {
+    let mut clients = clients();
+    let window = connect_pinned_window(&mut clients);
+    clients.set_pinned_window_reported(window, true);
+    assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
+
+    clients.remove(window);
+
+    assert_eq!(clients.attached_clients.load(), AttachedClients::None);
 }

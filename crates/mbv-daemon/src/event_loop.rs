@@ -222,7 +222,7 @@ impl DaemonLoop {
                 EventOutcome::CONTINUE
             }
             DaemonEvent::PinSwapAdmitted { token } => {
-                self.pin_swap.on_swap_admitted(&token, &self.ctrl_clients);
+                self.pin_swap.on_admitted(&token);
                 EventOutcome::CONTINUE
             }
             DaemonEvent::LastClientGone => {

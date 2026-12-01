@@ -70,7 +70,7 @@ pub(super) fn connect_output_client_with_caps(
             emby_session_output: supports_emby_session_output,
             ..Default::default()
         },
-        None,
+        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, tx, rx)
