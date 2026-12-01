@@ -336,8 +336,8 @@ needs the `v0.5.1` tag.
   the removal. ADRs 0033 and 0044 get dated amendments. Not updated in this change: the main specs
   `tui-launch-state`, `daemon-lifecycle`, `owner-actions`, and `ctrl-protocol-conformance` still
   name the swap in some requirements. They need delta entries before sync.
-- [ ] 16.8 Gates: `make format`, `make checks`, `make test`, and `make check-code-file-lines` pass
-  after the last commit of this group.
+- [x] 16.8 Gates: `make format`, `make checks`, `make test` (3750 tests), and
+  `make check-code-file-lines` pass after the last code commit of this group.
 
 ## Workflow follow-up
 
