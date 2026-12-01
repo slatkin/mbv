@@ -87,4 +87,5 @@ satisfy a geometry-scoped request.
 - `openspec/changes/archive/2026-09-16-unify-narrow-library-with-wide-browser-pane/` (the change that retired
   `NarrowLibraryBody` and `PanelListPaintPolicy::Narrow`)
 - `openspec/specs/ui-design-system/spec.md` (the render-tree boundary and role vocabulary)
-- `docs/architecture/interactive-surface-ledger.md` (surface ownership)
+- `docs/architecture/interactive-surface-ledger.md` (surface ownership; the
+  ledger moved with the TUI repository)

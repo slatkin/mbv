@@ -53,7 +53,7 @@ pub use self::app::LibraryFetchEvent;
 /// The core modules a Client reaches by their own path. The crate root
 /// re-exports them so that a Client names one crate for the whole core, and the
 /// move changes only paths (design D4c).
-pub use self::app::{config, dispatch, input, owner_link, pin};
+pub use self::app::{config, dispatch, input, open_token, owner_link};
 pub use self::app::{queue_playback_projection, state};
 
 /// The artist-artwork cache key a Client's test names when it asserts the shared
@@ -61,12 +61,9 @@ pub use self::app::{queue_playback_projection, state};
 #[cfg(any(test, feature = "test"))]
 #[doc(hidden)]
 pub use self::app::artist_artwork_cache_key;
-/// The connect, session-load, URL-open, and pinned-request overrides a
-/// dependent Client's tests install (design D4e): the core reads them, and a
-/// Client's test target enables the `test` feature to name them.
-#[cfg(any(test, feature = "test"))]
-#[doc(hidden)]
-pub use self::app::pin::{PINNED_REQUEST_OVERRIDE, PINNED_REQUEST_TEST_LOCK};
+/// The connect, session-load, and URL-open overrides a dependent Client's
+/// tests install (design D4e): the core reads them, and a Client's test target
+/// enables the `test` feature to name them.
 #[cfg(any(test, feature = "test"))]
 pub use self::app::test_seams;
 #[cfg(any(test, feature = "test"))]

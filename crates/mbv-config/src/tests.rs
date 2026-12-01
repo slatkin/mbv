@@ -10,9 +10,5 @@ mod emby_admin;
 mod gui_launch_state;
 #[cfg(test)]
 mod gui_panel_widths;
-#[cfg(test)]
-mod launch_state;
 mod paths_migration;
 mod script_source;
-#[cfg(test)]
-mod ui_state_reset;

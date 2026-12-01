@@ -11,7 +11,6 @@
 mod config {
     mod emby_admin;
     mod keybinds;
-    mod launch_state;
     mod library;
     mod named_queues;
     mod paths_env;

@@ -7,7 +7,6 @@ arch=('x86_64')
 url="https://github.com/slatkin/mbv"
 license=('MIT' 'GPL-3.0-or-later')
 depends=('mpv' 'wayland' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'fontconfig' 'vulkan-icd-loader')
-optdepends=('pinwin>=0.4.1: pinned panel support')
 makedepends=('rust' 'cargo' 'nasm' 'git' 'zig' 'wayland' 'libxkbcommon' 'fontconfig')
 provides=('mbv')
 conflicts=('mbv')
@@ -36,7 +35,6 @@ package() {
     cd "${pkgname}"
     install -Dm755 "target/release/mbv" "${pkgdir}/usr/bin/mbv"
     install -Dm755 "target/release/mbvd" "${pkgdir}/usr/bin/mbvd"
-    install -Dm755 "target/release/mbv-tui" "${pkgdir}/usr/bin/mbv-tui"
     install -Dm755 "target/release/mbv-owner" "${pkgdir}/usr/bin/mbv-owner"
     install -Dm644 "contrib/mbv.desktop" "${pkgdir}/usr/share/applications/mbv.desktop"
     install -Dm644 "assets/icon.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/mbv.svg"

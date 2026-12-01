@@ -34,11 +34,11 @@ mod core;
 pub(crate) use core::PlaybackIntentState;
 pub(crate) use core::{
     DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner, QueuePersistenceRequest, SharedQueueState,
-    TogglePanelHook, audio_only_rejection, broadcast, dispatch_slot_jump, expire_and_redispatch,
-    named_queues_state, reset_slot_jumps, settle_and_redispatch, submit_queue_slots_for_replace,
+    audio_only_rejection, broadcast, dispatch_slot_jump, expire_and_redispatch, named_queues_state,
+    reset_slot_jumps, settle_and_redispatch, submit_queue_slots_for_replace,
 };
 #[doc(inline)]
-pub use core::{DaemonPlayerHandle, DaemonRuntimeHooks, LocalOutputHooks, SwapDirection};
+pub use core::{DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks};
 mod cast;
 #[doc(inline)]
 pub use cast::{
@@ -76,7 +76,7 @@ pub(crate) use run::{StartupQueues, restored_state_at};
 #[doc(inline)]
 pub use run::{run_local_with_options, run_with_options};
 mod event_loop;
-pub(crate) use event_loop::{DaemonLoop, LoopFlow, PendingSwapToken, PinSwapState, TrayState};
+pub(crate) use event_loop::{DaemonLoop, LoopFlow, OpenLaunchState, PendingOpenToken, TrayState};
 mod audiobookshelf;
 pub(crate) use audiobookshelf::{
     apply_audiobookshelf_book_progress, apply_audiobookshelf_progress,

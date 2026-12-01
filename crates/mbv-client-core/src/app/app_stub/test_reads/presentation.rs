@@ -1,42 +1,19 @@
 //! The presentation fixtures a TUI-staying test drives (`split-tui-gui-clients`
-//! design D4b rule 5): the pinned view's width and the request it left in
-//! flight, the Home Latest launch window the markers are read against, a
-//! queued owner's transfers, and the music grouping's terminal states.
+//! design D4b rule 5): the Home Latest launch window the markers are read
+//! against, a queued owner's transfers, and the music grouping's terminal
+//! states.
 //!
 //! The tests drove those shapes by writing the fields directly; each seam
-//! here names the fixture instead — a pinned view in one width, a launch
-//! window opened an interval before the launch, a level whose fill already
-//! landed — so those tests keep their claims and reach no field.
+//! here names the fixture instead — a launch window opened an interval before
+//! the launch, a level whose fill already landed — so those tests keep their
+//! claims and reach no field.
 
 use std::time::{Duration, Instant};
 
 use super::super::App;
 use mbv_queue::FeedEntry;
-use mbv_ui_model::settings::PinnedWidth;
 
 impl App {
-    /// Hold `width` as the pinned view's width, as the size setting that asked
-    /// for it leaves both ends of the toggle.
-    #[cfg(any(test, feature = "test"))]
-    pub fn seed_pinned_width_for_test(&mut self, width: PinnedWidth) {
-        self.pinned_width = width;
-    }
-
-    /// The pinned view's width.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn pinned_width_for_test(&self) -> PinnedWidth {
-        self.pinned_width
-    }
-
-    /// Whether a Pinned request is in flight: the one-in-flight rule the
-    /// toggle's second press observes.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn pinned_request_pending_for_test(&self) -> bool {
-        self.pinned_request_pending.is_some()
-    }
-
     /// Take the launched GUI Client core's capability gate into this `App`, as the
     /// GUI Client builds it from its launch location.
     #[cfg(any(test, feature = "test"))]
@@ -60,86 +37,11 @@ impl App {
         self.pending_overlay.as_ref()
     }
 
-    /// Run the pinned-view toggle through the production dispatch, as the
-    /// keyboard's pinned key does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn pinned_view_toggle_for_test(&mut self) {
-        self.pinned_view_toggle();
-    }
-
-    /// Apply `width` with `applied`'s answer through the production
-    /// pinned-view application, as the pin worker's outcome does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn apply_pinned_view_for_test(&mut self, width: PinnedWidth, applied: Result<(), String>) {
-        self.apply_pinned_view(width, applied);
-    }
-
-    /// Run the play-collapse step through the production dispatch, as the
+    /// Run the user-play epoch step through the production dispatch, as the
     /// play tail does after an accepted play.
     #[cfg(any(test, feature = "test"))]
-    pub fn collapse_pinned_view_after_play_for_test(&mut self) {
-        self.collapse_pinned_view_after_play();
-    }
-
-    /// Drain one pinned-worker outcome through the production pump, as the
-    /// tick's pinned drain does.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn drain_pinned_requests_for_test(&mut self) -> bool {
-        self.drain_pinned_requests()
-    }
-
-    /// Clear the pinned-request seam's recorded requests, so a test reads only
-    /// what its own step recorded.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the seam's lock is poisoned.
-    #[cfg(any(test, feature = "test"))]
-    pub fn clear_pinned_requests_for_test(&mut self) {
-        crate::app::pin::PINNED_REQUESTS
-            .lock()
-            .expect("the pinned-request seam lock holds")
-            .clear();
-    }
-
-    /// How many pinned requests the seam recorded since the last clear.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the seam's lock is poisoned.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn pinned_request_count_for_test(&self) -> usize {
-        crate::app::pin::PINNED_REQUESTS
-            .lock()
-            .expect("the pinned-request seam lock holds")
-            .len()
-    }
-
-    /// Whether the seam recorded exactly one `Width` request for `width`: the
-    /// one request a pinned collapse step sends.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the seam's lock is poisoned.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn pinned_requests_are_one_width_for_test(&self, width: PinnedWidth) -> bool {
-        matches!(
-            crate::app::pin::PINNED_REQUESTS
-                .lock()
-                .expect("the pinned-request seam lock holds")
-                .as_slice(),
-            [crate::app::pin::PinnedSettingRequest::Width(requested)] if *requested == width
-        )
-    }
-
-    /// Record `width` as the applied pinned width through the production
-    /// path, as the worker's outcome does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn note_pinned_width_applied_for_test(&mut self, width: PinnedWidth) {
-        self.note_pinned_width_applied(width);
+    pub fn advance_user_play_epoch_for_test(&mut self) {
+        self.advance_user_play_epoch();
     }
 
     /// Focus the queue's initial item through the production path, as a

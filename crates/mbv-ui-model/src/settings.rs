@@ -45,8 +45,6 @@ pub enum SettingKey {
     Keys,
     Panel,
     PanelSide,
-    PanelWidth,
-    PanelWidthExpanded,
     PanelReserve,
     PanelGutterTop,
     PanelGutterBottom,
@@ -99,8 +97,6 @@ impl SettingKey {
             K::Keys => "keys",
             K::Panel => "panel",
             K::PanelSide => "panelSide",
-            K::PanelWidth => "panelWidth",
-            K::PanelWidthExpanded => "panelWidthExpanded",
             K::PanelReserve => "panelReserve",
             K::PanelGutterTop => "panelGutterTop",
             K::PanelGutterBottom => "panelGutterBottom",
@@ -151,8 +147,6 @@ impl SettingKey {
             "keys" => K::Keys,
             "panel" => K::Panel,
             "panelSide" => K::PanelSide,
-            "panelWidth" => K::PanelWidth,
-            "panelWidthExpanded" => K::PanelWidthExpanded,
             "panelReserve" => K::PanelReserve,
             "panelGutterTop" => K::PanelGutterTop,
             "panelGutterBottom" => K::PanelGutterBottom,
@@ -213,14 +207,9 @@ impl SettingKey {
     pub fn scope(self) -> SettingScope {
         use SettingKey as K;
         match self {
-            // The pinned-panel width rows and the navigation entry that opens
-            // the Panel page stay terminal-only: the GUI window paints no
-            // terminal panel width.
-            K::Panel
-            | K::PanelWidth
-            | K::PanelWidthExpanded
-            | K::ImageProtocol
-            | K::MouseSupport => SettingScope::TuiOnly,
+            // The navigation entry that opens the Panel page stays
+            // terminal-only.
+            K::Panel | K::ImageProtocol | K::MouseSupport => SettingScope::TuiOnly,
             // No Client acts on it: the row sets a flag nothing reads. A
             // separate bug owns the fix or removal.
             K::LogOut => SettingScope::Inert,
@@ -396,12 +385,10 @@ pub use self::presentation::{
     fmt_library_routes, setting_flag, setting_kind, setting_label, setting_value,
 };
 
-/// The Panel destination's eleven value rows, in paint and cursor order,
+/// The Panel destination's nine value rows, in paint and cursor order,
 /// including the accent rows.
-pub const PANEL_SETTING_KEYS: [SettingKey; 11] = [
+pub const PANEL_SETTING_KEYS: [SettingKey; 9] = [
     SettingKey::PanelSide,
-    SettingKey::PanelWidth,
-    SettingKey::PanelWidthExpanded,
     SettingKey::PanelReserve,
     SettingKey::PanelGutterTop,
     SettingKey::PanelGutterBottom,
@@ -445,67 +432,6 @@ pub fn is_panel_accent_row(key: SettingKey) -> bool {
         key,
         SettingKey::PanelAccent | SettingKey::PanelAccentColor | SettingKey::PanelAccentWidth
     )
-}
-
-/// Which of the two saved widths the running panel shows. The
-/// active width is runtime state on `App`; it is never persisted, so every
-/// pinned launch starts collapsed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum PinnedWidth {
-    #[default]
-    Collapsed,
-    Expanded,
-}
-
-impl PinnedWidth {
-    /// The other width.
-    #[must_use]
-    pub fn toggled(self) -> Self {
-        match self {
-            Self::Collapsed => Self::Expanded,
-            Self::Expanded => Self::Collapsed,
-        }
-    }
-}
-
-/// Which pinned width the edited Panel row belongs to, or `None` for a row
-/// that validates at the caller's current width: `Width` validates
-/// `width`, and `Expanded width` validates `width_expanded`.
-#[must_use]
-pub fn panel_row_edited_width(key: SettingKey) -> Option<PinnedWidth> {
-    match key {
-        SettingKey::PanelWidth => Some(PinnedWidth::Collapsed),
-        SettingKey::PanelWidthExpanded => Some(PinnedWidth::Expanded),
-        _ => None,
-    }
-}
-
-/// A Panel width row's step in logical pixels. The component
-/// sends ±1, or ±10 while Shift is held, so a width row moves by 10 pixels
-/// and by 100 with Shift.
-const PANEL_WIDTH_STEP: i32 = 10;
-
-/// The base step of one Panel stepper row in its own unit: a
-/// width row steps by 10 logical pixels, every other row by 1 (gutter rows
-/// keep 1, or 10 with Shift). The interaction's own multiplier still applies
-/// on top, so a width row moves 100 pixels when Shift is held.
-fn panel_row_step(key: SettingKey) -> i32 {
-    match key {
-        SettingKey::PanelWidth | SettingKey::PanelWidthExpanded => PANEL_WIDTH_STEP,
-        _ => 1,
-    }
-}
-
-/// Step a panel width in logical pixels by `delta`, clamped to
-/// `PANEL_WIDTH_MIN..=u16::MAX` (a step past `u16::MAX` fails `try_from` and
-/// saturates at the top).
-fn stepped_width(width: u16, delta: i32) -> u16 {
-    u16::try_from(
-        i32::from(width)
-            .saturating_add(delta)
-            .max(i32::from(mbv_config::PANEL_WIDTH_MIN)),
-    )
-    .unwrap_or(u16::MAX)
 }
 
 /// Step the accent stroke's width by `delta`, clamped to `1..=65535`.
@@ -556,9 +482,8 @@ fn next_accent_color(
 }
 
 /// Apply one Panel-row interaction: `Side` toggles
-/// left/right, and each numeric row steps by `delta` times its base step
-/// (`panel_row_step`) clamped to its Rust range. `delta` is already scaled
-/// to ±1/±10 by the caller for Shift. `None` for any key that is not a Panel
+/// left/right, and each numeric row steps by `delta` clamped to its Rust
+/// range. `delta` is already scaled to ±1/±10 by the caller for Shift. `None` for any key that is not a Panel
 /// value row. `accent_custom` is the colour the shell holds from
 /// [`accent_color_outside_cycle`]; it joins the `Accent color` cycle.
 #[must_use]
@@ -570,7 +495,6 @@ pub fn changed_panel_config(
 ) -> Option<mbv_config::PanelConfig> {
     use mbv_config::PanelSide;
 
-    let delta = delta.saturating_mul(panel_row_step(key));
     let mut next = panel;
     match key {
         SettingKey::PanelSide => {
@@ -578,10 +502,6 @@ pub fn changed_panel_config(
                 PanelSide::Left => PanelSide::Right,
                 PanelSide::Right => PanelSide::Left,
             };
-        }
-        SettingKey::PanelWidth => next.width = stepped_width(next.width, delta),
-        SettingKey::PanelWidthExpanded => {
-            next.width_expanded = stepped_width(next.width_expanded, delta);
         }
         SettingKey::PanelGutterTop => next.gutter_top = next.gutter_top.saturating_add(delta),
         SettingKey::PanelGutterBottom => {

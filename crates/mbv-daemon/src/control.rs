@@ -436,7 +436,6 @@ fn dispatch_ctrl_command(
         // answers (cast-owner-output task 3.2). Direct callers that bypass the
         // loop have no swap machine, owner-action path, or connector to
         // consult.
-        CtrlCmd::SwapPrepared => log_retired_swap_prepared(),
         CtrlCmd::RunOwnerAction(_) => log_owner_action_outside_loop(),
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
@@ -557,13 +556,6 @@ fn reject_stale_index_jump(ctx: &CtrlContext<'_>) {
                 .to_string(),
         ),
     );
-}
-
-/// Documented no-op: the Owner no longer runs a TUI Pin swap, so no Client
-/// is asked to prepare and no `SwapPrepared` reply is awaited. A Client that
-/// still sends one is ignored.
-fn log_retired_swap_prepared() {
-    tracing::debug!(name: "daemon.ctrl_swap_prepared.retired", target: "daemon", "ignoring SwapPrepared: the Owner runs no TUI Pin swap");
 }
 
 /// Documented no-op: the event loop's owner-action handler takes

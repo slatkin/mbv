@@ -435,14 +435,6 @@ impl App {
         self.images.image(key)
     }
 
-    /// Whether launch restoration has settled: the shell reads it before it
-    /// decides whether a settled destination still owns the snapshot.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn launch_restore_settled_for_test(&self) -> bool {
-        self.launch_restore == crate::app::state::app_struct::LaunchRestore::Done
-    }
-
     /// The Emby client the ready runtime holds, for a Client's own test that
     /// drives a mocked transport: `None` while no client is cached.
     ///
@@ -611,31 +603,6 @@ impl App {
     #[must_use]
     pub fn prefix_armed(&self) -> bool {
         self.prefix_armed
-    }
-
-    /// The launch snapshot a settled tab still owes, while `tab` is the tab it
-    /// settled on. A snapshot that settled on another tab is stale: it is
-    /// cleared here and `None` comes back, so a launch never restores onto a tab
-    /// the user moved on to.
-    #[must_use]
-    pub fn settled_launch_state_for(
-        &mut self,
-        tab: mbv_ui_model::tab_selection::TabSelection,
-    ) -> Option<mbv_config::TuiLaunchState> {
-        let settled_tab = match &self.launch_restore {
-            crate::app::state::app_struct::LaunchRestore::TabSettled { tab, .. } => *tab,
-            _ => return None,
-        };
-        if settled_tab != tab {
-            self.launch_restore = crate::app::state::app_struct::LaunchRestore::Done;
-            return None;
-        }
-        match &self.launch_restore {
-            crate::app::state::app_struct::LaunchRestore::TabSettled { state, .. } => {
-                Some(state.clone())
-            }
-            _ => None,
-        }
     }
 
     /// The overlay request the core raised and the Client has not mounted yet.

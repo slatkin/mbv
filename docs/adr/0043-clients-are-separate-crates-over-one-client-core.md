@@ -184,4 +184,6 @@ build.
   [ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) keeps the
   GUI's renderer in the same process as its core thread, and
   [ADR 0042](0042-the-client-core-names-no-client.md) keeps the core free of
-  Client names.
+  Client names, and
+  [ADR 0046](0046-the-tui-client-lives-in-its-own-repository.md) parks the
+  TUI Client in its own repository.

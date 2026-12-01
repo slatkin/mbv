@@ -92,6 +92,28 @@ fn app_with_emby_client(http: &MockHttp) -> App {
     app
 }
 
+/// Script the library catalog that a Refresh reads first. `refresh_library_catalog`
+/// fetches it on the test thread before the destination's own refetch, so an
+/// unscripted request would block the test (the mock stalls it for an hour). The
+/// answer names the `(id, name, collection type)` libraries the fixture pushed, in
+/// the same order, so the rebuild keeps every tab and its index. The Continue
+/// Watching half is answered empty.
+fn script_library_catalog(http: &MockHttp, libraries: &[(&str, &str, &str)]) {
+    let folders: Vec<serde_json::Value> = libraries
+        .iter()
+        .map(|(id, name, collection_type)| {
+            serde_json::json!({"ItemId": id, "Name": name, "CollectionType": collection_type})
+        })
+        .collect();
+    http.respond_when(
+        "/Library/VirtualFolders",
+        200,
+        &serde_json::Value::Array(folders).to_string(),
+    );
+    http.respond_when("/Views", 200, r#"{"Items":[]}"#);
+    http.respond_when("/Items/Resume", 200, r#"{"Items":[]}"#);
+}
+
 /// One item of `name` and `kind` with the stable id `id`.
 fn item(id: &str, name: &str, kind: &str) -> EmbyItem {
     let mut item = make_item(name, kind);
@@ -103,6 +125,7 @@ fn item(id: &str, name: &str, kind: &str) -> EmbyItem {
 /// group selected, and the group's album list landed.
 fn music_app(http: &MockHttp) -> App {
     let mut app = app_with_emby_client(http);
+    script_library_catalog(http, &[(MUSIC_ID, "Music", "music")]);
     app.seed_music_levels_for_test(&["group", "album"]);
     let mut library = make_item("Music", "CollectionFolder");
     library.id = MUSIC_ID.into();
@@ -123,6 +146,7 @@ fn music_app(http: &MockHttp) -> App {
 /// store holds one landed row.
 fn plain_emby_app(http: &MockHttp) -> App {
     let mut app = app_with_emby_client(http);
+    script_library_catalog(http, &[(MOVIES_ID, "Movies", "movies")]);
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = MOVIES_ID.into();
     library.collection_type = "movies".into();
@@ -137,6 +161,14 @@ fn plain_emby_app(http: &MockHttp) -> App {
 /// An aggregate Movies destination over three member libraries, at index 0.
 fn aggregate_movies_app(http: &MockHttp) -> App {
     let mut app = app_with_emby_client(http);
+    script_library_catalog(
+        http,
+        &[
+            (MOVIES_ID, "Movies", "movies"),
+            (MOVIES_B_ID, "Movies B", "movies"),
+            (MOVIES_C_ID, "Movies C", "movies"),
+        ],
+    );
     for (id, name) in [
         (MOVIES_ID, "Movies"),
         (MOVIES_B_ID, "Movies B"),
@@ -156,6 +188,10 @@ fn aggregate_movies_app(http: &MockHttp) -> App {
 /// An aggregate Shows destination over two member libraries, at index 0.
 fn aggregate_shows_app(http: &MockHttp) -> App {
     let mut app = app_with_emby_client(http);
+    script_library_catalog(
+        http,
+        &[(TV_ID, "Shows", "tvshows"), (TV_B_ID, "Shows B", "tvshows")],
+    );
     for (id, name) in [(TV_ID, "Shows"), (TV_B_ID, "Shows B")] {
         let mut library = make_item(name, "CollectionFolder");
         library.id = id.into();
@@ -183,6 +219,7 @@ fn check_member(app: &mut App, library_id: &str) {
 /// finds it.
 fn shows_app(http: &MockHttp) -> App {
     let mut app = app_with_emby_client(http);
+    script_library_catalog(http, &[(TV_ID, "Shows", "tvshows")]);
     let mut library = make_item("Shows", "CollectionFolder");
     library.id = TV_ID.into();
     library.collection_type = "tvshows".into();

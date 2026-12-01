@@ -30,8 +30,7 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 const MOCK_REFUSAL: &str = "the mock refusal text";
 
 /// The still-shutting-down text, as the wait's deadline answers.
-const STILL_SHUTTING_DOWN: &str =
-    "the local owner is still shutting down; use `mbv -q` to stop it.";
+const STILL_SHUTTING_DOWN: &str = "the local owner is still shutting down; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.";
 
 /// The attach outcome a case injects, as the campaign's steps report it.
 #[derive(Debug, Clone, Copy)]

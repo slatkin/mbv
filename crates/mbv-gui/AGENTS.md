@@ -2,8 +2,8 @@
 
 `crates/mbv-gui/` is the GUI Client: the `mbv` program, a Dioxus Native
 window rendered by Blitz in the same process as its core thread (ADR 0039).
-It links `mbv-client-core` for the shared state and rules, and it never links
-`mbv-tui`. Read the root `AGENTS.md` first for the workspace, the shared core,
+It links `mbv-client-core` for the shared state and rules. Read the root
+`AGENTS.md` first for the workspace, the shared core,
 the coding standards, and the test rules. This guide holds what applies to the
 GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
 
@@ -41,7 +41,7 @@ GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
 The GUI Client is a workspace member outside `default-members`: the default
 `cargo build` and nextest runs skip it, while `--workspace` clippy and fmt
 cover it. The package is `mbv-gui`; its program is `mbv`. `make run` builds
-`mbv`, `mbv-tui`, and `mbv-owner` together before it starts the window,
+`mbv` and `mbv-owner` together before it starts the window,
 because the GUI starts its Owner from the sibling `mbv-owner` program and the
 handshake refuses an Owner with a different build id.
 
@@ -60,13 +60,14 @@ handshake refuses an Owner with a different build id.
   open menu. Never reimplement a core interaction rule here, and never hold a
   second copy of a value the core owns.
 - A surface the GUI does not present stays absent: no stub, no placeholder.
-  The design canvas is the reference, not the TUI.
+  The design canvas is the reference.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
   cache, and the bundled fonts load through the window's net provider. Artwork
   bytes never cross the channel.
-- Startup order (`add-gui-pin-window` D4) in `main.rs`: `--toggle` runs before
-  everything, because it must work with no window and no configuration loaded
-  (it runs the Owner's `TogglePanel` action and exits). A normal launch then
+- Startup order (`add-gui-pin-window` D4) in `main.rs`: an Owner-action flag
+  (`--toggle`, `--swap-panel`, `--open`) runs before everything, because it
+  must work with no window and no configuration loaded (it runs the Owner's
+  action through `run_local_owner_action` and exits). A normal launch then
   claims the swap token, init `applog`, loads the launch state, widths, and
   `[panel]` into the `PinStart` startup pin context, then starts
   `pinwin::embed::Host` when `WAYLAND_DISPLAY` is set. A failed start
@@ -111,7 +112,7 @@ handshake refuses an Owner with a different build id.
   presentation bucket the keybind registry carries; the routing gate is the
   core's `KeyPolicyGate`.
 - Every action a pointer can reach keeps a key chord (the `gui-client` spec).
-  A control whose TUI target the GUI has not ported is a documented no-op,
+  A control whose core target the GUI has not ported is a documented no-op,
   never a wildcard.
 - Dioxus handlers that send `GuiPointerAct { target: RegionTarget, gesture }` are
   the only pointer input path. A component's handler sends the target it painted;
@@ -145,8 +146,7 @@ handshake refuses an Owner with a different build id.
   Blitz does not paint `text-overflow`, so a box that can overflow uses
   `Truncate`. Never use `:has()`: one invalid selector drops its whole
   selector list.
-- The crate's log goes to `mbv-gui.log` in the mbv state directory, not the
-  TUI's `mbv.log`.
+- The crate's log goes to `mbv-gui.log` in the mbv state directory.
 
 ## Tests
 

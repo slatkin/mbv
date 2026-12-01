@@ -7,14 +7,6 @@ use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Save the launch snapshot the shell supplied at teardown. The failure is
-/// logged and never blocks the exit.
-pub fn save_launch_state(launch_state: &mbv_config::TuiLaunchState) {
-    if let Err(error) = mbv_config::save_tui_launch_state(launch_state) {
-        tracing::warn!(name: "launch_state.save.failed", target: "launch_state", error = %error, "TUI launch state save failed");
-    }
-}
-
 fn join_visualizer_capture(handle: Option<JoinHandle<()>>) {
     if let Some(handle) = handle {
         mbv_visualizer::join_worker(handle);
@@ -54,8 +46,8 @@ impl App {
     /// lifetime policy applies — a coordinated shutdown request to this
     /// machine's local daemon when Stay Alive is off, read at this boundary.
     ///
-    /// The quit timeout is this `App`'s configured `quit_timeout_secs`. The
-    /// TUI shell saves its launch snapshot before this call. A failed shutdown
+    /// The quit timeout is this `App`'s configured `quit_timeout_secs`. A
+    /// failed shutdown
     /// request sets the
     /// post-terminal message the TUI prints after its terminal is restored; a
     /// terminal-less Client drops it with the `App`, and the
@@ -137,7 +129,7 @@ impl App {
         join_visualizer_capture(visualizer_handle);
         // After a failed shutdown request (Rejected, Disconnected,
         // TimedOut, or failure to connect Local), set a post-terminal message
-        // that the local daemon may still be running and names `mbv -q`.
+        // that the local daemon may still be running and names the stop paths (Tray's Quit item, `mbv-owner`).
         if should_request_shutdown && let Some(response) = shutdown_response {
             self.record_shutdown_failure(Some(response));
         }
@@ -243,7 +235,7 @@ impl App {
 
     /// After a failed shutdown request (Rejected, Disconnected, `TimedOut`,
     /// Unsupported, or no response at all), set a post-terminal message that
-    /// the local daemon may still be running and names `mbv -q`.
+    /// the local daemon may still be running and names the stop paths (Tray's Quit item, `mbv-owner`).
     fn record_shutdown_failure(&mut self, response: Option<mbv_remote_player::ShutdownResponse>) {
         use mbv_remote_player::ShutdownResponse;
         let Some(response) = response else {
@@ -263,7 +255,7 @@ impl App {
     fn record_shutdown_no_response(&mut self) {
         tracing::warn!(name: "daemon_shutdown.request.failed", target: "daemon_shutdown", reason = "no_response", "failed to invoke shutdown request via Local connection");
         self.pending_exit_message = Some(
-            "Local daemon may still be running (failed to connect). Use `mbv -q` to stop it."
+            "Local daemon may still be running (failed to connect). Stop the Owner with the Tray's Quit item, or end the `mbv-owner` process."
                 .to_string(),
         );
     }
@@ -275,28 +267,28 @@ impl App {
     fn record_shutdown_rejected(&mut self, reason: &str) {
         tracing::warn!(name: "daemon_shutdown.request.rejected", target: "daemon_shutdown", reason = %reason, "daemon rejected shutdown request");
         self.pending_exit_message = Some(format!(
-            "Local daemon may still be running (shutdown rejected: {reason}). Use `mbv -q` to stop it."
+            "Local daemon may still be running (shutdown rejected: {reason}). Stop the Owner with the Tray's Quit item, or end the `mbv-owner` process."
         ));
     }
 
     fn record_shutdown_disconnected(&mut self) {
         tracing::warn!(name: "daemon_shutdown.request.disconnected", target: "daemon_shutdown", "daemon disconnected before responding to shutdown request");
         self.pending_exit_message = Some(
-            "Local daemon may still be running (disconnected before responding). Use `mbv -q` to stop it.".to_string(),
+            "Local daemon may still be running (disconnected before responding). Stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.".to_string(),
         );
     }
 
     fn record_shutdown_timed_out(&mut self) {
         tracing::warn!(name: "daemon_shutdown.request.timed_out", target: "daemon_shutdown", "daemon shutdown request timed out");
         self.pending_exit_message = Some(
-            "Local daemon may still be running (did not respond within timeout). Use `mbv -q` to stop it.".to_string(),
+            "Local daemon may still be running (did not respond within timeout). Stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.".to_string(),
         );
     }
 
     fn record_shutdown_unsupported(&mut self) {
         tracing::warn!(name: "daemon_shutdown.request.unsupported", target: "daemon_shutdown", "peer daemon does not support lifecycle shutdown");
         self.pending_exit_message = Some(
-            "Local daemon is an older version and cannot be stopped remotely. Use `mbv -q` to stop it.".to_string(),
+            "Local daemon is an older version and cannot be stopped remotely. Stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.".to_string(),
         );
     }
 }

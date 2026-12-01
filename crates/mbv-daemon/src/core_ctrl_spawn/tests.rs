@@ -14,7 +14,6 @@ fn classified_hello(named_queues: bool) -> HelloClassification {
             ..Default::default()
         },
         role: CtrlConnectionRole::Client,
-        pinned_surface: false,
         swap_token: None,
     }
 }
@@ -92,7 +91,7 @@ fn registry_with_driver() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {
     let mut clients = CtrlClients::new(
         merged_tx,
         Arc::new(mbv_ctrl::AttachedClientsCell::default()),
-        Arc::new(crate::PendingSwapToken::default()),
+        Arc::new(crate::PendingOpenToken::default()),
     );
     let (client_tx, client_rx) = mpsc::channel::<CtrlOutbound>();
     clients.connect_with_role(
@@ -101,7 +100,6 @@ fn registry_with_driver() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {
         false,
         false,
         crate::ctrl::PeerHelloCapabilities::default(),
-        false,
         CtrlConnectionRole::Client,
     );
     (clients, client_rx)
@@ -114,7 +112,7 @@ fn registry_with_driver() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {
 #[test]
 fn matching_swap_token_is_admitted_despite_exclusive_owner() {
     let (clients, _client_rx) = registry_with_driver();
-    clients.pending_swap().publish("token-1".to_string());
+    clients.pending_open().publish("token-1".to_string());
     let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
 
     let outcome = send_admission_refusal(
@@ -127,7 +125,7 @@ fn matching_swap_token_is_admitted_despite_exclusive_owner() {
         &ev_tx,
     );
 
-    assert!(matches!(outcome, AdmissionOutcome::AdmittedReplacement(_)));
+    assert!(matches!(outcome, AdmissionOutcome::AdmittedOpen(_)));
     assert!(ev_rx.try_recv().is_err());
 }
 
@@ -137,7 +135,7 @@ fn matching_swap_token_is_admitted_despite_exclusive_owner() {
 #[test]
 fn a_swap_token_is_spent_on_first_use() {
     let (clients, _client_rx) = registry_with_driver();
-    clients.pending_swap().publish("token-1".to_string());
+    clients.pending_open().publish("token-1".to_string());
     let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
 
     let first = send_admission_refusal(
@@ -159,7 +157,7 @@ fn a_swap_token_is_spent_on_first_use() {
         &ev_tx,
     );
 
-    assert!(matches!(first, AdmissionOutcome::AdmittedReplacement(_)));
+    assert!(matches!(first, AdmissionOutcome::AdmittedOpen(_)));
     assert!(matches!(second, AdmissionOutcome::Refused));
     // The second Hello was refused with the exclusive-owner reason.
     ev_rx.try_recv().unwrap();
@@ -172,7 +170,7 @@ fn a_swap_token_is_spent_on_first_use() {
 #[test]
 fn the_swap_token_is_consumed_when_stay_alive_admits_normally() {
     let (clients, _client_rx) = registry_with_driver();
-    clients.pending_swap().publish("token-1".to_string());
+    clients.pending_open().publish("token-1".to_string());
     let (ev_tx, _ev_rx) = mpsc::channel::<CtrlOutbound>();
 
     let outcome = send_admission_refusal(
@@ -185,9 +183,9 @@ fn the_swap_token_is_consumed_when_stay_alive_admits_normally() {
         &ev_tx,
     );
 
-    assert!(matches!(outcome, AdmissionOutcome::AdmittedReplacement(_)));
+    assert!(matches!(outcome, AdmissionOutcome::AdmittedOpen(_)));
     assert!(
-        !clients.pending_swap().take_matching(Some("token-1")),
+        !clients.pending_open().take_matching(Some("token-1")),
         "the first Hello spent the token"
     );
 }
@@ -198,7 +196,7 @@ fn the_swap_token_is_consumed_when_stay_alive_admits_normally() {
 fn shutting_down_refusal_wins_over_the_swap_token() {
     let (mut clients, _client_rx) = registry_with_driver();
     clients.shutting_down = true;
-    clients.pending_swap().publish("token-1".to_string());
+    clients.pending_open().publish("token-1".to_string());
     let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
 
     let outcome = send_admission_refusal(
@@ -215,5 +213,5 @@ fn shutting_down_refusal_wins_over_the_swap_token() {
     // The shutting-down refusal event was sent to the Hello.
     ev_rx.try_recv().unwrap();
     // The token stays pending: a refused Hello does not spend it.
-    assert!(clients.pending_swap().take_matching(Some("token-1")));
+    assert!(clients.pending_open().take_matching(Some("token-1")));
 }

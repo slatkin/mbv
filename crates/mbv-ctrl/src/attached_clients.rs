@@ -24,9 +24,6 @@ pub enum PinnedSurfaceState {
     /// No pinned surface is attached: the Tray offers no Show/Hide item.
     #[default]
     None,
-    /// A pinned TUI panel is attached. The Owner keeps no hidden fact for it,
-    /// so the item reads Show/Hide.
-    Panel,
     /// A pinned GUI window is attached and shown: the item reads Hide.
     WindowShown,
     /// A pinned GUI window is attached and hidden: the item reads Show.
@@ -38,10 +35,9 @@ pub enum PinnedSurfaceState {
 /// from another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AttachedSnapshot {
-    /// The attached-Clients kind the Tray's Pin swap label reads.
+    /// The attached-Clients kind the Tray's Pin/Unpin label reads.
     pub attached: AttachedClients,
-    /// The pinned surface the Tray's Show/Hide item reads. A pinned TUI panel
-    /// counts here but not in `attached`, so the Pin label never changes for it.
+    /// The pinned surface the Tray's Show/Hide item reads.
     pub pinned_surface: PinnedSurfaceState,
 }
 
@@ -131,7 +127,8 @@ mod tests {
     #[test]
     fn a_reader_never_sees_a_pair_no_single_publish_wrote() {
         let pinned = AttachedSnapshot::new(AttachedClients::Pinned, PinnedSurfaceState::None);
-        let unpinned = AttachedSnapshot::new(AttachedClients::Unpinned, PinnedSurfaceState::Panel);
+        let unpinned =
+            AttachedSnapshot::new(AttachedClients::Unpinned, PinnedSurfaceState::WindowHidden);
         let cell = AttachedClientsCell::default();
         cell.publish(unpinned);
 

@@ -36,12 +36,13 @@ show_systray_icon = true
 # rotation_interval_secs = 10
 
 [panel]
-# Layout of the pinned panel used by `mbv --pin` (also editable in F2's Panel
-# page). side is "left" or "right"; width and width_expanded are logical
-# pixels; the four gutters are logical pixels and may be negative.
-side           = "left"
-width          = 400
-width_expanded = 1100
+# Layout of the pinned window (`mbv --pin`), also editable in the Settings
+# Panel page. side is "left" or "right"; the four gutters are logical pixels
+# and may be negative. The window's width follows the dragged column widths,
+# so there is no width key here. reserve pushes the tiled windows aside for
+# the collapsed window's strip; false makes the window cover them instead.
+side          = "left"
+reserve       = true
 gutter_top    = 0
 gutter_bottom = 0
 gutter_left   = 0
@@ -51,15 +52,3 @@ gutter_right  = 0
 accent        = true
 accent_color  = "#dabc7f"
 accent_width  = 1
-# Terminal emulator argv prefix that hosts mbv in the pinned panel. It must
-# open its window in the process pinwin starts, so it is separate from the
-# Unpin `terminal` prefix below. When unset, mbv uses `$TERMINAL -e`.
-# pin_terminal = ["ghostty", "--gtk-single-instance=false", "-e"]
-# Terminal emulator argv prefix used when the Owner process swaps the pinned
-# panel for a terminal Client (Unpin). The Owner appends `mbv` and runs the
-# argv, for example `terminal = ["wezterm", "start", "--"]`. When unset,
-# the Owner uses `$TERMINAL -e` followed by `mbv`; there is no other
-# fallback. `$TERMINAL` is read from the environment of the TUI that started
-# the Owner process, so with Stay-alive on a long-lived Owner can keep an
-# old value: set this key for the reliable path.
-# terminal = ["wezterm", "start", "--"]

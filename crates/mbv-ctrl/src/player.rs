@@ -385,11 +385,6 @@ pub enum PlayerEvent {
     /// mirror to become stale. The detail describes what was detected. The UI
     /// shows this as a warning toast.
     QueueDesynced(String),
-    /// Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire
-    /// name stays decodable until the protocol version bump.
-    SwapPrepare,
-    /// Retired, as `SwapPrepare`.
-    SwapQuit,
     /// Emitted by `RemotePlayer` when the daemon sends redacted Audiobookshelf
     /// progress. Dormant: delivered for a future browse-reconciliation
     /// consumer, but nothing applies it to queue or browse state yet.

@@ -5,17 +5,12 @@ fn clients() -> CtrlClients {
     CtrlClients::new(
         tx,
         Arc::new(AttachedClientsCell::default()),
-        Arc::new(crate::PendingSwapToken::default()),
+        Arc::new(crate::PendingOpenToken::default()),
     )
 }
 
-/// Attaches one plain Client; `pinned_surface` is its `pinned-surface`
-/// advertisement (a TUI in a pinned panel).
-fn connect_surface(
-    clients: &mut CtrlClients,
-    transport: CtrlTransport,
-    pinned_surface: bool,
-) -> CtrlClientId {
+/// Attaches one plain Client on `transport`.
+fn connect_plain_client(clients: &mut CtrlClients, transport: CtrlTransport) -> CtrlClientId {
     let (tx, _rx) = mpsc::channel();
     clients.connect_with_role(
         tx,
@@ -23,7 +18,6 @@ fn connect_surface(
         false,
         false,
         PeerHelloCapabilities::default(),
-        pinned_surface,
         CtrlConnectionRole::Client,
     )
 }
@@ -41,7 +35,6 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        false,
         CtrlConnectionRole::OwnerAction,
     );
     let (tx, _rx) = mpsc::channel();
@@ -51,43 +44,11 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        false,
         CtrlConnectionRole::ServiceSetupAdmin,
     );
 
     assert!(!clients.has_driver());
     assert_eq!(clients.authority, AuthorityHolder::None);
-}
-
-/// Contract: GUI pin supersedes TUI pin (add-gui-pin-window D13). A TUI in a
-/// pinned panel is not a pinned attached state: the Tray's state counts only
-/// a reported pinned GUI window, so the TUI leaves the state `Unpinned`.
-#[test]
-fn a_pinned_tui_panel_does_not_set_the_attached_state_to_pinned() {
-    let mut clients = clients();
-    connect_surface(&mut clients, CtrlTransport::Local, true);
-
-    assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
-}
-
-/// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the
-/// pinned-surface fact is set while a pinned TUI panel is attached, and it
-/// clears when the panel leaves. The Pin swap state stays `Unpinned`.
-#[test]
-fn a_pinned_tui_panel_sets_the_pinned_surface_fact_until_it_leaves() {
-    let mut clients = clients();
-    let panel = connect_surface(&mut clients, CtrlTransport::Local, true);
-    assert_eq!(
-        clients.attached_clients.pinned_surface(),
-        PinnedSurfaceState::Panel
-    );
-
-    clients.remove(panel);
-
-    assert_eq!(
-        clients.attached_clients.pinned_surface(),
-        PinnedSurfaceState::None
-    );
 }
 
 /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — a GUI
@@ -152,7 +113,7 @@ fn a_new_pinned_window_attaches_shown_after_a_hidden_one_leaves() {
 #[test]
 fn unpinned_local_clients_report_unpinned_and_owner_action_roles_report_none() {
     let mut registry = clients();
-    connect_surface(&mut registry, CtrlTransport::Local, false);
+    connect_plain_client(&mut registry, CtrlTransport::Local);
     assert_eq!(registry.attached_clients.load(), AttachedClients::Unpinned);
 
     let mut admin_only = clients();
@@ -163,21 +124,19 @@ fn unpinned_local_clients_report_unpinned_and_owner_action_roles_report_none() {
         false,
         false,
         PeerHelloCapabilities::default(),
-        false,
         CtrlConnectionRole::OwnerAction,
     );
     assert_eq!(admin_only.attached_clients.load(), AttachedClients::None);
 }
 
 /// Contract: TCP connections never count as attached local Clients (design
-/// D1), and a TCP pinned-surface Client is never the toggle target.
+/// D1).
 #[test]
-fn tcp_clients_never_count_as_attached_or_as_a_pinned_surface() {
+fn tcp_clients_never_count_as_attached() {
     let mut clients = clients();
-    connect_surface(&mut clients, CtrlTransport::Tcp, true);
+    connect_plain_client(&mut clients, CtrlTransport::Tcp);
 
     assert_eq!(clients.attached_clients.load(), AttachedClients::None);
-    assert_eq!(clients.newest_pinned_surface(), None);
 }
 
 fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
@@ -191,31 +150,22 @@ fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
             pinned_window: PinnedWindow::Supported,
             ..PeerHelloCapabilities::default()
         },
-        false,
         CtrlConnectionRole::Client,
     )
 }
 
-/// Contract: add-gui-pin-window D12 — the toggle reaches the newest
-/// pinned surface of either kind, so the newer of a pinned GUI window and
-/// a pinned TUI panel wins whichever attached last.
+/// Contract: add-gui-pin-window D12 — the toggle reaches the newest pinned
+/// GUI window, so the newer of two pinned windows wins.
 #[test]
-fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
+fn the_toggle_reaches_the_newest_pinned_window() {
     let mut clients = clients();
     let window = connect_pinned_window(&mut clients);
     clients.set_pinned_window_reported(window, true, false);
-    connect_surface(&mut clients, CtrlTransport::Local, true);
-    assert_eq!(
-        clients.newest_pinned_surface(),
-        Some(PinnedSurfaceTarget::Panel)
-    );
+    assert_eq!(clients.newest_pinned_surface(), Some(window));
 
     let newer_window = connect_pinned_window(&mut clients);
     clients.set_pinned_window_reported(newer_window, true, false);
-    assert_eq!(
-        clients.newest_pinned_surface(),
-        Some(PinnedSurfaceTarget::Window(newer_window))
-    );
+    assert_eq!(clients.newest_pinned_surface(), Some(newer_window));
 }
 
 /// Contract: add-gui-pin-window design D13 — a GUI window that reports pinned

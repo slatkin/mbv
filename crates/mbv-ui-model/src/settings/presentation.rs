@@ -82,8 +82,6 @@ fn setting_stepper_label(key: SettingKey) -> &'static str {
     label_for(
         key,
         &[
-            (SettingKey::PanelWidth, "Width"),
-            (SettingKey::PanelWidthExpanded, "Expanded width"),
             (SettingKey::PanelGutterTop, "Gutter top"),
             (SettingKey::PanelGutterBottom, "Gutter bottom"),
             (SettingKey::PanelGutterLeft, "Gutter left"),
@@ -171,9 +169,7 @@ pub fn setting_kind(key: SettingKey) -> SettingValueKind {
         | K::AudioLanguage
         | K::PanelSide
         | K::PanelAccentColor => V::Text,
-        K::PanelWidth
-        | K::PanelWidthExpanded
-        | K::PanelGutterTop
+        K::PanelGutterTop
         | K::PanelGutterBottom
         | K::PanelGutterLeft
         | K::PanelGutterRight
@@ -209,11 +205,7 @@ fn setting_key_value(key: SettingKey, cfg: &Config) -> Option<String> {
         SettingKey::Services => Some("Emby, Audiobookshelf, Feeds".into()),
         // Navigation-only entry: the destination row summarizes the saved
         // layout.
-        SettingKey::Panel => Some(format!(
-            "{} · {} px",
-            cfg.panel.side.as_str(),
-            cfg.panel.width
-        )),
+        SettingKey::Panel => Some(cfg.panel.side.as_str().to_string()),
         SettingKey::Keys => {
             // Live keybind summary: the configured prefix and
             // the number of actions whose router binding deviates from the
@@ -295,8 +287,6 @@ fn setting_text_value(key: SettingKey, cfg: &Config, ui: &UiConfig) -> Option<St
 
 fn setting_stepper_value(key: SettingKey, cfg: &Config) -> Option<String> {
     match key {
-        SettingKey::PanelWidth => Some(cfg.panel.width.to_string()),
-        SettingKey::PanelWidthExpanded => Some(cfg.panel.width_expanded.to_string()),
         SettingKey::PanelGutterTop => Some(cfg.panel.gutter_top.to_string()),
         SettingKey::PanelGutterBottom => Some(cfg.panel.gutter_bottom.to_string()),
         SettingKey::PanelGutterLeft => Some(cfg.panel.gutter_left.to_string()),

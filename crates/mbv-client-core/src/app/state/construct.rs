@@ -1,4 +1,3 @@
-use crate::app::state::app_struct::LaunchRestore;
 use crate::app::state::playback::HomeContent;
 use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
 use crate::app::{App, AppInit, spawn_waking_relay};
@@ -80,8 +79,6 @@ impl App {
         #[cfg(any(test, feature = "test"))]
         let test_state_dir_guard = crate::app::config::TestStateDirGuard::new_if_unset();
         let prefs = Self::load_prefs();
-        let launch_restore =
-            mbv_config::load_tui_launch_state().map_or(LaunchRestore::Done, LaunchRestore::Pending);
         let setup = crate::app::state::service_setup::ServiceSetup::new();
         // The Owner-snapshot link relays share this wake handle (design D7
         // of `extract-client-core`); `ClientCore` adopts it so a Client's
@@ -156,8 +153,6 @@ impl App {
             toasts: crate::app::state::toasts::ToastList::default(),
             left_panel_area: mbv_ui_model::geom::Rect::default(),
             single_panel: false,
-            pinned_width: mbv_ui_model::settings::PinnedWidth::default(),
-            pinned_request_pending: None,
             user_play_epoch: 0,
             accent_custom: None,
 
@@ -201,8 +196,6 @@ impl App {
                 crate::app::state::client_capabilities::ClientCapabilities::default(),
             // Mini view always starts on the queue panel; not persisted.
             mini_view_focus: PanelFocus::Queue,
-            // Always start on Home until the saved launch tab settles.
-            launch_restore,
             letter_pills: true,
             pending_navigate_tab_switch: None,
             pending_series_landing: None,
@@ -268,7 +261,6 @@ impl App {
                 .checked_sub(Duration::from_secs(1))
                 .unwrap_or_else(Instant::now),
             refocus_at: None,
-            window_focused: true,
             album_artist_cache: std::collections::HashMap::new(),
             artist_name_item_ids: std::collections::HashMap::new(),
             artist_name_lookups: std::collections::HashMap::new(),

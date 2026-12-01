@@ -145,4 +145,6 @@ capability flag — keeps every step small.
   [ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) keeps
   the GUI's renderer beside the core in one process, and
   [ADR 0040](0040-gui-key-target-follows-the-pointer.md) keeps the pointer
-  as the GUI's key target, which the neutral router entry serves.
+  as the GUI's key target, which the neutral router entry serves, and
+  [ADR 0046](0046-the-tui-client-lives-in-its-own-repository.md) moves the
+  TUI Client to its own repository.

@@ -35,7 +35,7 @@ impl App {
         if sent == QueueOpEdit::NotApplied {
             return;
         }
-        self.collapse_pinned_view_after_play();
+        self.advance_user_play_epoch();
         // The replacement started the shown owner's playback, so its mute gate
         // is the shown owner's: a resting local queue replaces and starts on the
         // local Owner, which a connected peer never mutes (design D7 of

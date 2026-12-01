@@ -63,11 +63,11 @@ fn the_setup_commands_mask_their_secret(#[case] command: GuiSettingsCommand, #[c
 }
 
 /// The `panelSet` route saves a GUI Panel row's candidate and ignores a
-/// `TuiOnly` width row (`add-gui-pin-window` design D9): a stale window's
-/// command for a terminal width changes nothing. One `#[case]` per outcome.
+/// `TuiOnly` row (`add-gui-pin-window` design D9): a stale window's command
+/// for a terminal-only row changes nothing. One `#[case]` per outcome.
 #[rstest]
 #[case::gutter_row_saves(SettingKey::PanelGutterTop, true)]
-#[case::tui_only_width_row_is_ignored(SettingKey::PanelWidth, false)]
+#[case::tui_only_row_is_ignored(SettingKey::MouseSupport, false)]
 fn panel_set_saves_only_gui_panel_rows(#[case] setting: SettingKey, #[case] saved: bool) {
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
     let config = mbv_config::PanelConfig {

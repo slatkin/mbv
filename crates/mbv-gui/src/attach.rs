@@ -43,8 +43,7 @@ const OWNER_WAIT_LIMIT: Duration = Duration::from_secs(10);
 
 /// The still-shutting-down state's text, as the TUI's run answers a wait that
 /// outlives its deadline.
-const STILL_SHUTTING_DOWN: &str =
-    "the local owner is still shutting down; use `mbv -q` to stop it.";
+const STILL_SHUTTING_DOWN: &str = "the local owner is still shutting down; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.";
 
 /// One poll of a shutting-down Owner (design D9). Production checks the
 /// campaign's deadline and then probes; the tests inject the outcome. Every

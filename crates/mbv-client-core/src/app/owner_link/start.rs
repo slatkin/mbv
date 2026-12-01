@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 use mbv_ctrl::SWAP_TOKEN_ENV;
 use mbv_desktop::launch::detach;
 
-use crate::app::pin::{PINWIN_PANEL_ENV, PINWIN_SOCKET_ENV};
-
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
@@ -35,10 +33,18 @@ pub(in crate::app) fn local_daemon_args(
 
 const DISPLAY_VARS: [&str; 3] = ["WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY"];
 
-/// The panel identity and Pin-swap variables a launching Client claims for
-/// itself at start-up. The Owner and every process it starts must not inherit
-/// them (design D9 of `3-add-owner-program`): Pin swap, Unpin, and Open launch
-/// a TUI of the Owner's own build, and that launch builds its own claim.
+/// The variable pinwin sets on a Client it runs inside a panel: the name of
+/// that panel. The Owner strips it from its own environment.
+const PINWIN_PANEL_ENV: &str = "PINWIN_PANEL";
+
+/// The variable pinwin sets beside [`PINWIN_PANEL_ENV`]: the daemon socket
+/// that serves that panel. The Owner strips it from its own environment.
+const PINWIN_SOCKET_ENV: &str = "PINWIN_SOCKET";
+
+/// The panel variables and the Open token a launching Client carries from its
+/// own start-up. The Owner and every process it starts must not inherit them
+/// (design D9 of `3-add-owner-program`): Open launch of a TUI builds its own
+/// claim.
 const CLAIMED_ENV: [&str; 3] = [PINWIN_PANEL_ENV, PINWIN_SOCKET_ENV, SWAP_TOKEN_ENV];
 
 /// The Wayland socket fd the GUI Client's pinned-window path sets while its

@@ -39,13 +39,6 @@ impl PanelSide {
     }
 }
 
-/// The pinned panel's width in logical pixels: `1..=65535`.
-pub const PANEL_WIDTH_MIN: u16 = 1;
-/// The `[panel] width` default in logical pixels.
-pub const DEFAULT_PANEL_WIDTH: u16 = 400;
-/// The `[panel] width_expanded` default in logical pixels.
-pub const DEFAULT_PANEL_WIDTH_EXPANDED: u16 = 1100;
-
 /// The `[panel] accent_color` default.
 pub const DEFAULT_PANEL_ACCENT_COLOR: PanelAccentColor = PanelAccentColor([0xda, 0xbc, 0x7f]);
 /// The `[panel] accent_width` default in pixels (`pinned-panel-focus-accent`).
@@ -76,20 +69,16 @@ impl std::fmt::Display for PanelAccentColor {
     }
 }
 
-/// The `[panel]` section: docking side, collapsed and expanded widths in
-/// logical pixels, whether the collapsed panel reserves its strip, four
-/// gutters in logical pixels (negative values are allowed), the focus accent
-/// stroke (flag, colour, width in pixels), and the pin terminal argv
-/// prefix. Every value is already validated; an out-of-range or malformed
-/// TOML value was replaced with its default while parsing.
+/// The `[panel]` section: docking side, whether the collapsed panel reserves
+/// its strip, four gutters in logical pixels (negative values are allowed),
+/// and the focus accent stroke (flag, colour, width in pixels). Every value is
+/// already validated; an out-of-range or malformed TOML value was replaced
+/// with its default while parsing. The pinned widths and the terminal argv
+/// are TUI-only, so they are not parsed here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelConfig {
     /// The edge the panel docks to.
     pub side: PanelSide,
-    /// Panel width in logical pixels (collapsed).
-    pub width: u16,
-    /// Panel width in logical pixels when expanded.
-    pub width_expanded: u16,
     /// Whether the collapsed panel reserves a strip beside it (pushes the
     /// tiled windows); `false` makes it cover them instead. The expanded
     /// width always covers. The `Reserve space` F2 row edits this.
@@ -108,21 +97,12 @@ pub struct PanelConfig {
     pub accent_color: PanelAccentColor,
     /// The focus accent stroke's width in pixels.
     pub accent_width: NonZeroU16,
-    /// Terminal emulator argv prefix that runs mbv inside the panel: `--pin`
-    /// appends the mbv exe and runs the argv. `None` when the key
-    /// is absent, empty, or malformed; callers fall back to `$TERMINAL -e`.
-    /// The panel's terminal must open its window in the process `pinwin run`
-    /// starts, which a terminal that hands the launch to a running copy does
-    /// not. Not a F2 Panel row: it is edited in `config.toml` only.
-    pub pin_terminal: Option<Vec<String>>,
 }
 
 impl Default for PanelConfig {
     fn default() -> Self {
         Self {
             side: PanelSide::Left,
-            width: DEFAULT_PANEL_WIDTH,
-            width_expanded: DEFAULT_PANEL_WIDTH_EXPANDED,
             reserve: true,
             gutter_top: 0,
             gutter_bottom: 0,
@@ -131,7 +111,6 @@ impl Default for PanelConfig {
             accent: true,
             accent_color: DEFAULT_PANEL_ACCENT_COLOR,
             accent_width: DEFAULT_PANEL_ACCENT_WIDTH,
-            pin_terminal: None,
         }
     }
 }

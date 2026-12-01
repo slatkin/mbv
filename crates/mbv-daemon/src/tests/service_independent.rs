@@ -26,9 +26,8 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         DaemonRuntimeHooks {
             on_player_ready: Box::new(|_| {}),
             on_tray_ready: Box::new(|_| None),
-            swap_command: Box::new(|_| Err(String::new())),
+            open_command: Box::new(|_| Err(String::new())),
             notify: Box::new(|_| {}),
-            toggle_panel: Box::new(|| {}),
         },
         LocalOutputHooks {
             cast_connector: local_cast_connector(),

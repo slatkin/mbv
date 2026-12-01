@@ -28,14 +28,12 @@ use std::time::Instant;
 mod fill_state;
 mod home_content;
 mod home_recently_added;
-mod launch_restore;
 mod waker;
 
 pub(in crate::app) use self::fill_state::{
     LevelFillAction, LevelFillState, MAX_ALBUM_TRACKS_CACHE, MAX_SERIES_DETAIL_CACHE,
     TvUpcomingFetchState, insert_capped,
 };
-pub(in crate::app) use self::launch_restore::LaunchRestore;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -302,8 +300,6 @@ pub struct App {
     /// gate the mini view, the hidden empty queue column, and the visualizer
     /// and visual-slot hide setters.
     pub(in crate::app) client_capabilities: ClientCapabilities,
-    /// The one startup snapshot and its tab-scoped destination re-anchor.
-    pub(in crate::app) launch_restore: LaunchRestore,
     /// Whether this Client presents the letter-range pill row. A Client that
     /// presents none (the GUI) turns it off, so no default pill, and no
     /// landing, narrows a library's list to one letter group the Client
@@ -525,17 +521,12 @@ pub struct App {
     /// the beginning rather than mid-cycle. Used by all marquee callers
     /// (mini-view "On Now", standard title row, idle feed title).
     pub(in crate::app) last_nav_at: Instant,
-    /// The instant of the most recent terminal focus report, kept alongside
-    /// `window_focused` (`note_focus_gained`/`note_focus_lost`): `Some` from
-    /// the last `FocusGained`, `None` after `FocusLost`. No production code
-    /// reads it today; test stubs set it to a past instant to model an
-    /// already-focused window.
+    /// The instant of the most recent terminal focus report
+    /// (`note_focus_gained`/`note_focus_lost`): `Some` from the last
+    /// `FocusGained`, `None` after `FocusLost`. No production code reads it
+    /// today; test stubs set it to a past instant to model an already-focused
+    /// window.
     pub(in crate::app) refocus_at: Option<Instant>,
-    /// Whether the terminal window currently holds focus, per the terminal
-    /// focus reports (`note_focus_gained`/`note_focus_lost`). Defaults to
-    /// `true`: a launch with no focus report means the window is focused,
-    /// because pinwin reports only changes.
-    pub(in crate::app) window_focused: bool,
     /// Album id to album artist, bulk-filled per level by the fetches that
     /// group views read. Uncapped on purpose: it holds one short row per album
     /// in the library, and warm-up fills every group level at startup, so the
@@ -663,18 +654,9 @@ pub struct App {
     /// position. This prevents ordinary output restarts (buffering,
     /// startup) from becoming state writes.
     pub(in crate::app) feed_seek_pending_slot: Option<mbv_queue::QueueSlotId>,
-    /// The active width of the pinned panel; never persisted, so a launch
-    /// always starts collapsed.
-    /// Whether this launch is pinned at all comes from `pin::is_pinned()`,
-    /// the panel identity claimed at start-up.
-    pub(in crate::app) pinned_width: mbv_ui_model::settings::PinnedWidth,
-    /// The one panel request whose `pinwin` child is still running. While it
-    /// is set, `x` and F2 Panel steps are ignored (design D4/D6/D7).
-    pub(in crate::app) pinned_request_pending:
-        Option<crate::app::state::pinned_request::PinnedRequestPending>,
-    /// Counts each accepted user play tail (`collapse_pinned_view_after_play`),
-    /// expanded or not. The websocket Play handler never moves it. Never
-    /// persisted (design D7 of `add-gui-pin-window`).
+    /// Counts each accepted user play tail (`advance_user_play_epoch`). The
+    /// websocket Play handler never moves it. Never persisted (design D7 of
+    /// `add-gui-pin-window`).
     pub(in crate::app) user_play_epoch: u64,
     /// The configured `Accent color` when it lay outside the row's fixed
     /// palette, held while Settings is open so cycling can return to it
@@ -707,41 +689,12 @@ impl App {
             .map_or_else(Default::default, |toast| toast.severity)
     }
 
-    /// A pinned launch's default screen is always the Queue panel, never the
-    /// Library: it overrides both saved sources of Panel focus — the persisted
-    /// `panel_focus` pref read at construct and the saved launch snapshot's
-    /// `panel_focus` that `reanchor_pending_launch_destination` re-applies —
-    /// so a Library-focused snapshot cannot land the pinned panel on the
-    /// Library column. Runs before the restore settles, so only the
-    /// `Pending` snapshot can exist here; the user can still switch focus
-    /// once the session runs, and teardown keeps saving the actual focus.
-    /// Adopt the GUI Client's launch-location rule (design D6a): the GUI's
-    /// own launch location replaces the TUI's, so this `App` starts with
-    /// `LaunchRestore::Done` and no TUI launch state moves its tab or Panel
-    /// focus. A Client that arranges its own launch calls it before its first
-    /// step; the TUI Client never does, so the TUI's launch restore does not
-    /// change.
-    pub fn skip_launch_restore(&mut self) {
-        self.launch_restore = LaunchRestore::Done;
-    }
-
     /// Declare that this Client presents no letter-range pill row. Every
     /// library list then holds its whole listing: no first-load default pill,
     /// and no navigation landing narrows the list to the landed item's letter
     /// group. The TUI Client never calls it, so its pills do not change.
     pub fn disable_letter_pills(&mut self) {
         self.letter_pills = false;
-    }
-
-    pub fn pin_launch_focus_to_queue(&mut self) {
-        // Written directly, not through `set_panel_focus`: at construct time
-        // the shell has not recorded a terminal size yet, and this rule must
-        // not depend on which branch a size-dependent setter would take.
-        self.panel_focus = PanelFocus::Queue;
-        self.focus_queue_initial_item();
-        if let LaunchRestore::Pending(state) = &mut self.launch_restore {
-            state.panel_focus = mbv_config::LaunchPanelFocus::Queue;
-        }
     }
 }
 

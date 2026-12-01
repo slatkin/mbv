@@ -6,8 +6,6 @@ use crate::{
     save_config_settings,
 };
 #[cfg(test)]
-use rstest::rstest;
-#[cfg(test)]
 use std::num::NonZeroU16;
 #[cfg(test)]
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -237,8 +235,6 @@ fn panel_values_fall_back_per_key_and_a_valid_section_round_trips() {
         r#"
 [panel]
 side = "up"
-width = 0
-width_expanded = "wide"
 gutter_top = 12
 gutter_bottom = 3000000000
 gutter_left = -5
@@ -251,11 +247,6 @@ accent_width = 0
     )
     .unwrap();
     assert_eq!(cfg.panel.side, PanelSide::Left);
-    assert_eq!(cfg.panel.width, crate::DEFAULT_PANEL_WIDTH);
-    assert_eq!(
-        cfg.panel.width_expanded,
-        crate::DEFAULT_PANEL_WIDTH_EXPANDED
-    );
     assert!(cfg.panel.reserve);
     assert_eq!(cfg.panel.gutter_top, 12);
     assert_eq!(cfg.panel.gutter_bottom, 0);
@@ -279,8 +270,6 @@ accent_width = 0
 
     let expected = PanelConfig {
         side: PanelSide::Right,
-        width: 1400,
-        width_expanded: 1700,
         reserve: false,
         gutter_top: 1,
         gutter_bottom: -2,
@@ -289,10 +278,6 @@ accent_width = 0
         accent: false,
         accent_color: PanelAccentColor([0x12, 0x34, 0x56]),
         accent_width: NonZeroU16::new(2).unwrap(),
-        pin_terminal: Some(vec![
-            "ghostty".to_string(),
-            "--gtk-single-instance=false".to_string(),
-        ]),
     };
     save_config_settings(&Config {
         panel: expected.clone(),
@@ -309,15 +294,6 @@ accent_width = 0
 
     crate::remove_test_env_var("XDG_CONFIG_HOME");
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// The pinned widths are logical pixels and accept their full `1..=65535`
-/// range.
-#[test]
-fn panel_widths_accept_the_full_logical_pixel_range() {
-    let cfg = parse_config("[panel]\nwidth = 1\nwidth_expanded = 65535\n").unwrap();
-    assert_eq!(cfg.panel.width, 1);
-    assert_eq!(cfg.panel.width_expanded, 65535);
 }
 
 /// Saving a config rewrites the `[panel]` section and drops the retired column
@@ -353,7 +329,7 @@ fn save_config_settings_drops_the_retired_panel_column_keys() {
 
 /// Contract (spec `panel-mode`, scenario "Old column keys"): `cols` and
 /// `cols_expanded` from an earlier version are ignored after one logged
-/// warning that names them, and `width` and the other keys keep their values.
+/// warning that names them, and the other keys keep their values.
 #[test]
 fn panel_old_column_keys_are_ignored() {
     let cfg = parse_config(
@@ -361,46 +337,81 @@ fn panel_old_column_keys_are_ignored() {
 [panel]
 cols = 40
 cols_expanded = 120
-width = 512
 side = "right"
 "#,
     )
     .unwrap();
-    assert_eq!(cfg.panel.width, 512);
-    assert_eq!(
-        cfg.panel.width_expanded,
-        crate::DEFAULT_PANEL_WIDTH_EXPANDED
-    );
     assert_eq!(cfg.panel.side, PanelSide::Right);
 }
 
-/// Contract: `[panel] pin_terminal` parses a
-/// non-empty array of strings into the argv prefix; an absent, empty, or
-/// otherwise malformed key gives `None` without disturbing the other
-/// `[panel]` keys.
+/// The `[panel]` keys an earlier version wrote: `width` and `width_expanded`
+/// are TUI-only, `terminal` and `pin_terminal` were retired.
 #[cfg(test)]
-#[rstest]
-#[case::set(
-    "pin_terminal = [\"foot\", \"-e\"]",
-    Some(vec!["foot".to_string(), "-e".to_string()])
-)]
-#[case::absent("", None)]
-#[case::malformed_element("pin_terminal = [\"foot\", 5]", None)]
-#[case::malformed_empty("pin_terminal = []", None)]
-fn panel_pin_terminal_parses_set_absent_and_malformed(
-    #[case] terminal_line: &str,
-    #[case] expected: Option<Vec<String>>,
-) {
-    let text = if terminal_line.is_empty() {
-        String::from("[panel]\nside = \"right\"\n")
-    } else {
-        format!("[panel]\nside = \"right\"\n{terminal_line}\n")
-    };
-    let cfg = parse_config(&text).unwrap();
-    assert_eq!(cfg.panel.pin_terminal, expected);
+const EARLIER_PANEL_KEYS: &str = "[panel]\nside = \"right\"\nwidth = 512\nwidth_expanded = 1400\nterminal = \"foot\"\npin_terminal = [\"foot\", \"-e\"]\n";
+#[cfg(test)]
+const EARLIER_PANEL_KEY_NAMES: [&str; 4] = ["width", "width_expanded", "terminal", "pin_terminal"];
+
+/// Counts the `WARN` events emitted while it is the default `tracing`
+/// subscriber, so a test can assert that a load logged none.
+#[cfg(test)]
+#[derive(Clone, Default)]
+struct WarnCounter(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+#[cfg(test)]
+impl WarnCounter {
+    fn count(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[cfg(test)]
+impl tracing::Subscriber for WarnCounter {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        if *event.metadata().level() == tracing::Level::WARN {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    fn enter(&self, _span: &tracing::span::Id) {}
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// Contract: `[panel] width`, `width_expanded`, `terminal`, and `pin_terminal`
+/// are no longer `mbv-config` keys: the widths are TUI-only and the terminal
+/// keys are retired. A config file that still sets them loads with no warning
+/// and the other `[panel]` keys keep their values, and a save leaves the four
+/// keys in the file rather than deleting them.
+#[test]
+fn panel_keys_from_earlier_versions_are_ignored() {
+    let warnings = WarnCounter::default();
+    let cfg =
+        tracing::subscriber::with_default(warnings.clone(), || parse_config(EARLIER_PANEL_KEYS))
+            .unwrap();
     assert_eq!(
-        cfg.panel.side,
-        PanelSide::Right,
-        "other [panel] keys keep their values"
+        cfg.panel,
+        PanelConfig {
+            side: PanelSide::Right,
+            ..PanelConfig::default()
+        }
     );
+    assert_eq!(warnings.count(), 0, "earlier [panel] keys log no warning");
+
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(&path, EARLIER_PANEL_KEYS).unwrap();
+    crate::save_config_settings_at(&cfg, &path).unwrap();
+    let saved: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let panel = saved["panel"].as_table().unwrap();
+    let kept: Vec<&str> = EARLIER_PANEL_KEY_NAMES
+        .into_iter()
+        .filter(|key| panel.contains_key(*key))
+        .collect();
+    assert_eq!(kept, EARLIER_PANEL_KEY_NAMES);
 }

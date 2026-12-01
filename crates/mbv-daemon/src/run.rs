@@ -9,7 +9,7 @@ use super::{
     spawn_ctrl_client, start_queue_enrichment,
 };
 use crate::LocalStartupError;
-use crate::PinSwapState;
+use crate::OpenLaunchState;
 use crate::owner_lock::{OwnerLockError, PidFileLock, lock_pid_file};
 use crate::{ClientRegistry, CtrlClients};
 use mbv_ctrl::{AttachedClientsCell, CtrlEvent};
@@ -70,12 +70,10 @@ struct DaemonStarted {
     /// Signal-truth PID record lock, held for the daemon's whole run
     /// (design D2). `None` for the Local role, which owns no `mbv.pid`.
     pid_lock: Option<PidFileLock>,
-    pin_swap: PinSwapState,
-    /// Starts the pinned-panel toggle (tray-panel-toggle design D3).
-    toggle_panel: crate::TogglePanelHook,
+    open_launch: OpenLaunchState,
     /// Shared between the Pin-swap machine and the ctrl admission path
     /// (tray-pin-swap design D4).
-    pending_swap: Arc<crate::PendingSwapToken>,
+    pending_open: Arc<crate::PendingOpenToken>,
     /// Shared with the ctrl registry, which keeps it current (design D1).
     attached_clients: Arc<AttachedClientsCell>,
     /// The runtime's Cast connector, when the runtime supplies one
@@ -224,12 +222,12 @@ fn start_daemon(
     // it in step with the live settings.
     let mut tray = TrayState::new(hooks.on_tray_ready, shutdown_signal_tx.clone());
     tray.reconcile(owner_settings().tray_enabled);
-    let pending_swap = Arc::new(crate::PendingSwapToken::default());
-    let pin_swap = PinSwapState::new(
-        hooks.swap_command,
+    let pending_open = Arc::new(crate::PendingOpenToken::default());
+    let open_launch = OpenLaunchState::new(
+        hooks.open_command,
         hooks.notify,
         merged_tx.clone(),
-        Arc::clone(&pending_swap),
+        Arc::clone(&pending_open),
     );
     forward_transport(transport_rx, merged_tx.clone());
     forward_merged_event_sources(
@@ -259,12 +257,11 @@ fn start_daemon(
         owner_settings,
         tray,
         pid_lock,
-        pin_swap,
-        pending_swap,
+        open_launch,
+        pending_open,
         attached_clients,
         cast_connector,
         emby_session_output,
-        toggle_panel: hooks.toggle_panel,
     })
 }
 
@@ -564,12 +561,11 @@ fn run_with_owner_outputs(
         // Held past every later move, so the owner's flock stays up for
         // the whole run (the loop below never returns).
         pid_lock: _pid_lock,
-        pin_swap,
-        pending_swap,
+        open_launch,
+        pending_open,
         attached_clients,
         cast_connector,
         emby_session_output,
-        toggle_panel,
     } = started;
     let (owner, shared_queue) = initialize_queue(role, &player);
     let caps = crate::DaemonHelloCaps {
@@ -590,7 +586,7 @@ fn run_with_owner_outputs(
     let ctrl_clients: ClientRegistry = Arc::new(Mutex::new(CtrlClients::new(
         merged_tx.clone(),
         attached_clients,
-        pending_swap,
+        pending_open,
     )));
     start_local_control_server(
         role,
@@ -645,11 +641,10 @@ fn run_with_owner_outputs(
         named_queues_saved: None,
         queue_persist_tx: Some(queue_persist_tx),
         tray,
-        pin_swap,
+        open_launch,
         cast_connector,
         emby_session_output,
         emby_session_worker: None,
-        toggle_panel,
     };
     run_daemon_loop(&mut daemon_loop, &merged_rx)
 }

@@ -30,12 +30,19 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() {
-    // `--toggle` runs before anything else (`gui-pin-window` design D12): no
-    // applog, no config load, no window. It asks the Owner to toggle the pinned
-    // window and returns; a failure exits 1 through `report_toggle_failure`.
-    if std::env::args().skip(1).any(|arg| arg == "--toggle") {
-        if let Err(error) = mbv_remote_player::run_local_owner_action(OwnerAction::TogglePanel) {
-            report_toggle_failure(&format!("mbv: {error}"));
+    // An Owner-action flag runs before anything else (`gui-pin-window` design
+    // D12): no applog, no config load, no window. It asks the running Owner to
+    // run the action through the same path the Tray uses — `--toggle` shows or
+    // hides the pinned window, `--swap-panel` pins or unpins it, `--open`
+    // starts a fresh window — and returns; a failure exits 1 through
+    // `report_owner_action_failure`. The first recognized flag selects the
+    // action; other arguments are ignored.
+    if let Some(action) = std::env::args()
+        .skip(1)
+        .find_map(|arg| OwnerAction::from_cli_flag(&arg))
+    {
+        if let Err(error) = mbv_remote_player::run_local_owner_action(action) {
+            report_owner_action_failure(&format!("mbv: {error}"));
         }
         return;
     }
@@ -43,7 +50,7 @@ fn main() {
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
     // inherits it, and the first Owner Hello presents it.
-    mbv_client_core::pin::claim_swap_token();
+    mbv_client_core::open_token::claim_swap_token();
     // The core thread logs its failures through the app subscriber: install
     // it before the thread spawns, into the GUI's own log file so it does not
     // interleave with the TUI's (as the earlier build did). A window
@@ -136,9 +143,9 @@ fn main() {
     join_core(core_handle);
 }
 
-/// Report a failed `--toggle` and exit 1: stderr when stdin is a terminal,
+/// Report a failed Owner action and exit 1: stderr when stdin is a terminal,
 /// otherwise a desktop notification, because a compositor key has no terminal.
-fn report_toggle_failure(message: &str) -> ! {
+fn report_owner_action_failure(message: &str) -> ! {
     if std::io::stdin().is_terminal() {
         // Direct write: `print_stderr` is denied for this crate, and a failed
         // stderr write has no recovery before the exit below.

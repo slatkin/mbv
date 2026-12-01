@@ -12,12 +12,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod control_events;
+mod open_launch;
 mod owner_action;
-mod pin_swap;
 mod player_events;
 mod service_events;
 mod tray;
-pub(crate) use pin_swap::{PendingSwapToken, PinSwapState};
+pub(crate) use open_launch::{OpenLaunchState, PendingOpenToken};
 pub(crate) use tray::TrayState;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,10 +97,8 @@ pub(crate) struct DaemonLoop {
     pub(super) queue_persist_tx: Option<mpsc::Sender<super::QueuePersistenceRequest>>,
     /// Tray ownership reconciled against the live owner settings (design D4).
     pub(super) tray: TrayState,
-    /// Pin-swap state machine (tray-pin-swap design D3).
-    pub(super) pin_swap: PinSwapState,
-    /// Starts the pinned-panel toggle (tray-panel-toggle design D3).
-    pub(super) toggle_panel: super::TogglePanelHook,
+    /// Window launch state machine (tray-pin-swap design D3).
+    pub(super) open_launch: OpenLaunchState,
     /// The runtime's Cast connector, when it supplies one (cast-owner-output
     /// design D2). `None` keeps the Owner on local playback only.
     pub(super) cast_connector: Option<crate::CastConnector>,
@@ -135,7 +133,7 @@ impl DaemonLoop {
             self.last_capabilities = now;
         }
         self.tray.poll(now, &self.owner_settings);
-        self.pin_swap.poll(now);
+        self.open_launch.poll(now);
         super::cast::tick_cast(self, now);
         super::emby_session::poll::tick(self, now);
     }
@@ -217,12 +215,12 @@ impl DaemonLoop {
                 fetched,
             ),
             DaemonEvent::CtrlDisconnected(client_id) => self.handle_ctrl_disconnected(client_id),
-            DaemonEvent::PinSwapChildExited { token, success } => {
-                self.pin_swap.on_child_exited(&token, success);
+            DaemonEvent::OpenChildExited { token, success } => {
+                self.open_launch.on_child_exited(&token, success);
                 EventOutcome::CONTINUE
             }
-            DaemonEvent::PinSwapAdmitted { token } => {
-                self.pin_swap.on_admitted(&token);
+            DaemonEvent::OpenAdmitted { token } => {
+                self.open_launch.on_admitted(&token);
                 EventOutcome::CONTINUE
             }
             DaemonEvent::LastClientGone => {
@@ -310,23 +308,18 @@ impl DaemonLoop {
         self.handle_transport(mbv_ctrl::TransportCommand::Step(direction));
     }
 
-    /// The one pinned-surface toggle (add-gui-pin-window D12), shared by the
+    /// The one pinned-window toggle (add-gui-pin-window D12), shared by the
     /// `toggle-panel` Owner action and the Tray's `TogglePanel`. The newest
-    /// attached pinned surface of either kind is the target: a pinned GUI
-    /// window gets `TogglePinnedWindow`, and a pinned TUI panel runs the toggle
-    /// hook. With neither, the request is refused.
+    /// attached pinned GUI window gets `TogglePinnedWindow`. With none, the
+    /// request is refused.
     pub(super) fn toggle_pinned_surface(&mut self) -> Result<(), String> {
         let target = self.ctrl_clients.lock().unwrap().newest_pinned_surface();
         match target {
-            Some(crate::ctrl::PinnedSurfaceTarget::Window(client_id)) => {
+            Some(client_id) => {
                 self.ctrl_clients
                     .lock()
                     .unwrap()
                     .send_to_client(client_id, &CtrlEvent::TogglePinnedWindow);
-                Ok(())
-            }
-            Some(crate::ctrl::PinnedSurfaceTarget::Panel) => {
-                (self.toggle_panel)();
                 Ok(())
             }
             None => Err("no pinned mbv window is open".to_string()),

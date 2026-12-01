@@ -4,16 +4,15 @@ use std::time::Instant;
 
 /// How the displayed panels are presented, for the appearance-focus decision.
 /// Wide view contrasts the focused panel against its sibling; mini view shows
-/// one panel, which rests unless pinned and the window holds focus.
+/// one panel, which always rests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) enum PanelPresentation {
     Wide,
-    MiniUnpinned,
-    MiniPinned { window_focused: bool },
+    Mini,
 }
 
-/// The appearance-focus decision, a pure function so tests can exercise the
-/// pinned-mini branch without the `PINWIN_PANEL` claim a pinned launch needs.
+/// The appearance-focus decision, a pure function so tests can exercise each
+/// presentation without an `App`.
 pub(in crate::app) fn panel_appearance_focus_decision(
     presentation: PanelPresentation,
     focus: PanelFocus,
@@ -22,8 +21,7 @@ pub(in crate::app) fn panel_appearance_focus_decision(
     let panel_holds_focus = focus == panel;
     match presentation {
         PanelPresentation::Wide => panel_holds_focus,
-        PanelPresentation::MiniUnpinned => false,
-        PanelPresentation::MiniPinned { window_focused } => window_focused && panel_holds_focus,
+        PanelPresentation::Mini => false,
     }
 }
 
@@ -106,35 +104,27 @@ impl App {
 
     /// Whether a panel's surfaces paint their focused palette this frame.
     /// Wide view contrasts the focused panel against its resting sibling, so
-    /// the focus bit selects the palette. Mini view displays a single panel:
-    /// outside the pinned panel it always rests, but a pinned mini view
-    /// follows the window focus, painting the focused palette only while the
-    /// window holds focus and the panel holds effective focus (see
-    /// [`panel_appearance_focus_decision`]). Input routing keeps
-    /// `effective_panel_focus`; this bit is for appearance (surface palette
-    /// selection) only.
+    /// the focus bit selects the palette. Mini view displays a single panel and
+    /// always rests (see [`panel_appearance_focus_decision`]). Input routing
+    /// keeps `effective_panel_focus`; this bit is for appearance (surface
+    /// palette selection) only.
     pub fn panel_appearance_focus(&self, panel: PanelFocus) -> bool {
-        let presentation = match (self.is_mini_view(), crate::app::pin::is_pinned()) {
-            (false, _) => PanelPresentation::Wide,
-            (true, false) => PanelPresentation::MiniUnpinned,
-            (true, true) => PanelPresentation::MiniPinned {
-                window_focused: self.window_focused,
-            },
+        let presentation = if self.is_mini_view() {
+            PanelPresentation::Mini
+        } else {
+            PanelPresentation::Wide
         };
         panel_appearance_focus_decision(presentation, self.effective_panel_focus(), panel)
     }
 
-    /// Record that the terminal just regained focus: stamp `refocus_at` and
-    /// mark the window focused.
+    /// Record that the terminal just regained focus: stamp `refocus_at`.
     pub fn note_focus_gained(&mut self) {
         self.refocus_at = Some(Instant::now());
-        self.window_focused = true;
     }
 
-    /// Clear `refocus_at` and mark the window unfocused.
+    /// Clear `refocus_at`.
     pub fn note_focus_lost(&mut self) {
         self.refocus_at = None;
-        self.window_focused = false;
     }
 
     pub fn set_panel_focus(&mut self, focus: PanelFocus) {

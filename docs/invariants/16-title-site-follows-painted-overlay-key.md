@@ -54,8 +54,8 @@ only chooses the header row's content, never its visibility.
   site; `queue_title_overlay` sets `Artwork` right after the strict covers
   gate passes — before `ensure_title_overlay_protocol` may or may not
   produce the variant this sync.
-- The header/geometry consumers (the panel's `view()` in
-  `crates/mbv-components/src/queue_playback_panel.rs`) read only this
+- The header/geometry consumers (the TUI Client's queue-playback panel
+  `view()`, in the TUI repository) read only this
   projected fact, to choose the header row's content (title vs playing brand
   row) — never its visibility; the header band's two rows (the recess row
   above the text and the text row) are always reserved
@@ -68,7 +68,7 @@ only chooses the header row's content, never its visibility.
   (the slot-hide revert), `header_rows_are_always_reserved_while_the_title_lives_on_the_artwork`
   (geometry) and `header_row_paints_the_brand_row_while_the_title_lives_on_the_artwork`
   (panel paint content); `building_title_overlay_leaves_shared_plain_card_bitmap_unchanged`
-  in `crates/mbv-tui/src/tui/image_protocol/tests.rs` (the variant never
+  in the TUI Client's image-protocol tests (the variant never
   mutates the plain entry, so the painter's plain fallback cannot alias the
   overlay variant).
 

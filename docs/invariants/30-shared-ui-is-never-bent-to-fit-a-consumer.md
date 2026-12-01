@@ -3,7 +3,7 @@
 **Scope:** every shared UI piece that more than one screen paints: the GUI
 Library Hero frame (`LibraryHeroFrame`, `LibraryHeroArt`,
 `LibraryHeroActions`), and the TUI's shared Panels, slots, and render
-components (`docs/architecture/tui-frontend.md`).
+components (documented in the TUI repository).
 
 ## The invariant
 

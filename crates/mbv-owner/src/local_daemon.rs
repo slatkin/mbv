@@ -13,7 +13,7 @@
 //! - The **Owner process** is the `mbv-owner` program, entered via
 //!   [`run_local_daemon_main`], which never returns.
 //!
-//! Only the Owner's own half lives here: the swap launch, the tray hooks, and
+//! Only the Owner's own half lives here: the window launch, the tray hooks, and
 //! the run loop. The Client half — the argv, the display environment, and the
 //! detached spawn that waits for the control socket — lives beside the Owner
 //! link in `mbv_client_core::owner_link`, because a Client starts the Owner.
@@ -23,7 +23,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use mbv_desktop::launch::{detach, toggle_panel};
+use mbv_desktop::launch::detach;
 
 /// The GUI Client program: Open and the Tray's Pin with no GUI window start it.
 const GUI_PROGRAM: &str = "mbv";
@@ -115,14 +115,14 @@ fn launch_path(held: &LaunchProgram, current_inode: Option<(u64, u64)>) -> &Path
 
 /// Pure argv resolution for the window-launch command.
 ///
-/// `OpenPinned` runs `mbv --pin` (a GUI window that starts pinned). `Open`
+/// `Pinned` runs `mbv --pin` (a GUI window that starts pinned). `Open`
 /// runs `mbv`. Neither needs a terminal.
 ///
 /// `held` is the GUI program the Owner holds, and `current_inode` is the inode
 /// its path names now. No held program fails, because the launch cannot then
 /// start the Owner's own build.
-fn swap_argv(
-    direction: mbv_daemon::SwapDirection,
+fn open_argv(
+    flavor: mbv_daemon::LaunchFlavor,
     held: Option<&LaunchProgram>,
     current_inode: Option<(u64, u64)>,
 ) -> Result<Vec<String>, String> {
@@ -132,9 +132,9 @@ fn swap_argv(
             .into_owned(),
         None => return Err(missing_program(GUI_PROGRAM)),
     };
-    match direction {
-        mbv_daemon::SwapDirection::OpenPinned => Ok(vec![exe, "--pin".to_string()]),
-        mbv_daemon::SwapDirection::Open => Ok(vec![exe]),
+    match flavor {
+        mbv_daemon::LaunchFlavor::Pinned => Ok(vec![exe, "--pin".to_string()]),
+        mbv_daemon::LaunchFlavor::Open => Ok(vec![exe]),
     }
 }
 
@@ -142,7 +142,7 @@ fn swap_argv(
 /// stdout and stderr null, and `setsid` in `pre_exec`, the same as the
 /// Client's Owner spawn (`mbv_client_core::owner_link::start_owner`). The Owner's
 /// environment already carries the session display variables.
-fn detached_swap_command(argv: &[String]) -> Command {
+fn detached_open_command(argv: &[String]) -> Command {
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..]);
     detach(&mut cmd, Stdio::null());
@@ -150,17 +150,17 @@ fn detached_swap_command(argv: &[String]) -> Command {
 }
 
 /// The Owner's window launch (design D9): the command that starts one GUI
-/// window for `direction`, from the held GUI program. The held path may name
+/// window for `flavor`, from the held GUI program. The held path may name
 /// another build now (a package upgrade, or a removed file), so its inode is
 /// read per launch.
-fn launch_swap_command(
-    direction: mbv_daemon::SwapDirection,
+fn launch_open_command(
+    flavor: mbv_daemon::LaunchFlavor,
     held: Option<&HeldProgram>,
 ) -> Result<Command, String> {
     let current_inode = held.and_then(HeldProgram::current_inode);
     let program = held.map(HeldProgram::launch);
-    let argv = swap_argv(direction, program.as_ref(), current_inode)?;
-    Ok(detached_swap_command(&argv))
+    let argv = open_argv(flavor, program.as_ref(), current_inode)?;
+    Ok(detached_open_command(&argv))
 }
 
 /// The Local role's Player-ready hook: starts the Owner's MPRIS publisher for
@@ -284,14 +284,8 @@ pub fn run_local_daemon_main() -> ! {
                     handle.attached_clients,
                 )
             }),
-            swap_command: Box::new(move |direction| {
-                launch_swap_command(direction, held_gui.as_ref())
-            }),
+            open_command: Box::new(move |flavor| launch_open_command(flavor, held_gui.as_ref())),
             notify: Box::new(mbv_desktop::launch::notify),
-            // The Tray's icon click asks the Owner process to toggle the
-            // pinned panel; the request runs on a worker thread, so the
-            // Owner's event loop never waits for pinwin.
-            toggle_panel: Box::new(toggle_panel),
         },
         // The Local daemon owns the Cast connector and hosts an Emby
         // Session output; see `LocalOutputHooks` for the entry-point rule.
@@ -307,7 +301,7 @@ pub fn run_local_daemon_main() -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mbv_daemon::SwapDirection::{Open, OpenPinned};
+    use mbv_daemon::LaunchFlavor::{Open, Pinned};
     use rstest::rstest;
 
     /// The `(dev, ino)` the Owner opened at start, and the one the path
@@ -325,11 +319,11 @@ mod tests {
         }
     }
 
-    /// Resolves one launch the way the swap hook in
+    /// Resolves one launch the way the open hook in
     /// [`run_local_daemon_main`] does. `held_inode` is `None` when `mbv` did
     /// not sit beside `mbv-owner` at start.
     fn resolve(
-        direction: mbv_daemon::SwapDirection,
+        flavor: mbv_daemon::LaunchFlavor,
         held_inode: Option<(u64, u64)>,
         current_inode: Option<(u64, u64)>,
     ) -> Result<Vec<String>, String> {
@@ -337,22 +331,22 @@ mod tests {
             inode,
             ..held_program()
         });
-        swap_argv(direction, program.as_ref(), current_inode)
+        open_argv(flavor, program.as_ref(), current_inode)
     }
 
-    /// add-gui-pin-window design D13: `OpenPinned` runs the held GUI with
+    /// add-gui-pin-window design D13: `Pinned` runs the held GUI with
     /// `--pin`, and `Open` runs it alone. Under 3-add-owner-program design D9
     /// a launch starts the held path while it still names the held inode, else
     /// the Owner's descriptor for that inode.
     #[rstest]
-    #[case::open_pinned_runs_the_held_gui_with_the_pin_flag(
-        OpenPinned,
+    #[case::pinned_runs_the_held_gui_with_the_pin_flag(
+        Pinned,
         Some(HELD),
         Some(HELD),
         vec!["/usr/bin/mbv".to_string(), "--pin".to_string()]
     )]
-    #[case::open_pinned_after_the_gui_path_changed_starts_the_owner_descriptor(
-        OpenPinned,
+    #[case::pinned_after_the_gui_path_changed_starts_the_owner_descriptor(
+        Pinned,
         Some(HELD),
         Some(REPLACED),
         vec!["/proc/4242/fd/7".to_string(), "--pin".to_string()]
@@ -363,13 +357,13 @@ mod tests {
         Some(HELD),
         vec!["/usr/bin/mbv".to_string()]
     )]
-    fn swap_argv_resolves_the_window_client_command(
-        #[case] direction: mbv_daemon::SwapDirection,
+    fn open_argv_resolves_the_window_client_command(
+        #[case] flavor: mbv_daemon::LaunchFlavor,
         #[case] held_inode: Option<(u64, u64)>,
         #[case] current_inode: Option<(u64, u64)>,
         #[case] expected: Vec<String>,
     ) {
-        assert_eq!(resolve(direction, held_inode, current_inode), Ok(expected));
+        assert_eq!(resolve(flavor, held_inode, current_inode), Ok(expected));
     }
 
     /// Contract: 3-add-owner-program spec pin-swap "No Client program beside
@@ -377,7 +371,7 @@ mod tests {
     /// reason names `mbv`, so the desktop notification does too.
     #[test]
     fn a_launch_without_a_held_gui_program_names_it() {
-        let error = resolve(OpenPinned, None, Some(HELD))
+        let error = resolve(Pinned, None, Some(HELD))
             .expect_err("a launch without a held program must fail");
         assert!(
             error.contains("no mbv "),

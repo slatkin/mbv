@@ -1,7 +1,7 @@
 //! ctrl-protocol-conformance task 3.1 (design D6): the Owner's decode path —
 //! `mbv_daemon::decode_ctrl_cmd`, the call the `core_ctrl_spawn.rs` ctrl
 //! line loop makes per inbound line — must accept every command fixture in
-//! the shared v10 corpus, so a wire shape the Client can send never fails to
+//! the shared v11 corpus, so a wire shape the Client can send never fails to
 //! decode in the packaged owner (`mbvd` runs `mbv-daemon`).
 
 use std::fs;
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use mbv_daemon::decode_ctrl_cmd;
 
 fn commands_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/ctrl/v10/fixtures/commands")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/ctrl/v11/fixtures/commands")
 }
 
 /// Every command fixture decodes through `decode_ctrl_cmd`, the entry the

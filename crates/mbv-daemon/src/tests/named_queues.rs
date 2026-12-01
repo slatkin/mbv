@@ -696,7 +696,6 @@ fn connect_named_queue_client(
             },
             ..Default::default()
         },
-        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, tx, rx)

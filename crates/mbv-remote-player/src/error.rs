@@ -190,7 +190,7 @@ fn describe_identity(build: &BuildInfo) -> String {
 /// guidance cannot drift between them.
 fn owner_mismatch_message(owner: &BuildInfo) -> String {
     format!(
-        "Owner process is running {}, but this terminal is {}; stop it with `mbv -q`, then relaunch mbv",
+        "Owner process is running {}, but this terminal is {}; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process, then relaunch mbv",
         describe_identity(owner),
         describe_identity(&BuildInfo::current()),
     )

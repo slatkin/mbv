@@ -16,7 +16,6 @@ pub(in crate::app) mod named_queues;
 pub(in crate::app) mod overlay_requests;
 pub(crate) mod panel_focus;
 pub mod panel_targets;
-pub(in crate::app) mod pinned_request;
 pub(in crate::app) mod playback_target;
 pub mod projection;
 pub(in crate::app) mod queue_deferrals;

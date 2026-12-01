@@ -1,8 +1,8 @@
 use super::{
     AudiobookshelfSetup, Config, ConfigError, DEFAULT_VIDEO_CACHE_BACK_MB,
     DEFAULT_VIDEO_CACHE_FORWARD_MB, EmbySetup, FeedKind, FeedSubscription, LibraryAggregation,
-    PANEL_WIDTH_MIN, PanelAccentColor, PanelConfig, PanelSide, config_path,
-    default_audio_pipe_path, default_daemon_server_tcp_listen, is_valid_audio_device,
+    PanelAccentColor, PanelConfig, PanelSide, config_path, default_audio_pipe_path,
+    default_daemon_server_tcp_listen, is_valid_audio_device,
 };
 use std::num::NonZeroU16;
 
@@ -367,8 +367,6 @@ fn parse_panel_section(panel: Option<&toml::Value>) -> PanelConfig {
     warn_old_panel_width_keys(panel);
     PanelConfig {
         side: panel_side(panel, defaults.side),
-        width: panel_width(panel, "width", defaults.width),
-        width_expanded: panel_width(panel, "width_expanded", defaults.width_expanded),
         reserve: panel_bool(panel, "reserve", defaults.reserve),
         gutter_top: panel_gutter(panel, "gutter_top", defaults.gutter_top),
         gutter_bottom: panel_gutter(panel, "gutter_bottom", defaults.gutter_bottom),
@@ -377,7 +375,6 @@ fn parse_panel_section(panel: Option<&toml::Value>) -> PanelConfig {
         accent: panel_bool(panel, "accent", defaults.accent),
         accent_color: panel_accent_color(panel, "accent_color", defaults.accent_color),
         accent_width: panel_accent_width(panel, "accent_width", defaults.accent_width),
-        pin_terminal: panel_argv_prefix(panel, "pin_terminal"),
     }
 }
 
@@ -417,7 +414,7 @@ fn warn_old_panel_width_keys(panel: &toml::Value) {
         name: "config.panel.old_width_keys",
         target: "config",
         keys = %present.join(", "),
-        "ignoring old [panel] column keys; use width and width_expanded in logical pixels"
+        "ignoring old [panel] column keys; they no longer set the panel width"
     );
 }
 
@@ -428,17 +425,6 @@ fn panel_side(panel: &toml::Value, default: PanelSide) -> PanelSide {
             .as_str()
             .and_then(PanelSide::parse)
             .unwrap_or_else(|| panel_fallback("side", value, default)),
-    }
-}
-
-fn panel_width(panel: &toml::Value, key: &str, default: u16) -> u16 {
-    match panel.get(key) {
-        None => default,
-        Some(value) => value
-            .as_integer()
-            .and_then(|v| u16::try_from(v).ok())
-            .filter(|v| *v >= PANEL_WIDTH_MIN)
-            .unwrap_or_else(|| panel_fallback(key, value, default)),
     }
 }
 
@@ -495,26 +481,6 @@ fn panel_fallback<T>(key: &str, value: &toml::Value, default: T) -> T {
         "invalid [panel] value; using default"
     );
     default
-}
-
-/// A `[panel]` terminal argv prefix (`pin_terminal`). An absent key is `None`
-/// silently; a present
-/// value that is not a non-empty array of strings (a non-array value, a
-/// non-string element, or an empty array) is malformed and falls back to
-/// `None` with the same per-key warning as the other `[panel]` keys.
-fn panel_argv_prefix(panel: &toml::Value, key: &str) -> Option<Vec<String>> {
-    match panel.get(key) {
-        None => None,
-        Some(value) => value
-            .as_array()
-            .and_then(|argv| {
-                argv.iter()
-                    .map(|element| element.as_str().map(str::to_string))
-                    .collect::<Option<Vec<_>>>()
-            })
-            .filter(|argv| !argv.is_empty())
-            .or_else(|| panel_fallback(key, value, None)),
-    }
 }
 
 fn parse_library_section(library: Option<&toml::Value>) -> LibrarySettings {

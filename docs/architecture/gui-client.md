@@ -13,7 +13,7 @@ rendered by Blitz in the same process as its core thread (ADR 0039). It is a
 workspace member outside `default-members`: the default `cargo build` and
 nextest runs skip it, while `--workspace` clippy and fmt cover it. It needs no
 webview and no Node toolchain. Its GPU surface needs a Vulkan or GL driver.
-`make dev` builds `mbv`, `mbv-tui`, and `mbv-owner` together, and starts the
+`make dev` builds `mbv` and `mbv-owner` together, and starts the
 window with `cargo run -p mbv-gui`. The programs must come from one build: the
 GUI starts its Owner from the sibling `mbv-owner` program, and the handshake
 refuses an Owner with a different build id.
@@ -32,8 +32,7 @@ exits.
 `src/core_thread.rs` runs one dedicated, synchronous thread. It loads the
 configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
-and `TransportChipKeys`) itself, and
-`CoreThread::new` calls `skip_launch_restore` on the attached `App` — and
+and `TransportChipKeys`) itself — and
 then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
 (ADR 0042). `GuiCore` wraps the attached `App` by composition and owns the
 `GuiClientState` beside it: every GUI-only field, the library stores the
@@ -193,7 +192,7 @@ The transitions, as the drain and the header apply them:
 | Guarded focus loss, expand, or a plain batch | Any | No change |
 
 An accepted user play raises the core's neutral `user_play_epoch`
-(`collapse_pinned_view_after_play`, which every user play tail calls). The
+(`advance_user_play_epoch`, which every user play tail calls). The
 `panel` section carries the epoch, so a change in one batch is the play. The
 websocket Play handler and enqueue never move it, so a remote-control action
 does not change the pinned view. The collapse is applied in the queue-only
@@ -217,8 +216,7 @@ The Tray's one Pin or Unpin item drives the pinned GUI window (`add-gui-pin-wind
 The Owner's `SwapPanel` action checks, in order: a local Client that reported `pinned` gets
 `CtrlEvent::SetPinnedWindow { pinned: false }`; an unpinned `pinned-window` Client gets
 `SetPinnedWindow { pinned: true }`; with none, the Owner starts `mbv --pin`, a GUI window that
-opens pinned. A pinned TUI panel is not a Tray target: the TUI Pin swap is removed, and no Client
-is replaced. The core thread forwards the request as
+opens pinned. No Client is replaced. The core thread forwards the request as
 `WindowEvent::SetPinnedWindow`. The window re-docks through the same `redock_event` as a header
 press, and a request the window already satisfies does nothing.
 
@@ -1710,9 +1708,8 @@ nor its hidden empty queue column.
 
 ### The launch location
 
-The GUI keeps its own launch location (design D9). Its `App` starts with
-`LaunchRestore::Done`, so the TUI launch state never moves the GUI's tab,
-and the GUI never writes the TUI file. The file also carries a separate
+The GUI keeps its own launch location (design D9). It is the only launch
+location: the core carries no launch restoration of its own. The file also carries a separate
 `shows_view` field for the selected Shows destination view; an older file
 without the field loads as All. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
@@ -1922,8 +1919,8 @@ reference. These steps are for a surface that both Clients share, such as
 the Queue panel. A GUI-only surface owns its interaction state in the
 window, and the Client core supplies only its data and actions: the GUI
 Library panel is the first one
-([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md),
-and `docs/architecture/interactive-surface-ledger.md` records it GUI-owned
+([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md);
+the surface ledger, now in the TUI repository, records it GUI-owned
 with no Surface state). Such a surface skips step 1, names no `RegionTarget`
 in step 3, mounts no leaf in step 4, and mounts only its `ComponentId` in
 step 5: its state is the window content's own, and the core supplies its
@@ -1931,10 +1928,9 @@ data and its actions.
 
 1. **Hold the interaction state once.** The surface's cursor, selection,
    viewport, and drafts live in `mbv-surfaces` as Surface state, shared by
-   both Clients (`docs/architecture/interactive-surface-ledger.md` names
+   both Clients (the surface ledger, now in the TUI repository, names
    the owner). If a TUI component still owns the state, port it to Surface
-   state first (`docs/architecture/tui-frontend.md`, *Surface state and
-   adapters*). Never reimplement an interaction rule in `mbv-gui`.
+   state first. Never reimplement an interaction rule in `mbv-gui`.
 2. **Carry it in a section.** Add a DTO under `src/bridge/frame/`,
    built from the shared projection or the adopted Surface state, a field on
    `GuiSectionBatch`, a `Section` variant, and — for a gated section — its

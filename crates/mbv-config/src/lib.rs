@@ -1,7 +1,7 @@
 //! Application configuration: parsing, paths, credentials, and persisted state.
 //!
-//! `config.toml` handling, per-Service secret files, `TuiLaunchState`, queue and
-//! library-position snapshots, and Service setup lifecycle helpers live here.
+//! `config.toml` handling, per-Service secret files, the GUI launch location,
+//! queue and library-position snapshots, and Service setup lifecycle helpers live here.
 //! Service clients and playback consume these values; they never parse them.
 
 use mbv_queue::{FeedKind, LibraryPositionState, QueueState, ServiceKind};
@@ -23,13 +23,7 @@ mod types_setup;
 pub use types_setup::{AudiobookshelfSetup, EmbySetup};
 mod launch_state;
 #[doc(inline)]
-pub use launch_state::{
-    AudiobookshelfBookBucket, AudiobookshelfPodcastFilter, AudiobookshelfSelectorKey,
-    EmbyLetterBucket, EmbySelectorKey, FeedGroupKey, FeedsFilter, FeedsSelectorKey,
-    HomeSelectorKey, LaunchPanelFocus, LaunchStateError, LibraryItemIdentity, SelectorIdentity,
-    TUI_LAUNCH_STATE_VERSION, TabIdentity, TuiLaunchState, load_tui_launch_state,
-    save_tui_launch_state, tui_launch_state_path,
-};
+pub use launch_state::LaunchStateError;
 mod gui_panel_widths;
 #[doc(inline)]
 pub use gui_panel_widths::{
@@ -42,8 +36,8 @@ pub(crate) use gui_launch_state::clear_gui_launch_state_at;
 pub use gui_launch_state::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
     GuiLaunchDateOrder, GuiLaunchListSort, GuiLaunchShowsView, GuiLaunchSort, GuiLaunchState,
-    clear_gui_launch_state, first_launch, gui_launch_state_path, load_gui_launch_state,
-    save_gui_launch_state,
+    TabIdentity, clear_gui_launch_state, first_launch, gui_launch_state_path,
+    load_gui_launch_state, save_gui_launch_state,
 };
 mod test_support;
 #[cfg(test)]
@@ -68,7 +62,6 @@ pub use paths::{
 #[cfg(test)]
 pub(crate) use paths::{checkout_fonts_dir, checkout_scripts_entry};
 mod state;
-mod ui_state_reset;
 #[doc(inline)]
 pub use state::{
     LastRemoteConnection, StayAliveQueueState, clear_queue_state, legacy_queue_for_owner_if_absent,
@@ -88,8 +81,6 @@ pub use named_queues::{
     load_or_migrate_named_queues_state, load_or_migrate_named_queues_state_at,
     save_named_queues_state, save_named_queues_state_at,
 };
-#[doc(inline)]
-pub use ui_state_reset::clear_saved_ui_presentation_state;
 mod image_cache;
 #[doc(inline)]
 pub use image_cache::{
@@ -119,8 +110,8 @@ pub(crate) use emby_admin::{persist_emby_setup_and_secret_at, save_emby_setup_at
 mod panel;
 #[doc(inline)]
 pub use panel::{
-    DEFAULT_PANEL_ACCENT_COLOR, DEFAULT_PANEL_ACCENT_WIDTH, DEFAULT_PANEL_WIDTH,
-    DEFAULT_PANEL_WIDTH_EXPANDED, PANEL_WIDTH_MIN, PanelAccentColor, PanelConfig, PanelSide,
+    DEFAULT_PANEL_ACCENT_COLOR, DEFAULT_PANEL_ACCENT_WIDTH, PanelAccentColor, PanelConfig,
+    PanelSide,
 };
 mod parse;
 #[doc(inline)]

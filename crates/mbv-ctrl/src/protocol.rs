@@ -19,10 +19,10 @@ use mbv_queue::{
 ///   - changing the meaning, units, or nullability of an existing field
 ///   - changing handshake order or framing
 ///
-/// The committed record of the wire is `protocol/ctrl/v10/`: one golden
+/// The committed record of the wire is `protocol/ctrl/v11/`: one golden
 /// fixture per variant and case, plus the generated schemas. An additive
 /// change updates that directory in place; a bump opens the next version
-/// directory (see `protocol/ctrl/v10/README.md`).
+/// directory (see `protocol/ctrl/v11/README.md`).
 ///
 /// Version 9 intentionally bumps for the removed legacy `auth_token` hello
 /// field and the resulting credential-free packaged-daemon handshake. The
@@ -36,14 +36,15 @@ use mbv_queue::{
 /// client because the removed required fields fail deserialization — silently,
 /// since undeserializable ctrl lines are skipped without a log.
 ///
-/// Version 11 briefly bumped for the `run_identity` tuple→scalar wire-shape
-/// change in `PlayerEvent::Stopped`/`TrackCompleted`; the bump was withdrawn
-/// because the dropped tuple slot was a hardcoded `PlaybackRequestId` of 0 —
-/// dead data — so the wire keeps the protocol-10 pair shape and protocol 10
-/// stays current. A bare scalar is still accepted on decode. Protocol bumps
-/// require explicit user approval; they are never a ride-along with a
-/// refactor.
-pub const CTRL_PROTOCOL_VERSION: u32 = 10;
+/// Version 11 removes the retired Pin swap vocabulary: the `SwapPrepare` and
+/// `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and
+/// `pinned-surface` capabilities. The `swap-panel` Owner action stays on the
+/// wire, its name unchanged, as the Tray's Pin and Unpin of the GUI window.
+/// An earlier reservation of 11 for the `run_identity` change was withdrawn
+/// and is unrelated: the wire keeps the protocol-10 pair shape, and a bare
+/// scalar is still accepted on decode. Protocol bumps require explicit user
+/// approval; they are never a ride-along with a refactor.
+pub const CTRL_PROTOCOL_VERSION: u32 = 11;
 pub const CTRL_CAP_QUEUE_STATE: &str = "queue-state";
 pub const CTRL_CAP_START_INDEX: &str = "play-items-start-idx";
 pub const CTRL_CAP_STATUS_ONLY: &str = "status-only";
@@ -81,15 +82,6 @@ pub const CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE: &str = "owner-queue-load";
 /// Client connection is restricted to owner Service-setup administration.
 /// Additive — no protocol-version bump.
 pub const CTRL_CAP_SERVICE_SETUP_ADMIN: &str = "service-setup-admin";
-/// Retired: the Owner no longer replaces a TUI Client, and no Client
-/// advertises this capability. The Owner ignores it if a peer sends it. The
-/// constant stays so the wire name is reserved until the protocol version is
-/// bumped (`docs/recipes.md`, step 1); the removal waits for that bump.
-pub const CTRL_CAP_PIN_SWAP: &str = "pin-swap";
-/// Client runs in a pinwin panel (`pin::is_pinned()` claimed from
-/// `PINWIN_PANEL` before the Owner connection). Additive — no
-/// protocol-version bump.
-pub const CTRL_CAP_PINNED_SURFACE: &str = "pinned-surface";
 /// Client advertises a GUI window it can pin (a pinned panel it can hide or
 /// show). It reports the pin and hidden state with `CtrlCmd::ReportPinnedWindow`, and the
 /// Owner sends it `CtrlEvent::TogglePinnedWindow` only when it reported
@@ -98,7 +90,7 @@ pub const CTRL_CAP_PINNED_SURFACE: &str = "pinned-surface";
 /// no protocol-version bump.
 pub const CTRL_CAP_PINNED_WINDOW: &str = "pinned-window";
 /// The environment variable the Owner sets on a Client it started for a window
-/// launch, carrying the one-shot swap token.
+/// launch, carrying the one-shot swap token that admits an Open-launched Client.
 pub const SWAP_TOKEN_ENV: &str = "MBV_SWAP_TOKEN";
 /// Connection may run one Owner action (`CtrlCmd::RunOwnerAction`). Additive —
 /// no protocol-version bump.

@@ -38,8 +38,8 @@ impl DaemonLoop {
         }
         if let CtrlCmd::ReportPinnedWindow { pinned, hidden } = cmd {
             // Records the pinned and hidden facts on this connection only
-            // (add-gui-pin-window D12); it is not `pinned-surface`, so Pin swap never
-            // reads it. A peer that did not advertise `pinned-window` is ignored: the
+            // (add-gui-pin-window D12); the Tray's Show/Hide item reads it. A
+            // peer that did not advertise `pinned-window` is ignored: the
             // registry keeps its stored fact and nothing is sent back.
             self.ctrl_clients
                 .lock()

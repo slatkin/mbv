@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 /// An action the Owner process runs on request from the Tray or a CLI flag.
-/// Each variant has exactly one CLI flag; `cli_flag`, `help`, `from_cli_flag`,
-/// and `ALL` are the only places a flag string lives. A variant outside `ALL`
-/// has its flag owned by another binary (see `TogglePanel`).
+/// Each variant has its CLI flag in `cli_flag`; that is the only place a flag
+/// string lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum OwnerAction {
     /// The Tray's Pin and Unpin: unpin an attached pinned GUI window, pin an
@@ -18,21 +17,13 @@ pub enum OwnerAction {
     #[serde(rename = "open-terminal")]
     Open,
     /// Show or hide the newest pinned surface. The flag `--toggle` is the GUI
-    /// binary's. `mbv-tui` keeps its own direct pinwin `--toggle`, so this
-    /// variant stays out of `ALL` and `from_cli_flag` never returns it.
+    /// binary's.
     #[serde(rename = "toggle-panel")]
     TogglePanel,
 }
 
 impl OwnerAction {
-    /// Every Owner action that `mbv-tui` lists and resolves, in help-listing
-    /// order. Hand-kept: a variant missing from this list has no `mbv-tui`
-    /// flag and no help row. `TogglePanel` is left out on purpose: `mbv-tui`
-    /// help and flag lookup must keep its direct pinwin `--toggle`, and the
-    /// GUI binary sends `TogglePanel` for its own `--toggle`.
-    pub const ALL: &'static [OwnerAction] = &[OwnerAction::SwapPanel, OwnerAction::Open];
-
-    /// The one `mbv-tui` CLI flag that runs this action.
+    /// The CLI flag that runs this action.
     #[must_use]
     pub fn cli_flag(self) -> &'static str {
         match self {
@@ -42,25 +33,12 @@ impl OwnerAction {
         }
     }
 
-    /// One-line help text shown by `mbv-tui --help`.
-    #[must_use]
-    pub fn help(self) -> &'static str {
-        match self {
-            OwnerAction::SwapPanel => {
-                "pin or unpin the GUI window (opens it pinned if none is open)"
-            }
-            OwnerAction::Open => "open the mbv window",
-            OwnerAction::TogglePanel => "show or hide the pinned window",
-        }
-    }
-
-    /// Resolve a CLI flag to its action. Searches [`OwnerAction::ALL`], so a
-    /// flag with no `ALL` entry is unreachable from the CLI.
+    /// Resolve a CLI flag to its action: the flag `cli_flag` names, or `None`.
+    /// Every variant resolves, so the `mbv` binary answers for all three.
     #[must_use]
     pub fn from_cli_flag(flag: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
+        [Self::SwapPanel, Self::Open, Self::TogglePanel]
+            .into_iter()
             .find(|action| action.cli_flag() == flag)
     }
 }

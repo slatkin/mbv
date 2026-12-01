@@ -41,14 +41,6 @@ pub enum CtrlEvent {
         reason: ServiceSetupRejection,
     },
 
-    /// Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire
-    /// name stays decodable until the protocol version bump.
-    #[serde(rename = "SwapPrepare")]
-    SwapPrepare,
-    /// Retired, as `SwapPrepare`.
-    #[serde(rename = "SwapQuit")]
-    SwapQuit,
-
     /// The Owner accepted an Owner action (`CtrlCmd::RunOwnerAction`).
     #[serde(rename = "OwnerActionAccepted")]
     OwnerActionAccepted,

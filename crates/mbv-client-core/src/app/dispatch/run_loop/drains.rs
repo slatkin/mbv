@@ -286,9 +286,7 @@ impl App {
                 );
                 let _ = self.clear_audiobookshelf_authentication();
             }
-            Err(_) => {
-                self.expire_launch_service(mbv_queue::ServiceKind::Audiobookshelf);
-            }
+            Err(_) => {}
         }
     }
 
@@ -324,7 +322,6 @@ impl App {
         }
         self.apply_audiobookshelf_catalog_progress(progress, book_progress);
         self.start_audiobookshelf_catalog_fetches(generation);
-        self.resolve_launch_service_tab(mbv_queue::ServiceKind::Audiobookshelf);
     }
 
     fn apply_audiobookshelf_catalog_progress(

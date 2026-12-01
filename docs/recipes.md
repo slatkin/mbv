@@ -26,7 +26,7 @@ or for a new field on an existing message.
    `events.rs`, or `player.rs`. Pin the wire tag with `#[serde(rename = "...")]`.
    For a new `CtrlCmd`, add an arm to the exhaustive matches in
    `CtrlCmd::requires_owner` and `CtrlCmd::mutates_owner_queue`. `CtrlCmd` is
-   the ctrl wire vocabulary; it never becomes a *UI command* in the terminal
+   the ctrl wire vocabulary; it never becomes a *UI command* in the Client
    application. The *Transport command* (`CONTEXT.md`) is a different type,
    `TransportCommand`: the owner-resolved transport action (`Step`, `Player`,
    `Stop`).
@@ -50,13 +50,10 @@ or for a new field on an existing message.
    (`crates/mbv-remote-player/src/lib.rs`). Decode a `CtrlEvent` in
    `crates/mbv-remote-player/src/connect.rs` and map it to a `PlayerEvent`.
    Handle the `PlayerEvent` in the core dispatch
-   (`dispatch/session/player_event.rs` in the core) or in the
-   shell drain (`crates/mbv-tui/src/tui/run/drains.rs`). Give it an exhaustive
-   arm or a
-   documented no-op. The GUI Client needs no second arm: it drains the same
-   `App`-side handling through `ClientCore::tick`
-   (`crates/mbv-gui/src/core_thread.rs`).
-   *Proof:* `cargo check -p mbv-client-core -p mbv-tui -p mbv-gui`.
+   (`dispatch/session/player_event.rs` in the core). Give it an exhaustive arm
+   or a documented no-op. The GUI Client drains the same `App`-side handling
+   through `ClientCore::tick` (`crates/mbv-gui/src/core_thread.rs`).
+   *Proof:* `cargo check -p mbv-client-core -p mbv-gui`.
 7. **Packaged `mbvd` parity.** `mbvd` runs the `mbv-daemon` library, so step 5
    covers its Owner path. Also check the `CtrlEvent` decode in
    `crates/mbvd/src/main.rs` (Service-setup reconcile and Hello). It must
@@ -94,27 +91,20 @@ Use this recipe for a new configurable keyboard action. Read
    in the matching sub-dispatcher. A shell-owned action goes to
    `ShellCommand` instead. If a component also requests the action,
    add the typed request in `crates/mbv-ui-msg/` and map it to the UI command
-   in the shell (for example `crates/mbv-tui/src/tui/playback.rs`).
+   in the core dispatch.
    *Proof:* `cargo clippy --workspace --all-targets -- -D warnings`.
-4. **Help label.** A Playback-section action needs a label in
-   `playback_label` (`crates/mbv-render/src/components/help.rs`). A missing
-   label panics when the help overlay opens.
-   *Proof:* no unit test paints every label. Ask the user to open help (F1)
-   in a live run.
-5. **Routing tests.** Add the expected outcome to the routing matrix in
-   `crates/mbv-tui/src/tui/tests/routing_matrix/`. If the default chord needs a
-   gate open,
+4. **Routing tests.** If the default chord needs a gate open,
    add the id to the snapshot setup in `defaults_reproduce_todays_resolution`
    (`input/key_policy/resolution_tests.rs` in the core).
-   *Proof:* `cargo nextest run -p mbv-tui -p mbv-client-core`.
-6. **GUI key coverage.** The GUI Client resolves chords through the same
-   registry, router, and dispatch, so a shared action has one more site: the
+   *Proof:* `cargo nextest run -p mbv-client-core`.
+5. **GUI key coverage.** The GUI Client resolves chords through the same
+   registry, router, and dispatch, so an action has one more site: the
    DOM key translation. Every key the default chord uses must resolve in
    `crates/mbv-gui/src/bridge/keys.rs`. A DOM key value the table cannot
    name becomes `Key::Null` and never reaches the router; extend the table
-   when the chord names a key it lacks. A **GUI-only** action — one whose
-   chord is canvas-scoped and must not resolve in the TUI Client — also
-   needs the `KeyGate::GuiClient` gate in the registry, a `KeyPolicyBinding`
+   when the chord names a key it lacks. A canvas-scoped action (gate
+   `KeyGate::GuiClient` in the registry) also
+   needs a `KeyPolicyBinding`
    variant with a `KeyPolicyEntry` whose `name` equals the registry `id`, an
    arm in `command_for_policy`
    (`input/key_policy/commands.rs` in the core), a
@@ -124,8 +114,8 @@ Use this recipe for a new configurable keyboard action. Read
    `ClientCapability::TransportChipKeys`, set in
    `crates/mbv-gui/src/gui_core/input.rs`).
    *Proof:* a `#[case]` row in `crates/mbv-gui/tests/bridge/keys.rs`, and a
-   routing case in `crates/mbv-gui/src/gui_core/input/tests.rs` for a GUI-only
-   action.
+   routing case in `crates/mbv-gui/src/gui_core/input/tests.rs` for a
+   canvas-scoped action.
 
 To retire an action, remove its sites in the reverse order and add its id to
 `RETIRED_ACTION_IDS` in `crates/mbv-keybinds/src/config.rs`. An old config
@@ -163,14 +153,12 @@ and `docs/invariants/06-queue-progress-application-sites.md` first.
    progress only at the sites that invariant 06 lists. Finalize the playback
    session on completion, stop, skip, queue replace, and teardown.
 7. **Browse destination.** Add the destination to the exhaustive browse
-   dispatch (input, rendering, refresh, help, hit testing). Do not inherit
-   another destination's behavior through a default branch. Follow
-   `docs/architecture/tui-frontend.md` for the component and painter. The
-   GUI Client has no site for a surface it does not present: an unported
-   surface stays absent, never a stub (the `gui-client` spec). When the
-   destination's surface is ported, `docs/architecture/gui-client.md`
-   lists its sites. In the GUI Client, give the destination a
+   dispatch (input, refresh, hit testing). Do not inherit
+   another destination's behavior through a default branch.
+   `docs/architecture/gui-client.md` lists the sites. Give the destination a
    `GuiDestinationLoads` site; the driver `App::ensure_gui_active_destination`
    then runs its loads in the one fixed order — root list, then selection,
-   then dependents — with a default no-op for a step that has no work.
+   then dependents — with a default no-op for a step that has no work. A
+   surface the GUI does not present stays absent, never a stub (the
+   `gui-client` spec).
 8. **Vocabulary.** Add the new terms to `CONTEXT.md`.

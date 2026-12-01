@@ -108,17 +108,16 @@ pub(super) enum DaemonEvent {
         fetched: Result<Vec<EmbyItem>, crate::DaemonLibError>,
     },
     CtrlDisconnected(CtrlClientId),
-    /// A Pin-swap waiter thread reports the replacement process's exit
-    /// status, keyed by the one-shot swap token (tray-pin-swap design D3).
-    PinSwapChildExited {
+    /// The window launch waiter thread reports the window process's exit
+    /// status, keyed by the one-shot open token (tray-pin-swap design D3).
+    OpenChildExited {
         token: String,
         success: bool,
     },
-    /// The ctrl admission path consumed the pending swap token: the
-    /// replacement Client attached (tray-pin-swap design D4). The loop tells
-    /// the machine, which sends `SwapQuit` to the replaced target if it is
-    /// still attached and returns to `Idle`.
-    PinSwapAdmitted {
+    /// The ctrl admission path consumed the pending open token: the launched
+    /// window attached (tray-pin-swap design D4). The loop tells the launch
+    /// machine, which returns to `Idle`.
+    OpenAdmitted {
         token: String,
     },
     LastClientGone,
@@ -601,30 +600,25 @@ impl SharedQueueState {
     }
 }
 
-/// Which GUI window launch the launch machine resolves (tray-pin-swap design
+/// Which GUI window the window launch machine starts (tray-pin-swap design
 /// D5, as amended: the TUI Pin swap is removed). The launch machine starts
 /// only GUI windows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SwapDirection {
+pub enum LaunchFlavor {
     /// Start a GUI Client window, with no effect on any attached Client.
     Open,
     /// Start a GUI Client window born pinned (`mbv --pin`), with no effect on any
     /// attached Client (add-gui-pin-window design D13).
-    OpenPinned,
+    Pinned,
 }
 
-/// Resolves the command that starts the replacement Client (design D5).
-/// `Err` carries the user-facing reason: the daemon notifies with it and the
-/// swap stays idle.
-pub(crate) type SwapCommandHook =
-    Box<dyn Fn(SwapDirection) -> Result<std::process::Command, String> + Send>;
-/// Desktop-notification hook for swap failures (design D5).
+/// Resolves the command that starts the GUI window (design D5). `Err` carries
+/// the user-facing reason: the daemon notifies with it and the launch stays
+/// idle.
+pub(crate) type OpenCommandHook =
+    Box<dyn Fn(LaunchFlavor) -> Result<std::process::Command, String> + Send>;
+/// Desktop-notification hook for launch failures (design D5).
 pub(crate) type NotifyHook = Box<dyn Fn(&str) + Send>;
-/// Starts the pinned-panel toggle (tray-panel-toggle design D3): hide the
-/// pinned panel when it is shown, show it when it is hidden. The hook starts the
-/// request and returns, so the Owner's event loop never waits for it; the
-/// runtime reports a failure.
-pub(crate) type TogglePanelHook = Box<dyn Fn() + Send>;
 
 #[derive(Clone, Debug)]
 pub struct DaemonPlayerHandle {
@@ -642,12 +636,8 @@ pub(crate) type OnTrayReady = Box<dyn FnMut(mpsc::SyncSender<()>) -> Option<Box<
 pub struct DaemonRuntimeHooks {
     pub on_player_ready: OnPlayerReady,
     pub on_tray_ready: OnTrayReady,
-    pub swap_command: SwapCommandHook,
+    pub open_command: OpenCommandHook,
     pub notify: NotifyHook,
-    /// Starts the pinned-panel toggle (tray-panel-toggle design D3). The
-    /// Local daemon supplies one; `mbvd` passes one that does nothing,
-    /// because it has no desktop session, no Tray, and no pinned panel.
-    pub toggle_panel: TogglePanelHook,
 }
 
 /// The remote-output hooks only the Local process can supply. They ride on
@@ -684,9 +674,8 @@ impl std::fmt::Debug for DaemonRuntimeHooks {
         f.debug_struct("DaemonRuntimeHooks")
             .field("on_player_ready", &"<callback>")
             .field("on_tray_ready", &"<callback>")
-            .field("swap_command", &"<callback>")
+            .field("open_command", &"<callback>")
             .field("notify", &"<callback>")
-            .field("toggle_panel", &"<callback>")
             .finish()
     }
 }

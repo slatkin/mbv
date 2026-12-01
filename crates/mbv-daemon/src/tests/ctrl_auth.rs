@@ -85,7 +85,6 @@ fn admission_session(
             false,
             false,
             crate::ctrl::PeerHelloCapabilities::default(),
-            false,
             crate::ctrl::CtrlConnectionRole::Client,
         );
     }

@@ -147,7 +147,7 @@ pub fn full_view_width(
 
 /// The reserve mode a pinned request uses (design D6). The Queue view follows
 /// the `[panel]` reserve setting, pushing when it is on and covering when it is
-/// off. The Full view always covers, as the TUI does (`collapsed_reserve`).
+/// off. The Full view always covers.
 #[must_use]
 pub fn pinned_reserve(view: PinnedView, reserve: bool) -> Reserve {
     match (view, reserve) {

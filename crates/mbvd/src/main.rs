@@ -632,16 +632,12 @@ fn run() -> Result<(), DaemonError> {
             // user session, so there's no tray to spawn into.
             on_tray_ready: Box::new(|_| None),
             // mbvd is a headless server daemon with no desktop session, so
-            // it never starts a Pin swap (design D5): the hook reports that
+            // it never starts a GUI window (design D5): the hook reports that
             // and no notification could ever reach a user.
-            swap_command: Box::new(|_| {
-                Err("mbvd has no desktop session and cannot swap panels".to_string())
+            open_command: Box::new(|_| {
+                Err("mbvd has no desktop session and cannot open a GUI window".to_string())
             }),
             notify: Box::new(|_| {}),
-            // mbvd is a headless server daemon with no desktop session: it
-            // has no Tray, so nothing asks for a pinned-panel toggle, and
-            // it has no pinned panel to toggle.
-            toggle_panel: Box::new(|| {}),
         },
     );
     Err(DaemonError::failure(format!("mbvd: {error}")))

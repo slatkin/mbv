@@ -169,18 +169,15 @@ pub fn attach_owner(
 /// `capabilities` (design D6a of `decouple-client-core`). A Client that shows
 /// one queue entry at a time claims `named-queues` on its local Owner link,
 /// and one that reports its pinned window claims `pinned-window` there too.
-/// The pinned-surface claim follows whether this process runs in a pinned panel
-/// (`is_pinned`, claimed at start-up). Every Client presents the window-launch
-/// token it was started with, so an Owner Open launch of the GUI Client
-/// completes.
+/// Every Client presents the window-launch token it was started with, so an
+/// Owner Open launch of the GUI Client completes.
 #[must_use]
 pub(in crate::app) fn hello_claims(
     capabilities: ClientCapabilities,
     endpoint: &DaemonEndpoint,
 ) -> ClientHelloClaims {
     ClientHelloClaims {
-        pinned_surface: crate::app::pin::is_pinned(),
-        swap_token: crate::app::pin::swap_token(),
+        swap_token: crate::app::open_token::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
         pinned_window: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
     }
@@ -205,7 +202,7 @@ pub fn refusal_text() -> String {
     };
     format!(
         "mbv: the local owner process is not accepting connections.\n{pid}\n\
-         mbv: use `mbv -q` to stop the owner, then try again."
+         mbv: stop the owner with the Tray's Quit item, or end the `mbv-owner` process, then try again."
     )
 }
 
@@ -219,7 +216,7 @@ pub fn exclusive_owner_refusal_text(error: &RemotePlayerError) -> String {
     format!(
         "mbv: refusing a second terminal: {error}.\n\
          mbv: only one terminal may use playback while stay-alive is off.\n\
-         mbv: close or stop that instance with `mbv -q`, or enable stay-alive to run several terminals at once."
+         mbv: close or stop that instance (stop the owner with the Tray's Quit item, or end the `mbv-owner` process), or enable stay-alive to run several terminals at once."
     )
 }
 
