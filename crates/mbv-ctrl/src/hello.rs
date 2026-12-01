@@ -35,7 +35,8 @@ pub struct CtrlHello {
     #[serde(default)]
     pub control_token: Option<String>,
     /// One-shot swap token carried only by a Client the Owner itself started
-    /// for a Pin swap. `None` for every Client the user started.
+    /// for a window launch (Open, or the Tray's Pin with no GUI window). `None`
+    /// for every Client the user started.
     #[serde(default)]
     pub swap_token: Option<String>,
 }
