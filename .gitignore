@@ -5,6 +5,7 @@
 .zvec-grep
 .obsidian/
 .agents
+/openspec/
 /target
 /crates/mbv-gui/gen
 /crates/mbv-gui/permissions
