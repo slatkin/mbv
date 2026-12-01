@@ -312,6 +312,9 @@ impl MbvApplication {
             PinAvailability::Available(host) => {
                 if redock.pinned {
                     self.panel_visibility.show_before_pin(&**host);
+                    let _ = self.events.unbounded_send(WindowEvent::PanelVisibility {
+                        hidden: self.panel_visibility.hidden(),
+                    });
                 }
                 apply_pin_request(&**host, request)
             }
@@ -397,6 +400,9 @@ impl MbvApplication {
             }
             ShellCommand::PanelToggled => {
                 self.panel_visibility.toggle();
+                let _ = self.events.unbounded_send(WindowEvent::PanelVisibility {
+                    hidden: self.panel_visibility.hidden(),
+                });
                 let view = self
                     .current_window
                     .and_then(|id| self.inner.windows.get_mut(&id));

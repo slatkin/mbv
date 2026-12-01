@@ -261,7 +261,7 @@ Unpin, and a pinned start open the window shown.
 runs: no applog, no configuration load, no window. A failure reports on
 stderr when stdin is a terminal and as a desktop notification otherwise.
 The Tray's left click resolves through the same Owner path, so it toggles
-a pinned GUI window too. The Tray's Show/Hide item sends the same request, and it shows
+a pinned GUI window too. The Tray's Show/Hide item sends the same request. Its label reads Show while the pinned window is hidden and Hide while it is shown. A pinned TUI panel reads Show/Hide. It shows
 while a pinned surface is attached (`local-daemon-tray`). The `PanelHost::toggle` contract is the seam; the
 `PinwinHost` implementation over pinwin's embed host is the change's last
 wiring step, and a toggle through the real host may refuse until it lands.

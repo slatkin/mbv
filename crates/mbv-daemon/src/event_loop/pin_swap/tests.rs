@@ -73,7 +73,7 @@ fn attach_gui_window(clients: &ClientRegistry, pinned: bool) -> mpsc::Receiver<C
     clients
         .lock()
         .unwrap()
-        .set_pinned_window_reported(id, pinned);
+        .set_pinned_window_reported(id, pinned, false);
     client_rx
 }
 

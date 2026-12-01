@@ -203,6 +203,11 @@ impl Drain {
                 self.pin_state.set(state);
                 self.link.pin(GuiPinCommand::Pinned(pinned));
             }
+            // The panel's hidden state after the window's show or hide: the core holds
+            // it and reports it to the Owner with the pinned fact.
+            WindowEvent::PanelVisibility { hidden } => {
+                self.link.pin(GuiPinCommand::PanelHidden(hidden));
+            }
             // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
             WindowEvent::TogglePinnedWindow => self.toggle_panel(),
             // The Owner's pin request (`gui-pin-window` design D13): the same re-dock

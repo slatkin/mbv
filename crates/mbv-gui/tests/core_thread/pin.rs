@@ -55,7 +55,7 @@ fn a_pinned_fact_reports_the_pinned_state_to_the_local_owner() {
     assert!(test.core.step());
     assert!(cmd_rx.try_iter().any(|command| matches!(
         command,
-        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: true }
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: true, .. }
     )));
 }
 

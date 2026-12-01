@@ -153,6 +153,7 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::Viewport => "viewport",
         WindowEvent::FocusLost { .. } => "focus_lost",
         WindowEvent::PinCommitted { .. } => "pin_committed",
+        WindowEvent::PanelVisibility { .. } => "panel_visibility",
         WindowEvent::TogglePinnedWindow => "toggle_pinned_window",
         WindowEvent::SetPinnedWindow { .. } => "set_pinned_window",
     }

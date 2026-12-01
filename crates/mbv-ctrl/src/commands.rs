@@ -189,12 +189,15 @@ pub enum CtrlCmd {
     #[serde(rename = "SwitchPlaybackOutput")]
     SwitchPlaybackOutput(OutputSelection),
 
-    /// Report whether this Client's window is pinned. Requires the
-    /// `pinned-window` capability; additive — no protocol-version bump. A fact
-    /// report only: the Owner records it and changes no queue state.
+    /// Report whether this Client's window is pinned and, while pinned,
+    /// whether its panel is hidden (`hidden` is false when unpinned). Requires
+    /// the `pinned-window` capability; additive — no protocol-version bump. A
+    /// fact report only: the Owner records it and changes no queue state. The
+    /// Owner reads `hidden` for the Tray's Show/Hide label.
     #[serde(rename = "ReportPinnedWindow")]
     ReportPinnedWindow {
         pinned: bool,
+        hidden: bool,
     },
 
     // ── Named queue commands (require `named-queues`) ───────────────────

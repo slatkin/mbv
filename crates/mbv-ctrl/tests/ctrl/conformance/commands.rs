@@ -151,7 +151,10 @@ impl CommandShape {
             }
             CommandShape::UnifiedQueue(shape) => shape.build(),
             CommandShape::NamedQueue(shape) => shape.build(),
-            CommandShape::ReportPinnedWindow => CtrlCmd::ReportPinnedWindow { pinned: true },
+            CommandShape::ReportPinnedWindow => CtrlCmd::ReportPinnedWindow {
+                pinned: true,
+                hidden: false,
+            },
             CommandShape::UnifiedAdoptQueue => CtrlCmd::UnifiedAdoptQueue {
                 items: vec![emby_queue_item()],
                 cursor: 1,

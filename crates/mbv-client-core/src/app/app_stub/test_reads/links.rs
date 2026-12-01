@@ -272,7 +272,7 @@ fn took_pinned_window_report(
         return false;
     };
     receiver.try_iter().any(
-        |command| matches!(command, CtrlCmd::ReportPinnedWindow { pinned: sent } if sent == pinned),
+        |command| matches!(command, CtrlCmd::ReportPinnedWindow { pinned: sent, .. } if sent == pinned),
     )
 }
 

@@ -38,8 +38,8 @@ running window, that the mouse drives, and that lets the window shrink to its co
   hide releases the reserved strip, and a show restores the window and takes the keyboard. A
   Tray left click asks for the same toggle. The Tray menu also gets a Show/Hide item that asks
   for the same toggle (user request 2026-12-01), shown while a pinned surface is attached.
-  The Owner keeps no hidden-state fact, so the one item reads Show/Hide and does not follow the
-  window's state. The GUI reports its pinned state to the Owner
+  The item reads Show while a GUI window reports its panel hidden and Hide while it reports the
+  panel shown; a pinned TUI panel reads Show/Hide. The GUI reports its pinned and hidden state to the Owner
   process through a new ctrl capability, so the Owner knows the window is there without the
   GUI taking part in Pin swap.
 - Changed: in a pinned Queue view, the collapse shrinks the window to the rail, and the footer

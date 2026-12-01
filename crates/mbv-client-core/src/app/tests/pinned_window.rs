@@ -33,7 +33,7 @@ fn the_report_is_sent_on_the_suspended_home_link_not_the_active_peer() {
     app.set_suspended_local_for_test();
     app.set_player_endpoint_for_test(DaemonEndpoint::Tcp("127.0.0.1:9".parse().unwrap()));
 
-    assert!(app.report_pinned_window(true));
+    assert!(app.report_pinned_window(true, false));
 
     assert!(app.took_pinned_window_report_on_home_for_test(true));
     assert!(!app.took_pinned_window_report_on_active_for_test(true));
@@ -44,7 +44,7 @@ fn the_report_is_not_sent_when_attached_to_a_peer_with_no_home_link() {
     let mut app = make_app_stub();
     app.set_player_endpoint_for_test(DaemonEndpoint::Tcp("127.0.0.1:9".parse().unwrap()));
 
-    assert!(!app.report_pinned_window(true));
+    assert!(!app.report_pinned_window(true, false));
 }
 
 #[test]

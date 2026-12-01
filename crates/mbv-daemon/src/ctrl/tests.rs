@@ -77,11 +77,17 @@ fn a_pinned_tui_panel_does_not_set_the_attached_state_to_pinned() {
 fn a_pinned_tui_panel_sets_the_pinned_surface_fact_until_it_leaves() {
     let mut clients = clients();
     let panel = connect_surface(&mut clients, CtrlTransport::Local, true);
-    assert!(clients.attached_clients.pinned_surface_attached());
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::Panel
+    );
 
     clients.remove(panel);
 
-    assert!(!clients.attached_clients.pinned_surface_attached());
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::None
+    );
 }
 
 /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — a GUI
@@ -90,9 +96,54 @@ fn a_pinned_tui_panel_sets_the_pinned_surface_fact_until_it_leaves() {
 fn a_reported_pinned_window_sets_the_pinned_surface_fact() {
     let mut clients = clients();
     let window = connect_pinned_window(&mut clients);
-    clients.set_pinned_window_reported(window, true);
+    clients.set_pinned_window_reported(window, true, false);
 
-    assert!(clients.attached_clients.pinned_surface_attached());
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::WindowShown
+    );
+}
+
+/// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the label
+/// follows the window's reported hidden state: a hidden window reads `Show`
+/// and a shown window reads `Hide`, and each report updates the shared state.
+#[test]
+fn the_pinned_surface_state_follows_the_window_report() {
+    let mut clients = clients();
+    let window = connect_pinned_window(&mut clients);
+    clients.set_pinned_window_reported(window, true, true);
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::WindowHidden
+    );
+
+    clients.set_pinned_window_reported(window, true, false);
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::WindowShown
+    );
+}
+
+/// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the hidden
+/// state ends with the window. A later pinned window attaches shown, even when
+/// the window that left was hidden.
+#[test]
+fn a_new_pinned_window_attaches_shown_after_a_hidden_one_leaves() {
+    let mut clients = clients();
+    let hidden_window = connect_pinned_window(&mut clients);
+    clients.set_pinned_window_reported(hidden_window, true, true);
+    clients.remove(hidden_window);
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::None
+    );
+
+    let next_window = connect_pinned_window(&mut clients);
+    clients.set_pinned_window_reported(next_window, true, false);
+    assert_eq!(
+        clients.attached_clients.pinned_surface(),
+        PinnedSurfaceState::WindowShown
+    );
 }
 
 /// Contract: spec pin-swap "The Tray offers Open while no Client is
@@ -152,7 +203,7 @@ fn connect_pinned_window(clients: &mut CtrlClients) -> CtrlClientId {
 fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
     let mut clients = clients();
     let window = connect_pinned_window(&mut clients);
-    clients.set_pinned_window_reported(window, true);
+    clients.set_pinned_window_reported(window, true, false);
     connect_surface(&mut clients, CtrlTransport::Local, true);
     assert_eq!(
         clients.newest_pinned_surface(),
@@ -160,7 +211,7 @@ fn the_toggle_reaches_the_newer_of_a_pinned_window_and_a_pinned_panel() {
     );
 
     let newer_window = connect_pinned_window(&mut clients);
-    clients.set_pinned_window_reported(newer_window, true);
+    clients.set_pinned_window_reported(newer_window, true, false);
     assert_eq!(
         clients.newest_pinned_surface(),
         Some(PinnedSurfaceTarget::Window(newer_window))
@@ -176,10 +227,10 @@ fn a_reported_pinned_window_sets_the_attached_state_to_pinned() {
     let window = connect_pinned_window(&mut clients);
     assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
 
-    clients.set_pinned_window_reported(window, true);
+    clients.set_pinned_window_reported(window, true, false);
     assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
 
-    clients.set_pinned_window_reported(window, false);
+    clients.set_pinned_window_reported(window, false, false);
     assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
 }
 
@@ -191,7 +242,7 @@ fn a_reported_pinned_window_sets_the_attached_state_to_pinned() {
 fn pinned_state_clears_when_the_pinned_window_leaves() {
     let mut clients = clients();
     let window = connect_pinned_window(&mut clients);
-    clients.set_pinned_window_reported(window, true);
+    clients.set_pinned_window_reported(window, true, false);
     assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
 
     clients.remove(window);

@@ -307,7 +307,10 @@ fn transport_toggle_sends_the_event_to_a_pinned_gui_window() {
     let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
     let (window_id, window_rx) = connect_pinned_window(&t.event_loop);
     t.event_loop.handle_event(DaemonEvent::Ctrl(
-        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: true },
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow {
+            pinned: true,
+            hidden: false,
+        },
         window_id,
         mpsc::channel().0,
     ));

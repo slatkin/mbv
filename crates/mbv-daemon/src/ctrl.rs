@@ -4,7 +4,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mbv_ctrl::{AttachedClients, AttachedClientsCell, CtrlEvent, DisconnectReason};
+use mbv_ctrl::{
+    AttachedClients, AttachedClientsCell, CtrlEvent, DisconnectReason, PinnedSurfaceState,
+};
 use mbv_queue::NamedQueueId;
 
 pub(crate) type CtrlClientId = u64;
@@ -213,7 +215,36 @@ struct CtrlClient {
     /// The pinned state this connection last reported with
     /// `CtrlCmd::ReportPinnedWindow` (add-gui-pin-window D12). It lives with
     /// the connection, so it ends with it.
-    pinned_window_reported: bool,
+    pinned_window: ReportedPinnedWindow,
+}
+
+/// The pinned and hidden state a connection last reported (add-gui-pin-window
+/// D12, local-daemon-tray Show/Hide). A state rather than two bools, so a hidden
+/// fact never exists without a pinned one. It ends with the connection, so a new
+/// pinned surface always starts shown.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum ReportedPinnedWindow {
+    /// The window did not report pinned, or reported unpinned.
+    #[default]
+    Unpinned,
+    /// The window reported pinned and its panel shown.
+    Shown,
+    /// The window reported pinned and its panel hidden.
+    Hidden,
+}
+
+impl ReportedPinnedWindow {
+    fn from_report(pinned: bool, hidden: bool) -> Self {
+        match (pinned, hidden) {
+            (false, _) => Self::Unpinned,
+            (true, false) => Self::Shown,
+            (true, true) => Self::Hidden,
+        }
+    }
+
+    fn is_pinned(self) -> bool {
+        self != Self::Unpinned
+    }
 }
 
 pub(crate) type ClientRegistry = Arc<Mutex<CtrlClients>>;
@@ -325,7 +356,7 @@ impl CtrlClients {
             shows_named_queue: None,
             role,
             pinned_surface,
-            pinned_window_reported: false,
+            pinned_window: ReportedPinnedWindow::Unpinned,
         });
         if role == CtrlConnectionRole::Client && self.authority == AuthorityHolder::None {
             self.authority = AuthorityHolder::Ctrl;
@@ -352,22 +383,48 @@ impl CtrlClients {
             AttachedClients::None
         };
         self.attached_clients.store(attached);
-        // The Tray's Show/Hide fact counts a pinned TUI panel too (tray Show/Hide,
-        // local-daemon-tray spec); the enum above does not.
+        // The Tray's Show/Hide item reads the pinned surface, which counts a pinned
+        // TUI panel too (local-daemon-tray spec); the enum above does not.
         self.attached_clients
-            .store_pinned_surface_attached(self.newest_pinned_surface().is_some());
+            .store_pinned_surface(self.pinned_surface_state());
     }
 
-    /// Records the pinned state connection `id` reports. Only a peer that
-    /// advertised `pinned-window` at Hello may report it; a report from any
-    /// other peer is ignored and the stored fact stays as it was.
-    pub(crate) fn set_pinned_window_reported(&mut self, id: CtrlClientId, pinned: bool) {
+    /// The pinned surface the Tray's Show/Hide item reads: the newest attached
+    /// pinned surface, which is the one the Owner's toggle reaches. A TUI panel
+    /// reads `Panel`, because the Owner keeps no hidden fact for it.
+    fn pinned_surface_state(&self) -> PinnedSurfaceState {
+        match self.newest_pinned_surface() {
+            None => PinnedSurfaceState::None,
+            Some(PinnedSurfaceTarget::Panel) => PinnedSurfaceState::Panel,
+            Some(PinnedSurfaceTarget::Window(id)) => {
+                let hidden = self.connection.iter().any(|client| {
+                    client.id == id && client.pinned_window == ReportedPinnedWindow::Hidden
+                });
+                if hidden {
+                    PinnedSurfaceState::WindowHidden
+                } else {
+                    PinnedSurfaceState::WindowShown
+                }
+            }
+        }
+    }
+
+    /// Records the pinned and hidden state connection `id` reports. Only a peer
+    /// that advertised `pinned-window` at Hello may report it; a report from any
+    /// other peer is ignored and the stored fact stays as it was. An unpinned
+    /// report stores a shown panel, so a later pin starts from shown.
+    pub(crate) fn set_pinned_window_reported(
+        &mut self,
+        id: CtrlClientId,
+        pinned: bool,
+        hidden: bool,
+    ) {
         if let Some(client) = self
             .connection
             .iter_mut()
             .find(|client| client.id == id && client.capabilities.pinned_window.is_supported())
         {
-            client.pinned_window_reported = pinned;
+            client.pinned_window = ReportedPinnedWindow::from_report(pinned, hidden);
         }
         // A pinned GUI window counts as an attached pinned Client (design D13), so
         // the Tray's state follows the report.
@@ -396,7 +453,7 @@ impl CtrlClients {
                 client.role == CtrlConnectionRole::Client
                     && client.transport == CtrlTransport::Local
                     && client.capabilities.pinned_window.is_supported()
-                    && client.pinned_window_reported == pinned
+                    && client.pinned_window.is_pinned() == pinned
             })
             .map(|client| client.id)
     }
@@ -411,7 +468,7 @@ impl CtrlClients {
             .rev()
             .filter(|client| client.role == CtrlConnectionRole::Client)
             .find_map(|client| {
-                if client.pinned_window_reported {
+                if client.pinned_window.is_pinned() {
                     Some(PinnedSurfaceTarget::Window(client.id))
                 } else if client.transport == CtrlTransport::Local
                     && client.pinned_surface.is_supported()

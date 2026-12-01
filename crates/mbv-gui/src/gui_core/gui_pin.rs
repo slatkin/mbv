@@ -25,6 +25,9 @@ pub enum GuiPinCommand {
     /// An accent step saved while pinned. The window keeps its accent until
     /// the next pin, so the core flashes a neutral toast that says so.
     AccentDeferred,
+    /// The panel's hidden state after the window's own show or hide (design D12).
+    /// The core holds it and reports it with the pinned fact while pinned.
+    PanelHidden(bool),
 }
 
 impl GuiCore {
@@ -34,15 +37,16 @@ impl GuiCore {
     pub fn apply_gui_pin_command(&mut self, command: GuiPinCommand) {
         match command {
             GuiPinCommand::Pinned(pinned) => {
-                self.gui.pinned = pinned;
-                self.gui.pinned_reported_connections = self.app.local_owner_connections();
-                // No local Owner link takes the report: not a user-visible error.
-                if !self.app.report_pinned_window(pinned) {
-                    tracing::trace!(
-                        target: "gui_pin",
-                        pinned,
-                        "no local Owner link took the pinned-window report"
-                    );
+                self.gui.pin.pinned = pinned;
+                self.gui.pin.reported_connections = self.app.local_owner_connections();
+                self.report_held_pin();
+            }
+            GuiPinCommand::PanelHidden(hidden) => {
+                self.gui.pin.panel_hidden = hidden;
+                // An unpinned window has no pinned fact for the Owner to read, so the
+                // next Pin reports the held hidden state.
+                if self.gui.pin.pinned {
+                    self.report_held_pin();
                 }
             }
             GuiPinCommand::Refused { reason } => {
@@ -58,7 +62,7 @@ impl GuiCore {
     /// Seed the held pin state from the saved GUI launch location (design D10),
     /// until the window's startup pinned fact lands.
     pub(crate) fn seed_saved_pin(&mut self, pinned: bool) {
-        self.gui.pinned = pinned;
+        self.gui.pin.pinned = pinned;
     }
 
     /// Re-report the held pinned fact on a local Owner connection opened since
@@ -70,14 +74,28 @@ impl GuiCore {
     pub(crate) fn resync_pinned_report(&mut self) {
         let connections = self.app.local_owner_connections();
         if !pinned_report_due(
-            self.gui.pinned,
-            self.gui.pinned_reported_connections,
+            self.gui.pin.pinned,
+            self.gui.pin.reported_connections,
             connections,
         ) {
             return;
         }
-        self.gui.pinned_reported_connections = connections;
-        self.app.report_pinned_window(true);
+        self.gui.pin.reported_connections = connections;
+        self.report_held_pin();
+    }
+
+    /// Report the held pinned and hidden facts on the local Owner link. No local
+    /// Owner link takes the report: not a user-visible error.
+    fn report_held_pin(&mut self) {
+        let pinned = self.gui.pin.pinned;
+        let hidden = self.gui.pin.panel_hidden;
+        if !self.app.report_pinned_window(pinned, hidden) {
+            tracing::trace!(
+                target: "gui_pin",
+                pinned,
+                "no local Owner link took the pinned-window report"
+            );
+        }
     }
 }
 

@@ -43,7 +43,7 @@ impl GuiCore {
             collections: self.gui_launch_collections(),
             shows_view: self.gui_launch_shows_view(),
             sorts: self.gui_launch_sorts(),
-            pinned: self.gui.pinned,
+            pinned: self.gui.pin.pinned,
         }
     }
 

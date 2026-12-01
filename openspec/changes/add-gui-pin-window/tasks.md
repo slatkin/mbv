@@ -343,8 +343,9 @@ needs the `v0.5.1` tag.
 
 - [x] 17.1 Add a Show/Hide item to the Tray menu (user request 2026-12-01). It is shown while a
   pinned surface is attached, and it sends the same `TransportCommand::TogglePanel` the left click
-  sends, so it reaches the one resolver of design D12. The label does not follow the window's
-  state, because the Owner keeps no hidden fact. Add the matching requirement to the
+  sends, so it reaches the one resolver of design D12. The label reads Show or Hide from the
+  window's reported hidden state (Show/Hide for a TUI panel), so the Owner keeps a hidden fact
+  (follow-up of the same request). Add the matching requirement to the
   `local-daemon-tray` delta. Verify: the item toggles a pinned GUI window and a pinned TUI panel.
 
 ## 18. Show after hide

@@ -1959,16 +1959,20 @@
     },
     {
       "additionalProperties": false,
-      "description": "Report whether this Client's window is pinned. Requires the\n`pinned-window` capability; additive — no protocol-version bump. A fact\nreport only: the Owner records it and changes no queue state.",
+      "description": "Report whether this Client's window is pinned and, while pinned,\nwhether its panel is hidden (`hidden` is false when unpinned). Requires\nthe `pinned-window` capability; additive — no protocol-version bump. A\nfact report only: the Owner records it and changes no queue state. The\nOwner reads `hidden` for the Tray's Show/Hide label.",
       "properties": {
         "ReportPinnedWindow": {
           "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
             "pinned": {
               "type": "boolean"
             }
           },
           "required": [
-            "pinned"
+            "pinned",
+            "hidden"
           ],
           "type": "object"
         }

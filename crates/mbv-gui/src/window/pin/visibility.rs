@@ -40,6 +40,13 @@ impl PanelVisibility {
         self.hidden = !self.hidden;
     }
 
+    /// Whether the panel is hidden, as the accepted toggles left it. The window
+    /// reports it to the core, which reports it to the Owner.
+    #[must_use]
+    pub fn hidden(self) -> bool {
+        self.hidden
+    }
+
     /// Shows a hidden panel before a Pin opens a new one (spec "A hidden pinned
     /// window keeps its state": a Pin shows the window). With no panel window
     /// open, the host's toggle only clears its hidden flag. A refusal keeps

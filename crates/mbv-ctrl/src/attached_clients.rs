@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Which kinds of local Client are attached to the Owner process, computed
 /// by the ctrl registry on every connect and disconnect
@@ -40,19 +40,60 @@ impl AttachedClients {
     }
 }
 
+/// The pinned surface the Tray's Show/Hide item reads (spec local-daemon-tray
+/// "The Tray offers a Show/Hide item"). The Owner derives it from the newest
+/// attached pinned surface on every registry change.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PinnedSurfaceState {
+    /// No pinned surface is attached: the Tray offers no Show/Hide item.
+    #[default]
+    None,
+    /// A pinned TUI panel is attached. The Owner keeps no hidden fact for it,
+    /// so the item reads Show/Hide.
+    Panel,
+    /// A pinned GUI window is attached and shown: the item reads Hide.
+    WindowShown,
+    /// A pinned GUI window is attached and hidden: the item reads Show.
+    WindowHidden,
+}
+
+impl PinnedSurfaceState {
+    fn to_u8(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Panel => 1,
+            Self::WindowShown => 2,
+            Self::WindowHidden => 3,
+        }
+    }
+
+    /// Inverse of [`PinnedSurfaceState::to_u8`]; only [`AttachedClientsCell::
+    /// store_pinned_surface`] writes the shared value (M-PANIC-ON-BUG).
+    fn from_u8(value: u8) -> Self {
+        match value {
+            0 => Self::None,
+            1 => Self::Panel,
+            2 => Self::WindowShown,
+            3 => Self::WindowHidden,
+            _ => unreachable!(
+                "AttachedClientsCell holds {value}, which no PinnedSurfaceState variant writes"
+            ),
+        }
+    }
+}
+
 /// Shared [`AttachedClients`] value, read by the Tray and written by the
 /// ctrl registry. The `u8` representation never leaks: `load` returns the
 /// enum and `store` takes it, so no invalid raw value is observable by
 /// callers.
 ///
-/// It also holds one separate fact: whether a pinned surface of either kind
-/// is attached (a pinned GUI window or a pinned TUI panel). The Tray's
-/// Show/Hide item reads that fact, while the Pin swap label reads only the
-/// enum, so a pinned TUI panel never changes the label.
+/// It also holds one separate fact: the [`PinnedSurfaceState`] the Tray's Show/Hide
+/// item reads. The Pin swap label reads only the enum, so a pinned TUI panel
+/// never changes the label.
 #[derive(Debug)]
 pub struct AttachedClientsCell {
     state: AtomicU8,
-    pinned_surface: AtomicBool,
+    pinned_surface: AtomicU8,
 }
 
 impl AttachedClientsCell {
@@ -60,7 +101,7 @@ impl AttachedClientsCell {
     pub fn new(value: AttachedClients) -> Self {
         Self {
             state: AtomicU8::new(value.to_u8()),
-            pinned_surface: AtomicBool::new(false),
+            pinned_surface: AtomicU8::new(PinnedSurfaceState::None.to_u8()),
         }
     }
 
@@ -73,14 +114,14 @@ impl AttachedClientsCell {
         self.state.store(value.to_u8(), Ordering::SeqCst);
     }
 
-    /// Whether a pinned surface of either kind is attached.
+    /// The pinned surface the Tray's Show/Hide item reads.
     #[must_use]
-    pub fn pinned_surface_attached(&self) -> bool {
-        self.pinned_surface.load(Ordering::SeqCst)
+    pub fn pinned_surface(&self) -> PinnedSurfaceState {
+        PinnedSurfaceState::from_u8(self.pinned_surface.load(Ordering::SeqCst))
     }
 
-    pub fn store_pinned_surface_attached(&self, attached: bool) {
-        self.pinned_surface.store(attached, Ordering::SeqCst);
+    pub fn store_pinned_surface(&self, surface: PinnedSurfaceState) {
+        self.pinned_surface.store(surface.to_u8(), Ordering::SeqCst);
     }
 }
 

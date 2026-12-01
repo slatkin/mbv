@@ -8,13 +8,14 @@ use crate::app::App;
 use mbv_ctrl::CtrlCmd;
 
 impl App {
-    /// Report the pinned-window state on the local Owner link (design D12 of
-    /// `add-gui-pin-window`): the suspended home link while attached to a peer,
-    /// else the current link while local. `false` when attached to a peer with
-    /// no home link, where no local Owner receives it.
-    pub fn report_pinned_window(&mut self, pinned: bool) -> bool {
-        self.local_owner_link()
-            .is_some_and(|owner| owner.send_ctrl_cmd(CtrlCmd::ReportPinnedWindow { pinned }))
+    /// Report the pinned-window state and its hidden panel state on the local
+    /// Owner link (design D12 of `add-gui-pin-window`): the suspended home link
+    /// while attached to a peer, else the current link while local. `false` when
+    /// attached to a peer with no home link, where no local Owner receives it.
+    pub fn report_pinned_window(&mut self, pinned: bool, hidden: bool) -> bool {
+        self.local_owner_link().is_some_and(|owner| {
+            owner.send_ctrl_cmd(CtrlCmd::ReportPinnedWindow { pinned, hidden })
+        })
     }
 
     /// How many Owner connections this Client has opened to its local Owner. A
