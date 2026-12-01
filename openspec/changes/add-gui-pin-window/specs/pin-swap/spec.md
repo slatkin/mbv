@@ -1,34 +1,80 @@
+## REMOVED Requirements
+
+### Requirement: Pin replaces the newest unpinned Client
+
+Reason: the GUI pin supersedes the TUI pin. The Tray's Pin no longer ends an attached Client. See the
+ADDED requirement below.
+
+### Requirement: Unpin replaces the pinned Client with a terminal Client
+
+Reason: the Owner no longer starts a terminal `mbv-tui` for a pinned TUI panel. The Tray's Unpin acts
+on the pinned GUI window only.
+
+### Requirement: The old Client leaves only after the new Client attaches
+
+Reason: no Client is replaced. A Client is never asked to prepare for a swap or to quit as swapped out.
+
+### Requirement: A failed Pin swap leaves the old Client in place
+
+Reason: no Pin swap runs. A failed window launch still notifies the user (see "Open shares the launch
+rules" below).
+
+## ADDED Requirements
+
+### Requirement: Pin pins the GUI window or opens one pinned
+
+Choosing **Pin** SHALL pin the most recently attached unpinned GUI window, by one request on its Owner
+connection. With no unpinned GUI window attached, **Pin** SHALL start a GUI window that opens pinned
+(`mbv --pin`). Choosing **Pin** SHALL end no Client and SHALL start no `mbv-tui` process.
+
+#### Scenario: Unpinned GUI window attached
+
+- **WHEN** an unpinned GUI window and a terminal TUI Client are attached and the user chooses **Pin**
+- **THEN** the GUI window SHALL pin
+- **THEN** the terminal TUI Client SHALL stay attached
+
+#### Scenario: A pinned TUI panel is attached
+
+- **WHEN** a TUI in a pinned panel is attached with no GUI window and the user chooses **Pin**
+- **THEN** a GUI window SHALL start pinned
+- **THEN** the pinned TUI panel SHALL stay attached and receive no request
+
+#### Scenario: No Client attached
+
+- **WHEN** Stay-alive keeps the Owner process running with no Client attached and the user chooses
+  **Pin**
+- **THEN** a GUI window SHALL start pinned and nothing else SHALL change
+
 ## MODIFIED Requirements
 
 ### Requirement: The Tray offers one Pin swap action
 
-The Tray SHALL show exactly one Pin swap item: **Unpin** while a pinned Client is attached to the
-Owner process, otherwise **Pin**. A pinned Client is a GUI window that reported itself pinned
-(`pinned-window`, add-gui-pin-window design D13) or a pinned TUI panel (`pinned-surface`). The
-label SHALL reflect the attached Clients each time the menu opens. Only Clients attached over the
-local transport SHALL count.
-
-#### Scenario: Pinned Client attached
-
-- **WHEN** the user opens the Tray menu while a pinned Client is attached
-- **THEN** the menu SHALL show **Unpin** and no **Pin** item
+The Tray SHALL show exactly one Pin swap item: **Unpin** while a pinned GUI window is attached to the
+Owner process, otherwise **Pin**. A pinned GUI window is a window that reported itself pinned
+(`pinned-window`, add-gui-pin-window design D13). A pinned TUI panel is not a Tray state. The label
+SHALL reflect the attached Clients each time the menu opens. Only Clients attached over the local
+transport SHALL count.
 
 #### Scenario: Pinned GUI window attached
 
 - **WHEN** the user opens the Tray menu while a GUI window that reported itself pinned is attached
 - **THEN** the menu SHALL show **Unpin** and no **Pin** item
 
-#### Scenario: No pinned Client attached
+#### Scenario: Pinned TUI panel attached
 
-- **WHEN** the user opens the Tray menu while no pinned Client is attached
+- **WHEN** the user opens the Tray menu while only a TUI in a pinned panel is attached
+- **THEN** the menu SHALL show **Pin** and no **Unpin** item
+
+#### Scenario: No pinned GUI window attached
+
+- **WHEN** the user opens the Tray menu while no pinned GUI window is attached
 - **THEN** the menu SHALL show **Pin** and no **Unpin** item
 
 ### Requirement: `mbv-tui --swap-panel` runs the Pin swap
 
 `mbv-tui --swap-panel` SHALL run the same action the Tray item runs at that moment: **Unpin** while a
-pinned Client is attached, otherwise **Pin**, with the same target Client and the same behavior. It
-SHALL work whether or not the Tray is shown. When the Owner process refuses to start the swap, the CLI
-SHALL report the reason and exit 1.
+pinned GUI window is attached, otherwise **Pin**. It SHALL work whether or not the Tray is shown. When
+the Owner process refuses the request, the CLI SHALL report the reason and exit 1.
 
 #### Scenario: Pin from a shell
 
@@ -37,66 +83,77 @@ SHALL report the reason and exit 1.
 - **THEN** the GUI window SHALL pin, and no `mbv-tui` process SHALL start
 - **THEN** the CLI SHALL exit 0
 
-#### Scenario: Swap already running
+#### Scenario: Launch already running
 
-- **WHEN** a Pin swap is in progress and the user runs `mbv-tui --swap-panel`
+- **WHEN** a GUI window launch is in progress and the user runs `mbv-tui --swap-panel` with no GUI
+  window attached
 - **THEN** no second process SHALL start
-- **THEN** the CLI SHALL say a panel swap is already running and exit 1
+- **THEN** the CLI SHALL say mbv is already opening and exit 1
 
-#### Scenario: Unpin with no terminal command
+### Requirement: Open starts a GUI Client
 
-- **WHEN** a pinned TUI panel is attached with no pinned GUI window, `[panel] terminal` and
-  `TERMINAL` are both unset, and the user runs `mbv-tui --swap-panel`
-- **THEN** the pinned Client SHALL stay attached and the desktop notification SHALL be sent
-- **THEN** the CLI SHALL name `[panel] terminal` and `TERMINAL` on stderr and exit 1
+Choosing **Open** SHALL start the `mbv` program, the GUI Client, as a new Client window. Open SHALL
+use no terminal: `[panel] terminal` and `TERMINAL` SHALL have no effect on it. Open SHALL end no
+Client. The Owner process SHALL run Open also when a Client is attached. The GUI Client SHALL present
+the launch token in its Hello, so its attach completes the Open launch.
 
-### Requirement: Pin replaces the newest unpinned Client
+#### Scenario: Open with no Client attached
 
-Choosing **Pin** SHALL pin the most recently attached unpinned GUI window, by one request on its
-Owner connection, and SHALL start no `mbv-tui` process. With no unpinned GUI window attached, **Pin**
-SHALL start a GUI window that opens pinned (`mbv --pin`) and SHALL end no Client. Choosing **Pin**
-SHALL NOT end any attached Client.
+- **WHEN** no Client is attached and the user chooses **Open**
+- **THEN** mbv SHALL start the `mbv` program with no terminal
+- **THEN** the new GUI Client SHALL attach, playback SHALL be unaffected, and no timeout
+  notification SHALL be sent
 
-#### Scenario: Unpinned GUI window attached
+#### Scenario: Open while a Client is attached
 
-- **WHEN** an unpinned GUI window and a terminal TUI Client are attached and the user chooses **Pin**
-- **THEN** the GUI window SHALL pin
-- **THEN** the terminal TUI Client SHALL stay attached
+- **WHEN** one unpinned Client is attached and the user runs `mbv-tui --open`
+- **THEN** a GUI Client window SHALL start
+- **THEN** the first Client SHALL stay attached
 
-#### Scenario: No Client attached
+#### Scenario: Pin after Open with no GUI window
 
-- **WHEN** Stay-alive keeps the Owner process running with no Client attached and the user chooses
-  **Pin**
-- **THEN** a GUI window SHALL start pinned and nothing else SHALL change
+- **WHEN** Open started a GUI Client, that window is no longer attached, and the user chooses **Pin**
+- **THEN** mbv SHALL start `mbv --pin` and SHALL end no Client
 
-### Requirement: Unpin replaces the pinned Client with a terminal Client
+### Requirement: Open shares the Pin swap launch rules
 
-Choosing **Unpin** while a pinned GUI window is attached SHALL unpin that window and start no process.
-Choosing **Unpin** while only a pinned TUI panel is attached SHALL start a terminal running `mbv-tui`
-as a new Client and then end the pinned TUI panel. The terminal command SHALL be the `[panel] terminal`
-config value when set, otherwise the `TERMINAL` environment variable followed by `-e`. mbv SHALL NOT
-fall back to any other terminal.
+Open and the GUI window launch for **Pin** SHALL share one launch slot: only one of them SHALL run at
+a time. If the new Client cannot be started, exits with a failure before it attaches, or does not
+attach within 10 seconds, the Owner process SHALL send a desktop notification that names the reason.
 
-#### Scenario: Config value set
+#### Scenario: Open while a launch runs
 
-- **WHEN** `[panel] terminal = ["wezterm", "start", "--"]`, only a pinned TUI panel is attached, and
-  the user chooses **Unpin**
-- **THEN** mbv SHALL run `wezterm start -- mbv-tui`
+- **WHEN** a window launch is in progress and the user chooses **Open**
+- **THEN** no second process SHALL start
 
-#### Scenario: Only TERMINAL set
+#### Scenario: Open never attaches
 
-- **WHEN** `[panel] terminal` is unset, `TERMINAL=ghostty`, only a pinned TUI panel is attached, and
-  the user chooses **Unpin**
-- **THEN** mbv SHALL run `ghostty -e mbv-tui`
+- **WHEN** the started GUI Client does not attach within 10 seconds
+- **THEN** a desktop notification SHALL say that opening mbv timed out
 
-#### Scenario: Neither set
+### Requirement: Launches start the Owner's own build after its binary file changes
 
-- **WHEN** `[panel] terminal` is unset, `TERMINAL` is unset or empty, only a pinned TUI panel is
-  attached, and the user chooses **Unpin**
-- **THEN** mbv SHALL send a desktop notification naming `[panel] terminal` and `TERMINAL`
-- **THEN** the pinned Client SHALL stay attached and no process SHALL start
+Open and the GUI window launch for **Pin** SHALL start the `mbv` program of the build that the Owner
+process itself runs, even after the installed `mbv` file or the installed `mbv-owner` file is replaced
+or removed. The Owner process SHALL keep hold of the `mbv` program file that sat beside `mbv-owner`
+when the Owner started, and SHALL launch that build.
 
-#### Scenario: Pinned GUI window attached
+#### Scenario: Binary file replaced while the Owner runs
 
-- **WHEN** a pinned GUI window is attached and the user chooses **Unpin**
-- **THEN** the GUI window SHALL unpin and no terminal or `mbv-tui` process SHALL start
+- **WHEN** the Owner was started from `/usr/bin/mbv-owner`, `/usr/bin/mbv` is replaced by a newer
+  build, and the user chooses **Pin** with no GUI window attached
+- **THEN** mbv SHALL start a pinned GUI Client from the build the Owner runs
+- **THEN** no "could not start" notification SHALL be sent
+
+#### Scenario: Binary file removed while the Owner runs
+
+- **WHEN** `/usr/bin/mbv` is deleted after the Owner started, nothing replaces it, and the user chooses
+  **Open**
+- **THEN** mbv SHALL start a GUI Client that runs the same build as the Owner process
+
+#### Scenario: No GUI program beside the Owner program
+
+- **WHEN** no `mbv` program sat beside `mbv-owner` when the Owner started, and the user chooses **Pin**
+  with no GUI window attached or **Open**
+- **THEN** the Owner SHALL start no Client, SHALL leave any attached Client in place, and SHALL send a
+  desktop notification that names the missing program

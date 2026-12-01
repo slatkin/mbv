@@ -113,7 +113,7 @@ _Avoid_: script source (bare), active script, script lookup
 ## Processes
 
 Owner program:
-The `mbv-owner` program that hosts the Owner process. It is a separate program installed beside `mbv` and `mbv-tui`. It carries no Client: its dependency graph holds no terminal UI library and no GUI toolkit. A Client that finds no Owner process starts it from beside its own program, else the `mbv-owner` name on `PATH`. For Pin swap and Unpin, it launches the sibling `mbv-tui` program of its own build, and for Open the sibling `mbv` (GUI Client) program; it holds both files open from start, so a package upgrade cannot change the build it launches (ADR 0044). It differs from `mbvd`, which is a separately packaged daemon.
+The `mbv-owner` program that hosts the Owner process. It is a separate program installed beside `mbv` and `mbv-tui`. It carries no Client: its dependency graph holds no terminal UI library and no GUI toolkit. A Client that finds no Owner process starts it from beside its own program, else the `mbv-owner` name on `PATH`. For Pin and Open, it launches the sibling `mbv` (GUI Client) program of its own build; it holds that file open from start, so a package upgrade cannot change the build it launches (ADR 0044). It differs from `mbvd`, which is a separately packaged daemon.
 _Avoid_: owner binary, the Owner in `mbv`, local daemon program, hidden daemon flag
 
 Owner process:
@@ -160,12 +160,12 @@ Any mbv process on the user machine. It runs one of the three programs `mbv`, `m
 _Avoid_: client side (of mbvd), frontend, desktop daemon
 
 Tray:
-The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item. Unpin unpins a pinned GUI window or swaps a pinned TUI panel back to a terminal. Pin pins an unpinned GUI window, and with no GUI window it opens one that starts pinned. The Tray never launches `mbv-tui` for a GUI window. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the newest attached Pinned surface, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
+The desktop status icon shown by a Local process. It gives playback controls and a stop action while no Client is on screen. It carries one Pin or Unpin item. Unpin unpins a pinned GUI window. Pin pins an unpinned GUI window, and with no GUI window it opens one that starts pinned. A pinned TUI panel is not a Tray target. The Tray never launches `mbv-tui` for a GUI window. It also carries an Open item. Open shows only while no local Client is attached. It sits directly above the Pin item. A left click on the icon asks the Owner process to toggle the newest attached Pinned surface, while a pinned Client is attached. It is never the property of mbvd. mbvd is headless. For the local Owner process, it appears while Stay-alive is enabled or the `Show systray icon` preference is on. It follows those settings live.
 _Avoid_: systray, status icon, indicator, mbvd tray
 
 Pin swap:
-The Owner action behind the Tray's one Pin or Unpin item. It pins or unpins the GUI window first (add-gui-pin-window design D13). A pinned TUI panel alone still moves the session to a terminal Client: the Owner process starts a new Client in the other mode, then ends the old one. Playback continues throughout. The `--swap-panel` flag requests it.
-_Avoid_: pin toggle, repin, re-home
+The Owner action behind the Tray's one Pin or Unpin item, and the `--swap-panel` flag that runs it. It pins or unpins the GUI window (add-gui-pin-window design D13). With no GUI window attached, Pin opens one that starts pinned. The TUI Pin swap, which moved a session between a pinned TUI panel and a terminal, is removed: no Client is replaced. The term keeps its name for the Tray action and the wire name `swap-panel`.
+_Avoid_: pin toggle, repin, re-home, TUI swap, panel swap
 
 Owner action:
 A user action the Owner process runs on request. The request comes from the Tray or from the one CLI flag of that action. The request is not a Client. It attaches to no queue and holds no playback. Pin swap is the first Owner action. Open is the second (code `OwnerAction::Open`, CLI flag `mbv-tui --open`): it starts a GUI Client window.

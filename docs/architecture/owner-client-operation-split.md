@@ -28,7 +28,7 @@ ctrl. Data never does. No Service credential crosses ctrl.
 | Playlists | Nothing | Save-on-consume write-back to the Emby playlist (`consume_quit.rs`) |
 | Ctrl protocol | Listens, admits Clients, role-gates commands, broadcasts queue and playback events | Attaches with the Hello handshake. Receives and renders snapshots |
 | Lifetime | Stay-alive policy. Outlives Clients. Coordinated shutdown with durable queue save on `RequestShutdown` | Sends `RequestShutdown`. Spawns the Owner program (`mbv-owner`), holds the single-instance flock, waits for socket ready, attaches |
-| Owner actions | Runs Pin swap and Open terminal on request | Nothing |
+| Owner actions | Runs the Tray's Pin and Unpin on the GUI window, and Open, on request | Nothing |
 | Tray | Shows the desktop Tray (local Owner process only; mbvd has none) | Nothing |
 | Pinned panel | Nothing | Owns the pinwin layer-shell window and its pty. A pinned launch is a Client |
 | Config | Keeps owner settings (`owner_settings.rs`) | Edits `config.toml` (F2). Runs UI-state reset. Keeps the TUI launch state exit snapshot |

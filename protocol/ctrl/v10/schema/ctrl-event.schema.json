@@ -1416,12 +1416,12 @@
         },
         {
           "const": "SwapPrepare",
-          "description": "The Owner asks this Client to prepare for a Pin swap: save the launch\nsnapshot now and answer `CtrlCmd::SwapPrepared` (tray-pin-swap design\nD2). Sent only to a Client that advertised `pin-swap`.",
+          "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
           "type": "string"
         },
         {
           "const": "SwapQuit",
-          "description": "The Owner tells this Client to exit now as swapped out: skip the\nlaunch-state save and the coordinated shutdown request (tray-pin-swap\ndesign D2/D6). Sent only to a Client that advertised `pin-swap`.",
+          "description": "Retired, as `SwapPrepare`.",
           "type": "string"
         },
         {
@@ -2291,12 +2291,12 @@
     },
     {
       "const": "SwapPrepare",
-      "description": "Owner to the Pin-swap target: save launch state now, then acknowledge\nwith `CtrlCmd::SwapPrepared`.",
+      "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
       "type": "string"
     },
     {
       "const": "SwapQuit",
-      "description": "Owner to the replaced Pin-swap target: exit now as swapped out.",
+      "description": "Retired, as `SwapPrepare`.",
       "type": "string"
     },
     {

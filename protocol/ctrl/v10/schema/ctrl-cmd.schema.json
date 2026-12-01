@@ -1380,7 +1380,7 @@
     },
     {
       "const": "SwapPrepared",
-      "description": "The Pin-swap target saved its launch state; the Owner may start the\nreplacement Client.",
+      "description": "Retired: no Client sends this since the TUI Pin swap was removed. The\nOwner ignores it. The wire name stays decodable until the protocol version\nbump.",
       "type": "string"
     },
     {

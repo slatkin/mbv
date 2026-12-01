@@ -434,17 +434,17 @@ picks its action in this order, each step returning at the first match:
 
 1. A local Client that reported `pinned` (`pinned-window`, D12): the Owner sends it
    `CtrlEvent::SetPinnedWindow { pinned: false }`. No process starts.
-2. A local `pinned-surface` Client (a TUI pinned panel): the existing Unpin swap, `SwapPrepare`
-   and then a terminal `mbv-tui` (spec pin-swap "Unpin replaces the pinned Client with a
-   terminal Client"). This is the one TUI launch that remains, and only for a TUI panel.
+2. A local `pinned-surface` Client (a TUI pinned panel) is not a Tray target. The TUI Pin swap
+   is removed (spec pin-swap, REMOVED requirements): the Owner sends it nothing and starts no
+   terminal `mbv-tui`. The panel still reaches the pinned-panel toggle (D12).
 3. A local `pinned-window` Client that reports unpinned: the Owner sends
    `CtrlEvent::SetPinnedWindow { pinned: true }`. No process starts.
 4. None: the Owner starts `mbv --pin`, a GUI window that opens pinned (`SwapDirection::OpenPinned`).
    It uses the Open launch path, so the one-shot token and the 10 s deadline apply. The GUI reads
    `--pin` in `main.rs` as a saved pinned bit: `pin_at_start = launch_state.pinned || --pin`.
 
-The Tray label follows the same states. `AttachedClients::Pinned` holds when a pinned GUI window or
-a pinned TUI panel is attached, so the label is Unpin exactly when step 1 or 2 applies. A report
+The Tray label follows the same states. `AttachedClients::Pinned` holds when a pinned GUI window is
+attached, so the label is Unpin exactly when step 1 applies. A report
 calls `refresh_attached_clients`, so the label follows the window's pin state.
 
 `SetPinnedWindow` is an additive `CtrlEvent` (no version bump). The Owner sends it only to a
@@ -458,7 +458,10 @@ A GUI window attaches with `pinned-window` even when no panel host started (X11,
 On such a window a `Set(true)` request shows the warning toast `NO_PIN_HOST_REASON` through
 `GuiPinCommand::Refused` and changes nothing. Gating the capability on the host is a follow-up.
 
-The TUI pin-swap paths that no caller reaches after this change are listed in tasks.md (row 15.5).
+The TUI Pin-swap machinery is removed (tasks.md, group 16). Its Owner launch, its registry surface
+tracking, and its client-side handling are gone. The wire vocabulary `SwapPrepare`, `SwapQuit`,
+and `SwapPrepared`, and the `pin-swap` capability, stay defined until a protocol version bump is
+approved (`docs/recipes.md`, step 1). No Client advertises `pin-swap`.
 
 ## Risks / Trade-offs
 

@@ -4,6 +4,9 @@ status: accepted
 
 # The Owner Runs From Its Own Program
 
+**Amended (2026-12-01):** the Owner no longer launches `mbv-tui` for a pinned TUI panel. The TUI Pin swap is removed, and the Tray's Pin and Unpin act on the GUI window. The Owner holds one sibling program, `mbv`, from start, for Pin with no GUI window and for Open. The `pin-swap` spec holds the current launch rules.
+
+
 **Amended (2026-11-25):** the GUI Client is now the `mbv` program and the TUI
 Client is `mbv-tui`. The Owner holds two sibling programs from start, each
 with the held-file rule below: `mbv-tui` for Pin swap and Unpin, and `mbv`

@@ -303,6 +303,42 @@ needs the `v0.5.1` tag.
   `crates/mbv-gui/AGENTS.md`. No sync or archive. Verify: `rg -n "starts .mbv-tui --pin." openspec/changes docs CONTEXT.md`
   finds nothing.
 
+## 16. Remove the TUI Pin swap
+
+- [x] 16.1 Owner launch (commit 434284daf): the window launch machine starts GUI windows only (`Open`
+  and `OpenPinned`). `SwapDirection::Unpin`, the `Preparing` phase, the `SwapPrepare` and `SwapQuit`
+  sends, and the terminal Unpin launch in `mbv-owner` are removed. Tests cover Open, the Pin launch
+  that opens a window born pinned, the launch deadline, the busy refusal, the admission, and a
+  stale admission. A pinned TUI panel is not a Tray target. Verify:
+  `cargo nextest run -p mbv-daemon -p mbv-owner -p mbv-ctrl` passes (454 tests).
+- [x] 16.2 Registry (commit 434284daf): `SwapSurface` is replaced by a `pinned_surface` flag, which
+  only the pinned-panel toggle reads. `newest_swap_client` is removed. The attached-Clients state
+  counts only a reported pinned GUI window. Verify: `cargo nextest run -p mbv-daemon` passes.
+- [x] 16.3 Hello (commit f623de574): a TUI advertises `pinned-surface` only when it runs pinned. No
+  Client advertises `pin-swap`. `ClientHelloClaims.pin_swap` becomes `pinned_surface: bool`, and
+  `CtrlHello::with_pin_swap` becomes `with_pinned_surface`. `CTRL_CAP_PIN_SWAP` stays defined as a
+  retired name. The committed Hello fixtures are unchanged. Verify:
+  `cargo nextest run -p mbv-ctrl -p mbv-remote-player` passes (114 tests).
+- [x] 16.4 Client lifecycle (commit f61ab91d6): the `ClientLifecycle` swap variants, the
+  `SwapPrepared` reply, the TUI prepare and quit handlers, the swapped-out exit flag, the TUI token
+  forwarding, and the TUI token claim are removed. Teardown takes no exit kind. Verify:
+  `cargo nextest run -p mbv-client-core -p mbv-tui -p mbv-gui -p mbv-remote-player` passes (1873
+  tests).
+- [x] 16.5 Config (commit d10a43492): the `[panel] terminal` key is removed. `[panel] pin_terminal`
+  stays, because the TUI's pinned launch reads it. Verify: `cargo nextest run -p mbv-config` passes.
+- [ ] 16.6 Protocol vocabulary: `CtrlCmd::SwapPrepared`, `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`,
+  `PlayerEvent::SwapPrepare`, `PlayerEvent::SwapQuit`, and `CTRL_CAP_PIN_SWAP` stay on the wire.
+  Removing them is a protocol change. `docs/recipes.md` (step 1) requires a `CTRL_PROTOCOL_VERSION`
+  bump for a removal, and a bump needs explicit user approval. Open: the user decides the bump.
+- [x] 16.7 Specs and docs: the `pin-swap` delta is rewritten (REMOVED, MODIFIED, ADDED). The
+  `pinned-launch` delta drops the `[panel] terminal` key. Design D13, the proposal, `CONTEXT.md`,
+  `docs/architecture/gui-client.md`, and `docs/architecture/owner-client-operation-split.md` follow
+  the removal. ADRs 0033 and 0044 get dated amendments. Not updated in this change: the main specs
+  `tui-launch-state`, `daemon-lifecycle`, `owner-actions`, and `ctrl-protocol-conformance` still
+  name the swap in some requirements. They need delta entries before sync.
+- [ ] 16.8 Gates: `make format`, `make checks`, `make test`, and `make check-code-file-lines` pass
+  after the last commit of this group.
+
 ## Workflow follow-up
 
 - Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`,

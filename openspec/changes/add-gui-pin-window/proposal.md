@@ -63,6 +63,11 @@ running window, that the mouse drives, and that lets the window shrink to its co
   with a terminal Client"). The Tray left click changes only in its target: it toggles the
   newest pinned surface, which can be a pinned GUI window.
 
+- Removed: the TUI Pin swap. The Tray's Pin and Unpin act on the GUI window only. The Owner no
+  longer replaces a TUI Client with a terminal `mbv-tui`, so the `pin-swap` Unpin and its
+  `SwapPrepare` and `SwapQuit` handshake are gone. The `[panel] terminal` config key is removed,
+  since only that Unpin read it. Open and the GUI launch for Pin keep the 10 s launch deadline.
+
 ## Capabilities
 
 ### New Capabilities

@@ -32,8 +32,9 @@ pub enum CtrlCmd {
         revision: u64,
     },
 
-    /// The Pin-swap target saved its launch state; the Owner may start the
-    /// replacement Client.
+    /// Retired: no Client sends this since the TUI Pin swap was removed. The
+    /// Owner ignores it. The wire name stays decodable until the protocol version
+    /// bump.
     #[serde(rename = "SwapPrepared")]
     SwapPrepared,
 

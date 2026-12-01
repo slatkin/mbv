@@ -32,7 +32,7 @@ exits.
 `src/core_thread.rs` runs one dedicated, synchronous thread. It loads the
 configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
-and `TransportChipKeys`) and its no-Pin-swap participation itself, and
+and `TransportChipKeys`) itself, and
 `CoreThread::new` calls `skip_launch_restore` on the attached `App` — and
 then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
 (ADR 0042). `GuiCore` wraps the attached `App` by composition and owns the
@@ -215,9 +215,10 @@ on, cover when it is off), and the Full view always covers. A left dock snaps
 
 The Tray's one Pin or Unpin item drives the pinned GUI window (`add-gui-pin-window` design D13).
 The Owner's `SwapPanel` action checks, in order: a local Client that reported `pinned` gets
-`CtrlEvent::SetPinnedWindow { pinned: false }`; a pinned TUI panel gets the existing Unpin swap;
-an unpinned `pinned-window` Client gets `SetPinnedWindow { pinned: true }`; with none, the Owner
-starts `mbv --pin`, a GUI window that opens pinned. The core thread forwards the request as
+`CtrlEvent::SetPinnedWindow { pinned: false }`; an unpinned `pinned-window` Client gets
+`SetPinnedWindow { pinned: true }`; with none, the Owner starts `mbv --pin`, a GUI window that
+opens pinned. A pinned TUI panel is not a Tray target: the TUI Pin swap is removed, and no Client
+is replaced. The core thread forwards the request as
 `WindowEvent::SetPinnedWindow`. The window re-docks through the same `redock_event` as a header
 press, and a request the window already satisfies does nothing.
 
