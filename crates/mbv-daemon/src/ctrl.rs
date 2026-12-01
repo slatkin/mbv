@@ -154,6 +154,34 @@ impl PinnedWindow {
     }
 }
 
+/// Whether one Hello advertised `pinned-surface` (a TUI in a pinned panel). A
+/// state rather than a bool, like [`PinnedWindow`], keeps [`CtrlClient`] under
+/// the excessive-bools lint.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum PinnedSurface {
+    /// The peer did not advertise `pinned-surface`.
+    #[default]
+    Unsupported,
+    /// The peer advertised `pinned-surface`.
+    Supported,
+}
+
+impl PinnedSurface {
+    /// The capability a Hello advertised.
+    pub(crate) fn of(advertised: bool) -> Self {
+        if advertised {
+            Self::Supported
+        } else {
+            Self::Unsupported
+        }
+    }
+
+    /// Whether this peer runs a pinned surface the toggle reaches.
+    pub(crate) fn is_supported(self) -> bool {
+        self == Self::Supported
+    }
+}
+
 /// The pinned surface the pinned-panel toggle reaches (add-gui-pin-window
 /// D12): the newest attached one of either kind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -181,7 +209,7 @@ struct CtrlClient {
     role: CtrlConnectionRole,
     /// The Hello advertised `pinned-surface`: a TUI running in a pinned panel.
     /// Only the pinned-panel toggle reads it.
-    pinned_surface: bool,
+    pinned_surface: PinnedSurface,
     /// The pinned state this connection last reported with
     /// `CtrlCmd::ReportPinnedWindow` (add-gui-pin-window D12). It lives with
     /// the connection, so it ends with it.
@@ -285,7 +313,8 @@ impl CtrlClients {
         self.held_client |= role == CtrlConnectionRole::Client;
         // A non-Client role never runs a pinned surface (design D7), whatever
         // its Hello advertised.
-        let pinned_surface = pinned_surface && role == CtrlConnectionRole::Client;
+        let pinned_surface =
+            PinnedSurface::of(pinned_surface && role == CtrlConnectionRole::Client);
         self.connection.push(CtrlClient {
             id,
             tx,
@@ -380,7 +409,9 @@ impl CtrlClients {
             .find_map(|client| {
                 if client.pinned_window_reported {
                     Some(PinnedSurfaceTarget::Window(client.id))
-                } else if client.transport == CtrlTransport::Local && client.pinned_surface {
+                } else if client.transport == CtrlTransport::Local
+                    && client.pinned_surface.is_supported()
+                {
                     Some(PinnedSurfaceTarget::Panel)
                 } else {
                     None

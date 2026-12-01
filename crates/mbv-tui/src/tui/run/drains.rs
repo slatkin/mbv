@@ -27,7 +27,7 @@ impl Model {
 
     /// Drain queued events from the suspended home link. It has no tick of its
     /// own, so consume every pending event before returning. The core's drain
-    /// owns the event semantics; the pin-swap handshake is this Client's.
+    /// owns the event semantics.
     pub(in crate::tui) fn drain_suspended_home_events(&mut self) -> bool {
         let mut had_events = false;
         loop {
@@ -36,15 +36,14 @@ impl Model {
                 HomeEventDrain::Consumed => had_events = true,
                 HomeEventDrain::Client(lifecycle) => {
                     had_events = true;
-                    self.apply_home_link_lifecycle(lifecycle);
+                    Self::apply_home_link_lifecycle(lifecycle);
                 }
             }
         }
     }
 
-    /// Apply a Client-owned lifecycle event from the suspended home link:
-    /// the reply travels on this same home link (tray-pin-swap 4.4).
-    fn apply_home_link_lifecycle(&mut self, lifecycle: ClientLifecycle) {
+    /// Apply a Client-owned lifecycle event from the suspended home link.
+    fn apply_home_link_lifecycle(lifecycle: ClientLifecycle) {
         match lifecycle {
             // The TUI never advertises `pinned-window`, so the Owner never
             // sends this toggle to it. Documented no-op: it never reaches pinwin.
