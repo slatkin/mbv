@@ -1,6 +1,6 @@
 ## mbv
 
-`mbv` is an mpv front-end: a Rust native window (Dioxus Native/Blitz) that shows your Emby / Audiobookshelf / RSS-feed libraries and plays and syncs them through mpv in a child process. `mbv-tui` is the same thing as a terminal UI.
+`mbv` is an mpv front-end: a Rust native window (Dioxus Native/Blitz) that shows your Emby / Audiobookshelf / RSS-feed libraries and plays and syncs them through mpv in a child process.
 
 Full Emby client session remote control via WebSocket is also supported. `mbv` can control (and be remote-controlled by) standard Emby clients.
 

@@ -1,12 +1,12 @@
 # mbv Agent Guide
 
-mbv is a Rust media client for Emby, Audiobookshelf, and Feeds, with a terminal
-UI and a native window. It embeds mpv. Every local Client attaches to the
+mbv is a Rust media client for Emby, Audiobookshelf, and Feeds, with a native
+window. It embeds mpv. Every local Client attaches to the
 per-user Owner process. That process is the only local Player-owner host, and
 it runs from its own program `mbv-owner`, which carries no Client (ADR 0044).
 Stay-alive controls whether that process outlives its Clients. Packaged `mbvd`
 stays a separate Player owner. `mbvd` is a headless server daemon (a systemd
-unit, no desktop session). It never has a tray, a pinned panel, or any Client
+unit, no desktop session). It never has a tray or any Client
 functionality. Connection to it still leaves a Local process on the user
 machine, and that process owns those (`CONTEXT.md`: *mbvd*, *Local process*).
 
@@ -15,7 +15,7 @@ machine, and that process owns those (`CONTEXT.md`: *mbvd*, *Local process*).
 - **Language**: Rust (stock edition-2024 `cargo fmt`, max-width-100)
 - **Services**: Emby, Audiobookshelf, Feeds
 - **Playback**: embedded mpv; Google Cast receivers and Emby Sessions are output projections of the Owner
-- **Clients**: the GUI Client (`mbv`, Dioxus Native over Blitz, ADR 0039), the default app, and the TUI (`mbv-tui`, TuiRealm)
+- **Clients**: the GUI Client (`mbv`, Dioxus Native over Blitz, ADR 0039), the default app
 - **Owner program**: `mbv-owner`, the separate program that hosts the Owner process; no Client crate, terminal UI library, or GUI toolkit (ADR 0044)
 - **Client core**: `mbv-client-core`, the state and rules both Clients link (ADR 0043)
 - **Player owners**: the per-user Owner process (local) and the packaged `mbvd` daemon
@@ -31,17 +31,12 @@ crates/
 ├── mbv-client-core/     # The Client core: App, dispatch, neutral state and events, the one
 │                        #   Keyboard Router, the Client tick, Owner find/start/attach. No
 │                        #   terminal or GUI toolkit in its dependency graph
-├── mbv-tui/             # TUI Client, binary `mbv-tui`: the TuiRealm shell, TUI projections, the
-│                        #   terminal key edge, and the pinned panel
 ├── mbv-gui/             # GUI Client, binary `mbv`: Dioxus Native over Blitz (ADR 0039);
 │                        #   outside default-members
 ├── mbv-surfaces/        # Surface state (cursor, selection, marks, viewport), FocusStack, HitMap,
-│                        #   per-list capacity. No ratatui, TuiRealm, crossterm, or GUI toolkit
-├── mbv-components/      # TuiRealm Interactive Components
-├── mbv-render/          # screens/ prepare content, arrangements/ place it, components/ paint it, layout.rs composes
-├── mbv-tui-support/     # TUI-only support: theme colour conversion and the terminal image protocol
+│                        #   per-list capacity. No GUI toolkit
 ├── mbv-ui-model/        # Plain presentation models shared by UI crates
-├── mbv-ui-msg/          # Typed messages crossing the interactive-component boundary
+├── mbv-ui-msg/          # Typed messages crossing the component boundary
 ├── mbv-audiobookshelf/  # Audiobookshelf provider client
 ├── mbv-emby/            # Emby provider client
 ├── mbv-emby-model/      # Emby DTOs and tick units
@@ -74,21 +69,13 @@ Client tick, and the Client-side Owner find, start, and attach. A Client reads
 and changes `App` only through `pub` methods, and the core names no Client
 (ADR 0042, ADR 0043).
 
-Each Client has its own guide. Read `crates/mbv-tui/AGENTS.md` before a TUI
-change and `crates/mbv-gui/AGENTS.md` before a GUI change. The architecture
-docs those guides name hold the current behaviour.
-
-`crates/mbv-components/`: a component over a shared surface (Queue, Queue
-playback, Status bar) is an adapter over its Surface state. It forwards neutral
-events, paints from that state, and reports geometry. Other components still
-own their local interaction state. Both kinds send typed `Msg`s (`Msg`s live in
-`mbv-ui-msg`).
+Each Client has its own guide. Read `crates/mbv-gui/AGENTS.md` before a GUI
+change. The architecture docs that guide names hold the current behaviour.
 
 `pinwin` is an external Rust program (Wayland layer-shell panel, separate repo
-`slatkin/pinwin`, minimum version 0.4.1). It docks the mbv pinned panel beside
-tiled windows. The GUI links pinwin's `embed` library and runs pinwin's proxy
-in its own process (ADR 0045); the TUI runs the external `pinwin` program
-(ADR 0033). Fix pinwin bugs upstream, never here.
+`slatkin/pinwin`, minimum version 0.5.1). The GUI links pinwin's `embed`
+library and runs pinwin's proxy in its own process (ADR 0045). Fix pinwin bugs
+upstream, never here.
 
 ## Architecture Documentation
 
@@ -101,9 +88,6 @@ in its own process (ADR 0045); the TUI runs the external `pinwin` program
 | In-progress work                                           | The full `openspec/changes/<name>/` directory                                                                            |
 | Queue, progress, or playback-lifecycle state               | `docs/invariants/`                                                                                                       |
 | A ctrl protocol variant, a keybind action, a Service capability | `docs/recipes.md`                                                                                                   |
-| Any TUI change                                             | `crates/mbv-tui/AGENTS.md`, then `docs/architecture/tui-frontend.md`                                                     |
-| Interactive Components                                     | ADRs 0022–0024, `openspec/specs/interactive-component-framework/spec.md`, `docs/architecture/interactive-surface-ledger.md` |
-| TUI component map                                          | `docs/architecture/interactive-tui-component-map.md`                                                                     |
 | mpv-owned playback prompts                                 | `docs/architecture/mpv-owned-playback-prompts.md`                                                                        |
 | Owner and Client operation split                           | `docs/architecture/owner-client-operation-split.md`                                                                      |
 | Performance                                                | `docs/architecture/performance.md`                                                                                       |
@@ -115,10 +99,8 @@ For docs and concept discovery (ADRs, openspec, `CONTEXT.md`), run `qmd query ".
 
 ## Key Concepts
 
-- **Client core**: `crates/mbv-client-core`. It holds `App` and every state and rule both Clients share (ADR 0043). It names no Client and no terminal or GUI toolkit.
-- **Shell `Model`**: The TUI Client's shell state. It owns terminal and worker lifecycle, Services, Player and queue authority, persistence, protocols, external effects, and the TuiRealm `Application`. It projects owned presentation models. It is not a second store of component-local UI state.
-- **`App`**: The core's domain and effect state. The TUI shell composes its base frame one time with `Model::draw_frame`; then mounted components paint their owned surfaces. The GUI Client reads it through `GuiCore`.
-- **`AppComponent`**: A mounted component (`crates/mbv-components/`). It owns cursor, scroll, local focus and selection, filters, drafts, viewport, event interpretation, `view()`, and hit geometry. It mutates local state directly. It sends typed `Msg` only for work outside its authority.
+- **Client core**: `crates/mbv-client-core`. It holds `App` and every state and rule the GUI Client shares with it (ADR 0043). It names no Client and no GUI toolkit.
+- **`App`**: The core's domain and effect state. The GUI Client reads it through `GuiCore`.
 - **Projection**: One-way. `sync_*` and `push_*` carry core-owned content, not cursor, scroll, or selection mirrors.
 - **Composed / Bound queue**: One canonical ordered sequence of `QueueItem` slots. Use stable `QueueSlotId` for occurrences.
 - **Player owner**: Authoritative for Bound queue state, the active slot, and the playback lifecycle.
@@ -134,9 +116,6 @@ Owner/ctrl or Service worker -> App -> Client projection -> Client paint
 Client input -> neutral event -> router/Command -> App
 ```
 
-The TUI's component-level flow (sync/push into an Interactive Component, typed
-`Msg` back to the shell) is in `crates/mbv-tui/AGENTS.md`.
-
 **Commands**:
 
 Run the make targets, never the cargo commands behind them: the Makefile
@@ -147,7 +126,7 @@ make checks [PKG=<package>]    # typecheck + lint (clippy -D warnings)
 make format                    # run for each Rust change
 make format-check              # read-only check
 make test [PKG=<package>]      # test locally (nextest)
-make run                       # build mbv, mbv-tui, mbv-owner; start the window
+make run                       # build mbv, mbv-owner; start the window
 make build                     # release build
 make release VERSION=<x.y.z> SUMMARY="..."  # release (the safe-mbv-release skill)
 cargo llvm-cov                 # measure coverage
@@ -173,7 +152,7 @@ make check-code-file-lines     # just before you push
 
 ### Shared core
 
-1. The dependency edge is one way. A Client depends on `mbv-client-core`; the core depends on neither Client. The core carries no `ratatui`, `crossterm`, `tuirealm`, `ratatui-image`, `tui-scrollbar`, `mbv-components`, `mbv-render`, `mbv-tui-support`, Dioxus, or Blitz. A break is a compile error.
+1. The dependency edge is one way. A Client depends on `mbv-client-core`; the core depends on neither Client. The core carries no Dioxus or Blitz. A break is a compile error.
 2. `App` fields stay `pub(in crate::app)`. A Client reads and changes `App` through `pub` methods. Prefer an intent method that keeps the logic in the core over a setter, and never return `&mut` to a field. Never make a field `pub`, also not under the `test` feature.
 3. The core's fixtures and seams are `pub use` behind `cfg(any(test, feature = "test"))` and `#[doc(hidden)]`. A Client's test target reaches them through its dev-dependency with the `test` feature. Never widen a core item only for a test.
 4. The one Keyboard Router is in the core, in `mbv_client_core::input`. Each Client mounts it and resolves no precedence, order, or chord of its own. Never add a second routing site.
@@ -184,8 +163,8 @@ make check-code-file-lines     # just before you push
 1. Do not recreate parallel Emby, Feed, or Audiobookshelf lists. Do not use content identity to address a slot.
 2. mpv is a source and output projection (and can load only the active file). It is never queue authority.
 3. A Cast receiver, like mpv, holds only the active item. The Owner keeps the canonical queue and the active slot.
-4. An Emby Session, like mpv and a Cast receiver: the Owner drives the device through the Emby Sessions API, keeps the canonical queue and the active slot, and the Session holds the active item and the next item, never more. The TUI is a picker and has no attached-session play path.
-5. Components can edit Composed content. They never perform admission and never mutate the canonical queue directly. Shell and Player paths do that work.
+4. An Emby Session, like mpv and a Cast receiver: the Owner drives the device through the Emby Sessions API, keeps the canonical queue and the active slot, and the Session holds the active item and the next item, never more.
+5. Window components can edit Composed content. They never perform admission and never mutate the canonical queue directly. Shell and Player paths do that work.
 
 ### Code
 
@@ -201,7 +180,7 @@ make check-code-file-lines     # just before you push
 ### Tests
 
 1. Prevent test inflation. Do not cover every execution path for every addition. Small additions need few tests, if any.
-2. A test owns a contract or it does not exist. Before you add a test, name the contract and the layer that owns it (`crates/mbv-tui/AGENTS.md` for the TUI matrix, else `docs/invariants/14-test-ownership.md`). If another test already covers the claim, extend that test or add nothing. Keep in `#[case]` tables only cases with different expected outcomes. Cite in a regression test the issue or commit it guards, in its name or a comment. A plan item that only says "add tests" is not sufficient. Name the contract. Test count and coverage are never goals.
+2. A test owns a contract or it does not exist. Before you add a test, name the contract and the layer that owns it (`docs/invariants/14-test-ownership.md`). If another test already covers the claim, extend that test or add nothing. Keep in `#[case]` tables only cases with different expected outcomes. Cite in a regression test the issue or commit it guards, in its name or a comment. A plan item that only says "add tests" is not sufficient. Name the contract. Test count and coverage are never goals.
 3. Public-API tests of a library crate go in that crate's `tests/<name>.rs` binary (one binary per crate, `<name>/` submodules); `src/` tests are for private items. Never widen visibility to keep a test in `src/` (`docs/standards/rules/M-INTEGRATION-TESTS.md`). A crate whose test target needs its own `test`-feature seams takes a self dev-dependency on itself with that feature (`mbv-gui`, `mbv-client-core`); that is how a package enables its own feature for its test target.
 4. Unit tests are hermetic mocks with no live or smoke tests. Use no live mpv handle (`init_mpv`/`test_mpv`), no real configuration or state directories, and no live servers. Mock the boundary. Anything that needs the real external system needs a manual run.
 5. Live-test debugging needs the approval of the user. The user does live testing. Before you run anything live on the user machine, ask first.
