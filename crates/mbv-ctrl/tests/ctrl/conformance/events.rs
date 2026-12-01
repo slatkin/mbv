@@ -58,8 +58,6 @@ enum EventShape {
     ShutdownRejected,
     ServiceSetupApplied,
     ServiceSetupRejected(SetupRejection),
-    SwapPrepare,
-    SwapQuit,
     OwnerActionAccepted,
     OwnerActionRefused,
     UnifiedQueueState,
@@ -107,8 +105,6 @@ impl EventShape {
                 | EventShape::ShutdownAccepted
                 | EventShape::ShutdownRejected
                 | EventShape::ServiceSetupApplied
-                | EventShape::SwapPrepare
-                | EventShape::SwapQuit
                 | EventShape::OwnerActionAccepted
                 | EventShape::OwnerActionRefused
                 | EventShape::UnifiedQueueState
@@ -140,8 +136,6 @@ impl EventShape {
             EventShape::ServiceSetupRejected(reason) => {
                 format!("ServiceSetupRejected.{}", reason.name())
             }
-            EventShape::SwapPrepare => "SwapPrepare".into(),
-            EventShape::SwapQuit => "SwapQuit".into(),
             EventShape::OwnerActionAccepted => "OwnerActionAccepted".into(),
             EventShape::OwnerActionRefused => "OwnerActionRefused".into(),
             EventShape::UnifiedQueueState => "UnifiedQueueState".into(),
@@ -187,8 +181,6 @@ impl EventShape {
                 revision: REVISION,
                 reason: reason.build(),
             },
-            EventShape::SwapPrepare => CtrlEvent::SwapPrepare,
-            EventShape::SwapQuit => CtrlEvent::SwapQuit,
             EventShape::OwnerActionAccepted => CtrlEvent::OwnerActionAccepted,
             EventShape::OwnerActionRefused => CtrlEvent::OwnerActionRefused {
                 reason: OWNER_ACTION_REFUSED_REASON.to_owned(),
@@ -239,8 +231,6 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::ServiceSetupRejected { reason, .. } => {
             EventShape::ServiceSetupRejected(setup_rejection_of(*reason))
         }
-        CtrlEvent::SwapPrepare => EventShape::SwapPrepare,
-        CtrlEvent::SwapQuit => EventShape::SwapQuit,
         CtrlEvent::OwnerActionAccepted => EventShape::OwnerActionAccepted,
         CtrlEvent::OwnerActionRefused { .. } => EventShape::OwnerActionRefused,
         CtrlEvent::UnifiedQueueState(_) => EventShape::UnifiedQueueState,

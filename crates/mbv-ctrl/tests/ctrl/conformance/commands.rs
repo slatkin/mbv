@@ -34,7 +34,6 @@ enum CommandShape {
     RequestShutdown,
     ApplyServiceSetupEmby,
     ApplyServiceSetupAudiobookshelf,
-    SwapPrepared,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
     RunOwnerActionTogglePanel,
@@ -78,7 +77,6 @@ impl CommandShape {
                 | CommandShape::RequestShutdown
                 | CommandShape::ApplyServiceSetupEmby
                 | CommandShape::ApplyServiceSetupAudiobookshelf
-                | CommandShape::SwapPrepared
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
                 | CommandShape::RunOwnerActionTogglePanel
@@ -104,7 +102,6 @@ impl CommandShape {
             CommandShape::ApplyServiceSetupAudiobookshelf => {
                 "ApplyServiceSetup.Audiobookshelf".into()
             }
-            CommandShape::SwapPrepared => "SwapPrepared".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
             CommandShape::RunOwnerActionTogglePanel => "RunOwnerAction.TogglePanel".into(),
@@ -141,7 +138,6 @@ impl CommandShape {
                 kind: ServiceKind::Audiobookshelf,
                 revision: REVISION,
             },
-            CommandShape::SwapPrepared => CtrlCmd::SwapPrepared,
             CommandShape::RunOwnerActionSwapPanel => {
                 CtrlCmd::RunOwnerAction(OwnerAction::SwapPanel)
             }
@@ -375,7 +371,6 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             ServiceKind::Emby => CommandShape::ApplyServiceSetupEmby,
             ServiceKind::Audiobookshelf => CommandShape::ApplyServiceSetupAudiobookshelf,
         },
-        CtrlCmd::SwapPrepared => CommandShape::SwapPrepared,
         CtrlCmd::RunOwnerAction(action) => match action {
             OwnerAction::SwapPanel => CommandShape::RunOwnerActionSwapPanel,
             OwnerAction::Open => CommandShape::RunOwnerActionOpen,

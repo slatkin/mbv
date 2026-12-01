@@ -1,0 +1,53 @@
+{
+  "$id": "https://mbv.dev/schemas/ctrl/v11/ctrl-hello.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app_version": {
+      "type": "string"
+    },
+    "build_id": {
+      "default": "",
+      "description": "Build identity of the sending binary (design D3): the git short SHA\nplus `-dirty` when the tree was dirty at build time. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty\nvalue and is ignored by `PeerBuild::Any` handshakes.",
+      "type": "string"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "control_token": {
+      "default": null,
+      "description": "Control credential used only when the peer advertises `control-auth`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "protocol_version": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "swap_token": {
+      "default": null,
+      "description": "One-shot swap token that admits a Client the Owner itself started for a\nwindow launch (Open, or the Tray's Pin with no GUI window) as an\nOpen-launched Client. `None` for every Client the user started.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "wire_id": {
+      "default": "",
+      "description": "Wire identity of the sending binary (`ctrl-protocol` delta, design D1):\na digest of the command, event, and hello wire shapes. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty value,\nwhich the local Owner gate refuses.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "protocol_version",
+    "app_version",
+    "capabilities"
+  ],
+  "title": "mbv ctrl hello (protocol version 11)",
+  "type": "object"
+}

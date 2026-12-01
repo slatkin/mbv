@@ -197,23 +197,6 @@ fn hello_without_swap_token_parses_to_none() {
     assert_eq!(hello.swap_token, None);
 }
 
-/// Contract: add-gui-pin-window D13 — a pinned panel advertises `pinned-surface`
-/// (the toggle reaches it), and no Hello advertises the retired `pin-swap`.
-#[test]
-fn pinned_surface_builder_advertises_pinned_surface_and_token_without_pin_swap() {
-    let hello = CtrlHello::current_control_client("control-123".into())
-        .with_pinned_surface(true)
-        .with_swap_token(Some("t".into()));
-    assert!(!hello.capabilities.iter().any(|c| c == CTRL_CAP_PIN_SWAP));
-    assert!(
-        hello
-            .capabilities
-            .iter()
-            .any(|c| c == CTRL_CAP_PINNED_SURFACE)
-    );
-    assert_eq!(hello.swap_token.as_deref(), Some("t"));
-}
-
 // add-gui-pin-window D12 (row 12.2): the GUI advertises `pinned-window` through
 // the builder; the TUI's `current()` Hello never does.
 #[test]
@@ -221,23 +204,6 @@ fn pinned_window_builder_advertises_capability_only_when_asked() {
     let hello = CtrlHello::current_control_client("control-123".into()).with_pinned_window();
     assert!(hello.supports_pinned_window());
     assert!(!CtrlHello::current().supports_pinned_window());
-}
-
-// tray-pin-swap 1.3: each Owner action has exactly one CLI flag (spec
-// `owner-actions`).
-#[test]
-fn owner_action_cli_flags_round_trip() {
-    for action in OwnerAction::ALL {
-        assert_eq!(OwnerAction::from_cli_flag(action.cli_flag()), Some(*action));
-    }
-}
-
-// add-gui-pin-window D12: `--toggle` belongs to the GUI binary, so `mbv-tui`'s
-// flag lookup must not resolve it and `ALL` must not list its action.
-#[test]
-fn toggle_panel_is_outside_mbv_tui_flag_lookup() {
-    assert_eq!(OwnerAction::TogglePanel.cli_flag(), "--toggle");
-    assert_eq!(OwnerAction::from_cli_flag("--toggle"), None);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! Handshake (`hello/`) corpus: one fixture per negotiated `CtrlHello`
 //! shape — the Local control-credential hello, the credential-free packaged
-//! daemon reply, service-setup administration, Pin swap, owner actions, and
+//! daemon reply, service-setup administration, owner actions, and
 //! the audio-only daemon (design D4).
 
 use strum::IntoEnumIterator;
@@ -14,7 +14,6 @@ const APP_VERSION: &str = "1.2.3";
 const BUILD_ID: &str = "4f2a1c9";
 const WIRE_ID: &str = "5a3c9e1f0b7d2468";
 const CONTROL_TOKEN: &str = "conformance-control-token";
-const SWAP_TOKEN: &str = "conformance-swap-token";
 
 /// One negotiated `CtrlHello` shape in the corpus. `EnumIter` makes the
 /// coverage list compile-forced: a new shape fails this build until its
@@ -31,11 +30,6 @@ enum HelloShape {
     CredentialFreePackaged,
     /// A client hello restricted to Service-setup administration.
     ServiceSetupAdmin,
-    /// A client the Owner may replace across a Pin swap: swap token, not
-    /// pinned.
-    PinSwap,
-    /// A Pin-swap-capable client running in a pinwin panel.
-    PinnedSurface,
     /// A connection restricted to one Owner action.
     OwnerAction,
     /// A daemon reply hello for an Owner configured audio-only.
@@ -51,8 +45,6 @@ impl HelloShape {
             HelloShape::ControlCredential => "control-credential",
             HelloShape::CredentialFreePackaged => "credential-free-packaged",
             HelloShape::ServiceSetupAdmin => "service-setup-admin",
-            HelloShape::PinSwap => "pin-swap",
-            HelloShape::PinnedSurface => "pinned-surface",
             HelloShape::OwnerAction => "owner-action",
             HelloShape::AudioOnlyDaemon => "audio-only-daemon",
         }
@@ -119,23 +111,6 @@ fn build(shape: HelloShape) -> CtrlHello {
                 .capabilities
                 .push(CTRL_CAP_SERVICE_SETUP_ADMIN.to_owned());
             value.control_token = Some(CONTROL_TOKEN.to_owned());
-            value
-        }
-        HelloShape::PinSwap => {
-            let mut value = hello(required_capabilities());
-            value.capabilities.push(CTRL_CAP_CONTROL_AUTH.to_owned());
-            value.capabilities.push(CTRL_CAP_PIN_SWAP.to_owned());
-            value.control_token = Some(CONTROL_TOKEN.to_owned());
-            value.swap_token = Some(SWAP_TOKEN.to_owned());
-            value
-        }
-        HelloShape::PinnedSurface => {
-            let mut value = hello(required_capabilities());
-            value.capabilities.push(CTRL_CAP_CONTROL_AUTH.to_owned());
-            value.capabilities.push(CTRL_CAP_PIN_SWAP.to_owned());
-            value.capabilities.push(CTRL_CAP_PINNED_SURFACE.to_owned());
-            value.control_token = Some(CONTROL_TOKEN.to_owned());
-            value.swap_token = Some(SWAP_TOKEN.to_owned());
             value
         }
         HelloShape::OwnerAction => {

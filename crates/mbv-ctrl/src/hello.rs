@@ -3,9 +3,9 @@ use super::{
     CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_AUDIO_ONLY, CTRL_CAP_CONTROL_AUTH,
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
-    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_SURFACE, CTRL_CAP_PINNED_WINDOW,
-    CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY,
+    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
+    CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY,
     CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -34,9 +34,9 @@ pub struct CtrlHello {
     /// Control credential used only when the peer advertises `control-auth`.
     #[serde(default)]
     pub control_token: Option<String>,
-    /// One-shot swap token carried only by a Client the Owner itself started
-    /// for a window launch (Open, or the Tray's Pin with no GUI window). `None`
-    /// for every Client the user started.
+    /// One-shot swap token that admits a Client the Owner itself started for a
+    /// window launch (Open, or the Tray's Pin with no GUI window) as an
+    /// Open-launched Client. `None` for every Client the user started.
     #[serde(default)]
     pub swap_token: Option<String>,
 }
@@ -99,21 +99,9 @@ impl CtrlHello {
         hello
     }
 
-    /// Add `pinned-surface` to a control Client Hello when `pinned` is true:
-    /// the Client runs in a pinned panel, so the Owner's pinned-panel toggle
-    /// can reach it.
-    #[must_use]
-    pub fn with_pinned_surface(mut self, pinned: bool) -> Self {
-        if pinned {
-            self.capabilities.push(CTRL_CAP_PINNED_SURFACE.to_string());
-        }
-        self
-    }
-
     /// Add the one-shot swap token to a control Client Hello: it marks the
     /// Hello as one of a Client the Owner itself started (an Open or Pin window
-    /// launch). It is independent of `pinned-surface`, so the GUI Client still
-    /// completes its launch.
+    /// launch) and admits it as an Open-launched Client.
     #[must_use]
     pub fn with_swap_token(mut self, swap_token: Option<String>) -> Self {
         self.swap_token = swap_token;
@@ -305,13 +293,6 @@ impl CtrlHello {
         self.capabilities
             .iter()
             .any(|cap| cap == CTRL_CAP_OUTPUT_SWITCH)
-    }
-
-    #[must_use]
-    pub fn supports_pinned_surface(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_PINNED_SURFACE)
     }
 
     #[must_use]

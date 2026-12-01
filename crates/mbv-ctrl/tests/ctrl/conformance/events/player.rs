@@ -37,8 +37,6 @@ pub(crate) enum PlayerShape {
     EmbyAuthorityTaken,
     DaemonShutdownAnnounced,
     QueueDesynced,
-    SwapPrepare,
-    SwapQuit,
     AudiobookshelfProgress,
     AudiobookshelfBookProgress,
     PlaybackOutput,
@@ -75,8 +73,6 @@ impl PlayerShape {
             PlayerShape::EmbyAuthorityTaken => "EmbyAuthorityTaken",
             PlayerShape::DaemonShutdownAnnounced => "DaemonShutdownAnnounced",
             PlayerShape::QueueDesynced => "QueueDesynced",
-            PlayerShape::SwapPrepare => "SwapPrepare",
-            PlayerShape::SwapQuit => "SwapQuit",
             PlayerShape::AudiobookshelfProgress => "AudiobookshelfProgress",
             PlayerShape::AudiobookshelfBookProgress => "AudiobookshelfBookProgress",
             PlayerShape::PlaybackOutput => "PlaybackOutput",
@@ -149,8 +145,6 @@ impl PlayerShape {
             PlayerShape::QueueDesynced => {
                 PlayerEvent::QueueDesynced(QUEUE_DESYNCED_DETAIL.to_owned())
             }
-            PlayerShape::SwapPrepare => PlayerEvent::SwapPrepare,
-            PlayerShape::SwapQuit => PlayerEvent::SwapQuit,
             PlayerShape::AudiobookshelfProgress => {
                 PlayerEvent::AudiobookshelfProgress(abs_progress_event())
             }
@@ -193,8 +187,6 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::EmbyAuthorityTaken(_) => PlayerShape::EmbyAuthorityTaken,
         PlayerEvent::DaemonShutdownAnnounced => PlayerShape::DaemonShutdownAnnounced,
         PlayerEvent::QueueDesynced(_) => PlayerShape::QueueDesynced,
-        PlayerEvent::SwapPrepare => PlayerShape::SwapPrepare,
-        PlayerEvent::SwapQuit => PlayerShape::SwapQuit,
         PlayerEvent::AudiobookshelfProgress(_) => PlayerShape::AudiobookshelfProgress,
         PlayerEvent::AudiobookshelfBookProgress(_) => PlayerShape::AudiobookshelfBookProgress,
         PlayerEvent::PlaybackOutput(_) => PlayerShape::PlaybackOutput,

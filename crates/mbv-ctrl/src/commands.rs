@@ -32,12 +32,6 @@ pub enum CtrlCmd {
         revision: u64,
     },
 
-    /// Retired: no Client sends this since the TUI Pin swap was removed. The
-    /// Owner ignores it. The wire name stays decodable until the protocol version
-    /// bump.
-    #[serde(rename = "SwapPrepared")]
-    SwapPrepared,
-
     /// Run one Owner action. Only `owner-action` connections may send this;
     /// the Owner replies `OwnerActionAccepted` or `OwnerActionRefused`.
     #[serde(rename = "RunOwnerAction")]
@@ -296,7 +290,6 @@ impl CtrlCmd {
             | CtrlCmd::PlaybackIntent(_)
             | CtrlCmd::RequestShutdown
             | CtrlCmd::ApplyServiceSetup { .. }
-            | CtrlCmd::SwapPrepared
             | CtrlCmd::RunOwnerAction(_)
             | CtrlCmd::UnifiedQueueReplace { .. }
             | CtrlCmd::UnifiedQueueAppend { .. }
@@ -343,7 +336,6 @@ impl CtrlCmd {
             | CtrlCmd::PlaybackIntent(_)
             | CtrlCmd::RequestShutdown
             | CtrlCmd::ApplyServiceSetup { .. }
-            | CtrlCmd::SwapPrepared
             | CtrlCmd::RunOwnerAction(_)
             | CtrlCmd::UnifiedQueuePlaySlot { .. }
             | CtrlCmd::UnifiedAdoptQueue { .. }
