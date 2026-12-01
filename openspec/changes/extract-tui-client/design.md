@@ -11,11 +11,10 @@ See `proposal.md` for the motivation. Four facts shape the approach.
 3. The TUI reaches about twenty crates of this repository: the core, the Services, the player, ctrl,
    queue, images, keybinds, `mbv-desktop`, `mbv-visualizer`, and `mbv-daemon`. It is not a client of
    `mbv-core` alone.
-4. The Owner no longer launches the TUI: `add-gui-pin-window` (PR 1089) removed the TUI Pin swap.
-   `mbv-owner` holds only `mbv` and starts it for Open and, as `mbv --pin`, for the Tray's Pin with
-   no GUI window attached: one launch slot, one admission token, one 10 second deadline. What is
-   left of the TUI in the Owner is the pinned TUI panel branch of the pinned toggle and the retired
-   Pin swap wire vocabulary.
+4. The Owner launches the GUI Client. `mbv-owner` holds a sibling `mbv` program file open and runs
+   `mbv` for Open and `mbv --pin` for the Tray's Pin with no GUI window attached. The Pin and Unpin
+   of an attached GUI window are `SetPinnedWindow` requests and launch nothing. Both launch flavors
+   share one machine: one launch slot, one admission token, one 10 second deadline.
 
 The `.deb` metadata (`[package.metadata.deb]`) lives in `crates/mbv-tui/Cargo.toml`, and the release
 workflow runs `cargo deb -p mbv-tui`. It must move before the crate leaves.
@@ -25,13 +24,15 @@ workflow runs `cargo deb -p mbv-tui`. It must move before the crate leaves.
 **Goals:**
 - This repository builds, tests, lints, and packages with no TUI crate and no terminal UI dependency.
 - The TUI repository builds against a pinned revision of this repository, with its history.
+- Every spec that survives describes the GUI-era product. No spec names a program this repository does
+  not ship.
 
 **Non-Goals:**
 - Keeping the parked TUI working against a newer Owner. It updates its pin.
 - Reshaping `mbv-surfaces`, `mbv-ui-model`, `mbv-ui-msg`, or `mbv-client-core` around the GUI. That is a
   later change, fed by the census in D1.
 - Publishing the TUI repository or packaging it.
-- Any change to `add-gui-pin-window`. It is on `main`.
+- Any change to `add-gui-pin-window`. It lands first.
 
 ## Decisions
 
@@ -65,7 +66,8 @@ The new repository is `~/Dev/mbv-tui`. A fresh clone of this repository is filte
 crates/mbv-tui-support` so the four crates keep their history. If `git filter-repo` is not installed,
 the crates are copied in one import commit whose message names the source commit. The workspace holds
 the four crates, its own `[workspace.lints]` copy, `rust-toolchain.toml`, `rustfmt.toml`,
-`clippy.toml`, a Makefile with `checks`, `format`, `test`, and `build`, and the moved docs. Publishing to GitHub is out of scope,
+`clippy.toml`, a Makefile with `checks`, `format`, `test`, and `build`, and the moved docs. The removed
+TUI-only specs land under `docs/specs/` as frozen reference. Publishing to GitHub is out of scope,
 because it is an outward-facing act that the user does.
 
 Every crate of this repository that the TUI uses is a git dependency with `rev` set to one commit: the
@@ -85,58 +87,64 @@ the TUI repository. Its `-q` calls `mbv_daemon::signal_owner` and `mbv_config::o
 of which stay here. `mbv` and `mbv-owner` gain no flag. The Owner keeps accepting an Owner-action
 connection for `open` through `run_local_owner_action`, so the TUI's `--open` can work.
 
-### D4. The Owner keeps the window launches and names them for the window
+### D4. The Owner keeps the window launch machine and drops the TUI-panel arm
 
-`add-gui-pin-window` already reduced `crates/mbv-daemon/src/event_loop/pin_swap.rs` to the window
-launch: the launch slot, the one-shot token, the admission exception, the 10 second deadline, the
-Tray's Pin and Unpin of an attached GUI window, and the `Open` and `OpenPinned` launches. This change
-renames it for what it does: the file becomes `window_launch.rs`, `PinSwapState` becomes
-`WindowLaunchState`, `SwapDirection` becomes `WindowLaunch` (values `Open` and `OpenPinned`),
-`SwapCommandHook` becomes `WindowLaunchHook`, `PendingSwapToken` becomes `PendingLaunchToken`, and
-`DaemonEvent::PinSwapChildExited` becomes `WindowLaunchChildExited`. The log names (`daemon.pin_swap.*`)
-become `daemon.window_launch.*`. No behavior changes.
+`add-gui-pin-window` already reduced the launch machine to GUI window launches: `mbv` for Open and
+`mbv --pin` for the Tray's Pin with no GUI window attached, both through one slot, one one-shot
+admission token, and one 10 second deadline. This change renames the machine for what it is:
+`crates/mbv-daemon/src/event_loop/pin_swap.rs` becomes `open_launch.rs`, `PendingSwapToken` becomes
+`PendingOpenToken`, and `SwapDirection` becomes a two-flavor launch kind (`Open`, `OpenPinned`)
+named for the Open launch. Both flavors stay: the pinned flavor is how the Tray's Pin starts
+`mbv --pin`.
 
-The wire names stay: `swap_token`, `MBV_SWAP_TOKEN`, `open-terminal`, and `swap-panel`. The launched
-window still presents the token, and the Tray still sends the action. A rename adds wire churn with
-no behavior change. Their doc comments say what they do now.
+What leaves is the pinned TUI panel's machinery. No Client can claim the `pinned-surface`
+capability in v11, so the `PinnedSurfaceTarget::Panel` arm of the pinned-surface toggle and the
+`TogglePanelHook` it runs go, and with them `mbv_desktop::launch::toggle_panel` and
+`launch::terminal_prefix`, which have no other reader. The pinned-window arm — the
+`TogglePinnedWindow` event to the newest pinned GUI window — stays.
 
-`TogglePanelHook` and the `toggle_panel` runtime hook go, with `PinnedSurfaceTarget::Panel`: the
-pinned toggle then targets only a pinned GUI window. `mbv-owner` drops its `toggle_panel` use and
-names `launch_swap_command` for the window launch.
+The wire names `swap_token` and `MBV_SWAP_TOKEN` stay, because the Open launch still presents that
+token and a rename adds churn with no behavior change. Their doc comments say that they admit an
+Open-launched Client. `mbv-owner` renames `launch_swap_command` for the Open launch and drops the
+`toggle_panel` hook wiring. It already holds only `mbv`.
 
-### D5. The Tray keeps its GUI window items and loses the TUI panel
+### D5. The Tray keeps Pin, Unpin, Show/Hide, the left click, Open, Quit, and transport
 
-The Tray keeps Open, Pin and Unpin, Show/Hide, the left click, Quit, and transport, because
-`add-gui-pin-window` made them act on the pinned GUI window. `TransportCommand::TogglePanel` stays:
-the left click and Show/Hide send it. `PinnedSurfaceState::Panel` and its **Show/Hide** label go, so
-the item reads only **Show** or **Hide**. `mbv_desktop::launch` drops `toggle_panel`,
-`terminal_prefix`, and the pinwin panel request code where no GUI reader remains. `detach`,
-`launch_exe`, and `notify` stay.
+`add-gui-pin-window` made every pinned-surface Tray path act on the pinned GUI window, and this
+change keeps them all: the Pin/Unpin item whose label follows the pinned state, the Show/Hide item
+and the left click — both of which send `TransportCommand::TogglePanel` to the one pinned-surface
+resolver — plus Open, Quit, and the transport items. What leaves is the pinned TUI panel's
+machinery: the `Panel` case of the tray's pinned-surface state with its `Show/Hide` label rule,
+and the dead helpers `mbv_desktop::launch::toggle_panel` and `launch::terminal_prefix` (see D4).
+The Open item still shows only while no local Client is attached, so the attached-Client count
+stays.
 
-### D6. The ctrl protocol bumps to v11 and removes Pin swap
+Alternative: strip the Tray to Open, Quit, and transport. Rejected: the proposal keeps the Tray's
+Pin, Unpin, and left click, and the release must never be without a way to pin.
+
+### D6. The ctrl protocol bumps to v11 and removes the retired Pin swap vocabulary
 
 Removed from the wire: `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`, `PlayerEvent::SwapPrepare`,
 `PlayerEvent::SwapQuit`, `CtrlCmd::SwapPrepared`, and the `CTRL_CAP_PIN_SWAP` and
-`CTRL_CAP_PINNED_SURFACE` capabilities with `ClientHello::with_pinned_surface` and
-`supports_pinned_surface`. The `OwnerAction` CLI helpers (`cli_flag`, `help`, `from_cli_flag`, `ALL`)
-go, because only `mbv-tui` reads them.
-
-Kept on the wire, because the GUI pin window uses them: `OwnerAction::Open` (`open-terminal`),
-`OwnerAction::SwapPanel` (`swap-panel`, the Tray's Pin and Unpin), `OwnerAction::TogglePanel`
-(`toggle-panel`, `mbv --toggle`), `CTRL_CAP_OWNER_ACTION`, `CTRL_CAP_PINNED_WINDOW`,
-`CtrlCmd::ReportPinnedWindow`, `CtrlEvent::TogglePinnedWindow` and `SetPinnedWindow` with their
-`PlayerEvent` twins, and `TransportCommand::TogglePanel`. Their doc comments drop the TUI wording. `protocol/ctrl/v11/` opens with regenerated schemas and fixtures, and `protocol/ctrl/v10/` stays
-unchanged as the record. The user approved the bump on 2026-11-29 ("remove it"); the repository rule
-requires explicit approval.
+`CTRL_CAP_PINNED_SURFACE` capabilities with the `with_pinned_surface` Hello builder. Everything
+`add-gui-pin-window` added or repurposed stays: `OwnerAction::SwapPanel` with its wire value
+`swap-panel` (the Tray's Pin and Unpin of the GUI window — the stale name stays for the same reason
+`open-terminal`, `swap_token`, and `MBV_SWAP_TOKEN` do: a rename adds churn with no behavior
+change), `OwnerAction::TogglePanel`, the `CTRL_CAP_PINNED_WINDOW` capability,
+`CtrlCmd::ReportPinnedWindow`, `CtrlEvent::TogglePinnedWindow`, and `CtrlEvent::SetPinnedWindow`.
+`OwnerAction::Open` keeps its wire value `open-terminal`, and `CTRL_CAP_OWNER_ACTION` stays. The
+`OwnerAction` CLI helpers (`cli_flag`, `help`, `from_cli_flag`, `ALL`) go, because their only
+reader was the `mbv-tui` CLI. `protocol/ctrl/v11/` opens with regenerated schemas and fixtures,
+and `protocol/ctrl/v10/` stays unchanged as the record. The user approved the bump on 2026-11-29
+("remove it"); the repository rule requires explicit approval.
 
 A v10 TUI is rejected by a v11 Owner at the handshake, which already rejects every other version.
 
 ### D7. The core loses the pinned-panel code the TUI alone reads
 
-`mbv-client-core` drops the pinwin argument builders and reserve modes (`pin.rs`), the pinned request
-seam (`state/pinned_request.rs`), `claim_panel_identity`, `claimed_socket`, `is_pinned` and the
-pinned Hello claim (`with_pinned_surface`), and the pinned-view collapse inside the collapse-after-play
-call. (`claim_pin_swap_participant` and the Pin swap Hello claim are already gone.) The call itself stays,
+`mbv-client-core` drops the pinwin argument builders and reserve modes, the pinned request seam
+(`state/pinned_request.rs`), `claim_panel_identity`, `claim_pin_swap_participant`, the Pin swap Hello
+claims, and the pinned-view collapse inside the collapse-after-play call. The call itself stays,
 reduced to the `user_play_epoch` increment that `add-gui-pin-window` adds to it, because the GUI pin
 window's play-collapse reads that counter. It keeps the open token claim (`claim_swap_token` and
 `swap_token`), which the GUI calls at startup, in a smaller module. Removing a `pub` item breaks the
@@ -145,9 +153,8 @@ reader appears, the item stays and the task notes why.
 
 ### D8. Configuration loses four keys and keeps the file
 
-`PanelConfig` drops `width`, `width_expanded`, and `pin_terminal` (`add-gui-pin-window` already
-dropped `terminal`). The save path edits the parsed TOML document and writes only keys it owns, so
-the four TUI keys, `terminal` included, stay in a user's file untouched. A
+`PanelConfig` drops `width`, `width_expanded`, `terminal`, and `pin_terminal`. The save path edits the
+parsed TOML document and writes only keys it owns, so the four keys stay in a user's file untouched. A
 test pins that. `[panel]` `side`, `reserve`, the gutters, and the accent stay for the GUI pin window.
 The TUI launch state file and its loader (`TuiLaunchState`, `load_tui_launch_state`,
 `save_tui_launch_state`) go. Its GUI twin (`GuiLaunchState`) stays. The `[keys]` registry in
@@ -162,16 +169,35 @@ and uninstall targets drop `mbv-tui`. `PKGBUILD` drops the `pinwin` optdepend. T
 block in `build.yml` drops the `mbv-tui` entries. The `make run`, `build`, and `build-release` targets
 build `mbv-owner` and `mbv-gui` only.
 
-### D10. Docs follow the code in the same change; specs do not
+### D10. Specs and docs follow the code in the same change
 
+Whole-capability removals are REMOVED deltas that list every requirement with a Reason and a Migration
+that names the TUI repository. Mixed capabilities are MODIFIED deltas with the full new text.
 `CONTEXT.md` drops or rewrites the TUI Client, Pin swap, Pinned panel, Pin terminal, Panel gutter,
 Panel mode, Pinned launch, and TUI launch state terms. Its remaining Client terms say the GUI Client.
-A new ADR, `0046-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
+The deltas already in `specs/` cover the capabilities that this change's code removals touch directly,
+and the whole-capability removals that are plainly terminal presentation. D11 covers the rest. A new
+ADR, `0046-the-tui-client-lives-in-its-own-repository`, records the decision and the reason, and
 amends the Clients rule of ADR 0043 by pointer only. ADRs 0042 to 0044 keep their text, as history.
 
-This change writes no spec deltas and does not edit `openspec/specs/`. OpenSpec changes are deleted
-after implementation and never synced (user rule, 2026-12-01), so a delta would never reach the
-main specs. The main specs keep their TUI text.
+### D11. The remaining specs follow one sweep rule
+
+About 60 more capabilities name the TUI as a Client or describe a terminal presentation. A read-only
+classification of them is in `spec-sweep.md`. Its many UNSURE entries share one decision rule, so the
+sweep needs no user decision. For each requirement:
+
+1. The code that satisfies it lives in `mbv-client-core`, `mbv-surfaces`, `mbv-ui-model`, `mbv-theme`,
+   or a Service or player crate, and `mbv-gui` reaches it (search `crates/mbv-gui/src` for the named
+   item). The requirement stays. Words that name the TUI, a terminal, a pill, a key chord, or a
+   program become Client wording through a MODIFIED delta.
+2. Only the four removed crates satisfied it, and `gui-client` or another GUI spec does not state it.
+   A REMOVED delta removes it.
+3. If the search leaves doubt, the requirement stays and is reworded. A wrong keep costs a stale
+   sentence. A wrong removal erases a rule.
+
+A MODIFIED delta keeps every scenario name of the old block, because the validator refuses a block
+that drops one. A requirement that must lose a scenario is removed and added again under a new name, as
+the deltas for `owner-program` and `daemon-lifecycle` do.
 
 ## Risks / Trade-offs
 
@@ -183,8 +209,10 @@ main specs. The main specs keep their TUI text.
   TUI still reads them.
 - [A v10 TUI cannot attach to a v11 Owner] -> Accepted. The TUI updates its pin when it wants to run
   against a new Owner.
-- [`openspec/specs/` keeps TUI text and lacks the GUI pin rules] -> Accepted (D10). The code, the
-  ADRs, `CONTEXT.md`, and `docs/` are the record of current behavior.
+- [`add-gui-pin-window` is not landed] -> This change lands after it. If it is not landed, the release
+  has no way to pin. The first task checks that it is archived or merged.
+- [The removed specs lose their only copy] -> They stay in this repository's git history and in the
+  TUI repository's `docs/specs/`.
 
 ## Migration Plan
 
@@ -193,7 +221,7 @@ main specs. The main specs keep their TUI text.
 3. Remove the Pin swap and pinned-panel code from the Owner, the daemon, ctrl, and the core,
    regenerate the protocol at v11, and remove the TUI launch state and the TUI config keys.
 4. Move packaging, and update CI and the Makefile.
-5. Apply the doc changes, and add the ADR.
+5. Apply the spec deltas and the doc changes, and add the ADR.
 
 Rollback: revert the removal commits. The TUI repository stays unpublished until the user publishes it,
 so a rollback needs no outside step.
