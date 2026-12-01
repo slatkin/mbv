@@ -35,7 +35,7 @@ pub enum PinnedSurfaceState {
 /// from another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AttachedSnapshot {
-    /// The attached-Clients kind the Tray's Pin swap label reads.
+    /// The attached-Clients kind the Tray's Pin/Unpin label reads.
     pub attached: AttachedClients,
     /// The pinned surface the Tray's Show/Hide item reads.
     pub pinned_surface: PinnedSurfaceState,

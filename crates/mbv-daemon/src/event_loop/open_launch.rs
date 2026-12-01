@@ -103,10 +103,10 @@ impl OpenLaunchState {
     /// user on failure. `launch` names the launch in the Owner log.
     fn resolve_command(
         &self,
-        direction: LaunchFlavor,
+        flavor: LaunchFlavor,
         launch: &'static str,
     ) -> Result<Command, String> {
-        match (self.open_command)(direction) {
+        match (self.open_command)(flavor) {
             Ok(command) => Ok(command),
             Err(reason) => {
                 tracing::warn!(
@@ -156,13 +156,13 @@ impl OpenLaunchState {
         self.open_with(now, LaunchFlavor::Open)
     }
 
-    /// Starts a GUI Client window for `direction` (`Open` or `OpenPinned`).
-    fn open_with(&mut self, now: Instant, direction: LaunchFlavor) -> Result<(), String> {
+    /// Starts a GUI Client window for `flavor` (`Open` or `Pinned`).
+    fn open_with(&mut self, now: Instant, flavor: LaunchFlavor) -> Result<(), String> {
         if !matches!(self.phase, Phase::Idle) {
             return Err(BUSY_MESSAGE.to_string());
         }
         let deadline = now + LAUNCH_DEADLINE;
-        let command = self.resolve_command(direction, "window client")?;
+        let command = self.resolve_command(flavor, "window client")?;
         self.spawn_window(command, deadline);
         Ok(())
     }

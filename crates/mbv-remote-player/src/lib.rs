@@ -115,9 +115,8 @@ pub struct ClientHelloClaims {
 
 impl RemotePlayer {
     /// Connect to `endpoint` as a control Client, advertising `claims` in the
-    /// Client Hello. A TUI in a pinned panel advertises `pinned-surface`; the
-    /// GUI Client claims `named-queues` and `pinned-window` on its link to the
-    /// local Owner.
+    /// Client Hello. The GUI Client claims `named-queues` and
+    /// `pinned-window` on its link to the local Owner.
     pub fn connect_endpoint(
         endpoint: &DaemonEndpoint,
         claims: &ClientHelloClaims,

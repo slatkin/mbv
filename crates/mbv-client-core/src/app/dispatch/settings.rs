@@ -185,9 +185,9 @@ impl App {
 
     /// Apply and persist one Panel value change: an activate steps the row up
     /// by one step (`Side` cycles and ignores the delta), a step applies the
-    /// component's signed delta (±1, or ±10 with Shift), and a width row counts
-    /// each step as 10 logical pixels while every other row counts 1. The
-    /// candidate saves at once; the window owns its own pinned host requests.
+    /// component's signed delta (±1, or ±10 with Shift), and every row counts
+    /// the delta as given. The candidate saves at once; the window owns its
+    /// own pinned host requests.
     ///
     /// # Panics
     ///

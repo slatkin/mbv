@@ -335,9 +335,9 @@ impl CtrlClients {
         } else {
             AttachedClients::None
         };
-        // The Tray's Show/Hide item reads the pinned surface, which counts a pinned
-        // TUI panel too (local-daemon-tray spec); the enum above does not. Both
-        // facts are published in one step so the Tray never reads a mixed pair.
+        // The Tray's Show/Hide item reads the pinned surface (local-daemon-tray
+        // spec); the enum above does not. Both facts are published in one step
+        // so the Tray never reads a mixed pair.
         self.attached_clients
             .publish(AttachedSnapshot::new(attached, self.pinned_surface_state()));
     }
