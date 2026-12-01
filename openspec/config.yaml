@@ -17,6 +17,7 @@ rules:
   tasks:
     - Keep tasks small enough for one agent without filling its compact window.
     - Do not require acceptance testing in tasks. Acceptance testing is post-implementation.
+    - Never add user testing, live testing, manual checks, or acceptance testing to a plan, as a task, a gate, a follow-up, or a note. Tasks and gates are for agents only. Never tell the user what to do or test.
     - Tasks are for implementing agents. No task asks the user, waits for the user, or is done by the user.
     - A task that adds or upgrades a dependency names the version from design.md.
     - Tasks are for implementing agents, not humans.

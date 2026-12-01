@@ -177,4 +177,3 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
 
 - `openspec/specs/` is not updated by this change, and no delta is synced. Delete this change
   directory after implementation; do not archive it.
-- Publishing `~/Dev/mbv-tui` to GitHub is the user's act and is not a task.
