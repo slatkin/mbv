@@ -38,6 +38,11 @@
 //! The Pin control sits beside the Settings control while a panel host is in
 //! context (`gui-pin-window` design D7). Its press sends the re-dock request
 //! through the shell proxy (design D5); the press never changes the pin state.
+//!
+//! While the window is pinned, a Close control sits outside the Pin control. Its
+//! press sends `ShellCommand::CloseCurrent` through the shell proxy, the same
+//! close the window's Quit takes. An unpinned window shows none: the compositor
+//! closes it.
 
 use std::rc::Rc;
 
@@ -54,7 +59,7 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
-use crate::window::launch::RedockEvent;
+use crate::window::launch::{RedockEvent, ShellCommand};
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::redock_options;
@@ -266,6 +271,13 @@ fn press_pins(state: PinState) -> bool {
     matches!(state, PinState::Unpinned)
 }
 
+/// Whether the header shows its Close control: only while the window is pinned,
+/// because the compositor's own close covers an unpinned window (spec *A pinned
+/// window can be closed*).
+fn close_available(state: PinState) -> bool {
+    matches!(state, PinState::Pinned { .. })
+}
+
 /// The contexts a Pin press reads when it computes the panel options (design
 /// D5 step 1): the panel's live toggles, which carry the `[panel]` config, and
 /// the dragged widths. The root provides both; a header without them has no
@@ -315,6 +327,47 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinI
         })),
         attrs: vec![Attribute::new("data-library-pin", "", None, false)],
     })
+}
+
+/// The Close control at the trailing edge while the window is pinned. A press
+/// sends the window's own close, `ShellCommand::CloseCurrent`, the orderly path
+/// the window's Quit takes. Without a shell proxy the press does nothing.
+fn close_slot(shell: Option<BlitzShellProxy>) -> BarSlot {
+    BarSlot::Icon(BarIcon {
+        glyph: ControlGlyph::Close,
+        label: "Close".to_owned(),
+        title: Some("Close".to_owned()),
+        look: IconButtonLook::TopBarTrail,
+        tone: IconButtonTone::Look,
+        disabled: false,
+        spin: false,
+        onpress: Some(Callback::new(move |()| {
+            if let Some(shell) = shell.as_ref() {
+                shell.send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
+            }
+        })),
+        attrs: vec![Attribute::new("data-library-close", "", None, false)],
+    })
+}
+
+/// The pin controls the header paints beside Settings (design D7): the Pin or
+/// Unpin control while pinning is available, then the Close control while the
+/// window is pinned. Without a panel host the header paints neither.
+fn pin_controls(
+    host: Option<&PinAvailability>,
+    pin_state: Option<Signal<PinState>>,
+    shell: Option<BlitzShellProxy>,
+    inputs: Option<PinInputs>,
+) -> Vec<BarSlot> {
+    let available = matches!(host, Some(PinAvailability::Available(_)));
+    let Some(state) = pin_state.filter(|_| available).map(|state| state.cloned()) else {
+        return Vec::new();
+    };
+    let mut slots = vec![pin_slot(state, shell.clone(), inputs)];
+    if close_available(state) {
+        slots.push(close_slot(shell));
+    }
+    slots
 }
 
 /// The window's global header.
@@ -396,12 +449,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             widths: try_consume_context::<PanelWidthsStore>()?,
         })
     });
-    let pin_available = pin_host
-        .as_deref()
-        .is_some_and(|availability| matches!(availability, PinAvailability::Available(_)));
-    let pin = pin_state
-        .filter(|_| pin_available)
-        .map(|state| pin_slot(state.cloned(), shell, pin_inputs));
+    let pin_trail = pin_controls(pin_host.as_deref(), pin_state, shell, pin_inputs);
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
@@ -415,11 +463,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });
 
-    // The trail runs Search, then Settings, then the Pin control at the bar's
-    // trailing edge (user request 2026-11-30: the pin is the outermost
-    // control).
+    // The trail runs Search, then Settings, then the Pin control, then the
+    // Close control while pinned, at the bar's trailing edge (user request
+    // 2026-11-30: the pin is the outermost control, and Close sits outside it).
     let mut trail = vec![search, settings];
-    trail.extend(pin);
+    trail.extend(pin_trail);
 
     rsx! {
         Bar {

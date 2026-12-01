@@ -267,6 +267,13 @@ needs the `v0.5.1` tag.
 - [x] 13.2 Run `make check-code-file-lines` and split any file over 800 lines along its
   responsibility seam. Verify: exit 0.
 
+## 14. Pinned close control
+
+- [x] 14.1 Show a Close control in the header while the window is pinned (`close_available`,
+  `close_slot` in `library_top_bar.rs`). Its press sends `ShellCommand::CloseCurrent` through the
+  shell proxy, as Quit does. Spec *A pinned window can be closed*. Verify:
+  `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass.
+
 ## Workflow follow-up
 
 - Prerequisite outside this repository: the pinwin `embed` library (design D2) in tag `v0.5.0`,

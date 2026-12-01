@@ -339,3 +339,13 @@ A hide SHALL release the reserved strip and give up the keyboard. Playback SHALL
 - **GIVEN** the GUI window was hidden when the GUI exited while pinned
 - **WHEN** the GUI starts again
 - **THEN** the window opens pinned and shown
+
+### Requirement: A pinned window can be closed
+
+A pinned window SHALL show a Close control beside the Pin and Unpin control. A press SHALL close the window and quit the GUI, as the window's own close does. An unpinned window SHALL show no Close control, because the compositor provides one.
+
+#### Scenario: Close a pinned window
+
+- **GIVEN** the GUI window is pinned
+- **WHEN** the user presses the Close control
+- **THEN** the window closes and the GUI quits
