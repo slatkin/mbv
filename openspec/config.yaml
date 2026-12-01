@@ -9,8 +9,10 @@ context: |
 
 rules:
   proposal:
+    - Scope is exactly the feature the user asked for. Add no requirement, gate, process, review, sign-off, test regime, or follow-up duty the user did not ask for. Never tell the user how to work.
     - Surface every user decision while writing the proposal and design, and ask it then. No artifact defers a decision to implementation.
   design:
+    - Scope is exactly the feature the user asked for. Add no requirement, gate, process, review, sign-off, test regime, or follow-up duty the user did not ask for. Never tell the user how to work.
     - Name every new or upgraded dependency with its exact version and features. Use the latest stable release, checked when the design is written, and check peer ranges between them.
     - A version older than the latest stable states its reason in the design.
     - Leave no dependency, version, renderer, or backend choice open for implementation.
