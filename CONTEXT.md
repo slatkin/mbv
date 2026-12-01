@@ -290,7 +290,7 @@ _Avoid_: pending active index, cursor push, now-playing index, active_idx
 ## Browsing and tabs
 
 MediaList:
-The shared provider-neutral owner for one logical media-row flow. It owns rows, stable-target selection, cursor and scroll, row-local behavior, and retained geometry. It is embedded in the destination `LibraryPanel` slot. It is never mounted, focused, subscribed, or given a ComponentId. The Library panel owns the skeleton and slot. The destination keeps Service content and typed translation.
+The shared provider-neutral owner for one logical media-row flow. It owns rows, stable-target selection, cursor and scroll, and row-local behavior. It is embedded in the destination `LibraryPanel` slot. The Library panel owns the skeleton and slot. The destination keeps Service content and typed translation.
 _Avoid_: generic list, generic media list, two-column list
 
 Row flow:
@@ -346,7 +346,7 @@ The non-selectable Heading row that labels a group of media-list Item rows. Arti
 _Avoid_: artist header, group title, section label
 
 Artist root:
-The selectable tree root row for one artist in the Grouped Music browser (`grouped-music-tree-browser`). It is focusable and expandable. It carries stable Service artist identity or a deterministic fallback. It is the source for artist detail, that is Hero and Workspace, artwork, and artist tracks. It is never played as a target itself. Actions on it walk its settled album leaves. It differs from Group heading. Group heading is a non-selectable visual label elsewhere in the canonical lists. Do not conflate the two. Do not call the artist root a group, heading, or section.
+The selectable tree root row for one artist in the grouped Music browser. It is focusable and expandable. It carries stable Service artist identity or a deterministic fallback. It is the source for artist detail, that is Hero and Workspace, artwork, and artist tracks. It is never played as a target itself. Actions on it walk its settled album leaves. It differs from Group heading. Group heading is a non-selectable visual label elsewhere in the canonical lists. Do not conflate the two. Do not call the artist root a group, heading, or section.
 _Avoid_: artist heading, artist group, artist header, group heading (for the root)
 
 Inline Search:
@@ -528,7 +528,7 @@ The root-composed Panel in the Queue column. It owns the visual slot and transpo
 _Avoid_: now-playing panel
 
 Now-playing title site:
-The one shell-projected location that carries the active item title. It is `Header` while the header row carries it. It is `Artwork` only after the composed title on the queue artwork painted in fact. The header says `Now Playing` while `Artwork` is the site. Uncertainty keeps the site at `Header`.
+The one core-projected decision that says where the active item title lives. It is `Header` while the composed title stays off the queue card artwork. It is `Artwork` only after the composed title on the queue artwork painted in fact. Uncertainty keeps the site at `Header`.
 _Avoid_: title location, title host, overlay site
 
 Queue artwork title overlay:
@@ -616,7 +616,7 @@ A centrally owned rule. It derives a closed style or behavior choice from shared
 _Avoid_: config, options, flags (bare)
 
 Sidebar:
-An anchored full-height destination rendered at a fixed width from one edge of the window (code: `render_panel_shell_at`, whose rect is literally named `sidebar`). It differs from a popup, a centered dimmed-backdrop overlay (code: `render_modal_frame`). The Feeds-management, multiselect, library-routes, save-playlist, and confirm dialogs are examples. The four sidebars are Search sidebar, Settings sidebar, Sessions sidebar, and Help sidebar. Feeds management is a popup nested in the Settings sidebar, not a sidebar itself. It exists only while Settings is open.
+An anchored full-height destination rendered at a fixed width from one edge of the window. It differs from a popup, a centered dimmed-backdrop overlay. The popups are the Feeds-management, multiselect, library-routes, save-playlist, and confirm dialogs. The four sidebars are Search, Settings, Sessions, and Playlists. Feeds management is a popup nested in the Settings sidebar, not a sidebar itself. It exists only while Settings is open.
 _Avoid_: panel (reserved for Library/Queue), screen, overlay (bare), full-window destination
 
 Search sidebar:
