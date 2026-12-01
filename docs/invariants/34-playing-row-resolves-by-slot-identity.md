@@ -2,7 +2,8 @@
 
 **Scope:** `App::effective_playback_state` and `App::displayed_playback_state`
 (`mbv_client_core::state::playback_target`), the queue projection's
-`projected_active_target` (`crates/mbv-tui/src/tui/queue.rs`), and every presentation
+`projected_active_target` (the TUI Client's queue projection), and every
+presentation
 consumer of `PlaybackState::active_idx` (queue rows, cards, now-playing
 derivation).
 
@@ -40,7 +41,7 @@ user's mental model. Identity survives every one of those edits.
   status ordinal only while no snapshot has named one. An ordinal
   comparison there would skip the confirmation — and stop playback as a
   plain edit — right after an ordinal-shifting delete.
-- Guard tests (`crates/mbv-tui/src/tui/queue.rs`):
+- Guard tests in the TUI Client's queue module:
   `deleting_before_playing_row_keeps_highlight_on_playing_slot` adopts a
   post-delete snapshot while the status still names the pre-delete ordinal
   and asserts the highlight stays on the playing slot;

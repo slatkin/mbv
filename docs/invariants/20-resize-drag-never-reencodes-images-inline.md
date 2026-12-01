@@ -3,11 +3,11 @@
 **Scope:** every image compose/encode whose input changes while a pointer drag
 moves panel geometry — the queue card's title-overlay variant
 (`mbv_client_core::state::projection::card::title_site::title_site_skip_reason`), the hero's
-cover-fit protocol (`crates/mbv-tui/src/tui/image_protocol.rs::ensure_hero_cover_protocol`),
+cover-fit protocol (`ensure_hero_cover_protocol`),
 and any future image path keyed on panel geometry. The drag-owning components
 are `QueueBoundaryComponent::is_resizing` and
-`LibraryPanel::is_resizing`; the shell resolves them into one hold flag in
-`crates/mbv-tui/src/tui/library_panel.rs::refresh_resize_drag_hold`, which also owns
+`LibraryPanel::is_resizing`; the TUI shell resolves them into one hold flag,
+`refresh_resize_drag_hold` (the TUI Client's library panel), which also owns
 the settle window (`RESIZE_DRAG_SETTLE`, stamped into
 `App::resize_drag_activity`).
 

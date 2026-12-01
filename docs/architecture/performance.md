@@ -6,15 +6,6 @@ a fix with no gain beyond noise is reverted.
 
 ## Hot paths
 
-- `feed_display_rows` (`mbv-render`): projects the "All" feed list into
-  display rows. Bench fixture: 500 entries spread across every age group
-  plus undated entries.
-- Status-pill title row (`mbv-render`): the private `status_pill_spans`,
-  driven through its public painter `render_title_row` onto a ratatui
-  `TestBackend`. No visibility was widened to reach it.
-- `TvContent::show_targets` (`mbv-components`): sorts the show-mode
-  catalog and disambiguates duplicate Emby ids. Bench fixture: 200 shows
-  sharing a pool of 20 ids, mixed with uniquely identified shows.
 - GUI core step (`mbv-gui`, bench `benches/sections.rs`): one `CoreInput`, one
   `CoreThread::step`, one emitted batch, over seven fixtures built from the
   `mbv` `test`-feature stubs and the in-memory `MockHttp` — an idle 50-slot
@@ -34,8 +25,6 @@ a fix with no gain beyond noise is reverted.
 ## Running the benches
 
 ```sh
-cargo bench -p mbv-render
-cargo bench -p mbv-components
 cargo bench -p mbv-gui --bench sections
 cargo bench -p mbv-gui --bench list_window
 ```

@@ -3,9 +3,8 @@
 **Scope:** `select_item`, `play_tv_episode`, `play_autoloaded_siblings`,
 `play_autoloaded_containing_folder`, and `play_autoloaded_children`
 (`mbv_client_core::dispatch::navigation`); `home_play_target` and `play_home_cw_item`
-(`mbv_client_core::dispatch::home`); the `TvEpisodeActivate` arm
-(`crates/mbv-tui/src/tui/tv_workspace.rs`); the `EmbyLibraryActivate` arm
-(`crates/mbv-tui/src/tui/emby_library.rs`).
+(`mbv_client_core::dispatch::home`); the `TvEpisodeActivate` and
+`EmbyLibraryActivate` arms in the TUI Client.
 
 ## The invariant
 
