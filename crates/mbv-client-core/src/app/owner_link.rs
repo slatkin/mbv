@@ -202,7 +202,7 @@ pub fn refusal_text() -> String {
     };
     format!(
         "mbv: the local owner process is not accepting connections.\n{pid}\n\
-         mbv: use `mbv -q` to stop the owner, then try again."
+         mbv: stop the owner with the Tray's Quit item, or end the `mbv-owner` process, then try again."
     )
 }
 
@@ -216,7 +216,7 @@ pub fn exclusive_owner_refusal_text(error: &RemotePlayerError) -> String {
     format!(
         "mbv: refusing a second terminal: {error}.\n\
          mbv: only one terminal may use playback while stay-alive is off.\n\
-         mbv: close or stop that instance with `mbv -q`, or enable stay-alive to run several terminals at once."
+         mbv: close or stop that instance (stop the owner with the Tray's Quit item, or end the `mbv-owner` process), or enable stay-alive to run several terminals at once."
     )
 }
 
