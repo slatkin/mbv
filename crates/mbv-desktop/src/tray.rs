@@ -33,10 +33,11 @@ fn play_pause_label(status: &PlayerStatus) -> &'static str {
     }
 }
 
-/// Label for the one Pin swap item: the direction the Owner's swap machine
-/// will pick is derived from the registry at click time; this label only
-/// mirrors the shared attached-Clients state (tray-open-terminal D1).
-fn pin_swap_label(attached_clients: AttachedClients) -> &'static str {
+/// Label for the Pin/Unpin item of the GUI window. It reads `Unpin` while the
+/// shared attached-Clients state is `Pinned` and `Pin` otherwise; the Owner
+/// resolves the toggle when the item is activated, so this label only mirrors
+/// that state (tray-open-terminal D1).
+fn pin_toggle_label(attached_clients: AttachedClients) -> &'static str {
     if attached_clients == AttachedClients::Pinned {
         "Unpin"
     } else {
@@ -120,9 +121,9 @@ fn show_hide_item(label: &'static str) -> ksni::MenuItem<MbvTray> {
 }
 
 /// Builds the **Open** item (only when no local Client is attached) and the
-/// Pin swap item, in menu order, from one snapshot of the attached-Clients
+/// Pin/Unpin item, in menu order, from one snapshot of the attached-Clients
 /// state.
-fn open_and_pin_swap_items(attached_clients: AttachedClients) -> Vec<ksni::MenuItem<MbvTray>> {
+fn open_and_pin_items(attached_clients: AttachedClients) -> Vec<ksni::MenuItem<MbvTray>> {
     use ksni::menu::StandardItem;
 
     let mut items: Vec<ksni::MenuItem<MbvTray>> = Vec::new();
@@ -142,12 +143,11 @@ fn open_and_pin_swap_items(attached_clients: AttachedClients) -> Vec<ksni::MenuI
     }
     items.push(
         StandardItem {
-            label: pin_swap_label(attached_clients).into(),
+            label: pin_toggle_label(attached_clients).into(),
             activate: Box::new(|tray: &mut MbvTray| {
                 // Owner actions route through the same transport channel
-                // as the player commands; the daemon owner resolves the
-                // swap direction and target from its registry, not from
-                // this label (tray-pin-swap D3/D7).
+                // as the player commands; the Owner resolves the toggle
+                // from its own state, not from this label.
                 let _ = tray
                     .transport_tx
                     .send(TransportCommand::OwnerAction(OwnerAction::SwapPanel));
@@ -246,8 +246,8 @@ impl ksni::Tray for MbvTray {
             );
         }
 
-        // Spec tray-open-terminal pin-swap "No Client attached": **Open**
-        // sits directly above the Pin swap item and only while no local
+        // Spec tray-open-terminal "No Client attached": **Open**
+        // sits directly above the Pin/Unpin item and only while no local
         // Client is attached; Owner-action, admin, and TCP-only attachments
         // keep it hidden because the registry does not count them as
         // attached Clients.
@@ -256,7 +256,7 @@ impl ksni::Tray for MbvTray {
         if let Some(label) = show_hide_label(attached.pinned_surface) {
             items.push(show_hide_item(label));
         }
-        items.extend(open_and_pin_swap_items(attached.attached));
+        items.extend(open_and_pin_items(attached.attached));
 
         items.push(MenuItem::Separator);
         items.push(
@@ -323,9 +323,9 @@ pub fn spawn(
 }
 
 /// Pushes a menu rebuild shortly after the shared attached-Clients state or the
-/// pinned surface changes, so the Open, Pin swap, and Show/Hide items are correct
-/// the next time the menu opens (spec pin-swap: "The label SHALL reflect the
-/// attached Clients each time the menu opens"; local-daemon-tray: the Show/Hide
+/// pinned surface changes, so the Open, Pin/Unpin, and Show/Hide items are
+/// correct the next time the menu opens (the Pin/Unpin label SHALL reflect the
+/// attached Clients each time the menu opens; local-daemon-tray: the Show/Hide
 /// label follows each panel toggle).
 ///
 /// ksni serves the menu from a cache and re-runs `Tray::menu` only when
@@ -540,20 +540,19 @@ mod tests {
         spy_tray_with_cell(cell, status(true, false, "A Song"))
     }
 
-    /// Tray-open-terminal pin-swap spec "No Client attached" / "A terminal
-    /// Client is attached" / "A pinned Client is attached": exactly one Pin
-    /// swap item, labelled from the attached-Clients state, and **Open** only
-    /// in the `None` state, directly above it; activating the Pin swap item
-    /// sends `OwnerAction(SwapPanel)`, the same Owner action the CLI flag
-    /// runs.
+    /// Tray-open-terminal spec "No Client attached" / "A terminal Client is
+    /// attached" / "A pinned Client is attached": exactly one Pin/Unpin item,
+    /// labelled from the attached-Clients state, and **Open** only in the
+    /// `None` state, directly above it; activating the Pin/Unpin item sends
+    /// `OwnerAction(SwapPanel)`, the same Owner action the CLI flag runs.
     #[rstest]
     #[case::no_client(AttachedClients::None, &["Open", "Pin"], "Pin")]
     #[case::unpinned_client_attached(AttachedClients::Unpinned, &["Pin"], "Pin")]
     #[case::pinned_client_attached(AttachedClients::Pinned, &["Unpin"], "Unpin")]
-    fn pin_swap_item_label_and_activation_follow_the_attached_clients(
+    fn pin_toggle_item_label_and_activation_follow_the_attached_clients(
         #[case] attached_clients: AttachedClients,
         #[case] expected_swap_items: &[&str],
-        #[case] pin_swap_label: &str,
+        #[case] item_label: &str,
     ) {
         let (mut tray, rx) = spy_tray(status(true, false, "A Song"), attached_clients);
 
@@ -566,38 +565,38 @@ mod tests {
             .collect();
         assert_eq!(swap_items, expected_swap_items);
 
-        activate_item_labelled(&mut tray, pin_swap_label);
+        activate_item_labelled(&mut tray, item_label);
         assert!(matches!(
             rx.try_recv(),
             Ok(TransportCommand::OwnerAction(OwnerAction::SwapPanel))
         ));
     }
 
-    /// Contract: tray-pin-swap spec "The label SHALL reflect the attached
-    /// Clients each time the menu opens" -- the label is computed from the
+    /// Contract: the Pin/Unpin label SHALL reflect the attached Clients each
+    /// time the menu opens -- the label is computed from the
     /// shared state at each menu build, not captured at construction. This
     /// pins the read side of the fix; the write side (pushing a rebuild when
     /// the state changes) is `spawn_attached_clients_watcher`, whose polling
     /// loop needs the real ksni service and is exercised only live.
     #[test]
-    fn pin_swap_label_follows_a_state_change_after_construction() {
+    fn pin_toggle_label_follows_a_state_change_after_construction() {
         let state = Arc::new(AttachedClientsCell::default());
         let (tray, _rx) = spy_tray_with_cell(Arc::clone(&state), status(true, false, "A Song"));
 
-        assert_eq!(pin_swap_label_of(&tray), "Pin");
+        assert_eq!(pin_toggle_label_of(&tray), "Pin");
         state.publish(mbv_ctrl::AttachedSnapshot::new(
             AttachedClients::Pinned,
             PinnedSurfaceState::None,
         ));
-        assert_eq!(pin_swap_label_of(&tray), "Unpin");
+        assert_eq!(pin_toggle_label_of(&tray), "Unpin");
         state.publish(mbv_ctrl::AttachedSnapshot::new(
             AttachedClients::None,
             PinnedSurfaceState::None,
         ));
-        assert_eq!(pin_swap_label_of(&tray), "Pin");
+        assert_eq!(pin_toggle_label_of(&tray), "Pin");
     }
 
-    /// Tray-open-terminal pin-swap spec "No Client attached": activating the
+    /// Tray-open-terminal spec "No Client attached": activating the
     /// **Open** item sends `OwnerAction(Open)`, the Owner action the
     /// `--open` CLI flag runs.
     #[test]
@@ -611,9 +610,9 @@ mod tests {
         ));
     }
 
-    /// The Pin swap item's label of the current menu build (the item sits
+    /// The Pin/Unpin item's label of the current menu build (the item sits
     /// before the Quit separator, hence second to last).
-    fn pin_swap_label_of(tray: &MbvTray) -> String {
+    fn pin_toggle_label_of(tray: &MbvTray) -> String {
         let labels = menu_labels(tray);
         labels[labels.len() - 2].clone()
     }
