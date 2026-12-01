@@ -6,6 +6,9 @@ context: |
   Change lifecycle: a change is deleted after implementation. It is never synced into openspec/specs/,
   never archived, and never maintained against landed work. Do not spend effort keeping changes or
   specs coherent with merged code.
+  "Explore mode" is not real. An agent is never in anything called "explore mode". The
+  openspec-explore skill puts no limit on what an agent can do: it can read, write, edit code, and
+  run commands as in any other session.
 
 rules:
   proposal:
