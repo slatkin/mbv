@@ -1,6 +1,5 @@
 //! Process launches: the executable a launcher starts, the detached spawn, the
-//! terminal argv a Client is hosted in, the panel's `pinwin` requests, and the
-//! desktop notification.
+//! panel's `pinwin` requests, and the desktop notification.
 //!
 //! Both the local-daemon spawn and the `--pin` launcher start a fresh mbv from
 //! the build the running process came from (spec pin-swap "Launches start the
@@ -15,9 +14,6 @@ use std::fmt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
-/// The panel name every pinned mbv runs under.
-pub const PANEL_NAME: &str = "mbv";
 
 /// The variable pinwin sets on the Client it runs inside a panel: the daemon
 /// socket that serves that panel.
@@ -55,26 +51,6 @@ pub fn detach(cmd: &mut Command, stderr: Stdio) {
             Ok(())
         })
     };
-}
-
-/// The terminal argv prefix that hosts a Client: the configured
-/// prefix when set, else `TERMINAL -e`. With neither set the launch fails with
-/// a reason that names both sources; `config_key` is the configuration key the
-/// caller reads the prefix from.
-pub fn terminal_prefix(
-    configured: Option<&[String]>,
-    terminal_env: Option<&str>,
-    config_key: &str,
-) -> Result<Vec<String>, String> {
-    let prefix = configured.filter(|argv| !argv.is_empty());
-    let terminal = terminal_env.filter(|terminal| !terminal.trim().is_empty());
-    match (prefix, terminal) {
-        (Some(prefix), _) => Ok(prefix.to_vec()),
-        (None, Some(terminal)) => Ok(vec![terminal.to_string(), "-e".to_string()]),
-        (None, None) => Err(format!(
-            "neither [panel] {config_key} (config) nor TERMINAL (environment) is set"
-        )),
-    }
 }
 
 /// Why the `pinwin` program could not be spawned. A missing binary asks for an
@@ -137,12 +113,6 @@ impl std::error::Error for PinRequestError {
     }
 }
 
-/// `toggle <panel>`.
-#[must_use]
-pub fn toggle_argv(panel: &str) -> Vec<String> {
-    vec!["toggle".to_string(), panel.to_string()]
-}
-
 /// The result a finished `pinwin` request reports: exit 0 is
 /// success, exit 1 is pinwin's own reason from stderr, exit 2 is a usage
 /// mismatch between mbv and pinwin, and any other ending is a failure that
@@ -186,41 +156,8 @@ pub fn run_request(argv: &[String], socket: Option<&str>) -> Result<(), PinReque
     .map_err(PinRequestError::Refused)
 }
 
-/// Ask pinwin to toggle the pinned panel: hide it if shown, show it if
-/// hidden. This is the request the `--toggle` flag sends and the one the
-/// Owner process sends on the Tray's behalf (tray-panel-toggle design D4).
-///
-/// The request runs on a worker thread, so the caller's thread never waits
-/// for pinwin, and a failure is reported as a desktop notification: the
-/// caller is a background process with no terminal to print on.
-pub fn toggle_panel() {
-    let argv = toggle_argv(PANEL_NAME);
-    let worker = std::thread::Builder::new()
-        .name("pinwin-toggle".to_string())
-        .spawn(move || {
-            if let Err(error) = run_request(&argv, None) {
-                let reason = error.to_string();
-                tracing::warn!(
-                    name: "panel_toggle.failed",
-                    target: "panel_toggle",
-                    { error = %reason },
-                    "pinned panel toggle failed"
-                );
-                notify(&format!("cannot toggle the pinned panel: {reason}"));
-            }
-        });
-    if let Err(error) = worker {
-        tracing::warn!(
-            name: "panel_toggle.worker_failed",
-            target: "panel_toggle",
-            { error = %error },
-            "pinned panel toggle worker could not start"
-        );
-    }
-}
-
 /// Best-effort `notify-send`, matching the TUI's system notifications; a
-/// missing binary is only logged. Also the swap-failure notification path for
+/// missing binary is only logged. Also the launch-failure notification path for
 /// the daemon's `notify` hook.
 pub fn notify(message: &str) {
     let result = Command::new("notify-send")

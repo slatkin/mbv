@@ -97,13 +97,10 @@ impl MbvTray {
 
 /// The Show/Hide item's label for the pinned surface the Owner reports (spec
 /// local-daemon-tray "The Tray offers a Show/Hide item"). A hidden GUI window
-/// reads `Show`, a shown one reads `Hide`, and a pinned TUI panel reads
-/// `Show/Hide` because its hidden state is not known. No pinned surface means no
-/// item.
+/// reads `Show` and a shown one reads `Hide`. No pinned surface means no item.
 fn show_hide_label(surface: PinnedSurfaceState) -> Option<&'static str> {
     match surface {
         PinnedSurfaceState::None => None,
-        PinnedSurfaceState::Panel => Some("Show/Hide"),
         PinnedSurfaceState::WindowShown => Some("Hide"),
         PinnedSurfaceState::WindowHidden => Some("Show"),
     }
@@ -501,11 +498,9 @@ mod tests {
 
     /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the
     /// label follows the pinned surface: `Show` for a hidden GUI window, `Hide`
-    /// for a shown one, `Show/Hide` for a pinned TUI panel, and no item without
-    /// a pinned surface.
+    /// for a shown one, and no item without a pinned surface.
     #[rstest]
     #[case::no_pinned_surface(PinnedSurfaceState::None, None)]
-    #[case::pinned_tui_panel(PinnedSurfaceState::Panel, Some("Show/Hide"))]
     #[case::pinned_gui_window_shown(PinnedSurfaceState::WindowShown, Some("Hide"))]
     #[case::pinned_gui_window_hidden(PinnedSurfaceState::WindowHidden, Some("Show"))]
     fn show_hide_label_follows_the_pinned_surface_state(
@@ -517,7 +512,7 @@ mod tests {
         assert_eq!(show_hide_label(surface), label);
         let offered = menu_labels(&tray)
             .iter()
-            .find(|item| matches!(item.as_str(), "Show" | "Hide" | "Show/Hide"))
+            .find(|item| matches!(item.as_str(), "Show" | "Hide"))
             .map(|item| item.as_str().to_owned());
         assert_eq!(offered.as_deref(), label);
     }

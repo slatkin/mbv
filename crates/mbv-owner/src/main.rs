@@ -4,7 +4,7 @@
 //! A Client starts it from beside its own program, else from `PATH`, and
 //! attaches to it through the core's Owner link. It links no Client crate, so
 //! no terminal UI library and no GUI toolkit enters its dependency graph. The
-//! `local_daemon` module holds the run loop, the Pin swap launch, and the tray
+//! `local_daemon` module holds the run loop, the window launch, and the tray
 //! hooks.
 
 mod local_daemon;
