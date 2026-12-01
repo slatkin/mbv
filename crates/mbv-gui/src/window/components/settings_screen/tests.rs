@@ -13,6 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
@@ -186,4 +187,22 @@ fn a_press_on_the_screen_hides_the_settings_cursor() {
     fixture.poll_until_idle();
 
     assert!(!fixture.state.ui.peek().keyboard, "the cursor hid");
+}
+
+/// Contract (the status line's key set by width): a Mini screen paints the
+/// three keys its narrow band fits, and a wide screen the full five.
+#[rstest]
+#[case::mini(GuiArrangement::Mini, 3)]
+#[case::wide(GuiArrangement::Wide, 5)]
+fn the_status_line_paints_the_keys_its_width_fits(
+    #[case] arrangement: GuiArrangement,
+    #[case] keys: usize,
+) {
+    let fixture = built(GuiSettingsSection::Panel, arrangement);
+    let hints = fixture
+        .doc
+        .inner()
+        .query_selector_all("[data-settings-hint]")
+        .expect("the selector is valid");
+    assert_eq!(hints.len(), keys, "the status line paints {keys} keys");
 }

@@ -101,11 +101,15 @@ pub(crate) struct SettingsSectionView {
     pub cursor_id: Option<String>,
 }
 
-/// The two-column grid every section pane's cards sit in (design D13, the
-/// canvas's Services grid). The Library pane stacks its own cards in one
-/// column, because it paints the Rows pane first.
-pub(crate) const SETTINGS_PANES_GRID_STYLE: &str =
-    "grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start;";
+/// The grid every section pane's cards sit in (design D13, the canvas's
+/// Services grid). Its columns are the `--settings-panes-columns` token: two
+/// at a wide window, one in a Mini screen (`assets/app.css`). The Library pane
+/// stacks its own cards in one column, because it paints the Rows pane first.
+pub(crate) const SETTINGS_PANES_GRID_STYLE: &str = concat!(
+    "grid-template-columns: var(--settings-panes-columns, repeat(2, minmax(0, 1fr))); ",
+    "gap: 20px; ",
+    "align-items: start;",
+);
 
 /// The prologue every section pane runs (design D13): the two stores it
 /// reads, its shown frame, the press its controls call, and the content
@@ -243,7 +247,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                     }
                 }
             }
-            SettingsStatusBar { status, section: label }
+            SettingsStatusBar { status, section: label, mini }
         }
     }
 }

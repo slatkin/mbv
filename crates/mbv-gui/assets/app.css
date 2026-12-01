@@ -1489,6 +1489,18 @@ button[data-control] {
 	--settings-well-note-size: 12px; /* the identity note's size */
 }
 
+/* The Settings panes' card grid: two columns at a wide window. A Mini screen (a
+   pinned or narrow window) stacks the cards in one column: two columns at a 304 px
+   pane leave each card about 140 px, and the trailing stepper then squeezes the
+   row label out. */
+[data-settings-screen] {
+	--settings-panes-columns: repeat(2, minmax(0, 1fr));
+}
+
+[data-settings-screen][data-settings-arrangement="mini"] {
+	--settings-panes-columns: minmax(0, 1fr);
+}
+
 /* The setting row: its height, side space, divider, and picked fill. The state
    values are the same tokens: the cursor's row takes the selected fill and
    hides its divider, and the compact look is the Keys section's 36 px row. */
