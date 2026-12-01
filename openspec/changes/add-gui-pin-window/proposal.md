@@ -36,7 +36,10 @@ running window, that the mouse drives, and that lets the window shrink to its co
   running Owner process to hide the newest pinned surface if it is shown, or to show it if it is
   hidden, so one compositor key works for the pinned GUI window and the TUI pinned panel. A
   hide releases the reserved strip, and a show restores the window and takes the keyboard. A
-  Tray left click asks for the same toggle. The GUI reports its pinned state to the Owner
+  Tray left click asks for the same toggle. The Tray menu also gets a Show/Hide item that asks
+  for the same toggle (user request 2026-12-01), shown while a pinned surface is attached.
+  The Owner keeps no hidden-state fact, so the one item reads Show/Hide and does not follow the
+  window's state. The GUI reports its pinned state to the Owner
   process through a new ctrl capability, so the Owner knows the window is there without the
   GUI taking part in Pin swap.
 - Changed: in a pinned Queue view, the collapse shrinks the window to the rail, and the footer
