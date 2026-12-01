@@ -176,3 +176,24 @@ fn a_refused_drag_target_is_not_saved_and_the_last_accepted_width_is() {
     assert_eq!(fixture.saved_queue_width(), Some(450.0));
     assert_eq!(set_size_px(&host), [450, 500]);
 }
+
+/// Contract (gui-pin-window design D8): a drag move whose clamped, rounded
+/// width equals the last accepted width sends no `set_size`, so a move that
+/// changes no pixel costs no host round-trip.
+#[test]
+fn a_move_that_clamps_to_the_last_accepted_width_sends_no_set_size() {
+    let host = RecordingHost::default();
+    let mut fixture = built(host.clone());
+    let (x, y) = fixture.centre();
+    fixture.pointer(PointerKind::Down, x, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 50.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 50.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Up, x + 50.0, y);
+    fixture.poll_until_idle();
+
+    assert_eq!(fixture.saved_queue_width(), Some(450.0));
+    assert_eq!(set_size_px(&host), [450]);
+}

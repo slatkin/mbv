@@ -186,6 +186,11 @@ impl DragEnv {
             settings.gutters,
         );
         let px = width_px(width);
+        // A move that lands on the width already accepted changes nothing on the
+        // host or in the view, so it skips the proxy round-trip and the signal write.
+        if px == width_px(active.last_accepted) {
+            return;
+        }
         match host.set_size(px, pinned_reserve(active.view, settings.reserve), Some(0)) {
             Ok(()) => {
                 active.last_accepted = width;
