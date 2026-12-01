@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::{
-    AttachedClients, AttachedClientsCell, CtrlEvent, DisconnectReason, PinnedSurfaceState,
+    AttachedClients, AttachedClientsCell, AttachedSnapshot, CtrlEvent, DisconnectReason,
+    PinnedSurfaceState,
 };
 use mbv_queue::NamedQueueId;
 
@@ -382,11 +383,11 @@ impl CtrlClients {
         } else {
             AttachedClients::None
         };
-        self.attached_clients.store(attached);
         // The Tray's Show/Hide item reads the pinned surface, which counts a pinned
-        // TUI panel too (local-daemon-tray spec); the enum above does not.
+        // TUI panel too (local-daemon-tray spec); the enum above does not. Both
+        // facts are published in one step so the Tray never reads a mixed pair.
         self.attached_clients
-            .store_pinned_surface(self.pinned_surface_state());
+            .publish(AttachedSnapshot::new(attached, self.pinned_surface_state()));
     }
 
     /// The pinned surface the Tray's Show/Hide item reads: the newest attached

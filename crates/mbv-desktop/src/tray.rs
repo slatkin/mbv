@@ -255,10 +255,11 @@ impl ksni::Tray for MbvTray {
         // keep it hidden because the registry does not count them as
         // attached Clients.
         items.push(MenuItem::Separator);
-        if let Some(label) = show_hide_label(self.attached_clients.pinned_surface()) {
+        let attached = self.attached_clients.snapshot();
+        if let Some(label) = show_hide_label(attached.pinned_surface) {
             items.push(show_hide_item(label));
         }
-        items.extend(open_and_pin_swap_items(self.attached_clients.load()));
+        items.extend(open_and_pin_swap_items(attached.attached));
 
         items.push(MenuItem::Separator);
         items.push(
@@ -348,12 +349,12 @@ fn spawn_attached_clients_watcher(
     let _ = std::thread::Builder::new()
         .name("mbv-tray-clients-watch".into())
         .spawn(move || {
-            let mut attached = (attached_clients.load(), attached_clients.pinned_surface());
+            let mut attached = attached_clients.snapshot();
             loop {
                 if handle.is_closed() {
                     return;
                 }
-                let now = (attached_clients.load(), attached_clients.pinned_surface());
+                let now = attached_clients.snapshot();
                 if now != attached {
                     attached = now;
                     handle.update(|_| {});
@@ -539,8 +540,8 @@ mod tests {
         attached_clients: AttachedClients,
         surface: PinnedSurfaceState,
     ) -> (MbvTray, std::sync::mpsc::Receiver<TransportCommand>) {
-        let cell = Arc::new(AttachedClientsCell::new(attached_clients));
-        cell.store_pinned_surface(surface);
+        let cell = Arc::new(AttachedClientsCell::default());
+        cell.publish(mbv_ctrl::AttachedSnapshot::new(attached_clients, surface));
         spy_tray_with_cell(cell, status(true, false, "A Song"))
     }
 
@@ -589,9 +590,15 @@ mod tests {
         let (tray, _rx) = spy_tray_with_cell(Arc::clone(&state), status(true, false, "A Song"));
 
         assert_eq!(pin_swap_label_of(&tray), "Pin");
-        state.store(AttachedClients::Pinned);
+        state.publish(mbv_ctrl::AttachedSnapshot::new(
+            AttachedClients::Pinned,
+            PinnedSurfaceState::None,
+        ));
         assert_eq!(pin_swap_label_of(&tray), "Unpin");
-        state.store(AttachedClients::None);
+        state.publish(mbv_ctrl::AttachedSnapshot::new(
+            AttachedClients::None,
+            PinnedSurfaceState::None,
+        ));
         assert_eq!(pin_swap_label_of(&tray), "Pin");
     }
 

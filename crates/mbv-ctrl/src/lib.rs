@@ -19,7 +19,9 @@ pub use build_info::BuildInfo;
 pub use wire_identity::wire_id;
 
 #[doc(inline)]
-pub use attached_clients::{AttachedClients, AttachedClientsCell, PinnedSurfaceState};
+pub use attached_clients::{
+    AttachedClients, AttachedClientsCell, AttachedSnapshot, PinnedSurfaceState,
+};
 #[doc(inline)]
 pub use commands::{
     CtrlCmd, Direction, OwnerGate, OwnerGateRejection, PlaybackIntent, PlaybackIntentAction,
