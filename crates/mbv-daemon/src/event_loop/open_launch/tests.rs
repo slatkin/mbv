@@ -1,4 +1,4 @@
-//! Tests of the window launch state (`pin_swap.rs`): the phase transitions,
+//! Tests of the window launch state (`open_launch.rs`): the phase transitions,
 //! the deadline, and the Tray's routing of Pin and Unpin to the GUI window.
 
 use super::*;
@@ -8,16 +8,16 @@ use crate::ctrl::{
 };
 
 type NotifyCalls = Arc<Mutex<Vec<String>>>;
-type AskedDirections = Arc<Mutex<Vec<SwapDirection>>>;
+type AskedDirections = Arc<Mutex<Vec<LaunchFlavor>>>;
 
 /// The reason the refusing hook gives. No test spawns a process.
 const REFUSED: &str = "no GUI client is available";
 
 /// A launch hook that records each direction it is asked for and refuses,
 /// so no process spawns.
-fn refusing_hook() -> (SwapCommandHook, AskedDirections) {
+fn refusing_hook() -> (OpenCommandHook, AskedDirections) {
     let asked: AskedDirections = Arc::new(Mutex::new(Vec::new()));
-    let hook: SwapCommandHook = Box::new({
+    let hook: OpenCommandHook = Box::new({
         let asked = Arc::clone(&asked);
         move |direction| {
             asked.lock().unwrap().push(direction);
@@ -28,7 +28,7 @@ fn refusing_hook() -> (SwapCommandHook, AskedDirections) {
 }
 
 /// A launch state with a refusing hook and a notify recorder.
-fn machine() -> (PinSwapState, AskedDirections, NotifyCalls) {
+fn machine() -> (OpenLaunchState, AskedDirections, NotifyCalls) {
     let (hook, asked) = refusing_hook();
     let calls: NotifyCalls = Arc::new(Mutex::new(Vec::new()));
     let notify: NotifyHook = Box::new({
@@ -36,11 +36,11 @@ fn machine() -> (PinSwapState, AskedDirections, NotifyCalls) {
         move |message: &str| calls.lock().unwrap().push(message.to_string())
     });
     let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
-    let state = PinSwapState::new(
+    let state = OpenLaunchState::new(
         hook,
         notify,
         merged_tx,
-        Arc::new(PendingSwapToken::default()),
+        Arc::new(PendingOpenToken::default()),
     );
     (state, asked, calls)
 }
@@ -49,7 +49,7 @@ fn empty_registry() -> ClientRegistry {
     Arc::new(Mutex::new(CtrlClients::new(
         mpsc::channel::<DaemonEvent>().0,
         Arc::new(mbv_ctrl::AttachedClientsCell::default()),
-        Arc::new(PendingSwapToken::default()),
+        Arc::new(PendingOpenToken::default()),
     )))
 }
 
@@ -67,29 +67,12 @@ fn attach_gui_window(clients: &ClientRegistry, pinned: bool) -> mpsc::Receiver<C
         false,
         false,
         capabilities,
-        false,
         CtrlConnectionRole::Client,
     );
     clients
         .lock()
         .unwrap()
         .set_pinned_window_reported(id, pinned, false);
-    client_rx
-}
-
-/// Attaches one local TUI in a pinned panel: a pinned-surface Client that
-/// never advertises `pinned-window`.
-fn attach_pinned_tui(clients: &ClientRegistry) -> mpsc::Receiver<CtrlOutbound> {
-    let (client_tx, client_rx) = mpsc::channel::<CtrlOutbound>();
-    clients.lock().unwrap().connect_with_role(
-        client_tx,
-        CtrlTransport::Local,
-        false,
-        false,
-        PeerHelloCapabilities::default(),
-        true,
-        CtrlConnectionRole::Client,
-    );
     client_rx
 }
 
@@ -154,27 +137,8 @@ fn tray_pin_with_no_gui_window_opens_a_born_pinned_gui() {
     let result = swap.start(Instant::now(), &clients);
 
     assert_eq!(result, Err(REFUSED.to_string()));
-    assert_eq!(*asked.lock().unwrap(), vec![SwapDirection::OpenPinned]);
+    assert_eq!(*asked.lock().unwrap(), vec![LaunchFlavor::Pinned]);
     assert_eq!(notified(&calls), vec![REFUSED.to_string()]);
-}
-
-/// Contract: GUI pin supersedes TUI pin (add-gui-pin-window design D13, as
-/// amended by the TUI Pin-swap removal). A pinned TUI panel is not a Tray
-/// target: Pin opens a GUI window born pinned and sends the TUI nothing.
-#[test]
-fn tray_pin_ignores_a_pinned_tui_panel() {
-    let (mut swap, asked, _calls) = machine();
-    let clients = empty_registry();
-    let panel = attach_pinned_tui(&clients);
-
-    let result = swap.start(Instant::now(), &clients);
-
-    assert_eq!(result, Err(REFUSED.to_string()));
-    assert_eq!(*asked.lock().unwrap(), vec![SwapDirection::OpenPinned]);
-    assert!(
-        panel.try_recv().is_err(),
-        "the TUI panel received a request"
-    );
 }
 
 /// Contract: spec pin-swap "Open starts a GUI Client" — `open` asks the hook
@@ -188,7 +152,7 @@ fn open_resolves_without_touching_attached_clients() {
     let result = swap.open(Instant::now());
 
     assert_eq!(result, Err(REFUSED.to_string()));
-    assert_eq!(*asked.lock().unwrap(), vec![SwapDirection::Open]);
+    assert_eq!(*asked.lock().unwrap(), vec![LaunchFlavor::Open]);
     assert!(window.try_recv().is_err(), "open must not reach a Client");
     assert!(matches!(swap.phase, Phase::Idle));
     assert_eq!(notified(&calls), vec![REFUSED.to_string()]);

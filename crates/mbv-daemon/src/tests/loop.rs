@@ -6,7 +6,6 @@
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 pub(super) type Persisted = Rc<RefCell<Vec<RecordedSnapshot>>>;
@@ -49,8 +48,6 @@ pub(super) struct TestLoop {
     pub(super) persisted_named: PersistedNamed,
     pub(super) settings: Arc<Mutex<OwnerSettings>>,
     pub(super) merged_rx: mpsc::Receiver<DaemonEvent>,
-    /// Counts the pinned-panel toggle requests the loop ran.
-    pub(super) panel_toggles: Arc<AtomicUsize>,
 }
 
 pub(super) fn test_loop_with_role(role: crate::DaemonRole) -> TestLoop {
@@ -121,13 +118,11 @@ pub(super) fn test_loop_with_queue(
     let (merged_tx, merged_rx) = mpsc::channel::<DaemonEvent>();
     let settings = Arc::new(Mutex::new(OwnerSettings::default()));
     let current_settings = Arc::clone(&settings);
-    let panel_toggles = Arc::new(AtomicUsize::new(0));
-    let toggles = Arc::clone(&panel_toggles);
-    let pin_swap = PinSwapState::new(
-        Box::new(|_direction| Err("no swap command in tests".to_string())),
+    let open_launch = OpenLaunchState::new(
+        Box::new(|_direction| Err("no open command in tests".to_string())),
         Box::new(|_message| ()),
         merged_tx.clone(),
-        std::sync::Arc::new(crate::PendingSwapToken::default()),
+        std::sync::Arc::new(crate::PendingOpenToken::default()),
     );
     let event_loop = DaemonLoop {
         owner: owner_with(items, active),
@@ -136,7 +131,7 @@ pub(super) fn test_loop_with_queue(
         ctrl_clients: Arc::new(Mutex::new(CtrlClients::new(
             merged_tx.clone(),
             Arc::new(mbv_ctrl::AttachedClientsCell::default()),
-            Arc::new(crate::PendingSwapToken::default()),
+            Arc::new(crate::PendingOpenToken::default()),
         ))),
         client: Arc::new(Mutex::new(EmbyClient::new(Config::default()))),
         emby_runtime: None,
@@ -163,10 +158,7 @@ pub(super) fn test_loop_with_queue(
         named_queues_saved: None,
         queue_persist_tx: None,
         tray: null_tray(),
-        pin_swap,
-        toggle_panel: Box::new(move || {
-            toggles.fetch_add(1, Ordering::SeqCst);
-        }),
+        open_launch,
         cast_connector: None,
         emby_session_output: false,
         emby_session_worker: None,
@@ -177,7 +169,6 @@ pub(super) fn test_loop_with_queue(
         persisted_named,
         settings,
         merged_rx,
-        panel_toggles,
     }
 }
 
@@ -272,36 +263,13 @@ fn connect_pinned_window(
             pinned_window: crate::ctrl::PinnedWindow::Supported,
             ..Default::default()
         },
-        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, rx)
 }
 
-/// Contract: add-gui-pin-window D12 — the Tray's pinned toggle runs the panel
-/// hook for a pinned TUI panel (tray-panel-toggle design D1).
-#[test]
-fn transport_toggle_panel_runs_the_hook_for_a_pinned_tui_panel() {
-    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
-    let (client_tx, _client_rx) = mpsc::channel();
-    t.event_loop.ctrl_clients.lock().unwrap().connect_with_role(
-        client_tx,
-        CtrlTransport::Local,
-        false,
-        false,
-        crate::ctrl::PeerHelloCapabilities::default(),
-        true,
-        crate::ctrl::CtrlConnectionRole::Client,
-    );
-
-    t.event_loop.handle_event(DaemonEvent::Transport(
-        mbv_ctrl::TransportCommand::TogglePanel,
-    ));
-    assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 1);
-}
-
 /// Contract: add-gui-pin-window D12 — a pinned GUI window that reported its
-/// pin gets the toggle event, and the Owner runs no panel hook.
+/// pin gets the toggle event.
 #[test]
 fn transport_toggle_sends_the_event_to_a_pinned_gui_window() {
     let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
@@ -322,11 +290,10 @@ fn transport_toggle_sends_the_event_to_a_pinned_gui_window() {
         try_event(&window_rx),
         Some(CtrlEvent::TogglePinnedWindow)
     ));
-    assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 0);
 }
 
 /// Contract: add-gui-pin-window D12 — with no pinned surface, the
-/// `toggle-panel` Owner action refuses with the stated reason and runs no hook.
+/// `toggle-panel` Owner action refuses with the stated reason.
 #[test]
 fn owner_action_toggle_refuses_when_no_pinned_mbv_window_is_open() {
     let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
@@ -344,7 +311,6 @@ fn owner_action_toggle_refuses_when_no_pinned_mbv_window_is_open() {
         try_event(&reply_rx),
         Some(CtrlEvent::OwnerActionRefused { reason }) if reason == "no pinned mbv window is open"
     ));
-    assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 0);
 }
 
 #[test]

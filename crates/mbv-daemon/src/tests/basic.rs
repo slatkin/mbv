@@ -89,7 +89,6 @@ pub fn connect_client(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOut
             },
             ..Default::default()
         },
-        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, rx)
@@ -101,7 +100,7 @@ pub fn test_clients(merged_tx: mpsc::Sender<crate::DaemonEvent>) -> CtrlClients 
     CtrlClients::new(
         merged_tx,
         Arc::new(mbv_ctrl::AttachedClientsCell::default()),
-        Arc::new(crate::PendingSwapToken::default()),
+        Arc::new(crate::PendingOpenToken::default()),
     )
 }
 

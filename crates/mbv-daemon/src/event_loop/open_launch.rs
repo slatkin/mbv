@@ -11,7 +11,7 @@
 //! to prepare or to quit.
 
 use crate::DaemonEvent;
-use crate::core::{NotifyHook, SwapCommandHook, SwapDirection};
+use crate::core::{LaunchFlavor, NotifyHook, OpenCommandHook};
 use crate::ctrl::ClientRegistry;
 use mbv_ctrl::{CtrlEvent, SWAP_TOKEN_ENV};
 use std::process::Command;
@@ -33,11 +33,11 @@ const BUSY_MESSAGE: &str = "mbv is already opening";
 /// for one connection only. Shared behind an `Arc` because admission runs on
 /// the per-connection ctrl threads, not on the event loop.
 #[derive(Default)]
-pub(crate) struct PendingSwapToken {
+pub(crate) struct PendingOpenToken {
     token: Mutex<Option<String>>,
 }
 
-impl PendingSwapToken {
+impl PendingOpenToken {
     pub(crate) fn publish(&self, token: String) {
         *self.token.lock().unwrap() = Some(token);
     }
@@ -74,25 +74,25 @@ enum Phase {
 /// The loop's window launch state: the phase, the runtime hooks, and the
 /// merged event channel the child-waiter thread reports on. `poll(now)` takes
 /// an injected `Instant`, so tests drive the deadline without sleeping.
-pub(crate) struct PinSwapState {
+pub(crate) struct OpenLaunchState {
     phase: Phase,
-    swap_command: SwapCommandHook,
+    open_command: OpenCommandHook,
     notify: NotifyHook,
     merged_tx: mpsc::Sender<DaemonEvent>,
     /// Shared with the ctrl admission path (design D4).
-    pending_token: Arc<PendingSwapToken>,
+    pending_token: Arc<PendingOpenToken>,
 }
 
-impl PinSwapState {
+impl OpenLaunchState {
     pub(crate) fn new(
-        swap_command: SwapCommandHook,
+        open_command: OpenCommandHook,
         notify: NotifyHook,
         merged_tx: mpsc::Sender<DaemonEvent>,
-        pending_token: Arc<PendingSwapToken>,
+        pending_token: Arc<PendingOpenToken>,
     ) -> Self {
         Self {
             phase: Phase::Idle,
-            swap_command,
+            open_command,
             notify,
             merged_tx,
             pending_token,
@@ -103,15 +103,15 @@ impl PinSwapState {
     /// user on failure. `launch` names the launch in the Owner log.
     fn resolve_command(
         &self,
-        direction: SwapDirection,
+        direction: LaunchFlavor,
         launch: &'static str,
     ) -> Result<Command, String> {
-        match (self.swap_command)(direction) {
+        match (self.open_command)(direction) {
             Ok(command) => Ok(command),
             Err(reason) => {
                 tracing::warn!(
-                    name: "daemon.pin_swap.unresolvable",
-                    target: "pin_swap",
+                    name: "daemon.open_launch.unresolvable",
+                    target: "open_launch",
                     reason = %reason,
                     "{launch} command unresolvable"
                 );
@@ -145,7 +145,7 @@ impl PinSwapState {
             return Ok(());
         }
         drop(clients);
-        self.open_with(now, SwapDirection::OpenPinned)
+        self.open_with(now, LaunchFlavor::Pinned)
     }
 
     /// Opens a fresh GUI Client window from an Owner action (spec pin-swap
@@ -153,11 +153,11 @@ impl PinSwapState {
     /// window attaches with the one-shot token and the admission path
     /// completes the launch.
     pub(crate) fn open(&mut self, now: Instant) -> Result<(), String> {
-        self.open_with(now, SwapDirection::Open)
+        self.open_with(now, LaunchFlavor::Open)
     }
 
     /// Starts a GUI Client window for `direction` (`Open` or `OpenPinned`).
-    fn open_with(&mut self, now: Instant, direction: SwapDirection) -> Result<(), String> {
+    fn open_with(&mut self, now: Instant, direction: LaunchFlavor) -> Result<(), String> {
         if !matches!(self.phase, Phase::Idle) {
             return Err(BUSY_MESSAGE.to_string());
         }
@@ -185,7 +185,7 @@ impl PinSwapState {
             return;
         }
         let reason = "opening mbv failed: the new client exited before attaching";
-        tracing::warn!(name: "daemon.pin_swap.child_failed", target: "pin_swap", reason);
+        tracing::warn!(name: "daemon.open_launch.child_failed", target: "open_launch", reason);
         self.abandon(reason);
     }
 
@@ -200,7 +200,7 @@ impl PinSwapState {
             return;
         }
         let reason = "opening mbv timed out";
-        tracing::warn!(name: "daemon.pin_swap.timeout", target: "pin_swap", reason);
+        tracing::warn!(name: "daemon.open_launch.timeout", target: "open_launch", reason);
         self.abandon(reason);
     }
 
@@ -219,7 +219,7 @@ impl PinSwapState {
         }
         self.pending_token.clear();
         self.phase = Phase::Idle;
-        tracing::info!(name: "daemon.pin_swap.attached", target: "pin_swap", "window client attached");
+        tracing::info!(name: "daemon.open_launch.attached", target: "open_launch", "window client attached");
     }
 
     /// Spawns the window with the one-shot token in its environment and
@@ -234,14 +234,14 @@ impl PinSwapState {
                 let waiter_token = token.clone();
                 std::thread::spawn(move || {
                     let success = child.wait().is_ok_and(|status| status.success());
-                    let _ = merged_tx.send(DaemonEvent::PinSwapChildExited {
+                    let _ = merged_tx.send(DaemonEvent::OpenChildExited {
                         token: waiter_token,
                         success,
                     });
                 });
                 tracing::info!(
-                    name: "daemon.pin_swap.spawned",
-                    target: "pin_swap",
+                    name: "daemon.open_launch.spawned",
+                    target: "open_launch",
                     "open window client spawned"
                 );
                 self.pending_token.publish(token.clone());
@@ -251,8 +251,8 @@ impl PinSwapState {
                 let program = command.get_program().to_string_lossy().into_owned();
                 let reason = format!("could not open mbv: could not start {program}: {error}");
                 tracing::warn!(
-                    name: "daemon.pin_swap.spawn_failed",
-                    target: "pin_swap",
+                    name: "daemon.open_launch.spawn_failed",
+                    target: "open_launch",
                     program = %program,
                     error = %error,
                     "open window client spawn failed"

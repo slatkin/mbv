@@ -32,7 +32,6 @@ fn connect_old_unified_peer(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<C
         false,
         false,
         crate::ctrl::PeerHelloCapabilities::default(),
-        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, rx)

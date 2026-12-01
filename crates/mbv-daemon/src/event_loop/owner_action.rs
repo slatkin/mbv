@@ -14,11 +14,11 @@ pub(super) fn run(daemon: &mut DaemonLoop, action: OwnerAction) -> Result<(), St
     match action {
         OwnerAction::SwapPanel => {
             let now = Instant::now();
-            daemon.pin_swap.start(now, &daemon.ctrl_clients)
+            daemon.open_launch.start(now, &daemon.ctrl_clients)
         }
         OwnerAction::Open => {
             let now = Instant::now();
-            daemon.pin_swap.open(now)
+            daemon.open_launch.open(now)
         }
         // The shared pinned-surface resolver (add-gui-pin-window D12): a CLI
         // `--toggle` with no pinned mbv window is refused, not reported as done.

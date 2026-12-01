@@ -29,7 +29,6 @@ struct HelloClassification {
     audiobookshelf: CtrlAudiobookshelfCapabilities,
     capabilities: crate::ctrl::PeerHelloCapabilities,
     role: CtrlConnectionRole,
-    pinned_surface: bool,
     swap_token: Option<String>,
 }
 
@@ -76,7 +75,6 @@ fn ctrl_client_capabilities(
                     },
                 },
                 role,
-                pinned_surface: info.supports_pinned_surface(),
                 swap_token: info.swap_token,
             })
         }
@@ -143,7 +141,7 @@ enum AdmissionOutcome {
     /// Admitted as the Pin swap's replacement Client: the pending one-shot
     /// token was consumed (design D4). The caller reports the attach to the
     /// loop, which completes the swap.
-    AdmittedReplacement(String),
+    AdmittedOpen(String),
 }
 
 fn send_admission_refusal(
@@ -175,10 +173,10 @@ fn send_admission_refusal(
     // the local Unix socket.
     if transport == CtrlTransport::Local
         && connection_role == CtrlConnectionRole::Client
-        && clients.pending_swap().take_matching(hello_swap_token)
+        && clients.pending_open().take_matching(hello_swap_token)
         && let Some(token) = hello_swap_token
     {
-        return AdmissionOutcome::AdmittedReplacement(token.to_string());
+        return AdmissionOutcome::AdmittedOpen(token.to_string());
     }
     if role == DaemonRole::Local && !stay_alive && clients.has_driver() && !admin_connection {
         crate::send_to(
@@ -390,8 +388,8 @@ impl CtrlClientSession {
             &ev_tx,
         ) {
             AdmissionOutcome::Refused => return,
-            AdmissionOutcome::AdmittedReplacement(token) => {
-                let _ = merged_tx.send(DaemonEvent::PinSwapAdmitted { token });
+            AdmissionOutcome::AdmittedOpen(token) => {
+                let _ = merged_tx.send(DaemonEvent::OpenAdmitted { token });
             }
             AdmissionOutcome::Admitted => {}
         }
@@ -407,7 +405,6 @@ impl CtrlClientSession {
             hello.audiobookshelf.progress,
             hello.audiobookshelf.book_progress,
             hello.capabilities,
-            hello.pinned_surface,
             hello.role,
         );
         drop(clients);
