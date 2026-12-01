@@ -86,8 +86,8 @@ While `stay_alive` is false, the local daemon SHALL admit at most one attached c
 attempt made while a client is already attached SHALL be refused with a reason identifying the
 exclusive owner, before any queue or playback state is sent, and the refused connection SHALL NOT
 affect the attached client. Clients already attached when Stay Alive is turned off SHALL remain
-attached. Two exceptions apply. The Client the daemon itself started for an Open launch in progress
-SHALL be admitted once; any other Client connection during the launch SHALL still be refused. A
+attached. Two exceptions apply. The Client the daemon itself started for a window launch in progress (Open, or the
+Tray's Pin with no GUI window attached) SHALL be admitted once; any other Client connection during the launch SHALL still be refused. A
 local Owner action request (`owner-actions`) is not a client and SHALL be admitted.
 
 #### Scenario: Second terminal with Stay Alive off

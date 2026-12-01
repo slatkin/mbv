@@ -10,9 +10,8 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
 ## 1. The TUI repository
 
 - [ ] 1.1 Record the `main` commit hash as `TUI_PIN_REV` in the commit message of the first
-  commit of this group, and check that `add-gui-pin-window` is merged or archived (its directory is
-  under `openspec/changes/archive/` or its code is on `main`). Verify with `git rev-parse HEAD` and
-  `ls openspec/changes/archive | rg add-gui-pin-window`.
+  commit of this group, and check that the `add-gui-pin-window` code is on `main` (PR 1089). Verify
+  with `git rev-parse HEAD` and `rg -n CTRL_CAP_PINNED_WINDOW crates/mbv-ctrl/src/protocol.rs`.
 - [ ] 1.2 Create `~/Dev/mbv-tui` from a fresh clone of this repository, filtered with
   `git filter-repo` to `crates/mbv-tui`, `crates/mbv-components`, `crates/mbv-render`, and
   `crates/mbv-tui-support`. If `git filter-repo` is not installed, copy the four crates into one import
@@ -60,47 +59,48 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
 
 ## 3. Remove Pin swap and the pinned panel from the shared crates
 
-- [ ] 3.1 In `mbv-ctrl`, remove `OwnerAction::SwapPanel` and the `cli_flag`, `help`, `from_cli_flag`,
-  and `ALL` helpers, `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`, `PlayerEvent::SwapPrepare`,
+- [ ] 3.1 In `mbv-ctrl`, remove the `OwnerAction` helpers `cli_flag`, `help`, `from_cli_flag`, and
+  `ALL`, `CtrlEvent::SwapPrepare`, `CtrlEvent::SwapQuit`, `PlayerEvent::SwapPrepare`,
   `PlayerEvent::SwapQuit`, `CtrlCmd::SwapPrepared`, `CTRL_CAP_PIN_SWAP`, `CTRL_CAP_PINNED_SURFACE`,
-  `ClientHello::with_pin_swap`, `supports_pin_swap`, and `supports_pinned_surface`. Keep `Open`,
-  `RunOwnerAction`, `CTRL_CAP_OWNER_ACTION`, `swap_token`, and `SWAP_TOKEN_ENV`, and change their doc
-  comments to say they admit an Open-launched Client. Set `CTRL_PROTOCOL_VERSION` to 11 and write the
+  `ClientHello::with_pinned_surface`, `supports_pinned_surface`, and `PinnedSurfaceState::Panel`.
+  Keep every `OwnerAction` variant (`SwapPanel`, `Open`, `TogglePanel`) with its wire value,
+  `RunOwnerAction`, `CTRL_CAP_OWNER_ACTION`, `CTRL_CAP_PINNED_WINDOW`, `ReportPinnedWindow`,
+  `TogglePinnedWindow`, `SetPinnedWindow`, `TransportCommand::TogglePanel`, `swap_token`, and
+  `SWAP_TOKEN_ENV` (design D6). Change their doc comments to drop the TUI and Pin swap wording. Set `CTRL_PROTOCOL_VERSION` to 11 and write the
   version history in the doc comment of `protocol.rs` as the `ctrl-protocol` delta states. Verify with
   `make checks PKG=mbv-ctrl` (it may fail in other crates; record which).
 - [ ] 3.2 Open `protocol/ctrl/v11/`: copy `protocol/ctrl/v10/` to `v11/`, delete the fixtures for the
-  removed items (`commands/RunOwnerAction.SwapPanel.json`, `commands/SwapPrepared.json`,
-  `events/SwapPrepare.json`, `events/SwapQuit.json`, `events/Player.SwapPrepare.json`,
-  `events/Player.SwapQuit.json`, `hello/pin-swap.json`, `hello/pinned-surface.json`), regenerate the
+  removed items (`commands/SwapPrepared.json`, `events/SwapPrepare.json`, `events/SwapQuit.json`,
+  `events/Player.SwapPrepare.json`, `events/Player.SwapQuit.json`, `hello/pin-swap.json`,
+  `hello/pinned-surface.json`), keep the fixtures of the kept items (`RunOwnerAction.SwapPanel`,
+  `RunOwnerAction.TogglePanel`, `ReportPinnedWindow`, `TogglePinnedWindow`, `SetPinnedWindow`, and
+  their `Player.` twins), regenerate the
   schemas there as `docs/recipes.md` (*Add a ctrl protocol variant*) says, and update the README's
   version. Leave `protocol/ctrl/v10/` unchanged. Update `crates/mbv-ctrl/tests` to the v11 directory.
   Verify with `make test PKG=mbv-ctrl`, and `git diff --stat protocol/ctrl/v10` showing no change.
-- [ ] 3.3 In `mbv-daemon`, rename `event_loop/pin_swap.rs` to `event_loop/open_launch.rs` and reduce it
-  to the Open launch: keep the launch slot, `PendingOpenToken` (renamed from `PendingSwapToken`), the
-  admission exception, the 10 second deadline, and the busy and timeout notifications. Remove the
-  direction choice, the Prepare phase, the target Client choice, the Unpin command, `SwapDirection`,
-  `SwapCommandHook` (replace it with an Open command hook), `SwapSurface`, `TogglePanelHook`, and the
-  `SwapPrepare`/`SwapQuit` control events in `control_events.rs`, `core_ctrl_spawn.rs`, `ctrl.rs`,
-  `run.rs`, `core.rs`, and `lib.rs`. Update the tests in `tests/loop.rs` and
-  `core_ctrl_spawn/tests.rs`. Verify with `make test PKG=mbv-daemon`.
-- [ ] 3.4 In `mbv-desktop`, remove the Pin and Unpin Tray item, `TransportCommand::TogglePanel`, the
-  left-click handler body (keep the method, make it do nothing), `launch::toggle_panel`, and
-  `launch::terminal_prefix`. Keep Open, Quit, the transport items, `detach`, and `notify`. Update
-  `tray.rs` and `launch/tests.rs`. Verify with `make test PKG=mbv-desktop`.
-- [ ] 3.4a Record `A left click on the Tray icon does nothing` as a unit test that sends a left click
-  and asserts that no `TransportCommand` is sent. Verify with `make test PKG=mbv-desktop`.
-- [ ] 3.5 In `mbv-owner`, remove `TUI_PROGRAM`, the held `mbv-tui` program (`HeldPrograms.tui`), the Pin
-  and Unpin branches of `launch_swap_command`, the `toggle_panel` and `terminal_prefix` use, and the
-  `[panel] terminal` read. Rename `launch_swap_command` to an Open launch builder. Update the
-  `local_daemon.rs` tests that name `mbv-tui` and `ghostty`. Verify with `make test PKG=mbv-owner`.
-- [ ] 3.6 In `mbv-remote-player`, remove the pinned and Pin swap Hello claims in `connect.rs` and
-  `connect/handshake.rs`, and the matching tests in `connect/tests/hello.rs`. Keep
-  `run_local_owner_action` and the swap token claim. Verify with `make test PKG=mbv-remote-player`.
-- [ ] 3.7 In `mbv-client-core`, remove the pinwin argument builders and `PanelReserveMode`
-  (`pin.rs`), `claim_panel_identity`, `claim_pin_swap_participant` (`pin/swap.rs`),
-  `state/pinned_request.rs`, the pinned fields of `panel_focus.rs`, the handling of `SwapPrepare` and
-  `SwapQuit` in `client_drains.rs`, `teardown.rs`, and `shell_writes/playback.rs`, and
-  `tests/pin_swap.rs`. Reduce `collapse_pinned_view_after_play` to the `user_play_epoch` increment
+- [ ] 3.3 In `mbv-daemon`, rename `event_loop/pin_swap.rs` (and its `tests.rs`) to
+  `event_loop/window_launch.rs` and the items as design D4 lists, with no behavior change. Remove
+  `TogglePanelHook`, the `toggle_panel` field of the runtime hooks, `PinnedSurfaceTarget::Panel`
+  and its branch in `toggle_pinned_surface`, the pinned-panel claim in the ctrl registry, and the
+  retired `SwapPrepare`/`SwapQuit` handling in `control.rs`, `core_ctrl_spawn.rs`, `ctrl.rs`,
+  `run.rs`, `core.rs`, and `lib.rs`. Update the tests in `tests/loop.rs`, `tests/basic.rs`,
+  `ctrl/tests.rs`, and `core_ctrl_spawn/tests.rs`. Verify with `make test PKG=mbv-daemon`.
+- [ ] 3.4 In `mbv-desktop`, remove the **Show/Hide** label for `PinnedSurfaceState::Panel`,
+  `launch::toggle_panel`, `launch::terminal_prefix`, and the pinwin panel request code with no reader
+  left after 3.7. Keep Open, Pin and Unpin, Show/Hide, the left click, Quit, the transport items,
+  `detach`, `launch_exe`, and `notify` (design D5). Update the doc comments in `tray.rs` that name a
+  TUI panel, and `launch/tests.rs`. Verify with `make test PKG=mbv-desktop`.
+- [ ] 3.5 In `mbv-owner`, remove the `toggle_panel` hook use and rename `launch_swap_command` and its
+  tests for the window launch (design D4). Verify with `make test PKG=mbv-owner`.
+- [ ] 3.6 In `mbv-remote-player`, remove the pinned-surface Hello claim in `connect.rs` and
+  `connect/handshake.rs`, the `SwapPrepare`/`SwapQuit` forwarding in `connect.rs`, and the matching
+  tests in `connect/tests/hello.rs` and `connect/tests.rs`. Keep `run_local_owner_action`, the
+  `pinned-window` claim, and the swap token claim. Verify with `make test PKG=mbv-remote-player`.
+- [ ] 3.7 In `mbv-client-core`, remove the pinwin argument builders, `PanelReserveMode`,
+  `claim_panel_identity`, `claimed_socket`, and `is_pinned` (`pin.rs`), `state/pinned_request.rs`, the
+  pinned fields of `panel_focus.rs`, the `pinned_surface` Hello field in `owner_link.rs`, the pinned
+  Panel setting path in `dispatch/settings.rs`, and the retired `SwapPrepare`/`SwapQuit` arm in
+  `dispatch/session/player_event.rs`. Reduce `collapse_pinned_view_after_play` to the `user_play_epoch` increment
   that `add-gui-pin-window` adds to it, and rename it for the epoch: the GUI pin window's
   play-collapse reads that counter (`gui-pin-window`, *A play from the Full view returns to the
   Queue view*), so the increment and its call sites stay. Keep `claim_swap_token` and `swap_token`,
@@ -113,8 +113,8 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   say: stop the Owner with the Tray's Quit item, or end the `mbv-owner` process. Keep comments that
   explain history. Verify with `rg -n 'mbv -q' crates --glob '!**/tests/**'` returning only comments, and
   with `make test PKG=mbv-client-core`, `make test PKG=mbv-remote-player`, and `make test PKG=mbv-gui`.
-- [ ] 3.9 In `mbv-config`, remove `PanelConfig.width`, `width_expanded`, `terminal`, and
-  `pin_terminal` with their parsing, `TuiLaunchState` and its loader, saver, and path
+- [ ] 3.9 In `mbv-config`, remove `PanelConfig.width`, `width_expanded`, and `pin_terminal` with their
+  parsing (`terminal` is already gone), `TuiLaunchState` and its loader, saver, and path
   (`launch_state.rs`), and the whole `ui_state_reset.rs` module with its tests
   (`clear_saved_ui_presentation_state` has no reader outside the TUI: confirm with
   `rg -n clear_saved_ui_presentation_state crates`). Keep `GuiLaunchState`. Verify with
@@ -123,12 +123,12 @@ foreground and wait for it. The gates for the whole change are `make format`, `m
   `[panel] width`, `width_expanded`, `terminal`, and `pin_terminal` loads with no warning, and after
   `save_config_settings` the four keys are still in the file. Name the
   contract in the test's doc comment. Verify with `make test PKG=mbv-config`.
-- [ ] 3.10 In `mbvd`, remove the references that the grep for `SwapPrepare`, `swap_command`,
-  `TogglePanel`, and the Pin swap capabilities found in `crates/mbvd/src/main.rs`. Verify with
-  `make checks PKG=mbvd`.
+- [ ] 3.10 In `mbvd`, remove the `toggle_panel` hook it passes (`crates/mbvd/src/main.rs`) and follow
+  the renames of 3.3. Verify with `make checks PKG=mbvd`.
 - [ ] 3.11 Run `make format`, `make checks`, and `make test`. Verify all exit 0 and that
-  `rg -n -i 'pin.swap|SwapPrepare|SwapQuit|swap-panel|SwapPanel|pinned-surface|TogglePanel' crates protocol/ctrl/v11`
-  returns only history comments and the `swap_token` field.
+  `rg -n -i 'pin.swap|PinSwap|SwapPrepare|SwapQuit|SwapDirection|pinned-surface|PINNED_SURFACE|TogglePanelHook|PinnedSurfaceTarget::Panel' crates protocol/ctrl/v11`
+  returns only history comments. `swap-panel`, `SwapPanel`, `TogglePanel`, and `swap_token` stay
+  (design D6).
 
 ## 4. Packaging and CI
 
@@ -208,9 +208,7 @@ ADDED and MODIFIED requirement and scenario bodies use Client wording.
   `audiobookshelf-podcast-browsing`, `audiobookshelf-book-browsing`, `destination-latest-modes`,
   `home-latest-sections`, `emby-library-aggregation`, `feed-home-video-group-view`,
   `item-library-navigation`, and `service-browse-dispatch`.
-- [ ] 6.6 GUI specs: `gui-client`, `gui-settings-screen`, and `gui-queue-chooser`. Write these after
-  `add-gui-pin-window` is archived, so that each delta starts from the main spec that already holds that
-  change's text for `gui-client` and `gui-settings-screen`.
+- [ ] 6.6 GUI specs: `gui-client`, `gui-settings-screen`, and `gui-queue-chooser`.
 - [ ] 6.7 Run `openspec validate extract-tui-client` and `rg -l -i '\bTUI\b|mbv-tui' openspec/specs`
   after a trial sync of the deltas into a scratch copy of `openspec/specs` (copy the directory into
   `.pi/scratch`, apply the deltas there by hand-checking each REMOVED and MODIFIED header against it).
@@ -224,6 +222,4 @@ ADDED and MODIFIED requirement and scenario bodies use Client wording.
   cannot change one. They include `owner-actions`, `owner-program`, `local-daemon-tray`, `gui-client`,
   `toast-notification-semantics`, and `pinned-launch`. Also drop the empty capabilities (`pin-swap`,
   `panel-mode`, `tui-launch-state`, `tui-state-reset`, `interactive-component-framework`, `mouse-input`).
-- After `add-gui-pin-window` is archived, reword its requirement *The pinned GUI is separate from the
-  TUI pinned panel* in `gui-pin-window`: the TUI pinned panel no longer exists in this repository.
 - Publishing `~/Dev/mbv-tui` to GitHub is the user's act and is not a task.

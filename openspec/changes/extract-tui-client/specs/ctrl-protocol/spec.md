@@ -22,7 +22,7 @@ The ctrl protocol version SHALL be 11. Clients and daemons SHALL negotiate proto
 
 #### Scenario: a Pin swap request is not part of the wire
 
-- **WHEN** a peer sends the `swap-panel` Owner action, a `SwapPrepare` or `SwapQuit` event, or a `SwapPrepared` command
+- **WHEN** a peer sends a `SwapPrepare` or `SwapQuit` event, or a `SwapPrepared` command
 - **THEN** the receiver SHALL treat the message as unknown and SHALL act on none of it
 
 ### Requirement: The protocol version changes only by a deliberate bump
@@ -32,7 +32,8 @@ The version number SHALL change only with a deliberate protocol bump. A bump is 
 #### Scenario: Version history names the removal of Pin swap
 
 - **WHEN** a maintainer reads the version history of the handshake
-- **THEN** it SHALL state that version 11 removed Pin swap from the wire: the `swap-panel` Owner action, the `SwapPrepare` and `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and `pinned-surface` capabilities
+- **THEN** it SHALL state that version 11 removed Pin swap and the pinned TUI panel from the wire: the `SwapPrepare` and `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and `pinned-surface` capabilities
+- **THEN** it SHALL state that the `swap-panel` Owner action stays as the Tray's Pin and Unpin of the GUI window, and that the `pinned-window` capability, `ReportPinnedWindow`, `TogglePinnedWindow`, `SetPinnedWindow`, and the `toggle-panel` Owner action stay
 - **THEN** it SHALL state that an earlier reservation of 11 for the `run_identity` change was withdrawn and is unrelated
 
 ## REMOVED Requirements

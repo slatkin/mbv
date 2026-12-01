@@ -35,13 +35,18 @@ Choosing **Open** SHALL start the `mbv` program, the GUI Client, as a new Client
 - **THEN** a GUI Client window SHALL start
 - **THEN** the first Client SHALL stay attached
 
-### Requirement: Open runs one at a time and reports failure
+### Requirement: A window launch runs one at a time and reports failure
 
-Only one Open SHALL run at a time. If the new Client cannot be started, exits with a failure before it attaches, or does not attach within 10 seconds, the Owner process SHALL send a desktop notification that names the reason.
+Open and the pinned window launch (the Tray's **Pin** with no GUI window attached, `local-daemon-tray`) SHALL share one launch slot: only one of them SHALL run at a time. If the new Client cannot be started, exits with a failure before it attaches, or does not attach within 10 seconds, the Owner process SHALL send a desktop notification that names the reason.
 
-#### Scenario: Open while an Open runs
+#### Scenario: Open while a launch runs
 
-- **WHEN** an Open is in progress and the user chooses **Open**
+- **WHEN** a window launch is in progress and the user chooses **Open**
+- **THEN** no second process SHALL start
+
+#### Scenario: Pin while a launch runs
+
+- **WHEN** a window launch is in progress, no GUI window is attached, and the user chooses **Pin**
 - **THEN** no second process SHALL start
 
 #### Scenario: Open never attaches
@@ -49,14 +54,14 @@ Only one Open SHALL run at a time. If the new Client cannot be started, exits wi
 - **WHEN** the started GUI Client does not attach within 10 seconds
 - **THEN** a desktop notification SHALL say that opening mbv timed out
 
-### Requirement: Open starts the Owner's own build after its binary file changes
+### Requirement: A window launch starts the Owner's own build after its binary file changes
 
-Open SHALL start the `mbv` program of the build that the Owner process itself runs, even after the installed `mbv` file or the installed `mbv-owner` file is replaced or removed. The Owner process SHALL keep hold of the `mbv` program file that sat beside `mbv-owner` when the Owner started, and SHALL launch the Client from that held file. A Client attaches only to an Owner of the same build, so a launch SHALL NOT start a different build.
+Open and the pinned window launch SHALL start the `mbv` program of the build that the Owner process itself runs, even after the installed `mbv` file or the installed `mbv-owner` file is replaced or removed. The Owner process SHALL keep hold of the `mbv` program file that sat beside `mbv-owner` when the Owner started, and SHALL launch the Client from that held file. A Client attaches only to an Owner of the same build, so a launch SHALL NOT start a different build.
 
 #### Scenario: Binary file replaced while the Owner runs
 
-- **WHEN** the Owner was started from `/usr/bin/mbv-owner`, `/usr/bin/mbv` is replaced by a newer build, and the user chooses **Open**
-- **THEN** mbv SHALL start a GUI Client from the build the Owner runs
+- **WHEN** the Owner was started from `/usr/bin/mbv-owner`, `/usr/bin/mbv` is replaced by a newer build, and the user chooses **Pin** with no GUI window attached
+- **THEN** mbv SHALL start a pinned GUI Client from the build the Owner runs
 - **THEN** no "could not start" notification SHALL be sent
 
 #### Scenario: Binary file removed while the Owner runs
@@ -66,14 +71,14 @@ Open SHALL start the `mbv` program of the build that the Owner process itself ru
 
 #### Scenario: No Client program beside the Owner program
 
-- **WHEN** no `mbv` program sat beside `mbv-owner` when the Owner started and the user chooses **Open**
+- **WHEN** no `mbv` program sat beside `mbv-owner` when the Owner started, and the user chooses **Open**, or **Pin** with no GUI window attached
 - **THEN** the Owner SHALL start no Client, SHALL leave any attached Client in place, and SHALL send a desktop notification that names the missing program
 
 ## MODIFIED Requirements
 
 ### Requirement: An Owner action request is not a Client
 
-The connection that carries an Owner action SHALL NOT count as a Client. It SHALL be admitted while Stay-alive is off and a Client is attached. It SHALL NOT keep the Owner process running, and SHALL carry no command other than the Owner action. It SHALL be accepted only from this machine and never over TCP. The only Owner action is Open.
+The connection that carries an Owner action SHALL NOT count as a Client. It SHALL be admitted while Stay-alive is off and a Client is attached. It SHALL NOT keep the Owner process running, and SHALL carry no command other than the Owner action. It SHALL be accepted only from this machine and never over TCP. The Owner actions are Open (wire value `open-terminal`), the Tray's Pin and Unpin of the GUI window (wire value `swap-panel`), and the pinned window toggle that `mbv --toggle` sends (wire value `toggle-panel`).
 
 #### Scenario: Stay-alive off with a Client attached
 
@@ -89,13 +94,13 @@ The connection that carries an Owner action SHALL NOT count as a Client. It SHAL
 ## REMOVED Requirements
 
 ### Requirement: Each Owner action has exactly one CLI flag
-**Reason**: A Client CLI is not part of this repository. `mbv` and `mbv-owner` take no Owner action flag, and `mbv-tui`, with its `--open` and `--swap-panel` flags, leaves.
+**Reason**: It describes the `mbv-tui` flags `--open` and `--swap-panel`, which leave with the TUI. The `mbv` program's own `--pin` and `--toggle` are in `pinned-launch`.
 **Migration**: None here. The TUI repository owns its flags and sends the action over the ctrl connection this capability still admits.
 
 ### Requirement: The CLI asks the running Owner process and reports acceptance
-**Reason**: It describes the `mbv-tui` CLI, which leaves with the TUI.
-**Migration**: None here. The TUI repository keeps its own CLI behavior at its pinned revision.
+**Reason**: It describes the `mbv-tui` CLI, which leaves with the TUI. The report rule of `mbv --toggle` is in `pinned-launch`.
+**Migration**: `pinned-launch`, *`mbv --toggle` hides and shows the pinned window*.
 
 ### Requirement: The Tray and the CLI run the same Owner action
-**Reason**: This repository has no CLI. The Tray runs Open in the Owner process.
-**Migration**: *Open starts a GUI Client* states the Tray's behavior.
+**Reason**: It compares the Tray with the `mbv-tui` CLI. The Tray runs its Owner actions in the Owner process.
+**Migration**: *Open starts a GUI Client* and `local-daemon-tray`, *The Tray pins and unpins the GUI window*.
