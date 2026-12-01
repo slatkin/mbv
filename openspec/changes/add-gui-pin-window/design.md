@@ -425,7 +425,7 @@ one warning and shows no toast, because the window that would show it is hidden.
 **The window while hidden.** A hide gives up the keyboard, so the D7 focus-loss rule moves a
 Full view to the Queue view, and a show restores the Queue view at its width. The GUI keeps one
 hidden fact, the shell's frame gate (amendment 2026-12-01): an accepted toggle flips it, a
-pinned window with a hidden panel presents no frame, and a show asks for a fresh frame. pinwin
+pinned window with a hidden panel presents no frame, and a show requests no frame. The first frame after a show waits for the layer-shell configure. pinwin
 keeps its hidden flag when the panel window ends, so the gate does too: an Unpin of a hidden
 panel opens a shown floating window, and a later Pin toggles the host first, which only clears
 the host's flag while no panel window is open. A Pin, an Unpin, and a pinned start therefore
@@ -474,7 +474,7 @@ approved (`docs/recipes.md`, step 1). No Client advertises `pin-swap`.
   frame presented while hidden can hang the GPU driver's FIFO present for good.] → The live
   run of 2026-12-01 hit it: the window stayed hidden after a show, and its main thread was
   blocked inside the driver. The shell's frame gate (D12 *The window while hidden*) presents no
-  frame while the panel is hidden and asks for a fresh frame after a show.
+  frame while the panel is hidden and requests no frame after a show. The first frame waits for the layer-shell configure.
 
 - [A pinwin proxy defect ends every Wayland GUI window, also for a user who never pins.] → The
   embed contract has no exit and no cross-API panic. A host that ends closes the connection,

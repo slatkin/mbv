@@ -352,8 +352,8 @@ needs the `v0.5.1` tag.
 - [x] 18.1 Fix the live defect of 2026-12-01: a second `mbv --toggle` left the pinned window
   hidden. A frame presented while the panel is hidden hung the GPU driver's FIFO present, so
   the event loop stopped. The shell's frame gate (`window/pin/visibility.rs`, design D12 *The
-  window while hidden*) presents no frame while the panel is hidden, asks for a fresh frame on
-  show, and shows a hidden panel before a Pin. Verify live: hide and show twice; unpin while
+  window while hidden*) presents no frame while the panel is hidden, requests no frame on
+  show (the first frame waits for the layer-shell configure), and shows a hidden panel before a Pin. Verify live: hide and show twice; unpin while
   hidden, then pin.
 
 ## Workflow follow-up

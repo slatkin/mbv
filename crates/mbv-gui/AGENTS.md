@@ -90,8 +90,8 @@ handshake refuses an Owner with a different build id.
   gives up keyboard focus, so the focus-loss rule returns a Full view to the
   Queue view. The only hidden fact is the shell's frame gate
   (`window/pin/visibility.rs`): an accepted toggle flips it, a hidden panel
-  presents no frame (`View::is_visible` is false), and a show asks for a fresh
-  frame. A frame presented while hidden hangs the GPU driver's FIFO present
+  presents no frame (`View::is_visible` is false), and a show requests no
+  frame; the first frame waits for the layer-shell configure. A frame presented while hidden hangs the GPU driver's FIFO present
   for good. Keep no other hidden fact in GUI state; the full path is in
   `docs/architecture/gui-client.md`.
 - The Tray's Pin and Unpin send `CtrlEvent::SetPinnedWindow`. The window re-docks

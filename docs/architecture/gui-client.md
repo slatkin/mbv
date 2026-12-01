@@ -250,7 +250,7 @@ driver, not in the event loop's `epoll`). So the drain sends
 shell keeps one fact, `PanelVisibility` (`window/pin/visibility.rs`). A
 pinned window with a hidden panel has Blitz's `View::is_visible` false:
 Blitz still resolves the document but skips the present. A show sets it
-true and asks for a fresh frame. pinwin keeps its hidden flag when the
+true and requests no frame. The first frame after a show follows the layer-shell configure, which winit reports as a redraw request. A frame attached before that configure makes the compositor close the connection. pinwin keeps its hidden flag when the
 panel window ends, so the fact outlives a re-dock too: an unpinned window
 always presents, and a Pin of a hidden panel calls `PanelHost::toggle`
 first (`PanelVisibility::show_before_pin`). With no panel window open, that
