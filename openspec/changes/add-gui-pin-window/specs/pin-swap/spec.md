@@ -51,7 +51,8 @@ connection. With no unpinned GUI window attached, **Pin** SHALL start a GUI wind
 
 The Tray SHALL show exactly one Pin swap item: **Unpin** while a pinned GUI window is attached to the
 Owner process, otherwise **Pin**. A pinned GUI window is a window that reported itself pinned
-(`pinned-window`, add-gui-pin-window design D13). A pinned TUI panel is not a Tray state. The label
+(`pinned-window`, add-gui-pin-window design D13). A pinned TUI panel does not change this label;
+it shows the Show/Hide item instead (local-daemon-tray). The label
 SHALL reflect the attached Clients each time the menu opens. Only Clients attached over the local
 transport SHALL count.
 

@@ -341,7 +341,7 @@ needs the `v0.5.1` tag.
 
 ## 17. Tray Show/Hide item
 
-- [ ] 17.1 Add a Show/Hide item to the Tray menu (user request 2026-12-01). It is shown while a
+- [x] 17.1 Add a Show/Hide item to the Tray menu (user request 2026-12-01). It is shown while a
   pinned surface is attached, and it sends the same `TransportCommand::TogglePanel` the left click
   sends, so it reaches the one resolver of design D12. The label does not follow the window's
   state, because the Owner keeps no hidden fact. Add the matching requirement to the

@@ -352,6 +352,10 @@ impl CtrlClients {
             AttachedClients::None
         };
         self.attached_clients.store(attached);
+        // The Tray's Show/Hide fact counts a pinned TUI panel too (tray Show/Hide,
+        // local-daemon-tray spec); the enum above does not.
+        self.attached_clients
+            .store_pinned_surface_attached(self.newest_pinned_surface().is_some());
     }
 
     /// Records the pinned state connection `id` reports. Only a peer that

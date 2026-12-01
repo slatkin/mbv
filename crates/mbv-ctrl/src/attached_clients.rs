@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// Which kinds of local Client are attached to the Owner process, computed
 /// by the ctrl registry on every connect and disconnect
@@ -44,22 +44,43 @@ impl AttachedClients {
 /// ctrl registry. The `u8` representation never leaks: `load` returns the
 /// enum and `store` takes it, so no invalid raw value is observable by
 /// callers.
+///
+/// It also holds one separate fact: whether a pinned surface of either kind
+/// is attached (a pinned GUI window or a pinned TUI panel). The Tray's
+/// Show/Hide item reads that fact, while the Pin swap label reads only the
+/// enum, so a pinned TUI panel never changes the label.
 #[derive(Debug)]
-pub struct AttachedClientsCell(AtomicU8);
+pub struct AttachedClientsCell {
+    state: AtomicU8,
+    pinned_surface: AtomicBool,
+}
 
 impl AttachedClientsCell {
     #[must_use]
     pub fn new(value: AttachedClients) -> Self {
-        Self(AtomicU8::new(value.to_u8()))
+        Self {
+            state: AtomicU8::new(value.to_u8()),
+            pinned_surface: AtomicBool::new(false),
+        }
     }
 
     #[must_use]
     pub fn load(&self) -> AttachedClients {
-        AttachedClients::from_u8(self.0.load(Ordering::SeqCst))
+        AttachedClients::from_u8(self.state.load(Ordering::SeqCst))
     }
 
     pub fn store(&self, value: AttachedClients) {
-        self.0.store(value.to_u8(), Ordering::SeqCst);
+        self.state.store(value.to_u8(), Ordering::SeqCst);
+    }
+
+    /// Whether a pinned surface of either kind is attached.
+    #[must_use]
+    pub fn pinned_surface_attached(&self) -> bool {
+        self.pinned_surface.load(Ordering::SeqCst)
+    }
+
+    pub fn store_pinned_surface_attached(&self, attached: bool) {
+        self.pinned_surface.store(attached, Ordering::SeqCst);
     }
 }
 

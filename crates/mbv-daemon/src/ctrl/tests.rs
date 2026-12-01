@@ -70,6 +70,31 @@ fn a_pinned_tui_panel_does_not_set_the_attached_state_to_pinned() {
     assert_eq!(clients.attached_clients.load(), AttachedClients::Unpinned);
 }
 
+/// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the
+/// pinned-surface fact is set while a pinned TUI panel is attached, and it
+/// clears when the panel leaves. The Pin swap state stays `Unpinned`.
+#[test]
+fn a_pinned_tui_panel_sets_the_pinned_surface_fact_until_it_leaves() {
+    let mut clients = clients();
+    let panel = connect_surface(&mut clients, CtrlTransport::Local, true);
+    assert!(clients.attached_clients.pinned_surface_attached());
+
+    clients.remove(panel);
+
+    assert!(!clients.attached_clients.pinned_surface_attached());
+}
+
+/// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — a GUI
+/// window that reports pinned sets the pinned-surface fact.
+#[test]
+fn a_reported_pinned_window_sets_the_pinned_surface_fact() {
+    let mut clients = clients();
+    let window = connect_pinned_window(&mut clients);
+    clients.set_pinned_window_reported(window, true);
+
+    assert!(clients.attached_clients.pinned_surface_attached());
+}
+
 /// Contract: spec pin-swap "The Tray offers Open while no Client is
 /// attached" — a local Client with no pinned surface reports `Unpinned`,
 /// while an Owner-action-role connection alone reports `None`.

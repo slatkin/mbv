@@ -66,6 +66,19 @@ impl MbvTray {
         }
     }
 
+    /// Asks the Owner process to toggle the pinned surface. The left click and
+    /// the Show/Hide item both send this request and nothing else.
+    fn request_panel_toggle(&self) {
+        if let Err(e) = self.transport_tx.send(TransportCommand::TogglePanel) {
+            tracing::debug!(
+                name: "tray.panel_toggle.dropped",
+                target: "tray",
+                error = %e,
+                "pinned panel toggle request dropped"
+            );
+        }
+    }
+
     #[cfg(test)]
     fn toggle_play_pause(&self) {
         self.send_command(PlayerCommand::TogglePause);
@@ -77,6 +90,20 @@ impl MbvTray {
             .transport_tx
             .send(TransportCommand::Step(Direction::Next));
     }
+}
+
+/// Builds the Show/Hide item, shown while a pinned surface is attached. It sends
+/// the same panel-toggle request as the left click. The label does not follow the
+/// window's state, because the Owner keeps no hidden fact.
+fn show_hide_item() -> ksni::MenuItem<MbvTray> {
+    use ksni::menu::StandardItem;
+
+    StandardItem {
+        label: "Show/Hide".into(),
+        activate: Box::new(|tray: &mut MbvTray| tray.request_panel_toggle()),
+        ..Default::default()
+    }
+    .into()
 }
 
 /// Builds the **Open** item (only when no local Client is attached) and the
@@ -141,14 +168,7 @@ impl ksni::Tray for MbvTray {
     /// (tray-panel-toggle design D1). The Owner decides whether a pinned
     /// panel exists, so the click sends the request and nothing more.
     fn activate(&mut self, _x: i32, _y: i32) {
-        if let Err(e) = self.transport_tx.send(TransportCommand::TogglePanel) {
-            tracing::debug!(
-                name: "tray.panel_toggle.dropped",
-                target: "tray",
-                error = %e,
-                "pinned panel toggle request dropped"
-            );
-        }
+        self.request_panel_toggle();
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -219,6 +239,9 @@ impl ksni::Tray for MbvTray {
         // keep it hidden because the registry does not count them as
         // attached Clients.
         items.push(MenuItem::Separator);
+        if self.attached_clients.pinned_surface_attached() {
+            items.push(show_hide_item());
+        }
         items.extend(open_and_pin_swap_items(self.attached_clients.load()));
 
         items.push(MenuItem::Separator);
@@ -456,6 +479,48 @@ mod tests {
         tray.activate(0, 0);
 
         assert!(matches!(rx.try_recv(), Ok(TransportCommand::TogglePanel)));
+    }
+
+    /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — the
+    /// item is in the menu exactly while a pinned surface (a pinned GUI window
+    /// or a pinned TUI panel) is attached.
+    #[rstest]
+    #[case::no_client(AttachedClients::None, false, false)]
+    #[case::unpinned_client(AttachedClients::Unpinned, false, false)]
+    #[case::pinned_tui_panel(AttachedClients::Unpinned, true, true)]
+    #[case::pinned_gui_window(AttachedClients::Pinned, true, true)]
+    fn show_hide_item_is_offered_exactly_while_a_pinned_surface_is_attached(
+        #[case] attached_clients: AttachedClients,
+        #[case] pinned_surface: bool,
+        #[case] offered: bool,
+    ) {
+        let (tray, _rx) = spy_tray_with_pinned_surface(attached_clients, pinned_surface);
+
+        let shown = menu_labels(&tray)
+            .iter()
+            .any(|label| label.as_str() == "Show/Hide");
+        assert_eq!(shown, offered);
+    }
+
+    /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — choosing
+    /// Show/Hide sends the same panel-toggle request the left click sends.
+    #[test]
+    fn activating_show_hide_sends_the_panel_toggle_request() {
+        let (mut tray, rx) = spy_tray_with_pinned_surface(AttachedClients::Pinned, true);
+
+        activate_item_labelled(&mut tray, "Show/Hide");
+
+        assert!(matches!(rx.try_recv(), Ok(TransportCommand::TogglePanel)));
+    }
+
+    /// Builds a spy tray whose shared cell reports a pinned surface attached or not.
+    fn spy_tray_with_pinned_surface(
+        attached_clients: AttachedClients,
+        pinned_surface: bool,
+    ) -> (MbvTray, std::sync::mpsc::Receiver<TransportCommand>) {
+        let cell = Arc::new(AttachedClientsCell::new(attached_clients));
+        cell.store_pinned_surface_attached(pinned_surface);
+        spy_tray_with_cell(cell, status(true, false, "A Song"))
     }
 
     /// Tray-open-terminal pin-swap spec "No Client attached" / "A terminal
