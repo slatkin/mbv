@@ -25,10 +25,9 @@ pub(super) fn press(
     gesture.pointer_down();
     // A press outside the collection dropdown closes it and clears its filter
     // text, a press outside the view popover or the season dropdown closes it,
-    // and a press outside the collapsed Search control's panel closes it,
     // wherever in the window the press lands (gui-collection-dropdown design
-    // D7, D8; gtds design D15; user request 2026-11-19). The control's own
-    // surface stops the root's handler, so a press inside acts on the control.
+    // D7, D8; gtds design D15). The Search control is not a popover, so an
+    // outside press leaves its expansion as it is (user request 2026-11-30).
     // The close changes no pointer fact, so the press still reaches the core.
     library.close_popovers();
     // The neutral header dropdowns keep their open fact in the list map, so the

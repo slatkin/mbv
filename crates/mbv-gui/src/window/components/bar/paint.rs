@@ -39,7 +39,7 @@ impl BarSlot {
             Self::Menu(menu) => menu.paint(),
             Self::Switcher(switcher) => switcher.paint(),
             Self::Filter(filter) => filter.paint(),
-            Self::Search(search) => rsx! { LibrarySearchControl { collapsed: search.collapsed } },
+            Self::Search => rsx! { LibrarySearchControl {} },
             Self::PlaybackTarget => rsx! { QueueTargetControl {} },
             Self::Group(group) => group.paint(),
         }

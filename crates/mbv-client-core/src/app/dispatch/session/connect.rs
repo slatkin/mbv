@@ -171,7 +171,7 @@ impl App {
     /// caller is expected to try again only on its own next natural trigger
     /// (e.g. the next play/enqueue into this route), never from a
     pub(in crate::app) fn try_daemon_route_connect(
-        &self,
+        &mut self,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         route_label: &str,
     ) -> Result<
@@ -179,13 +179,18 @@ impl App {
         mbv_remote_player::RemotePlayerError,
     > {
         tracing::info!(name: "daemon_route.connect.started", target: "daemon_route", route = %route_label, endpoint = %endpoint, "daemon route connection started");
-        self.connect_daemon_route_endpoint(endpoint)
+        let connected = self
+            .connect_daemon_route_endpoint(endpoint)
             .inspect(|_| {
                 tracing::info!(name: "daemon_route.connect.succeeded", target: "daemon_route", route = %route_label, endpoint = %endpoint, "daemon route connection succeeded");
             })
             .inspect_err(|error| {
                 tracing::warn!(name: "daemon_route.connect.failed", target: "daemon_route", route = %route_label, endpoint = %endpoint, error = %error, "daemon route connection failed");
-            })
+            });
+        if connected.is_ok() && endpoint.is_local() {
+            self.note_local_owner_connection();
+        }
+        connected
     }
 
     /// Reattach to the same daemon endpoint after an unannounced drop when

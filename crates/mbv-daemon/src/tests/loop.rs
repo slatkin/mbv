@@ -250,23 +250,39 @@ fn transport_stop_stops_the_player_and_clears_slot_jumps() {
     assert!(t.event_loop.owner.queued_transition_origin.is_none());
 }
 
-/// Contract: spec local-daemon-tray "The Tray icon toggles the pinned
-/// panel" — the Owner runs the panel request only while a pinned Client is
-/// attached (tray-panel-toggle design D1). With no pinned Client there is
-/// no panel, so the request does nothing.
-#[test]
-fn transport_toggle_panel_runs_the_request_only_with_a_pinned_client() {
-    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+/// The next control event a test channel holds, without blocking.
+fn try_event(rx: &mpsc::Receiver<CtrlOutbound>) -> Option<CtrlEvent> {
+    match rx.try_recv().ok()? {
+        CtrlOutbound::Event(json) => serde_json::from_str(&json).ok(),
+        CtrlOutbound::Flush(_) => None,
+    }
+}
 
-    t.event_loop.handle_event(DaemonEvent::Transport(
-        mbv_ctrl::TransportCommand::TogglePanel,
-    ));
-    assert_eq!(
-        t.panel_toggles.load(Ordering::SeqCst),
-        0,
-        "no pinned client is attached, so the request must not run"
+/// Connects a GUI Client that advertised `pinned-window` at Hello.
+fn connect_pinned_window(
+    event_loop: &DaemonLoop,
+) -> (crate::ctrl::CtrlClientId, mpsc::Receiver<CtrlOutbound>) {
+    let (tx, rx) = mpsc::channel();
+    let id = event_loop.ctrl_clients.lock().unwrap().connect_with_role(
+        tx,
+        CtrlTransport::Local,
+        false,
+        false,
+        crate::ctrl::PeerHelloCapabilities {
+            pinned_window: crate::ctrl::PinnedWindow::Supported,
+            ..Default::default()
+        },
+        false,
+        crate::ctrl::CtrlConnectionRole::Client,
     );
+    (id, rx)
+}
 
+/// Contract: add-gui-pin-window D12 — the Tray's pinned toggle runs the panel
+/// hook for a pinned TUI panel (tray-panel-toggle design D1).
+#[test]
+fn transport_toggle_panel_runs_the_hook_for_a_pinned_tui_panel() {
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
     let (client_tx, _client_rx) = mpsc::channel();
     t.event_loop.ctrl_clients.lock().unwrap().connect_with_role(
         client_tx,
@@ -274,7 +290,7 @@ fn transport_toggle_panel_runs_the_request_only_with_a_pinned_client() {
         false,
         false,
         crate::ctrl::PeerHelloCapabilities::default(),
-        Some(crate::ctrl::SwapSurface::Pinned),
+        true,
         crate::ctrl::CtrlConnectionRole::Client,
     );
 
@@ -282,6 +298,53 @@ fn transport_toggle_panel_runs_the_request_only_with_a_pinned_client() {
         mbv_ctrl::TransportCommand::TogglePanel,
     ));
     assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 1);
+}
+
+/// Contract: add-gui-pin-window D12 — a pinned GUI window that reported its
+/// pin gets the toggle event, and the Owner runs no panel hook.
+#[test]
+fn transport_toggle_sends_the_event_to_a_pinned_gui_window() {
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+    let (window_id, window_rx) = connect_pinned_window(&t.event_loop);
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow {
+            pinned: true,
+            hidden: false,
+        },
+        window_id,
+        mpsc::channel().0,
+    ));
+
+    t.event_loop.handle_event(DaemonEvent::Transport(
+        mbv_ctrl::TransportCommand::TogglePanel,
+    ));
+    assert!(matches!(
+        try_event(&window_rx),
+        Some(CtrlEvent::TogglePinnedWindow)
+    ));
+    assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 0);
+}
+
+/// Contract: add-gui-pin-window D12 — with no pinned surface, the
+/// `toggle-panel` Owner action refuses with the stated reason and runs no hook.
+#[test]
+fn owner_action_toggle_refuses_when_no_pinned_mbv_window_is_open() {
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+    let (requester_id, _requester_rx) =
+        connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        mbv_ctrl::CtrlCmd::RunOwnerAction(mbv_ctrl::OwnerAction::TogglePanel),
+        requester_id,
+        reply_tx,
+    ));
+
+    assert!(matches!(
+        try_event(&reply_rx),
+        Some(CtrlEvent::OwnerActionRefused { reason }) if reason == "no pinned mbv window is open"
+    ));
+    assert_eq!(t.panel_toggles.load(Ordering::SeqCst), 0);
 }
 
 #[test]

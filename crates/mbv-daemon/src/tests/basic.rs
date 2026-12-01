@@ -89,7 +89,7 @@ pub fn connect_client(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOut
             },
             ..Default::default()
         },
-        None,
+        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, rx)

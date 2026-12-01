@@ -32,8 +32,9 @@ pub enum CtrlCmd {
         revision: u64,
     },
 
-    /// The Pin-swap target saved its launch state; the Owner may start the
-    /// replacement Client.
+    /// Retired: no Client sends this since the TUI Pin swap was removed. The
+    /// Owner ignores it. The wire name stays decodable until the protocol version
+    /// bump.
     #[serde(rename = "SwapPrepared")]
     SwapPrepared,
 
@@ -188,6 +189,17 @@ pub enum CtrlCmd {
     #[serde(rename = "SwitchPlaybackOutput")]
     SwitchPlaybackOutput(OutputSelection),
 
+    /// Report whether this Client's window is pinned and, while pinned,
+    /// whether its panel is hidden (`hidden` is false when unpinned). Requires
+    /// the `pinned-window` capability; additive — no protocol-version bump. A
+    /// fact report only: the Owner records it and changes no queue state. The
+    /// Owner reads `hidden` for the Tray's Show/Hide label.
+    #[serde(rename = "ReportPinnedWindow")]
+    ReportPinnedWindow {
+        pinned: bool,
+        hidden: bool,
+    },
+
     // ── Named queue commands (require `named-queues`) ───────────────────
     /// Create one Named queue, resting and empty. The Owner broadcasts
     /// `CtrlEvent::NamedQueueList` and answers `op` with the new queue's own
@@ -298,7 +310,8 @@ impl CtrlCmd {
             | CtrlCmd::UnifiedQueueRefresh { .. }
             | CtrlCmd::UnifiedQueueApplyProgress { .. }
             | CtrlCmd::SelectPlaybackOutput(_)
-            | CtrlCmd::SwitchPlaybackOutput(_) => OwnerGate::Any,
+            | CtrlCmd::SwitchPlaybackOutput(_)
+            | CtrlCmd::ReportPinnedWindow { .. } => OwnerGate::Any,
         }
     }
 
@@ -339,7 +352,9 @@ impl CtrlCmd {
             | CtrlCmd::NamedQueueShow { .. }
             // The output is not part of the persisted queue (design D3).
             | CtrlCmd::SelectPlaybackOutput(_)
-            | CtrlCmd::SwitchPlaybackOutput(_) => false,
+            | CtrlCmd::SwitchPlaybackOutput(_)
+            // A pin report is a client fact, not queue state (design D12).
+            | CtrlCmd::ReportPinnedWindow { .. } => false,
         }
     }
 

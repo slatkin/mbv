@@ -2,27 +2,33 @@
 //! destination write that a reset pairs with the presentation defaults.
 //!
 //! The Player-link writes name the link and the intent, never the proxy the
-//! core holds: a `SwapPrepared` reply travels on the connection the swap
-//! arrived on, so the link names it and the core sends.
+//! core holds.
 
 use crate::app::App;
-use crate::app::QueueLink;
 use mbv_ctrl::CtrlCmd;
 
 impl App {
-    /// Send `swap_prepared` on the connection the pin swap arrived on: the link
-    /// the event named, resolved by [`App::queue_owner_player`] — `Peer` is the
-    /// active Player connection and `Local` the suspended home link.
-    ///
-    /// The home link carries the swap whenever one is suspended, and the caller
-    /// reached here from an event that link delivered, so a missing home link
-    /// answers `false` as a dead connection does.
-    pub fn reply_pin_swap_prepared(&mut self, link: QueueLink) -> bool {
-        if link == QueueLink::Local && self.suspended_local.is_none() {
-            return false;
-        }
-        self.queue_owner_player(link)
-            .send_ctrl_cmd(CtrlCmd::SwapPrepared)
+    /// Report the pinned-window state and its hidden panel state on the local
+    /// Owner link (design D12 of `add-gui-pin-window`): the suspended home link
+    /// while attached to a peer, else the current link while local. `false` when
+    /// attached to a peer with no home link, where no local Owner receives it.
+    pub fn report_pinned_window(&mut self, pinned: bool, hidden: bool) -> bool {
+        self.local_owner_link().is_some_and(|owner| {
+            owner.send_ctrl_cmd(CtrlCmd::ReportPinnedWindow { pinned, hidden })
+        })
+    }
+
+    /// How many Owner connections this Client has opened to its local Owner. A
+    /// Client compares it across ticks to learn that its pinned fact needs a
+    /// re-report on the new connection (`gui-pin-window` D12).
+    #[must_use]
+    pub fn local_owner_connections(&self) -> u64 {
+        self.local_owner_connections
+    }
+
+    /// Count one Owner connection this Client opened to its local Owner.
+    pub(in crate::app) fn note_local_owner_connection(&mut self) {
+        self.local_owner_connections = self.local_owner_connections.saturating_add(1);
     }
 
     /// Hold the cover-paint size of the queue card as the geometry

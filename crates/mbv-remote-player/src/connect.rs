@@ -67,8 +67,15 @@ fn apply_ctrl_event(
         CtrlEvent::PlaybackOutput(state) => {
             send_if_notifying(notify, event_tx, PlayerEvent::PlaybackOutput(state));
         }
-        CtrlEvent::ShutdownAccepted | CtrlEvent::ShutdownRejected { .. } => {
-            // Shutdown replies are handled by RemotePlayer's request-completion path.
+        // Shutdown replies are handled by RemotePlayer's request-completion path.
+        CtrlEvent::ShutdownAccepted | CtrlEvent::ShutdownRejected { .. } => {}
+        // The pinned-window toggle is a neutral Client fact: this read loop keeps
+        // no window state, so it forwards the event for the Client core to drain.
+        CtrlEvent::TogglePinnedWindow => {
+            send_if_notifying(notify, event_tx, PlayerEvent::TogglePinnedWindow);
+        }
+        CtrlEvent::SetPinnedWindow { pinned } => {
+            send_if_notifying(notify, event_tx, PlayerEvent::SetPinnedWindow { pinned });
         }
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
@@ -76,6 +83,9 @@ fn apply_ctrl_event(
         CtrlEvent::ServiceSetupApplied { .. } | CtrlEvent::ServiceSetupRejected { .. } => {
             log_ignored_service_setup_event();
         }
+        // Retired: no Owner sends `SwapPrepare` or `SwapQuit` since the TUI Pin
+        // swap was removed. They are forwarded unchanged so the wire decode stays
+        // total, and the Client core ignores them.
         CtrlEvent::SwapPrepare => {
             send_if_notifying(notify, event_tx, PlayerEvent::SwapPrepare);
         }
@@ -745,8 +755,9 @@ pub fn connect_stub_daemon_pair() -> Result<
         SocketStream::Unix(client),
         PeerBuild::Any,
         &crate::ClientHelloClaims {
-            pin_swap: Some(crate::PinSwapHello::default()),
+            pinned_surface: false,
             named_queues: false,
+            pinned_window: false,
             swap_token: None,
         },
     )

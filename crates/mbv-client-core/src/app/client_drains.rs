@@ -28,10 +28,13 @@ use crate::app::state::playback::HomeContent;
 /// process side it acts on belongs to the Client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientLifecycle {
-    /// The Owner asks this Client to prepare for a pin swap.
-    SwapPrepare,
-    /// The Owner asks this Client to quit because it has been swapped out.
-    SwapQuit,
+    /// The Owner toggles this Client's pinned window. Only a Client that
+    /// advertised `pinned-window` receives it; the App never dispatches it.
+    TogglePinnedWindow,
+    /// The Owner pins (`true`) or unpins (`false`) this Client's window. Only a
+    /// Client that advertised `pinned-window` receives it; the App never
+    /// dispatches it.
+    SetPinnedWindow { pinned: bool },
 }
 
 impl ClientLifecycle {
@@ -41,8 +44,10 @@ impl ClientLifecycle {
     /// hide a variant a Client should act on.
     fn from_player_event(event: &PlayerEvent) -> Option<Self> {
         match event {
-            PlayerEvent::SwapPrepare => Some(Self::SwapPrepare),
-            PlayerEvent::SwapQuit => Some(Self::SwapQuit),
+            PlayerEvent::TogglePinnedWindow => Some(Self::TogglePinnedWindow),
+            PlayerEvent::SetPinnedWindow { pinned } => {
+                Some(Self::SetPinnedWindow { pinned: *pinned })
+            }
             _ => None,
         }
     }

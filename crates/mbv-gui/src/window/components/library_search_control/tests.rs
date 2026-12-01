@@ -1,12 +1,12 @@
-//! The Search control's contracts (user request 2026-11-19, the port of the
-//! Search field's tests, which moved with the field from the Library Status
-//! bar's suite): the mount and focus facts, the panel's open and close, and the
-//! panel mount retracting when the control stops painting the field. The
-//! mount, focus, and highlight facts are the store's (`window/library/search.rs`);
-//! these tests own what the control acts on them. The results paint through
-//! LIBRARY LIST (`gui-component-architecture` task 6.4c), so the rows, their
-//! fill, and the notices are that level's contracts. No test opens a window,
-//! sleeps, or reaches the core.
+//! The Search control's contracts (user request 2026-11-19, expanded inline by
+//! user request 2026-11-30): the icon paints at rest, the field paints inline
+//! while the expansion holds, the field's mount and focus facts follow the
+//! expansion, and focus armed before the mount reaches the field's DOM focus.
+//! The expansion's own writes are the store's (`window/library/search/tests.rs`,
+//! `window/library/state/tests.rs`); these tests own what the control paints on
+//! them. The results paint through LIBRARY LIST (`gui-component-architecture`
+//! task 6.4c), so the rows, their fill, and the notices are that level's
+//! contracts. No test opens a window, sleeps, or reaches the core.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,31 +25,22 @@ use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
 
-/// The context handles the root hands the test: the Library store, the
-/// conditional-mount toggle the unmount test drives, and the collapse signal
-/// the collapse tests drive — the prop the top bar's measure would rewrite.
-type FixtureHandles = (LibraryState, Signal<bool>, Signal<bool>);
+/// The context handles the root hands the test: the Library store and the
+/// conditional-mount toggle the unmount test drives.
+type FixtureHandles = (LibraryState, Signal<bool>);
 
-/// The harness's props: the control's own props, the mock core sender, and
-/// the handle the test reads the store through.
+/// The harness's props: the mock core sender and the handle the test reads the
+/// store through.
 #[derive(Clone)]
 struct FixtureProps {
     sender: mpsc::Sender<CoreInput>,
-    collapsed: bool,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
-/// The root: provides the Library store over the mock core link and paints
-/// the control, as the top bar composes it. The root writes the store's
-/// collapse fact to the props' value, as the top bar's measure effect does,
-/// so the control's own mount effect reads the fact the bar would have
-/// written.
+/// The root: provides the Library store over the mock core link and paints the
+/// control, as the top bar composes it.
 fn control_app(props: FixtureProps) -> Element {
-    let FixtureProps {
-        sender,
-        collapsed: props_collapsed,
-        handle,
-    } = props;
+    let FixtureProps { sender, handle } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     // The two contexts the mounted list level reads: the window's list state,
     // and the core link a list act goes through. The tests hold no act's
@@ -60,8 +51,8 @@ fn control_app(props: FixtureProps) -> Element {
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
     let state = use_hook(move || {
-        // The playhead position the Search state reads: none — the tests
-        // hold it at 0.
+        // The playhead position the Search state reads: none — the tests hold
+        // it at 0.
         let playhead_position = Memo::new(|| 0.0);
         LibraryState::new(
             Sections::new(),
@@ -70,23 +61,12 @@ fn control_app(props: FixtureProps) -> Element {
             Arc::clone(&clock),
         )
     });
-    let state_for_effect = state.clone();
     provide_context(state.clone());
     let show = use_signal(|| true);
-    // The collapse decision the top bar's measure would rewrite: the root
-    // owns the signal, so the tests that drive a collapse flip write it.
-    let collapsed = use_signal(move || props_collapsed);
-    handle
-        .borrow_mut()
-        .replace((state.clone(), show, collapsed));
-    // The store's collapse fact follows the signal, as the top bar's measure
-    // effect writes it from the bar's measured width.
-    use_effect(move || {
-        state_for_effect.set_search_collapsed(collapsed.cloned());
-    });
+    handle.borrow_mut().replace((state, show));
     if show.cloned() {
         rsx! {
-            LibrarySearchControl { collapsed: collapsed.cloned() }
+            LibrarySearchControl {}
         }
     } else {
         rsx! {}
@@ -97,11 +77,7 @@ struct Fixture {
     doc: DioxusDocument,
     state: LibraryState,
     show: Signal<bool>,
-    /// The collapse decision the top bar's measure would rewrite.
-    collapsed: Signal<bool>,
-    /// The mock core channel's receiver, held so the link's sends land: the
-    /// field's own commands are the state layer's contracts
-    /// (`window/library/search/tests.rs`).
+    /// The mock core channel's receiver, held so the link's sends land.
     _receiver: mpsc::Receiver<CoreInput>,
 }
 
@@ -124,23 +100,15 @@ impl Fixture {
         self.poll_until_idle();
     }
 
-    /// Resolve the document's style and layout, as the renderer's frame
-    /// would, so the dropdown's anchor and the list's viewport read laid-out
-    /// boxes.
-    fn lay_out(&mut self) {
-        self.doc.inner.borrow_mut().resolve(0.0);
-        self.poll_until_idle();
-    }
-
     /// Whether the selector names a node in the painted tree.
     fn presents(&self, selector: &str) -> bool {
         matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
     }
 }
 
-/// Build the document over the control's props and let its first render and
-/// effects land.
-fn built(collapsed: bool) -> Fixture {
+/// Build the document over the control and let its first render and effects
+/// land. The control starts collapsed: the store holds no expansion.
+fn built() -> Fixture {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
@@ -148,7 +116,6 @@ fn built(collapsed: bool) -> Fixture {
             control_app,
             FixtureProps {
                 sender,
-                collapsed,
                 handle: Rc::clone(&handle),
             },
         ),
@@ -176,7 +143,7 @@ fn built(collapsed: bool) -> Fixture {
         },
     );
     doc.initial_build();
-    let (state, show, collapsed) = handle
+    let (state, show) = handle
         .borrow_mut()
         .take()
         .expect("the root handed the store over");
@@ -184,44 +151,64 @@ fn built(collapsed: bool) -> Fixture {
         doc,
         state,
         show,
-        collapsed,
         _receiver: receiver,
     };
     fixture.poll_until_idle();
-    fixture.lay_out();
     fixture
 }
 
-/// Contract (the review-of-row-12.1 finding P1's moved contract): unmounting
-/// the control retracts the mount and focus facts, so an arrangement change
-/// never leaves the keyboard armed on a field whose element nothing paints.
+/// Contract (user request 2026-11-30): at rest the control paints the Search
+/// icon and no field, and the field is not mounted.
 #[test]
-fn unmounting_the_control_retracts_the_mount_and_focus_facts() {
-    let mut fixture = built(false);
-    assert!(fixture.state.search.peek().mounted);
+fn the_icon_paints_at_rest_with_no_field() {
+    let fixture = built();
 
-    let state = fixture.state.clone();
-    fixture.in_runtime(move || state.focus_search_field());
-    assert!(fixture.state.search.peek().focused);
-
-    let mut show = fixture.show;
-    fixture.in_runtime(move || show.set(false));
-
-    let held = fixture.state.search.peek().clone();
-    assert!(!held.mounted);
-    assert!(!held.focused);
+    assert!(
+        fixture.presents("[data-library-search-control]"),
+        "the icon paints"
+    );
+    assert!(
+        !fixture.presents("[data-library-search-input]"),
+        "no field paints"
+    );
+    assert!(
+        !fixture.state.search.peek().mounted,
+        "the field is not mounted"
+    );
 }
 
-/// Contract (the moved contract): the field follows its focus fact into DOM
-/// focus — the key router's `Ctrl+K` fact moves the DOM focus, and the
-/// field's own blur event checks the fact back out (the blur direction is the
-/// state layer's contract, `window/library/search/tests.rs`).
+/// Contract (user request 2026-11-30): the expansion paints the field inline in
+/// the bar in place of the icon, and mounts it.
 #[test]
-fn the_field_follows_its_focus_fact_into_dom_focus() {
-    let mut fixture = built(false);
+fn the_expansion_paints_the_field_inline_and_mounts_it() {
+    let mut fixture = built();
 
     let state = fixture.state.clone();
-    fixture.in_runtime(move || state.focus_search_field());
+    fixture.in_runtime(move || state.expand_search());
+
+    assert!(
+        fixture.presents("[data-library-search-input]"),
+        "the field paints"
+    );
+    assert!(
+        !fixture.presents("[data-library-search-control]"),
+        "the icon gives way to the field"
+    );
+    assert!(fixture.state.search.peek().mounted, "the field mounts");
+}
+
+/// Contract (user request 2026-11-30): focus armed before the field mounts lands
+/// in the field's DOM focus once it paints, so the icon's press and `Ctrl+K`
+/// reach the keyboard on the same frame they expand the control.
+#[test]
+fn focus_armed_with_the_expansion_lands_in_the_field() {
+    let mut fixture = built();
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+    });
 
     let dom = fixture.doc.inner();
     let focused = dom.get_focussed_node_id();
@@ -231,54 +218,52 @@ fn the_field_follows_its_focus_fact_into_dom_focus() {
     assert_eq!(focused, input, "the field holds the DOM focus");
 }
 
-/// Contract (user request 2026-11-19): the icon's press opens the panel that
-/// carries the field, and the field mounts; the panel's second press closes
-/// it and retracts the mount fact.
+/// Contract (user request 2026-11-30): a collapse back to the icon removes the
+/// field and retracts its mount and focus facts, so no keyboard stays armed on
+/// an element nothing paints.
 #[test]
-fn the_icon_press_opens_and_closes_the_panel() {
-    let mut fixture = built(true);
+fn collapsing_removes_the_field_and_retracts_its_facts() {
+    let mut fixture = built();
 
     let state = fixture.state.clone();
-    fixture.in_runtime(move || state.toggle_search_panel());
-    assert!(
-        fixture.presents("[data-library-search-panel]"),
-        "the panel paints"
-    );
-    assert!(
-        fixture.presents("[data-library-search-input]"),
-        "the panel carries the field"
-    );
-    assert!(fixture.state.search.peek().mounted, "the field mounts");
-
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+    });
     let state = fixture.state.clone();
-    fixture.in_runtime(move || state.toggle_search_panel());
+    fixture.in_runtime(move || state.collapse_search());
+
     assert!(
-        !fixture.presents("[data-library-search-panel]"),
-        "the panel closes"
+        !fixture.presents("[data-library-search-input]"),
+        "the field leaves the bar"
     );
-    assert!(!fixture.state.search.peek().mounted, "the field unmounts");
+    assert!(
+        fixture.presents("[data-library-search-control]"),
+        "the icon paints again"
+    );
+    let held = fixture.state.search.peek().clone();
+    assert!(!held.mounted, "the field unmounts");
+    assert!(!held.focused, "the focus fact retracts");
 }
 
-/// Contract (user request 2026-11-19): the collapse back to the inline form
-/// closes the panel state — the panel is not the inline field's own — and the
-/// inline field mounts again.
+/// Contract (the moved contract): unmounting the control retracts the mount and
+/// focus facts, so an arrangement change never leaves the keyboard armed on a
+/// field whose element nothing paints.
 #[test]
-fn the_inline_form_back_closes_the_panel_state() {
-    let mut fixture = built(true);
+fn unmounting_the_control_retracts_the_mount_and_focus_facts() {
+    let mut fixture = built();
 
     let state = fixture.state.clone();
-    fixture.in_runtime(move || state.toggle_search_panel());
-    assert!(fixture.presents("[data-library-search-panel]"));
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+    });
+    assert!(fixture.state.search.peek().focused);
 
-    let mut collapsed = fixture.collapsed;
-    fixture.in_runtime(move || collapsed.set(false));
-    assert!(
-        fixture.presents("[data-library-search-input]"),
-        "the inline field paints"
-    );
-    assert!(
-        !fixture.presents("[data-library-search-panel]"),
-        "the panel state is not the inline field's own"
-    );
-    assert!(fixture.state.search.peek().mounted, "the field mounts");
+    let mut show = fixture.show;
+    fixture.in_runtime(move || show.set(false));
+
+    let held = fixture.state.search.peek().clone();
+    assert!(!held.mounted);
+    assert!(!held.focused);
 }

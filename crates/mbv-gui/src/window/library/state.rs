@@ -44,10 +44,10 @@ pub struct LibraryUiState {
     /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
     /// dropdown. The popover mounts no filter field.
     pub destinations: DropdownState,
-    /// The top bar's Search control's window facts (user request 2026-11-19):
-    /// whether the bar is too narrow for the inline field, and whether the
-    /// collapsed panel paints.
-    pub search_control: SearchControlState,
+    /// Whether the top bar's Search control is expanded (user request
+    /// 2026-11-30): `false` paints the Search icon, `true` paints the field
+    /// inline in the bar.
+    pub search_expanded: bool,
     /// Whether the Narrow arrangement's Hero overlay is dismissed (design D4,
     /// D3): only the row menu's View Detail paints it again — a press or a pick
     /// never does — and Esc or a press on its backdrop closes it.
@@ -64,27 +64,13 @@ impl LibraryUiState {
     pub fn initial() -> Self {
         Self {
             destinations: DropdownState::default(),
-            search_control: SearchControlState::default(),
+            search_expanded: false,
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
             row_menu: None,
         }
     }
-}
-
-/// The top bar's Search control's window facts (user request 2026-11-19).
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct SearchControlState {
-    /// Whether the top bar is too narrow for the inline Search field: the
-    /// bar's measure writes it, and the collapsed control reads it — the
-    /// icon-and-panel form. A Reset UI State clears it, and the next measure
-    /// rewrite restores it.
-    pub collapsed: bool,
-    /// Whether the collapsed Search control's panel paints: the icon toggles
-    /// it, and a press outside it, Esc, and a result activation close it.
-    /// `false` while the field paints inline.
-    pub panel_open: bool,
 }
 
 /// The window's Library interaction store (D15): the port of `state.ts`'s
@@ -195,13 +181,16 @@ impl LibraryState {
     }
 
     /// Close every popover the window's every-press path closes: the
-    /// destination dropdown and the collapsed Search panel. A new popover joins
-    /// here, and the root press and a destination change pick it up. The
-    /// neutral header dropdowns hold their open fact in the list map, not here,
-    /// so their close rides beside this call (`ListStates::close_choices`).
+    /// destination dropdown alone. The top bar's Search control is not a
+    /// popover, so an outside press never collapses it (user request
+    /// 2026-11-30): a blur with an empty query collapses it (`blur_search_field`),
+    /// and an unfocused expansion with a query stays open as the user's search
+    /// context. A new popover joins here, and the root press and a destination
+    /// change pick it up. The neutral header dropdowns hold their open fact in
+    /// the list map, not here, so their close rides beside this call
+    /// (`ListStates::close_choices`).
     pub fn close_popovers(&self) {
         self.close_destinations_dropdown();
-        self.close_search_panel();
     }
 
     fn write_dropdown(
@@ -213,73 +202,36 @@ impl LibraryState {
         ui.with_mut(|ui| write(pick(ui)));
     }
 
-    /// Record the top bar's narrowness (user request 2026-11-19): the bar's
-    /// measure effect writes its collapse decision on every change. A write
-    /// the value already holds changes nothing, so a re-measure that reads the
-    /// same width repaints nothing.
-    pub fn set_search_collapsed(&self, collapsed: bool) {
-        if self.search_collapsed() == collapsed {
+    /// Expand the top bar's Search control (user request 2026-11-30): the
+    /// icon's press and the `Ctrl+K` chord land here. The field mounts on the
+    /// fact, and the focus fact the caller arms follows into DOM focus then. An
+    /// expand while already expanded is a no-op.
+    pub fn expand_search(&self) {
+        if self.search_expanded() {
             return;
         }
         let mut ui = self.ui;
-        ui.with_mut(|ui| {
-            ui.search_control.collapsed = collapsed;
-            if !collapsed {
-                // The inline field is back: the panel state is not its own.
-                ui.search_control.panel_open = false;
-            }
-        });
+        ui.with_mut(|ui| ui.search_expanded = true);
     }
 
-    /// Whether the top bar is too narrow for the inline Search field (user
-    /// request 2026-11-19): the key router reads it at `Ctrl+K`, and the
-    /// control paints the icon-and-panel form on it.
+    /// Collapse the top bar's Search control back to its icon (user request
+    /// 2026-11-30): Esc (`close_library_search`), a result activation, and a
+    /// blur while the query is empty land here. A collapse while already
+    /// collapsed is a no-op.
+    pub fn collapse_search(&self) {
+        if !self.search_expanded() {
+            return;
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.search_expanded = false);
+    }
+
+    /// Whether the top bar's Search control is expanded (user request
+    /// 2026-11-30). The control paints the field inline on this fact, and the
+    /// field's mount fact follows it.
     #[must_use]
-    pub fn search_collapsed(&self) -> bool {
-        self.ui.peek().search_control.collapsed
-    }
-
-    /// Open the collapsed Search control's panel (user request 2026-11-19):
-    /// the `Ctrl+K` chord on a collapsed bar, and the icon's press, land
-    /// here. The field the panel paints mounts on the fact, so the keyboard
-    /// arms the next frame. An open while the field paints inline, or while
-    /// the panel is already open, is a no-op — the close's mirror guard, so
-    /// the panel fact names the collapsed form's panel alone.
-    pub fn open_search_panel(&self) {
-        if !self.search_collapsed() || self.search_panel_open() {
-            return;
-        }
-        let mut ui = self.ui;
-        ui.with_mut(|ui| ui.search_control.panel_open = true);
-    }
-
-    /// Close the collapsed Search control's panel (user request 2026-11-19):
-    /// a press outside the panel, Esc, a result activation, and a second
-    /// press on the icon land here. A close while the field paints inline is
-    /// a no-op.
-    pub fn close_search_panel(&self) {
-        if !self.search_panel_open() {
-            return;
-        }
-        let mut ui = self.ui;
-        ui.with_mut(|ui| ui.search_control.panel_open = false);
-    }
-
-    /// Whether the collapsed Search control's panel paints (user request
-    /// 2026-11-19).
-    #[must_use]
-    pub fn search_panel_open(&self) -> bool {
-        self.ui.peek().search_control.panel_open
-    }
-
-    /// Toggle the collapsed Search control's panel (user request 2026-11-19):
-    /// the icon's press.
-    pub fn toggle_search_panel(&self) {
-        if self.search_panel_open() {
-            self.close_search_panel();
-        } else {
-            self.open_search_panel();
-        }
+    pub fn search_expanded(&self) -> bool {
+        self.ui.peek().search_expanded
     }
 
     /// Whether the Narrow arrangement paints the Hero overlay (design D4, D3):
@@ -309,8 +261,8 @@ impl LibraryState {
     /// Reset the state an open leaves behind (design D2 of
     /// `gui-pointer-target-interaction`): the core's default row is not a
     /// pick, so the Narrow arrangement shows the new destination's list and
-    /// paints no overlay Hero, and an open row menu, destination dropdown,
-    /// collapsed Search panel, or neutral header dropdown closes
+    /// paints no overlay Hero, and an open row menu, destination dropdown, or
+    /// neutral header dropdown closes
     /// (gui-collection-dropdown design D7, D8: a destination change closes the
     /// dropdown and clears its filter). The neutral dropdowns' open fact is the
     /// window list map's, so `lists` closes those.

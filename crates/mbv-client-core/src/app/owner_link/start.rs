@@ -41,6 +41,12 @@ const DISPLAY_VARS: [&str; 3] = ["WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY"];
 /// a TUI of the Owner's own build, and that launch builds its own claim.
 const CLAIMED_ENV: [&str; 3] = [PINWIN_PANEL_ENV, PINWIN_SOCKET_ENV, SWAP_TOKEN_ENV];
 
+/// The Wayland socket fd the GUI Client's pinned-window path sets while its
+/// own event loop runs (design D4 of `add-gui-pin-window`). The Owner and
+/// mpv must not inherit it, so the spawn removes it as it removes the
+/// claimed panel variables.
+const WAYLAND_SOCKET_ENV: &str = "WAYLAND_SOCKET";
+
 /// Display variables from `systemctl --user show-environment` output; `None`
 /// unless it names a Wayland or X11 display.
 fn display_env_from(show_environment: &str) -> Option<Vec<(&'static str, String)>> {
@@ -118,6 +124,7 @@ pub(in crate::app) fn spawn_detached(
     for name in CLAIMED_ENV {
         cmd.env_remove(name);
     }
+    cmd.env_remove(WAYLAND_SOCKET_ENV);
     if let Some(display_env) = session_display_env() {
         for name in DISPLAY_VARS {
             cmd.env_remove(name);

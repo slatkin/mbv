@@ -206,6 +206,17 @@ fn activation_key(
         }
         return Some(KeyOutcome::Handled);
     }
+    // Shift+Enter steps a focused stepper by ten. Every other Shift+Enter
+    // falls through to the core, as it did before steppers.
+    if key.key == "Enter"
+        && shift_only(key)
+        && ui.pane == SettingsPane::Content
+        && let Some(entry @ SettingsEntry::Stepper { .. }) =
+            focused_settings_entry(&settings.content, ui)
+    {
+        state.activate_settings_entry_shifted(&entry, true);
+        return Some(KeyOutcome::Handled);
+    }
     if key.key == " "
         && bare(key)
         && let Some(entry) = space_entry(ui, settings)
@@ -238,6 +249,11 @@ fn space_entry(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> Option<Sett
     }
     let entry = focused_settings_entry(&settings.content, ui)?;
     space_activates(Some(&entry)).then_some(entry)
+}
+
+/// Whether a key carries Shift and no other modifier.
+fn shift_only(key: &DomKey) -> bool {
+    key.modifiers.shift_key && !key.modifiers.ctrl_key && !key.meta_key && !key.modifiers.alt_key
 }
 
 /// Tab and Shift+Tab switch panes; a Tab with any modifier is not the

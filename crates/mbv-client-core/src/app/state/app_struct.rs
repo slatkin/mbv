@@ -448,6 +448,11 @@ pub struct App {
     /// a remote session.
     pub(in crate::app) direct_remote_session_id: Option<String>,
     pub(in crate::app) suspended_local: Option<SuspendedLocalSession>,
+    /// How many Owner connections this Client has opened to its local Owner
+    /// (`DaemonEndpoint::Local`). A pinned-window fact lives with one connection
+    /// on the Owner, so a Client that re-attaches re-reports it (`gui-pin-window`
+    /// D12); the count moves at every such connect.
+    pub(in crate::app) local_owner_connections: u64,
     /// The library route currently driving playback, if any (#223):
     /// `Some(name)` holds the lowercased library name whose configured
     /// daemon is the active player target. `None` means local playback,
@@ -667,6 +672,10 @@ pub struct App {
     /// is set, `x` and F2 Panel steps are ignored (design D4/D6/D7).
     pub(in crate::app) pinned_request_pending:
         Option<crate::app::state::pinned_request::PinnedRequestPending>,
+    /// Counts each accepted user play tail (`collapse_pinned_view_after_play`),
+    /// expanded or not. The websocket Play handler never moves it. Never
+    /// persisted (design D7 of `add-gui-pin-window`).
+    pub(in crate::app) user_play_epoch: u64,
     /// The configured `Accent color` when it lay outside the row's fixed
     /// palette, held while Settings is open so cycling can return to it
     /// (issue #875). Cleared each time Settings mounts; never persisted.

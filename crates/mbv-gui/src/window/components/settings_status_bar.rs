@@ -26,6 +26,12 @@ const HINTS: &[(&str, &str)] = &[
     ("esc", "back"),
 ];
 
+/// A Mini screen's keys (the narrow window, 400 px when pinned): the five
+/// wide keys do not fit beside the section name, and the band clips its hint
+/// run at the trailing edge, which cut the back hint. Mini keeps the cursor
+/// move, the pane switch (Mini shows one pane at a time), and the back key.
+const MINI_HINTS: &[(&str, &str)] = &[("↑↓", "move"), ("tab", "pane"), ("esc", "back")];
+
 /// The props of the status line (the `SettingsStatusBar` props, in
 /// order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -34,6 +40,8 @@ pub struct SettingsStatusBarProps {
     pub status: GuiStatusBar,
     /// The shown section's sidebar label.
     pub section: String,
+    /// Whether the screen is Mini, which paints the narrow key set.
+    pub mini: bool,
 }
 
 /// The one status line.
@@ -51,7 +59,8 @@ pub fn SettingsStatusBar(props: SettingsStatusBarProps) -> Element {
                 )]),
         )]
     } else {
-        let hints = HINTS
+        let keys = if props.mini { MINI_HINTS } else { HINTS };
+        let hints = keys
             .iter()
             .map(|(key, label)| {
                 BarSlot::Hint(BarHint::new(key, label).attrs(vec![Attribute::new(

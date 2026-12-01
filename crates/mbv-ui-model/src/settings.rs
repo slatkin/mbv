@@ -213,20 +213,12 @@ impl SettingKey {
     pub fn scope(self) -> SettingScope {
         use SettingKey as K;
         match self {
-            // The pinned-panel page: pinwin geometry, gutters, and accent are
-            // terminal-panel state the GUI window does not paint.
+            // The pinned-panel width rows and the navigation entry that opens
+            // the Panel page stay terminal-only: the GUI window paints no
+            // terminal panel width.
             K::Panel
-            | K::PanelSide
             | K::PanelWidth
             | K::PanelWidthExpanded
-            | K::PanelReserve
-            | K::PanelGutterTop
-            | K::PanelGutterBottom
-            | K::PanelGutterLeft
-            | K::PanelGutterRight
-            | K::PanelAccent
-            | K::PanelAccentColor
-            | K::PanelAccentWidth
             | K::ImageProtocol
             | K::MouseSupport => SettingScope::TuiOnly,
             // No Client acts on it: the row sets a flag nothing reads. A
@@ -259,7 +251,16 @@ impl SettingKey {
             | K::SubtitleLanguage
             | K::AudioLanguage
             | K::ManageFeeds
-            | K::ResetUiState => SettingScope::AllClients,
+            | K::ResetUiState
+            | K::PanelSide
+            | K::PanelReserve
+            | K::PanelGutterTop
+            | K::PanelGutterBottom
+            | K::PanelGutterLeft
+            | K::PanelGutterRight
+            | K::PanelAccent
+            | K::PanelAccentColor
+            | K::PanelAccentWidth => SettingScope::AllClients,
         }
     }
 }

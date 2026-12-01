@@ -4,14 +4,22 @@
 //! until the screen closes, and the three commands that edit an F2 row —
 //! `activate`, `applyChoices`, and `assignRoute`.
 
+use mbv_config::PanelConfig;
 use mbv_ui_model::context_menu::MultiSelectKind;
-use mbv_ui_model::settings::{SettingKey, SettingScope};
+use mbv_ui_model::settings::{PANEL_SETTING_KEYS, SettingKey, SettingScope};
 
 use super::projection::{
     GuiSettingsChoiceProjection, GuiSettingsRouteDeviceProjection, gui_settings_values,
 };
 use super::{GuiSettingsRouteProjection, GuiSettingsSection};
 use crate::gui_core::GuiCore;
+
+/// Whether `setting` is a Panel row the GUI window may change: a
+/// `PANEL_SETTING_KEYS` row whose scope is `AllClients`. The width rows are
+/// `TuiOnly`, so they stay out even though they sit in that list.
+pub(crate) fn is_gui_panel_row(setting: SettingKey) -> bool {
+    PANEL_SETTING_KEYS.contains(&setting) && setting.scope() == SettingScope::AllClients
+}
 
 impl GuiCore {
     /// Start the open section's load (design D9): the section's data lands in
@@ -52,6 +60,7 @@ impl GuiCore {
             }
             GuiSettingsSection::Services
             | GuiSettingsSection::Display
+            | GuiSettingsSection::Panel
             | GuiSettingsSection::Session
             | GuiSettingsSection::Queue
             | GuiSettingsSection::Mpv
@@ -104,6 +113,39 @@ impl GuiCore {
             return;
         }
         self.app.handle_settings_activate(setting);
+    }
+
+    /// The `panelStep` arm (`add-gui-pin-window` design D9): step one Panel
+    /// row through `App::apply_panel_setting`. Only an all-clients Panel row
+    /// steps here; the terminal width rows stay with the TUI, and a stale or
+    /// out-of-scope name changes nothing.
+    pub(super) fn apply_gui_settings_panel_step(&mut self, setting: SettingKey, delta: i32) {
+        if !is_gui_panel_row(setting) {
+            Self::log_ignored_gui_settings_command(
+                "panelStep",
+                format_args!("`{}` is not a GUI Panel setting", setting.name()),
+            );
+            return;
+        }
+        self.app.apply_panel_setting(setting, delta);
+    }
+
+    /// The `panelSet` arm (`add-gui-pin-window` design D9 step 4): save the
+    /// candidate layout the pinned host accepted through `App::set_panel_config`.
+    /// The same row guard as `panelStep` applies.
+    pub(super) fn apply_gui_settings_panel_set(
+        &mut self,
+        setting: SettingKey,
+        config: PanelConfig,
+    ) {
+        if !is_gui_panel_row(setting) {
+            Self::log_ignored_gui_settings_command(
+                "panelSet",
+                format_args!("`{}` is not a GUI Panel setting", setting.name()),
+            );
+            return;
+        }
+        self.app.set_panel_config(setting, config);
     }
 
     /// Row 9.2's `setValue` arm (design D5, design D13): pick one value for a

@@ -232,7 +232,7 @@
         },
         "swap_token": {
           "default": null,
-          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a Pin swap. `None` for every Client the user started.",
+          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a window launch (Open, or the Tray's Pin with no GUI window). `None`\nfor every Client the user started.",
           "type": [
             "string",
             "null"
@@ -1416,12 +1416,12 @@
         },
         {
           "const": "SwapPrepare",
-          "description": "The Owner asks this Client to prepare for a Pin swap: save the launch\nsnapshot now and answer `CtrlCmd::SwapPrepared` (tray-pin-swap design\nD2). Sent only to a Client that advertised `pin-swap`.",
+          "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
           "type": "string"
         },
         {
           "const": "SwapQuit",
-          "description": "The Owner tells this Client to exit now as swapped out: skip the\nlaunch-state save and the coordinated shutdown request (tray-pin-swap\ndesign D2/D6). Sent only to a Client that advertised `pin-swap`.",
+          "description": "Retired, as `SwapPrepare`.",
           "type": "string"
         },
         {
@@ -1473,6 +1473,32 @@
           },
           "required": [
             "NamedQueue"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "TogglePinnedWindow",
+          "description": "The Owner asks this Client to show or hide its pinned window, forwarded\nfrom `CtrlEvent::TogglePinnedWindow`. It is the neutral Client fact the\nClient core drains, not a playback observation (add-gui-pin-window D12).\nSent only to a Client that advertised `pinned-window`.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client to pin (`true`) or unpin (`false`) its window,\nforwarded from `CtrlEvent::SetPinnedWindow` (add-gui-pin-window D13). Like\nthe toggle, it is a neutral Client fact; only a `pinned-window` Client\nreceives it.",
+          "properties": {
+            "SetPinnedWindow": {
+              "properties": {
+                "pinned": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "pinned"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetPinnedWindow"
           ],
           "type": "object"
         }
@@ -2265,12 +2291,12 @@
     },
     {
       "const": "SwapPrepare",
-      "description": "Owner to the Pin-swap target: save launch state now, then acknowledge\nwith `CtrlCmd::SwapPrepared`.",
+      "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
       "type": "string"
     },
     {
       "const": "SwapQuit",
-      "description": "Owner to the replaced Pin-swap target: exit now as swapped out.",
+      "description": "Retired, as `SwapPrepare`.",
       "type": "string"
     },
     {
@@ -2373,6 +2399,32 @@
       },
       "required": [
         "PlaybackOutput"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "TogglePinnedWindow",
+      "description": "The Owner asks a Client whose window reported `pinned` to toggle it:\nhide it when shown, show it when hidden. Sent only to peers that\nadvertised `pinned-window` and reported pinned. Additive — no\nprotocol-version bump.",
+      "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner asks a Client whose window reported `pinned-window` to pin\n(`pinned: true`) or unpin (`pinned: false`) its window: the same re-dock\na header Pin or Unpin press makes. The Tray's Pin and Unpin send it\n(add-gui-pin-window D13). A request the window already satisfies does\nnothing. Sent only to peers that advertised `pinned-window`. Additive —\nno protocol-version bump.",
+      "properties": {
+        "SetPinnedWindow": {
+          "properties": {
+            "pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pinned"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SetPinnedWindow"
       ],
       "type": "object"
     },

@@ -102,7 +102,7 @@ The Full view SHALL first open at the Queue column width plus the Wide arrangeme
 
 ### Requirement: The header moves between the views
 
-In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view. The Playlists icon SHALL follow the same rule: in the Full view, a press while the Playlists screen shows SHALL close the screen and return to the Queue view. When the Playlists screen opens in the Queue view by any other route, the window SHALL open the Full view.
+In a pinned window, a press on a destination tab, the Home icon, or the Playlists icon in the Queue view SHALL open the Full view with that destination active. In the Full view, a press on the active destination's own control SHALL return to the Queue view. A press on another destination in the Full view SHALL make it active and keep the Full view.
 
 #### Scenario: A tab opens the Full view
 
@@ -115,19 +115,6 @@ In a pinned window, a press on a destination tab, the Home icon, or the Playlist
 - **GIVEN** the pinned window shows the Full view with Shows active
 - **WHEN** the user presses the Shows tab
 - **THEN** the window returns to the Queue view
-
-#### Scenario: The Playlists icon opens the Full view
-
-- **GIVEN** the pinned window shows the Queue view
-- **WHEN** the user presses the Playlists icon
-- **THEN** the window grows to the Full view with the Playlists screen in the Library column
-- **AND** the Queue column keeps the Queue panel
-
-#### Scenario: The Playlists icon returns to the Queue view
-
-- **GIVEN** the pinned window shows the Full view with the Playlists screen
-- **WHEN** the user presses the Playlists icon
-- **THEN** the Playlists screen closes and the window returns to the Queue view
 
 #### Scenario: Another tab keeps the Full view
 
@@ -275,18 +262,110 @@ While the window is pinned, a change to Side, Reserve space, or a gutter SHALL a
 - **WHEN** the user turns the accent off
 - **THEN** the value is saved, the window does not change, and a neutral toast says it applies at the next pin
 
-### Requirement: The pinned GUI is separate from the TUI pinned panel
+### Requirement: The pinned GUI window supersedes the TUI pin for the Tray
 
-The pinned GUI window SHALL NOT count as a pinned Client for the Owner process. The Tray's Pin swap item, a Tray left click, and `mbv-tui --toggle` SHALL NOT act on it. The GUI SHALL need no `pinwin` program at run time.
+The pinned GUI window SHALL be the pin the Tray manages. The Tray's Pin and Unpin item SHALL pin and unpin the GUI window: while a pinned GUI window is attached, the menu shows **Unpin** and choosing it unpins that window; while a GUI window is attached unpinned, the menu shows **Pin** and choosing it pins that window. The Tray SHALL NOT launch `mbv-tui` for a GUI window, in either direction. With no GUI window attached and no pinned TUI panel attached, **Pin** SHALL start the GUI window already pinned. A pinned TUI panel that is attached on its own keeps its existing **Unpin** swap back to a terminal (pin-swap "Unpin replaces the pinned Client with a terminal Client"). The Tray's left click and `mbv --toggle` act on the pinned window as "The pinned window hides and shows" states. The GUI SHALL need no `pinwin` program at run time.
 
-#### Scenario: Tray with only a pinned GUI attached
+#### Scenario: Tray Unpin with a pinned GUI attached
 
-- **GIVEN** only a pinned GUI window is attached to the Owner process
+- **GIVEN** a pinned GUI window is attached to the Owner process
 - **WHEN** the user opens the Tray menu
-- **THEN** the menu shows Pin, and choosing it starts `mbv-tui --pin` and ends no Client
+- **THEN** the menu shows **Unpin** and no **Pin** item
+- **WHEN** the user chooses **Unpin**
+- **THEN** the window opens as a normal window, stays attached to the same Owner connection, and no `mbv-tui` process starts
+
+#### Scenario: Tray Pin with an unpinned GUI attached
+
+- **GIVEN** a GUI window is attached to the Owner process and is not pinned
+- **WHEN** the user chooses **Pin** in the Tray menu
+- **THEN** the same window docks at the `[panel] side` edge, and no `mbv-tui` process starts
+
+#### Scenario: Tray Pin with no GUI window attached
+
+- **GIVEN** no GUI window is attached and no pinned TUI panel is attached
+- **WHEN** the user chooses **Pin** in the Tray menu
+- **THEN** the Owner process starts a GUI window that opens pinned, and no `mbv-tui` process starts
+
+#### Scenario: A pinned GUI window that reports pinned shows Unpin
+
+- **GIVEN** a GUI window attached over the local transport reports that it is pinned
+- **WHEN** the menu opens
+- **THEN** the menu shows **Unpin**, the same as for a pinned TUI panel
+
+#### Scenario: mbv-tui --toggle with only a pinned GUI
+
+- **GIVEN** only a pinned GUI window is open and no pinwin panel named `mbv` runs
+- **WHEN** the user runs `mbv-tui --toggle`
+- **THEN** the GUI window does not change, and the command reports pinwin's reason and exits with status 1
 
 #### Scenario: No pinwin program installed
 
 - **GIVEN** the `pinwin` program is not installed
 - **WHEN** the user pins the GUI window on a compositor with layer-shell
 - **THEN** the window docks
+
+### Requirement: The pinned window hides and shows
+
+The `mbv` program SHALL accept `--toggle`, which asks the running Owner process to hide the newest pinned surface if it is shown, or to show it if it is hidden, and exits with status 0. The newest pinned surface SHALL be the most recently attached Client that has a pinned GUI window or a TUI pinned panel. `mbv --toggle` SHALL NOT start the Owner process, a window, or a panel. When no Owner process runs or no pinned surface is open, it SHALL report the reason (stderr on a terminal, otherwise a desktop notification) and exit with status 1. A Tray left click SHALL ask for the same toggle, and a failed request from the Tray SHALL do nothing.
+
+#### Scenario: Hide from a compositor key
+
+- **GIVEN** the GUI window is pinned and shown in the Queue view with `[panel] reserve` on
+- **WHEN** the user presses a compositor key bound to `mbv --toggle`
+- **THEN** the window hides, the tiled windows take back the reserved strip, playback continues, and the process exits with status 0
+
+#### Scenario: The key toggles a TUI pinned panel
+
+- **GIVEN** the newest pinned surface is a TUI pinned panel
+- **WHEN** the user runs `mbv --toggle`
+- **THEN** the TUI pinned panel hides or shows as it does for `mbv-tui --toggle`
+
+#### Scenario: Unpinned window
+
+- **GIVEN** the GUI window is open but not pinned, and no TUI pinned panel runs
+- **WHEN** the user runs `mbv --toggle` in a terminal
+- **THEN** one line says that no pinned mbv window is open, the window does not change, and the process exits with status 1
+
+#### Scenario: Nothing running from a key
+
+- **GIVEN** no Owner process runs
+- **WHEN** a compositor key runs `mbv --toggle`
+- **THEN** a desktop notification gives the reason, and no Owner process, window, or panel starts
+
+#### Scenario: Toggle from the Tray
+
+- **GIVEN** a pinned GUI window is the newest pinned surface
+- **WHEN** the user left-clicks the Tray icon
+- **THEN** the window hides or shows as it does for `mbv --toggle`
+
+### Requirement: A hidden pinned window keeps its state
+
+A hide SHALL release the reserved strip and give up the keyboard. Playback SHALL continue. A show SHALL map the window again in the Queue view at the Queue view's width, give the reserved strip back, and take the keyboard. Hiding and showing SHALL keep the window state as Pin and Unpin keep it. The hidden state SHALL NOT be saved: a Pin, an Unpin, and a pinned start SHALL show the window.
+
+#### Scenario: Show from a compositor key
+
+- **GIVEN** the pinned GUI window is hidden
+- **WHEN** the user presses the same key
+- **THEN** the window shows in the Queue view at the same width, with its state as it was, and takes the keyboard
+
+#### Scenario: Hide from the Full view
+
+- **GIVEN** the pinned GUI window is shown in the Full view
+- **WHEN** the user hides it and then shows it
+- **THEN** the window shows in the Queue view
+
+#### Scenario: A pinned start shows the window
+
+- **GIVEN** the GUI window was hidden when the GUI exited while pinned
+- **WHEN** the GUI starts again
+- **THEN** the window opens pinned and shown
+
+### Requirement: A pinned window can be closed
+
+A pinned window SHALL show a Close control beside the Pin and Unpin control. A press SHALL close the window and quit the GUI, as the window's own close does. An unpinned window SHALL show no Close control, because the compositor provides one.
+
+#### Scenario: Close a pinned window
+
+- **GIVEN** the GUI window is pinned
+- **WHEN** the user presses the Close control
+- **THEN** the window closes and the GUI quits

@@ -385,13 +385,10 @@ pub enum PlayerEvent {
     /// mirror to become stale. The detail describes what was detected. The UI
     /// shows this as a warning toast.
     QueueDesynced(String),
-    /// The Owner asks this Client to prepare for a Pin swap: save the launch
-    /// snapshot now and answer `CtrlCmd::SwapPrepared` (tray-pin-swap design
-    /// D2). Sent only to a Client that advertised `pin-swap`.
+    /// Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire
+    /// name stays decodable until the protocol version bump.
     SwapPrepare,
-    /// The Owner tells this Client to exit now as swapped out: skip the
-    /// launch-state save and the coordinated shutdown request (tray-pin-swap
-    /// design D2/D6). Sent only to a Client that advertised `pin-swap`.
+    /// Retired, as `SwapPrepare`.
     SwapQuit,
     /// Emitted by `RemotePlayer` when the daemon sends redacted Audiobookshelf
     /// progress. Dormant: delivered for a future browse-reconciliation
@@ -412,6 +409,18 @@ pub enum PlayerEvent {
     /// Client core adopts it; this enum keeps both shapes on one variant so the
     /// playback dispatch stays one arm.
     NamedQueue(crate::NamedQueueEvent),
+    /// The Owner asks this Client to show or hide its pinned window, forwarded
+    /// from `CtrlEvent::TogglePinnedWindow`. It is the neutral Client fact the
+    /// Client core drains, not a playback observation (add-gui-pin-window D12).
+    /// Sent only to a Client that advertised `pinned-window`.
+    TogglePinnedWindow,
+    /// The Owner asks this Client to pin (`true`) or unpin (`false`) its window,
+    /// forwarded from `CtrlEvent::SetPinnedWindow` (add-gui-pin-window D13). Like
+    /// the toggle, it is a neutral Client fact; only a `pinned-window` Client
+    /// receives it.
+    SetPinnedWindow {
+        pinned: bool,
+    },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

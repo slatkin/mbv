@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="mpv/Emby and Audiobookshelf front-end (git)"
 arch=('x86_64')
 url="https://github.com/slatkin/mbv"
-license=('MIT')
+license=('MIT' 'GPL-3.0-or-later')
 depends=('mpv' 'wayland' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'fontconfig' 'vulkan-icd-loader')
 optdepends=('pinwin>=0.4.1: pinned panel support')
 makedepends=('rust' 'cargo' 'nasm' 'git' 'zig' 'wayland' 'libxkbcommon' 'fontconfig')
@@ -50,6 +50,7 @@ package() {
     install -Dm644 "contrib/mbvd.service" "${pkgdir}/usr/lib/systemd/system/mbvd.service"
     install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/mbv/LICENSE"
     install -Dm644 "LICENSES/MPL-2.0.txt" "${pkgdir}/usr/share/licenses/mbv/LICENSES/MPL-2.0.txt"
+    install -Dm644 "LICENSES/GPL-3.0.txt" "${pkgdir}/usr/share/licenses/mbv/LICENSES/GPL-3.0.txt"
     for notice in crates/mbv-gui/assets/fonts/*-OFL-1.1.txt crates/mbv-gui/assets/vendor/*.txt; do
         install -Dm644 "${notice}" "${pkgdir}/usr/share/licenses/mbv/LICENSES/${notice##*/}"
     done

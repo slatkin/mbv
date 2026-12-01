@@ -88,6 +88,25 @@ fn accent_color_cycle_steps_through_the_palette_then_the_held_custom_colour(
     assert_eq!(stepped.accent_color, expected);
 }
 
+/// The GUI Settings screen lists only `AllClients` rows, so the pinned-panel
+/// placement, gutter, and accent rows declare `AllClients` (design D9). The
+/// width rows and the Panel page entry stay `TuiOnly`; one unaffected key
+/// stands for the rest of the shared set.
+#[rstest]
+#[case::side_is_shared(SettingKey::PanelSide, SettingScope::AllClients)]
+#[case::gutter_is_shared(SettingKey::PanelGutterLeft, SettingScope::AllClients)]
+#[case::accent_color_is_shared(SettingKey::PanelAccentColor, SettingScope::AllClients)]
+#[case::width_stays_tui_only(SettingKey::PanelWidth, SettingScope::TuiOnly)]
+#[case::expanded_width_stays_tui_only(SettingKey::PanelWidthExpanded, SettingScope::TuiOnly)]
+#[case::panel_entry_stays_tui_only(SettingKey::Panel, SettingScope::TuiOnly)]
+#[case::unrelated_key_is_shared(SettingKey::StayAlive, SettingScope::AllClients)]
+fn setting_scope_declares_the_pinned_panel_rows(
+    #[case] key: SettingKey,
+    #[case] expected: SettingScope,
+) {
+    assert_eq!(key.scope(), expected);
+}
+
 /// Panel stepper rows step by their base unit: a width row moves 10 logical
 /// pixels per press and 100 with
 /// Shift, while a gutter row keeps its step of 1 and 10 with Shift.

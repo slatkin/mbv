@@ -430,6 +430,7 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =
         crate::gui_core::test_support::open_launch_destination(&mut app, &saved)

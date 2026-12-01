@@ -20,6 +20,7 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{AttachTargetId, LayoutReport, LayoutSize, RegionTarget};
 use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
+use mbv_gui::gui_core::GuiPinCommand;
 use mbv_gui::sections::SentRevisions;
 use mbv_remote_player::RemotePlayerError;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
@@ -638,6 +639,21 @@ fn the_waiting_state_answers_sync_with_its_state_and_theme() {
     assert!(frames[1].theme.is_some());
     assert!(ShownState::Waiting.matches(state_of(&frames[1]).unwrap()));
     assert_eq!(frames[1], frames[0]);
+}
+
+/// A startup pin fact the window sends before the attach is held by the
+/// campaign rather than dropped (row 12.5 of `add-gui-pin-window`), so the
+/// attached core can apply the actual pinned state.
+#[test]
+fn a_pin_fact_sent_before_the_attach_is_held_for_the_attached_core() {
+    let (harness, tx, rx) = Harness::new();
+    tx.send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
+        .unwrap();
+    let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Exited]);
+    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let outcome = campaign.run();
+    assert!(outcome.is_ok(), "the wait attached: {outcome:?}");
+    assert_eq!(campaign.pinned_fact(), Some(true));
 }
 
 /// The campaign's revisions carry to the attached core (design D4): the

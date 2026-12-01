@@ -7,13 +7,15 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
-use crate::bridge::frame::settings::rows::GuiSettingRow;
+use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::bridge::settings::GuiChoicesKind;
-use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::entries::{StepDirection, entry_id, settings_entries};
 use crate::window::settings::state::{SettingsPane, SettingsState};
 
-use super::{Facts, choice, frame, press, run, settings_commands, toggle_row};
+use super::{
+    Facts, choice, dom_shifted, frame, press, press_key, run, settings_commands, toggle_row,
+};
 
 /// Put the keyboard on the content pane's `index` entry, as the TS
 /// `cursorAt` does.
@@ -53,6 +55,124 @@ fn space_on_a_toggle_sends_activate_with_the_row_key() {
         vec![crate::gui_core::GuiSettingsCommand::Activate {
             setting: mbv_ui_model::settings::SettingKey::from_name("consumeAudio")
                 .expect("the fixture names a declared setting"),
+        }],
+    );
+}
+
+/// A stepper row as the frame carries one (a Panel gutter).
+fn stepper_row(key: &str, label: &str) -> GuiSettingRow {
+    GuiSettingRow {
+        key: key.to_owned(),
+        label: label.to_owned(),
+        kind: GuiSettingRowKind::Stepper,
+        value: "2".to_owned(),
+        flag: None,
+        choices: None,
+        choices_kind: None,
+        values: None,
+    }
+}
+
+/// Contract (design D9): a stepper row lists its minus control, then its plus
+/// control.
+#[test]
+fn a_stepper_row_lists_its_minus_then_its_plus_entry() {
+    let content = GuiSettingsContent::Rows {
+        rows: vec![stepper_row("panelGutterTop", "Top gutter")],
+    };
+    let ids: Vec<String> = settings_entries(&content, &[])
+        .iter()
+        .map(crate::window::settings::state::entry_id_string)
+        .collect();
+    assert_eq!(
+        ids,
+        vec![
+            entry_id::stepper("panelGutterTop", StepDirection::Minus),
+            entry_id::stepper("panelGutterTop", StepDirection::Plus),
+        ]
+    );
+}
+
+/// Contract (design D9): Enter on a stepper's plus sends panelStep by one, and
+/// Shift+Enter on its minus sends it by minus ten.
+#[test]
+fn enter_steps_a_panel_row_by_one_and_shift_enter_by_minus_ten() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let frame = rows_frame(vec![stepper_row("panelGutterTop", "Top gutter")]);
+        // Entries: the minus control, then the plus control.
+        cursor_at(state, GuiSettingsSection::Queue, 1);
+        press(state, facts, "enter", "Enter", &frame);
+        cursor_at(state, GuiSettingsSection::Queue, 0);
+        press_key(state, facts, "shiftEnter", &dom_shifted("Enter"), &frame);
+    });
+    assert_eq!(facts, vec!["enter=Handled", "shiftEnter=Handled"]);
+    assert_eq!(
+        settings_commands(&rx),
+        vec![
+            crate::gui_core::GuiSettingsCommand::PanelStep {
+                setting: mbv_ui_model::settings::SettingKey::from_name("panelGutterTop")
+                    .expect("the fixture names a declared setting"),
+                delta: 1,
+            },
+            crate::gui_core::GuiSettingsCommand::PanelStep {
+                setting: mbv_ui_model::settings::SettingKey::from_name("panelGutterTop")
+                    .expect("the fixture names a declared setting"),
+                delta: -10,
+            },
+        ],
+    );
+}
+
+/// Contract (design D9): a shifted pointer press on a stepper's minus control
+/// moves the cursor onto that control and sends panelStep by minus ten, the
+/// command Shift+Enter on it sends. The headless test calls the store method
+/// the click handler runs, because no test dispatches a click with modifiers.
+#[test]
+fn a_shifted_press_on_a_stepper_minus_moves_the_cursor_and_steps_by_minus_ten() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let content = GuiSettingsContent::Rows {
+            rows: vec![stepper_row("panelGutterTop", "Top gutter")],
+        };
+        let entries = settings_entries(&content, &[]);
+        // The cursor starts on the plus control, so the press must move it.
+        cursor_at(state, GuiSettingsSection::Queue, 1);
+        state.press_settings_entry_shifted(
+            &entries,
+            &entry_id::stepper("panelGutterTop", StepDirection::Minus),
+            true,
+        );
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", state.ui.peek().content_cursor));
+    });
+    assert_eq!(facts, vec!["cursor=0"]);
+    assert_eq!(
+        settings_commands(&rx),
+        vec![crate::gui_core::GuiSettingsCommand::PanelStep {
+            setting: mbv_ui_model::settings::SettingKey::from_name("panelGutterTop")
+                .expect("the fixture names a declared setting"),
+            delta: -10,
+        }],
+    );
+}
+
+/// Contract (design D9): Space on a GUI Panel toggle sends panelStep by one,
+/// not activate.
+#[test]
+fn space_on_a_panel_toggle_sends_panel_step_not_activate() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let frame = rows_frame(vec![toggle_row("panelReserve", "Reserve", true)]);
+        cursor_at(state, GuiSettingsSection::Queue, 0);
+        press(state, facts, "space", " ", &frame);
+    });
+    assert_eq!(facts, vec!["space=Handled"]);
+    assert_eq!(
+        settings_commands(&rx),
+        vec![crate::gui_core::GuiSettingsCommand::PanelStep {
+            setting: mbv_ui_model::settings::SettingKey::from_name("panelReserve")
+                .expect("the fixture names a declared setting"),
+            delta: 1,
         }],
     );
 }

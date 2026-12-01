@@ -21,9 +21,9 @@ use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
     ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
-    Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Play, Plus, RefreshCcw,
-    RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle, SkipBack,
-    SkipForward, Square, SquarePen, SquarePlay, X, Zap,
+    Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
+    Plus, RefreshCcw, RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings,
+    Shuffle, SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
 };
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
@@ -48,6 +48,10 @@ pub enum ControlGlyph {
     Playlists,
     /// The Library top bar's Settings route, and a Service mark's fallback.
     Settings,
+    /// The header's Pin control, while the window is unpinned.
+    Pin,
+    /// The header's Unpin control, while the window is pinned.
+    PinOff,
     /// A text field's or the Queue filter's magnifier.
     Search,
     /// A queue's rename control.
@@ -166,6 +170,8 @@ impl ControlGlyph {
             Self::Home
             | Self::Playlists
             | Self::Settings
+            | Self::Pin
+            | Self::PinOff
             | Self::Search
             | Self::Rename
             | Self::ChevronStepLeft
@@ -195,6 +201,8 @@ impl ControlGlyph {
             Self::Home => rsx! { House { size, stroke_width: stroke, class } },
             Self::Playlists => rsx! { ListVideo { size, stroke_width: stroke, class } },
             Self::Settings => rsx! { Settings { size, stroke_width: stroke, class } },
+            Self::Pin => rsx! { Pin { size, stroke_width: stroke, class } },
+            Self::PinOff => rsx! { PinOff { size, stroke_width: stroke, class } },
             Self::Search => rsx! { Search { size, stroke_width: stroke, class } },
             Self::Rename => rsx! { SquarePen { size, stroke_width: stroke, class } },
             Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
@@ -223,6 +231,7 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
         GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Panel => rsx! { Pin { size, stroke_width: stroke, class } },
         GuiSettingsSection::Session => rsx! { Clock { size, stroke_width: stroke, class } },
         GuiSettingsSection::Library => rsx! { Library { size, stroke_width: stroke, class } },
         GuiSettingsSection::Queue => rsx! { ListOrdered { size, stroke_width: stroke, class } },

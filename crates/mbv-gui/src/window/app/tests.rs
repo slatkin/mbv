@@ -137,6 +137,8 @@ fn the_ui_reset_effect_settles() {
         collapsed: false,
         queue_folded: false,
         ui_reset_epoch: 1,
+        user_play_epoch: 0,
+        config: mbv_config::PanelConfig::default(),
     });
     assert!(fixture.settles(), "the effect did not settle after a reset");
 }
@@ -149,6 +151,11 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::Art(_) => "art",
         WindowEvent::Timer(_) => "timer",
         WindowEvent::Viewport => "viewport",
+        WindowEvent::FocusLost { .. } => "focus_lost",
+        WindowEvent::PinCommitted { .. } => "pin_committed",
+        WindowEvent::PanelVisibility { .. } => "panel_visibility",
+        WindowEvent::TogglePinnedWindow => "toggle_pinned_window",
+        WindowEvent::SetPinnedWindow { .. } => "set_pinned_window",
     }
 }
 

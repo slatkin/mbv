@@ -37,11 +37,13 @@ enum CommandShape {
     SwapPrepared,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
+    RunOwnerActionTogglePanel,
     UnifiedQueue(UnifiedShape),
     NamedQueue(NamedQueueShape),
     UnifiedAdoptQueue,
     SelectPlaybackOutput(OutputChoice),
     SwitchPlaybackOutput(OutputChoice),
+    ReportPinnedWindow,
 }
 
 impl CommandShape {
@@ -79,7 +81,9 @@ impl CommandShape {
                 | CommandShape::SwapPrepared
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
-                | CommandShape::UnifiedAdoptQueue => shapes.push(shape),
+                | CommandShape::RunOwnerActionTogglePanel
+                | CommandShape::UnifiedAdoptQueue
+                | CommandShape::ReportPinnedWindow => shapes.push(shape),
             }
         }
         shapes
@@ -103,9 +107,11 @@ impl CommandShape {
             CommandShape::SwapPrepared => "SwapPrepared".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
+            CommandShape::RunOwnerActionTogglePanel => "RunOwnerAction.TogglePanel".into(),
             CommandShape::UnifiedQueue(shape) => shape.name().into(),
             CommandShape::NamedQueue(shape) => shape.name().into(),
             CommandShape::UnifiedAdoptQueue => "UnifiedAdoptQueue".into(),
+            CommandShape::ReportPinnedWindow => "ReportPinnedWindow".into(),
             CommandShape::SelectPlaybackOutput(choice) => {
                 format!("SelectPlaybackOutput.{}", choice.name())
             }
@@ -140,8 +146,15 @@ impl CommandShape {
                 CtrlCmd::RunOwnerAction(OwnerAction::SwapPanel)
             }
             CommandShape::RunOwnerActionOpen => CtrlCmd::RunOwnerAction(OwnerAction::Open),
+            CommandShape::RunOwnerActionTogglePanel => {
+                CtrlCmd::RunOwnerAction(OwnerAction::TogglePanel)
+            }
             CommandShape::UnifiedQueue(shape) => shape.build(),
             CommandShape::NamedQueue(shape) => shape.build(),
+            CommandShape::ReportPinnedWindow => CtrlCmd::ReportPinnedWindow {
+                pinned: true,
+                hidden: false,
+            },
             CommandShape::UnifiedAdoptQueue => CtrlCmd::UnifiedAdoptQueue {
                 items: vec![emby_queue_item()],
                 cursor: 1,
@@ -366,6 +379,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::RunOwnerAction(action) => match action {
             OwnerAction::SwapPanel => CommandShape::RunOwnerActionSwapPanel,
             OwnerAction::Open => CommandShape::RunOwnerActionOpen,
+            OwnerAction::TogglePanel => CommandShape::RunOwnerActionTogglePanel,
         },
         CtrlCmd::UnifiedQueueReplace {
             start_position_secs: Some(_),
@@ -395,6 +409,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             CommandShape::UnifiedQueue(UnifiedShape::ApplyProgress)
         }
         CtrlCmd::UnifiedAdoptQueue { .. } => CommandShape::UnifiedAdoptQueue,
+        CtrlCmd::ReportPinnedWindow { .. } => CommandShape::ReportPinnedWindow,
         CtrlCmd::SelectPlaybackOutput(selection) => {
             CommandShape::SelectPlaybackOutput(output_of(selection))
         }

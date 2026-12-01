@@ -168,7 +168,7 @@
         },
         "swap_token": {
           "default": null,
-          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a Pin swap. `None` for every Client the user started.",
+          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a window launch (Open, or the Tray's Pin with no GUI window). `None`\nfor every Client the user started.",
           "type": [
             "string",
             "null"
@@ -666,16 +666,21 @@
       ]
     },
     "OwnerAction": {
-      "description": "An action the Owner process runs on request from the Tray or its one CLI\nflag. Each variant has exactly one `mbv-tui` CLI flag; `cli_flag`, `help`,\n`from_cli_flag`, and `ALL` are the only places a flag string lives.",
+      "description": "An action the Owner process runs on request from the Tray or a CLI flag.\nEach variant has exactly one CLI flag; `cli_flag`, `help`, `from_cli_flag`,\nand `ALL` are the only places a flag string lives. A variant outside `ALL`\nhas its flag owned by another binary (see `TogglePanel`).",
       "oneOf": [
         {
           "const": "swap-panel",
-          "description": "Move the session between the pinned panel and a terminal by replacing\none Client with another; the Owner keeps playing.",
+          "description": "The Tray's Pin and Unpin: unpin an attached pinned GUI window, pin an\nunpinned one, or open a GUI window pinned when none is attached. The\nwire name predates the TUI Pin-swap removal and stays for\ncompatibility; it no longer swaps a Client.",
           "type": "string"
         },
         {
           "const": "open-terminal",
           "description": "Start a fresh GUI Client window attached to this Owner, with no\neffect on any attached Client. The wire name predates the GUI Client\nand stays for compatibility.",
+          "type": "string"
+        },
+        {
+          "const": "toggle-panel",
+          "description": "Show or hide the newest pinned surface. The flag `--toggle` is the GUI\nbinary's. `mbv-tui` keeps its own direct pinwin `--toggle`, so this\nvariant stays out of `ALL` and `from_cli_flag` never returns it.",
           "type": "string"
         }
       ]
@@ -1375,7 +1380,7 @@
     },
     {
       "const": "SwapPrepared",
-      "description": "The Pin-swap target saved its launch state; the Owner may start the\nreplacement Client.",
+      "description": "Retired: no Client sends this since the TUI Pin swap was removed. The\nOwner ignores it. The wire name stays decodable until the protocol version\nbump.",
       "type": "string"
     },
     {
@@ -1949,6 +1954,31 @@
       },
       "required": [
         "SwitchPlaybackOutput"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Report whether this Client's window is pinned and, while pinned,\nwhether its panel is hidden (`hidden` is false when unpinned). Requires\nthe `pinned-window` capability; additive — no protocol-version bump. A\nfact report only: the Owner records it and changes no queue state. The\nOwner reads `hidden` for the Tray's Show/Hide label.",
+      "properties": {
+        "ReportPinnedWindow": {
+          "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
+            "pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pinned",
+            "hidden"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "ReportPinnedWindow"
       ],
       "type": "object"
     },

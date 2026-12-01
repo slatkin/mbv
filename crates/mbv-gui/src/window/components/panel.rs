@@ -26,6 +26,7 @@ mod strip;
 mod style;
 
 pub use divider::{DividerName, DividerSide, PanelDivider, PanelDividerProps};
+pub(crate) use style::{pin_edge_attrs, pin_edge_style};
 
 use dioxus_native::prelude::*;
 
@@ -52,15 +53,25 @@ pub struct PanelProps {
     /// queue footer line paints neither.
     #[props(default)]
     pub library_visible: bool,
+    /// Whether the window is pinned (gui-pin-window design D7 *Rail*). A pinned
+    /// window paints the collapse even with no Library panel beside this one.
+    #[props(default)]
+    pub pinned: bool,
 }
 
-/// The toggles the panel paints: the collapse applies only while the Library
-/// panel shows beside this one (design D10). A queue-only window has nothing to
-/// give the freed width to, so a rail there would leave the rest of the window
-/// blank; the queue fold is the panel's own and passes through.
-fn painted_toggles(toggles: GuiPanelToggles, library_visible: bool) -> GuiPanelToggles {
+/// The toggles the panel paints: the collapse applies while the Library panel
+/// shows beside this one (design D10) or while the window is pinned (design D7
+/// *Rail*). An unpinned queue-only window has nothing to give the freed width
+/// to, so a rail there would leave the rest of the window blank; a pinned
+/// window's width is the rail's own. The queue fold is the panel's own and
+/// passes through.
+fn painted_toggles(
+    toggles: GuiPanelToggles,
+    library_visible: bool,
+    pinned: bool,
+) -> GuiPanelToggles {
     GuiPanelToggles {
-        collapsed: toggles.collapsed && library_visible,
+        collapsed: toggles.collapsed && (library_visible || pinned),
         ..toggles
     }
 }
@@ -74,7 +85,7 @@ pub fn Panel(props: PanelProps) -> Element {
 
     // The state the panel paints: the toggles and the container size (design
     // D10).
-    let toggles = painted_toggles(sections.panel.cloned(), props.library_visible);
+    let toggles = painted_toggles(sections.panel.cloned(), props.library_visible, props.pinned);
     let layout = panel::panel_state(props.container, &toggles);
 
     // The compact strip's next-item title: the core's summary names the
@@ -125,7 +136,10 @@ pub fn Panel(props: PanelProps) -> Element {
                             QueuePanel {}
                         }
                     }
-                    QueueFooter { library_visible: props.library_visible }
+                    QueueFooter {
+                        library_visible: props.library_visible,
+                        pinned: props.pinned,
+                    }
                 }
             }
         }

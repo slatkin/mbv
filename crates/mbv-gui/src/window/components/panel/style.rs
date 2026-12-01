@@ -133,6 +133,37 @@ pub(super) fn divider_style() -> String {
     )
 }
 
+/// The name the pinned window's edge handle carries as its `data-divider`.
+const PIN_EDGE_NAME: &str = "pin-edge";
+
+/// The pinned window's inner-edge handle attributes (`pin/edge_handle.rs`): the
+/// divider's look and its drag look, under the handle's own name.
+pub(crate) fn pin_edge_attrs(dragging: bool) -> Vec<Attribute> {
+    divider_attrs(PIN_EDGE_NAME, dragging)
+}
+
+/// The pinned window's inner-edge handle band: the divider's look, laid absolutely
+/// over the panel row's edge away from the dock, full height and above the
+/// columns. `handle_on_right` places it on the right edge.
+pub(crate) fn pin_edge_style(handle_on_right: bool) -> String {
+    let side = if handle_on_right { "right" } else { "left" };
+    format!(
+        concat!(
+            "position: absolute; ",
+            "top: 0; ",
+            "bottom: 0; ",
+            "{}: 0; ",
+            "width: {}px; ",
+            "z-index: 10; ",
+            "border: 0; ",
+            "padding: 0; ",
+            "background: var(--panel-divider-fill); ",
+            "cursor: var(--panel-divider-cursor); ",
+        ),
+        side, DIVIDER_WIDTH_PX,
+    )
+}
+
 /// The compact strip's still: the artwork's box at the strip's leading edge.
 pub(super) fn still_style() -> &'static str {
     concat!(

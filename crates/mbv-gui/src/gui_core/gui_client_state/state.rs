@@ -46,6 +46,23 @@ pub(crate) struct PanelToggles {
 /// Client's test drives (row 8.1 of `decouple-client-core`): the tick host
 /// adopts the sidecar's state at a step's start and publishes its own back at
 /// the step's end, which needs a copy and not the one value.
+/// The GUI pin facts the core holds (`gui-pin-window` design D10, D12).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HeldPin {
+    /// The last accepted GUI pin state (design D10 of `add-gui-pin-window`):
+    /// held only so the orderly exit saves it in the GUI launch location. It is
+    /// not the Client core's TUI pin state, which the TUI Client owns.
+    pub(crate) pinned: bool,
+    /// Whether the window's panel is hidden, as the window last reported it
+    /// (`gui-pin-window` D12). The core reports it with the pinned fact, so the
+    /// Owner's Tray can read Show or Hide.
+    pub(crate) panel_hidden: bool,
+    /// The local Owner connection count when the pinned fact was last reported
+    /// (`gui-pin-window` D12). A new local connection moves the count, and the
+    /// pinned fact is then re-reported on it.
+    pub(crate) reported_connections: u64,
+}
+
 #[derive(Clone)]
 pub struct GuiClientState {
     /// Whether the GUI player's controls auto-hide while an item plays and
@@ -183,6 +200,8 @@ pub struct GuiClientState {
     pub(crate) settings_screen: Option<GuiSettingsState>,
     /// Whether the GUI's Playlists screen is open.
     pub(crate) playlists_screen_open: bool,
+    /// The GUI pin facts the core holds (`gui-pin-window` D10, D12).
+    pub(crate) pin: HeldPin,
     /// The UI-reset counter the GUI frame carries: the front end resets its
     /// interaction stores when the value changes.
     pub(crate) ui_reset_epoch: u64,
@@ -276,6 +295,7 @@ impl GuiClientState {
             overlay: None,
             settings_screen: None,
             playlists_screen_open: false,
+            pin: HeldPin::default(),
             ui_reset_epoch: 0,
         }
     }

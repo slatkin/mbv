@@ -260,7 +260,7 @@ jobs:
           cp contrib/mbv.desktop "${DIST}/"
           cp assets/icon.svg "${DIST}/icon.svg"
           mkdir -p "${DIST}/LICENSES"
-          cp LICENSES/MPL-2.0.txt crates/mbv-gui/assets/fonts/*-OFL-1.1.txt crates/mbv-gui/assets/vendor/*.txt "${DIST}/LICENSES/"
+          cp LICENSES/MPL-2.0.txt LICENSES/GPL-3.0.txt crates/mbv-gui/assets/fonts/*-OFL-1.1.txt crates/mbv-gui/assets/vendor/*.txt "${DIST}/LICENSES/"
           tar czf "${DIST}-linux-x86_64.tar.gz" "${DIST}"
           echo "TARBALL=${DIST}-linux-x86_64.tar.gz" >> "$GITHUB_ENV"
           echo "PKGVER=${PKGVER}" >> "$GITHUB_ENV"
@@ -284,6 +284,7 @@ jobs:
           dpkg-deb --contents "${MBV_DEB}" | grep -Eq ' \./usr/bin/mbv$'
           dpkg-deb --contents "${MBV_DEB}" | grep -Eq ' \./usr/bin/mbv-tui$'
           dpkg-deb --contents "${MBV_DEB}" | grep -Eq ' \./usr/share/doc/mbv/LICENSES/MPL-2\.0\.txt$'
+          dpkg-deb --contents "${MBV_DEB}" | grep -Eq ' \./usr/share/doc/mbv/LICENSES/GPL-3\.0\.txt$'
           if dpkg-deb --field "${MBVD_DEB}" Depends | grep -Eq '(^|, )(pipewire|libpipewire-0\.3-0)(,|$)'; then
             echo "mbvd must not depend on PipeWire runtime packages"
             exit 1

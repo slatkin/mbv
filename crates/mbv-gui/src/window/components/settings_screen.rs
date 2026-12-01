@@ -52,6 +52,7 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Services => "Sources",
         GuiSettingsSection::Playback => "Playback",
         GuiSettingsSection::Display => "Display",
+        GuiSettingsSection::Panel => "Panel",
         GuiSettingsSection::Session => "Session",
         GuiSettingsSection::Library => "Library",
         GuiSettingsSection::Queue => "Queue",
@@ -71,6 +72,7 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Services => "services",
         GuiSettingsSection::Playback => "playback",
         GuiSettingsSection::Display => "display",
+        GuiSettingsSection::Panel => "panel",
         GuiSettingsSection::Session => "session",
         GuiSettingsSection::Library => "library",
         GuiSettingsSection::Queue => "queue",
@@ -99,11 +101,15 @@ pub(crate) struct SettingsSectionView {
     pub cursor_id: Option<String>,
 }
 
-/// The two-column grid every section pane's cards sit in (design D13, the
-/// canvas's Services grid). The Library pane stacks its own cards in one
-/// column, because it paints the Rows pane first.
-pub(crate) const SETTINGS_PANES_GRID_STYLE: &str =
-    "grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start;";
+/// The grid every section pane's cards sit in (design D13, the canvas's
+/// Services grid). Its columns are the `--settings-panes-columns` token: two
+/// at a wide window, one in a Mini screen (`assets/app.css`). The Library pane
+/// stacks its own cards in one column, because it paints the Rows pane first.
+pub(crate) const SETTINGS_PANES_GRID_STYLE: &str = concat!(
+    "grid-template-columns: var(--settings-panes-columns, repeat(2, minmax(0, 1fr))); ",
+    "gap: 20px; ",
+    "align-items: start;",
+);
 
 /// The prologue every section pane runs (design D13): the two stores it
 /// reads, its shown frame, the press its controls call, and the content
@@ -118,6 +124,9 @@ pub(crate) struct SettingsPaneScaffold {
     /// A control's press: the entry's activation through the section's full
     /// entry list, the same one the keyboard's Enter runs.
     pub onpress: Callback<String>,
+    /// A stepper control's press: the same activation as `onpress`, with the
+    /// Shift state the press was made with.
+    pub onpress_shifted: Callback<(String, bool)>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<String>,
 }
@@ -132,14 +141,20 @@ pub(crate) fn settings_pane() -> Option<SettingsPaneScaffold> {
     let view = settings_section_view(&sections, &settings)?;
     let press_settings = settings.clone();
     let press_entries = view.entries;
+    let shifted_settings = settings.clone();
+    let shifted_entries = press_entries.clone();
     let onpress = Callback::new(move |id: String| {
         press_settings.press_settings_entry(&press_entries, &id);
+    });
+    let onpress_shifted = Callback::new(move |(id, shift): (String, bool)| {
+        shifted_settings.press_settings_entry_shifted(&shifted_entries, &id, shift);
     });
     Some(SettingsPaneScaffold {
         sections,
         settings,
         frame: view.frame,
         onpress,
+        onpress_shifted,
         cursor_id: view.cursor_id,
     })
 }
@@ -232,7 +247,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                     }
                 }
             }
-            SettingsStatusBar { status, section: label }
+            SettingsStatusBar { status, section: label, mini }
         }
     }
 }

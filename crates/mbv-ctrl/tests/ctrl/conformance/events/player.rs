@@ -43,6 +43,8 @@ pub(crate) enum PlayerShape {
     AudiobookshelfBookProgress,
     PlaybackOutput,
     NamedQueue,
+    TogglePinnedWindow,
+    SetPinnedWindow,
 }
 
 impl PlayerShape {
@@ -79,6 +81,8 @@ impl PlayerShape {
             PlayerShape::AudiobookshelfBookProgress => "AudiobookshelfBookProgress",
             PlayerShape::PlaybackOutput => "PlaybackOutput",
             PlayerShape::NamedQueue => "NamedQueue",
+            PlayerShape::TogglePinnedWindow => "TogglePinnedWindow",
+            PlayerShape::SetPinnedWindow => "SetPinnedWindow",
         }
     }
 
@@ -154,6 +158,8 @@ impl PlayerShape {
                 PlayerEvent::AudiobookshelfBookProgress(abs_book_progress_event())
             }
             PlayerShape::PlaybackOutput => PlayerEvent::PlaybackOutput(OutputState::Local),
+            PlayerShape::TogglePinnedWindow => PlayerEvent::TogglePinnedWindow,
+            PlayerShape::SetPinnedWindow => PlayerEvent::SetPinnedWindow { pinned: true },
             PlayerShape::NamedQueue => PlayerEvent::NamedQueue(mbv_ctrl::NamedQueueEvent::List {
                 queues: named_queue_entries(),
                 current: named_queue_id(),
@@ -193,5 +199,7 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::AudiobookshelfBookProgress(_) => PlayerShape::AudiobookshelfBookProgress,
         PlayerEvent::PlaybackOutput(_) => PlayerShape::PlaybackOutput,
         PlayerEvent::NamedQueue(_) => PlayerShape::NamedQueue,
+        PlayerEvent::TogglePinnedWindow => PlayerShape::TogglePinnedWindow,
+        PlayerEvent::SetPinnedWindow { .. } => PlayerShape::SetPinnedWindow,
     }
 }

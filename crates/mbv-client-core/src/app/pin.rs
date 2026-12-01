@@ -112,10 +112,6 @@ pub fn swap_token() -> Option<String> {
     SWAP_TOKEN.get().cloned().flatten()
 }
 
-pub use self::swap::claim_pin_swap_participant;
-pub(in crate::app) use self::swap::pin_swap_hello;
-mod swap;
-
 /// The reserve mode a panel change asks for: the collapsed panel
 /// pushes the tiled windows aside, the expanded one covers them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

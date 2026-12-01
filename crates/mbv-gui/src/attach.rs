@@ -30,6 +30,7 @@ use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{AttachTargetId, RegionTarget};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use crate::core_thread::{CoreInput, QuitSink, SectionSink};
+use crate::gui_core::GuiPinCommand;
 use crate::sections::SentRevisions;
 
 /// The wait between the shutting-down Owner's polls, as the TUI's run waits
@@ -128,6 +129,9 @@ pub struct AttachCampaign<'a> {
     sent: SentRevisions,
     /// The palette the last theme section carried.
     theme_value: Option<GuiTheme>,
+    /// The window's startup pinned fact, when it arrived before the attach
+    /// (row 12.5 of `add-gui-pin-window`). The attached core applies it.
+    pinned_fact: Option<bool>,
 }
 
 impl<'a> AttachCampaign<'a> {
@@ -148,6 +152,7 @@ impl<'a> AttachCampaign<'a> {
             poll_interval: OWNER_WAIT_POLL,
             sent: SentRevisions::default(),
             theme_value: None,
+            pinned_fact: None,
         }
     }
 
@@ -162,6 +167,23 @@ impl<'a> AttachCampaign<'a> {
     #[must_use]
     pub fn sent_revisions(&self) -> SentRevisions {
         self.sent
+    }
+
+    /// The pinned fact the window sent before the attach, if any (row 12.5 of
+    /// `add-gui-pin-window`). The attached core applies it before any queued
+    /// input.
+    #[must_use]
+    pub fn pinned_fact(&self) -> Option<bool> {
+        self.pinned_fact
+    }
+
+    /// Holds a pin fact the window sent before the attach. Only the pinned
+    /// state is kept: the other pin commands need an `App` to act on, so they
+    /// resolve to nothing, as a key does in these states.
+    fn note_pin(&mut self, command: &GuiPinCommand) {
+        if let GuiPinCommand::Pinned(pinned) = command {
+            self.pinned_fact = Some(*pinned);
+        }
     }
 
     /// Runs the campaign to an attached `App` (design D9). The loop is
@@ -264,6 +286,7 @@ impl<'a> AttachCampaign<'a> {
             // request answers `Missing` (design D7), so no responder is left
             // open before the attach.
             Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
+            Ok(CoreInput::Pin(command)) => self.note_pin(&command),
             Ok(
                 CoreInput::Layout(_)
                 | CoreInput::Key { .. }
@@ -325,6 +348,7 @@ impl<'a> AttachCampaign<'a> {
                 // attach. An art request answers `Missing` (design D7), so no
                 // responder is left open before the attach.
                 Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
+                Ok(CoreInput::Pin(command)) => self.note_pin(&command),
                 Ok(
                     CoreInput::Layout(_)
                     | CoreInput::Wake
@@ -390,6 +414,7 @@ impl<'a> AttachCampaign<'a> {
                 // carries no region the campaign resolves. An art request
                 // answers `Missing` (design D7), so no responder is left open.
                 Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
+                Ok(CoreInput::Pin(command)) => self.note_pin(&command),
                 Ok(
                     CoreInput::Layout(_)
                     | CoreInput::Key { .. }
@@ -520,11 +545,6 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
     }
 
     fn attach(&self, program: &Path) -> Result<App, RemotePlayerError> {
-        // The GUI Client takes no part in Pin swap (design D6a of
-        // `decouple-client-core`): it claims that before `attach_owner`, so
-        // its first Owner connection already advertises a plain Hello
-        // (design D9 of `extract-client-core`).
-        mbv_client_core::claim_pin_swap_participant(false);
         attach_owner(
             self.config,
             Some(program),
@@ -534,7 +554,10 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
             // (design D6a).
             ClientCapabilities::empty()
                 .with(ClientCapability::ShownQueueEntries)
-                .with(ClientCapability::TransportChipKeys),
+                .with(ClientCapability::TransportChipKeys)
+                // The pin window reports its pinned state and takes the toggle
+                // (`add-gui-pin-window` design D12).
+                .with(ClientCapability::PinnedWindow),
         )
     }
 

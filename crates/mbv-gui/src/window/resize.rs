@@ -127,6 +127,9 @@ pub fn panel_widths(
 pub struct PanelWidthsStore {
     queue: Signal<Option<f32>>,
     list: Signal<Option<f32>>,
+    /// The Full view's pinned width (design D6), `None` at its default. It is
+    /// read through `pin::state::full_view_width`, which clamps it.
+    full_view: Signal<Option<f32>>,
     /// The `ui_reset_epoch` the window last saw (the `gui-settings-screen`
     /// design's reset counter): the first frame seeds it, and a change resets
     /// the widths.
@@ -139,6 +142,7 @@ impl std::fmt::Debug for PanelWidthsStore {
         f.debug_struct("PanelWidthsStore")
             .field("queue", &self.queue.peek().clone())
             .field("list", &self.list.peek().clone())
+            .field("full_view", &self.full_view.peek().clone())
             .field(
                 "last_ui_reset_epoch",
                 &self.last_ui_reset_epoch.peek().clone(),
@@ -147,18 +151,27 @@ impl std::fmt::Debug for PanelWidthsStore {
     }
 }
 
+/// A width as whole pixels: rounded, never negative, saturating.
+#[must_use]
+pub(crate) fn width_px(width: f32) -> u32 {
+    width.round().max(0.0).to_u32().unwrap_or(u32::MAX)
+}
+
+/// A saved width, in CSS pixels, as the `f32` the window holds.
+#[must_use]
+pub(crate) fn saved_width_px(width: u32) -> f32 {
+    f32_from_f64(f64::from(width))
+}
+
 impl PanelWidthsStore {
     /// The store a start builds (D14): the widths the previous launch saved,
     /// and the writer every later change sends through.
     #[must_use]
     pub fn new(from_launch: GuiPanelWidths, write_widths: WidthsSaver) -> Self {
         Self {
-            queue: Signal::new(
-                from_launch
-                    .queue
-                    .map(|width| f32_from_f64(f64::from(width))),
-            ),
-            list: Signal::new(from_launch.list.map(|width| f32_from_f64(f64::from(width)))),
+            queue: Signal::new(from_launch.queue.map(saved_width_px)),
+            list: Signal::new(from_launch.list.map(saved_width_px)),
+            full_view: Signal::new(from_launch.full_view.map(saved_width_px)),
             last_ui_reset_epoch: Signal::new(None),
             saver: write_widths,
         }
@@ -188,6 +201,32 @@ impl PanelWidthsStore {
         self.save();
     }
 
+    /// The Full view's pinned width the session holds, `None` at its default.
+    #[must_use]
+    pub fn full_view(&self) -> Option<f32> {
+        self.full_view.cloned()
+    }
+
+    /// A drag on the Queue view's pinned edge handle (D8): the width clamps to
+    /// the Queue panel's 400..800 px with no container room, because the
+    /// pinned Queue view has no Library column to leave room for. Saved (D14).
+    pub fn drag_pinned_queue_width(&mut self, width: f32) {
+        self.queue.set(Some(
+            width
+                .round()
+                .clamp(QUEUE_PANEL_WIDTH_PX, QUEUE_PANEL_MAX_WIDTH_PX),
+        ));
+        self.save();
+    }
+
+    /// A drag on the Full view's pinned edge handle (D8): the width is held
+    /// and saved. The clamp to the Queue floor and the host output is applied
+    /// where the width is read (`pin::state::full_view_width`, D6).
+    pub fn drag_full_view_width(&mut self, width: f32) {
+        self.full_view.set(Some(width.round()));
+        self.save();
+    }
+
     /// A double-click on the Queue panel's divider: the canvas width again.
     pub fn reset_queue_width(&mut self) {
         self.queue.set(None);
@@ -206,6 +245,7 @@ impl PanelWidthsStore {
     pub fn reset_panel_widths(&mut self) {
         self.queue.set(None);
         self.list.set(None);
+        self.full_view.set(None);
         self.save();
     }
 
@@ -237,6 +277,7 @@ impl PanelWidthsStore {
         let widths = GuiPanelWidths {
             queue: saved_width(self.queue.cloned()),
             list: saved_width(self.list.cloned()),
+            full_view: saved_width(self.full_view.cloned()),
         };
         (self.saver)(&widths);
     }
@@ -247,7 +288,7 @@ impl PanelWidthsStore {
 /// non-finite outlier saturates at the top rather than storing a wrong small
 /// width.
 fn saved_width(width: Option<f32>) -> Option<u32> {
-    width.map(|width| width.round().max(0.0).to_u32().unwrap_or(u32::MAX))
+    width.map(width_px)
 }
 
 #[cfg(test)]

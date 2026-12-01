@@ -158,6 +158,7 @@ impl App {
             single_panel: false,
             pinned_width: mbv_ui_model::settings::PinnedWidth::default(),
             pinned_request_pending: None,
+            user_play_epoch: 0,
             accent_custom: None,
 
             pending_overlay: None,
@@ -252,6 +253,7 @@ impl App {
             direct_remote_label: None,
             direct_remote_session_id: None,
             suspended_local: None,
+            local_owner_connections: 0,
             active_route: None,
             left_remote_this_run: false,
             library_route_cache: std::collections::HashMap::new(),

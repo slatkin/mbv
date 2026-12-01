@@ -54,6 +54,7 @@ impl From<&GuiSettingsRowProjection> for GuiSettingRow {
 pub enum GuiSettingRowKind {
     Toggle,
     Cycle,
+    Stepper,
     Pick,
     ChoiceList,
     Action,
@@ -65,6 +66,7 @@ impl From<crate::gui_core::GuiSettingsRowKind> for GuiSettingRowKind {
         match kind {
             crate::gui_core::GuiSettingsRowKind::Toggle => Self::Toggle,
             crate::gui_core::GuiSettingsRowKind::Cycle => Self::Cycle,
+            crate::gui_core::GuiSettingsRowKind::Stepper => Self::Stepper,
             crate::gui_core::GuiSettingsRowKind::Pick => Self::Pick,
             crate::gui_core::GuiSettingsRowKind::ChoiceList => Self::ChoiceList,
             crate::gui_core::GuiSettingsRowKind::Action => Self::Action,

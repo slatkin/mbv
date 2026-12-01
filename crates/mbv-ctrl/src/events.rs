@@ -41,11 +41,11 @@ pub enum CtrlEvent {
         reason: ServiceSetupRejection,
     },
 
-    /// Owner to the Pin-swap target: save launch state now, then acknowledge
-    /// with `CtrlCmd::SwapPrepared`.
+    /// Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire
+    /// name stays decodable until the protocol version bump.
     #[serde(rename = "SwapPrepare")]
     SwapPrepare,
-    /// Owner to the replaced Pin-swap target: exit now as swapped out.
+    /// Retired, as `SwapPrepare`.
     #[serde(rename = "SwapQuit")]
     SwapQuit,
 
@@ -84,6 +84,24 @@ pub enum CtrlEvent {
     /// design D3). Slot, position, and pause state stay on
     /// `UnifiedQueueState` and `StatusOnly`.
     PlaybackOutput(OutputState),
+
+    /// The Owner asks a Client whose window reported `pinned` to toggle it:
+    /// hide it when shown, show it when hidden. Sent only to peers that
+    /// advertised `pinned-window` and reported pinned. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "TogglePinnedWindow")]
+    TogglePinnedWindow,
+
+    /// The Owner asks a Client whose window reported `pinned-window` to pin
+    /// (`pinned: true`) or unpin (`pinned: false`) its window: the same re-dock
+    /// a header Pin or Unpin press makes. The Tray's Pin and Unpin send it
+    /// (add-gui-pin-window D13). A request the window already satisfies does
+    /// nothing. Sent only to peers that advertised `pinned-window`. Additive —
+    /// no protocol-version bump.
+    #[serde(rename = "SetPinnedWindow")]
+    SetPinnedWindow {
+        pinned: bool,
+    },
 
     // ── Named queue events (require `named-queues`) ─────────────────────
     /// The local Owner's Named queues in queue order and the current queue.

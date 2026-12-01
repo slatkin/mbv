@@ -23,7 +23,7 @@ running window, that the mouse drives, and that lets the window shrink to its co
   configured width. The Queue view follows the Queue column width (the 72 px rail included).
   The Full view starts at the natural Wide width and remembers the last width the user dragged
   it to.
-- New: the mouse moves between the views. A destination press in the header, the Playlists icon included, opens
+- New: the mouse moves between the views. A destination press in the header opens
   the Full view. A press on the active destination returns to the Queue view. A play from the Library and
   a keyboard focus loss also return to the Queue view. The rail's expand control and the
   footer's collapse control move between the Queue view and the rail. A drag on the window's
@@ -32,6 +32,16 @@ running window, that the mouse drives, and that lets the window shrink to its co
   them while it is off. The Full view always covers them, so a view change moves no tiled
   window.
 - New: the GUI saves at an orderly exit whether it was pinned, and starts pinned the next time.
+- New: the pinned window hides and shows (user request 2026-11-30). `mbv --toggle` asks the
+  running Owner process to hide the newest pinned surface if it is shown, or to show it if it is
+  hidden, so one compositor key works for the pinned GUI window and the TUI pinned panel. A
+  hide releases the reserved strip, and a show restores the window and takes the keyboard. A
+  Tray left click asks for the same toggle. The Tray menu also gets a Show/Hide item that asks
+  for the same toggle (user request 2026-12-01), shown while a pinned surface is attached.
+  The item reads Show while a GUI window reports its panel hidden and Hide while it reports the
+  panel shown; a pinned TUI panel reads Show/Hide. The GUI reports its pinned and hidden state to the Owner
+  process through a new ctrl capability, so the Owner knows the window is there without the
+  GUI taking part in Pin swap.
 - Changed: in a pinned Queue view, the collapse shrinks the window to the rail, and the footer
   shows the collapse control (issue #1066). An unpinned queue-only window keeps today's rule.
 - Changed: in a pinned window, a destination press in Mini opens the Full view and does not
@@ -43,11 +53,23 @@ running window, that the mouse drives, and that lets the window shrink to its co
   distributed as a GPL-3.0-or-later combined work. The mbv source stays MIT. The packages ship
   the GPL text.
 - Prerequisite, outside this repository: pinwin publishes an `embed` library feature in a
-  `v0.5.0` tag. That is a pinwin OpenSpec change that only the user authorizes in that
-  repository. This change states the API it needs in `design.md`.
-- Not changed: the TUI pinned panel, `mbv-tui --pin`, `--toggle`, the Pin swap, and the Tray.
-  The GUI never advertises `pinned-surface`, takes no part in Pin swap, and a Tray left click
-  does not hide or show the GUI window.
+  `v0.5.0` tag, and the embed hide, show, and toggle calls in a `v0.5.1` tag. Each is a pinwin
+  OpenSpec change that only the user authorizes in that repository (both are authorized). This
+  change states the API it needs in `design.md`.
+- Changed: the Tray's Pin and Unpin pin and unpin the GUI window, which supersedes the TUI pin
+  for the Tray (user report 2026-12-01: Pin with only a pinned GUI attached launched `mbv-tui
+  --pin`, which is wrong). Pin pins an unpinned GUI window, Unpin unpins a pinned one, and with
+  no GUI window Pin opens a GUI window that starts pinned. The Tray never launches `mbv-tui` for
+  a GUI window. The Owner sends the request as `CtrlEvent::SetPinnedWindow` (design D13).
+- Not changed: the TUI pinned panel, `mbv-tui --pin`, and `mbv-tui --toggle`. The Unpin of a
+  pinned TUI panel still swaps it back to a terminal (pin-swap "Unpin replaces the pinned Client
+  with a terminal Client"). The Tray left click changes only in its target: it toggles the
+  newest pinned surface, which can be a pinned GUI window.
+
+- Removed: the TUI Pin swap. The Tray's Pin and Unpin act on the GUI window only. The Owner no
+  longer replaces a TUI Client with a terminal `mbv-tui`, so the `pin-swap` Unpin and its
+  `SwapPrepare` and `SwapQuit` handshake are gone. The `[panel] terminal` config key is removed,
+  since only that Unpin read it. Open and the GUI launch for Pin keep the 10 s launch deadline.
 
 ## Capabilities
 
@@ -66,6 +88,8 @@ running window, that the mouse drives, and that lets the window shrink to its co
 - `gui-settings-screen`: "Settings with no effect on the GUI are hidden" shows the Panel
   settings that apply to a pinned GUI window. "The sidebar lists the sections in a fixed order"
   adds the Panel section.
+- `pinned-launch`: "Panel toggle" sends the Tray's left click to the newest pinned surface,
+  which can be a pinned GUI window.
 
 ## Impact
 
@@ -78,6 +102,12 @@ running window, that the mouse drives, and that lets the window shrink to its co
   `WAYLAND_SOCKET` removal on the Owner spawn.
 - `crates/mbv-ui-model`: the `SettingScope` of the Panel keys.
 - `crates/mbv-config`: `GuiLaunchState.pinned` and `GuiPanelWidths.full_view`.
+- `crates/mbv-ctrl`: the `toggle-panel` Owner action, the `pinned-window` capability, the
+  `ReportPinnedWindow` command, and the `TogglePinnedWindow` event.
+- `crates/mbv-daemon`: the per-Client pinned-window fact and one toggle resolver for the Owner
+  action and the Tray's `TogglePanel`.
+- `crates/mbv-client-core`: the pinned-window report and the toggle request as neutral Client
+  facts; the GUI's `mbv --toggle` runs through the existing local Owner-action client path.
 - Packaging: `LICENSES/GPL-3.0.txt`, `PKGBUILD`, `PKGBUILD-git`, the `.deb` assets in
   `crates/mbv-tui/Cargo.toml`, the release tarball step and its check in
   `.github/workflows/build.yml`, and the `Makefile` install.

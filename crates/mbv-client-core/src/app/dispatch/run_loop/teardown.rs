@@ -7,9 +7,8 @@ use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Save the launch snapshot the shell supplied — at teardown or for a
-/// `SwapPrepare` (tray-pin-swap design D6). The failure is logged and never
-/// blocks the swap: the shell answers `SwapPrepared` either way.
+/// Save the launch snapshot the shell supplied at teardown. The failure is
+/// logged and never blocks the exit.
 pub fn save_launch_state(launch_state: &mbv_config::TuiLaunchState) {
     if let Err(error) = mbv_config::save_tui_launch_state(launch_state) {
         tracing::warn!(name: "launch_state.save.failed", target: "launch_state", error = %error, "TUI launch state save failed");
@@ -55,12 +54,9 @@ impl App {
     /// lifetime policy applies — a coordinated shutdown request to this
     /// machine's local daemon when Stay Alive is off, read at this boundary.
     ///
-    /// The quit timeout is this `App`'s configured `quit_timeout_secs`.
-    /// `swapped_out` is the caller's exit kind: the TUI shell decides it at
-    /// its exit boundary (a Pin swap replaced the TUI) and saves the launch
-    /// snapshot the snapshot itself owns (tray-pin-swap design D6); a Client
-    /// with no shell and no terminal — the GUI Client — passes `false` and
-    /// saves no launch snapshot. A failed shutdown request sets the
+    /// The quit timeout is this `App`'s configured `quit_timeout_secs`. The
+    /// TUI shell saves its launch snapshot before this call. A failed shutdown
+    /// request sets the
     /// post-terminal message the TUI prints after its terminal is restored; a
     /// terminal-less Client drops it with the `App`, and the
     /// `daemon_shutdown` warnings carry the failure.
@@ -70,15 +66,13 @@ impl App {
     /// Panics while reading the quit timeout when the configuration lock is
     /// poisoned: a writer panicked holding it, and the cached configuration
     /// cannot be trusted.
-    pub fn teardown(&mut self, quit_timeout: Duration, swapped_out: bool) {
-        self.teardown_inner(quit_timeout, swapped_out);
+    pub fn teardown(&mut self, quit_timeout: Duration) {
+        self.teardown_inner(quit_timeout);
     }
 
     /// The exit teardown of a Client with no shell and no terminal — the GUI
-    /// Client — at its own exit boundary: this `App`'s configured quit
-    /// timeout applies and no exit kind is its own (it never swaps out and
-    /// saves no launch snapshot). The TUI shell passes its own kind to
-    /// [`App::teardown`] instead.
+    /// Client — at its own exit boundary: this `App`'s configured quit timeout
+    /// applies. It saves no launch snapshot.
     ///
     /// # Panics
     ///
@@ -87,7 +81,7 @@ impl App {
     /// cannot be trusted.
     pub fn client_exit_teardown(&mut self) {
         let quit_timeout = Duration::from_secs(self.config.lock().unwrap().quit_timeout_secs);
-        self.teardown_inner(quit_timeout, false);
+        self.teardown_inner(quit_timeout);
     }
 
     /// The orderly-exit message the Client reports at its exit boundary —
@@ -100,7 +94,7 @@ impl App {
         self.pending_exit_message.as_deref()
     }
 
-    pub(in crate::app) fn teardown_inner(&mut self, quit_timeout: Duration, swapped_out: bool) {
+    pub(in crate::app) fn teardown_inner(&mut self, quit_timeout: Duration) {
         // Stop the visualizer before requesting daemon shutdown so its worker
         // can exit concurrently with the remote request.
         let visualizer_handle = self.visualizer.take().and_then(|mut worker| {
@@ -135,8 +129,8 @@ impl App {
             let config = self.config.lock().unwrap();
             config.stay_alive
         };
-        let should_request_shutdown = !swapped_out && !stay_alive;
-        tracing::info!(name: "daemon_shutdown.teardown.evaluated", target: "daemon_shutdown", stay_alive, should_request_shutdown, swapped_out, "daemon shutdown policy evaluated");
+        let should_request_shutdown = !stay_alive;
+        tracing::info!(name: "daemon_shutdown.teardown.evaluated", target: "daemon_shutdown", stay_alive, should_request_shutdown, "daemon shutdown policy evaluated");
         self.flush_settings_save();
         let shutdown_response =
             self.request_teardown_shutdown(quit_timeout, should_request_shutdown);
@@ -334,7 +328,7 @@ mod tests {
         ));
         app.active_route = Some("music".to_string());
 
-        app.teardown(Duration::ZERO, false);
+        app.teardown(Duration::ZERO);
 
         assert!(
             app.pending_exit_message

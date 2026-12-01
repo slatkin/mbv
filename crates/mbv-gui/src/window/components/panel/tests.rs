@@ -51,6 +51,8 @@ fn collapsed(queue_folded: bool) -> GuiPanelToggles {
         collapsed: true,
         queue_folded,
         ui_reset_epoch: 0,
+        user_play_epoch: 0,
+        config: mbv_config::PanelConfig::default(),
     }
 }
 
@@ -158,21 +160,40 @@ fn built(side: DividerSide) -> Fixture {
     fixture
 }
 
-/// Contract (task 13.24, design D10): the collapse toggle paints the rail only
-/// while the Library panel shows beside the queue, so a queue-only window keeps
-/// the expanded artboard; the queue fold is untouched and still folds the queue.
+/// Contract (task 13.24, design D10): on an unpinned window the collapse toggle
+/// paints the rail only while the Library panel shows beside the queue, so an
+/// unpinned queue-only window keeps the expanded artboard; the queue fold is
+/// untouched and still folds the queue.
 #[rstest::rstest]
-#[case::a_queue_only_window_keeps_the_expanded_artboard(false, false, GuiPanelState::Expanded)]
+#[case::an_unpinned_queue_only_window_keeps_the_expanded_artboard(
+    false,
+    false,
+    GuiPanelState::Expanded
+)]
 #[case::a_collapsed_panel_beside_the_library_paints_the_rail(true, false, GuiPanelState::Rail)]
-#[case::a_queue_only_window_still_folds_its_queue(false, true, GuiPanelState::ExpandedWithoutQueue)]
-fn the_collapse_toggle_applies_only_beside_the_library(
+#[case::an_unpinned_queue_only_window_still_folds_its_queue(
+    false,
+    true,
+    GuiPanelState::ExpandedWithoutQueue
+)]
+fn the_collapse_toggle_of_an_unpinned_window_applies_only_beside_the_library(
     #[case] library_visible: bool,
     #[case] queue_folded: bool,
     #[case] expected: GuiPanelState,
 ) {
-    let toggles = painted_toggles(collapsed(queue_folded), library_visible);
+    let toggles = painted_toggles(collapsed(queue_folded), library_visible, false);
 
     assert_eq!(panel_state(TALL, &toggles), expected);
+}
+
+/// Contract (gui-pin-window design D7 *Rail*): a pinned queue-only window paints
+/// the collapsed rail, because its collapse control sits in the queue footer
+/// whether or not the Library panel shows.
+#[test]
+fn a_collapsed_pinned_queue_only_window_paints_the_rail() {
+    let toggles = painted_toggles(collapsed(false), false, true);
+
+    assert_eq!(panel_state(TALL, &toggles), GuiPanelState::Rail);
 }
 
 /// Contract (task 2.3, the spec's "A divider drag leaves the window"): the

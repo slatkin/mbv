@@ -348,6 +348,20 @@ lucide_icons! {
         rect { x: "5", y: "3", width: "5", height: "18", rx: "1" }
     }
 
+    /// The Lucide `pin` icon.
+    Pin("pin") {
+        path { d: "M12 17v5" }
+        path { d: "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" }
+    }
+
+    /// The Lucide `pin-off` icon.
+    PinOff("pin-off") {
+        path { d: "M12 17v5" }
+        path { d: "M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" }
+        path { d: "m2 2 20 20" }
+        path { d: "M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" }
+    }
+
     /// The Lucide `play` icon.
     Play("play") {
         path { d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" }

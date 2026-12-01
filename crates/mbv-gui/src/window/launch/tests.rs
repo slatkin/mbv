@@ -10,15 +10,26 @@ use blitz_dom::LocalName;
 use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
+use dioxus_native::winit::dpi::{LogicalSize, Size};
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_config::{GuiPanelWidths, PanelConfig};
+use rstest::rstest;
 
 use crate::bridge::frame::list::GuiListId;
 use crate::window::app::ROOT_ELEMENT_ID;
+use crate::window::channel::WindowEvent;
 use crate::window::input::f32_from_f64;
+use crate::window::pin::host::{
+    Edge, Gutters, PanelError, PanelHost, PanelOptions, PinAvailability, Reserve,
+};
+use crate::window::pin::start::PinStart;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::{focus_within, restore_root_focus};
+use super::{
+    RedockGuard, focus_lost, focus_within, redock_attributes, restore_root_focus,
+    startup_attributes,
+};
 
 /// The window's root, as `window::app` paints it: the element that carries the
 /// window's one `keydown` handler, with a queue row as a `button` beside a text
@@ -146,6 +157,123 @@ fn the_restore_keeps_the_focus_a_text_input_took() {
         Some(field),
         "the field keeps the keyboard"
     );
+}
+
+/// Contract (`gui-pin-window` design D5, step 3): a pinned re-dock has no
+/// minimum surface size, so the 72 px rail fits, and it sets no size of its own;
+/// an unpinned re-dock has the window's minimum and the logical size it had
+/// before the pin. A window born pinned has no such size, so its unpinned
+/// re-dock sets none and keeps the minimum.
+#[rstest]
+#[case::pinned(true, Some(LogicalSize::new(960.0, 640.0)), None, None)]
+#[case::unpinned(
+    false,
+    Some(LogicalSize::new(960.0, 640.0)),
+    Some(Size::from(LogicalSize::new(400.0, 200.0))),
+    Some(Size::from(LogicalSize::new(960.0, 640.0)))
+)]
+#[case::unpinned_without_a_remembered_size(
+    false,
+    None,
+    Some(Size::from(LogicalSize::new(400.0, 200.0))),
+    None
+)]
+fn redock_attributes_size_the_window_by_its_pin_state(
+    #[case] pinned: bool,
+    #[case] restore_size: Option<LogicalSize<f64>>,
+    #[case] minimum: Option<Size>,
+    #[case] restored: Option<Size>,
+) {
+    let attributes = redock_attributes(pinned, restore_size);
+
+    assert_eq!(attributes.min_surface_size, minimum);
+    assert_eq!(attributes.surface_size, restored);
+}
+
+/// Contract (`gui-pin-window` design D5): a focus loss while the re-dock guard
+/// is armed reports as guarded, so the root can tell the change the re-dock caused.
+#[test]
+fn a_focus_loss_while_the_redock_guard_is_armed_reports_as_guarded() {
+    let mut guard = RedockGuard::default();
+    guard.arm();
+
+    assert!(matches!(
+        focus_lost(guard),
+        WindowEvent::FocusLost { guarded: true }
+    ));
+}
+
+/// A saved pinned start, with the default `[panel]` and widths.
+fn pinned_start() -> PinStart {
+    PinStart::new(PanelConfig::default(), GuiPanelWidths::default(), true)
+}
+
+/// A panel host that accepts every call, so a requested startup pin is accepted.
+struct AcceptingHost;
+
+impl PanelHost for AcceptingHost {
+    fn open_panel(&self, _options: &PanelOptions) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn toggle(&self) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn release_panel(&self) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn set_size(
+        &self,
+        _px: u32,
+        _reserve: Reserve,
+        _tween_ms: Option<u32>,
+    ) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn set_edge(&self, _edge: Edge) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn set_gutters(&self, _gutters: Gutters) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn set_reserve(&self, _reserve: Reserve) -> Result<(), PanelError> {
+        Ok(())
+    }
+
+    fn output_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+}
+
+/// Contract (`gui-pin-window` design D10): a saved pin the panel host cannot
+/// take opens a normal first window, and the start stays unaccepted.
+#[test]
+fn a_saved_pin_without_a_host_opens_a_normal_first_window() {
+    let start = pinned_start();
+
+    let attributes = startup_attributes(&start, &PinAvailability::Unavailable);
+
+    assert!(attributes.min_surface_size.is_some());
+    assert!(!start.accepted());
+}
+
+/// Contract (`gui-pin-window` design D10): a saved pin the panel host accepts
+/// opens the first window with no minimum surface size, and marks the start
+/// accepted.
+#[test]
+fn a_saved_pin_the_host_accepts_opens_the_first_window_pinned() {
+    let start = pinned_start();
+    let host = PinAvailability::Available(Box::new(AcceptingHost));
+
+    let attributes = startup_attributes(&start, &host);
+
+    assert!(attributes.min_surface_size.is_none());
+    assert!(start.accepted());
 }
 
 /// The store test's props: the handle the root provides its signal through,

@@ -92,6 +92,20 @@ fn accepted_pinned_request_saves_the_candidate() {
     assert!(app.settings_save_at.is_some(), "the save is armed");
 }
 
+/// The pinned path's save (design D9 step 4): `set_panel_config` stores the
+/// whole candidate and arms the deferred save, and flashes nothing because the
+/// window owns its toasts.
+#[test]
+fn set_panel_config_saves_the_candidate_without_a_toast() {
+    let mut app = make_app_stub();
+
+    app.set_panel_config(SettingKey::PanelGutterTop, candidate());
+
+    assert_eq!(app.config.lock().unwrap().panel, candidate());
+    assert!(app.settings_save_at.is_some(), "the save is armed");
+    assert!(app.newest_toast_text().is_empty(), "no toast is flashed");
+}
+
 /// A refused request flashes pinwin's reason and saves nothing, so
 /// the row keeps its previous value and the panel keeps its width.
 #[test]

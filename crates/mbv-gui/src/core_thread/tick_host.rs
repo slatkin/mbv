@@ -18,7 +18,7 @@ use mbv_ui_model::settings::PanelFocus;
 use mbv_ui_msg::{KeyEvent, Msg, ServiceRequest};
 
 use super::intents::{self, ResolvedCommand};
-use super::{CoreInput, CoreThread};
+use super::{CoreInput, CoreThread, PinnedWindowRequest};
 use crate::art::backdrop::BackdropRequest;
 use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
 use crate::bridge::intent::{
@@ -267,13 +267,19 @@ impl ClientTickHost for CoreThread {
         loop {
             match self.core.app_mut().drain_home_event() {
                 HomeEventDrain::Empty => break,
-                // The GUI Client never joins the Pin swap — its attach
-                // claims a GUI Client and so sends a plain Hello — so the
-                // lifecycle arms consume their event with no action.
-                HomeEventDrain::Consumed
-                | HomeEventDrain::Client(
-                    ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit,
-                ) => had_events = true,
+                HomeEventDrain::Consumed => {
+                    had_events = true;
+                }
+                // The Owner's pinned-window requests, held on the suspended home
+                // link while a peer is active, reach the window (design D12, D13).
+                HomeEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
+                    (self.pin_toggle)(PinnedWindowRequest::Toggle);
+                    had_events = true;
+                }
+                HomeEventDrain::Client(ClientLifecycle::SetPinnedWindow { pinned }) => {
+                    (self.pin_toggle)(PinnedWindowRequest::Set(pinned));
+                    had_events = true;
+                }
             }
         }
         if had_events {
@@ -285,9 +291,16 @@ impl ClientTickHost for CoreThread {
     fn drain_player_events(&mut self, input_received: &mut bool) -> bool {
         match self.core.app_mut().drain_player_event() {
             PlayerEventDrain::Empty => false,
-            // The GUI Client never joins the Pin swap (see the home drain).
-            PlayerEventDrain::Client(ClientLifecycle::SwapPrepare | ClientLifecycle::SwapQuit) => {
+            // The Owner's pinned-window toggle reaches the window (design D12):
+            // the window calls the host while pinned and ignores it while unpinned.
+            PlayerEventDrain::Client(ClientLifecycle::TogglePinnedWindow) => {
                 *input_received = true;
+                (self.pin_toggle)(PinnedWindowRequest::Toggle);
+                false
+            }
+            PlayerEventDrain::Client(ClientLifecycle::SetPinnedWindow { pinned }) => {
+                *input_received = true;
+                (self.pin_toggle)(PinnedWindowRequest::Set(pinned));
                 false
             }
             PlayerEventDrain::Handled { restart } => {
@@ -504,6 +517,13 @@ impl ClientTickHost for CoreThread {
                     outcome.input_received = true;
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_playlists_command(command);
+                }
+                CoreInput::Pin(command) => {
+                    // A pin request changes the toast stack or the held pin state,
+                    // so it marks the gated sections like the other request arms.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    self.core.apply_gui_pin_command(command);
                 }
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),

@@ -526,22 +526,17 @@ fn write_panel_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Co
         "accent_width".to_string(),
         toml::Value::Integer(i64::from(cfg.panel.accent_width.get())),
     );
-    // The two terminal argv prefixes have no default value to write: an unset
-    // key stays absent, which parses back to `None`.
-    for (key, argv) in [
-        ("terminal", cfg.panel.terminal.as_ref()),
-        ("pin_terminal", cfg.panel.pin_terminal.as_ref()),
-    ] {
-        if let Some(argv) = argv {
-            panel.insert(
-                key.to_string(),
-                toml::Value::Array(
-                    argv.iter()
-                        .map(|arg| toml::Value::String(arg.clone()))
-                        .collect(),
-                ),
-            );
-        }
+    // The terminal argv prefix has no default value to write: an unset key
+    // stays absent, which parses back to `None`.
+    if let Some(argv) = cfg.panel.pin_terminal.as_ref() {
+        panel.insert(
+            "pin_terminal".to_string(),
+            toml::Value::Array(
+                argv.iter()
+                    .map(|arg| toml::Value::String(arg.clone()))
+                    .collect(),
+            ),
+        );
     }
 }
 

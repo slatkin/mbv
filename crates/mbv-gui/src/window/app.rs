@@ -7,19 +7,18 @@
 //! trees exactly as `App` does. The `sync` on mount asks the core for
 //! its first full batch, as the `onMount` `sync` did.
 
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
-use dioxus_native::use_window;
-use dioxus_native::winit::window::WindowId;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
-use mbv_config::{load_gui_panel_widths, save_gui_panel_widths};
+use mbv_config::save_gui_panel_widths;
 
-use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::keys::DomKey;
 use crate::bridge::sections::GuiSectionBatch;
+use crate::gui_core::GuiPinCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
@@ -27,10 +26,11 @@ use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
-use crate::window::components::library_top_bar::{HOME_POSITION, LibraryTopBar};
+use crate::window::components::library_top_bar::{HeaderPress, LibraryTopBar};
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
+use crate::window::launch::ShellCommand;
 use crate::window::layout::{
     ViewportSize, container_resize, use_container_size, use_layout_reporter,
 };
@@ -38,15 +38,29 @@ use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
+use crate::window::pin::edge_handle::PinEdgeHandle;
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::request::{redock_event, set_pin_changes};
+use crate::window::pin::size_effect::use_pinned_size;
+use crate::window::pin::start::{PinStart, initial_pin_state};
+use crate::window::pin::state::{
+    PinState, PinnedView, pinned_collapse_view, pinned_columns, pinned_focus_loss_view,
+    pinned_play_view, toggle_pinned_window,
+};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
 use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::Sections;
+use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
-use render::{library_column, overlay_layer, queue_column, queue_divider};
+use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider};
+use views::{
+    MiniView, destination_pressed, header_facts, library_column_shows, painted_view,
+    queue_column_shows,
+};
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
 /// `assets/app.css` over the Rust sources, and the output is committed.
@@ -83,33 +97,128 @@ fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSect
     }
 }
 
+/// The warning a Pin request shows on a window with no panel host (X11, or a
+/// compositor without layer-shell).
+const NO_PIN_HOST_REASON: &str = "Pinning needs a Wayland session with layer-shell support";
+
 /// The drain task's state (D4): the contexts the event dispatch reads and
 /// writes. The root builds one and hands it to [`use_window_drain`].
 #[derive(Clone)]
 struct Drain {
     proxy: BlitzShellProxy,
-    window_id: WindowId,
     art_events: ArtEvents,
     fired: FiredTimers,
     sections: Sections,
     playhead: Playhead,
     library: LibraryState,
+    /// The window-scope pin state. The drain is its only writer: a commit lands
+    /// here after the re-create succeeds (`gui-pin-window` design D5).
+    pin_state: Signal<PinState>,
+    /// The core link an accepted pin reports through (design D10).
+    link: CoreLink,
+    /// The panel host the toggle reaches (design D12): the root's own context
+    /// value, the one the pin paths read. `None` when no host started.
+    pin_host: Option<Rc<PinAvailability>>,
+    /// The dragged widths a Pin or Unpin request reads for its re-dock options,
+    /// as a header press reads them (design D13).
+    widths: PanelWidthsStore,
 }
 
 impl Drain {
+    /// Re-dock for an Owner pin request (`gui-pin-window` design D13), as a header
+    /// press does. Without a panel host a Pin shows a warning toast instead.
+    fn request_pin(&mut self, pinned: bool) {
+        let available = matches!(
+            self.pin_host.as_deref(),
+            Some(PinAvailability::Available(_))
+        );
+        if pinned && !available {
+            self.link.pin(GuiPinCommand::Refused {
+                reason: NO_PIN_HOST_REASON.to_owned(),
+            });
+            return;
+        }
+        let toggles = self.sections.panel.cloned();
+        let event = redock_event(pinned, &toggles, &self.widths.dragged());
+        self.proxy
+            .send_event(BlitzShellEvent::embedder_event(event));
+    }
+
+    /// Toggle the panel for the Owner (`gui-pin-window` design D12). A pinned
+    /// window hides or shows its panel; an unpinned one ignores it. A refusal
+    /// logs one warning and shows no toast, because the window that would show
+    /// it is the one that is hidden.
+    fn toggle_panel(&mut self) {
+        let state = *self.pin_state.peek();
+        tracing::info!(target: "gui_pin", ?state, "the pinned window toggle arrives");
+        match toggle_pinned_window(state, self.pin_host.as_deref()) {
+            // The shell stops or restarts the frames with the panel.
+            Some(Ok(())) => {
+                tracing::info!(target: "gui_pin", "the panel host accepted the toggle");
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::PanelToggled));
+            }
+            Some(Err(error)) => tracing::warn!(
+                target: "gui_pin",
+                reason = error.reason(),
+                "the pinned window toggle was refused"
+            ),
+            None => {}
+        }
+    }
+
     /// Dispatch one drained event (D4).
     fn dispatch(&mut self, event: WindowEvent) {
         match event {
+            // The quit names no window: the shell closes the window the
+            // application holds current (`gui-pin-window` design D5).
             WindowEvent::Quit => {
-                self.proxy.send_event(BlitzShellEvent::CloseWindow {
-                    window_id: self.window_id,
-                });
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
             }
             // A viewport change needs no drain work. The layout size does not
             // arrive here: the launch copy writes it into the tree before the
             // frame that resolves at the new size (D9), so this event would be
             // a turn late for it.
             WindowEvent::Viewport => {}
+            // A focus loss the re-dock guard did not cause sets the Queue view
+            // when the window is pinned in the Full view (`gui-pin-window`
+            // design D7 *Drawer*).
+            WindowEvent::FocusLost { guarded } => {
+                let state = *self.pin_state.peek();
+                if let Some(view) = pinned_focus_loss_view(state, guarded) {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
+            }
+            // A re-dock the host accepted and the shell re-created commits the
+            // pin state (design D5, step 4), then tells the core.
+            WindowEvent::PinCommitted { pinned } => {
+                let state = if pinned {
+                    PinState::Pinned {
+                        view: PinnedView::Queue,
+                    }
+                } else {
+                    PinState::Unpinned
+                };
+                self.pin_state.set(state);
+                self.link.pin(GuiPinCommand::Pinned(pinned));
+            }
+            // The panel's hidden state after the window's show or hide: the core holds
+            // it and reports it to the Owner with the pinned fact.
+            WindowEvent::PanelVisibility { hidden } => {
+                self.link.pin(GuiPinCommand::PanelHidden(hidden));
+            }
+            // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
+            WindowEvent::TogglePinnedWindow => self.toggle_panel(),
+            // The Owner's pin request (`gui-pin-window` design D13): the same re-dock
+            // a header press sends, with the options computed from the state now. A
+            // request the window already satisfies sends nothing.
+            WindowEvent::SetPinnedWindow { pinned } => {
+                let state = *self.pin_state.peek();
+                if set_pin_changes(state, pinned) {
+                    self.request_pin(pinned);
+                }
+            }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
             // A passed timer reaches the surface that armed it (D10); the
@@ -120,9 +229,24 @@ impl Drain {
                 self.library.on_search_timer(timer);
                 self.fired.push(timer);
             }
-            // A section batch writes the stores (D6).
+            // A section batch writes the stores (D6). A user play the batch
+            // carries moves a pinned Full view to the Queue view (`gui-pin-window`
+            // design D7 *Play*): the epoch compares before and after the write.
+            // A collapse the batch turns on does the same (design D7 *Rail*), so
+            // every collapse route, and the render that follows it, meets the
+            // Queue view.
             WindowEvent::Batch(batch) => {
+                let epoch_before = self.sections.panel.peek().user_play_epoch;
+                let collapsed_before = self.sections.panel.peek().collapsed;
                 apply_batch(&mut self.sections, &mut self.playhead, &batch);
+                let played = self.sections.panel.peek().user_play_epoch != epoch_before;
+                let collapsed = self.sections.panel.peek().collapsed;
+                let state = *self.pin_state.peek();
+                let view = pinned_play_view(state, played)
+                    .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
+                if let Some(view) = view {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
             }
         }
     }
@@ -227,117 +351,11 @@ fn window_key_router(
     }
 }
 
-/// The panel the Mini arrangement shows (design D8): the Queue until a press
-/// on a destination tab shows the Library in its place. Every other
-/// arrangement shows both columns, so only Mini reads this value.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum MiniView {
-    /// The Queue column alone, the mounted value.
-    #[default]
-    Queue,
-    /// The Library panel in the Queue column's place.
-    Library,
-}
-
-/// The view the Mini arrangement paints (design D8): the mounted pick, except
-/// while the Playlists screen shows. That screen takes the Library panel's
-/// slot, and Mini paints that slot on the Library pick only, so the screen
-/// would open invisibly in the Queue view otherwise — its control and the
-/// `playlists_open` action reach it in every arrangement, and the mounted pick
-/// changes only on a destination press. The pick stays untouched, so closing
-/// the screen returns to it.
-#[must_use]
-pub(crate) fn painted_view(view: MiniView, playlists_open: bool) -> MiniView {
-    if playlists_open {
-        MiniView::Library
-    } else {
-        view
-    }
-}
-
-/// Whether the Queue column shows (design D8): every arrangement but Mini
-/// shows it beside the Library panel, and Mini shows the view's pick.
-#[must_use]
-pub(crate) fn queue_column_shows(
-    panel_shows: bool,
-    arrangement: GuiArrangement,
-    view: MiniView,
-) -> bool {
-    !panel_shows || arrangement != GuiArrangement::Mini || view == MiniView::Queue
-}
-
-/// Whether the Library panel shows (design D8): its content must be present,
-/// and Mini shows it only while the view picks it.
-#[must_use]
-pub(crate) fn library_column_shows(
-    panel_shows: bool,
-    arrangement: GuiArrangement,
-    view: MiniView,
-) -> bool {
-    panel_shows && (arrangement != GuiArrangement::Mini || view == MiniView::Library)
-}
-
-/// The window's answer to a header destination press (design D8): in Mini the
-/// Library panel takes the Queue column's place. While the Library shows, a
-/// press on the already active destination's own control — its tab, or the
-/// Home icon while the Home content is present — puts the Queue back, so the
-/// active destination's control is the Queue/Library toggle there. Every other
-/// arrangement paints both columns, so the press leaves the view alone.
-pub(crate) fn destination_pressed(
-    arrangement: GuiArrangement,
-    view: &mut Signal<MiniView>,
-    pressed: usize,
-    current_tab: Option<usize>,
-    home_active: bool,
-) {
-    if arrangement != GuiArrangement::Mini {
-        return;
-    }
-    let already_active = if pressed == HOME_POSITION {
-        home_active
-    } else {
-        current_tab == Some(pressed)
-    };
-    let showing_library = *view.peek() == MiniView::Library;
-    view.set(if showing_library && already_active {
-        MiniView::Queue
-    } else {
-        MiniView::Library
-    });
-}
-
-/// The global header's facts (design D7): the presented destination tabs, the
-/// active one, and whether the Home content is present. The header paints the
-/// same sections the Library panel narrows for its lists, so the two cannot
-/// name different destinations.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct HeaderFacts {
-    /// The presented destination tabs in catalog order.
-    pub tabs: Vec<GuiLibraryTabFrame>,
-    /// The active tab's position, or `None` while no tab is active.
-    pub current_tab: Option<usize>,
-    /// Whether the Home content is present, which the Home icon marks.
-    pub home_active: bool,
-}
-
-/// Read the header's facts from the sections the frame carries.
-#[must_use]
-pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
-    let section = sections.library.cloned();
-    HeaderFacts {
-        tabs: section
-            .as_ref()
-            .map(|section| section.tabs.clone())
-            .unwrap_or_default(),
-        current_tab: section.as_ref().and_then(|section| section.current_tab),
-        home_active: section.as_ref().is_some_and(|section| section.home_active),
-    }
-}
-
 /// The Queue column's class for its one root slot. Two columns pin its width;
-/// a queue-only panel fills the window. A queue-only panel never paints the
-/// collapsed rail (the `Panel` gates the collapse toggle on the Library
-/// panel beside it), so no class end-aligns a rail.
+/// a queue-only panel fills the window. An unpinned queue-only panel never
+/// paints the collapsed rail (the `Panel` gates the collapse toggle on the
+/// Library panel beside it); a pinned one is rail-wide, so the class still
+/// fills the window and no class end-aligns a rail.
 ///
 /// `min-w-0` works around a Blitz 0.3.0-beta.4 defect. A flex item's automatic
 /// minimum width makes taffy measure the column at min-content, and that
@@ -370,14 +388,16 @@ pub(crate) const ROOT_ELEMENT_ID: &str = "mbv-root";
 
 #[component]
 pub fn App() -> Element {
-    let window = use_window();
-    let window_id = window.id();
     let slot = use_hook(consume_context::<EventSlot>);
     let art_events = use_hook(ArtEvents::new);
     provide_context(art_events);
     let fired = use_hook(FiredTimers::new);
     provide_context(fired);
-    let sections = use_hook(Sections::new);
+    // The startup pin context (`gui-pin-window` design D10). Its `[panel]` config
+    // seeds the panel section, so a pinned read before the first batch sees the
+    // user's layout, and its saved widths seed the width store below.
+    let start = use_hook(consume_context::<PinStart>);
+    let sections = use_hook(|| Sections::with_panel_config(start.panel().clone()));
     provide_context(sections.clone());
     // The window's list interaction state (gui-component-architecture design
     // D11): one map keyed by a list instance's id, beside the per-destination
@@ -399,10 +419,16 @@ pub fn App() -> Element {
     provide_context(playhead.clone());
     let reporter = use_layout_reporter();
     provide_context(reporter);
-    let widths_store = use_hook(|| {
-        PanelWidthsStore::new(load_gui_panel_widths(), Arc::new(save_gui_panel_widths))
-    });
+    let widths_store =
+        use_hook(|| PanelWidthsStore::new(start.widths(), Arc::new(save_gui_panel_widths)));
     provide_context(widths_store.clone());
+    // The window-scope pin state (design D6). It starts from the startup pin
+    // decision (D10): the Queue view when the host accepted the saved pin before
+    // the first build, otherwise unpinned. The size effect reads it, and the
+    // redock commits it through the drain once an accepted re-create lands.
+    let pin_state = use_signal(|| initial_pin_state(&start));
+    provide_context(pin_state);
+    use_pinned_size(pin_state, &sections, &widths_store);
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
     // element that captured the pointer drives it. The root only clears the
@@ -425,7 +451,16 @@ pub fn App() -> Element {
     // The Settings screen's interaction store (D15, row 8.1): the port of
     // `lib/settings/state.ts`'s and `pick-menu.ts`'s module stores as one
     // context value, over the core link the commands go through.
-    let settings_state = use_hook(|| SettingsState::new(CoreLink::clone(&link)));
+    // The pinned Panel-step context (design D9): the pin state, the live sections,
+    // and the panel host the launch provides, when there is one.
+    let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
+    let settings_state = use_hook(|| {
+        SettingsState::new(CoreLink::clone(&link)).with_pin(PinnedSettings::new(
+            pin_state,
+            sections.clone(),
+            pin_host.clone(),
+        ))
+    });
     provide_context(settings_state.clone());
     // The pointer target (gui-pointer-target-interaction design D1): the one
     // value a GUI key's routing reads. The launch copy writes it after each
@@ -489,19 +524,22 @@ pub fn App() -> Element {
     // measurement reports to the core and hands to `Panel`, so the state the
     // window paints and the capacity the core applies come from one size.
     let viewport_size = use_hook(consume_context::<ViewportSize>);
-    let container = use_container_size(viewport_size, &window);
+    let container = use_container_size(viewport_size);
 
     // The window channel's drain (D4): every event from outside the tree
     // dispatches here.
     use_window_drain(
         Drain {
             proxy: use_hook(consume_context::<BlitzShellProxy>),
-            window_id,
             art_events,
             fired,
             sections: sections.clone(),
             playhead: playhead.clone(),
             library: library.clone(),
+            pin_state,
+            link: link.clone(),
+            pin_host: pin_host.clone(),
+            widths: widths_store.clone(),
         },
         slot,
     );
@@ -539,8 +577,26 @@ pub fn App() -> Element {
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
     let mini = painted_view(mini_view.cloned(), playlists_open);
-    let queue_visible = queue_column_shows(panel_shows, arrangement, mini);
-    let library_visible = library_column_shows(panel_shows, arrangement, mini);
+    // While pinned, the pinned view picks the columns in place of the Mini
+    // pick (design D6). The Library column still needs its content.
+    let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    // The inner-edge handle paints while the pinned window shows the Queue or
+    // the Full view, never on the collapsed rail (design D8).
+    let edge_view = match pin_state.cloned() {
+        PinState::Pinned { view } if !panel.collapsed => Some(view),
+        PinState::Pinned { .. } | PinState::Unpinned => None,
+    };
+    let header_hidden = pinned && panel.collapsed;
+    let (queue_visible, library_visible) = match pin_state.cloned() {
+        PinState::Pinned { view } => {
+            let columns = pinned_columns(view);
+            (columns.queue, panel_shows && columns.library)
+        }
+        PinState::Unpinned => (
+            queue_column_shows(panel_shows, arrangement, mini),
+            library_column_shows(panel_shows, arrangement, mini),
+        ),
+    };
     let two_columns = queue_visible && library_visible;
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
@@ -550,11 +606,13 @@ pub fn App() -> Element {
     let header_current_tab = header.current_tab;
     let header_home_active = header.home_active;
     let mut opened_mini_view = mini_view;
-    let on_destination_opened = Callback::new(move |pressed: usize| {
+    let mut opened_pin = pin_state;
+    let on_destination_opened = Callback::new(move |press: HeaderPress| {
         destination_pressed(
             arrangement,
+            &mut opened_pin,
             &mut opened_mini_view,
-            pressed,
+            press,
             header_current_tab,
             header_home_active,
         );
@@ -659,7 +717,9 @@ pub fn App() -> Element {
                     // keeps the box the arrangement measures, so the header's
                     // 56 px band sits outside that measure.
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                    if !settings_open {
+                    // A pinned collapsed window has no header: the rail paints
+                    // beside the Queue alone (gui-pin-window design D7 *Rail*).
+                    if !settings_open && !header_hidden {
                         LibraryTopBar {
                             tabs: header.tabs.clone(),
                             // The Playlists screen is the selected destination
@@ -704,8 +764,14 @@ pub fn App() -> Element {
                                 queue_column_class(two_columns),
                                 widths.queue,
                                 container,
-                                library_visible,
+                                QueueFacts {
+                                    library_visible,
+                                    pinned,
+                                },
                             )}
+                            if let Some(view) = edge_view {
+                                PinEdgeHandle { view, container }
+                            }
                         }
                     }
                 }
@@ -728,6 +794,7 @@ pub fn App() -> Element {
 mod pointer;
 mod render;
 mod reset;
+mod views;
 
 #[cfg(test)]
 mod tests;

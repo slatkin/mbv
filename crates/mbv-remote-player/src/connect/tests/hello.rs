@@ -1,5 +1,5 @@
-//! The Client Hello's claims: the Pin-swap advertisement, the swap token, and
-//! `named-queues`.
+//! The Client Hello's claims: the pinned-surface advertisement, the window
+//! launch token, `named-queues`, and `pinned-window`.
 
 use super::*;
 
@@ -7,43 +7,53 @@ use super::*;
 const OPEN_LAUNCH_TOKEN: &str = "open-launch-token-7f3a";
 
 /// The Hello advertisement follows the connect's claims
-/// (`extract-client-core` EDGE-1 fix; gui-named-queues design D7): the TUI
-/// Client advertises `pin-swap` and never `named-queues`, and the GUI Client's
-/// local link advertises `named-queues` and sends a plain Hello the Owner
-/// never picks as a swap target. The swap token goes out with or without the
-/// Pin-swap claim, so the GUI Client the Owner starts for Open completes that
-/// launch (tray Open starts the GUI Client). The Owner's classification of the swap
-/// capabilities into a swap surface is the daemon's `swap_surface_from_hello`
-/// contract, already pinned there; its `named-queues` gate is the daemon's
-/// `broadcast_named_queue_event`.
+/// (`extract-client-core` EDGE-1 fix; gui-named-queues design D7): a TUI in a
+/// pinned panel advertises `pinned-surface` and never `named-queues`, and the
+/// GUI Client's local link advertises `named-queues`. The swap token goes out
+/// with or without the pinned-surface claim, so the GUI Client the Owner
+/// starts for Open completes that launch. A Client with a pinned window
+/// advertises `pinned-window` (add-gui-pin-window D12). The `named-queues`
+/// gate is the daemon's `broadcast_named_queue_event`.
 #[rstest]
-#[case::tui_client(
+#[case::tui_in_a_pinned_panel(
     crate::ClientHelloClaims {
-        pin_swap: Some(crate::PinSwapHello::default()),
+        pinned_surface: true,
         named_queues: false,
         swap_token: None,
+        pinned_window: false,
     },
-    (true, false, false)
+    (true, false, false, false)
 )]
 #[case::gui_local_link(
     crate::ClientHelloClaims {
-        pin_swap: None,
+        pinned_surface: false,
         named_queues: true,
         swap_token: None,
+        pinned_window: false,
     },
-    (false, true, false)
+    (false, true, false, false)
 )]
 #[case::gui_open_launch(
     crate::ClientHelloClaims {
-        pin_swap: None,
+        pinned_surface: false,
         named_queues: true,
         swap_token: Some(OPEN_LAUNCH_TOKEN.to_string()),
+        pinned_window: false,
     },
-    (false, true, true)
+    (false, true, true, false)
+)]
+#[case::gui_pinned_window(
+    crate::ClientHelloClaims {
+        pinned_surface: false,
+        named_queues: false,
+        swap_token: None,
+        pinned_window: true,
+    },
+    (false, false, false, true)
 )]
 fn the_client_hello_advertisement_follows_the_connect_claims(
     #[case] claims: crate::ClientHelloClaims,
-    #[case] advertised: (bool, bool, bool),
+    #[case] advertised: (bool, bool, bool, bool),
 ) {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixStream;
@@ -93,11 +103,11 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
     peer.join().unwrap();
 
     let client_hello = hello_rx.recv().unwrap();
-    let (pin_swap, named_queues, swap_token) = advertised;
+    let (pinned_surface, named_queues, swap_token, pinned_window) = advertised;
     assert_eq!(
-        client_hello.contains(mbv_ctrl::CTRL_CAP_PIN_SWAP),
-        pin_swap,
-        "the Hello's pin-swap capability must follow the connect's pin-swap claim"
+        client_hello.contains(mbv_ctrl::CTRL_CAP_PINNED_SURFACE),
+        pinned_surface,
+        "the Hello's pinned-surface capability must follow the connect's pinned-surface claim"
     );
     assert_eq!(
         client_hello.contains(mbv_ctrl::CTRL_CAP_NAMED_QUEUES),
@@ -108,5 +118,10 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         client_hello.contains(OPEN_LAUNCH_TOKEN),
         swap_token,
         "the Hello's swap token must follow the connect's swap-token claim"
+    );
+    assert_eq!(
+        client_hello.contains(mbv_ctrl::CTRL_CAP_PINNED_WINDOW),
+        pinned_window,
+        "the Hello's pinned-window capability must follow the connect's pinned-window claim"
     );
 }

@@ -32,7 +32,7 @@ use crate::window::components::settings_row::{
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, section_label, settings_pane,
 };
-use crate::window::settings::entries::entry_id;
+use crate::window::settings::entries::{StepDirection, entry_id};
 use crate::window::settings::pick_menu::{PickMenuState, pick_value_label};
 use crate::window::settings::state::SettingsState;
 
@@ -43,6 +43,7 @@ pub fn SettingsRows() -> Element {
         settings,
         frame,
         onpress,
+        onpress_shifted,
         cursor_id,
         ..
     }) = settings_pane()
@@ -62,6 +63,7 @@ pub fn SettingsRows() -> Element {
                 row.kind,
                 GuiSettingRowKind::Toggle
                     | GuiSettingRowKind::Cycle
+                    | GuiSettingRowKind::Stepper
                     | GuiSettingRowKind::Pick
                     | GuiSettingRowKind::Info
             )
@@ -84,27 +86,35 @@ pub fn SettingsRows() -> Element {
     for (index, row) in setting_rows.iter().enumerate() {
         let id = entry_id::setting(&row.key);
         let row_cursor = cursor_id.as_deref() == Some(id.as_str());
-        let slot = match row.kind {
-            GuiSettingRowKind::Toggle => SettingsRowSlot::Switch(toggle_slot(row, &id, onpress)),
-            GuiSettingRowKind::Info => SettingsRowSlot::Text(info_slot(row)),
-            GuiSettingRowKind::Pick => {
-                SettingsRowSlot::Pick(pick_slot(row, &id, onpress, &settings, pick_menu.as_ref()))
+        let slots = match row.kind {
+            GuiSettingRowKind::Toggle => {
+                vec![SettingsRowSlot::Switch(toggle_slot(row, &id, onpress))]
             }
-            _ => SettingsRowSlot::Button(SettingsRowButton::new(
+            GuiSettingRowKind::Info => vec![SettingsRowSlot::Text(info_slot(row))],
+            GuiSettingRowKind::Pick => vec![SettingsRowSlot::Pick(pick_slot(
+                row,
+                &id,
+                onpress,
+                &settings,
+                pick_menu.as_ref(),
+            ))],
+            GuiSettingRowKind::Stepper => stepper_slots(row, cursor_id.as_deref(), onpress_shifted),
+            _ => vec![SettingsRowSlot::Button(SettingsRowButton::new(
                 row.value.clone(),
                 ButtonKind::Secondary,
                 Callback::new({
                     let id = id.clone();
                     move |()| onpress.call(id.clone())
                 }),
-            )),
+            ))],
         };
-        setting_body.push(SettingsCardBlock::Row(
-            SettingsRowData::new(row.label.clone())
-                .cursor(row_cursor)
-                .divider(index < setting_rows.len() - 1)
-                .slot(slot),
-        ));
+        let mut data = SettingsRowData::new(row.label.clone())
+            .cursor(row_cursor)
+            .divider(index < setting_rows.len() - 1);
+        for slot in slots {
+            data = data.slot(slot);
+        }
+        setting_body.push(SettingsCardBlock::Row(data));
     }
 
     let action_body: Vec<SettingsActionData> = action_rows
@@ -170,6 +180,61 @@ pub fn SettingsRows() -> Element {
             }
         }
     }
+}
+
+/// A stepper row's trailing slots (design D9): the minus control, the value,
+/// and the plus control. Each control's press reports its Shift state, and its
+/// cursor fact is its own entry's.
+fn stepper_slots(
+    row: &GuiSettingRow,
+    cursor_id: Option<&str>,
+    onpress: Callback<(String, bool)>,
+) -> Vec<SettingsRowSlot> {
+    vec![
+        SettingsRowSlot::Button(stepper_button(
+            row,
+            StepDirection::Minus,
+            cursor_id,
+            onpress,
+        )),
+        SettingsRowSlot::Text(SettingsRowText::new(
+            row.value.clone(),
+            SettingsInk::Heading,
+        )),
+        SettingsRowSlot::Button(stepper_button(row, StepDirection::Plus, cursor_id, onpress)),
+    ]
+}
+
+/// One stepper control: a block button whose press sends its entry id and the
+/// press's Shift state.
+fn stepper_button(
+    row: &GuiSettingRow,
+    direction: StepDirection,
+    cursor_id: Option<&str>,
+    onpress: Callback<(String, bool)>,
+) -> SettingsRowButton {
+    let id = entry_id::stepper(&row.key, direction);
+    let cursor = cursor_id == Some(id.as_str());
+    let name = match direction {
+        StepDirection::Minus => "minus",
+        StepDirection::Plus => "plus",
+    };
+    let glyph = match direction {
+        StepDirection::Minus => "\u{2212}",
+        StepDirection::Plus => "+",
+    };
+    SettingsRowButton::shifted(
+        glyph,
+        ButtonKind::Secondary,
+        Callback::new(move |shift: bool| onpress.call((id.clone(), shift))),
+    )
+    .cursor(cursor)
+    .attrs(vec![Attribute::new(
+        "data-settings-stepper",
+        name,
+        None,
+        false,
+    )])
 }
 
 /// A toggle row's switch slot.

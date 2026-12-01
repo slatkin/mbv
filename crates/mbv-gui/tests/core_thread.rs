@@ -20,7 +20,7 @@ use mbv_client_core::{
 };
 use mbv_config::{
     LaunchPanelFocus, TUI_LAUNCH_STATE_VERSION, TabIdentity, TestStateDirGuard, TuiLaunchState,
-    gui_launch_state_path, load_tui_launch_state, save_tui_launch_state,
+    gui_launch_state_path, load_gui_launch_state, load_tui_launch_state, save_tui_launch_state,
 };
 use mbv_emby::EmbyClient;
 use mbv_gui::bridge::frame::GuiPanelToggles;
@@ -33,8 +33,10 @@ use mbv_gui::bridge::intent::{GuiListAct, GuiListIntent, GuiPointerAct, GuiPoint
 use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
-use mbv_gui::core_thread::{CoreInput, CoreThread, QuitSink, SectionSink};
-use mbv_gui::gui_core::GuiCore;
+use mbv_gui::core_thread::{
+    CoreInput, CoreThread, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+};
+use mbv_gui::gui_core::{GuiCore, GuiPinCommand};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::QueueSlotId;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
@@ -46,6 +48,7 @@ mod core_thread {
     mod launch;
     mod library;
     mod overlay;
+    mod pin;
     mod playhead;
     mod pointer;
     mod queue;
@@ -238,6 +241,8 @@ pub(crate) struct TestCore {
     batches: mpsc::Receiver<GuiSectionBatch>,
     held: Held,
     quits: mpsc::Receiver<()>,
+    /// The pinned-window toggles the core forwarded to the window.
+    pub(crate) pin_toggles: mpsc::Receiver<PinnedWindowRequest>,
 }
 
 impl TestCore {
@@ -309,10 +314,14 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
     let quit: QuitSink = Box::new(move || {
         let _ = quit_tx.send(());
     });
+    let (toggle_tx, toggle_rx) = mpsc::channel();
+    let pin_toggle: PinnedWindowSink = Box::new(move |request| {
+        let _ = toggle_tx.send(request);
+    });
     // A test that pins its own guard keeps it: the guard installs only when
     // this thread has none, so an explicitly seeded launch state stands.
     let state_dir_ownership = TestStateDirGuard::new_if_unset();
-    let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit);
+    let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle);
     core.set_idle_cadence_for_test(Duration::ZERO);
     // Every core-thread test audits its section marks (design D3): a clean
     // gated section must match its fresh build, so a missed mark fails here.
@@ -326,6 +335,7 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
         batches: batch_rx,
         held: Held::default(),
         quits: quit_rx,
+        pin_toggles: toggle_rx,
     }
 }
 
@@ -490,6 +500,9 @@ fn an_announced_owner_shutdown_ends_the_run_and_saves_the_launch_location() {
         !gui_launch_state_path().exists(),
         "nothing writes the GUI launch location while the window is open"
     );
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
+        .unwrap();
 
     test.core.run();
 
@@ -501,6 +514,8 @@ fn an_announced_owner_shutdown_ends_the_run_and_saves_the_launch_location() {
         gui_launch_state_path().exists(),
         "the run's exit boundary saved the GUI launch location"
     );
+    let saved = load_gui_launch_state().expect("the saved GUI launch location loads");
+    assert!(saved.pinned, "the accepted pin was saved at exit");
 }
 
 /// The visual slot's artwork rides the playback section when the image is

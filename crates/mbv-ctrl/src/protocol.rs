@@ -81,15 +81,24 @@ pub const CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE: &str = "owner-queue-load";
 /// Client connection is restricted to owner Service-setup administration.
 /// Additive — no protocol-version bump.
 pub const CTRL_CAP_SERVICE_SETUP_ADMIN: &str = "service-setup-admin";
-/// Client handles `SwapPrepare` and `SwapQuit`, so the Owner may replace it
-/// with a Client in the other surface mode. Additive — no protocol-version bump.
+/// Retired: the Owner no longer replaces a TUI Client, and no Client
+/// advertises this capability. The Owner ignores it if a peer sends it. The
+/// constant stays so the wire name is reserved until the protocol version is
+/// bumped (`docs/recipes.md`, step 1); the removal waits for that bump.
 pub const CTRL_CAP_PIN_SWAP: &str = "pin-swap";
 /// Client runs in a pinwin panel (`pin::is_pinned()` claimed from
 /// `PINWIN_PANEL` before the Owner connection). Additive — no
 /// protocol-version bump.
 pub const CTRL_CAP_PINNED_SURFACE: &str = "pinned-surface";
-/// The environment variable the Owner sets on a Client it started for a Pin
-/// swap, carrying the one-shot swap token.
+/// Client advertises a GUI window it can pin (a pinned panel it can hide or
+/// show). It reports the pin and hidden state with `CtrlCmd::ReportPinnedWindow`, and the
+/// Owner sends it `CtrlEvent::TogglePinnedWindow` only when it reported
+/// pinned. The Owner sends it `CtrlEvent::SetPinnedWindow` to pin or unpin the
+/// window (the Tray's Pin and Unpin). The TUI never advertises it. Additive —
+/// no protocol-version bump.
+pub const CTRL_CAP_PINNED_WINDOW: &str = "pinned-window";
+/// The environment variable the Owner sets on a Client it started for a window
+/// launch, carrying the one-shot swap token.
 pub const SWAP_TOKEN_ENV: &str = "MBV_SWAP_TOKEN";
 /// Connection may run one Owner action (`CtrlCmd::RunOwnerAction`). Additive —
 /// no protocol-version bump.

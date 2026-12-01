@@ -4,7 +4,10 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mbv_ctrl::{AttachedClients, AttachedClientsCell, CtrlEvent, DisconnectReason};
+use mbv_ctrl::{
+    AttachedClients, AttachedClientsCell, AttachedSnapshot, CtrlEvent, DisconnectReason,
+    PinnedSurfaceState,
+};
 use mbv_queue::NamedQueueId;
 
 pub(crate) type CtrlClientId = u64;
@@ -65,16 +68,6 @@ pub enum CtrlTransport {
     Tcp,
 }
 
-/// Which swap-capable surface a ctrl client runs on, derived at Hello from
-/// the `pin-swap` and `pinned-surface` capabilities (tray-pin-swap design
-/// D2, as amended: a pinned Client is a Pinned target even without
-/// `pin-swap`). Only a Terminal target requires `pin-swap`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum SwapSurface {
-    Terminal,
-    Pinned,
-}
-
 /// Which `QueueItem` kinds a ctrl peer transports in unified-queue
 /// commands, snapshots, and broadcasts, each independently negotiated at
 /// Hello (`abs-queue` for Audiobookshelf episodes, `abs-book-queue` for
@@ -131,6 +124,76 @@ pub(crate) struct PeerHelloCapabilities {
     /// without it never receives one of those events.
     pub(crate) named_queues: NamedQueues,
     pub(crate) queue_transport: QueueTransport,
+    /// The `pinned-window` capability the peer advertised (add-gui-pin-window
+    /// D12). Only such a peer may report its window pinned.
+    pub(crate) pinned_window: PinnedWindow,
+}
+
+/// Whether one Hello advertised `pinned-window` (add-gui-pin-window D12). A
+/// state rather than a bool, like [`NamedQueues`], keeps
+/// [`PeerHelloCapabilities`] under the excessive-bools lint.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum PinnedWindow {
+    /// The peer did not advertise `pinned-window`.
+    #[default]
+    Unsupported,
+    /// The peer advertised `pinned-window`.
+    Supported,
+}
+
+impl PinnedWindow {
+    /// The capability a Hello advertised.
+    pub(crate) fn of(advertised: bool) -> Self {
+        if advertised {
+            Self::Supported
+        } else {
+            Self::Unsupported
+        }
+    }
+
+    /// Whether this peer may report its window pinned.
+    pub(crate) fn is_supported(self) -> bool {
+        self == Self::Supported
+    }
+}
+
+/// Whether one Hello advertised `pinned-surface` (a TUI in a pinned panel). A
+/// state rather than a bool, like [`PinnedWindow`], keeps [`CtrlClient`] under
+/// the excessive-bools lint.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum PinnedSurface {
+    /// The peer did not advertise `pinned-surface`.
+    #[default]
+    Unsupported,
+    /// The peer advertised `pinned-surface`.
+    Supported,
+}
+
+impl PinnedSurface {
+    /// The capability a Hello advertised.
+    pub(crate) fn of(advertised: bool) -> Self {
+        if advertised {
+            Self::Supported
+        } else {
+            Self::Unsupported
+        }
+    }
+
+    /// Whether this peer runs a pinned surface the toggle reaches.
+    pub(crate) fn is_supported(self) -> bool {
+        self == Self::Supported
+    }
+}
+
+/// The pinned surface the pinned-panel toggle reaches (add-gui-pin-window
+/// D12): the newest attached one of either kind.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PinnedSurfaceTarget {
+    /// A GUI Client that reported its window pinned; it receives
+    /// `CtrlEvent::TogglePinnedWindow`.
+    Window(CtrlClientId),
+    /// A pinned TUI panel; the Owner runs the toggle hook.
+    Panel,
 }
 
 struct CtrlClient {
@@ -147,7 +210,42 @@ struct CtrlClient {
     /// shows the current queue.
     shows_named_queue: Option<NamedQueueId>,
     role: CtrlConnectionRole,
-    swap_surface: Option<SwapSurface>,
+    /// The Hello advertised `pinned-surface`: a TUI running in a pinned panel.
+    /// Only the pinned-panel toggle reads it.
+    pinned_surface: PinnedSurface,
+    /// The pinned state this connection last reported with
+    /// `CtrlCmd::ReportPinnedWindow` (add-gui-pin-window D12). It lives with
+    /// the connection, so it ends with it.
+    pinned_window: ReportedPinnedWindow,
+}
+
+/// The pinned and hidden state a connection last reported (add-gui-pin-window
+/// D12, local-daemon-tray Show/Hide). A state rather than two bools, so a hidden
+/// fact never exists without a pinned one. It ends with the connection, so a new
+/// pinned surface always starts shown.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum ReportedPinnedWindow {
+    /// The window did not report pinned, or reported unpinned.
+    #[default]
+    Unpinned,
+    /// The window reported pinned and its panel shown.
+    Shown,
+    /// The window reported pinned and its panel hidden.
+    Hidden,
+}
+
+impl ReportedPinnedWindow {
+    fn from_report(pinned: bool, hidden: bool) -> Self {
+        match (pinned, hidden) {
+            (false, _) => Self::Unpinned,
+            (true, false) => Self::Shown,
+            (true, true) => Self::Hidden,
+        }
+    }
+
+    fn is_pinned(self) -> bool {
+        self != Self::Unpinned
+    }
 }
 
 pub(crate) type ClientRegistry = Arc<Mutex<CtrlClients>>;
@@ -239,18 +337,16 @@ impl CtrlClients {
         abs_progress: bool,
         abs_book_progress: bool,
         capabilities: PeerHelloCapabilities,
-        swap_surface: Option<SwapSurface>,
+        pinned_surface: bool,
         role: CtrlConnectionRole,
     ) -> CtrlClientId {
         let id = self.next_id;
         self.next_id += 1;
         self.held_client |= role == CtrlConnectionRole::Client;
-        // A non-Client role is never a Pin target (design D7), whatever its
-        // Hello advertised.
-        let swap_surface = match role {
-            CtrlConnectionRole::Client => swap_surface,
-            CtrlConnectionRole::ServiceSetupAdmin | CtrlConnectionRole::OwnerAction => None,
-        };
+        // A non-Client role never runs a pinned surface (design D7), whatever
+        // its Hello advertised.
+        let pinned_surface =
+            PinnedSurface::of(pinned_surface && role == CtrlConnectionRole::Client);
         self.connection.push(CtrlClient {
             id,
             tx,
@@ -260,7 +356,8 @@ impl CtrlClients {
             capabilities,
             shows_named_queue: None,
             role,
-            swap_surface,
+            pinned_surface,
+            pinned_window: ReportedPinnedWindow::Unpinned,
         });
         if role == CtrlConnectionRole::Client && self.authority == AuthorityHolder::None {
             self.authority = AuthorityHolder::Ctrl;
@@ -270,15 +367,14 @@ impl CtrlClients {
     }
 
     /// Recomputes the shared attached-Clients state from the current
-    /// connection set (design D1): `Pinned` when a local Client runs the
-    /// pinned surface, otherwise `Unpinned` when at least one local
-    /// connection has the `Client` role (whether or not it advertises
-    /// `pin-swap`), otherwise `None`. Owner-action and admin roles and TCP
+    /// connection set (design D1): `Pinned` when a local GUI window reports
+    /// pinned, otherwise `Unpinned` when at least one local connection has the
+    /// `Client` role, otherwise `None`. Owner-action and admin roles and TCP
     /// connections never count. Called on connect and on every disconnect
     /// path (`remove` and dropped-peer pruning both funnel through
     /// `retain_clients`).
     fn refresh_attached_clients(&mut self) {
-        let attached = if self.newest_swap_client(SwapSurface::Pinned).is_some() {
+        let attached = if self.newest_pinned_window().is_some() {
             AttachedClients::Pinned
         } else if self.connection.iter().any(|client| {
             client.role == CtrlConnectionRole::Client && client.transport == CtrlTransport::Local
@@ -287,24 +383,102 @@ impl CtrlClients {
         } else {
             AttachedClients::None
         };
-        self.attached_clients.store(attached);
+        // The Tray's Show/Hide item reads the pinned surface, which counts a pinned
+        // TUI panel too (local-daemon-tray spec); the enum above does not. Both
+        // facts are published in one step so the Tray never reads a mixed pair.
+        self.attached_clients
+            .publish(AttachedSnapshot::new(attached, self.pinned_surface_state()));
     }
 
-    /// The newest local-transport Client whose swap surface is `surface`
-    /// (design D3): with [`SwapSurface::Pinned`] this is the pinned Client
-    /// the Unpin direction replaces; with [`SwapSurface::Terminal`] it is
-    /// the last-connected unpinned Client the Pin direction replaces (spec
-    /// pin-swap "Pin replaces the newest unpinned Client"). Only
-    /// local-transport Clients count (spec pin-swap "The Tray offers one Pin
-    /// swap action").
-    pub(crate) fn newest_swap_client(&self, surface: SwapSurface) -> Option<CtrlClientId> {
+    /// The pinned surface the Tray's Show/Hide item reads: the newest attached
+    /// pinned surface, which is the one the Owner's toggle reaches. A TUI panel
+    /// reads `Panel`, because the Owner keeps no hidden fact for it.
+    fn pinned_surface_state(&self) -> PinnedSurfaceState {
+        match self.newest_pinned_surface() {
+            None => PinnedSurfaceState::None,
+            Some(PinnedSurfaceTarget::Panel) => PinnedSurfaceState::Panel,
+            Some(PinnedSurfaceTarget::Window(id)) => {
+                let hidden = self.connection.iter().any(|client| {
+                    client.id == id && client.pinned_window == ReportedPinnedWindow::Hidden
+                });
+                if hidden {
+                    PinnedSurfaceState::WindowHidden
+                } else {
+                    PinnedSurfaceState::WindowShown
+                }
+            }
+        }
+    }
+
+    /// Records the pinned and hidden state connection `id` reports. Only a peer
+    /// that advertised `pinned-window` at Hello may report it; a report from any
+    /// other peer is ignored and the stored fact stays as it was. An unpinned
+    /// report stores a shown panel, so a later pin starts from shown.
+    pub(crate) fn set_pinned_window_reported(
+        &mut self,
+        id: CtrlClientId,
+        pinned: bool,
+        hidden: bool,
+    ) {
+        if let Some(client) = self
+            .connection
+            .iter_mut()
+            .find(|client| client.id == id && client.capabilities.pinned_window.is_supported())
+        {
+            client.pinned_window = ReportedPinnedWindow::from_report(pinned, hidden);
+        }
+        // A pinned GUI window counts as an attached pinned Client (design D13), so
+        // the Tray's state follows the report.
+        self.refresh_attached_clients();
+    }
+
+    /// The newest local Client whose window reported pinned (add-gui-pin-window
+    /// D13). The Tray's Unpin asks this window to unpin.
+    pub(crate) fn newest_pinned_window(&self) -> Option<CtrlClientId> {
+        self.newest_pinned_window_where(true)
+    }
+
+    /// The newest local Client that can pin its window and reports it unpinned
+    /// (add-gui-pin-window D13). The Tray's Pin asks this window to pin.
+    pub(crate) fn newest_unpinned_window(&self) -> Option<CtrlClientId> {
+        self.newest_pinned_window_where(false)
+    }
+
+    /// The newest local `Client` with the `pinned-window` capability whose
+    /// reported state is `pinned`.
+    fn newest_pinned_window_where(&self, pinned: bool) -> Option<CtrlClientId> {
         self.connection
             .iter()
             .rev()
             .find(|client| {
-                client.transport == CtrlTransport::Local && client.swap_surface == Some(surface)
+                client.role == CtrlConnectionRole::Client
+                    && client.transport == CtrlTransport::Local
+                    && client.capabilities.pinned_window.is_supported()
+                    && client.pinned_window.is_pinned() == pinned
             })
             .map(|client| client.id)
+    }
+
+    /// The newest attached `Client` that is a pinned surface of either kind
+    /// (add-gui-pin-window D12). A connection that reported its window pinned
+    /// is a GUI target. Otherwise a local connection that advertised
+    /// `pinned-surface` is a TUI target.
+    pub(crate) fn newest_pinned_surface(&self) -> Option<PinnedSurfaceTarget> {
+        self.connection
+            .iter()
+            .rev()
+            .filter(|client| client.role == CtrlConnectionRole::Client)
+            .find_map(|client| {
+                if client.pinned_window.is_pinned() {
+                    Some(PinnedSurfaceTarget::Window(client.id))
+                } else if client.transport == CtrlTransport::Local
+                    && client.pinned_surface.is_supported()
+                {
+                    Some(PinnedSurfaceTarget::Panel)
+                } else {
+                    None
+                }
+            })
     }
 
     pub(crate) fn remove(&mut self, id: CtrlClientId) {
@@ -551,156 +725,4 @@ pub(crate) fn take_authority_for_emby_remote(ctrl_clients: &ClientRegistry) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn clients() -> CtrlClients {
-        let (tx, _rx) = mpsc::channel();
-        CtrlClients::new(
-            tx,
-            Arc::new(AttachedClientsCell::default()),
-            Arc::new(crate::PendingSwapToken::default()),
-        )
-    }
-
-    fn connect_surface(
-        clients: &mut CtrlClients,
-        transport: CtrlTransport,
-        surface: Option<SwapSurface>,
-    ) -> CtrlClientId {
-        let (tx, _rx) = mpsc::channel();
-        clients.connect_with_role(
-            tx,
-            transport,
-            false,
-            false,
-            PeerHelloCapabilities::default(),
-            surface,
-            CtrlConnectionRole::Client,
-        )
-    }
-
-    /// Contract: spec pin-swap "Pin replaces the newest unpinned Client",
-    /// two-Client scenario — the Pin target is the terminal Client that
-    /// attached last, and falls back to the older one when it leaves.
-    #[test]
-    fn pin_targets_the_newest_attached_terminal_client() {
-        let mut clients = clients();
-        let first = connect_surface(
-            &mut clients,
-            CtrlTransport::Local,
-            Some(SwapSurface::Terminal),
-        );
-        let second = connect_surface(
-            &mut clients,
-            CtrlTransport::Local,
-            Some(SwapSurface::Terminal),
-        );
-
-        assert_eq!(
-            clients.newest_swap_client(SwapSurface::Terminal),
-            Some(second)
-        );
-
-        clients.remove(second);
-
-        assert_eq!(
-            clients.newest_swap_client(SwapSurface::Terminal),
-            Some(first)
-        );
-    }
-
-    /// Contract: spec pin-swap "The Tray offers one Pin swap action" — only
-    /// Clients attached over the local transport count as swap targets, and
-    /// a TCP pinned Client never sets the shared flag.
-    #[test]
-    fn tcp_clients_are_never_swap_clients() {
-        let mut clients = clients();
-        connect_surface(
-            &mut clients,
-            CtrlTransport::Tcp,
-            Some(SwapSurface::Terminal),
-        );
-        connect_surface(&mut clients, CtrlTransport::Tcp, Some(SwapSurface::Pinned));
-
-        assert_eq!(clients.newest_swap_client(SwapSurface::Terminal), None);
-        assert_eq!(clients.newest_swap_client(SwapSurface::Pinned), None);
-        // Two TCP Clients never count as attached local Clients (design D1).
-        assert_eq!(clients.attached_clients.load(), AttachedClients::None);
-    }
-
-    /// Contract: spec owner-actions "An Owner action request is not a
-    /// Client" / design D7 — the two admin roles keep the admin registry
-    /// rules: never a driver, never the authority holder.
-    #[test]
-    fn non_client_roles_are_never_drivers_or_authority_holders() {
-        let mut clients = clients();
-        let (tx, _rx) = mpsc::channel();
-        clients.connect_with_role(
-            tx,
-            CtrlTransport::Local,
-            false,
-            false,
-            PeerHelloCapabilities::default(),
-            None,
-            CtrlConnectionRole::OwnerAction,
-        );
-        let (tx, _rx) = mpsc::channel();
-        clients.connect_with_role(
-            tx,
-            CtrlTransport::Local,
-            false,
-            false,
-            PeerHelloCapabilities::default(),
-            None,
-            CtrlConnectionRole::ServiceSetupAdmin,
-        );
-
-        assert!(!clients.has_driver());
-        assert_eq!(clients.authority, AuthorityHolder::None);
-    }
-
-    /// Contract: spec pin-swap "The Tray offers Open while no Client is
-    /// attached" — the shared state is `Pinned` while a pinned Client is
-    /// attached and `None` when it leaves (the Open item shows only for
-    /// `None`).
-    #[test]
-    fn pinned_state_clears_when_the_pinned_client_leaves() {
-        let mut clients = clients();
-        let pinned = connect_surface(
-            &mut clients,
-            CtrlTransport::Local,
-            Some(SwapSurface::Pinned),
-        );
-
-        assert_eq!(clients.attached_clients.load(), AttachedClients::Pinned);
-
-        clients.remove(pinned);
-
-        assert_eq!(clients.attached_clients.load(), AttachedClients::None);
-    }
-
-    /// Contract: spec pin-swap "The Tray offers Open while no Client is
-    /// attached" — a local Client with no pinned surface reports `Unpinned`
-    /// (whether or not it advertises `pin-swap`), while an Owner-action-role
-    /// connection alone reports `None`.
-    #[test]
-    fn unpinned_local_clients_report_unpinned_and_owner_action_roles_report_none() {
-        let mut registry = clients();
-        connect_surface(&mut registry, CtrlTransport::Local, None);
-        assert_eq!(registry.attached_clients.load(), AttachedClients::Unpinned);
-
-        let mut admin_only = clients();
-        let (tx, _rx) = mpsc::channel();
-        admin_only.connect_with_role(
-            tx,
-            CtrlTransport::Local,
-            false,
-            false,
-            PeerHelloCapabilities::default(),
-            None,
-            CtrlConnectionRole::OwnerAction,
-        );
-        assert_eq!(admin_only.attached_clients.load(), AttachedClients::None);
-    }
-}
+mod tests;

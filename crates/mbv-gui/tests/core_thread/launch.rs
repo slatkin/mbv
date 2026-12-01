@@ -5,10 +5,10 @@
 //! so no request leaves the process and no live Owner, Service, or window runs
 //! (design D13).
 
-use mbv_client_core::{ClientTickHost, stub_app_with_queue};
+use mbv_client_core::{ClientTickHost, stub_app_with_local_daemon_events, stub_app_with_queue};
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchState,
-    TabIdentity, TestStateDirGuard, save_gui_launch_state,
+    TabIdentity, TestStateDirGuard, first_launch, load_gui_launch_state, save_gui_launch_state,
 };
 use mbv_emby_model::EmbyItem;
 use mbv_gui::bridge::library::GuiLibraryCommand;
@@ -67,6 +67,31 @@ fn seed_music_and_shows(app: &mut mbv_client_core::App, http: &MockHttp) {
     *app = core.into_app();
 }
 
+/// A saved pin survives an orderly exit that sends no pin command (spec
+/// `gui-pin-window` "The pinned state persists across launches"): a launch
+/// whose window never re-accepts a pin holds the saved state, so the exit save
+/// writes `pinned: true` back rather than the default. The announced Owner
+/// shutdown ends the run with no window or live Owner (design D13).
+#[test]
+fn a_saved_pin_survives_an_orderly_exit_without_a_pin_command() {
+    let _guard = TestStateDirGuard::new();
+    save_gui_launch_state(&GuiLaunchState {
+        pinned: true,
+        ..first_launch()
+    })
+    .unwrap();
+    let (app, events) = stub_app_with_local_daemon_events(2);
+    events
+        .send(mbv_ctrl::player::PlayerEvent::DaemonShutdownAnnounced)
+        .unwrap();
+    let mut test = test_core_with(app);
+
+    test.core.run();
+
+    let saved = load_gui_launch_state().expect("the saved GUI launch location loads");
+    assert!(saved.pinned, "the held pin was saved at exit");
+}
+
 /// The start restore opens the saved destination with the saved groups the
 /// library still holds, and drops the one it does not: the saved set names
 /// Hip-Hop, Soul, and a group the library no longer has.
@@ -85,6 +110,7 @@ fn a_restored_location_drops_a_group_the_library_no_longer_has() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     })
     .unwrap();
 
@@ -117,6 +143,7 @@ fn a_restored_location_whose_groups_are_all_gone_selects_the_first_group() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     })
     .unwrap();
 
@@ -141,6 +168,7 @@ fn every_start_opens_on_home_whatever_destination_was_saved() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     })
     .unwrap();
 

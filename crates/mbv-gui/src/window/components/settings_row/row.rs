@@ -231,6 +231,8 @@ pub struct SettingsRowButton {
     pub cursor: bool,
     /// A press on the button.
     pub onpress: Option<Callback<()>>,
+    /// A press that reports whether Shift was held; set in place of `onpress`.
+    pub onpress_shift: Option<Callback<bool>>,
     /// The consumer's markers.
     pub attrs: Vec<Attribute>,
 }
@@ -245,6 +247,22 @@ impl SettingsRowButton {
             disabled: false,
             cursor: false,
             onpress: Some(onpress),
+            onpress_shift: None,
+            attrs: Vec::new(),
+        }
+    }
+
+    /// The button at `label` and `kind`, whose press reports the Shift state it
+    /// was made with (a stepper's control).
+    #[must_use]
+    pub fn shifted(label: impl Into<String>, kind: ButtonKind, onpress: Callback<bool>) -> Self {
+        Self {
+            label: label.into(),
+            kind,
+            disabled: false,
+            cursor: false,
+            onpress: None,
+            onpress_shift: Some(onpress),
             attrs: Vec::new(),
         }
     }
@@ -350,6 +368,7 @@ impl SettingsRowSlot {
                     disabled: button.disabled,
                     cursor: button.cursor,
                     onpress: button.onpress,
+                    onpress_shift: button.onpress_shift,
                     attrs: button.attrs,
                 }
             },

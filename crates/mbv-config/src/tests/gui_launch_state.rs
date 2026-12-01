@@ -33,6 +33,7 @@ fn two_group_location() -> GuiLaunchState {
         }],
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     }
 }
 
@@ -70,6 +71,7 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         }],
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        pinned: false,
     };
 
     save_gui_launch_state_at(&path, &state).unwrap();
@@ -117,6 +119,22 @@ fn gui_launch_state_without_target_or_order_loads_as_music() {
         loaded.collections[0].group_ids,
         two_group_location().collections[0].group_ids
     );
+}
+
+/// A file an earlier build wrote without the pinned flag still loads, as
+/// unpinned, and its destination restores (design D6).
+#[test]
+fn gui_launch_state_without_pinned_loads_as_unpinned() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let mut value = serde_json::to_value(two_group_location()).unwrap();
+    value.as_object_mut().unwrap().remove("pinned");
+    std::fs::write(&path, value.to_string()).unwrap();
+
+    let loaded = load_gui_launch_state_at(&path).expect("the older file loads");
+
+    assert!(!loaded.pinned);
+    assert_eq!(loaded.destination, music_destination());
 }
 
 /// A file that holds the Panel focus an earlier build saved still loads: the

@@ -46,6 +46,7 @@ install: build
 	$(INSTALL) -Dm644 contrib/mbvd.service $(DESTDIR)$(PREFIX)/lib/systemd/system/mbvd.service
 	$(INSTALL) -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSE
 	$(INSTALL) -Dm644 LICENSES/MPL-2.0.txt $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSES/MPL-2.0.txt
+	$(INSTALL) -Dm644 LICENSES/GPL-3.0.txt $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSES/GPL-3.0.txt
 	$(INSTALL) -m644 crates/mbv-gui/assets/fonts/*-OFL-1.1.txt crates/mbv-gui/assets/vendor/*.txt $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSES/
 	@if [ -f $(DESTDIR)/etc/mbv/config.toml ]; then \
 		echo "Kept existing $(DESTDIR)/etc/mbv/config.toml"; \

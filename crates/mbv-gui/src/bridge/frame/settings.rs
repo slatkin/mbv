@@ -63,6 +63,7 @@ pub enum GuiSettingsSection {
     Services,
     Playback,
     Display,
+    Panel,
     Session,
     Library,
     Queue,
@@ -79,6 +80,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::Services => Self::Services,
             CoreSettingsSection::Playback => Self::Playback,
             CoreSettingsSection::Display => Self::Display,
+            CoreSettingsSection::Panel => Self::Panel,
             CoreSettingsSection::Session => Self::Session,
             CoreSettingsSection::Library => Self::Library,
             CoreSettingsSection::Queue => Self::Queue,
@@ -97,6 +99,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::Services => Self::Services,
             GuiSettingsSection::Playback => Self::Playback,
             GuiSettingsSection::Display => Self::Display,
+            GuiSettingsSection::Panel => Self::Panel,
             GuiSettingsSection::Session => Self::Session,
             GuiSettingsSection::Library => Self::Library,
             GuiSettingsSection::Queue => Self::Queue,
@@ -167,6 +170,7 @@ impl GuiSettingsContent {
             },
             CoreSettingsSection::Playback
             | CoreSettingsSection::Display
+            | CoreSettingsSection::Panel
             | CoreSettingsSection::Session
             | CoreSettingsSection::Queue
             | CoreSettingsSection::Mpv

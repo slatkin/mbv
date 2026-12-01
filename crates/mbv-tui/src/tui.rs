@@ -237,10 +237,6 @@ pub struct Model {
     /// (launch restore, the mini-view interplay) stays on `App`; the stack
     /// holds the focus in effect for the derivation.
     pub(in crate::tui) focus_stack: mbv_surfaces::FocusStack,
-    /// Shell-owned exit kind (tray-pin-swap design D6): set once the Owner
-    /// sent `SwapQuit`, so `teardown` skips the launch-state save and the
-    /// coordinated shutdown request. Never reset within a run.
-    pub(in crate::tui) swapped_out_exit: bool,
     /// The sync pass's workspace now-playing projection
     /// (hero-workspace-now-playing D1): derived once per pass from the
     /// playing queue's displayed playback state and its active item, then
@@ -499,7 +495,6 @@ impl Model {
             context_action_snapshot: None,
             keybinds,
             focus_stack,
-            swapped_out_exit: false,
             workspace_now_playing: None,
             move_gate,
             tab_scroll: 0,

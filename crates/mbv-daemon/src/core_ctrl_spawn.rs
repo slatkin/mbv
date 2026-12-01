@@ -1,6 +1,6 @@
 use super::control_queue::unified_queue_state_for_peer;
 use super::core::{DaemonEvent, SharedQueueState};
-use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTransport, SwapSurface};
+use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTransport};
 use crate::{DaemonRole, OwnerSettingsReader};
 use mbv_ctrl::{CtrlAudiobookshelfCapabilities, CtrlCmd, CtrlEvent, CtrlHello};
 use mbv_net::stream::SocketStream;
@@ -29,7 +29,7 @@ struct HelloClassification {
     audiobookshelf: CtrlAudiobookshelfCapabilities,
     capabilities: crate::ctrl::PeerHelloCapabilities,
     role: CtrlConnectionRole,
-    swap_surface: Option<SwapSurface>,
+    pinned_surface: bool,
     swap_token: Option<String>,
 }
 
@@ -68,6 +68,7 @@ fn ctrl_client_capabilities(
                     playback_output: info.supports_playback_output(),
                     emby_session_output: info.supports_emby_session_output(),
                     named_queues: crate::ctrl::NamedQueues::of(info.supports_named_queues()),
+                    pinned_window: crate::ctrl::PinnedWindow::of(info.supports_pinned_window()),
                     queue_transport: crate::ctrl::QueueTransport {
                         abs_episode: audiobookshelf.queue,
                         abs_book: audiobookshelf.book_queue,
@@ -75,7 +76,7 @@ fn ctrl_client_capabilities(
                     },
                 },
                 role,
-                swap_surface: swap_surface_from_hello(&info),
+                pinned_surface: info.supports_pinned_surface(),
                 swap_token: info.swap_token,
             })
         }
@@ -131,23 +132,6 @@ fn control_credential_is_valid(info: &CtrlHello, control_credential: &str) -> bo
         return false;
     }
     true
-}
-
-/// Which swap surface the Hello advertises. `Pinned` comes from the
-/// `pinned-surface` capability alone: a pinned Client that does not
-/// advertise `pin-swap` (a pre-upgrade pinned Client) is still an Unpin
-/// target — it never answers `SwapPrepared`, so the swap abandons at the
-/// deadline (spec pin-swap "Attached pinned Client does not support Pin
-/// swap"). A Terminal surface requires `pin-swap`, so an old terminal Client
-/// is never a Pin target.
-fn swap_surface_from_hello(info: &CtrlHello) -> Option<SwapSurface> {
-    if info.supports_pinned_surface() {
-        Some(SwapSurface::Pinned)
-    } else if info.supports_pin_swap() {
-        Some(SwapSurface::Terminal)
-    } else {
-        None
-    }
 }
 
 /// What `send_admission_refusal` decided about one Hello.
@@ -423,7 +407,7 @@ impl CtrlClientSession {
             hello.audiobookshelf.progress,
             hello.audiobookshelf.book_progress,
             hello.capabilities,
-            hello.swap_surface,
+            hello.pinned_surface,
             hello.role,
         );
         drop(clients);

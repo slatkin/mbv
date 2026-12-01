@@ -24,7 +24,7 @@ pub(super) fn connect_op_requester(
             },
             ..Default::default()
         },
-        None,
+        false,
         crate::ctrl::CtrlConnectionRole::Client,
     );
     (id, tx, rx)

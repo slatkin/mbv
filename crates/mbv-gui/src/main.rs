@@ -5,21 +5,40 @@
 //! window's commands back. The window shares this process, so this is the only
 //! GUI program.
 
+use std::io::IsTerminal;
+use std::os::fd::IntoRawFd;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use futures_channel::mpsc::unbounded;
-use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
+use mbv_config::PanelConfig;
+use mbv_ctrl::OwnerAction;
+use mbv_desktop::launch::notify;
+use mbv_gui::core_thread::{
+    CoreInput, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+};
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
 use mbv_gui::window::clock::{Clock, TimerClock};
-use mbv_gui::window::launch::launch;
+use mbv_gui::window::launch::{create_event_loop, launch};
+use mbv_gui::window::pin::host::PinAvailability;
+use mbv_gui::window::pin::pinwin_host::PinwinHost;
+use mbv_gui::window::pin::start::PinStart;
 use mimalloc::MiMalloc;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() {
+    // `--toggle` runs before anything else (`gui-pin-window` design D12): no
+    // applog, no config load, no window. It asks the Owner to toggle the pinned
+    // window and returns; a failure exits 1 through `report_toggle_failure`.
+    if std::env::args().skip(1).any(|arg| arg == "--toggle") {
+        if let Err(error) = mbv_remote_player::run_local_owner_action(OwnerAction::TogglePanel) {
+            report_toggle_failure(&format!("mbv: {error}"));
+        }
+        return;
+    }
     reject_bitmap_emoji_font();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
@@ -52,12 +71,62 @@ fn main() {
             let _ = events.unbounded_send(WindowEvent::Quit);
         }
     });
-    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit);
+    // The Owner's pinned-window toggle (`gui-pin-window` design D12): the core
+    // thread forwards it, and the window calls the host while pinned.
+    let pin_toggle: PinnedWindowSink = Box::new({
+        let events = events.clone();
+        move |request| {
+            let event = match request {
+                PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
+                PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
+            };
+            let _ = events.unbounded_send(event);
+        }
+    });
+    // The startup state (`gui-pin-window` design D4 step 3), loaded once before
+    // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
+    // settings a pinned window docks with. The core thread reads the same launch
+    // state file itself; that second read is intended. A configuration that
+    // fails to load leaves the panel defaults.
+    let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
+    let widths = mbv_config::load_gui_panel_widths();
+    let panel = match mbv_config::load_config() {
+        Ok(config) => config.panel,
+        Err(error) => {
+            tracing::warn!(
+                target: "gui_pin",
+                error = %error,
+                "configuration failed to load; the panel uses its defaults"
+            );
+            PanelConfig::default()
+        }
+    };
+    // `--pin` starts the window pinned (the Owner's Tray Pin with no GUI attached
+    // launches it so, `gui-pin-window` design D13). A saved pinned bit does the same.
+    let pin_at_start = launch_state.pinned || std::env::args().skip(1).any(|arg| arg == "--pin");
+    let start = PinStart::new(panel, widths, pin_at_start);
+    // The panel host (D4 steps 4 and 5): the proxy starts before the event loop,
+    // and its client end becomes the window's Wayland connection.
+    let pin = start_panel_host();
+    // The window's event loop (D4 step 6): created before the core thread
+    // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
+    // the roundtrip first.
+    let event_loop = create_event_loop();
+    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
     let clock: Arc<dyn Clock> = Arc::new(TimerClock::new(events.clone()));
-    launch(App, core.clone(), events, event_receiver, clock);
+    launch(
+        App,
+        event_loop,
+        core.clone(),
+        events,
+        event_receiver,
+        clock,
+        pin,
+        start,
+    );
     // The window has closed. Close the core thread, then hold the process
     // until its exit teardown completes (D4): the run's shared teardown
     // persists its state, and the join would otherwise let the process exit
@@ -65,6 +134,50 @@ fn main() {
     // failed send is expected.
     let _ = core.send(CoreInput::Close);
     join_core(core_handle);
+}
+
+/// Report a failed `--toggle` and exit 1: stderr when stdin is a terminal,
+/// otherwise a desktop notification, because a compositor key has no terminal.
+fn report_toggle_failure(message: &str) -> ! {
+    if std::io::stdin().is_terminal() {
+        // Direct write: `print_stderr` is denied for this crate, and a failed
+        // stderr write has no recovery before the exit below.
+        let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("{message}\n"));
+    } else {
+        notify(message);
+    }
+    std::process::exit(1);
+}
+
+/// Start the panel host and hand the window its Wayland connection (D4 steps 4
+/// and 5). Without `WAYLAND_DISPLAY` the Pin control stays hidden. A host that
+/// fails to start logs one warning and hides it the same way.
+fn start_panel_host() -> PinAvailability {
+    let display = match std::env::var("WAYLAND_DISPLAY") {
+        Ok(display) if !display.is_empty() => display,
+        _ => return PinAvailability::Unavailable,
+    };
+    let (host, client) = match pinwin::embed::Host::start(&display) {
+        Ok(started) => started,
+        Err(error) => {
+            tracing::warn!(
+                target: "gui_pin",
+                error = %error,
+                "the panel host did not start; the Pin control is hidden"
+            );
+            return PinAvailability::Unavailable;
+        }
+    };
+    let fd = client.into_raw_fd();
+    // Safety: when this runs, the only live threads are the main thread and the
+    // pinwin proxy thread `Host::start` just spawned. The proxy reads no
+    // environment variable, and `applog::init` spawns no thread. No thread can
+    // read or write the environment concurrently. winit's Wayland connection
+    // reads `WAYLAND_SOCKET` and removes it, and it takes ownership of the fd
+    // from here, so `into_raw_fd` gives up this process's close. The core
+    // thread spawns after that removal, so the Owner never sees the variable.
+    unsafe { std::env::set_var("WAYLAND_SOCKET", fd.to_string()) };
+    PinAvailability::Available(Box::new(PinwinHost::new(host)))
 }
 
 /// Hold the process until the core thread's exit teardown completed (D4). A

@@ -111,19 +111,13 @@ pub enum BarSlot {
     Switcher(BarSwitcher),
     /// The Queue header's filter control.
     Filter(BarFilter),
-    /// The Library top bar's Search control, in its two forms.
-    Search(BarSearch),
+    /// The Library top bar's Search control: the icon, or the field inline
+    /// while it is expanded.
+    Search,
     /// The Queue header's playback-target control.
     PlaybackTarget,
     /// A nested run of slots at one gap.
     Group(BarGroup),
-}
-
-/// The Library Search control's one fact: the bar's collapse decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BarSearch {
-    /// Whether the control paints the icon-and-panel form.
-    pub collapsed: bool,
 }
 
 /// The props of the bar.
@@ -144,10 +138,6 @@ pub struct BarProps {
     /// the Queue header keeps its trailing controls at the far edge with it.
     #[props(default)]
     pub spacer: bool,
-    /// The band's resize hook: a bar that measures its own width records the
-    /// border box it gets here.
-    #[props(default)]
-    pub onresize: Option<EventHandler<Event<ResizeData>>>,
     /// The consumer's own attributes: its hooks, its zone, and its name.
     #[props(default)]
     pub attrs: Vec<Attribute>,
@@ -157,7 +147,6 @@ pub struct BarProps {
 #[component]
 pub fn Bar(props: BarProps) -> Element {
     let look = props.look;
-    let onresize = props.onresize;
     let mut attrs = style::band_attrs(look);
     attrs.extend(props.attrs.iter().cloned());
     let lead = props.lead;
@@ -167,11 +156,6 @@ pub fn Bar(props: BarProps) -> Element {
     rsx! {
         div {
             style: style::band_style(),
-            onresize: move |event: Event<ResizeData>| {
-                if let Some(onresize) = onresize {
-                    onresize.call(event);
-                }
-            },
             ..attrs,
             // A group with no slots paints no box: the band's flex gap would
             // otherwise space the empty box as a member, shifting the slots

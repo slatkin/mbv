@@ -19,7 +19,9 @@ pub use build_info::BuildInfo;
 pub use wire_identity::wire_id;
 
 #[doc(inline)]
-pub use attached_clients::{AttachedClients, AttachedClientsCell};
+pub use attached_clients::{
+    AttachedClients, AttachedClientsCell, AttachedSnapshot, PinnedSurfaceState,
+};
 #[doc(inline)]
 pub use commands::{
     CtrlCmd, Direction, OwnerGate, OwnerGateRejection, PlaybackIntent, PlaybackIntentAction,
@@ -42,11 +44,11 @@ pub use protocol::{
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PIN_SWAP, CTRL_CAP_PINNED_SURFACE,
-    CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_UNIFIED_QUEUE, CTRL_PROTOCOL_VERSION, PlaybackGeneration,
-    PlaybackRequestId, ProgressUpdate, QueueOpId, SWAP_TOKEN_ENV, TransitionSummary,
-    UnifiedQueueSlot, UnifiedQueueStateData, slot_id_to_u64,
+    CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_UNIFIED_QUEUE,
+    CTRL_PROTOCOL_VERSION, PlaybackGeneration, PlaybackRequestId, ProgressUpdate, QueueOpId,
+    SWAP_TOKEN_ENV, TransitionSummary, UnifiedQueueSlot, UnifiedQueueStateData, slot_id_to_u64,
 };
 
 mod error;

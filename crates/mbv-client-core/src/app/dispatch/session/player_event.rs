@@ -79,17 +79,22 @@ impl App {
                 PlayerEventFlow::Proceed
             }
             // No action: next-up thresholds are presentation-only and intro
-            // completion needs no handling. The shell drain intercepts both
-            // pin-swap events before they reach App dispatch (tray-pin-swap
-            // 4.4): the launch snapshot is a shell query and the exit kind is
-            // shell-owned. These arms only keep the match exhaustive. A
-            // pipe-output phase is progress, not a failure: the output itself
-            // is the feedback, so the Client shows nothing.
+            // completion needs no handling. `SwapPrepare` and `SwapQuit` are
+            // retired (no Owner sends them since the TUI Pin swap was removed):
+            // a Client that receives one ignores it. These arms only keep the
+            // match exhaustive. A pipe-output phase is progress, not a failure:
+            // the output itself is the feedback, so the Client shows nothing.
             PlayerEvent::NextUpThreshold { .. }
             | PlayerEvent::IntroEnded
             | PlayerEvent::SwapPrepare
             | PlayerEvent::SwapQuit
-            | PlayerEvent::PipePlaybackStatus(_) => PlayerEventFlow::Proceed,
+            | PlayerEvent::PipePlaybackStatus(_)
+            // The pinned-window toggle is a Client fact: both drains intercept it
+            // as `ClientLifecycle::TogglePinnedWindow` before this dispatch, so
+            // this arm only keeps the match exhaustive for direct dispatch. The
+            // TUI never advertises `pinned-window`, so it never receives it.
+            | PlayerEvent::TogglePinnedWindow
+            | PlayerEvent::SetPinnedWindow { .. } => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
                 PlayerEventFlow::Proceed

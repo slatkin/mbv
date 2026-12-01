@@ -9,6 +9,7 @@ pub mod entries;
 pub mod focus;
 pub mod keys;
 pub mod pick_menu;
+pub mod pin;
 pub mod state;
 
 #[cfg(test)]

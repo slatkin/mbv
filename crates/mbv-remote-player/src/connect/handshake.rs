@@ -202,11 +202,8 @@ where
         .supports_control_auth
         .then(load_control_token)
         .transpose()?;
-    // The Pin-swap capabilities and token belong to a Client connection only
-    // (tray-pin-swap D2/D6); the restricted-role handshakes stay plain. A
-    // Client that takes no part in Pin swap sends a plain Hello too, so the
-    // Owner never picks it as a swap target (the GUI Client, design D9 of
-    // `extract-client-core`).
+    // The pinned-surface capability and the window-launch token belong to a
+    // Client connection only; the restricted-role handshakes stay plain.
     let mut client_hello = match role {
         HandshakeRole::ServiceSetupAdmin => CtrlHello::current_service_setup_admin(control_token),
         HandshakeRole::OwnerAction => {
@@ -221,11 +218,9 @@ where
                 Some(control_token) => CtrlHello::current_control_client(control_token),
                 None => CtrlHello::current(),
             };
-            let hello = hello.with_swap_token(claims.swap_token.clone());
-            match &claims.pin_swap {
-                Some(pin_swap) => hello.with_pin_swap(pin_swap.pinned),
-                None => hello,
-            }
+            hello
+                .with_swap_token(claims.swap_token.clone())
+                .with_pinned_surface(claims.pinned_surface)
         }
     };
     // A Client connection negotiates `playback-output` (cast-owner-output
@@ -250,6 +245,11 @@ where
             client_hello
                 .capabilities
                 .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
+        }
+        // `pinned-window` (add-gui-pin-window D12): only a Client that owns a
+        // pinned window claims it, so the Owner can toggle that window.
+        if claims.pinned_window {
+            client_hello = client_hello.with_pinned_window();
         }
     }
     client_hello.protocol_version = compatibility.client_protocol_version;

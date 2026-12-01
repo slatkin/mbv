@@ -15,19 +15,24 @@
 
 use dioxus_native::prelude::*;
 
+use mbv_ui_model::settings::SettingKey;
+
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
+use crate::gui_core::{GuiPinCommand, is_gui_panel_row};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
+use crate::window::pin::panel_settings::PanelSettingOutcome;
 use crate::window::sections::Sections;
 
-use super::entries::{SettingsEntry, settings_entries};
+use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pick_menu::PickMenuState;
+use super::pin::PinnedSettings;
 
 /// The rows a Page Up or Page Down step spans in a Settings pane (`state.ts`'s
 /// `SETTINGS_PAGE`).
@@ -178,6 +183,9 @@ pub struct SettingsState {
     /// The core link the Settings commands go through
     /// (`lib/bridge/settings.ts`'s `sendSettingsCommand`).
     pub link: CoreLink,
+    /// The pinned Panel-step context (design D9). `None` leaves every Panel step
+    /// on the ordinary `PanelStep` path.
+    pinned: Option<PinnedSettings>,
 }
 
 impl std::fmt::Debug for SettingsState {
@@ -229,6 +237,7 @@ pub fn cursor_entry_id(entries: &[SettingsEntry], ui: &SettingsUiState) -> Optio
 pub fn entry_id_string(entry: &SettingsEntry) -> String {
     match entry {
         SettingsEntry::Setting { id, .. }
+        | SettingsEntry::Stepper { id, .. }
         | SettingsEntry::Choice { id, .. }
         | SettingsEntry::ChoicesApply { id, .. }
         | SettingsEntry::Route { id, .. }
@@ -255,7 +264,16 @@ impl SettingsState {
             ui: Signal::new(SettingsUiState::initial()),
             pick_menu: Signal::new(None),
             link,
+            pinned: None,
         }
+    }
+
+    /// The store with the pinned Panel-step context attached (design D9). A
+    /// Panel step on a pinned window then passes through the pinned helper.
+    #[must_use]
+    pub fn with_pin(mut self, pinned: PinnedSettings) -> Self {
+        self.pinned = Some(pinned);
+        self
     }
 
     /// A pointer press on an entry's row (`state.ts`'s `pressSettingsEntry`,
@@ -263,6 +281,13 @@ impl SettingsState {
     /// content pane, then the row's activation runs — the one gesture a click
     /// always means.
     pub fn press_settings_entry(&self, entries: &[SettingsEntry], id: &str) {
+        self.press_settings_entry_shifted(entries, id, false);
+    }
+
+    /// A pointer press on an entry with the Shift state of the press (design
+    /// D9): the same cursor move and activation as [`Self::press_settings_entry`],
+    /// where Shift steps a stepper by ten.
+    pub fn press_settings_entry_shifted(&self, entries: &[SettingsEntry], id: &str, shift: bool) {
         let Some(index) = entries
             .iter()
             .position(|candidate| entry_id_string(candidate) == id)
@@ -274,7 +299,7 @@ impl SettingsState {
             ui.pane = SettingsPane::Content;
             ui.content_cursor = index;
         });
-        self.activate_settings_entry(&entries[index]);
+        self.activate_settings_entry_shifted(&entries[index], shift);
     }
 
     /// Open a section (`state.ts`'s `selectSettingsSection`, design D11): the
@@ -480,8 +505,18 @@ impl SettingsState {
     /// design D11's Enter, and Space on a toggle or a choice mark): the
     /// cursor row's own command, or the edit the row opens.
     pub fn activate_settings_entry(&self, entry: &SettingsEntry) {
+        self.activate_settings_entry_shifted(entry, false);
+    }
+
+    /// Activate one content entry with the Shift state of the key that did it.
+    /// Shift changes only a stepper's step (ten, not one); every other entry
+    /// activates as [`Self::activate_settings_entry`] does.
+    pub fn activate_settings_entry_shifted(&self, entry: &SettingsEntry, shift: bool) {
         match entry {
             SettingsEntry::Setting { row, .. } => self.activate_setting_row(row),
+            SettingsEntry::Stepper { row, direction, .. } => {
+                self.step_panel_row(&row.key, step_delta(*direction, shift));
+            }
             SettingsEntry::Choice {
                 row_key,
                 choice,
@@ -565,6 +600,9 @@ impl SettingsState {
                 // GUI's row sends the reset command (design D5).
                 self.link.settings(GuiSettingsCommand::ResetUiState);
             }
+            GuiSettingRowKind::Toggle | GuiSettingRowKind::Cycle if is_gui_panel_key(&row.key) => {
+                self.step_panel_row(&row.key, 1);
+            }
             _ => {
                 self.link.settings(GuiSettingsCommand::Activate {
                     setting: row.key.clone(),
@@ -572,6 +610,50 @@ impl SettingsState {
             }
         }
     }
+
+    /// Send one GUI Panel step for `key`. While the window is pinned, the step
+    /// first passes through the pinned helper (design D9): an accepted step
+    /// saves its candidate, an accent step also flashes the next-pin toast, and
+    /// a refused step saves nothing. Otherwise the ordinary `PanelStep` is sent.
+    /// A key that is not a GUI Panel row sends nothing.
+    fn step_panel_row(&self, key: &str, delta: i32) {
+        if !is_gui_panel_key(key) {
+            return;
+        }
+        let outcome = self
+            .pinned
+            .as_ref()
+            .zip(SettingKey::from_name(key))
+            .and_then(|(pinned, setting)| pinned.step(setting, delta));
+        match outcome {
+            None => self.link.settings(GuiSettingsCommand::PanelStep {
+                setting: key.to_owned(),
+                delta,
+            }),
+            Some(PanelSettingOutcome::Accepted(config)) => self.save_panel(key, config),
+            Some(PanelSettingOutcome::AccentDeferred(config)) => {
+                self.save_panel(key, config);
+                self.link.pin(GuiPinCommand::AccentDeferred);
+            }
+            Some(PanelSettingOutcome::Refused { reason }) => {
+                self.link.pin(GuiPinCommand::Refused { reason });
+            }
+        }
+    }
+
+    /// Save one Panel row's full candidate layout (`panelSet`).
+    fn save_panel(&self, key: &str, config: mbv_config::PanelConfig) {
+        self.link.settings(GuiSettingsCommand::PanelSet {
+            setting: key.to_owned(),
+            config,
+        });
+    }
+}
+
+/// Whether a wire row name is a GUI Panel row: the same predicate the core's
+/// panel guard applies, so the window and the core agree on which rows step.
+fn is_gui_panel_key(key: &str) -> bool {
+    SettingKey::from_name(key).is_some_and(is_gui_panel_row)
 }
 
 /// Submit the form that holds the keyboard against the frame the section

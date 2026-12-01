@@ -109,10 +109,14 @@ impl ViewportSize {
 /// resize into it through [`ViewportSize`] ([`apply_viewport_size`]), and
 /// [`container_resize`] writes the box it measures. The first render seeds it
 /// from the window the root opened, because the shell's first resize can land
-/// before the tree builds.
+/// before the tree builds. The window is read inside the seed closure and kept
+/// by neither the hook nor the root, so the root holds no window handle.
 #[must_use]
-pub fn use_container_size(viewport: ViewportSize, window: &Arc<dyn Window>) -> Signal<LayoutSize> {
-    let size: Signal<LayoutSize> = use_signal(|| current_layout_size(window.as_ref()));
+pub fn use_container_size(viewport: ViewportSize) -> Signal<LayoutSize> {
+    let size: Signal<LayoutSize> = use_signal(|| {
+        let window = consume_context::<Arc<dyn Window>>();
+        current_layout_size(window.as_ref())
+    });
     use_hook(move || viewport.provide(size));
     size
 }

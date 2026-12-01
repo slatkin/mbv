@@ -20,6 +20,7 @@ pub mod menu_anchor;
 pub mod natural_size;
 pub mod net;
 pub mod panel;
+pub mod pin;
 pub mod playhead;
 pub mod pointer_target;
 pub mod resize;

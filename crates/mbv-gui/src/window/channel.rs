@@ -21,6 +21,7 @@ use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
+use crate::gui_core::GuiPinCommand;
 use crate::window::clock::TimerId;
 use crate::window::net::ArtEvent;
 
@@ -44,6 +45,26 @@ pub enum WindowEvent {
     /// frame that resolves at the new size (D9), because a channel hop lands a
     /// turn after that resolve.
     Viewport,
+    /// The window lost its keyboard focus (`gui-pin-window` design D5). `guarded`
+    /// is set while the re-dock guard holds, so the loss is one the GUI's own
+    /// re-dock caused.
+    FocusLost { guarded: bool },
+    /// A re-dock the panel host accepted and the re-create completed
+    /// (`gui-pin-window` design D5, step 4). The drain commits the pin state
+    /// from it; the shell sends it only after the new window is in place.
+    PinCommitted { pinned: bool },
+    /// The panel's hidden state after the window's own show or hide (`gui-pin-window`
+    /// design D12). The window sends it after each accepted toggle and after a Pin's
+    /// show, so the core reports the state the Owner's Tray reads.
+    PanelVisibility { hidden: bool },
+    /// The Owner's toggle fact, forwarded by the core thread (`gui-pin-window`
+    /// design D12). A pinned window hides or shows its panel through the host;
+    /// an unpinned window ignores it.
+    TogglePinnedWindow,
+    /// The Owner's pin request, forwarded by the core thread (`gui-pin-window`
+    /// design D13). The window re-docks as a header press does, and does nothing
+    /// when its state already matches `pinned`.
+    SetPinnedWindow { pinned: bool },
 }
 
 /// The window channel's sender, cloned by every producer (D4).
@@ -163,6 +184,13 @@ impl CoreLink {
     /// section listener is subscribed.
     pub fn sync(&self) {
         self.push(CoreInput::Sync, "sync");
+    }
+
+    /// The pin command (`gui-pin-window` design D10): a refused host answer,
+    /// which the core shows as a toast, or the pin state an accepted re-dock
+    /// committed.
+    pub fn pin(&self, command: GuiPinCommand) {
+        self.push(CoreInput::Pin(command), "pin");
     }
 
     /// Push one input into the core channel (D4).

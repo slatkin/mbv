@@ -90,6 +90,13 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
 }
 
 #[rstest::rstest]
+#[case::report_pinned_window(
+    CtrlCmd::ReportPinnedWindow {
+        pinned: true,
+        hidden: true,
+    },
+    false
+)]
 #[case::remove_slot(CtrlCmd::UnifiedQueueRemoveSlot { slot_id: 1, op: None, queue: None }, true)]
 #[case::remove_slots(CtrlCmd::UnifiedQueueRemoveSlots { slot_ids: vec![1, 2], op: None, queue: None }, true)]
 #[case::move_slot(CtrlCmd::UnifiedQueueMoveSlot { slot_id: 1, to_index: 0, op: None, queue: None }, true)]

@@ -23,10 +23,10 @@
 //!
 //! The Search control sits at the bar's right end, before the Settings
 //! control (user request 2026-11-19): the route out of the Library Status
-//! bar, responsive to the bar's measured width — wide enough it paints the
-//! field inline, too narrow it paints the Search icon whose panel carries
-//! the field. The Settings control stays at the bar's trailing edge
-//! (add-gui-settings-screen design D11 *Mouse-centric*): a press opens the
+//! bar. It paints a Search icon at rest, and the field inline in the bar once
+//! a press or `Ctrl+K` expands it (user request 2026-11-30). The Pin control sits at the bar's trailing edge while it shows,
+//! with the Settings control just inside it (user request 2026-11-30); the
+//! Pin press sends the re-dock request, and a Settings press opens the
 //! Settings screen at Services, so the pointer has its own way into the
 //! screen.
 //!
@@ -34,35 +34,49 @@
 //! routes are icon controls, the tab strip is the bar's tab slot with its
 //! overflow window, the Mini dropdown is a menu slot, and the Search control is
 //! the bar's one stateful content slot.
+//!
+//! The Pin control sits beside the Settings control while a panel host is in
+//! context (`gui-pin-window` design D7). Its press sends the re-dock request
+//! through the shell proxy (design D5); the press never changes the pin state.
+//!
+//! While the window is pinned, a Close control sits outside the Pin control. Its
+//! press sends `ShellCommand::CloseCurrent` through the shell proxy, the same
+//! close the window's Quit takes. An unpinned window shows none: the compositor
+//! closes it.
 
+use std::rc::Rc;
+
+use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSearch, BarSlot, BarTab, BarTabsProps,
+    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
-use crate::window::layout::width_resize;
+use crate::window::launch::ShellCommand;
 use crate::window::library::state::LibraryState;
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::request::redock_event;
+use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
+use crate::window::resize::PanelWidthsStore;
+use crate::window::sections::Sections;
 
-/// The bar width under which the Search control paints the icon-and-panel
-/// form (user request 2026-11-19): the bar's fixed controls alone — the Home
-/// and Playlists icons, the tab strip's minimum, the Settings control, and
-/// the paddings — leave less than this for the inline field beside them. A
-/// width of zero is a bar the layout has not measured yet, which paints the
-/// inline form: the first measure runs with the bar's real width.
-const SEARCH_COLLAPSE_BAR_WIDTH_PX: f32 = 560.0;
-
-/// Whether a bar of `width` paints the Search control collapsed. An unmeasured
-/// bar (zero width) paints the inline form.
-fn is_collapsed(width: f32) -> bool {
-    width > 0.0 && width < SEARCH_COLLAPSE_BAR_WIDTH_PX
+/// A header press the root answers (design D7 *Header*, D8). A destination
+/// control names its position; the Playlists icon names its screen's state
+/// before the press, which is the active fact its press reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderPress {
+    /// A destination tab, or the Home icon at [`HOME_POSITION`].
+    Destination(usize),
+    /// The Playlists icon, with whether its screen shows before the press.
+    Playlists { screen_shows: bool },
 }
 
 /// The props of the Library top bar (the `LibraryTopBar` props, in
@@ -83,12 +97,12 @@ pub struct LibraryTopBarProps {
     /// current, as the Home icon does on its content.
     #[props(default)]
     pub playlists_active: bool,
-    /// A destination press reported to the root (design D8), carrying the
-    /// pressed position: the root shows the Library in place of the Queue
-    /// while the Mini arrangement holds, and the active destination's own
-    /// control puts the Queue back.
+    /// A header press reported to the root (design D8): a destination press
+    /// carries its position, and the Playlists icon's press carries its
+    /// screen's state. The root shows the Library in place of the Queue while
+    /// the Mini arrangement holds, and the active control puts the Queue back.
     #[props(default)]
-    pub on_destination_opened: Option<Callback<usize>>,
+    pub on_destination_opened: Option<Callback<HeaderPress>>,
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
@@ -133,7 +147,7 @@ fn destinations_dropdown(
     library: &LibraryState,
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
-    on_destination_opened: Option<Callback<usize>>,
+    on_destination_opened: Option<Callback<HeaderPress>>,
 ) -> BarMenu {
     let label = tabs
         .iter()
@@ -185,14 +199,14 @@ pub(crate) const HOME_POSITION: usize = 0;
 fn open_destination(
     library: &LibraryState,
     position: usize,
-    on_destination_opened: Option<Callback<usize>>,
+    on_destination_opened: Option<Callback<HeaderPress>>,
 ) {
     // A destination opens over the Playlists screen: the screen closes first
     // (a close with the screen shut changes nothing).
     library.link.playlists(GuiPlaylistsCommand::Close);
     library.open_destination(position);
     if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(position);
+        on_destination_opened.call(HeaderPress::Destination(position));
     }
 }
 
@@ -205,9 +219,16 @@ fn open_settings(library: &LibraryState) {
 
 /// Open the Playlists screen, and close it while it shows — the
 /// `playlists_open` action's toggle: the icon beside Home is the screen's
-/// route.
-fn open_playlists(library: &LibraryState) {
+/// route. The root hears the press with the screen's state before it.
+fn open_playlists(
+    library: &LibraryState,
+    screen_shows: bool,
+    on_destination_opened: Option<Callback<HeaderPress>>,
+) {
     library.link.playlists(GuiPlaylistsCommand::Toggle);
+    if let Some(on_destination_opened) = on_destination_opened {
+        on_destination_opened.call(HeaderPress::Playlists { screen_shows });
+    }
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
@@ -245,24 +266,111 @@ fn route_icon(
     })
 }
 
+/// Whether a Pin press asks for the pinned state: the opposite of `state`.
+fn press_pins(state: PinState) -> bool {
+    matches!(state, PinState::Unpinned)
+}
+
+/// Whether the header shows its Close control: only while the window is pinned,
+/// because the compositor's own close covers an unpinned window (spec *A pinned
+/// window can be closed*).
+fn close_available(state: PinState) -> bool {
+    matches!(state, PinState::Pinned { .. })
+}
+
+/// The contexts a Pin press reads when it computes the panel options (design
+/// D5 step 1): the panel's live toggles, which carry the `[panel]` config, and
+/// the dragged widths. The root provides both; a header without them has no
+/// Pin press to answer.
+#[derive(Clone)]
+struct PinInputs {
+    sections: Sections,
+    widths: PanelWidthsStore,
+}
+
+/// Send the re-dock request a Pin or Unpin press asks for (design D5). The
+/// press computes the panel options from the state it reads now (design D5
+/// step 1). Without a shell proxy or the press's inputs the press has no
+/// channel, so it does nothing.
+fn request_redock(shell: Option<&BlitzShellProxy>, inputs: Option<&PinInputs>, state: PinState) {
+    let (Some(shell), Some(inputs)) = (shell, inputs) else {
+        return;
+    };
+    let pinned = press_pins(state);
+    let toggles = inputs.sections.panel.cloned();
+    let event = redock_event(pinned, &toggles, &inputs.widths.dragged());
+    shell.send_event(BlitzShellEvent::embedder_event(event));
+}
+
+/// The Pin control beside Settings (design D7): Pin while unpinned, Unpin while
+/// pinned.
+fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinInputs>) -> BarSlot {
+    let pinned = !press_pins(state);
+    let (glyph, label) = if pinned {
+        (ControlGlyph::PinOff, "Unpin")
+    } else {
+        (ControlGlyph::Pin, "Pin")
+    };
+    BarSlot::Icon(BarIcon {
+        glyph,
+        label: label.to_owned(),
+        title: Some(label.to_owned()),
+        look: IconButtonLook::TopBarTrail,
+        tone: IconButtonTone::Look,
+        disabled: false,
+        spin: false,
+        onpress: Some(Callback::new(move |()| {
+            request_redock(shell.as_ref(), inputs.as_ref(), state);
+        })),
+        attrs: vec![Attribute::new("data-library-pin", "", None, false)],
+    })
+}
+
+/// The Close control at the trailing edge while the window is pinned. A press
+/// sends the window's own close, `ShellCommand::CloseCurrent`, the orderly path
+/// the window's Quit takes. Without a shell proxy the press does nothing.
+fn close_slot(shell: Option<BlitzShellProxy>) -> BarSlot {
+    BarSlot::Icon(BarIcon {
+        glyph: ControlGlyph::Close,
+        label: "Close".to_owned(),
+        title: Some("Close".to_owned()),
+        look: IconButtonLook::TopBarTrail,
+        tone: IconButtonTone::Look,
+        disabled: false,
+        spin: false,
+        onpress: Some(Callback::new(move |()| {
+            if let Some(shell) = shell.as_ref() {
+                shell.send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
+            }
+        })),
+        attrs: vec![Attribute::new("data-library-close", "", None, false)],
+    })
+}
+
+/// The pin controls the header paints beside Settings (design D7): the Pin or
+/// Unpin control while pinning is available, then the Close control while the
+/// window is pinned. Without a panel host the header paints neither.
+fn pin_controls(
+    host: Option<&PinAvailability>,
+    pin_state: Option<Signal<PinState>>,
+    shell: Option<BlitzShellProxy>,
+    inputs: Option<PinInputs>,
+) -> Vec<BarSlot> {
+    let available = matches!(host, Some(PinAvailability::Available(_)));
+    let Some(state) = pin_state.filter(|_| available).map(|state| state.cloned()) else {
+        return Vec::new();
+    };
+    let mut slots = vec![pin_slot(state, shell.clone(), inputs)];
+    if close_available(state) {
+        slots.push(close_slot(shell));
+    }
+    slots
+}
+
 /// The window's global header.
 #[component]
 pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let library = consume_context::<LibraryState>();
-
-    // The bar's own measured width: the Search control's collapse decision
-    // reads it (user request 2026-11-19), and the band's `onresize` handler
-    // writes it, as the tab strip's slot writes its own.
-    let bar_width = use_signal(|| 0.0_f32);
-    let bar_resize = width_resize(bar_width);
-    // The collapse decision (user request 2026-11-19): the prop and the store
-    // both take it from `is_collapsed`. The store carries it so the key
-    // router's `Ctrl+K` can open the collapsed control's panel; the effect
-    // re-runs on every measured width, and a store write the fact already
-    // holds changes nothing.
-    let collapsed = is_collapsed(bar_width.cloned());
-    let collapse_library = library.clone();
-    use_effect(move || collapse_library.set_search_collapsed(is_collapsed(bar_width.cloned())));
 
     // The lead's two routes, each pressing its own destination or screen.
     let home_library = library.clone();
@@ -275,12 +383,16 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         Callback::new(move |()| open_destination(&home_library, HOME_POSITION, home_opened)),
     );
     let playlists_library = library.clone();
+    let playlists_opened = props.on_destination_opened;
+    let playlists_shows = props.playlists_active;
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
         props.playlists_active,
         "data-library-playlists",
-        Callback::new(move |()| open_playlists(&playlists_library)),
+        Callback::new(move |()| {
+            open_playlists(&playlists_library, playlists_shows, playlists_opened);
+        }),
     );
 
     // The tab strip, or the Mini arrangement's destination dropdown.
@@ -320,9 +432,21 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     };
 
     // The Search control, before the Settings control at the bar's right end
-    // (user request 2026-11-19): the responsive field-or-icon form. The
-    // control reads the Search section itself.
-    let search = BarSlot::Search(BarSearch { collapsed });
+    // (user request 2026-11-19): the icon at rest, the field once expanded
+    // (user request 2026-11-30). The control reads the Search section itself.
+    let search = BarSlot::Search;
+    // The Pin control shows only with a panel host in context (design D7). The
+    // tests' header has none, so the lookups stay optional.
+    let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
+    let pin_state = use_hook(try_consume_context::<Signal<PinState>>);
+    let shell = use_hook(try_consume_context::<BlitzShellProxy>);
+    let pin_inputs = use_hook(|| -> Option<PinInputs> {
+        Some(PinInputs {
+            sections: try_consume_context::<Sections>()?,
+            widths: try_consume_context::<PanelWidthsStore>()?,
+        })
+    });
+    let pin_trail = pin_controls(pin_host.as_deref(), pin_state, shell, pin_inputs);
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
@@ -336,13 +460,18 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });
 
+    // The trail runs Search, then Settings, then the Pin control, then the
+    // Close control while pinned, at the bar's trailing edge (user request
+    // 2026-11-30: the pin is the outermost control, and Close sits outside it).
+    let mut trail = vec![search, settings];
+    trail.extend(pin_trail);
+
     rsx! {
         Bar {
             look: BarLook::TopBar,
             lead: vec![home, playlists],
             title,
-            trail: vec![search, settings],
-            onresize: Some(Callback::new(bar_resize)),
+            trail,
             attrs: vec![
                 Attribute::new("aria-label", "Libraries", None, false),
                 Attribute::new("role", "navigation", None, false),
@@ -357,3 +486,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

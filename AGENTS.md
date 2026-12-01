@@ -86,8 +86,9 @@ own their local interaction state. Both kinds send typed `Msg`s (`Msg`s live in
 
 `pinwin` is an external Rust program (Wayland layer-shell panel, separate repo
 `slatkin/pinwin`, minimum version 0.4.1). It docks the mbv pinned panel beside
-tiled windows. mbv links no pinwin library. Fix pinwin bugs upstream, never
-here.
+tiled windows. The GUI links pinwin's `embed` library and runs pinwin's proxy
+in its own process (ADR 0045); the TUI runs the external `pinwin` program
+(ADR 0033). Fix pinwin bugs upstream, never here.
 
 ## Architecture Documentation
 

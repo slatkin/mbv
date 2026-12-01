@@ -18,6 +18,10 @@ pub enum ClientCapability {
     /// playback-target chooser, and moves queue rows by key (TUI: no,
     /// GUI: yes).
     TransportChipKeys,
+    /// The Client reports whether its pinned window is shown (`ReportPinnedWindow`)
+    /// and receives the pinned-window toggle fact (`TogglePinnedWindow`) from the
+    /// local Owner. Its Hello claims `pinned-window` on the local Owner link only.
+    PinnedWindow,
 }
 
 impl ClientCapability {
@@ -28,6 +32,7 @@ impl ClientCapability {
             Self::VisualSlotControls => 1 << 1,
             Self::ShownQueueEntries => 1 << 2,
             Self::TransportChipKeys => 1 << 3,
+            Self::PinnedWindow => 1 << 4,
         }
     }
 }

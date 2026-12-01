@@ -80,6 +80,11 @@ pub struct QueueFooterProps {
     /// collapse.
     #[props(default)]
     pub library_visible: bool,
+    /// Whether the window is pinned (gui-pin-window design D7 *Rail*): the
+    /// collapse control paints in a pinned window even with no Library panel
+    /// beside this one.
+    #[props(default)]
+    pub pinned: bool,
 }
 
 /// A footer time: the queue's shared `H:MM:SS` duration formatter, marked as a
@@ -121,7 +126,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
     // source text — no leading icon, as the canvas paints it — and the dirty
     // mark beside the source it describes.
     let mut left: Vec<BarSlot> = Vec::new();
-    if props.library_visible {
+    if props.library_visible || props.pinned {
         left.push(BarSlot::Icon(BarIcon {
             glyph: ControlGlyph::ChevronsRight,
             label: "Collapse panel".to_owned(),

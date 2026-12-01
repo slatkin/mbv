@@ -32,7 +32,7 @@ exits.
 `src/core_thread.rs` runs one dedicated, synchronous thread. It loads the
 configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
-and `TransportChipKeys`) and its no-Pin-swap participation itself, and
+and `TransportChipKeys`) itself, and
 `CoreThread::new` calls `skip_launch_restore` on the attached `App` — and
 then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
 (ADR 0042). `GuiCore` wraps the attached `App` by composition and owns the
@@ -102,11 +102,177 @@ the dialog's three choices answers it, and each answer runs the shared
 `App::apply_daemon_lost_intent` — the same action the TUI's modal handler
 runs — so the GUI holds no recovery path of its own.
 
+## The live re-dock
+
+A Pin or Unpin press re-creates the window in the same process, with the
+`VirtualDom` kept (`gui-pin-window` design D5). The press sends
+`BlitzShellEvent::Embedder(Arc<RedockEvent>)` through the `BlitzShellProxy`
+context, and `MbvApplication::proxy_wake_up` (`src/window/launch.rs`) answers
+it with `redock`. The window holds the host through `PinAvailability`
+(`src/window/pin/host.rs`): `Available` when the panel host started, and
+`Unavailable` otherwise, which hides the Pin control. The pin rules in
+`src/window/pin/` cover the press, the state, and the host seam; see The
+pinned window below.
+
+The re-dock is a hand-over of the doc, not a rebuild of the tree. `redock`
+takes the old `View` out of `windows`, moves its `DioxusDocument` out (a
+placeholder goes in its place), clones its renderer, and drops the old view,
+which suspends the renderer. It then calls `View::init` with
+`WindowConfig::with_attributes(doc, renderer, attributes)` and `resume()`, as
+blitz-shell's `can_create_surfaces` does, and the attributes come from the pure
+`redock_attributes(pinned, restore_size)`: a pinned window has no minimum
+surface size, so the 72 px rail fits, and an unpinned window has the normal
+minimum and the logical size it had before the pin. Because every signal and
+every component's local state live in the doc, they all survive.
+
+`View::init` gives the doc a new shell provider over the new window, and
+`redock` re-provides the window-bound contexts at the root scope again: the
+shell provider, the renderer, and the new `Arc<dyn Window>`. It inserts the
+view under its new `WindowId`, records that id as the application's current
+window, and requests a redraw. The context swap drops the last `Arc` of the
+old window, so the old toplevel is destroyed there.
+
+For that last `Arc` to drop, no component holds the window or its id past its
+first render. The root does not call `use_window()`: it seeds
+`use_container_size` from a `consume_context::<Arc<dyn Window>>()` read inside
+the seed closure, which keeps no clone, and later sizes arrive through
+`ViewportSize`. The drain carries no `WindowId` either: its `Quit` sends the
+embedder event `ShellCommand::CloseCurrent`, and `proxy_wake_up` answers it
+with `CloseWindow` for the application's current window, so a quit after a
+re-dock still ends the event loop.
+
+The window's own focus change needs no handler: a `RedockGuard` in the launch
+copy arms when a re-dock starts and clears at the current window's first
+`RedrawRequested` (the first presented frame). A `Focused(false)` while it is
+armed is a focus change the GUI's own re-dock caused, and the launch copy
+forwards it as `WindowEvent::FocusLost { guarded }` with the guard's state at
+the loss. The drain returns a pinned Full view to the Queue view on an
+unguarded loss (The pinned window).
+
+## The pinned window
+
+`PinState` (`src/window/pin/state.rs`) is the window-scope signal. It holds
+`Unpinned`, or `Pinned` with the view the window shows: the Queue view (the
+Queue column alone) or the Full view (the Library column beside it). It is
+window-side only; the core keeps no copy. The launch loads the saved pinned
+bit beside the saved widths and the `[panel]` section into the startup pin
+context `PinStart` (`src/window/pin/start.rs`), and a saved pin opens the
+panel in `can_create_surfaces`, before `View::init`: `open_startup_pin` arms
+the host, a refusal logs one warning and the window opens unpinned, and the
+root's first build reads the accepted flag directly. A pinned start takes
+the Queue view (design D10). After a commit the drain sends
+`GuiPinCommand::Pinned` to the core, which holds the fact for the
+launch-state save and reports it to the local Owner
+(`App::report_pinned_window`).
+
+The writers are the drain and the press handlers. The drain writes the state when a
+re-create commits (`WindowEvent::PinCommitted`: a pin sets the Queue view, an
+unpin sets `Unpinned`), when a section batch carries an accepted user play or
+a collapse turned on, and on an unguarded focus loss. The header destination
+press also writes it, through a pure rule in
+`pin/state.rs`. None of them touches the Mini pick (`MiniView`), so an unpin
+returns to the pre-pin Mini pick.
+
+The Queue view paints the Queue column alone. The Full view paints the Library
+column beside it, and only while the panel has content to show. `pinned_columns`
+holds that rule. While pinned, the global header is hidden when the panel is
+collapsed, so the rail paints beside the Queue alone.
+
+The transitions, as the drain and the header apply them:
+
+| Event | From | To |
+| --- | --- | --- |
+| Re-create commit, pin | `Unpinned` | Queue view |
+| Re-create commit, unpin | Any | `Unpinned` |
+| Header destination press | Queue view | Full view |
+| Header destination press, already active destination | Full view | Queue view |
+| Header destination press, other destination | Full view | Full view |
+| Accepted user play in the batch | Full view | Queue view |
+| Collapse turned on in the batch | Full view | Queue view |
+| Unguarded focus loss | Full view | Queue view |
+| Guarded focus loss, expand, or a plain batch | Any | No change |
+
+An accepted user play raises the core's neutral `user_play_epoch`
+(`collapse_pinned_view_after_play`, which every user play tail calls). The
+`panel` section carries the epoch, so a change in one batch is the play. The
+websocket Play handler and enqueue never move it, so a remote-control action
+does not change the pinned view. The collapse is applied in the queue-only
+window too; the Full view takes the Queue view first, so the rail never sits
+beside an open Library column.
+
+The pin size effect (`src/window/pin/size_effect.rs`, `use_pinned_size`) sends
+one `set_size` per changed request. The Queue view's width is the Queue
+column's painted width, from the stored dragged width, and it is the rail
+width while collapsed. The Full view's width is the saved Full width, or the
+expanded Queue width plus the Library's wide threshold by default. It stays at
+least the expanded Queue width plus the Library's Mini threshold, and at most
+the host output width less the gutters; the output bound wins on a narrow
+output. The Queue view follows the `[panel]` reserve setting (push when it is
+on, cover when it is off), and the Full view always covers. A left dock snaps
+(0 ms tween); a right dock keeps the default tween.
+
+## The Tray's Pin and Unpin
+
+The Tray's one Pin or Unpin item drives the pinned GUI window (`add-gui-pin-window` design D13).
+The Owner's `SwapPanel` action checks, in order: a local Client that reported `pinned` gets
+`CtrlEvent::SetPinnedWindow { pinned: false }`; an unpinned `pinned-window` Client gets
+`SetPinnedWindow { pinned: true }`; with none, the Owner starts `mbv --pin`, a GUI window that
+opens pinned. A pinned TUI panel is not a Tray target: the TUI Pin swap is removed, and no Client
+is replaced. The core thread forwards the request as
+`WindowEvent::SetPinnedWindow`. The window re-docks through the same `redock_event` as a header
+press, and a request the window already satisfies does nothing.
+
+## The hide and show toggle
+
+The Owner's pinned-surface toggle (`add-gui-pin-window` design D12) acts on
+the newest attached Pinned surface, so it can target the GUI's Pinned
+window. The Owner resolves the target: a pinned GUI window receives
+`CtrlEvent::TogglePinnedWindow`, a pinned TUI panel runs the TUI's toggle
+hook, and with no pinned surface attached the action refuses. The core
+thread forwards `CtrlEvent::TogglePinnedWindow` to the window as
+`WindowEvent::TogglePinnedWindow` through the `PinToggleSink` edge that
+`main.rs` wires. While pinned, the window calls `PanelHost::toggle`, which
+changes only the panel's surface; the pin stays set. While unpinned, the
+window ignores the event. A host refusal logs one warning and shows no
+toast, because the window that would show it is the one that is hidden.
+A hide gives up keyboard focus, so the unguarded focus-loss rule returns a
+Full view to the Queue view, and a show restores the Queue view at its
+width.
+
+The window presents no frame while its panel is hidden. The compositor
+sends no frame callback to a surface with no buffer, and pinwin drops each
+buffer the window attaches while hidden and never signals its explicit-sync
+release point. The GPU driver's FIFO present then waits for good, the event
+loop stops, and the next toggle never runs (live run, 2026-12-01: the
+window stayed hidden, and its main thread was blocked in `ppoll` inside the
+driver, not in the event loop's `epoll`). So the drain sends
+`ShellCommand::PanelToggled` after each toggle the host accepts, and the
+shell keeps one fact, `PanelVisibility` (`window/pin/visibility.rs`). A
+pinned window with a hidden panel has Blitz's `View::is_visible` false:
+Blitz still resolves the document but skips the present. A show sets it
+true and requests no frame. The first frame after a show follows the layer-shell configure, which winit reports as a redraw request. A frame attached before that configure makes the compositor close the connection. pinwin keeps its hidden flag when the
+panel window ends, so the fact outlives a re-dock too: an unpinned window
+always presents, and a Pin of a hidden panel calls `PanelHost::toggle`
+first (`PanelVisibility::show_before_pin`). With no panel window open, that
+toggle only clears pinwin's flag, so the new panel opens shown. A Pin, an
+Unpin, and a pinned start open the window shown.
+
+`mbv --toggle` asks the Owner for the same toggle before any startup work
+runs: no applog, no configuration load, no window. A failure reports on
+stderr when stdin is a terminal and as a desktop notification otherwise.
+The Tray's left click resolves through the same Owner path, so it toggles
+a pinned GUI window too. The Tray's Show/Hide item sends the same request. Its label reads Show while the pinned window is hidden and Hide while it is shown. A pinned TUI panel reads Show/Hide. It shows
+while a pinned surface is attached (`local-daemon-tray`). The `PanelHost::toggle` contract is the seam; the
+`PinwinHost` implementation over pinwin's embed host is the change's last
+wiring step, and a toggle through the real host may refuse until it lands.
+
 ## The bridge contract
 
-The core sends the window one message, `WindowEvent::Batch`, on the window
-channel. It carries a `GuiSectionBatch` (`src/bridge/sections.rs`), the one
-update the core sends for a tick. The batch is a Rust value that crosses the
+The core sends the window its updates on the window channel as `WindowEvent`
+values (`src/window/channel.rs`): the batch, the quit edge, the art answers,
+the timers, the focus and re-dock facts, and the Owner's pinned-window
+toggle. The one update a tick sends is `WindowEvent::Batch`; it carries a
+`GuiSectionBatch` (`src/bridge/sections.rs`). The batch is a Rust value that crosses the
 channel as it is: no serialization runs. The batch has one optional field
 for each window section; a present field is a `GuiSection { revision, value }`,
 and an absent field means the window already holds that section's revision.
@@ -553,11 +719,12 @@ through `LayoutReporter::report_container_size` — the same measurement
 `LayoutReport.container_size` carries to the core — so the painted state and
 the list capacity follow one size.
 
-The `z` toggle (`GuiPanelToggles.collapsed`) applies only while the Library
-panel shows beside the panel (`Panel` masks it with `library_visible`, and
-`QueueFooter` paints its collapse control only then): a queue-only window has
-nothing to give the freed width to, so the toggle stays in the core and paints
-nothing there. Beside the Library panel it wins over every size and paints
+The `z` toggle (`GuiPanelToggles.collapsed`) applies while the Library
+panel shows beside the panel or while the window is pinned (`Panel` masks it
+with `library_visible` or `pinned`, and `QueueFooter` paints its collapse
+control on the same condition): an unpinned queue-only window has nothing to
+give the freed width to, so the toggle stays in the core and paints nothing
+there. A pinned window's width is the rail's own. Beside the Library panel it wins over every size and paints
 the 72 px rail at the window's right edge: a progress ring around the
 artwork, play/pause, next, the
 remaining time, and a control that expands the panel again. A measured

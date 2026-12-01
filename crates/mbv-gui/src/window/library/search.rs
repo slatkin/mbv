@@ -31,8 +31,7 @@ const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibrarySearchState {
     /// Whether a mounted Search control paints the field (design D3, step 3):
-    /// the top bar's `LibrarySearchControl`, inline or inside its collapsed
-    /// panel. The key router arms and routes the field only on this fact, so a
+    /// the top bar's `LibrarySearchControl` while it is expanded. The key router arms and routes the field only on this fact, so a
     /// chord never arms a field whose element no window paints.
     pub mounted: bool,
     /// Whether the Search field holds the keyboard (design D3, step 2): the
@@ -59,8 +58,7 @@ pub fn initial_library_search() -> LibrarySearchState {
 
 impl LibraryState {
     /// The top bar's Search control paints the field (design D3, step 3):
-    /// `LibrarySearchControl` in its inline form or inside its collapsed
-    /// panel, in every screen but Settings. The mount sets this fact, and
+    /// `LibrarySearchControl` while it is expanded, in every screen but Settings. The mount sets this fact, and
     /// teardown retracts it with the focus fact — an arrangement change that
     /// unmounts the control under an armed field must not leave the keyboard
     /// armed where no element holds it.
@@ -112,13 +110,18 @@ impl LibraryState {
     }
 
     /// The field lost the keyboard: a press took the focus elsewhere (the
-    /// component's blur). The Esc close lands on the same fact.
+    /// component's blur). The Esc close lands on the same fact. A blur while
+    /// the query is empty also collapses the control to its icon (user request
+    /// 2026-11-30): an empty field has no search to keep. A blur with a
+    /// non-empty query keeps the expansion open as the search context.
     pub fn blur_search_field(&self) {
         let mut search = self.search;
-        if !search.peek().focused {
-            return;
+        if search.peek().focused {
+            search.with_mut(|s| s.focused = false);
         }
-        search.with_mut(|s| s.focused = false);
+        if self.search.peek().query.is_empty() {
+            self.collapse_search();
+        }
     }
 
     /// The field's text changed: the typing keeps the text locally and
@@ -141,11 +144,13 @@ impl LibraryState {
     }
 
     /// Close the Search field with Esc (design D3, step 2): the field clears
-    /// and gives the keyboard back, and the core closes the results section.
+    /// and gives the keyboard back, the core closes the results section, and the
+    /// control collapses to its icon (user request 2026-11-30).
     pub fn close_library_search(&self) {
         self.cancel_search_send();
         let mut search = self.search;
         search.set(initial_library_search());
+        self.collapse_search();
         self.link.library(GuiLibraryCommand::SearchClose);
     }
 
@@ -201,12 +206,10 @@ impl LibraryState {
     /// or the row's press. The command carries the row's stable id and item
     /// type as the frame painted them, and the core opens it. The pending
     /// query send goes with it — an activation answers the query — and the
-    /// collapsed control's panel closes with it: the press lands inside the
-    /// panel, so no outside-press rule can close it there (user request
-    /// 2026-11-19).
+    /// control collapses to its icon with it (user request 2026-11-30).
     pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
         self.cancel_search_send();
-        self.close_search_panel();
+        self.collapse_search();
         self.link.list(crate::bridge::intent::GuiListIntent::new(
             list.clone(),
             crate::bridge::intent::GuiListAct::Activate(
