@@ -97,22 +97,6 @@ impl App {
         HOME_COMMANDS.with(|slot| *slot.borrow_mut() = Some(cmd_rx));
     }
 
-    /// Whether the active connection has received a `SwapPrepared` reply
-    /// since the last take, draining what it received.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn took_swap_prepared_on_active_for_test(&mut self) -> bool {
-        ACTIVE_COMMANDS.with(took_swap_prepared)
-    }
-
-    /// Whether the suspended home link has received a `SwapPrepared` reply
-    /// since the last take, draining what it received.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn took_swap_prepared_on_home_for_test(&mut self) -> bool {
-        HOME_COMMANDS.with(took_swap_prepared)
-    }
-
     /// Whether the active connection has received a `ReportPinnedWindow` with
     /// `pinned` since the last take, draining what it received.
     #[cfg(any(test, feature = "test"))]
@@ -275,19 +259,6 @@ impl App {
         self.playlists_open = None;
         self.playlists_open_items.clear();
     }
-}
-
-/// Drain `slot`'s receiver and answer whether a `SwapPrepared` reply was among
-/// what it held.
-#[cfg(any(test, feature = "test"))]
-fn took_swap_prepared(slot: &std::cell::RefCell<Option<mpsc::Receiver<CtrlCmd>>>) -> bool {
-    let mut slot = slot.borrow_mut();
-    let Some(receiver) = slot.as_mut() else {
-        return false;
-    };
-    receiver
-        .try_iter()
-        .any(|command| matches!(command, CtrlCmd::SwapPrepared))
 }
 
 /// Whether `slot`'s stub Player received a `ReportPinnedWindow` carrying

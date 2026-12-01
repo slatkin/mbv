@@ -83,6 +83,9 @@ fn apply_ctrl_event(
         CtrlEvent::ServiceSetupApplied { .. } | CtrlEvent::ServiceSetupRejected { .. } => {
             log_ignored_service_setup_event();
         }
+        // Retired: no Owner sends `SwapPrepare` or `SwapQuit` since the TUI Pin
+        // swap was removed. They are forwarded unchanged so the wire decode stays
+        // total, and the Client core ignores them.
         CtrlEvent::SwapPrepare => {
             send_if_notifying(notify, event_tx, PlayerEvent::SwapPrepare);
         }

@@ -44,7 +44,6 @@ mod named_queues;
 #[cfg(test)]
 mod output_handoff;
 #[cfg(test)]
-mod pin_swap;
 #[cfg(test)]
 mod pinned_window;
 #[cfg(test)]

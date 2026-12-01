@@ -282,11 +282,9 @@ pub fn run() {
         std::process::exit(1);
     }
 
-    // Claim the Pin-swap token and the panel identity before anything else
-    // spawns a worker or child process: the Owner process and every other
-    // child must not inherit the panel identity.
+    // Claim the panel identity before anything else spawns a worker or child
+    // process: the Owner process and every other child must not inherit it.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    pin::claim_swap_token();
     pin::claim_panel_identity(has_flag(&args, pin::IN_PANEL_FLAG));
 
     let Some(startup) = pre_config_startup(&args) else {

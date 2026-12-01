@@ -13,13 +13,12 @@ use std::io::IsTerminal;
 use std::process::Command;
 
 use mbv_config::PanelConfig;
-use mbv_ctrl::SWAP_TOKEN_ENV;
 use mbv_desktop::launch::{
     PANEL_NAME, PinSpawnError, launch_exe, notify, run_request, terminal_prefix, toggle_argv,
 };
 
 pub(crate) use mbv_client_core::pin::IN_PANEL_FLAG;
-pub use mbv_client_core::pin::{claim_panel_identity, claim_swap_token, is_pinned, swap_token};
+pub use mbv_client_core::pin::{claim_panel_identity, is_pinned};
 
 use mbv_client_core::pin::{
     PanelReserveMode, claimed_socket, collapsed_reserve, focus_ring_arg, size_arg,
@@ -163,9 +162,6 @@ pub(crate) fn launch(config: &PanelConfig, log_level: Option<&str>) {
     let exe = launch_exe(&current, std::process::id());
     let mut command = Command::new("pinwin");
     command.args(run_argv(config, &terminal, exe.as_os_str(), log_level));
-    if let Some(token) = swap_token() {
-        command.env(SWAP_TOKEN_ENV, token);
-    }
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {

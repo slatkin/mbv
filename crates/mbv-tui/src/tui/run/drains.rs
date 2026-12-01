@@ -5,7 +5,6 @@ use super::super::{
     Model, MusicTrackFocusRequest, RouterOutcome, arbitrate_key, fold_mouse_messages, indexed,
     right_press_cell,
 };
-use super::pin_swap::PinSwapLink;
 use super::{Duration, Instant, PollStrategy};
 use mbv_client_core::state::projection::PendingProtocolEncode;
 use mbv_client_core::{
@@ -47,8 +46,6 @@ impl Model {
     /// the reply travels on this same home link (tray-pin-swap 4.4).
     fn apply_home_link_lifecycle(&mut self, lifecycle: ClientLifecycle) {
         match lifecycle {
-            ClientLifecycle::SwapPrepare => self.prepare_pin_swap(&PinSwapLink::Home),
-            ClientLifecycle::SwapQuit => self.quit_swapped_out(),
             // The TUI never advertises `pinned-window`, so the Owner never
             // sends this toggle to it. Documented no-op: it never reaches pinwin.
             ClientLifecycle::TogglePinnedWindow | ClientLifecycle::SetPinnedWindow { .. } => {}
@@ -61,14 +58,11 @@ impl Model {
     pub(super) fn drain_player_events(&mut self, had_events: &mut bool) -> bool {
         match self.app.drain_player_event() {
             PlayerEventDrain::Empty => false,
-            // Pin-swap lifecycle is this Client's (tray-pin-swap 4.4): the
-            // launch snapshot is a TUI query and the exit kind lives on the
-            // shell, so it never reaches `App` dispatch.
+            // The Client-owned lifecycle events are handled here, not in `App`
+            // dispatch.
             PlayerEventDrain::Client(lifecycle) => {
                 *had_events = true;
                 match lifecycle {
-                    ClientLifecycle::SwapPrepare => self.prepare_pin_swap(&PinSwapLink::Active),
-                    ClientLifecycle::SwapQuit => self.quit_swapped_out(),
                     // The TUI never advertises `pinned-window` (see the home
                     // link above): documented no-op, never routed to pinwin.
                     ClientLifecycle::TogglePinnedWindow
