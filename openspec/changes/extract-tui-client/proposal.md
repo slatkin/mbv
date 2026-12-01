@@ -20,15 +20,19 @@ a pinned revision and updates only when it wants to.
   `interactive-tui-component-map.md`, `interactive-surface-ledger.md`, `crates/mbv-tui/AGENTS.md`),
   and the TUI-only specs.
 - **BREAKING (wire)**: the ctrl protocol bumps from v10 to v11. Pin swap leaves the wire: the
-  `swap-panel` Owner action, the `SwapPrepare` and `SwapQuit` events, the `SwapPrepared` command, and
-  the `pin-swap` and `pinned-surface` Hello capabilities. A TUI built against v10 cannot attach to a
-  v11 Owner. It updates its pin.
-- Removed from the Owner and the Tray: Pin swap, Unpin, the pinned-panel toggle on a Tray left click,
-  and the Owner's hold on a sibling `mbv-tui` program. The Open launch (Tray Open, which starts `mbv`)
-  stays, on the same launch slot and admission token.
+  `SwapPrepare` and `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and
+  `pinned-surface` Hello capabilities. The `swap-panel` Owner action leaves with them, or stays only
+  as the GUI-first route that `add-gui-pin-window` gave it (see "As built in `add-gui-pin-window`").
+  A TUI built against v10 cannot attach to a v11 Owner. It updates its pin.
+- Removed from the Owner and the Tray: the TUI Pin swap (the `mbv-tui --pin` launch), the Unpin swap
+  of a TUI pinned panel to a terminal, the pinned TUI panel toggle, and the Owner's hold on a sibling
+  `mbv-tui` program. The Tray's Pin, Unpin, and left click stay, because `add-gui-pin-window` made
+  them act on the pinned GUI window. The Open launch (Tray Open, which starts `mbv`) stays, on the
+  same launch slot and admission token.
 - Removed: the CLI of a Client from this repository. The flags `-q`, `--pin`, `--toggle`,
-  `--swap-panel`, `--open`, and `--help` belong to the TUI repository. `mbv` and `mbv-owner` gain no
-  flag. The Owner keeps accepting an Owner-action connection for `open`.
+  `--swap-panel`, `--open`, and `--help` of `mbv-tui` belong to the TUI repository. `mbv-owner` gains
+  no flag. `mbv` keeps the two flags `add-gui-pin-window` gave it: `--toggle` and `--pin`. The Owner
+  keeps accepting an Owner-action connection for `open` and `toggle-panel`.
 - Removed from configuration: the TUI-only `[panel]` keys `width`, `width_expanded`, `terminal`, and
   `pin_terminal`, the TUI launch state, and the TUI UI-state reset. Saving the config keeps keys it
   does not own.
@@ -41,6 +45,36 @@ a pinned revision and updates only when it wants to.
 Depends on: `add-gui-pin-window` lands first. It gives the GUI its own dock, so the repository never
 has a release without a way to pin. It also keeps the `[panel]` keys `side`, `reserve`, the gutters,
 and the accent, which this change does not remove.
+
+## As built in `add-gui-pin-window`
+
+`add-gui-pin-window` first kept the TUI Pin swap and kept the pinned GUI separate from it. The user
+ruled that wrong in live testing (2026-12-01): the GUI pin supersedes the TUI pin entirely. The branch
+`feat/add-gui-pin-window` (PR 1089) therefore changed after this proposal was written. This change
+must follow what that branch ships:
+
+- The Tray's Pin and Unpin pin and unpin the GUI window. An attached GUI window that reported itself
+  pinned counts as the pinned Client in the Tray state. Pin asks an unpinned GUI window to dock
+  itself, Unpin asks a pinned one to undock, and Pin with no GUI window starts `mbv --pin`, a GUI
+  window that starts pinned. No Tray path starts `mbv-tui` any more.
+- The Tray's left click and `mbv --toggle` hide and show the newest pinned surface. This replaces
+  "the left click does nothing" in the Tray capability below and in design D5.
+- New wire items stay in v11: the `pinned-window` capability, `CtrlCmd::ReportPinnedWindow`,
+  `CtrlEvent::TogglePinnedWindow`, the event that asks a window to pin or unpin
+  (`SetPinnedWindow`), and `OwnerAction::TogglePanel` (wire value `toggle-panel`). This change must not
+  remove them. Their hard-coded names belong in the v11 fixtures.
+- The TUI Pin swap machinery is removed in `add-gui-pin-window`, not here: `SwapDirection::Pin`,
+  then the Unpin swap, `SwapSurface`, the swap capabilities, and the swap events, as far as that
+  branch's removal commits reach. Groups 3 and 4 of `tasks.md` shrink by what it removes. The
+  reconciliation rule: before this change starts, diff the merged tree against the removal lists in
+  `design.md` (D4, D6, D7) and delete only what is left. The wire bump to v11 stays here and covers
+  every removal.
+- Pinned GUI window code (`mbv-gui` pin module, `mbv-config` GUI launch state and panel widths, the
+  `user_play_epoch` counter, `local_owner_connections`) is not TUI code and stays.
+
+The delta specs `pin-swap`, `owner-actions`, `local-daemon-tray`, `pinned-launch`, `owner-program`,
+and `ctrl-protocol`, and design D4 to D7, still describe the earlier plan. Rewrite them against the
+merged state of `add-gui-pin-window` when that branch merges.
 
 ## Capabilities
 
@@ -64,10 +98,11 @@ in each delta. The capabilities that leave whole are marked (whole).
   `right-panel-arrangements` (whole): terminal presentation that the GUI restates in `gui-client`.
 - `pinned-launch`: the pinwin program launch, `--pin`, `--toggle`, and the TUI-only `[panel]` keys
   leave. The `mbv.desktop` rule stays.
-- `owner-actions`: the `mbv-tui` CLI flags leave. The Open action, the connection rule, and the Tray
-  rule stay.
+- `owner-actions`: the `mbv-tui` CLI flags leave. The Open and `toggle-panel` actions, the connection
+  rule, and the Tray rule stay.
 - `owner-program`: the Owner launches only `mbv`, and ships beside `mbv` and `mbvd`.
-- `local-daemon-tray`: the left click does nothing.
+- `local-daemon-tray`: the TUI panel items leave. The left click keeps its pinned-window toggle, as
+  `add-gui-pin-window` built it (see "As built in `add-gui-pin-window`").
 - `ctrl-protocol` and `ctrl-protocol-conformance`: the v11 bump and the removed Pin swap wire items.
 - `daemon-lifecycle`: the TUI wording, the Pin swap admission exception, and the `-d` and
   `--connect-daemon` flag scenarios leave. The Open launch keeps its exception.
