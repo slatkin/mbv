@@ -693,7 +693,7 @@ mod toggle {
         visibility.show_before_pin(&host);
 
         assert_eq!(host.calls(), [Call::Toggle]);
-        assert!(visibility.gate(true, true).presents);
+        assert!(visibility.presents(true));
     }
 
     /// Contract (gui-pin-window design D12): a toggle while unpinned is ignored,

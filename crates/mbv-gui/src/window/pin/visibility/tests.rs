@@ -1,4 +1,4 @@
-use super::{FrameGate, PanelVisibility};
+use super::PanelVisibility;
 
 /// Contract (`gui-pin-window` design D12, the live show-after-hide freeze): a
 /// hide stops the pinned window's frames, so no frame waits on a hidden
@@ -9,30 +9,20 @@ fn a_hide_stops_the_pinned_window_frames() {
 
     visibility.toggle();
 
-    assert_eq!(
-        visibility.gate(true, true),
-        FrameGate {
-            presents: false,
-            redraw: false,
-        }
-    );
+    assert!(!visibility.presents(true));
 }
 
-/// Contract (`gui-pin-window` design D12): a show triggers a fresh frame.
+/// Contract (`gui-pin-window` design D12, the live show-after-hide EPIPE): a
+/// show presents again. The frame waits for the compositor's configure, so the
+/// gate asks for no redraw of its own.
 #[test]
-fn a_show_triggers_a_fresh_frame() {
+fn a_show_presents_again() {
     let mut visibility = PanelVisibility::default();
     visibility.toggle();
 
     visibility.toggle();
 
-    assert_eq!(
-        visibility.gate(true, false),
-        FrameGate {
-            presents: true,
-            redraw: true,
-        }
-    );
+    assert!(visibility.presents(true));
 }
 
 /// Contract (`gui-pin-window` design D12): an unpinned window presents while
@@ -42,11 +32,5 @@ fn an_unpinned_window_presents_while_the_panel_is_hidden() {
     let mut visibility = PanelVisibility::default();
     visibility.toggle();
 
-    assert_eq!(
-        visibility.gate(false, true),
-        FrameGate {
-            presents: true,
-            redraw: false,
-        }
-    );
+    assert!(visibility.presents(false));
 }

@@ -5,8 +5,16 @@
 //! while hidden. A frame presented then can stop the GPU driver for good: its
 //! FIFO present waits for a frame callback or a buffer release that never
 //! comes, so the event loop stops and a later show never runs. The window
-//! therefore presents no frame while its panel is hidden, and it asks for a
-//! fresh frame when the panel shows again.
+//! therefore presents no frame while its panel is hidden.
+//!
+//! A show requests no frame of its own. The host re-maps the panel with a
+//! commit that carries no buffer, and a layer surface that re-maps must wait
+//! for its configure before it accepts a buffer (wlr-layer-shell: the client
+//! "can re-map the surface ... waiting for a configure event"). The window's
+//! first frame after a show follows that configure, which winit reports as a
+//! redraw request. A frame attached before the configure is a client error:
+//! the compositor closes the panel's connection (live run 2026-12-01 09:12:33:
+//! a show drew at once, and the event loop failed with EPIPE 5 ms later).
 //!
 //! The host has no visibility query, so the window derives the fact from the
 //! toggles the host accepted. The host keeps its hidden flag when the panel
@@ -23,16 +31,6 @@ use super::host::PanelHost;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct PanelVisibility {
     hidden: bool,
-}
-
-/// What the current window does with frames after a change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FrameGate {
-    /// Whether the window presents the frames it draws.
-    pub presents: bool,
-    /// Whether the window asks for a fresh frame now: it was not presenting
-    /// and it presents again.
-    pub redraw: bool,
 }
 
 impl PanelVisibility {
@@ -63,21 +61,18 @@ impl PanelVisibility {
         }
     }
 
-    /// The frame gate of a window that presented frames (`was_presenting`)
-    /// and is now pinned or not. Only a pinned window with a hidden panel
-    /// stops.
+    /// Whether a window presents its frames. Only a pinned window with a hidden
+    /// panel stops.
     #[must_use]
-    pub fn gate(self, pinned: bool, was_presenting: bool) -> FrameGate {
-        let presents = !(pinned && self.hidden);
-        FrameGate {
-            presents,
-            redraw: presents && !was_presenting,
-        }
+    pub fn presents(self, pinned: bool) -> bool {
+        !(pinned && self.hidden)
     }
 }
 
 /// Applies the frame gate to the current window. Blitz still resolves the
-/// document while `is_visible` is false; it only skips the present.
+/// document while `is_visible` is false; it only skips the present. The gate
+/// requests no redraw: see the module documentation for why a show waits for
+/// the compositor's configure.
 pub fn apply_frame_gate(
     visibility: PanelVisibility,
     pinned: bool,
@@ -86,17 +81,9 @@ pub fn apply_frame_gate(
     let Some(view) = view else {
         return;
     };
-    let gate = visibility.gate(pinned, view.is_visible);
-    view.is_visible = gate.presents;
-    tracing::info!(
-        target: "gui_pin",
-        presents = gate.presents,
-        "the window frame gate is set"
-    );
-    if gate.redraw {
-        view.request_redraw();
-        tracing::info!(target: "gui_pin", "the shown window asks for a fresh frame");
-    }
+    let presents = visibility.presents(pinned);
+    view.is_visible = presents;
+    tracing::info!(target: "gui_pin", presents, "the window frame gate is set");
 }
 
 #[cfg(test)]
