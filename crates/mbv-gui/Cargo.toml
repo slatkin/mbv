@@ -169,3 +169,40 @@ harness = false
 [[bench]]
 name = "list_window"
 harness = false
+
+[package.metadata.deb]
+# The .deb keeps the `mbv` package name (not the crate name): it ships the
+# `mbv` (the GUI Client) and `mbv-owner` binaries, and the release workflow
+# uploads `target/debian/mbv_*.deb`.
+name = "mbv"
+maintainer = "slatkin <slatkin@gmail.com>"
+copyright = "2024, slatkin"
+license-file = ["../../LICENSE", "0"]
+extended-description = "mpv/Emby and Audiobookshelf front-end. Runs mpv in a child process for playback, syncs position with Emby, and supports full remote control via Emby's websocket API."
+depends = "mpv, libc6, pipewire, libpipewire-0.3-0, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libfontconfig1, libvulkan1"
+section = "video"
+priority = "optional"
+assets = [
+    ["../../target/release/mbv", "usr/bin/mbv", "755"],
+    ["../../target/release/mbv-owner", "usr/bin/mbv-owner", "755"],
+    ["../../contrib/mbv.desktop", "usr/share/applications/mbv.desktop", "644"],
+    ["../../assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/mbv.svg", "644"],
+    ["../../scripts/mbv.lua", "usr/share/mbv/scripts/mbv.lua", "644"],
+    ["../../scripts/mbv_state.lua", "usr/share/mbv/scripts/mbv_state.lua", "644"],
+    ["../../scripts/mbv_helpers.lua", "usr/share/mbv/scripts/mbv_helpers.lua", "644"],
+    ["../../scripts/mbv_render.lua", "usr/share/mbv/scripts/mbv_render.lua", "644"],
+    ["../../scripts/mbv_options.lua", "usr/share/mbv/scripts/mbv_options.lua", "644"],
+    ["../../scripts/mbv_lifecycle.lua", "usr/share/mbv/scripts/mbv_lifecycle.lua", "644"],
+    ["../../scripts/mbv_events.lua", "usr/share/mbv/scripts/mbv_events.lua", "644"],
+    ["../../scripts/mbv_visibility.lua", "usr/share/mbv/scripts/mbv_visibility.lua", "644"],
+    ["../../scripts/mbv_intro.lua", "usr/share/mbv/scripts/mbv_intro.lua", "644"],
+    ["../../fonts/Material-Design-Iconic-Font.ttf", "usr/share/mbv/fonts/Material-Design-Iconic-Font.ttf", "644"],
+    ["../../dist/config.toml", "usr/share/mbv/config.toml", "644"],
+    ["../../LICENSES/MPL-2.0.txt", "usr/share/doc/mbv/LICENSES/MPL-2.0.txt", "644"],
+    ["../../LICENSES/GPL-3.0.txt", "usr/share/doc/mbv/LICENSES/GPL-3.0.txt", "644"],
+    ["assets/fonts/ibm-plex-sans-OFL-1.1.txt", "usr/share/doc/mbv/LICENSES/ibm-plex-sans-OFL-1.1.txt", "644"],
+    ["assets/fonts/jetbrains-mono-OFL-1.1.txt", "usr/share/doc/mbv/LICENSES/jetbrains-mono-OFL-1.1.txt", "644"],
+    ["assets/vendor/lucide-ISC.txt", "usr/share/doc/mbv/LICENSES/lucide-ISC.txt", "644"],
+    ["assets/vendor/shadcn-svelte-MIT.txt", "usr/share/doc/mbv/LICENSES/shadcn-svelte-MIT.txt", "644"],
+    ["assets/vendor/tw-animate-css-MIT.txt", "usr/share/doc/mbv/LICENSES/tw-animate-css-MIT.txt", "644"],
+]
