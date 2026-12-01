@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use dioxus_native::prelude::*;
 use mbv_config::{PanelConfig, PanelSide};
-use num_traits::ToPrimitive;
 
 use super::host::{Edge, Gutters, PanelError, PanelHost, PinAvailability, Reserve};
 use super::state::{
@@ -16,7 +15,7 @@ use super::state::{
 };
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::clock::{Clock, FiredTimers, TimerId};
-use crate::window::resize::{DraggedWidths, PanelWidthsStore};
+use crate::window::resize::{DraggedWidths, PanelWidthsStore, width_px};
 use crate::window::sections::Sections;
 
 /// The `[panel]` settings a pinned size depends on. The effect derives them
@@ -76,7 +75,7 @@ pub fn size_request(
         PinnedView::Full => full_view_width(saved_full, dragged, output, settings.gutters),
     };
     Some(SizeRequest {
-        px: width.round().max(0.0).to_u32().unwrap_or(u32::MAX),
+        px: width_px(width),
         reserve: pinned_reserve(view, settings.reserve),
         tween_ms: pinned_tween(settings.edge),
     })
@@ -149,7 +148,7 @@ pub fn use_pinned_size(pin: Signal<PinState>, sections: &Sections, widths: &Pane
             return;
         };
         let pin_state = pin.cloned();
-        let panel = sections.panel.cloned();
+        let panel = sections.panel.read();
         let output = host.output_size();
         let request = size_request(
             pin_state,

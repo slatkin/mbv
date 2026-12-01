@@ -151,6 +151,12 @@ impl std::fmt::Debug for PanelWidthsStore {
     }
 }
 
+/// A width as whole pixels: rounded, never negative, saturating.
+#[must_use]
+pub(crate) fn width_px(width: f32) -> u32 {
+    width.round().max(0.0).to_u32().unwrap_or(u32::MAX)
+}
+
 /// A saved width, in CSS pixels, as the `f32` the window holds.
 #[must_use]
 pub(crate) fn saved_width_px(width: u32) -> f32 {
@@ -282,7 +288,7 @@ impl PanelWidthsStore {
 /// non-finite outlier saturates at the top rather than storing a wrong small
 /// width.
 fn saved_width(width: Option<f32>) -> Option<u32> {
-    width.map(|width| width.round().max(0.0).to_u32().unwrap_or(u32::MAX))
+    width.map(width_px)
 }
 
 #[cfg(test)]

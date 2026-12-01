@@ -63,15 +63,7 @@ pub fn pinned_destination_view(view: PinnedView, already_active: bool) -> Pinned
 /// batch. An unpinned window writes nothing.
 #[must_use]
 pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinnedView> {
-    match (state, played) {
-        (
-            PinState::Pinned {
-                view: PinnedView::Full,
-            },
-            true,
-        ) => Some(PinnedView::Queue),
-        _ => None,
-    }
+    full_to_queue(state, played)
 }
 
 /// The view a pinned window takes when the panel's collapse turns on (design D7
@@ -85,16 +77,7 @@ pub fn pinned_collapse_view(
     collapsed_before: bool,
     collapsed_after: bool,
 ) -> Option<PinnedView> {
-    match (state, collapsed_before, collapsed_after) {
-        (
-            PinState::Pinned {
-                view: PinnedView::Full,
-            },
-            false,
-            true,
-        ) => Some(PinnedView::Queue),
-        _ => None,
-    }
+    full_to_queue(state, !collapsed_before && collapsed_after)
 }
 
 /// The view a pinned window takes after a focus loss (design D7 *Drawer*). The
@@ -102,13 +85,15 @@ pub fn pinned_collapse_view(
 /// the Queue view and a guarded loss write nothing.
 #[must_use]
 pub fn pinned_focus_loss_view(state: PinState, guarded: bool) -> Option<PinnedView> {
-    match (state, guarded) {
-        (
-            PinState::Pinned {
-                view: PinnedView::Full,
-            },
-            false,
-        ) => Some(PinnedView::Queue),
+    full_to_queue(state, !guarded)
+}
+
+/// The Queue view when a pinned window shows the Full view and `when` holds.
+fn full_to_queue(state: PinState, when: bool) -> Option<PinnedView> {
+    match state {
+        PinState::Pinned {
+            view: PinnedView::Full,
+        } if when => Some(PinnedView::Queue),
         _ => None,
     }
 }

@@ -362,15 +362,7 @@ impl MbvApplication {
         // Re-provide the window-bound contexts. The new window replaces the
         // old ones, which drops the last `Arc` of the old toplevel here. No
         // `initial_build`: the tree is already built.
-        let shell_provider = Arc::<dyn blitz_traits::shell::ShellProvider>::clone(
-            &doc.inner.borrow().shell_provider,
-        );
-        doc.vdom
-            .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
-        doc.vdom
-            .in_scope(ScopeId::ROOT, move || provide_context(renderer));
-        doc.vdom
-            .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
+        provide_window_contexts(doc, renderer, winit_window);
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
@@ -496,20 +488,7 @@ impl ApplicationHandler for MbvApplication {
             // `dioxus-history` is not a dependency here. The source's `tracing`
             // debug line above this block is omitted with them.
 
-            // Add shell provider
-            let shell_provider = Arc::<dyn blitz_traits::shell::ShellProvider>::clone(
-                &doc.inner.borrow().shell_provider,
-            );
-            doc.vdom
-                .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
-
-            // Add renderer
-            doc.vdom
-                .in_scope(ScopeId::ROOT, move || provide_context(renderer));
-
-            // Add winit window
-            doc.vdom
-                .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
+            provide_window_contexts(doc, renderer, winit_window);
 
             // Queue rebuild
             doc.initial_build();
@@ -595,6 +574,23 @@ impl ApplicationHandler for MbvApplication {
             }
         }
     }
+}
+
+/// Provides the window-bound root contexts: the shell provider, the renderer
+/// and the winit window.
+fn provide_window_contexts(
+    doc: &mut DioxusDocument,
+    renderer: DioxusNativeWindowRenderer,
+    winit_window: Arc<dyn dioxus_native::winit::window::Window>,
+) {
+    let shell_provider =
+        Arc::<dyn blitz_traits::shell::ShellProvider>::clone(&doc.inner.borrow().shell_provider);
+    doc.vdom
+        .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
+    doc.vdom
+        .in_scope(ScopeId::ROOT, move || provide_context(renderer));
+    doc.vdom
+        .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
 }
 
 /// Give the root element the DOM focus back when it sits outside the window's

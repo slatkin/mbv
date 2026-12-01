@@ -16,7 +16,7 @@ use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::{QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX};
 use crate::window::channel::CoreLink;
 use crate::window::components::panel::{pin_edge_attrs, pin_edge_style};
-use crate::window::resize::{DraggedWidths, PanelWidthsStore};
+use crate::window::resize::{DraggedWidths, PanelWidthsStore, saved_width_px, width_px};
 use crate::window::sections::Sections;
 
 /// The target width of an edge drag at pointer position `pointer_x` (design D8).
@@ -133,9 +133,7 @@ impl DragEnv {
                 host.output_size(),
                 settings,
             )
-            .map_or(0.0, |request| {
-                num_traits::cast::<u32, f32>(request.px).unwrap_or(0.0)
-            })
+            .map_or(0.0, |request| saved_width_px(request.px))
         };
         let distance = drag_target_width(settings.edge, pointer_x, self.window_width(), 0.0);
         Some(ActiveDrag {
@@ -187,7 +185,7 @@ impl DragEnv {
             host.output_size(),
             settings.gutters,
         );
-        let px = width.round().max(0.0).to_u32().unwrap_or(u32::MAX);
+        let px = width_px(width);
         match host.set_size(px, pinned_reserve(active.view, settings.reserve), Some(0)) {
             Ok(()) => {
                 active.last_accepted = width;
@@ -281,7 +279,7 @@ pub fn PinEdgeHandle(props: PinEdgeHandleProps) -> Element {
     });
 
     let dock = PinnedSizeSettings::from_panel(&env.sections.panel.read().config).edge;
-    let dragging = drag.cloned().is_some();
+    let dragging = drag.read().is_some();
 
     let press_env = env.clone();
     let on_pointerdown = move |event: PointerEvent| {
