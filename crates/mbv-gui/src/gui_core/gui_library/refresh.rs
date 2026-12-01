@@ -144,10 +144,25 @@ impl GuiCore {
     /// their tracks reload in place. A session that presents no destination is
     /// an ignored command.
     pub(crate) fn refresh_gui_destination(&mut self, album_ids: &[String]) {
-        let Some(kind) = self.gui_active_destination() else {
+        let Some(mut kind) = self.gui_active_destination() else {
             super::log_ignored_library_command("refresh", format_args!("no destination is active"));
             return;
         };
+        // An Emby destination's refresh also refetches the library catalog, so
+        // a library added on the server joins the drop-down. The rebuild can
+        // move library indices, so the destination resolves again afterwards.
+        if matches!(
+            kind,
+            GuiDestinationKind::Music { .. }
+                | GuiDestinationKind::Shows { .. }
+                | GuiDestinationKind::Library { .. }
+        ) {
+            self.app.refresh_library_catalog();
+            let Some(resolved) = self.gui_active_destination() else {
+                return;
+            };
+            kind = resolved;
+        }
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
             GuiDestinationKind::Music { lib_idx } => {

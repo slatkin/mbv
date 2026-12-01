@@ -166,6 +166,17 @@ impl App {
         }
     }
 
+    /// Refetch the Emby library catalog (user views) and rebuild the library
+    /// tabs from it, so a library added or removed on the server appears in
+    /// or leaves the destinations. Browse state of surviving libraries is kept
+    /// by `rebuild_library_tabs_from_views`. A failing fetch flashes an error
+    /// and leaves the existing tabs.
+    pub fn refresh_library_catalog(&mut self) {
+        if let Err(e) = self.fetch_home() {
+            self.flash(format!("Refresh error: {e}"), ToastSeverity::Error);
+        }
+    }
+
     pub fn spawn_load_playlists(&mut self) {
         if self.playlists_loading {
             return;
