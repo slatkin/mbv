@@ -136,10 +136,10 @@ feature-matrix:
 
 # The GUI (`mbv`) starts its Owner from the sibling `mbv-owner` program, and
 # the handshake refuses an Owner whose build id differs. `cargo run -p mbv-gui`
-# alone leaves `mbv-owner` stale after a commit, so build all three (`mbv`,
-# `mbv-tui`, `mbv-owner`) before the window starts.
+# alone leaves `mbv-owner` stale after a commit, so build both (`mbv`,
+# `mbv-owner`) before the window starts.
 run:
-	$(CARGO) build -p mbv-tui -p mbv-owner -p mbv-gui
+	$(CARGO) build -p mbv-owner -p mbv-gui
 	$(CARGO) run -p mbv-gui
 
 dev: run
@@ -147,7 +147,7 @@ dev: run
 # The same as `run`, with the release profile: an optimized build that maps
 # far less code than the debug binary, for memory and speed checks.
 dev-release:
-	$(CARGO) build --release -p mbv-tui -p mbv-owner -p mbv-gui
+	$(CARGO) build --release -p mbv-owner -p mbv-gui
 	$(CARGO) run --release -p mbv-gui
 
 # The GUI's stylesheet builds from `assets/app.css` through the Tailwind
