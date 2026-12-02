@@ -299,9 +299,10 @@ hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 and Hero frames, the destination tabs, and the Status bar's location; *The
 Library section* names it), the open item menu (`rowMenu`), the Search field's
 section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
-(`playlists`, `Option<GuiListFrame>`), and the Settings screen's
-content (`settings`, `Option<GuiSettingsFrame>`; *The Settings screen* names
-it). The window picks the panel state from the `panel` section's toggles and
+(`playlists`, `Option<GuiListFrame>`), the Snapcast screen's frame
+(`snapcast`, `Option<GuiSnapcastFrame>`; *The Snapcast screen* names it), and
+the Settings screen's content (`settings`, `Option<GuiSettingsFrame>`; *The
+Settings screen* names it). The window picks the panel state from the `panel` section's toggles and
 its own measurement of the panel container; no section carries a breakpoint
 class (design D10).
 
@@ -381,6 +382,9 @@ The window reaches the core through the commands on `CoreLink`
   names the variants).
 - `playlists(GuiPlaylistsCommand)`: the Playlists screen's semantic request,
   pushed into the core channel as `CoreInput::Playlists`.
+- `snapcast(GuiSnapcastCommand)`: the Snapcast screen's semantic request,
+  pushed into the core channel as `CoreInput::Snapcast`. The top bar's
+  Snapcast route sends it, and *The Snapcast screen* names the variants.
 - `list(GuiListIntent)` and `hero(GuiHeroIntent)`: one neutral list or Hero
   act (design D7). The window sends the act and the row or control identity,
   never a destination, and each projection module's `resolve` maps it to the
@@ -1214,7 +1218,8 @@ arrangement; the Settings screen mounts none. It paints the Home icon and
 one tab per presented Service library destination — its Home icon opens
 Home — and the Settings control at its right end; it carries the Library
 pointer zone, so a key pressed over it routes as over the Library column.
-The Search control sits at its right end, before the Settings control
+The Search control sits at its right end, before the Snapcast route and the
+Settings control
 (`src/window/components/library_search_control.rs`, user request
 2026-11-19): the bar's measure decides the form — wide enough it paints the
 field inline; too narrow it paints the Search icon
@@ -1599,7 +1604,8 @@ With no Settings frame, the Library chain runs. The order is:
    filter does not consume still reach the Queue leaf.
 2. The `Ctrl+K` chord arms the Search field: the top bar's Search
    control paints in every screen but Settings — above the Queue, the
-   Library panel, and the Playlists screen — so the chord arms the field
+   Library panel, the Snapcast screen, and the Playlists screen — so the
+   chord arms the field
    wherever a mounted element paints it; a collapsed-and-closed control
    holds no field, so the chord opens its panel there instead, and on the
    Settings screen, where no control mounts, it keeps its core effect
@@ -1744,6 +1750,58 @@ them under another destination. The restore is idempotent, so the catalog and
 library drains call it whenever their content can complete a phase. The saved
 picks restore with the group list, and a group with no pick heroes its first
 album (design D13).
+
+## The Snapcast screen
+
+The Snapcast screen is its own main-UI screen beside the Playlists screen: it
+takes the Library panel's slot under the top bar, with the Queue to its right,
+and the two never show together. It paints the Snapcast Service's state and —
+while the Service is Ready — the groups with their Snapclient rows, the
+streams with their metadata and play controls, and the Offline section of
+disconnected Snapclients. The top bar's Snapcast route toggles it, and that
+control is current while the screen shows. Its rows address Snapserver ids — a
+group id, a Snapclient id, a stream id — never a row position, so a press,
+rename, or delete built from a stale frame names the row that frame painted or
+nothing.
+
+The Client core owns whether the screen is open (`GuiCore::gui_snapcast`,
+`src/gui_core/gui_snapcast.rs`) and sends the `snapcast` section
+(`GuiSnapcastFrame`): the state and its label, the host the Connecting and
+Unavailable states show, the groups with their connected Snapclients, the
+streams, the Offline section's count and rows, and this machine's Snapclient.
+Each group row carries its key, its id, its name, its stream, its mute state,
+and its volume; each Snapclient row its key, its id, its group, its name, its
+volume, its mute, its latency, its this-machine flag, and its last-seen time;
+each stream row its key, its id, its status, the metadata's title, artist,
+album, and art URL, and the play controls it allows. The section is absent
+while the screen is closed, so the window mounts the screen only for a `Some`
+value, and the window owns the pick, the row menus, the rename draft, and the
+Offline section's open state.
+
+Its `snapcast` command carries `toggle`, `close`, `setClientVolume` (`id`,
+`percent`), `toggleClientMute` (`id`), `setGroupVolume` (`group_id`,
+`percent`), `toggleGroupMute` (`group_id`), `setGroupStream` (`group_id`,
+`stream_id`), `renameClient` (`id`, `name`), `renameGroup` (`group_id`,
+`name`), `setLatency` (`id`, `ms`), `moveClients` (`ids`, and the target group
+or each client's own group), `deleteClient` (`id`), `streamControl`
+(`stream_id` and the control), and `openSetup`. A `deleteClient` raises the
+confirmation modal before the server sees anything, and an offline Snapclient
+is the only one it asks about; `openSetup` opens the Settings screen at
+Services for the Not-configured state.
+
+The screen's keys are window-local and not rebindable
+(`src/window/components/snapcast/keys.rs`, routed by
+`src/window/screen_gate.rs` before the Library steps and the core). One pick
+covers the group rows, their Snapclients, the streams, the Offline section's
+header, and — once the window opens it — its disconnected Snapclients: Up and
+Down move the pick, `m` toggles the picked group's or Snapclient's mute, `s`
+moves the picked group to the next stream, `F2` starts an inline rename, Space
+marks or unmarks a Snapclient, and Enter opens the picked row's menu, opens or
+closes the Offline section over its header, or runs the setup action while
+Snapcast is Not configured. Esc closes the open row menu or cancels the
+rename, and Tab stays the DOM's, so the volume and latency sliders are
+reachable as native range controls. Every one of those presses goes through
+the path the painted controls use, so a key and a pointer send one command.
 
 ## The Settings screen
 
