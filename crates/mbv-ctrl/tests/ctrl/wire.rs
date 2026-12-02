@@ -1,6 +1,6 @@
 use super::*;
 
-// ctrl-protocol-conformance: the `protocol/ctrl/v11` corpus owns every wire
+// ctrl-protocol-conformance: the `protocol/ctrl/v10` corpus owns every wire
 // shape (tag pins, encode bytes, decode round-trips); the tests below keep
 // only the contracts no fixture row owns — additive-decode tolerances,
 // fail-closed refusals, and behavioral predicates.

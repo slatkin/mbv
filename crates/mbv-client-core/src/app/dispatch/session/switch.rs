@@ -690,6 +690,21 @@ impl App {
         };
 
         let name = session_display_name(sess);
+        // A peer on another ctrl protocol version refused the handshake, and
+        // that refusal is the answer: the Session is not reachable by this
+        // build. Selecting it as the local Owner's output would play through
+        // it while its queue never appears, which reads as a working
+        // connection. Say so and stay put.
+        if let Some(error) = direct_upgrade_error
+            .as_ref()
+            .filter(|error| error.is_incompatible_protocol())
+        {
+            self.flash(
+                format!("Not connected to {name}: {error}"),
+                ToastSeverity::Error,
+            );
+            return;
+        }
         // The selection below severs to the local Owner before it is sent, so
         // the local Owner's capability decides, never the capability of a
         // peer this Client controls now (`mbvd` advertises none).

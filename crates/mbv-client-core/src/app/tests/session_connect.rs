@@ -387,3 +387,69 @@ fn a_peer_without_a_home_link_is_not_a_local_owner_output_host() {
     assert!(!app.local_owner_supports_playback_output());
     assert!(!app.local_owner_supports_emby_session_output());
 }
+
+/// A direct connect refused for a protocol-version mismatch is not an
+/// unreachable peer: the Client reports it and selects nothing. Falling back
+/// to the Emby Session output would play through the device while its queue
+/// never appears, which reads as a working connection.
+#[test]
+fn a_protocol_mismatch_on_the_direct_connect_selects_no_playback_output() {
+    use crate::app::test_seams::{DIRECT_CONNECT_OVERRIDE, DIRECT_CONNECT_TEST_LOCK};
+
+    let _guard = DIRECT_CONNECT_TEST_LOCK.lock().unwrap();
+    *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = Some(|_endpoint| {
+        let mismatch = mbv_ctrl::CtrlCompatibility::for_peer(mbv_ctrl::CTRL_PROTOCOL_VERSION + 1)
+            .expect_err("another protocol version is refused");
+        Err(mbv_remote_player::RemotePlayerError::from(mismatch))
+    });
+    let (mut app, cmd_rx) = session_output_owner_app(false);
+    app.panel_targets = vec![PanelTarget::Emby(Box::new(direct_endpoint_session(
+        "device-2",
+        "Bedroom mbv",
+    )))];
+
+    app.activate_session_target(&direct_endpoint_session("device-2", "Bedroom mbv"));
+    *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = None;
+
+    assert!(
+        cmd_rx.try_recv().is_err(),
+        "no output selection reaches the local Owner after a refused handshake"
+    );
+    let toast = app.newest_toast_text();
+    assert!(
+        toast.contains("Bedroom mbv") && toast.contains("incompatible daemon protocol version"),
+        "the refusal names the device and the mismatch, got {toast:?}"
+    );
+}
+
+/// Every other direct-connect failure keeps the documented recovery: the
+/// Session becomes the local Owner's output.
+#[test]
+fn an_unreachable_direct_endpoint_still_falls_back_to_the_session_output() {
+    use crate::app::test_seams::{DIRECT_CONNECT_OVERRIDE, DIRECT_CONNECT_TEST_LOCK};
+
+    let _guard = DIRECT_CONNECT_TEST_LOCK.lock().unwrap();
+    *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = Some(|_endpoint| {
+        Err(mbv_remote_player::RemotePlayerError::from(
+            std::io::Error::from(std::io::ErrorKind::ConnectionRefused),
+        ))
+    });
+    let (mut app, cmd_rx) = session_output_owner_app(false);
+    app.panel_targets = vec![PanelTarget::Emby(Box::new(direct_endpoint_session(
+        "device-2",
+        "Bedroom mbv",
+    )))];
+
+    app.activate_session_target(&direct_endpoint_session("device-2", "Bedroom mbv"));
+    *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = None;
+
+    assert!(
+        matches!(
+            cmd_rx.try_recv(),
+            Ok(mbv_ctrl::CtrlCmd::SelectPlaybackOutput(
+                mbv_ctrl::OutputSelection::EmbySession { .. }
+            ))
+        ),
+        "an unreachable endpoint selects the Session as the Owner's output"
+    );
+}

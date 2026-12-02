@@ -15,14 +15,18 @@ use mbv_queue::{
 ///   - a new `#[serde(default)]` field on an existing message
 ///
 /// Bump -- an old peer parses the message and acts on it wrongly:
-///   - renaming or removing a field or variant
+///   - renaming or removing a field or variant a live peer still sends or reads
 ///   - changing the meaning, units, or nullability of an existing field
 ///   - changing handshake order or framing
 ///
-/// The committed record of the wire is `protocol/ctrl/v11/`: one golden
+/// Removing vocabulary that no peer sends and none acts on is not a bump: it
+/// changes nothing an old peer can observe, and a bump would refuse every
+/// peer still on the previous number for no behavioural gain.
+///
+/// The committed record of the wire is `protocol/ctrl/v10/`: one golden
 /// fixture per variant and case, plus the generated schemas. An additive
 /// change updates that directory in place; a bump opens the next version
-/// directory (see `protocol/ctrl/v11/README.md`).
+/// directory (see `protocol/ctrl/v10/README.md`).
 ///
 /// Version 9 intentionally bumps for the removed legacy `auth_token` hello
 /// field and the resulting credential-free packaged-daemon handshake. The
@@ -36,15 +40,19 @@ use mbv_queue::{
 /// client because the removed required fields fail deserialization — silently,
 /// since undeserializable ctrl lines are skipped without a log.
 ///
-/// Version 11 removes the retired Pin swap vocabulary: the `SwapPrepare` and
-/// `SwapQuit` events, the `SwapPrepared` command, and the `pin-swap` and
-/// `pinned-surface` capabilities. The `swap-panel` Owner action stays on the
-/// wire, its name unchanged, as the Tray's Pin and Unpin of the GUI window.
-/// An earlier reservation of 11 for the `run_identity` change was withdrawn
-/// and is unrelated: the wire keeps the protocol-10 pair shape, and a bare
-/// scalar is still accepted on decode. Protocol bumps require explicit user
-/// approval; they are never a ride-along with a refactor.
-pub const CTRL_PROTOCOL_VERSION: u32 = 11;
+/// Version 11 was reserved twice and withdrawn both times: once for the `run_identity` tuple→scalar
+/// wire-shape change in `PlayerEvent::Stopped`/`TrackCompleted`, and once for removing the retired
+/// Pin swap vocabulary (the `SwapPrepare` and `SwapQuit` events, the
+/// `SwapPrepared` command, and the `pin-swap` and `pinned-surface`
+/// capabilities). Both were withdrawn: the dropped `run_identity` slot was a
+/// hardcoded 0 (dead data) and a bare scalar is still accepted on decode, and
+/// no Owner ever emitted the Pin swap events, acted on `SwapPrepared`, or
+/// required either capability, so no old peer could tell them gone. Protocol 10
+/// stays current. The `swap-panel` Owner action stays on the wire, its name
+/// unchanged, as the Tray's Pin and Unpin of the GUI window. Protocol bumps
+/// require explicit user approval; they are never a ride-along with a
+/// refactor.
+pub const CTRL_PROTOCOL_VERSION: u32 = 10;
 pub const CTRL_CAP_QUEUE_STATE: &str = "queue-state";
 pub const CTRL_CAP_START_INDEX: &str = "play-items-start-idx";
 pub const CTRL_CAP_STATUS_ONLY: &str = "status-only";
