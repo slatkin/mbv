@@ -1935,18 +1935,12 @@ so no command registry and no grant exist.
 Before the attach there is no `App`, so `src/attach.rs` (`AttachCampaign`)
 owns the pre-attach phase on the core thread. It emits `GuiAttachState`
 states — the two refusal texts, the waiting state while an Owner shuts
-down, the version-or-wire mismatch, and the attach-failed text — the same
-texts `startup::run_local_instance` gives the TUI Client. The attach gate
-compares the application version and the wire identity from the Owner's
-hello with this Client's; a different build identity alone no longer
-refuses, and the build identity is display only (the Settings rows show
-it). The refusal is `RemotePlayerErrorKind::OwnerMismatch`, code
-`remote-player.owner_mismatch`. The mismatch state
-answers key R (Restart) and key Q (Quit), and a press on a Restart or Quit
-button reaches the campaign as a `GuiPointerAct` naming the button's own
-target (`AttachTargetId`), which the campaign resolves itself. Dead-end states
-park the window: they serve only `report_layout` (re-showing the state with
-its theme) and `Close`.
+down, and the attach-failed text — the same
+texts `startup::run_local_instance` gives the TUI Client. The Owner's
+application version, build identity, and wire identity arrive in the hello
+and are display only (the Settings rows show them). Dead-end states park
+the window: they serve only `report_layout` (re-showing the state with its
+theme) and `Close`.
 
 After the attach both Clients run the same Service startup (design D11).
 `App::start_client_services` is the shared step: the Emby startup worker, the

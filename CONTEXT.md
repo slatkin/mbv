@@ -214,11 +214,11 @@ The act by which a Client establishes a ctrl connection to an existing Player ow
 _Avoid_: reattach, connect, resume, take over
 
 Build identity:
-The per-build marker of one mbv binary. `crates/mbv-ctrl/build.rs` computes it as `BUILD_ID`: the git short SHA, plus `-dirty` when the build tree was edited at build-script time, or `unknown` when git is unavailable. Every ctrl hello carries it. It is display-only: the F2 Settings Session version rows and the mismatch prompt show it. The Owner mismatch gate never compares it (invariant 15).
+The per-build marker of one mbv binary. `crates/mbv-ctrl/build.rs` computes it as `BUILD_ID`: the git short SHA, plus `-dirty` when the build tree was edited at build-script time, or `unknown` when git is unavailable. Every ctrl hello carries it. It is display-only: the F2 Settings Session version rows show it. No attach check compares it.
 _Avoid_: commit identity, git hash, build hash, revision
 
 Wire identity:
-A short deterministic digest of one binary's ctrl wire shape (`crates/mbv-ctrl/src/wire_identity.rs`). It covers the wire shapes of the ctrl commands, events, and hello. Documentation text and the ctrl protocol version never change it. Two binaries with the same wire shape report the same value. Every ctrl hello carries the wire identity. The Owner mismatch gate compares it with the application version before the Client sends its hello or Control credential; the ctrl protocol version keeps its own check (invariant 15).
+A short deterministic digest of one binary's ctrl wire shape (`crates/mbv-ctrl/src/wire_identity.rs`). It covers the wire shapes of the ctrl commands, events, and hello. Documentation text and the ctrl protocol version never change it. Two binaries with the same wire shape report the same value. Every ctrl hello carries the wire identity. It is display-only: the F2 Settings Session version rows show it. No attach check compares it; the ctrl protocol version keeps its own check.
 _Avoid_: schema hash, protocol hash
 
 ## Queue
