@@ -13,7 +13,7 @@
 //! the level sends no act to the core.
 //!
 //! Selection and hover are task 7.5's; the row menu, the inline rename, the
-//! marks, and the drag are task 7.7's.
+//! marks, and the drag are task 7.7's; the window's local keys are task 7.8's.
 
 mod acts;
 mod heights;
@@ -25,4 +25,11 @@ mod source;
 mod tests;
 mod view;
 
-pub(crate) use view::SnapcastView;
+/// The rename draft a key or a double-click opens on a group or a Snapclient
+/// row (task 7.7), so the window's `F2` opens the act a press opens.
+pub(crate) use acts::rename_start;
+/// The keys of the rows that have a menu, for the window's Enter key
+/// (`add-snapcast-service` task 7.8): the key opens the picked row's menu only
+/// where a press could.
+pub(crate) use menu::menu_row_keys;
+pub(crate) use view::{SnapcastView, snapcast_list_id};

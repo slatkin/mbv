@@ -113,6 +113,26 @@ pub(crate) struct SnapcastControls {
     pub(crate) rename: Signal<Option<RenameDraft>>,
 }
 
+impl SnapcastControls {
+    /// The screen's controls over one command route: the empty picker, a
+    /// closed Offline section, no open row menu or latency draft, no marked
+    /// Snapclient, and no open rename. The window builds them once, in its
+    /// root, so a key the window router routes and a press on a painted row
+    /// write the same facts.
+    #[must_use]
+    pub(crate) fn new(command: Callback<GuiSnapcastCommand>) -> Self {
+        Self {
+            command,
+            picker: Signal::new(None),
+            offline_open: Signal::new(false),
+            row_menu: Signal::new(None),
+            latency_draft: Signal::new(None),
+            marked: Signal::new(Vec::new()),
+            rename: Signal::new(None),
+        }
+    }
+}
+
 /// Run one control press on one row: the command the press sends.
 pub(crate) fn press_snapcast_row(
     controls: &SnapcastControls,

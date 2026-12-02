@@ -50,7 +50,7 @@ use super::source::{SnapcastCells, SnapcastSource};
 /// The screen's one list identity: the frame mints no list identity, so the
 /// window names the screen's list, and the pick and the scroll of the screen
 /// live under it.
-pub(super) fn snapcast_list_id() -> GuiListId {
+pub(crate) fn snapcast_list_id() -> GuiListId {
     GuiListId::new("snapcast")
 }
 

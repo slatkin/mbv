@@ -20,6 +20,7 @@ use mbv_emby_model::saturating_i64_from_f64;
 
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
+use crate::window::input::slider_key_step;
 
 /// The slider track's width, in logical pixels: the slider maps a pointer's
 /// offset from its left edge over this width, so no layout is read. The canvas
@@ -145,12 +146,23 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
             }
             div {
                 role: "slider",
+                tabindex: 0,
                 "data-menu-range-slider": "",
                 "aria-label": "{slider_label}",
                 "aria-valuemin": "{min}",
                 "aria-valuemax": "{max}",
                 "aria-valuenow": "{value}",
                 style: "position: relative; width: {TRACK_PX}px; height: 16px; cursor: pointer;",
+                // A focused slider takes the arrow keys as a native range
+                // control does (`add-snapcast-service` task 7.8): one step per
+                // press, inside the range.
+                onkeydown: move |event: KeyboardEvent| {
+                    let Some(step) = slider_key_step(&event.key().to_string()) else {
+                        return;
+                    };
+                    event.stop_propagation();
+                    slide.call(value.saturating_add(step).clamp(min, max));
+                },
                 onpointerdown: move |event: PointerEvent| on_slide.call(event),
                 onpointermove: move |event: PointerEvent| {
                     if !event.data.held_buttons().contains(MouseButton::Primary) {

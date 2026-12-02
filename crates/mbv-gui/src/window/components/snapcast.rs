@@ -11,9 +11,11 @@
 //! window's marks are the Snapclients the user marked, and its rename draft is
 //! the row whose name the user edits.
 //!
-//! The row menu, the inline rename, the marks, and the drag are task 7.7's.
+//! The row menu, the inline rename, the marks, and the drag are task 7.7's; the
+//! screen's window-local keys are task 7.8's.
 
 mod controls;
+mod keys;
 pub(crate) mod last_seen;
 mod screen;
 pub(crate) mod state_view;
@@ -25,4 +27,5 @@ pub(crate) use controls::{
     StreamPicker, cancel_rename, commit_latency, commit_rename, latency_draft, latency_ms,
     latency_slider_ms, press_snapcast_row, stream_control_label, volume_pct_at,
 };
+pub(crate) use keys::route_snapcast_key;
 pub use screen::SnapcastScreen;

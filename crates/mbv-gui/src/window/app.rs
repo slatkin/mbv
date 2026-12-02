@@ -18,7 +18,7 @@ use mbv_config::save_gui_panel_widths;
 
 use crate::bridge::keys::DomKey;
 use crate::bridge::sections::GuiSectionBatch;
-use crate::gui_core::GuiPinCommand;
+use crate::gui_core::{GuiPinCommand, GuiSnapcastCommand};
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
@@ -28,6 +28,7 @@ use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::{HeaderPress, LibraryTopBar};
 use crate::window::components::settings_screen::SettingsScreen;
+use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::input::KeyOutcome;
 use crate::window::launch::ShellCommand;
@@ -319,6 +320,7 @@ fn drain_queued(
 fn window_key_router(
     library: LibraryState,
     settings: SettingsState,
+    snapcast: SnapcastControls,
     sections: Sections,
     lists: ListStates,
     link: CoreLink,
@@ -333,7 +335,9 @@ fn window_key_router(
             &sections,
             &library,
             Some(&settings),
+            Some(&snapcast),
             &lists,
+            menu_anchor,
             core_target(&pointer),
         ) {
             return outcome;
@@ -462,6 +466,16 @@ pub fn App() -> Element {
         ))
     });
     provide_context(settings_state.clone());
+    // The Snapcast screen's row controls (task 7.8, design D8 of
+    // `add-snapcast-service`): the one store the screen paints from and the
+    // window's local keys write, built here so a key and a pointer write the
+    // same signals.
+    let snapcast_commands = CoreLink::clone(&link);
+    let snapcast_command = use_callback(move |command: GuiSnapcastCommand| {
+        snapcast_commands.snapcast(command);
+    });
+    let snapcast = use_hook(move || SnapcastControls::new(snapcast_command));
+    provide_context(snapcast.clone());
     // The pointer target (gui-pointer-target-interaction design D1): the one
     // value a GUI key's routing reads. The launch copy writes it after each
     // window event from Blitz's hover node, and its readers peek only — no
@@ -678,6 +692,7 @@ pub fn App() -> Element {
                 let router = window_key_router(
                     library.clone(),
                     settings_state.clone(),
+                    snapcast.clone(),
                     sections.clone(),
                     list_states.clone(),
                     key_link.clone(),

@@ -84,7 +84,7 @@ fn resolve<'a>(frame: &'a GuiSnapcastFrame, key: &GuiRowKey) -> Option<RowMenuRo
 /// The keys of the rows that have a menu: every Snapclient row, connected or
 /// offline, and each stream row that allows a control. The view opens the menu
 /// on the base's `Menu` act only for one of these.
-pub(super) fn menu_row_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
+pub(crate) fn menu_row_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
     let clients = frame
         .groups
         .iter()

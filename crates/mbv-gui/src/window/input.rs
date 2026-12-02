@@ -53,6 +53,17 @@ pub(crate) fn list_move(key: &str) -> Option<ListMove> {
     }
 }
 
+/// The step a slider's arrow key names, `None` for every other key: a native
+/// range control moves one step per arrow press, so a focused volume or latency
+/// slider moves by one unit and needs no key of the screen's own.
+pub(crate) fn slider_key_step(key: &str) -> Option<i64> {
+    match key {
+        "ArrowRight" | "ArrowUp" => Some(1),
+        "ArrowLeft" | "ArrowDown" => Some(-1),
+        _ => None,
+    }
+}
+
 /// The handler the forwarder runs before it sends a keydown (D8). The window
 /// content installs one; its answer decides whether the core ever sees the
 /// key. The route runs on the window's main thread only, and the Dioxus

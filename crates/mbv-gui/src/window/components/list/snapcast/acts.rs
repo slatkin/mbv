@@ -22,7 +22,7 @@ use crate::window::list_states::RenameDraft;
 /// no name of its own: a group row and a Snapclient row, connected or offline,
 /// open their name for edit, and the streams, the heading, and the Offline
 /// section's header open none.
-pub(super) fn rename_start(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<RenameDraft> {
+pub(crate) fn rename_start(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<RenameDraft> {
     let name = frame
         .groups
         .iter()

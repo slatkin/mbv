@@ -2,9 +2,10 @@
 //! step 1): the keys no Library step may answer, answered at the window level
 //! before the Library router runs. The order is the design's: an open core
 //! overlay or an armed prefix, the Queue filter's text entry, the Settings
-//! screen, the Search field's keyboard hold, the Playlists screen, and a window
-//! that carries no Library panel. `None` when none of them answers the key, so
-//! the Library keys run.
+//! screen, the Search field's keyboard hold, the Snapcast screen's own keys
+//! (`add-snapcast-service` design D8), the Playlists screen, and a window that
+//! carries no Library panel. `None` when none of them answers the key, so the
+//! Library keys run.
 //!
 //! These gates name the window's screens and hold facts, never a Library
 //! destination, so they live beside the window root and not in the Library
@@ -13,10 +14,12 @@
 //! copies none of their values.
 
 use crate::bridge::keys::{DomKey, KeyTarget};
+use crate::window::components::snapcast::{SnapcastControls, route_snapcast_key};
 use crate::window::input::KeyOutcome;
 use crate::window::library::keys::route_search_hold_key;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::Sections;
 use crate::window::settings::keys::route_settings_key;
 use crate::window::settings::state::SettingsState;
@@ -24,14 +27,18 @@ use dioxus_native::prelude::*;
 
 /// Route the key when a screen of the window, or a hold fact of it, answers the
 /// key instead of the Library panel (design D2, step 1). `target` is the panel
-/// the core answer names, resolved from the pointer by the caller.
+/// the core answer names, resolved from the pointer by the caller, and `anchor`
+/// is the window's pointer-anchored menu, which the Snapcast screen's Esc
+/// closes with its own menu.
 #[must_use]
 pub(crate) fn route_screen_key(
     key: &DomKey,
     sections: &Sections,
     state: &LibraryState,
     settings: Option<&SettingsState>,
+    snapcast: Option<&SnapcastControls>,
     lists: &ListStates,
+    anchor: MenuAnchor,
     target: KeyTarget,
 ) -> Option<KeyOutcome> {
     // (1) An open core overlay or an armed prefix keeps the keyboard with the
@@ -57,11 +64,25 @@ pub(crate) fn route_screen_key(
             None => KeyOutcome::Core(target),
         });
     }
-    // The Search field's keyboard hold runs before the Playlists gate: the top
-    // bar's Search control paints above that screen too, so a focused field
-    // types there instead of handing its keystrokes to the core's keybinds.
+    // The Search field's keyboard hold runs before the Snapcast and Playlists
+    // gates: the top bar's Search control paints above those screens too, so a
+    // focused field types there instead of handing its keystrokes to the
+    // screen's keys or the core's keybinds.
     if let Some(outcome) = route_search_hold_key(key, sections, state) {
         return Some(outcome);
+    }
+    // The Snapcast screen's rows take their own keys (design D8 of
+    // `add-snapcast-service`, task 7.8): they are window-local and not
+    // rebindable, and the screen paints in the Library panel's slot, so no
+    // Library step runs under it. The screen's `None` answer is the core's key,
+    // as the Playlists screen's is.
+    if let Some(frame) = sections.snapcast.peek().as_ref()
+        && let Some(snapcast) = snapcast
+    {
+        return Some(
+            route_snapcast_key(key, frame, snapcast, lists, anchor)
+                .unwrap_or(KeyOutcome::Core(target)),
+        );
     }
     // The Playlists screen takes the keys of the rename draft its tree paints
     // (task 7.4, design D11): the FIELD's own handlers answer Enter and Esc,

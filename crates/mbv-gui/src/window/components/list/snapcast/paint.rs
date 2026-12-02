@@ -35,7 +35,7 @@ use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
     press_snapcast_row, stream_control_label, volume_pct_at,
 };
-use crate::window::input::f32_from_f64;
+use crate::window::input::{f32_from_f64, slider_key_step};
 use crate::window::list_states::RenameDraft;
 
 use super::source::{SnapcastCells, SnapcastRowData};
@@ -373,10 +373,13 @@ fn volume_slider(
     let press_controls = controls.clone();
     let press_target = target.clone();
     let drag_controls = controls.clone();
-    let drag_target = target;
+    let drag_target = target.clone();
+    let key_controls = controls.clone();
+    let key_target = target;
     rsx! {
         div {
             role: "slider",
+            tabindex: 0,
             class: "row-hover-face relative flex-none",
             style: "width: {VOLUME_TRACK_PX}px; height: 16px; cursor: pointer;",
             "aria-label": "{label}",
@@ -384,6 +387,16 @@ fn volume_slider(
             "aria-valuemax": "100",
             "aria-valuenow": "{value}",
             "data-snapcast-volume": "{value}",
+            // A focused slider takes the arrow keys as a native range control
+            // does (task 7.8): one step per press, inside the range.
+            onkeydown: move |event: KeyboardEvent| {
+                let Some(step) = slider_key_step(&event.key().to_string()) else {
+                    return;
+                };
+                event.stop_propagation();
+                let percent = value.saturating_add(step).clamp(0, 100);
+                press_snapcast_row(&key_controls, &key_target, SnapcastPress::Volume(percent));
+            },
             onpointerdown: move |event: PointerEvent| {
                 event.stop_propagation();
                 let percent = volume_pct_at(event.data.element_coordinates().x, VOLUME_TRACK_PX);

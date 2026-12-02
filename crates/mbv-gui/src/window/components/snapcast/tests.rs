@@ -27,6 +27,8 @@ use crate::window::channel::CoreLink;
 use crate::window::list_states::RenameDraft;
 use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
+mod keys;
+
 /// The built controls and the press they name, as the root hands them over.
 type Built = Rc<RefCell<Option<SnapcastControls>>>;
 
