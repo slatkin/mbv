@@ -206,6 +206,45 @@ impl SnapcastRuntime {
             pending: std::collections::HashMap::new(),
         }
     }
+
+    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
+        self.state = ServiceState::Connecting;
+        self.generation
+    }
+
+    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        if !self.accepts(generation) {
+            return false;
+        }
+        self.generation = self.generation.next();
+        self.state = state;
+        true
+    }
+
+    /// Removal invalidates every in-flight completion, stops the worker, and
+    /// drops the held server state and the pending requests with it.
+    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
+        self.stop_worker();
+        self.state = ServiceState::NotConfigured;
+        self.generation
+    }
+
+    /// Stop the worker and drop what it reported. A replacement runs this
+    /// before the new worker starts, so no stale state survives the swap.
+    pub(crate) fn stop_worker(&mut self) {
+        if let Some(sender) = self.sender.take() {
+            sender.shutdown();
+        }
+        self.snap_state = None;
+        self.pending.clear();
+    }
+
+    #[must_use]
+    pub fn accepts(&self, generation: SetupGeneration) -> bool {
+        self.generation == generation
+    }
 }
 
 impl std::fmt::Debug for SnapcastRuntime {

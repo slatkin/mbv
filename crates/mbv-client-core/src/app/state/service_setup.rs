@@ -1,9 +1,11 @@
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
-    AudiobookshelfSetupCompletion, AudiobookshelfStartupReceiver, SetupCompletion, Startup,
-    StartupReceiver,
+    AudiobookshelfSetupCompletion, AudiobookshelfStartupReceiver, SetupCompletion,
+    SnapcastSetupCompletion, Startup, StartupReceiver,
 };
-use crate::app::dispatch::session::services_settings::{AudiobookshelfSetupForm, EmbySetupForm};
+use crate::app::dispatch::session::services_settings::{
+    AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
+};
 use std::sync::mpsc;
 
 /// A Service's config and generation queued for a startup attempt.
@@ -41,6 +43,10 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) pending_emby_replacement: Option<Startup>,
     /// Validated Audiobookshelf setup awaiting replacement confirmation.
     pub(in crate::app) pending_audiobookshelf_replacement: Option<AudiobookshelfPendingReplacement>,
+    /// Active Snapcast setup form, if one is open.
+    pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
+    /// Result channel for validating Snapcast setup.
+    pub(in crate::app) snapcast_setup_rx: Option<mpsc::Receiver<SnapcastSetupCompletion>>,
 }
 
 impl ServiceSetup {
@@ -59,6 +65,8 @@ impl ServiceSetup {
             emby_setup_rx: None,
             pending_emby_replacement: None,
             pending_audiobookshelf_replacement: None,
+            snapcast_setup_form: None,
+            snapcast_setup_rx: None,
         }
     }
 }

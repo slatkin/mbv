@@ -33,6 +33,7 @@ pub enum ConfirmAction {
     ReplaceEmby(mbv_core::service_runtime::SetupGeneration),
     RemoveAudiobookshelf,
     ReplaceAudiobookshelf(mbv_core::service_runtime::SetupGeneration),
+    RemoveSnapcast,
     /// queue-handoff-and-take design D1/D2: the user answered the transfer
     /// prompt that asks before a Hand off replaces a populated peer queue
     /// (Take is row 8.1). The key names the target the prompt was raised

@@ -148,6 +148,19 @@ impl App {
                 }
             }
         }
+        if let Some(rx) = self.setup.snapcast_setup_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_snapcast_setup_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.snapcast_setup_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.handle_snapcast_setup_worker_disconnect();
+                }
+            }
+        }
         drain
     }
 

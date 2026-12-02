@@ -21,6 +21,18 @@ pub(in crate::app) struct AudiobookshelfSetupForm {
     pub(in crate::app) previous_state: ServiceState,
 }
 
+/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
+/// the host, field 1 the port. An empty port means the Snapserver HTTP
+/// control port (1780).
+pub(in crate::app) struct SnapcastSetupForm {
+    pub(in crate::app) fields: [String; 2],
+    pub(in crate::app) focus: usize,
+    pub(in crate::app) busy: bool,
+    pub(in crate::app) error: String,
+    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
+    pub(in crate::app) previous_state: ServiceState,
+}
+
 impl EmbySetupForm {
     fn new(config: &crate::app::config::Config, previous_state: ServiceState) -> Self {
         Self {
@@ -87,6 +99,90 @@ impl App {
         if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
             form.fields = [server_url, api_key];
         }
+    }
+
+    fn open_snapcast_setup(&mut self) {
+        let config = self.config.lock().unwrap().clone();
+        self.setup.snapcast_setup_form = Some(SnapcastSetupForm {
+            fields: [
+                config
+                    .snapcast_setup
+                    .as_ref()
+                    .map_or_else(String::new, |s| s.host.clone()),
+                config
+                    .snapcast_setup
+                    .as_ref()
+                    .map_or_else(String::new, |s| s.port.to_string()),
+            ],
+            focus: 0,
+            busy: false,
+            error: String::new(),
+            generation: None,
+            previous_state: self.snapcast_runtime.state,
+        });
+    }
+
+    /// Fill the Snapcast setup form with a submitted command's fields, as
+    /// [`Self::fill_emby_setup_form`] does for Emby: the window content sends
+    /// a form's values as one command, and the shared submit validates them.
+    pub fn fill_snapcast_setup_form(&mut self, host: String, port: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields = [host, port];
+        }
+    }
+
+    pub fn cancel_snapcast_setup(&mut self) {
+        if let Some(form) = self.setup.snapcast_setup_form.take()
+            && let Some(generation) = form.generation
+        {
+            self.snapcast_runtime
+                .cancel_setup(generation, form.previous_state);
+        }
+        self.setup.snapcast_setup_rx = None;
+    }
+
+    /// Submit the Snapcast setup form (spec `snapcast-service`): the host is
+    /// required, an empty port means the default Snapserver control port, and
+    /// validation runs off the core thread with a generation-guarded
+    /// completion. A resubmit while one validation runs is refused.
+    pub fn submit_snapcast_setup(&mut self) {
+        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
+            return;
+        };
+        if form.busy {
+            return;
+        }
+        let host = form.fields[0].trim().to_string();
+        if host.is_empty() {
+            form.error = "Host is required".into();
+            form.focus = 0;
+            return;
+        }
+        let port_text = form.fields[1].trim().to_string();
+        let port = if port_text.is_empty() {
+            mbv_config::DEFAULT_SNAPCAST_PORT
+        } else if let Ok(port) = port_text.parse::<u16>() {
+            port
+        } else {
+            form.error = "Port must be a number between 1 and 65535".into();
+            form.focus = 1;
+            return;
+        };
+        form.fields[0].clone_from(&host);
+        form.fields[1].clone_from(&port_text);
+        let generation = self.snapcast_runtime.begin_setup();
+        form.generation = Some(generation);
+        form.busy = true;
+        form.error = "Validating Snapcast setup…".into();
+        let previous = form.previous_state;
+        self.setup.snapcast_setup_rx = Some(
+            crate::app::dispatch::session::service_startup::start_snapcast_validation(
+                host, port, generation, previous,
+            ),
+        );
     }
 
     fn open_audiobookshelf_setup(&mut self) {
@@ -287,6 +383,20 @@ impl App {
             "Confirm",
             "Cancel",
             ConfirmAction::RemoveAudiobookshelf,
+        ));
+    }
+
+    /// Raise the Snapcast removal confirmation (spec `gui-settings-screen`:
+    /// "Remove SHALL ask for confirmation").
+    pub fn request_snapcast_removal(&mut self) {
+        if self.snapcast_runtime.state == ServiceState::NotConfigured {
+            return;
+        }
+        self.ask_confirm(ConfirmModal::two_button(
+            "Remove Snapcast? Service-owned setup and state will be cleared.".into(),
+            "Confirm",
+            "Cancel",
+            ConfirmAction::RemoveSnapcast,
         ));
     }
 
