@@ -3398,6 +3398,7 @@ dependencies = [
  "mbv-net",
  "mbv-player",
  "mbv-queue",
+ "mbv-snapcast",
  "mbv-ws",
  "nix",
  "num-traits",

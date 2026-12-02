@@ -619,6 +619,16 @@ fn run_with_owner_outputs(
     spawn_status_broadcast(&client, &player, &ctrl_clients);
 
     let queue_persist_tx = spawn_queue_persistence_worker(merged_tx.clone());
+    // Only the Stay-alive owner hosts a Snapclient output (add-snapcast-service
+    // design D11/D12): the supervisor starts with the play-here setting the
+    // saved `[snapcast]` table implies, and the ctrl reread reconciles it from
+    // then on. The packaged `mbvd` role never starts one.
+    let snapclient: Option<Box<dyn crate::snapclient::SnapclientControl>> =
+        (role == DaemonRole::Local).then(|| {
+            Box::new(crate::snapclient::RealSnapclientControl::start(
+                crate::snapclient::play_here_setting(config.snapcast_setup.as_ref()),
+            )) as Box<dyn crate::snapclient::SnapclientControl>
+        });
     let mut daemon_loop = DaemonLoop {
         owner,
         player,
@@ -645,6 +655,7 @@ fn run_with_owner_outputs(
         cast_connector,
         emby_session_output,
         emby_session_worker: None,
+        snapclient,
     };
     run_daemon_loop(&mut daemon_loop, &merged_rx)
 }

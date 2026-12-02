@@ -84,6 +84,26 @@ fn only_the_local_owner_advertises_named_queues() {
     assert!(local.supports_named_queues());
 }
 
+/// Contract: add-snapcast-service design D12 — only the local Owner
+/// advertises `snapclient-host`. A Client that connects to a packaged
+/// `mbvd` never sends it `ApplySnapclientSetup`.
+#[test]
+fn only_the_local_owner_advertises_snapclient_host() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports_snapclient_host());
+    assert!(local.supports_snapclient_host());
+}
+
 /// A registry with one local Client attached, so `has_driver` is true and
 /// the `ExclusiveOwner` refusal fires under Stay-alive off.
 fn registry_with_driver() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {

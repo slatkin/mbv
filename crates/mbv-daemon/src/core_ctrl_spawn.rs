@@ -501,11 +501,14 @@ fn daemon_hello(
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH.to_string());
     }
-    // Only the Local Owner holds Named queues.
+    // Only the Local Owner holds Named queues, and only it hosts a
+    // Snapclient output (add-snapcast-service design D12): the packaged
+    // `mbvd` role advertises neither.
     if role == DaemonRole::Local {
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
+        daemon_hello = daemon_hello.with_snapclient_host();
     }
     daemon_hello
 }

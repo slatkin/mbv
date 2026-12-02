@@ -110,6 +110,10 @@ pub(crate) struct DaemonLoop {
     /// Builds the worker an Emby Session output owns (design D4). `None` builds
     /// it from the owner's Emby client; tests substitute a recording fake.
     pub(super) emby_session_worker: Option<crate::emby_session::EmbySessionWorkerFactory>,
+    /// The Snapclient supervisor the Local role hosts (add-snapcast-service
+    /// design D11/D12). `None` on the packaged role, which hosts no
+    /// Snapclient output.
+    pub(super) snapclient: Option<Box<dyn crate::snapclient::SnapclientControl>>,
 }
 
 impl DaemonLoop {

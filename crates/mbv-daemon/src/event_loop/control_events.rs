@@ -96,6 +96,7 @@ impl DaemonLoop {
                 shared_queue: &self.shared_queue,
                 ctrl_clients: &self.ctrl_clients,
                 audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                snapclient: self.snapclient.as_deref(),
                 merged_tx: &self.merged_tx,
                 owner_settings: Arc::clone(&self.owner_settings),
                 role: self.role,
@@ -306,6 +307,13 @@ impl DaemonLoop {
     pub(super) fn handle_shutdown(&mut self) -> EventOutcome {
         self.ctrl_clients.lock().unwrap().begin_shutdown();
         tracing::info!(name: "daemon.shutdown.started", target: "daemon", "graceful shutdown: stopping player");
+        // The Snapclient supervisor ends with its Owner (add-snapcast-service
+        // design D11): the clean stop SIGTERMs the child and joins the
+        // supervisor thread. `std::process::exit` follows this handler, so no
+        // destructor would run it.
+        if let Some(snapclient) = &mut self.snapclient {
+            snapclient.shutdown();
+        }
         // Announce the deliberate shutdown to every connected client
         // before closing their connections, so they exit cleanly
         // instead of treating this as an unannounced crash.

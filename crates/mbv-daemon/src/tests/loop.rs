@@ -162,6 +162,7 @@ pub(super) fn test_loop_with_queue(
         cast_connector: None,
         emby_session_output: false,
         emby_session_worker: None,
+        snapclient: None,
     };
     TestLoop {
         event_loop,
