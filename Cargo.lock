@@ -3637,6 +3637,7 @@ name = "mbv-snapcast"
 version = "0.30.1"
 dependencies = [
  "mbv-net",
+ "rstest",
  "serde",
  "serde_json",
  "tracing",
