@@ -7,7 +7,7 @@ use crate::app::state::playback::{
 };
 use crate::app::state::queue_owner::QueueEpoch;
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
+use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime};
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -45,6 +45,7 @@ pub struct App {
     pub(in crate::app) config: std::sync::Arc<std::sync::Mutex<crate::app::config::Config>>,
     pub(in crate::app) emby_runtime: EmbyRuntime,
     pub(in crate::app) audiobookshelf_runtime: AudiobookshelfRuntime,
+    pub(in crate::app) snapcast_runtime: SnapcastRuntime,
     pub(in crate::app) setup: crate::app::state::service_setup::ServiceSetup,
     pub(in crate::app) audiobookshelf_libraries: Vec<mbv_audiobookshelf::AudiobookshelfLibrary>,
     /// Most-recent `Newest Episodes` shelf per podcast library (async shelf

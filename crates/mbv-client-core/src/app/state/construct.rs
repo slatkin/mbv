@@ -92,6 +92,7 @@ impl App {
             config: init.config,
             emby_runtime: init.emby_runtime,
             audiobookshelf_runtime: init.audiobookshelf_runtime,
+            snapcast_runtime: init.snapcast_runtime,
             setup,
             channels: init.channels,
             audiobookshelf_libraries: Vec::new(),
@@ -293,6 +294,13 @@ impl App {
             feed_tab: mbv_ui_model::feed_tab::FeedTabState::default(),
             feed_entry_state: mbv_feed::FeedEntryStore::load(),
         };
+        // Construction never starts the Snapcast worker or holds server
+        // state (change `add-snapcast-service`, design D3): the setup and
+        // startup wiring of the later tasks do that after `build`.
+        debug_assert!(
+            app.snapcast_runtime.sender.is_none() && app.snapcast_runtime.snap_state.is_none(),
+            "snapcast construction invariant"
+        );
         app.sync_feed_subscriptions();
         app
     }

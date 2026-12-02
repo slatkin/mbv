@@ -1,6 +1,8 @@
 use mbv_audiobookshelf::AudiobookshelfUser;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
+use mbv_snapcast::{PendingRequest, SnapState, SnapcastSender};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 /// The concrete Emby runtime. No placeholder client is created when Emby is
@@ -164,9 +166,65 @@ impl AudiobookshelfRuntime {
         self.generation == generation
     }
 }
+/// The concrete Snapcast runtime (change `add-snapcast-service`, design D3).
+/// Snapcast is unauthenticated, so `state` is never `NeedsAuthentication`.
+/// The worker starts only through setup or startup, so `sender` stays `None`
+/// until then; `event_tx` is cloned into the worker at its start and
+/// `event_rx` drains on the Client tick. `snap_state` is the last server
+/// snapshot the worker reported; `pending` maps one in-flight request id to
+/// what it asked, so a response can be applied and an error can name its
+/// action.
+///
+/// `Debug` is hand-written because the worker handle prints as noise; the
+/// service state, the setup generation, and whether the worker is started
+/// are the useful summary.
+pub(in crate::app) struct SnapcastRuntime {
+    pub(in crate::app) state: ServiceState,
+    generation: SetupGeneration,
+    pub(in crate::app) sender: Option<SnapcastSender>,
+    pub(in crate::app) event_tx: mpsc::Sender<mbv_snapcast::SnapcastEvent>,
+    pub(in crate::app) event_rx: mpsc::Receiver<mbv_snapcast::SnapcastEvent>,
+    pub(in crate::app) snap_state: Option<SnapState>,
+    pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
+}
+
+impl SnapcastRuntime {
+    #[must_use]
+    pub fn new(configured: bool) -> Self {
+        let (event_tx, event_rx) = mpsc::channel();
+        Self {
+            state: if configured {
+                ServiceState::Connecting
+            } else {
+                ServiceState::NotConfigured
+            },
+            generation: SetupGeneration::default(),
+            sender: None,
+            event_tx,
+            event_rx,
+            snap_state: None,
+            pending: std::collections::HashMap::new(),
+        }
+    }
+}
+
+impl std::fmt::Debug for SnapcastRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SnapcastRuntime")
+            .field("state", &self.state)
+            .field("generation", &self.generation)
+            .field("worker_started", &self.sender.is_some())
+            .field("event_tx", &self.event_tx)
+            .field("event_rx", &self.event_rx)
+            .field("has_snap_state", &self.snap_state.is_some())
+            .field("pending", &self.pending.len())
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{EmbyRuntime, ServiceState};
+    use super::{EmbyRuntime, ServiceState, SnapcastRuntime};
 
     #[test]
     fn absent_emby_has_no_client_and_is_not_ready() {
@@ -182,5 +240,23 @@ mod tests {
         runtime.remove_setup();
         assert!(!runtime.accepts(generation));
         assert_eq!(runtime.state, ServiceState::NotConfigured);
+    }
+
+    /// Owns the construction contract of the Snapcast runtime (change
+    /// `add-snapcast-service`, design D3): without a saved setup it is Not
+    /// configured; with one it is Connecting but its worker is not started
+    /// and no server state is held.
+    #[test]
+    fn snapcast_runtime_construction() {
+        let unconfigured = SnapcastRuntime::new(false);
+        assert_eq!(unconfigured.state, ServiceState::NotConfigured);
+        assert!(unconfigured.sender.is_none());
+        assert!(unconfigured.snap_state.is_none());
+        assert!(unconfigured.pending.is_empty());
+
+        let configured = SnapcastRuntime::new(true);
+        assert_eq!(configured.state, ServiceState::Connecting);
+        assert!(configured.sender.is_none());
+        assert!(configured.snap_state.is_none());
     }
 }

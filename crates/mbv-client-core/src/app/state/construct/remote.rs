@@ -215,6 +215,7 @@ impl App {
         let should_open_services =
             crate::app::dispatch::session::service_startup::should_open_services(&app_config);
         let system_notifications = app_config.system_notifications;
+        let snapcast_configured = app_config.snapcast_setup.is_some();
         // Both side effects below touch real system state, so test builds
         // must never run them (issue #757): the eviction thread scans and
         // prunes the user's real image-cache dir, and `mpris::start` serves a
@@ -244,6 +245,9 @@ impl App {
             config,
             emby_runtime: services.emby_runtime,
             audiobookshelf_runtime: services.audiobookshelf_runtime,
+            snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(
+                snapcast_configured,
+            ),
             player,
             player_rx,
             ws_rx,
