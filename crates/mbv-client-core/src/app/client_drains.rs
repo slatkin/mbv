@@ -336,9 +336,9 @@ impl App {
     /// `dispatch::session::snapcast_events`. `true` when any event arrived.
     pub fn drain_snapcast_events(&mut self) -> bool {
         let mut had_events = false;
-        while let Ok(event) = self.snapcast_runtime.event_rx.try_recv() {
+        while let Ok((tag, event)) = self.snapcast_runtime.event_rx.try_recv() {
             had_events = true;
-            self.handle_snapcast_event(event);
+            self.handle_snapcast_event(tag, event);
         }
         had_events
     }

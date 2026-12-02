@@ -125,6 +125,10 @@ impl App {
                     Ok(persisted) => persisted,
                     Err(error) => {
                         self.snapcast_runtime.state = completion.previous_state;
+                        // The worker was never stopped, so it is re-adopted
+                        // under the generation the failed attempt left
+                        // behind, as the validation failure does.
+                        self.snapcast_runtime.readopt_worker();
                         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                             form.busy = false;
                             form.error = error.to_string();

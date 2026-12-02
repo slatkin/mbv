@@ -349,12 +349,7 @@ impl App {
     /// pending value, or the drag ended on the value already sent — sends
     /// nothing.
     pub(in crate::app) fn snapcast_slider_follow_up(&mut self, pending: &PendingRequest) {
-        let property = match pending.method {
-            "Client.SetVolume" => "volume",
-            "Client.SetLatency" => "latency",
-            _ => return,
-        };
-        let Some(id) = pending.ids.first().cloned() else {
+        let Some((id, property)) = snapcast_slider_key(pending) else {
             return;
         };
         let key = (id.clone(), property);
@@ -368,6 +363,20 @@ impl App {
             self.send_snapcast_request(&request);
         }
     }
+}
+
+/// The coalescing key one slider request answers for: its first target and
+/// the property its method sets. `None` for every other request, which holds
+/// no coalescing slot.
+pub(in crate::app) fn snapcast_slider_key(
+    pending: &PendingRequest,
+) -> Option<(String, &'static str)> {
+    let property = match pending.method {
+        "Client.SetVolume" => "volume",
+        "Client.SetLatency" => "latency",
+        _ => return None,
+    };
+    Some((pending.ids.first()?.clone(), property))
 }
 
 /// The Snapclient the state knows under `id`, wherever its group holds it.

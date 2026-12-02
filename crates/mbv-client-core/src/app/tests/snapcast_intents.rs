@@ -96,7 +96,7 @@ fn fixture_server() -> Value {
 /// generation gate passes and the injected server state is held.
 fn ready_app() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outbound>) {
     let mut app = tests::make_app_stub();
-    app.snapcast_runtime.record_worker_start();
+    let tag = app.snapcast_runtime.record_worker_start();
     let (sender, rx) = SnapcastSender::test_channel();
     app.snapcast_runtime.sender = Some(sender);
     let state = mbv_snapcast::SnapState {
@@ -104,7 +104,7 @@ fn ready_app() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outbound>) {
     };
     app.snapcast_runtime
         .event_tx
-        .send(SnapcastEvent::Ready(state))
+        .send((tag, SnapcastEvent::Ready(state)))
         .unwrap();
     assert!(app.drain_snapcast_events());
     (app, rx)

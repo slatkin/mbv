@@ -5,15 +5,16 @@ use mbv_snapcast::{
 };
 
 /// A stub whose Snapcast worker reads as started at the current generation,
-/// so the drain's generation gate passes and injected events apply.
-fn app_with_started_worker() -> App {
+/// so the drain's generation gate passes and injected events apply. The tag
+/// is the token that start is listened to under.
+fn app_with_started_worker() -> (App, u64) {
     let mut app = tests::make_app_stub();
-    app.snapcast_runtime.record_worker_start();
-    app
+    let tag = app.snapcast_runtime.record_worker_start();
+    (app, tag)
 }
 
-fn send(app: &mut App, event: SnapcastEvent) {
-    app.snapcast_runtime.event_tx.send(event).unwrap();
+fn send(app: &mut App, tag: u64, event: SnapcastEvent) {
+    app.snapcast_runtime.event_tx.send((tag, event)).unwrap();
     assert!(app.drain_snapcast_events());
 }
 
@@ -47,12 +48,13 @@ fn two_group_server(group_for_c1: &str) -> SnapState {
 /// itself and only its next `Ready` restores a trustworthy snapshot.
 #[test]
 fn lost_sets_unavailable_and_drops_state() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
     assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
 
     send(
         &mut app,
+        tag,
         SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
     );
 
@@ -66,8 +68,8 @@ fn lost_sets_unavailable_and_drops_state() {
 /// the state the next `Ready` replaces. Both drop with the loss.
 #[test]
 fn lost_drops_pending_requests_and_coalescing_sliders() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
     app.snapcast_runtime.pending.insert(
         7,
         PendingRequest {
@@ -84,6 +86,7 @@ fn lost_drops_pending_requests_and_coalescing_sliders() {
 
     send(
         &mut app,
+        tag,
         SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
     );
 
@@ -97,8 +100,8 @@ fn lost_drops_pending_requests_and_coalescing_sliders() {
 /// pending entry, leaves the held state untouched, and flashes the error.
 #[test]
 fn error_response_keeps_state_and_flashes() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
     app.snapcast_runtime.pending.insert(
         7,
         PendingRequest {
@@ -109,6 +112,7 @@ fn error_response_keeps_state_and_flashes() {
 
     send(
         &mut app,
+        tag,
         SnapcastEvent::Inbound(Inbound::Error {
             id: RpcId::Number(7),
             code: -32000,
@@ -126,11 +130,12 @@ fn error_response_keeps_state_and_flashes() {
 /// <stream>" besides applying to the held state.
 #[test]
 fn group_stream_change_applies_and_flashes() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
 
     send(
         &mut app,
+        tag,
         SnapcastEvent::Inbound(Inbound::Notification(Notification::GroupOnStreamChanged {
             id: "g1".into(),
             stream_id: "s2".into(),
@@ -147,8 +152,8 @@ fn group_stream_change_applies_and_flashes() {
 /// whose group changed flashes "<Snapclient> moved to <group>".
 #[test]
 fn server_update_membership_change_flashes() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
 
     let new_server: SnapServer =
         serde_json::from_value(serde_json::json!({
@@ -161,6 +166,7 @@ fn server_update_membership_change_flashes() {
         .unwrap();
     send(
         &mut app,
+        tag,
         SnapcastEvent::Inbound(Inbound::Notification(Notification::ServerOnUpdate {
             server: new_server,
         })),
@@ -174,12 +180,13 @@ fn server_update_membership_change_flashes() {
 /// is not one of the two changes a user must see.
 #[test]
 fn volume_notification_flashes_nothing() {
-    let mut app = app_with_started_worker();
-    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
     let before = app.newest_toast_text().to_owned();
 
     send(
         &mut app,
+        tag,
         SnapcastEvent::Inbound(Inbound::Notification(Notification::ClientOnVolumeChanged {
             id: "c1".into(),
             volume: mbv_snapcast::SnapVolume {
@@ -199,4 +206,60 @@ fn volume_notification_flashes_nothing() {
         .as_ref()
         .unwrap();
     assert_eq!(volume.percent, 42);
+}
+
+/// Owns the replaced-worker contract (design D3): a worker that is still
+/// running outlives the start that replaced it, so its late `Lost` must not
+/// wipe the state its replacement reported.
+#[test]
+fn a_replaced_workers_late_events_are_dropped() {
+    let (mut app, stale_tag) = app_with_started_worker();
+    // A completed replacement moves the runtime on and starts a new worker.
+    app.snapcast_runtime.begin_setup();
+    let tag = app.snapcast_runtime.record_worker_start();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+
+    send(
+        &mut app,
+        stale_tag,
+        SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
+    );
+
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert!(app.snapcast_runtime.snap_state.is_some());
+}
+
+/// Owns the error response's slider release (design D3): an error answers no
+/// response, so the failed request's coalescing slot drops and the next
+/// drag value goes out instead of waiting behind it forever.
+#[test]
+fn error_response_releases_the_coalesced_slot() {
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
+    app.snapcast_runtime.pending.insert(
+        7,
+        PendingRequest {
+            method: "Client.SetVolume",
+            ids: vec!["c1".into()],
+        },
+    );
+    let key = ("c1".to_string(), "volume");
+    assert_eq!(
+        app.snapcast_runtime.sliders.submit(key.clone(), 40),
+        Some(40)
+    );
+    assert_eq!(app.snapcast_runtime.sliders.submit(key.clone(), 55), None);
+
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Error {
+            id: RpcId::Number(7),
+            code: -32000,
+            message: "boom".into(),
+        }),
+    );
+
+    assert_eq!(app.snapcast_runtime.sliders.submit(key, 70), Some(70));
 }

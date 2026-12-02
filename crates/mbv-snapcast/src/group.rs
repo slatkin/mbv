@@ -190,8 +190,10 @@ pub fn move_clients_into_group(
 /// `Group.SetClients` per source group with that group's members minus the
 /// named Snapclients it holds. One request per group, because the removal
 /// is a member-list rewrite and a group shared by two moved Snapclients
-/// loses both in one edit. Unknown Snapclients and Snapclients already
-/// alone in their group are skipped.
+/// loses both in one edit. A group whose every member leaves gets the empty
+/// member list: the Snapserver reads that as one new group per removed
+/// Snapclient and deletes the emptied group. Unknown Snapclients are
+/// skipped.
 #[must_use]
 pub fn move_clients_to_own_groups(
     rpc: &mut RpcRequests,
@@ -209,7 +211,7 @@ pub fn move_clients_to_own_groups(
                 .map(|client| &client.id)
                 .filter(|id| client_ids.iter().any(|moved| moved == *id))
                 .collect();
-            if leaving.is_empty() || leaving.len() == group.clients.len() {
+            if leaving.is_empty() {
                 return None;
             }
             let members: Vec<String> = group

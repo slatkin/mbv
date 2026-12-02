@@ -112,6 +112,36 @@ fn failed_setup_keeps_the_old_one() {
     assert_ne!(form.error, "");
 }
 
+/// Owns the durable-save-failure contract (design D3): a validated setup
+/// whose save fails changes nothing in memory and leaves the running worker
+/// reporting, under the generation the failed attempt left behind.
+#[test]
+fn failed_setup_save_keeps_the_running_worker() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    app.snapcast_runtime.state = ServiceState::Ready;
+    let tag = app.snapcast_runtime.record_worker_start();
+
+    let generation = begin_form_setup(&mut app, "new.example");
+    // The durable save refuses an empty host, so the completion's save fails
+    // after the validation succeeded.
+    app.apply_snapcast_setup_completion_without_network(validated(
+        generation,
+        ServiceState::Ready,
+        "  ",
+    ));
+
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert!(app.snapcast_runtime.worker_events_current(tag));
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.host, "music.local");
+    let form = app.setup.snapcast_setup_form.as_ref().unwrap();
+    assert!(!form.busy);
+    assert_ne!(form.error, "");
+}
+
 /// Owns the generation guard (design D3): a completion from a superseded
 /// attempt — here the user cancelled the form while validation ran — is
 /// ignored, so it neither saves nor changes the state.

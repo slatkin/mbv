@@ -70,4 +70,11 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq> Coalesced<K, V> {
         );
         Some(pending)
     }
+
+    /// The in-flight request for one key failed, so no response will ever
+    /// answer it: the slot drops and the next value for that key goes out at
+    /// once instead of waiting behind a request that has ended.
+    pub fn abandon(&mut self, key: &K) {
+        self.slots.remove(key);
+    }
 }

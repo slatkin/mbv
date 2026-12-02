@@ -2,13 +2,14 @@
 //! WebSocket to one Snapserver, performs the version handshake, reports the
 //! ready state, and turns every later frame into a typed event. Outbound
 //! requests and shutdown cross an mpsc channel; a lost connection is reported
-//! and retried with the shared reconnect backoff.
+//! and retried after a growing delay the wait watches the outbound channel
+//! through.
 
 use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tungstenite::Message;
 use tungstenite::stream::MaybeTlsStream;
@@ -109,15 +110,41 @@ impl SnapcastSender {
 }
 
 /// Start the worker thread for one Snapserver WebSocket URL (as [`ws_url`]
-/// builds it). The thread connects, runs the version handshake, reports
-/// [`SnapcastEvent::Ready`], then reports one [`SnapcastEvent::Inbound`] per
-/// parsed message. A lost connection reports [`SnapcastEvent::Lost`] and
-/// reconnects through the shared backoff.
+/// builds it). Every event the thread reports carries `tag`, so the owner can
+/// tell this worker start's events from a replaced one's. The thread connects,
+/// runs the version handshake, reports [`SnapcastEvent::Ready`], then reports
+/// one [`SnapcastEvent::Inbound`] per parsed message. A lost connection
+/// reports [`SnapcastEvent::Lost`] and reconnects after a growing delay.
 #[must_use]
-pub fn start(url: String, event_tx: mpsc::Sender<SnapcastEvent>) -> SnapcastSender {
+pub fn start<T: Clone + Send + 'static>(
+    url: String,
+    tag: T,
+    event_tx: mpsc::Sender<(T, SnapcastEvent)>,
+) -> SnapcastSender {
     let (outbound_tx, outbound_rx) = mpsc::channel();
-    thread::spawn(move || run(&url, &event_tx, &outbound_rx));
+    thread::spawn(move || {
+        let emit = Emit {
+            tag: &tag,
+            event_tx: &event_tx,
+        };
+        run(&url, &emit, &outbound_rx);
+    });
     SnapcastSender { outbound_tx }
+}
+
+/// The worker's event outlet: every event carries the tag its owner gave at
+/// start, so the owner can tell the events of a replaced worker from the
+/// current one's.
+struct Emit<'a, T> {
+    tag: &'a T,
+    event_tx: &'a mpsc::Sender<(T, SnapcastEvent)>,
+}
+
+impl<T: Clone> Emit<'_, T> {
+    /// `false` when the owner's receiver is gone, so the thread must exit.
+    fn send(&self, event: SnapcastEvent) -> bool {
+        self.event_tx.send((self.tag.clone(), event)).is_ok()
+    }
 }
 
 /// One-shot setup validation: connect to the Snapserver at `host`/`port` and
@@ -163,10 +190,10 @@ enum SessionEnd {
     Lost(SnapcastError),
 }
 
-fn run(url: &str, event_tx: &mpsc::Sender<SnapcastEvent>, outbound_rx: &mpsc::Receiver<Outbound>) {
+fn run<T: Clone>(url: &str, emit: &Emit<'_, T>, outbound_rx: &mpsc::Receiver<Outbound>) {
     let mut backoff_secs: u64 = 1;
     loop {
-        match session(url, event_tx, outbound_rx, &mut backoff_secs) {
+        match session(url, emit, outbound_rx, &mut backoff_secs) {
             SessionEnd::Exit => return,
             SessionEnd::Lost(error) => {
                 tracing::warn!(
@@ -175,23 +202,56 @@ fn run(url: &str, event_tx: &mpsc::Sender<SnapcastEvent>, outbound_rx: &mpsc::Re
                     error = %error,
                     "Snapserver connection lost"
                 );
-                if event_tx.send(SnapcastEvent::Lost(error)).is_err() {
+                if !emit.send(SnapcastEvent::Lost(error)) {
                     return;
                 }
-                mbv_net::reconnect_backoff_sleep(
-                    &mut backoff_secs,
-                    mbv_net::ReconnectTarget::Other("snapcast"),
-                );
+                if !wait_before_reconnect(&mut backoff_secs, outbound_rx) {
+                    return;
+                }
             }
+        }
+    }
+}
+
+/// Wait out the delay before the next connection attempt, watching the
+/// outbound channel instead of sleeping: a shutdown requested while
+/// disconnected — or a dropped sender, which closes the channel — ends the
+/// thread at once instead of after the whole delay. A frame that arrives
+/// while no connection is open drops, because the request it carries belongs
+/// to the connection the next `Ready` replaces. `false` when the thread must
+/// exit.
+fn wait_before_reconnect(backoff_secs: &mut u64, outbound_rx: &mpsc::Receiver<Outbound>) -> bool {
+    let delay = Duration::from_secs(*backoff_secs);
+    *backoff_secs = (*backoff_secs * 2).min(60);
+    tracing::info!(
+        name: "snapcast.worker.reconnect_scheduled",
+        target: "snapcast",
+        delay_secs = delay.as_secs(),
+        "reconnecting"
+    );
+    let deadline = Instant::now() + delay;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return true;
+        }
+        match outbound_rx.recv_timeout(remaining) {
+            Ok(Outbound::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+            Ok(Outbound::Frame(_)) => tracing::debug!(
+                name: "snapcast.worker.frame_while_disconnected",
+                target: "snapcast",
+                "dropping outbound frame while no connection is open"
+            ),
+            Err(mpsc::RecvTimeoutError::Timeout) => return true,
         }
     }
 }
 
 /// One connected session: connect, handshake, then the read/write loop until
 /// the connection drops or shutdown arrives.
-fn session(
+fn session<T: Clone>(
     url: &str,
-    event_tx: &mpsc::Sender<SnapcastEvent>,
+    emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
     backoff_secs: &mut u64,
 ) -> SessionEnd {
@@ -207,19 +267,19 @@ fn session(
         Ok(state) => state,
         Err(error) => return SessionEnd::Lost(error),
     };
-    if event_tx.send(SnapcastEvent::Ready(state)).is_err() {
+    if !emit.send(SnapcastEvent::Ready(state)) {
         return SessionEnd::Exit;
     }
     *backoff_secs = 1;
     set_read_timeout(&socket, Some(Duration::from_millis(100)));
-    read_loop(&mut socket, event_tx, outbound_rx)
+    read_loop(&mut socket, emit, outbound_rx)
 }
 
 /// The steady-state loop: short read timeout so outbound frames and shutdown
 /// are handled between reads.
-fn read_loop(
+fn read_loop<T: Clone>(
     socket: &mut tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
-    event_tx: &mpsc::Sender<SnapcastEvent>,
+    emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
 ) -> SessionEnd {
     loop {
@@ -235,7 +295,7 @@ fn read_loop(
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
-                if !handle_text(&text, event_tx) {
+                if !handle_text(&text, emit) {
                     return SessionEnd::Exit;
                 }
             }
@@ -255,7 +315,7 @@ fn read_loop(
 
 /// Parse one text frame and report each inbound message. Returns false when
 /// the event receiver is gone and the thread must exit.
-fn handle_text(text: &str, event_tx: &mpsc::Sender<SnapcastEvent>) -> bool {
+fn handle_text<T: Clone>(text: &str, emit: &Emit<'_, T>) -> bool {
     let messages = match parse_frame(text) {
         Ok(messages) => messages,
         Err(error) => {
@@ -269,7 +329,7 @@ fn handle_text(text: &str, event_tx: &mpsc::Sender<SnapcastEvent>) -> bool {
         }
     };
     for message in messages {
-        if event_tx.send(SnapcastEvent::Inbound(message)).is_err() {
+        if !emit.send(SnapcastEvent::Inbound(message)) {
             return false;
         }
     }

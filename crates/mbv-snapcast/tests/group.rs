@@ -2,8 +2,8 @@
 //! and the two regroup forms as `Group.SetClients`.
 
 use mbv_snapcast::{
-    RpcRequests, SnapGroup, SnapServer, SnapState, move_into_group, move_to_own_group,
-    set_group_volume,
+    RpcRequests, SnapGroup, SnapServer, SnapState, move_clients_to_own_groups, move_into_group,
+    move_to_own_group, set_group_volume,
 };
 use rstest::rstest;
 use serde_json::Value;
@@ -100,4 +100,21 @@ fn move_to_own_group_drops_the_snapclient_from_its_current_members() {
         serde_json::json!(["c2"])
     );
     assert_eq!(request.params().expect("params")["id"], "g1");
+}
+
+/// A group whose every member leaves gets the empty member list, which the
+/// Snapserver reads as one new group per removed Snapclient; only the group
+/// no named Snapclient leaves is skipped.
+#[test]
+fn move_clients_to_own_groups_empties_a_group_whose_members_all_leave() {
+    let mut rpc = RpcRequests::new();
+    let requests =
+        move_clients_to_own_groups(&mut rpc, &state(), &["c1".to_owned(), "c2".to_owned()]);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method(), "Group.SetClients");
+    assert_eq!(
+        requests[0].params().expect("params")["clients"],
+        serde_json::json!([])
+    );
+    assert_eq!(requests[0].params().expect("params")["id"], "g1");
 }

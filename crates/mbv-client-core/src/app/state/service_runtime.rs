@@ -182,9 +182,13 @@ pub(in crate::app) struct SnapcastRuntime {
     pub(in crate::app) state: ServiceState,
     generation: SetupGeneration,
     worker_generation: Option<SetupGeneration>,
+    /// The token naming the worker start the runtime listens to: every event
+    /// carries it, so a replaced worker's late events drop instead of
+    /// mutating what came after it.
+    worker_tag: u64,
     pub(in crate::app) sender: Option<SnapcastSender>,
-    pub(in crate::app) event_tx: mpsc::Sender<mbv_snapcast::SnapcastEvent>,
-    pub(in crate::app) event_rx: mpsc::Receiver<mbv_snapcast::SnapcastEvent>,
+    pub(in crate::app) event_tx: mpsc::Sender<(u64, mbv_snapcast::SnapcastEvent)>,
+    pub(in crate::app) event_rx: mpsc::Receiver<(u64, mbv_snapcast::SnapcastEvent)>,
     pub(in crate::app) snap_state: Option<SnapState>,
     pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
     /// The request-id counter every outbound request takes its id from. It
@@ -212,6 +216,7 @@ impl SnapcastRuntime {
             },
             generation: SetupGeneration::default(),
             worker_generation: None,
+            worker_tag: 0,
             sender: None,
             event_tx,
             event_rx,
@@ -222,17 +227,21 @@ impl SnapcastRuntime {
         }
     }
 
-    /// Record the generation the worker started at: an event applies only
-    /// while the runtime still sits on that generation.
-    pub(crate) fn record_worker_start(&mut self) {
+    /// Record the generation the worker started at and hand back the token
+    /// that names this start: an event applies only while the runtime still
+    /// sits on that generation and the token is still the current one.
+    pub(crate) fn record_worker_start(&mut self) -> u64 {
+        self.worker_tag += 1;
         self.worker_generation = Some(self.generation);
+        self.worker_tag
     }
 
-    /// Whether a worker event applies: the worker was started and no
-    /// setup, removal, or cancellation has moved the generation on since.
+    /// Whether a worker event applies: it carries the current worker start's
+    /// token, and no setup, removal, or cancellation has moved the generation
+    /// on since that worker started.
     #[must_use]
-    pub(in crate::app) fn worker_events_current(&self) -> bool {
-        self.worker_generation == Some(self.generation)
+    pub(in crate::app) fn worker_events_current(&self, tag: u64) -> bool {
+        tag == self.worker_tag && self.worker_generation == Some(self.generation)
     }
 
     /// Re-adopt the still-running worker after a failed or cancelled
@@ -302,6 +311,7 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
             .field("worker_generation", &self.worker_generation)
+            .field("worker_tag", &self.worker_tag)
             .field("rpc", &self.rpc)
             .field("sliders", &self.sliders)
             .finish()

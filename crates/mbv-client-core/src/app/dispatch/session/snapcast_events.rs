@@ -17,17 +17,20 @@ use mbv_snapcast::{
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::snapcast_intents::snapcast_slider_key;
 
 impl App {
     /// Start the Snapcast worker for one server endpoint and record the
-    /// generation it started at. The worker performs the handshake off the
-    /// core thread and reports `Ready` or `Lost` over the event channel.
+    /// token that names this start. The worker performs the handshake off
+    /// the core thread and reports `Ready` or `Lost` over the event channel,
+    /// every event carrying that token.
     pub(in crate::app) fn start_snapcast_worker(&mut self, host: &str, port: u16) {
+        let tag = self.snapcast_runtime.record_worker_start();
         self.snapcast_runtime.sender = Some(mbv_snapcast::start(
             mbv_snapcast::ws_url(host, port),
+            tag,
             self.snapcast_runtime.event_tx.clone(),
         ));
-        self.snapcast_runtime.record_worker_start();
     }
 
     /// Service-independent startup: a saved setup starts its worker once,
@@ -45,11 +48,12 @@ impl App {
         self.start_snapcast_worker(&setup.host, setup.port);
     }
 
-    /// Apply one worker event. A stale generation — a setup, removal, or
-    /// cancellation moved the runtime on since the worker started — drops
-    /// the event untouched.
-    pub(in crate::app) fn handle_snapcast_event(&mut self, event: SnapcastEvent) {
-        if !self.snapcast_runtime.worker_events_current() {
+    /// Apply one worker event, which carries the token of the worker start
+    /// that reported it. An event from a replaced worker — a setup, removal,
+    /// or cancellation moved the runtime on, or a new worker start took its
+    /// place — drops untouched.
+    pub(in crate::app) fn handle_snapcast_event(&mut self, tag: u64, event: SnapcastEvent) {
+        if !self.snapcast_runtime.worker_events_current(tag) {
             tracing::debug!(name: "snapcast.stale_event_ignored", target: "snapcast", "ignored Snapcast worker event from a superseded generation");
             return;
         }
@@ -109,11 +113,19 @@ impl App {
     /// An error response removes its pending entry, leaves the held state
     /// untouched, and flashes the error. The entry names the failed action
     /// when it is still held; an error for an unknown id still flashes,
-    /// because the server refused something the user asked for.
+    /// because the server refused something the user asked for. A failed
+    /// slider request also releases its coalescing slot: no response will
+    /// ever answer it, so the next value for that key must go out instead of
+    /// waiting behind it.
     fn apply_snapcast_error(&mut self, id: &RpcId, message: &str) {
         let pending = numeric_id(id).and_then(|key| self.snapcast_runtime.pending.remove(&key));
         let text = match pending {
-            Some(pending) => format!("Snapcast {} failed: {message}", pending.method),
+            Some(pending) => {
+                if let Some(key) = snapcast_slider_key(&pending) {
+                    self.snapcast_runtime.sliders.abandon(&key);
+                }
+                format!("Snapcast {} failed: {message}", pending.method)
+            }
             None => format!("Snapcast error: {message}"),
         };
         self.flash(text, ToastSeverity::Error);
