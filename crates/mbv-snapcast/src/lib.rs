@@ -13,6 +13,7 @@ mod group;
 mod inbound;
 mod rpc;
 mod state;
+mod worker;
 
 pub use coalesce::Coalesced;
 #[doc(inline)]
@@ -26,3 +27,4 @@ pub use group::{group_volume, move_into_group, move_to_own_group, set_group_volu
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};
 pub use rpc::{RpcRequest, RpcRequests, StreamControlCommand, batch};
 pub use state::{PendingRequest, SnapState};
+pub use worker::{SnapcastEvent, SnapcastSender, start, validate, ws_url};

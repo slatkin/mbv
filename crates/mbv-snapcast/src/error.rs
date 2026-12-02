@@ -11,6 +11,9 @@ pub enum SnapcastError {
     ConnectFailed,
     /// The WebSocket handshake with the Snapserver did not complete.
     HandshakeFailed,
+    /// An established connection to the Snapserver dropped: a read or write
+    /// failure, or the server's close frame.
+    ConnectionLost,
     /// The Snapserver reports an RPC version this build does not speak.
     UnsupportedRpcVersion,
     /// The Snapserver returned a JSON-RPC error object.
@@ -24,6 +27,7 @@ impl fmt::Display for SnapcastError {
         match self {
             Self::ConnectFailed => write!(f, "could not connect to the Snapserver"),
             Self::HandshakeFailed => write!(f, "the Snapserver WebSocket handshake failed"),
+            Self::ConnectionLost => write!(f, "the connection to the Snapserver dropped"),
             Self::UnsupportedRpcVersion => {
                 write!(f, "the Snapserver RPC version is not supported")
             }
