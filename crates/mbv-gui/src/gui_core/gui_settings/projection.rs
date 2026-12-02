@@ -480,8 +480,9 @@ impl GuiCore {
 
 /// A Snapcast Service state's label, the twin of the core's own
 /// `service_state_label` (the closed `ServiceEntry` row set does not carry
-/// Snapcast, so the section labels its state here).
-fn snapcast_state_label(state: ServiceState) -> &'static str {
+/// Snapcast, so the section labels its state here). The Snapcast screen reads
+/// the same label through this function.
+pub(crate) fn snapcast_state_label(state: ServiceState) -> &'static str {
     match state {
         ServiceState::NotConfigured => "Not configured",
         ServiceState::Connecting => "Connecting",

@@ -200,6 +200,8 @@ pub struct GuiClientState {
     pub(crate) settings_screen: Option<GuiSettingsState>,
     /// Whether the GUI's Playlists screen is open.
     pub(crate) playlists_screen_open: bool,
+    /// Whether the GUI's Snapcast screen is open.
+    pub(crate) snapcast_screen_open: bool,
     /// The GUI pin facts the core holds (`gui-pin-window` D10, D12).
     pub(crate) pin: HeldPin,
     /// The UI-reset counter the GUI frame carries: the front end resets its
@@ -295,6 +297,7 @@ impl GuiClientState {
             overlay: None,
             settings_screen: None,
             playlists_screen_open: false,
+            snapcast_screen_open: false,
             pin: HeldPin::default(),
             ui_reset_epoch: 0,
         }

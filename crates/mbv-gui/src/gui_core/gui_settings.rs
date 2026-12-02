@@ -21,6 +21,7 @@ mod sessions;
 mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+pub(crate) use self::projection::snapcast_state_label;
 pub use self::projection::{
     GuiSettingsChoiceProjection, GuiSettingsFeedProjection, GuiSettingsFeedsProjection,
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,

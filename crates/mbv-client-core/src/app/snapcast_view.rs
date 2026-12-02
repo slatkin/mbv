@@ -5,7 +5,7 @@
 //! reference into it.
 
 use mbv_core::service_runtime::ServiceState;
-use mbv_snapcast::Snapclient;
+use mbv_snapcast::{SnapGroup, Snapclient, StreamControlCommand, StreamProperties};
 
 use crate::app::App;
 
@@ -30,7 +30,8 @@ pub struct SnapcastView {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnapGroupView {
     pub id: String,
-    /// The display label: the configured name, or the id when unnamed.
+    /// The display label: the configured name, else the display label of its
+    /// first connected Snapclient, else the id.
     pub name: String,
     pub muted: bool,
     pub stream_id: Option<String>,
@@ -53,20 +54,45 @@ pub struct SnapClientView {
     pub volume_percent: Option<i64>,
     pub muted: bool,
     pub latency_ms: Option<i64>,
+    /// When the server last saw this Snapclient, in whole seconds since the
+    /// Unix epoch: the Offline section's fact for a disconnected one.
+    pub last_seen_sec: Option<i64>,
 }
 
-/// One stream's projection: its control properties as the server reported
-/// them (the `can*` flags and the player metadata), and the artwork URL the
-/// metadata carries.
+/// One stream's projection: its display facts as the server reports them —
+/// the status, the play controls its properties allow, and the metadata's
+/// title, artist, album, and artwork URL. Every other property the server
+/// sends is not read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnapStreamView {
     pub id: String,
     pub status: Option<String>,
-    pub properties: Option<mbv_snapcast::StreamProperties>,
     pub art_url: Option<String>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// The play controls the stream's properties allow, in the order the row
+    /// paints them: play, pause, next, and previous. Empty for a stream the
+    /// properties do not allow controlling.
+    pub controls: Vec<StreamControlCommand>,
 }
 
 impl App {
+    /// The Snapcast Service state alone: the command gate's read, which never
+    /// clones the held server snapshot `snapcast_view` carries.
+    #[must_use]
+    pub fn snapcast_state(&self) -> ServiceState {
+        self.snapcast_runtime.state
+    }
+
+    /// This machine's Snapclient identity (`mbv-` and the host name): the id
+    /// the local Owner's Snapclient registers under, so the Snapcast screen
+    /// marks its row and knows when that Snapclient is not connected.
+    #[must_use]
+    pub fn snapcast_this_machine_id(&self) -> String {
+        mbv_snapcast::host_id()
+    }
+
     /// The owned Snapcast snapshot for projection (design D3). Before the
     /// first server state lands — Not configured, Connecting, or a lost
     /// connection — the groups and streams are empty and only the Service
@@ -99,10 +125,7 @@ impl App {
                 }
                 SnapGroupView {
                     id: group.id.clone(),
-                    name: match &group.name {
-                        Some(name) if !name.is_empty() => name.clone(),
-                        _ => group.id.clone(),
-                    },
+                    name: group_label(group, &clients),
                     muted: group.muted.unwrap_or(false),
                     stream_id: group.stream_id.clone(),
                     volume: mbv_snapcast::group_volume(group),
@@ -119,14 +142,18 @@ impl App {
                     .properties
                     .as_ref()
                     .and_then(|properties| properties.metadata.as_ref());
+                let properties = stream.properties.as_ref();
                 SnapStreamView {
                     id: stream.id.clone(),
                     status: stream.status.clone(),
-                    properties: stream.properties.clone(),
                     art_url: metadata
                         .and_then(|metadata| metadata.get("artUrl"))
                         .and_then(serde_json::Value::as_str)
                         .map(str::to_owned),
+                    title: metadata.and_then(|metadata| metadata_text(metadata, "title")),
+                    artist: metadata.and_then(|metadata| metadata_text(metadata, "artist")),
+                    album: metadata.and_then(|metadata| metadata_text(metadata, "album")),
+                    controls: stream_controls(properties),
                 }
             })
             .collect();
@@ -151,6 +178,60 @@ fn client_view(client: &Snapclient, group_id: &str) -> SnapClientView {
             .and_then(|config| config.volume.as_ref())
             .is_some_and(|volume| volume.muted),
         latency_ms: client.config.as_ref().and_then(|config| config.latency),
+        last_seen_sec: client.last_seen.as_ref().map(|seen| seen.sec),
+    }
+}
+
+/// The display label of one group: its configured name, else the display
+/// label of its first connected Snapclient, else its id. A group whose
+/// Snapclients are all disconnected keeps its id here; the screen shows it
+/// only through the Offline section anyway.
+fn group_label(group: &SnapGroup, clients: &[SnapClientView]) -> String {
+    if let Some(name) = &group.name
+        && !name.is_empty()
+    {
+        return name.clone();
+    }
+    if let Some(client) = clients.iter().find(|client| client.connected) {
+        return client.name.clone();
+    }
+    group.id.clone()
+}
+
+/// The play controls a stream's properties allow, in paint order: none unless
+/// the stream allows control, then each of play, pause, next, and previous
+/// whose own flag allows it.
+fn stream_controls(properties: Option<&StreamProperties>) -> Vec<StreamControlCommand> {
+    let Some(properties) = properties else {
+        return Vec::new();
+    };
+    if !properties.can_control.unwrap_or(false) {
+        return Vec::new();
+    }
+    [
+        (properties.can_play, StreamControlCommand::Play),
+        (properties.can_pause, StreamControlCommand::Pause),
+        (properties.can_go_next, StreamControlCommand::Next),
+        (properties.can_go_previous, StreamControlCommand::Previous),
+    ]
+    .into_iter()
+    .filter(|(allowed, _)| allowed.unwrap_or(false))
+    .map(|(_, command)| command)
+    .collect()
+}
+
+/// One display string a stream's metadata carries under `key`: a string
+/// value, or the first string of an array (the server reports `artist` as an
+/// array). An empty value is no value.
+fn metadata_text(metadata: &serde_json::Value, key: &str) -> Option<String> {
+    match metadata.get(key)? {
+        serde_json::Value::String(text) if !text.is_empty() => Some(text.clone()),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .find_map(serde_json::Value::as_str)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned),
+        _ => None,
     }
 }
 
@@ -170,3 +251,6 @@ fn client_label(client: &Snapclient) -> String {
     }
     client.id.clone()
 }
+
+#[cfg(test)]
+mod tests;

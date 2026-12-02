@@ -564,9 +564,12 @@ impl GuiCore {
     /// router's destination steps (the tab keys and a digit) all take it, so a
     /// position resolves to the same destination state however it arrived. A
     /// position that names no presented destination opens nothing — the top
-    /// bar paints no tab for it, so it is the absent digit key.
+    /// bar paints no tab for it, so it is the absent digit key. The Snapcast
+    /// screen takes the Library panel's slot, so a press that opens a
+    /// destination closes it.
     pub(crate) fn open_gui_library_position(&mut self, position: usize) {
         if launch::presents_open_position(&self.app, position) {
+            self.close_gui_snapcast();
             self.app.set_library_tab(position);
             self.open_gui_active_destination();
         } else {

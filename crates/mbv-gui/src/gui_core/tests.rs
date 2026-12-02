@@ -37,5 +37,6 @@ mod gui_library_tv;
 mod gui_playlists;
 mod gui_playlists_resolve;
 mod gui_settings;
+mod gui_snapcast;
 mod named_queue_controls;
 mod row_menu;
