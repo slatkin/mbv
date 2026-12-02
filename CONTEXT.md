@@ -5,7 +5,7 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 Service:
-One of the singleton media integrations in mbv. The three kinds are Emby, Audiobookshelf, and Feeds. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. The GUI Client's *Settings screen* labels its Services section "Sources". That is a UI label only: when the user says Source or Sources, they mean Service, and the code and the specs keep the name Service.
+One of the singleton media integrations in mbv. The four kinds are Emby, Audiobookshelf, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service. The GUI Client's *Settings screen* labels its Services section "Sources". That is a UI label only: when the user says Source or Sources, they mean Service, and the code and the specs keep the name Service.
 _Avoid_: account, provider, backend, Source (outside that one GUI label)
 
 Remote Service:
@@ -59,6 +59,38 @@ _Avoid_: Mark (that is Multi-selection membership), badge, logo
 Owner admission / Service eligibility:
 The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Remote Service setup and credential are loaded in that owner process. It tests whether ctrl peers negotiated transport for that item kind. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
 _Avoid_: owner capability, queue capability, supported kinds
+
+Management Service:
+A Service that manages playback devices rather than providing media. It holds no media, makes no QueueItem, and takes no part in Owner admission, Service browse dispatch, or a Bound queue.
+_Avoid_: control service, device service
+
+Snapcast Service:
+The Management Service that connects mbv to one Snapserver for multi-room audio control.
+_Avoid_: sync service, snap server (write Snapserver)
+
+Snapcast screen:
+The GUI Client screen that shows the Snapserver's groups, Snapclients, and streams and carries their controls.
+_Avoid_: Snapcast tab, Snapcast page
+
+Snapcast group:
+A Snapserver group of Snapclients playing one stream together. Volume follows the group's members proportionally.
+_Avoid_: room group (the mockups may say room; the domain term is group)
+
+Snapclient:
+One playback client registered on a Snapserver, including this machine when *Play here* is on.
+_Avoid_: Client — Client always means an mbv Client such as the GUI window
+
+Snapcast stream:
+A Snapserver audio source with a status, metadata, and optional art. mbv never adds or removes one.
+_Avoid_: input, source (the Settings label)
+
+Play here:
+The Snapcast setup preference that makes the per-user Owner process run a `snapclient` child so this machine plays.
+_Avoid_: local playback (that means mpv), snapcast playback
+
+mbv Snapclient:
+The `snapclient` process the Owner process supervises under the host id `mbv-<hostname>`.
+_Avoid_: local snapclient instance
 
 ## Playback ownership
 
