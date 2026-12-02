@@ -66,6 +66,7 @@ mod queue_footer_projection;
 pub mod queue_playback_projection;
 mod queue_summary_projection;
 mod queue_surface;
+mod snapcast_view;
 pub mod state;
 mod status_bar_projection;
 mod version_rows;
@@ -81,6 +82,7 @@ pub use self::dispatch::action::{
     AppCommand, Command, NavigationIntent, PanelIntent, PlaybackIntent, ShellCommand, VisualIntent,
 };
 pub use self::dispatch::library::stores::drain_lib_event_through;
+pub use self::dispatch::session::snapcast_intents::SnapcastMoveTarget;
 pub use self::infra::image_fetch::CardImageDrain;
 pub use self::infra::open_url::open_url;
 pub use self::infra::paging::PAGE_SIZE;
@@ -99,6 +101,7 @@ pub use self::queue_playback_projection::{
 };
 pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection};
 pub use self::queue_surface::QueueSurfaceProjection;
+pub use self::snapcast_view::{SnapClientView, SnapGroupView, SnapStreamView, SnapcastView};
 pub use self::state::app_struct::App;
 pub use self::state::library_fetch_events::LibraryFetchEvent;
 pub use self::state::playback::{HomeContent, PlayOrigin};

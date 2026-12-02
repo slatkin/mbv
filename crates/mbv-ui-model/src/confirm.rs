@@ -34,6 +34,12 @@ pub enum ConfirmAction {
     RemoveAudiobookshelf,
     ReplaceAudiobookshelf(mbv_core::service_runtime::SetupGeneration),
     RemoveSnapcast,
+    /// The Snapclient-removal confirmation (`add-snapcast-service` design
+    /// D3): only an offline Snapclient can be deleted from the server, so
+    /// the prompt is raised only for one. Confirming sends
+    /// `Server.DeleteClient` for the carried Snapclient id; cancelling
+    /// changes nothing.
+    DeleteSnapcastClient(String),
     /// queue-handoff-and-take design D1/D2: the user answered the transfer
     /// prompt that asks before a Hand off replaces a populated peer queue
     /// (Take is row 8.1). The key names the target the prompt was raised

@@ -1,7 +1,7 @@
 use mbv_audiobookshelf::AudiobookshelfUser;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
-use mbv_snapcast::{PendingRequest, SnapState, SnapcastSender};
+use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -187,6 +187,17 @@ pub(in crate::app) struct SnapcastRuntime {
     pub(in crate::app) event_rx: mpsc::Receiver<mbv_snapcast::SnapcastEvent>,
     pub(in crate::app) snap_state: Option<SnapState>,
     pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
+    /// The request-id counter every outbound request takes its id from. It
+    /// never resets: the worker's handshake ids are its own and never cross
+    /// the pending map, so a monotonic counter keeps every in-flight id
+    /// unique across worker replacements.
+    pub(in crate::app) rpc: RpcRequests,
+    /// The slider coalescing machine (`add-snapcast-service` design D3):
+    /// keyed by one Snapclient id and the property its slider sets
+    /// (`"volume"` or `"latency"` — a group volume slider decomposes into
+    /// its member Snapclients), at most one request in flight and one value
+    /// pending per key.
+    pub(in crate::app) sliders: Coalesced<(String, &'static str), i64>,
 }
 
 impl SnapcastRuntime {
@@ -206,6 +217,8 @@ impl SnapcastRuntime {
             event_rx,
             snap_state: None,
             pending: std::collections::HashMap::new(),
+            rpc: RpcRequests::new(),
+            sliders: Coalesced::new(),
         }
     }
 
@@ -265,6 +278,7 @@ impl SnapcastRuntime {
         self.worker_generation = None;
         self.snap_state = None;
         self.pending.clear();
+        self.sliders = Coalesced::new();
         // Events the stopped worker already reported are stale the moment
         // the held state drops; drain them so a replacement never applies
         // them to its fresh state.
@@ -288,6 +302,8 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
             .field("worker_generation", &self.worker_generation)
+            .field("rpc", &self.rpc)
+            .field("sliders", &self.sliders)
             .finish()
     }
 }

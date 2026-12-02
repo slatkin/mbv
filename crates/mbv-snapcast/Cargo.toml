@@ -10,6 +10,11 @@ categories.workspace = true
 description = "Snapserver JSON-RPC protocol types and inbound frame parser for mbv."
 readme = "../../README.md"
 
+# Exposes the sender's test channel to dependent crates' tests; no shipped
+# build enables it.
+[features]
+test = []
+
 [lints]
 workspace = true
 

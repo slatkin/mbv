@@ -72,10 +72,39 @@ impl SnapcastSender {
         }
     }
 
+    /// Queue one batch of built requests for the wire, as the single
+    /// JSON-RPC array frame [`crate::rpc::batch`] builds. A closed channel means the worker
+    /// thread is gone; the loss was already reported, so the batch drops with
+    /// a log line and no error.
+    pub fn send_batch(&self, requests: &[crate::rpc::RpcRequest]) {
+        if requests.is_empty() {
+            return;
+        }
+        let text = crate::rpc::batch(requests).to_string();
+        if self.outbound_tx.send(Outbound::Frame(text)).is_err() {
+            tracing::warn!(
+                name: "snapcast.worker.send_after_exit",
+                target: "snapcast",
+                "worker thread is gone; dropping batch"
+            );
+        }
+    }
+
     /// Ask the worker thread to exit. The thread ends at its next poll, within
     /// one read timeout.
     pub fn shutdown(&self) {
         let _ = self.outbound_tx.send(Outbound::Shutdown);
+    }
+
+    /// A sender whose outbound messages stay in the channel, for a dependent
+    /// crate's tests: no worker thread, no socket, and the receiver observes
+    /// every frame the sender queues.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn test_channel() -> (Self, mpsc::Receiver<Outbound>) {
+        let (outbound_tx, outbound_rx) = mpsc::channel();
+        (SnapcastSender { outbound_tx }, outbound_rx)
     }
 }
 
@@ -104,10 +133,26 @@ pub fn validate(host: &str, port: u16) -> Result<(), SnapcastError> {
 }
 
 /// One outbound message crossing the channel to the worker thread.
+/// Public only so a dependent crate's test can observe what its sender
+/// queued; the variants are the worker's private plumbing.
 #[derive(Debug)]
-enum Outbound {
+#[doc(hidden)]
+pub enum Outbound {
     Frame(String),
     Shutdown,
+}
+
+impl Outbound {
+    /// The frame text of an outbound frame, `None` for shutdown.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn frame_text(&self) -> Option<&str> {
+        match self {
+            Self::Frame(text) => Some(text),
+            Self::Shutdown => None,
+        }
+    }
 }
 
 /// How one connected session ended.

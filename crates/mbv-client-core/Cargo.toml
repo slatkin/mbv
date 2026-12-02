@@ -19,6 +19,7 @@ test = [
     "mbv-emby-model/test",
     "mbv-images/test",
     "mbv-remote-player/test",
+    "mbv-snapcast/test",
 ]
 
 [lints]
@@ -78,6 +79,9 @@ mbv-emby-model = { path = "../mbv-emby-model", features = ["test"] }
 mbv-images = { path = "../mbv-images", features = ["test"] }
 mbv-net = { path = "../mbv-net", features = ["test"] }
 mbv-remote-player = { path = "../mbv-remote-player", features = ["test"] }
+# The Snapcast sender's test channel lets the intent tests observe the frames
+# an intent sends without a socket.
+mbv-snapcast = { path = "../mbv-snapcast", features = ["test"] }
 mbv-ui-model = { path = "../mbv-ui-model", features = ["test"] }
 rstest.workspace = true
 uuid = { workspace = true, features = ["v4", "fast-rng"] }

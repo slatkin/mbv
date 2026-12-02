@@ -34,6 +34,14 @@ impl App {
             ConfirmAction::ReplaceEmby(generation) => self.confirm_replace_emby(generation, key),
             ConfirmAction::RemoveAudiobookshelf => self.confirm_remove_audiobookshelf(key),
             ConfirmAction::RemoveSnapcast => self.confirm_remove_snapcast(key),
+            // The Snapclient-removal prompt (`add-snapcast-service` design
+            // D3): Enter sends `Server.DeleteClient`; every other key
+            // changes nothing.
+            ConfirmAction::DeleteSnapcastClient(id) => {
+                if key.code == Key::Enter {
+                    self.snapcast_delete_client_confirmed(&id);
+                }
+            }
             ConfirmAction::ReplaceAudiobookshelf(generation) => {
                 self.confirm_replace_audiobookshelf(generation, key);
             }

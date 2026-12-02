@@ -11,6 +11,7 @@ pub(in crate::app) mod player_event;
 pub mod service_startup;
 pub(in crate::app) mod services_settings;
 pub(in crate::app) mod snapcast_events;
+pub(in crate::app) mod snapcast_intents;
 pub(in crate::app) mod snapcast_service;
 pub(in crate::app) mod switch;
 pub(in crate::app) mod ws_event;

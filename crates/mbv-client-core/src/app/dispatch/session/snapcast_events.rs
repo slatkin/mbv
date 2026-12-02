@@ -95,6 +95,9 @@ impl App {
                 "dropping Snapcast response whose payload does not fit its request"
             );
         }
+        // The response answers the coalescing machine's in-flight request:
+        // a newer slider value that waited pending goes out now.
+        self.snapcast_slider_follow_up(&pending);
     }
 
     /// An error response removes its pending entry, leaves the held state

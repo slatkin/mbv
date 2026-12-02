@@ -23,7 +23,10 @@ pub use dto::{
     SnapclientConfig, StreamProperties,
 };
 pub use error::SnapcastError;
-pub use group::{group_volume, move_into_group, move_to_own_group, set_group_volume};
+pub use group::{
+    GroupVolumeTarget, group_volume, move_clients_into_group, move_clients_to_own_groups,
+    move_into_group, move_to_own_group, scaled_group_volume, set_group_volume,
+};
 #[doc(inline)]
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};
 pub use rpc::{RpcRequest, RpcRequests, StreamControlCommand, batch};
@@ -32,4 +35,7 @@ pub use snapclient::{
     Trigger, command_line, decide, host_id, host_id_from,
 };
 pub use state::{PendingRequest, SnapState};
+#[cfg(any(test, feature = "test"))]
+#[doc(hidden)]
+pub use worker::Outbound;
 pub use worker::{SnapcastEvent, SnapcastSender, start, validate, ws_url};
