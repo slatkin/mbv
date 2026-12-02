@@ -6,18 +6,22 @@
 //! a Client, or a UI crate. Shared HTTP and socket primitives live in
 //! `mbv-net`.
 
+mod coalesce;
 mod dto;
 mod error;
+mod group;
 mod inbound;
 mod rpc;
 mod state;
 
+pub use coalesce::Coalesced;
 #[doc(inline)]
 pub use dto::{
     SnapGroup, SnapHost, SnapLastSeen, SnapServer, SnapStream, SnapVolume, Snapclient,
     SnapclientConfig, StreamProperties,
 };
 pub use error::SnapcastError;
+pub use group::{group_volume, move_into_group, move_to_own_group, set_group_volume};
 #[doc(inline)]
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};
 pub use rpc::{RpcRequest, RpcRequests, StreamControlCommand, batch};
