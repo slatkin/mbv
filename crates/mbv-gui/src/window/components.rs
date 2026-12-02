@@ -42,6 +42,7 @@ pub mod settings_services;
 pub mod settings_sessions;
 pub mod settings_sidebar;
 pub mod settings_status_bar;
+pub mod snapcast;
 pub mod toast_stack;
 pub mod track_chips;
 pub mod tree_rail;

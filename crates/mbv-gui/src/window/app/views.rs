@@ -24,19 +24,15 @@ pub(crate) enum MiniView {
 }
 
 /// The view the Mini arrangement paints (design D8): the mounted pick, except
-/// while the Playlists screen shows. That screen takes the Library panel's
-/// slot, and Mini paints that slot on the Library pick only, so the screen
-/// would open invisibly in the Queue view otherwise — its control and the
+/// while the Playlists or the Snapcast screen shows. A screen takes the Library
+/// panel's slot, and Mini paints that slot on the Library pick only, so the
+/// screen would open invisibly in the Queue view otherwise — its control and the
 /// `playlists_open` action reach it in every arrangement, and the mounted pick
-/// changes only on a destination press. The pick stays untouched, so closing
-/// the screen returns to it.
+/// changes only on a destination press. The pick stays untouched, so closing the
+/// screen returns to it.
 #[must_use]
-pub(crate) fn painted_view(view: MiniView, playlists_open: bool) -> MiniView {
-    if playlists_open {
-        MiniView::Library
-    } else {
-        view
-    }
+pub(crate) fn painted_view(view: MiniView, screen_open: bool) -> MiniView {
+    if screen_open { MiniView::Library } else { view }
 }
 
 /// Whether the Queue column shows (design D8): every arrangement but Mini

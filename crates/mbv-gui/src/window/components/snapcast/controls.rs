@@ -1,0 +1,107 @@
+//! The Snapcast screen's row controls (`add-snapcast-service` task 7.5): what
+//! one control press on one row sends, and the stream pick a group row opens.
+//!
+//! The rows ride LIST BASE, so a row painter builds its controls from the data
+//! the screen hands the level, and every control reports through the one press
+//! path below. A painted control and a test therefore press the same path, and
+//! the volume slider's pointer map is pure, so neither needs a layout to press
+//! it.
+
+use dioxus_native::prelude::*;
+
+use crate::gui_core::GuiSnapcastCommand;
+
+/// The row one press names: a group or a Snapclient, by its Snapserver id,
+/// never by a row position.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SnapcastTarget {
+    /// One group row.
+    Group(String),
+    /// One Snapclient row, under its group.
+    Client(String),
+}
+
+/// One control's press on a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SnapcastPress<'a> {
+    /// Flip the row's mute.
+    Mute,
+    /// Set the row's volume to a percent.
+    Volume(i64),
+    /// Move the group to the stream. A Snapclient row offers none.
+    Stream(&'a str),
+}
+
+/// The stream pick one group row opened: the group, and the client point the
+/// press opened it at.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StreamPicker {
+    /// The group whose stream the pick changes.
+    pub(crate) group_id: String,
+    /// The press's client x, in logical pixels.
+    pub(crate) x: f32,
+    /// The press's client y, in logical pixels.
+    pub(crate) y: f32,
+}
+
+/// The screen's row controls: where a control's command goes, and the one open
+/// stream pick.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SnapcastControls {
+    /// Send one command to the core.
+    pub(crate) command: Callback<GuiSnapcastCommand>,
+    /// The group whose stream pick is open, `None` while none is.
+    pub(crate) picker: Signal<Option<StreamPicker>>,
+}
+
+/// Run one control press on one row: the command the press sends.
+pub(crate) fn press_snapcast_row(
+    controls: &SnapcastControls,
+    target: &SnapcastTarget,
+    press: SnapcastPress<'_>,
+) {
+    if let Some(command) = press_command(target, press) {
+        controls.command.call(command);
+    }
+}
+
+/// The command one press sends, `None` for a control the row does not offer.
+fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<GuiSnapcastCommand> {
+    match (target, press) {
+        (SnapcastTarget::Group(group_id), SnapcastPress::Mute) => {
+            Some(GuiSnapcastCommand::ToggleGroupMute {
+                group_id: group_id.clone(),
+            })
+        }
+        (SnapcastTarget::Group(group_id), SnapcastPress::Volume(percent)) => {
+            Some(GuiSnapcastCommand::SetGroupVolume {
+                group_id: group_id.clone(),
+                percent,
+            })
+        }
+        (SnapcastTarget::Group(group_id), SnapcastPress::Stream(stream_id)) => {
+            Some(GuiSnapcastCommand::SetGroupStream {
+                group_id: group_id.clone(),
+                stream_id: stream_id.to_owned(),
+            })
+        }
+        (SnapcastTarget::Client(id), SnapcastPress::Mute) => {
+            Some(GuiSnapcastCommand::ToggleClientMute { id: id.clone() })
+        }
+        (SnapcastTarget::Client(id), SnapcastPress::Volume(percent)) => {
+            Some(GuiSnapcastCommand::SetClientVolume {
+                id: id.clone(),
+                percent,
+            })
+        }
+        (SnapcastTarget::Client(_), SnapcastPress::Stream(_)) => None,
+    }
+}
+
+/// The volume percent a pointer at `x` names on a track `width` pixels wide:
+/// the fraction of the track, rounded, held inside 0–100. The slider maps a
+/// press and a drag's moves through it, so a pointer never leaves the range.
+pub(crate) fn volume_pct_at(x: f64, width: f32) -> i64 {
+    let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
+    mbv_emby_model::saturating_i64_from_f64((fraction * 100.0).round())
+}

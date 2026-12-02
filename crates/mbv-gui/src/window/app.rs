@@ -56,7 +56,7 @@ use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
-use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider};
+use render::{QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider};
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows, painted_view,
     queue_column_shows,
@@ -559,6 +559,17 @@ pub fn App() -> Element {
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
+    let snapcast_open = sections.snapcast.read().is_some();
+    // The two screens never show together, so one fact names whichever takes
+    // the Library panel's slot.
+    let screen_open = playlists_open || snapcast_open;
+    let slot_screen = if playlists_open {
+        Some(SlotScreen::Playlists)
+    } else if snapcast_open {
+        Some(SlotScreen::Snapcast)
+    } else {
+        None
+    };
     let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());
@@ -570,13 +581,13 @@ pub fn App() -> Element {
     // window holds the active destination's content, whose painters the
     // panel mounts. The key router gates on the same fact. (`libraryShown`
     // of `lib/library/state.ts`; its port lands with task 6.1.)
-    let panel_shows = has_library_section || playlists_open;
+    let panel_shows = has_library_section || screen_open;
     // The panel row's two columns (design D8): both in every arrangement but
     // Mini, which shows the Mini view's pick. The header's destination press
     // flips that pick while Mini holds; the Playlists screen is the Library
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
-    let mini = painted_view(mini_view.cloned(), playlists_open);
+    let mini = painted_view(mini_view.cloned(), screen_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
     let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
@@ -724,8 +735,8 @@ pub fn App() -> Element {
                             tabs: header.tabs.clone(),
                             // The Playlists screen is the selected destination
                             // while it shows: no tab and not Home marks itself.
-                            current_tab: if playlists_open { None } else { header.current_tab },
-                            home_active: header.home_active && !playlists_open,
+                            current_tab: if screen_open { None } else { header.current_tab },
+                            home_active: header.home_active && !screen_open,
                             screen: header_screen(&sections),
                             on_destination_opened: Some(on_destination_opened),
                             mini: arrangement == GuiArrangement::Mini,
@@ -750,7 +761,7 @@ pub fn App() -> Element {
                             // divider, Queue column (design D1).
                             {library_column(
                                 library_visible,
-                                playlists_open,
+                                slot_screen,
                                 has_library_section,
                                 arrangement,
                                 widths,
