@@ -41,6 +41,7 @@ use crate::bridge::frame::queue::{
 };
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
+use crate::window::app::SnapcastToggleFacts;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -312,6 +313,10 @@ fn screen_element(screen: Screen) -> Element {
                     tabs: Vec::new(),
                     current_tab: None,
                     home_active: false,
+                    snapcast: SnapcastToggleFacts {
+                        configured: false,
+                        play_here: false,
+                    },
                 }
                 div { class: "flex min-h-0 flex-1 flex-col",
                     LibraryPanel {

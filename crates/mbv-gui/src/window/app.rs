@@ -524,6 +524,7 @@ pub fn App() -> Element {
                             current_tab: if screen_open { None } else { header.current_tab },
                             home_active: header.home_active && !screen_open,
                             screen: header_screen(&sections),
+                            snapcast: header.snapcast,
                             on_destination_opened: Some(on_destination_opened),
                             mini: arrangement == GuiArrangement::Mini,
                         }

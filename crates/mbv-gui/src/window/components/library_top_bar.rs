@@ -106,8 +106,8 @@ pub struct LibraryTopBarProps {
     #[props(default)]
     pub screen: HeaderScreen,
     /// The Connect-to-Snapserver shortcut's facts: the toggle's state and
-    /// whether Snapcast has a saved setup.
-    #[props(default = SnapcastToggleFacts { configured: false, play_here: false })]
+    /// whether Snapcast has a saved setup. No default: a mount that leaves
+    /// the facts out would paint a permanently disabled shortcut.
     pub snapcast: SnapcastToggleFacts,
     /// A header press reported to the root (design D8): a destination press
     /// carries its position, and the Playlists icon's press carries its
