@@ -61,6 +61,8 @@ mod session_connect;
 #[cfg(test)]
 mod settings_activation;
 #[cfg(test)]
+mod snapcast_events;
+#[cfg(test)]
 mod snapcast_setup;
 #[cfg(test)]
 mod split_browse_state_browse_level_tests;

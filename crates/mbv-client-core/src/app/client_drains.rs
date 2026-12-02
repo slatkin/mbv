@@ -331,6 +331,18 @@ impl App {
         true
     }
 
+    /// Drain every pending Snapcast worker event into the App
+    /// (`add-snapcast-service` design D3); the application semantics sit in
+    /// `dispatch::session::snapcast_events`. `true` when any event arrived.
+    pub fn drain_snapcast_events(&mut self) -> bool {
+        let mut had_events = false;
+        while let Ok(event) = self.snapcast_runtime.event_rx.try_recv() {
+            had_events = true;
+            self.handle_snapcast_event(event);
+        }
+        had_events
+    }
+
     /// Drain idle-feed items and trigger its 30-minute refetch.
     pub fn drain_idle_feed(&mut self) -> bool {
         let Some(ref mut idle_feed) = self.idle_feed else {

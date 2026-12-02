@@ -141,6 +141,9 @@ impl App {
             self.snapcast_runtime
                 .cancel_setup(generation, form.previous_state);
         }
+        // A cancelled re-setup leaves the previous worker running; re-adopt
+        // it so its events apply under the generation the cancellation left.
+        self.snapcast_runtime.readopt_worker();
         self.setup.snapcast_setup_rx = None;
     }
 

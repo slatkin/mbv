@@ -181,6 +181,7 @@ impl AudiobookshelfRuntime {
 pub(in crate::app) struct SnapcastRuntime {
     pub(in crate::app) state: ServiceState,
     generation: SetupGeneration,
+    worker_generation: Option<SetupGeneration>,
     pub(in crate::app) sender: Option<SnapcastSender>,
     pub(in crate::app) event_tx: mpsc::Sender<mbv_snapcast::SnapcastEvent>,
     pub(in crate::app) event_rx: mpsc::Receiver<mbv_snapcast::SnapcastEvent>,
@@ -199,11 +200,35 @@ impl SnapcastRuntime {
                 ServiceState::NotConfigured
             },
             generation: SetupGeneration::default(),
+            worker_generation: None,
             sender: None,
             event_tx,
             event_rx,
             snap_state: None,
             pending: std::collections::HashMap::new(),
+        }
+    }
+
+    /// Record the generation the worker started at: an event applies only
+    /// while the runtime still sits on that generation.
+    pub(crate) fn record_worker_start(&mut self) {
+        self.worker_generation = Some(self.generation);
+    }
+
+    /// Whether a worker event applies: the worker was started and no
+    /// setup, removal, or cancellation has moved the generation on since.
+    #[must_use]
+    pub(in crate::app) fn worker_events_current(&self) -> bool {
+        self.worker_generation == Some(self.generation)
+    }
+
+    /// Re-adopt the still-running worker after a failed or cancelled
+    /// re-setup: the worker never stopped, so its events are current again
+    /// under the generation the attempt left behind. No-op without a
+    /// running worker.
+    pub(crate) fn readopt_worker(&mut self) {
+        if self.sender.is_some() {
+            self.worker_generation = Some(self.generation);
         }
     }
 
@@ -237,8 +262,13 @@ impl SnapcastRuntime {
         if let Some(sender) = self.sender.take() {
             sender.shutdown();
         }
+        self.worker_generation = None;
         self.snap_state = None;
         self.pending.clear();
+        // Events the stopped worker already reported are stale the moment
+        // the held state drops; drain them so a replacement never applies
+        // them to its fresh state.
+        while self.event_rx.try_recv().is_ok() {}
     }
 
     #[must_use]
@@ -257,6 +287,7 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("event_rx", &self.event_rx)
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
+            .field("worker_generation", &self.worker_generation)
             .finish()
     }
 }

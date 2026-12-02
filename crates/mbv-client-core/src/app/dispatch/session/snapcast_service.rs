@@ -65,10 +65,7 @@ impl App {
                 };
                 self.snapcast_runtime.stop_worker();
                 if start_network {
-                    self.snapcast_runtime.sender = Some(mbv_snapcast::start(
-                        mbv_snapcast::ws_url(&persisted.host, persisted.port),
-                        self.snapcast_runtime.event_tx.clone(),
-                    ));
+                    self.start_snapcast_worker(&persisted.host, persisted.port);
                 }
                 // The worker reports Ready or Unavailable from its own
                 // connection; the validation succeeded, but the held state
@@ -86,7 +83,10 @@ impl App {
             Err(error) => {
                 // A failed setup keeps the old setup and runtime unchanged:
                 // the worker was never stopped and the saved record untouched.
+                // The still-running worker is re-adopted under the generation
+                // the failed attempt left behind, so its events apply again.
                 self.snapcast_runtime.state = completion.previous_state;
+                self.snapcast_runtime.readopt_worker();
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                     form.busy = false;
                     form.error = error.to_string();
@@ -109,6 +109,7 @@ impl App {
         } else {
             self.snapcast_runtime.state = form.previous_state;
         }
+        self.snapcast_runtime.readopt_worker();
         form.busy = false;
         form.error = "Snapcast setup stopped unexpectedly; check the server and retry".into();
         self.setup.snapcast_setup_rx = None;
