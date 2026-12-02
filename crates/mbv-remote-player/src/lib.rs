@@ -90,6 +90,8 @@ pub use connect::run_local_owner_action;
 #[doc(inline)]
 pub use connect::signal_local_daemon_service_setup;
 #[doc(inline)]
+pub use connect::signal_local_snapclient_setup;
+#[doc(inline)]
 pub use connect::{DaemonEndpoint, resolve_library_route};
 pub(crate) use mbv_net::stream::SocketStream;
 

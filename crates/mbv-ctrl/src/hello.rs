@@ -396,6 +396,11 @@ pub struct CtrlCompatibility {
     /// snapshots, and broadcasts (twitch-url-playback design D6); set from
     /// the peer Hello's `twitch-queue` capability by the Client's handshake.
     pub supports_twitch_queue: bool,
+    /// The peer hosts a Snapclient output and serves
+    /// `CtrlCmd::ApplySnapclientSetup` (add-snapcast-service design D12);
+    /// set from the peer Hello's `snapclient-host` capability by the
+    /// Client's handshake.
+    pub supports_snapclient_host: bool,
 }
 
 impl CtrlCompatibility {
@@ -423,6 +428,7 @@ impl CtrlCompatibility {
                 supports_emby_session_output: false,
                 supports_output_switch: false,
                 supports_twitch_queue: false,
+                supports_snapclient_host: false,
             }),
             _ => Err(CtrlError::incompatible_protocol(peer_protocol_version)),
         }

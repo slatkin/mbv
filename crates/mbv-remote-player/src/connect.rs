@@ -29,7 +29,9 @@ mod owner_actions;
 #[doc(inline)]
 pub use endpoint::{DaemonEndpoint, resolve_library_route};
 
-pub use owner_actions::{run_local_owner_action, signal_local_daemon_service_setup};
+pub use owner_actions::{
+    run_local_owner_action, signal_local_daemon_service_setup, signal_local_snapclient_setup,
+};
 
 use handshake::{
     DAEMON_HANDSHAKE_HARD_BOUND, HandshakeRole, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT, PeerBuild,
@@ -83,10 +85,10 @@ fn apply_ctrl_event(
         CtrlEvent::ServiceSetupApplied { .. } | CtrlEvent::ServiceSetupRejected { .. } => {
             log_ignored_service_setup_event();
         }
-        // Snapclient-setup answers travel on a Client connection but this
-        // read loop keeps no snapclient-setup state, so the event is a
-        // documented no-op here (add-snapcast-service task 4.1; a later
-        // dispatch wires the real handling).
+        // Snapclient-setup answers travel on a dedicated service-setup admin
+        // connection's reply path (`signal_local_snapclient_setup`), never
+        // as state this read loop keeps — a documented no-op here, grouped
+        // with the other reply-only no-ops like the service-setup answers.
         CtrlEvent::SnapclientSetupApplied { .. } | CtrlEvent::SnapclientSetupRejected { .. } => {
             log_ignored_snapclient_setup_event();
         }

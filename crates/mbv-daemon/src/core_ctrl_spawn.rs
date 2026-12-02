@@ -210,8 +210,15 @@ fn restricted_command_rejection(role: CtrlConnectionRole, cmd: &CtrlCmd) -> Opti
     match role {
         CtrlConnectionRole::Client => None,
         CtrlConnectionRole::ServiceSetupAdmin
-            if matches!(cmd, CtrlCmd::ApplyServiceSetup { .. }) =>
+            if matches!(
+                cmd,
+                CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ApplySnapclientSetup { .. }
+            ) =>
         {
+            // The Snapclient setup reread is a setup-admin command
+            // (add-snapcast-service design D12): the same restricted
+            // connection carries it, and the client-side capability gate
+            // (`snapclient-host`) keeps it off daemons that cannot answer.
             None
         }
         CtrlConnectionRole::ServiceSetupAdmin => {

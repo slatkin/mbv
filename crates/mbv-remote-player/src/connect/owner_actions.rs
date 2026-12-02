@@ -94,6 +94,90 @@ fn await_service_setup_acknowledgement(
     ))
 }
 
+/// Best-effort signal to this machine's running Local Owner to reread its
+/// committed Snapclient setup, mirroring [`signal_local_daemon_service_setup`]
+/// (add-snapcast-service design D12): one non-blocking connect attempt —
+/// `Ok(())` when no Owner is reachable, so a bare-mode commit proceeds —
+/// then the service-setup admin handshake, `ApplySnapclientSetup`, and the
+/// applied/rejected acknowledgement. The gate is the `snapclient-host`
+/// capability in the local hello: an Owner without it (a build that
+/// predates the Snapclient host, or the packaged `mbvd`, which never hosts
+/// a Snapclient) reports a restart requirement before anything is sent, so
+/// it receives no command it cannot read. A rejection answer carries the
+/// Owner's `SnapclientSetupRejection` in the error text for the caller to
+/// flash. The signal reaches the local Owner whatever Playback target is
+/// attached, because the local control socket is the Stay-alive owner's.
+pub fn signal_local_snapclient_setup(revision: u64) -> Result<(), crate::RemotePlayerError> {
+    let path = PathBuf::from(mbv_config::control_socket_path());
+    let Ok(stream) = UnixStream::connect(&path) else {
+        return Ok(());
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(6)))
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (cannot read local daemon ctrl): {error}"
+            ))
+        })?;
+    let (mut reader, _state, compatibility, _owner_build) =
+        perform_service_setup_admin_handshake(SocketStream::Unix(stream), || {
+            Ok(mbv_config::load_or_create_control_credential()?)
+        })
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (local daemon handshake failed): {error}"
+            ))
+        })?;
+    if !compatibility.supports_snapclient_host {
+        return Err(crate::RemotePlayerError::restart_required(
+            "the running mbv does not host a Snapclient; restart it",
+        ));
+    }
+    let request =
+        serde_json::to_string(&CtrlCmd::ApplySnapclientSetup { revision }).map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (cannot serialize snapclient setup request): {error}"
+            ))
+        })?;
+    writeln!(reader.get_mut(), "{request}")
+        .and_then(|()| reader.get_mut().flush())
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (cannot send snapclient setup request): {error}"
+            ))
+        })?;
+    await_snapclient_setup_acknowledgement(&mut reader)
+}
+
+fn await_snapclient_setup_acknowledgement(
+    reader: &mut BufReader<SocketStream>,
+) -> Result<(), crate::RemotePlayerError> {
+    for next in reader.lines() {
+        let line = next.map_err(|_error| {
+            crate::RemotePlayerError::restart_required(
+                "restart required (snapclient setup acknowledgement unavailable)",
+            )
+        })?;
+        let event = serde_json::from_str::<CtrlEvent>(&line).map_err(|_error| {
+            crate::RemotePlayerError::restart_required(
+                "restart required (invalid snapclient setup acknowledgement)",
+            )
+        })?;
+        match event {
+            CtrlEvent::SnapclientSetupApplied { .. } => return Ok(()),
+            CtrlEvent::SnapclientSetupRejected { reason, .. } => {
+                return Err(crate::RemotePlayerError::restart_required(format!(
+                    "live snapclient setup rejected: {reason:?}"
+                )));
+            }
+            _ => {}
+        }
+    }
+    Err(crate::RemotePlayerError::restart_required(
+        "restart required (snapclient setup acknowledgement unavailable)",
+    ))
+}
+
 /// Runs one Owner action on this machine's running Local Owner process
 /// (tray-pin-swap design D7): the same path the Tray uses. Connects to
 /// `control_socket_path()`, handshakes with the [`HandshakeRole::OwnerAction`
