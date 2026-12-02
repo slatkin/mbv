@@ -19,7 +19,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::frame::snapcast::{GuiSnapcastFrame, GuiSnapcastOfflineFrame};
 use crate::window::components::list::ListRow;
 use crate::window::components::snapcast::SnapcastControls;
-use crate::window::components::snapcast::last_seen::relative_age_label;
+use crate::window::components::snapcast::last_seen::last_seen_label;
 
 use super::source::{SnapcastCells, SnapcastRowData};
 
@@ -52,6 +52,7 @@ pub(super) fn snapcast_rows(
                 title_row(client.key.clone(), GuiRowRole::Leaf, 1, &client.name, None),
                 SnapcastRowData::Client {
                     client: client.clone(),
+                    offline: false,
                     last_seen: None,
                 },
                 controls,
@@ -87,9 +88,8 @@ pub(super) fn snapcast_rows(
                     title_row(client.key.clone(), GuiRowRole::Leaf, 1, &client.name, None),
                     SnapcastRowData::Client {
                         client: client.clone(),
-                        last_seen: client
-                            .last_seen_sec
-                            .map(|sec| relative_age_label(sec, now_secs)),
+                        offline: true,
+                        last_seen: Some(last_seen_label(client.last_seen_sec, now_secs)),
                     },
                     controls,
                 ));

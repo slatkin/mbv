@@ -31,6 +31,7 @@ use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill};
+use crate::window::components::snapcast::last_seen::NEVER_SEEN;
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
     press_snapcast_row, stream_control_label, volume_pct_at,
@@ -57,9 +58,11 @@ const TEXT_BUTTON: &str = "border: 1px solid var(--canvas-border); background: n
 pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
     match &paint.row.extra.data {
         SnapcastRowData::Group(group) => group_row(paint, group),
-        SnapcastRowData::Client { client, last_seen } => {
-            client_row(paint, client, last_seen.as_deref())
-        }
+        SnapcastRowData::Client {
+            client,
+            offline,
+            last_seen,
+        } => client_row(paint, client, *offline, last_seen.as_deref()),
         SnapcastRowData::Stream(stream) => stream_row(paint, stream),
         SnapcastRowData::Offline { offline, open } => offline_header(paint, offline, *open),
         // A heading paints through the base's own heading, never this painter.
@@ -220,17 +223,19 @@ fn group_row(paint: &LevelRow<'_, SnapcastCells>, group: &GuiSnapcastGroupFrame)
 
 /// A Snapclient's row: its name, the Offline row's last-seen time, this
 /// machine's mark, its mute, its volume slider, and its volume. A
-/// disconnected Snapclient offers no controls: the server holds no volume or
-/// mute for it.
+/// disconnected Snapclient offers no volume or mute: the server holds no live
+/// one for it, and its row is offline by its section rather than by whether
+/// the server reported the instant it was last seen.
 fn client_row(
     paint: &LevelRow<'_, SnapcastCells>,
     client: &GuiSnapcastClientFrame,
+    offline: bool,
     last_seen: Option<&str>,
 ) -> Element {
     let fill = row_style(paint, RowKind::Client);
     let attrs = row_attrs(paint.row.role, &client.id, client.muted);
     let context = paint.handlers.context;
-    if last_seen.is_some() {
+    if offline {
         return rsx! {
             div {
                 class: "row-hover-host row-hover-row",
@@ -238,7 +243,7 @@ fn client_row(
                 oncontextmenu: move |event: MouseEvent| context.call(event),
                 ..attrs,
                 {name_cell(paint, &client.name, "flex-1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
-                {last_seen_cell(last_seen.unwrap_or_default())}
+                {last_seen_cell(last_seen.unwrap_or(NEVER_SEEN))}
             }
         };
     }
@@ -327,6 +332,7 @@ fn stream_control(controls: &SnapcastControls, group: &GuiSnapcastGroupFrame) ->
                     group_id: group_id.clone(),
                     x: f32_from_f64(point.x),
                     y: f32_from_f64(point.y),
+                    selected: 0,
                 }));
             },
             "{stream}"

@@ -8,13 +8,15 @@
 //! One picked row covers the group rows, the Snapclient rows, the stream rows,
 //! the offline Snapclient rows, and the Offline section's header. Up and Down
 //! move the pick; `m` toggles the picked group's or Snapclient's mute; `s`
-//! moves the picked group to the next stream; `F2` starts an inline rename; the
-//! mark key (Space, the row-local multi-select key the Library list's rows take)
-//! marks or unmarks a Snapclient; Enter opens the picked row's menu, opens or
-//! closes the Offline section over its header, or — while Snapcast is Not
-//! configured — runs the screen's setup action. Esc closes the row menu or
-//! cancels the rename. Volume and latency have no key of their own: Tab reaches
-//! their sliders as a native range control, so `Tab` is left to the DOM.
+//! opens the picked group's stream pick, the same card the row's stream control
+//! opens, so the key path shows each stream's status and radio mark; `F2`
+//! starts an inline rename; the mark key (Space, the row-local multi-select key
+//! the Library list's rows take) marks or unmarks a Snapclient; Enter opens the
+//! picked row's menu, opens or closes the Offline section over its header, or —
+//! while Snapcast is Not configured — runs the screen's setup action. Esc
+//! closes the stream pick or the row menu, or cancels the rename. Volume and
+//! latency have no key of their own: Tab reaches their sliders as a native
+//! range control, so `Tab` is left to the DOM.
 //!
 //! Every press here goes through the one press path the painted controls use
 //! ([`press_snapcast_row`]), so a key and a pointer send the same command, and
@@ -36,8 +38,8 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 
 use super::controls::{
-    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, cancel_rename, commit_rename,
-    press_snapcast_row,
+    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename,
+    commit_rename, press_snapcast_row,
 };
 
 /// The row the pick names, resolved against the frame: a row the pick may
@@ -104,6 +106,13 @@ pub(crate) fn route_snapcast_key(
             return Some(KeyOutcome::Handled);
         }
         return tab_key(key);
+    }
+    // An open stream pick owns the keyboard: Up and Down move its cursor,
+    // Enter picks the stream it rests on, and Esc closes it. Every other key is
+    // the DOM's, so the screen's pick does not move under the open card.
+    let open_picker = controls.picker.peek().clone();
+    if let Some(open) = open_picker {
+        return Some(stream_picker_key(key, frame, controls, &open));
     }
     // Tab reaches the screen's sliders as a native range control does: the
     // forwarder must not prevent its default, or the focus move never runs.
@@ -260,31 +269,99 @@ fn mute_picked(controls: &SnapcastControls, row: &Picked<'_>) -> bool {
     true
 }
 
-/// `s`: move the picked group to the next stream of the Snapserver's list, in
-/// its order and wrapping at the end. A Snapclient row, a stream row, and the
-/// Offline header carry no stream, and one stream alone has no next.
+/// `s`: open the picked group's stream pick at the window's origin, with its
+/// cursor on the stream the group plays. The pick is the card the row's stream
+/// control opens, so the key path shows each stream's status and radio mark. A
+/// Snapclient row, a stream row, and the Offline header carry no stream, and a
+/// Snapserver that lists no stream has none to pick.
 fn stream_picked(frame: &GuiSnapcastFrame, controls: &SnapcastControls, row: &Picked<'_>) -> bool {
     let Picked::Group(group) = row else {
         return false;
     };
-    let Some(next) = next_stream(frame, group.stream_id.as_deref()) else {
+    if frame.streams.is_empty() {
         return false;
-    };
-    let target = SnapcastTarget::Group(group.id.clone());
-    press_snapcast_row(controls, &target, SnapcastPress::Stream(next));
+    }
+    let selected = group
+        .stream_id
+        .as_deref()
+        .and_then(|id| frame.streams.iter().position(|stream| stream.id == id))
+        .unwrap_or(0);
+    let mut picker = controls.picker;
+    picker.set(Some(StreamPicker {
+        group_id: group.id.clone(),
+        x: 0.0,
+        y: 0.0,
+        selected,
+    }));
     true
 }
 
-/// The stream after the group's current one, wrapping at the end: the first
-/// stream while the group names none the Snapserver lists, and `None` while the
-/// Snapserver lists fewer than two streams.
-fn next_stream<'a>(frame: &'a GuiSnapcastFrame, current: Option<&str>) -> Option<&'a str> {
-    if frame.streams.len() < 2 {
-        return None;
+/// One key over the open stream pick: Esc closes it, Up and Down move its
+/// cursor inside the Snapserver's streams, and Enter picks the stream it rests
+/// on and closes the pick. Every other key stays the DOM's.
+fn stream_picker_key(
+    key: &DomKey,
+    frame: &GuiSnapcastFrame,
+    controls: &SnapcastControls,
+    open: &StreamPicker,
+) -> KeyOutcome {
+    if key.key == "Escape" && bare(key) {
+        close_stream_picker(controls);
+        return KeyOutcome::Handled;
     }
-    let index = current.and_then(|id| frame.streams.iter().position(|stream| stream.id == id));
-    let next = index.map_or(0, |index| (index + 1) % frame.streams.len());
-    frame.streams.get(next).map(|stream| stream.id.as_str())
+    if !bare(key) {
+        return KeyOutcome::Text;
+    }
+    match key.key.as_str() {
+        "ArrowDown" => {
+            move_stream_cursor(frame, controls, open, 1);
+            KeyOutcome::Handled
+        }
+        "ArrowUp" => {
+            move_stream_cursor(frame, controls, open, -1);
+            KeyOutcome::Handled
+        }
+        "Enter" => {
+            pick_stream(frame, controls, open);
+            KeyOutcome::Handled
+        }
+        _ => KeyOutcome::Text,
+    }
+}
+
+/// Move the open pick's cursor one stream, held inside the Snapserver's list.
+fn move_stream_cursor(
+    frame: &GuiSnapcastFrame,
+    controls: &SnapcastControls,
+    open: &StreamPicker,
+    step: isize,
+) {
+    let last = frame.streams.len().saturating_sub(1);
+    let selected = open.selected.saturating_add_signed(step).min(last);
+    if selected == open.selected {
+        return;
+    }
+    let mut picker = controls.picker;
+    picker.set(Some(StreamPicker {
+        selected,
+        ..open.clone()
+    }));
+}
+
+/// Enter over the open pick: send the group's new stream and close the pick. A
+/// stream the Snapserver no longer lists sends nothing.
+fn pick_stream(frame: &GuiSnapcastFrame, controls: &SnapcastControls, open: &StreamPicker) {
+    if let Some(stream) = frame.streams.get(open.selected) {
+        let target = SnapcastTarget::Group(open.group_id.clone());
+        press_snapcast_row(controls, &target, SnapcastPress::Stream(&stream.id));
+    }
+    close_stream_picker(controls);
+}
+
+/// Close the open stream pick.
+fn close_stream_picker(controls: &SnapcastControls) {
+    let mut picker = controls.picker;
+    picker.set(None);
 }
 
 /// `F2`: open the picked group's or Snapclient's inline rename draft. A stream

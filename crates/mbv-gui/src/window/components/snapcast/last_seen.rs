@@ -38,3 +38,17 @@ pub(crate) fn relative_age_label(last_seen_sec: i64, now_secs: u64) -> String {
         format!("{} d ago", elapsed / DAY_SECS)
     }
 }
+
+/// The Offline row's last-seen label: the age of the reported instant, or
+/// [`NEVER_SEEN`] while the server reports none.
+#[must_use]
+pub(crate) fn last_seen_label(last_seen_sec: Option<i64>, now_secs: u64) -> String {
+    last_seen_sec.map_or_else(
+        || NEVER_SEEN.to_owned(),
+        |sec| relative_age_label(sec, now_secs),
+    )
+}
+
+/// The label an offline Snapclient shows when the server reported no instant
+/// it was last seen.
+pub(crate) const NEVER_SEEN: &str = "never seen";

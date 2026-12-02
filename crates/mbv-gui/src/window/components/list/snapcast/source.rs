@@ -37,9 +37,12 @@ pub(super) enum SnapcastRowData {
     /// A group's row.
     Group(GuiSnapcastGroupFrame),
     /// One Snapclient's row, under its group or in the Offline section. The
-    /// label is the Offline row's last-seen fact, `None` for a connected one.
+    /// row is offline by its section, not by whether the server reported a
+    /// last-seen time: an offline row shows the label its section computes,
+    /// and a connected one shows none.
     Client {
         client: GuiSnapcastClientFrame,
+        offline: bool,
         last_seen: Option<String>,
     },
     /// One stream's row.

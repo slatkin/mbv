@@ -5,10 +5,13 @@
 //! the runtime's generation still matches the one the worker started at, so
 //! a replaced or removed setup never mutates what came after it.
 //!
-//! Every notification reports a change another control client made — mbv
+//! Every notification may report a change another control client made — mbv
 //! applies its own responses through the pending-request map — so the two
 //! notifications a user must see flash a toast: a group moving to another
-//! stream, and a Snapclient moving to another group. Nothing else flashes.
+//! stream, and a Snapclient moving to another group. A change this client
+//! asked for in flight flashes nothing: the runtime holds an `OwnChange`
+//! for each outbound request that asks for one until its answer or the loss of the
+//! connection. Nothing else flashes.
 
 use mbv_core::service_runtime::ServiceState;
 use mbv_snapcast::{
@@ -75,6 +78,7 @@ impl App {
                 self.snapcast_runtime.state = ServiceState::Unavailable;
                 self.snapcast_runtime.snap_state = None;
                 self.snapcast_runtime.pending.clear();
+                self.snapcast_runtime.own_changes.clear();
                 self.snapcast_runtime.sliders = mbv_snapcast::Coalesced::new();
             }
             SnapcastEvent::Inbound(inbound) => self.apply_snapcast_inbound(inbound),
@@ -98,6 +102,7 @@ impl App {
         let Some(pending) = self.snapcast_runtime.pending.remove(&key) else {
             return;
         };
+        self.snapcast_runtime.forget_own_change(key);
         if let Some(state) = self.snapcast_runtime.snap_state.as_mut()
             && let Err(error) = state.apply_response(&pending, result)
         {
@@ -121,7 +126,11 @@ impl App {
     /// ever answer it, so the next value for that key must go out instead of
     /// waiting behind it.
     fn apply_snapcast_error(&mut self, id: &RpcId, message: &str) {
-        let pending = numeric_id(id).and_then(|key| self.snapcast_runtime.pending.remove(&key));
+        let key = numeric_id(id);
+        let pending = key.and_then(|key| self.snapcast_runtime.pending.remove(&key));
+        if let Some(key) = key {
+            self.snapcast_runtime.forget_own_change(key);
+        }
         let text = match pending {
             Some(pending) => {
                 if let Some(key) = snapcast_slider_key(&pending) {
@@ -150,11 +159,16 @@ impl App {
         if let Some(state) = self.snapcast_runtime.snap_state.as_mut() {
             state.apply(notification);
         }
-        if let Some((group_id, stream_id)) = stream_change {
+        if let Some((group_id, stream_id)) = stream_change
+            && !self
+                .snapcast_runtime
+                .owns_stream_change(&group_id, &stream_id)
+        {
             self.flash(
                 format!(
-                    "{} now plays {stream_id}",
-                    self.snapcast_group_label(&group_id)
+                    "{} now plays {}",
+                    self.snapcast_group_label(&group_id),
+                    self.snapcast_stream_label(&stream_id)
                 ),
                 ToastSeverity::Neutral,
             );
@@ -181,12 +195,29 @@ impl App {
                 });
                 if let Some(old_group) = old_group
                     && old_group.id != group.id
+                    && !self.snapcast_runtime.owns_move(&client.id)
                 {
                     moves.push((snapcast_client_label(client), snapcast_group_label(group)));
                 }
             }
         }
         moves
+    }
+
+    /// The display label of the stream the held state knows, or the id the
+    /// notification named. The Snapserver names a stream by its id, so the
+    /// held stream is the display name; an id the state no longer holds falls
+    /// back to the reported one.
+    fn snapcast_stream_label(&self, stream_id: &str) -> String {
+        let Some(state) = self.snapcast_runtime.snap_state.as_ref() else {
+            return stream_id.to_owned();
+        };
+        state
+            .server
+            .streams
+            .iter()
+            .find(|stream| stream.id == stream_id)
+            .map_or_else(|| stream_id.to_owned(), |stream| stream.id.clone())
     }
 
     /// The display label of the group the held state knows, or its id.

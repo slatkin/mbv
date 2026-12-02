@@ -2,6 +2,7 @@ use super::*;
 use mbv_core::service_runtime::ServiceState;
 use mbv_snapcast::{
     Inbound, Notification, PendingRequest, RpcId, SnapServer, SnapState, SnapcastEvent,
+    SnapcastSender,
 };
 
 /// A stub whose Snapcast worker reads as started at the current generation,
@@ -10,6 +11,17 @@ use mbv_snapcast::{
 fn app_with_started_worker() -> (App, u64) {
     let mut app = tests::make_app_stub();
     let tag = app.snapcast_runtime.record_worker_start();
+    (app, tag)
+}
+
+/// A Ready app whose Snapcast sender is the test channel, so an intent can go
+/// out and be remembered as this client's own change.
+fn ready_app_with_sender() -> (App, u64) {
+    let mut app = tests::make_app_stub();
+    let tag = app.snapcast_runtime.record_worker_start();
+    let (sender, _rx) = SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
     (app, tag)
 }
 
@@ -125,9 +137,9 @@ fn error_response_keeps_state_and_flashes() {
     assert!(app.newest_toast_text().contains("boom"));
 }
 
-/// Owns the stream-change toast (design D3): a `Group.OnStreamChanged`
-/// comes from another control client, so it flashes "<group> now plays
-/// <stream>" besides applying to the held state.
+/// Owns the stream-change toast (design D3): a `Group.OnStreamChanged` for a
+/// change this client did not make flashes "<group> now plays <stream>"
+/// besides applying to the held state.
 #[test]
 fn group_stream_change_applies_and_flashes() {
     let (mut app, tag) = app_with_started_worker();
@@ -145,6 +157,109 @@ fn group_stream_change_applies_and_flashes() {
     assert_eq!(app.newest_toast_text(), "Kitchen now plays s2");
     let state = app.snapcast_runtime.snap_state.as_ref().unwrap();
     assert_eq!(state.server.groups[0].stream_id.as_deref(), Some("s2"));
+}
+
+/// Owns the stream-change toast's own-change silence (spec
+/// `gui-snapcast-screen` *A change made elsewhere shows a toast*): a stream
+/// change this client asked for in flight is the user's own change, so its
+/// notification flashes nothing.
+#[test]
+fn an_own_stream_change_flashes_nothing() {
+    let (mut app, tag) = ready_app_with_sender();
+    let before = app.newest_toast_text().to_owned();
+    app.snapcast_set_group_stream("g1", "s2");
+
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Notification(Notification::GroupOnStreamChanged {
+            id: "g1".into(),
+            stream_id: "s2".into(),
+        })),
+    );
+
+    assert_eq!(app.newest_toast_text(), before);
+}
+
+/// Owns the stream-change toast's text (spec `gui-snapcast-screen` *A change
+/// made elsewhere shows a toast*): the toast names the stream the held state
+/// reports.
+#[test]
+fn the_stream_toast_names_the_held_stream() {
+    let (mut app, tag) = app_with_started_worker();
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Ready(snap_state(serde_json::json!({
+            "groups": [
+                { "id": "g1", "name": "Kitchen", "clients": [client("c1", "Speaker")], "stream_id": "s1" }
+            ],
+            "streams": [ { "id": "s1" }, { "id": "Spotify" } ]
+        }))),
+    );
+
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Notification(Notification::GroupOnStreamChanged {
+            id: "g1".into(),
+            stream_id: "Spotify".into(),
+        })),
+    );
+
+    assert_eq!(app.newest_toast_text(), "Kitchen now plays Spotify");
+}
+
+/// Owns the stream-change toast's fallback (spec `gui-snapcast-screen` *A change
+/// made elsewhere shows a toast*): a stream the held state no longer lists is
+/// named by the id the notification reported.
+#[test]
+fn the_stream_toast_falls_back_to_the_reported_id() {
+    let (mut app, tag) = app_with_started_worker();
+    send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
+
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Notification(Notification::GroupOnStreamChanged {
+            id: "g1".into(),
+            stream_id: "retired".into(),
+        })),
+    );
+
+    assert_eq!(app.newest_toast_text(), "Kitchen now plays retired");
+}
+
+/// Owns the membership-change toast's own-change silence (spec
+/// `gui-snapcast-screen` *A change made elsewhere shows a toast*): a move this
+/// client asked for in flight is the user's own change, so the membership
+/// notification that reports it flashes nothing.
+#[test]
+fn an_own_move_flashes_nothing() {
+    let (mut app, tag) = ready_app_with_sender();
+    let before = app.newest_toast_text().to_owned();
+    app.snapcast_move_clients(
+        &["c1".to_owned()],
+        &crate::app::SnapcastMoveTarget::Group("g2".to_owned()),
+    );
+    let moved: SnapServer = serde_json::from_value(serde_json::json!({
+        "groups": [
+            { "id": "g1", "name": "Kitchen", "clients": [], "stream_id": "s1" },
+            { "id": "g2", "name": "Bedroom", "clients": [client("c1", "Speaker")], "stream_id": "s1" }
+        ],
+        "streams": [ { "id": "s1" } ]
+    }))
+    .unwrap();
+
+    send(
+        &mut app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Notification(Notification::ServerOnUpdate {
+            server: moved,
+        })),
+    );
+
+    assert_eq!(app.newest_toast_text(), before);
 }
 
 /// Owns the membership-change toast (design D3): a `Server.OnUpdate` is

@@ -31,7 +31,7 @@ use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
 use crate::window::components::popup::menu::MenuLook;
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark};
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
 use crate::window::components::snapcast::last_seen::now_secs;
 use crate::window::components::snapcast::state_view::{SnapcastStatePanel, ThisMachineNotice};
 use crate::window::components::snapcast::{
@@ -252,9 +252,9 @@ pub(crate) fn SnapcastView(
 }
 
 /// The open stream pick: the Snapserver's streams at the press's point, each
-/// with its status and a mark on the group's current stream. A press on one
-/// moves the group to that stream and closes the pick; a press inside the card
-/// does not close it.
+/// with its status and a mark on the group's current stream, and the row the
+/// keyboard cursor rests on. A press on one moves the group to that stream and
+/// closes the pick; a press inside the card does not close it.
 fn stream_menu(
     frame: &SectionRef<GuiSnapcastFrame>,
     controls: &SnapcastControls,
@@ -269,12 +269,18 @@ fn stream_menu(
     let entries: Vec<MenuEntry> = frame
         .streams
         .iter()
-        .map(|stream| MenuEntry {
+        .enumerate()
+        .map(|(position, stream)| MenuEntry {
             label: stream.id.clone(),
             mark: Some(MenuMark::Radio(
                 current.as_deref() == Some(stream.id.as_str()),
             )),
             tag: stream.status.clone(),
+            flags: if position == open.selected {
+                vec![MenuFlag::Current]
+            } else {
+                Vec::new()
+            },
             ..MenuEntry::default()
         })
         .collect();

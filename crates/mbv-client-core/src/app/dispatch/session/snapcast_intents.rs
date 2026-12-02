@@ -311,11 +311,14 @@ impl App {
         self.send_snapcast_request(&request);
     }
 
-    /// Send one built request and record it in the pending map.
+    /// Send one built request, record it in the pending map, and remember any
+    /// toast-worthy change it asks for, so its own notification flashes no
+    /// toast.
     fn send_snapcast_request(&mut self, request: &RpcRequest) {
         if let Some(sender) = &self.snapcast_runtime.sender {
             sender.send(request);
         }
+        self.snapcast_runtime.record_own_change(request);
         self.snapcast_runtime
             .pending
             .insert(request.id(), PendingRequest::of(request));
@@ -337,6 +340,7 @@ impl App {
             sender.send_batch(requests);
         }
         for request in requests {
+            self.snapcast_runtime.record_own_change(request);
             self.snapcast_runtime
                 .pending
                 .insert(request.id(), PendingRequest::of(request));

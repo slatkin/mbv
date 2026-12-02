@@ -26,7 +26,7 @@ use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::snapcast_list_id;
-use crate::window::components::snapcast::{SnapcastControls, route_snapcast_key};
+use crate::window::components::snapcast::{SnapcastControls, StreamPicker, route_snapcast_key};
 use crate::window::input::KeyOutcome;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -51,6 +51,8 @@ enum Effect {
     Menu(&'static str),
     /// The key opens or closes the Offline section.
     OfflineOpen(bool),
+    /// The key opens this group's stream pick.
+    Picker(&'static str),
     /// The key opens this row's rename draft.
     Rename(&'static str),
     /// The key is the DOM's, so its default runs and no window fact moves.
@@ -66,6 +68,8 @@ struct Observed {
     marked: Vec<String>,
     offline_open: bool,
     menu: Option<String>,
+    picker: Option<String>,
+    picker_selected: Option<usize>,
     rename: Option<String>,
 }
 
@@ -180,20 +184,25 @@ type Props = (
     Option<&'static str>,
     GuiSnapcastFrame,
     &'static str,
+    Option<StreamPicker>,
 );
 
 /// The root: it builds the screen's stores in its own scope, where their signals
-/// and callbacks find their owner, then picks the row and routes the key once.
-/// The route runs in a hook and not in an effect: a key writes the list map it
-/// reads, so an effect would subscribe to that write and route again forever.
+/// and callbacks find their owner, then seeds the open stream pick, picks the
+/// row, and routes the key once. The route runs in a hook and not in an effect:
+/// a key writes the list map it reads, so an effect would subscribe to that
+/// write and route again forever.
 fn harness(props: Props) -> Element {
-    let (sender, routed, picked, screen, name) = props;
+    let (sender, routed, picked, screen, name, stream_picker) = props;
     let link = use_hook(move || CoreLink::new(sender));
     let command = use_callback(move |command: GuiSnapcastCommand| link.snapcast(command));
-    let controls = use_hook(move || SnapcastControls::new(command));
+    let mut controls = use_hook(move || SnapcastControls::new(command));
     let lists = use_hook(ListStates::new);
     let anchor = use_hook(MenuAnchor::new);
     let rout = use_hook(move || {
+        if let Some(open) = stream_picker {
+            controls.picker.set(Some(open));
+        }
         let id = snapcast_list_id();
         lists.select(&id, picked.map(GuiRowKey::new));
         let answer = route_snapcast_key(&dom(name), &screen, &controls, &lists, anchor);
@@ -218,6 +227,8 @@ fn observed(controls: &SnapcastControls, lists: &ListStates) -> Observed {
             .peek()
             .clone()
             .map(|menu| menu.key.as_str().to_owned()),
+        picker: controls.picker.peek().clone().map(|picker| picker.group_id),
+        picker_selected: controls.picker.peek().clone().map(|picker| picker.selected),
         rename: controls
             .rename
             .peek()
@@ -238,6 +249,10 @@ fn expected(picked: Option<&str>, effect: &Effect) -> Observed {
         Effect::Marked(ids) => facts.marked = ids.iter().map(|id| (*id).to_owned()).collect(),
         Effect::Menu(key) => facts.menu = Some((*key).to_owned()),
         Effect::OfflineOpen(open) => facts.offline_open = *open,
+        Effect::Picker(group) => {
+            facts.picker = Some((*group).to_owned());
+            facts.picker_selected = Some(0);
+        }
         Effect::Rename(key) => facts.rename = Some((*key).to_owned()),
         Effect::Command(_) | Effect::Text | Effect::Core => {}
     }
@@ -254,6 +269,7 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
         | Effect::Marked(_)
         | Effect::Menu(_)
         | Effect::OfflineOpen(_)
+        | Effect::Picker(_)
         | Effect::Rename(_) => Some(KeyOutcome::Handled),
     }
 }
@@ -265,7 +281,7 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
 #[rstest]
 #[case::group_mute(Some(GROUP), ServiceState::Ready, "m", Effect::Command(GuiSnapcastCommand::ToggleGroupMute { group_id: "downstairs".to_owned() }))]
 #[case::client_mute(Some(CLIENT), ServiceState::Ready, "m", Effect::Command(GuiSnapcastCommand::ToggleClientMute { id: "kitchen".to_owned() }))]
-#[case::group_next_stream(Some(GROUP), ServiceState::Ready, "s", Effect::Command(GuiSnapcastCommand::SetGroupStream { group_id: "downstairs".to_owned(), stream_id: "radio".to_owned() }))]
+#[case::group_stream_pick(Some(GROUP), ServiceState::Ready, "s", Effect::Picker("downstairs"))]
 #[case::down_moves_the_pick(Some(GROUP), ServiceState::Ready, "ArrowDown", Effect::Pick(CLIENT))]
 #[case::up_from_no_pick_takes_the_last_row(
     None,
@@ -308,6 +324,79 @@ fn a_key_over_the_screen_does_its_work(
     assert_eq!(fixture.routed.facts, expected(picked, &effect));
 }
 
+/// Contract (spec `gui-snapcast-screen` *A group's mute and stream are changed
+/// in place* — *The stream choice SHALL show each stream's status*, by pointer
+/// and by key): `s` over a group opens the stream pick at that group with its
+/// cursor on the stream the group plays, and sends nothing until a stream is
+/// picked.
+#[test]
+fn s_opens_the_stream_pick_on_the_groups_stream() {
+    let mut screen = frame(ServiceState::Ready);
+    screen.groups[0].stream_id = Some("radio".to_owned());
+
+    let fixture = fixture_on(screen, Some(GROUP), "s", None);
+
+    assert_eq!(fixture.routed.facts.picker.as_deref(), Some("downstairs"));
+    assert_eq!(fixture.routed.facts.picker_selected, Some(1));
+}
+
+/// Contract (spec `gui-snapcast-screen` *A group's mute and stream are changed
+/// in place* — *The stream choice SHALL show each stream's status*, by key):
+/// Down moves the open stream pick's cursor one stream, held at the last one.
+#[test]
+fn down_moves_the_stream_picks_cursor() {
+    let open = picker(0);
+
+    let fixture = fixture_with_picker(Some(GROUP), ServiceState::Ready, "ArrowDown", Some(open));
+
+    assert_eq!(fixture.routed.answer, Some(KeyOutcome::Handled));
+    assert_eq!(fixture.routed.facts.picker_selected, Some(1));
+}
+
+/// Contract (spec `gui-snapcast-screen` *A group's mute and stream are changed
+/// in place* — *The stream choice SHALL show each stream's status*, by key):
+/// Enter picks the stream the open pick rests on, sends it to that group, and
+/// closes the pick.
+#[test]
+fn enter_picks_the_stream_the_pick_rests_on() {
+    let open = picker(1);
+
+    let mut fixture = fixture_with_picker(Some(GROUP), ServiceState::Ready, "Enter", Some(open));
+
+    assert_eq!(
+        fixture.commands(),
+        vec![GuiSnapcastCommand::SetGroupStream {
+            group_id: "downstairs".to_owned(),
+            stream_id: "radio".to_owned(),
+        }]
+    );
+    assert_eq!(fixture.routed.facts.picker, None);
+}
+
+/// Contract (spec `gui-snapcast-screen` *A group's mute and stream are changed
+/// in place*, by key): Esc closes the open stream pick and sends nothing.
+#[test]
+fn escape_closes_the_stream_pick() {
+    let open = picker(0);
+
+    let mut fixture = fixture_with_picker(Some(GROUP), ServiceState::Ready, "Escape", Some(open));
+
+    assert_eq!(fixture.routed.answer, Some(KeyOutcome::Handled));
+    assert_eq!(fixture.routed.facts.picker, None);
+    assert_eq!(fixture.commands(), Vec::new());
+}
+
+/// The fixture's stream pick over the Downstairs group, its cursor on
+/// `selected`.
+fn picker(selected: usize) -> StreamPicker {
+    StreamPicker {
+        group_id: "downstairs".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        selected,
+    }
+}
+
 /// One routed key over a fixture screen.
 struct Fixture {
     /// The document that owns the runtime the stores belong to; it lives as
@@ -332,12 +421,41 @@ impl Fixture {
 
 /// Route one key over the fixture screen with `picked` picked.
 fn fixture(picked: Option<&'static str>, state: ServiceState, key: &'static str) -> Fixture {
+    fixture_with_picker(picked, state, key, None)
+}
+
+/// Route one key over the fixture screen with `picked` picked and, while the
+/// scenario needs one, the stream pick already open.
+fn fixture_with_picker(
+    picked: Option<&'static str>,
+    state: ServiceState,
+    key: &'static str,
+    stream_picker: Option<StreamPicker>,
+) -> Fixture {
+    fixture_on(frame(state), picked, key, stream_picker)
+}
+
+/// Route one key over `screen` with `picked` picked and the stream pick open
+/// when the scenario names one.
+fn fixture_on(
+    screen: GuiSnapcastFrame,
+    picked: Option<&'static str>,
+    key: &'static str,
+    stream_picker: Option<StreamPicker>,
+) -> Fixture {
     let (sender, receiver) = channel();
     let routed: Rc<RefCell<Option<Routed>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             harness,
-            (sender, Rc::clone(&routed), picked, frame(state), key),
+            (
+                sender,
+                Rc::clone(&routed),
+                picked,
+                screen,
+                key,
+                stream_picker,
+            ),
         ),
         DocumentConfig::default(),
     );

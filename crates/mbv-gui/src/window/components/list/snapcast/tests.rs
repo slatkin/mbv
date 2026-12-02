@@ -214,6 +214,11 @@ fn presents(doc: &DioxusDocument, selector: &str) -> bool {
     matches!(doc.inner().query_selector(selector), Ok(Some(_)))
 }
 
+/// Whether the row `row` contains a node that matches `marker`.
+fn row_presents(doc: &DioxusDocument, row: &str, marker: &str) -> bool {
+    presents(doc, &format!("{row} {marker}"))
+}
+
 /// The value of `attribute` on the one node that carries `marker`.
 fn marked_attribute(doc: &DioxusDocument, marker: &str, attribute: &str) -> Option<String> {
     let dom = doc.inner();
@@ -444,6 +449,19 @@ fn offline_frame() -> GuiSnapcastFrame {
     }
 }
 
+/// The fixture with the Offline section's one Snapclient, which the server
+/// reports as disconnected without a time it was last seen.
+fn offline_frame_without_last_seen() -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        offline: GuiSnapcastOfflineFrame {
+            key: GuiRowKey::new("snapcast-offline"),
+            count: 1,
+            clients: vec![client("garage", "Garage", false, 0, false)],
+        },
+        ..frame()
+    }
+}
+
 /// The fixture with the Service in `state`, keeping the host it tries.
 fn not_ready_frame(state: ServiceState, label: &'static str) -> GuiSnapcastFrame {
     GuiSnapcastFrame {
@@ -636,6 +654,24 @@ fn an_open_offline_row_paints_its_last_seen_time() {
     assert_eq!(
         attribute_values(&doc, "data-snapcast-last-seen"),
         vec!["3 h ago", "1 d ago"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
+/// section* and *A Snapclient's volume and mute are changed in place*): a
+/// disconnected Snapclient's row offers no volume or mute, because its row is
+/// offline by its section, even while the server reported no time it was last
+/// seen, and it shows the last-seen fallback text.
+#[test]
+fn an_offline_row_without_a_last_seen_time_offers_no_controls() {
+    let doc = built_with(offline_frame_without_last_seen(), true);
+    let row = "[data-snapcast-id=\"garage\"]";
+
+    assert!(!row_presents(&doc, row, "[data-snapcast-volume]"));
+    assert!(!row_presents(&doc, row, "[data-snapcast-mute]"));
+    assert_eq!(
+        marked_texts(&doc, "data-snapcast-last-seen"),
+        vec!["never seen"]
     );
 }
 

@@ -74,8 +74,8 @@ pub(crate) struct RowMenu {
     pub(crate) y: f32,
 }
 
-/// The stream pick one group row opened: the group, and the client point the
-/// press opened it at.
+/// The stream pick one group row opened: the group, the client point the
+/// press opened it at, and the row the keyboard cursor rests on.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StreamPicker {
     /// The group whose stream the pick changes.
@@ -84,6 +84,9 @@ pub(crate) struct StreamPicker {
     pub(crate) x: f32,
     /// The press's client y, in logical pixels.
     pub(crate) y: f32,
+    /// The stream the pick's cursor rests on, by its index in the Snapserver's
+    /// stream order: the arrow keys move it and Enter picks it.
+    pub(crate) selected: usize,
 }
 
 /// The screen's row controls: where a control's command goes, and the one open

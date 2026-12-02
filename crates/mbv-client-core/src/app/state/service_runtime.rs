@@ -1,7 +1,7 @@
 use mbv_audiobookshelf::AudiobookshelfUser;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
-use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
+use mbv_snapcast::{Coalesced, PendingRequest, RpcRequest, RpcRequests, SnapState, SnapcastSender};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -166,6 +166,7 @@ impl AudiobookshelfRuntime {
         self.generation == generation
     }
 }
+
 /// The concrete Snapcast runtime (change `add-snapcast-service`, design D3).
 /// Snapcast is unauthenticated, so `state` is never `NeedsAuthentication`.
 /// The worker starts only through setup or startup, so `sender` stays `None`
@@ -191,6 +192,11 @@ pub(in crate::app) struct SnapcastRuntime {
     pub(in crate::app) event_rx: mpsc::Receiver<(u64, mbv_snapcast::SnapcastEvent)>,
     pub(in crate::app) snap_state: Option<SnapState>,
     pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
+    /// The changes this client's in-flight requests ask for, by request id, so
+    /// the notification that reports one is the user's own change and flashes
+    /// no toast. An entry drops with its request's answer, or with the
+    /// connection that can no longer answer it.
+    pub(in crate::app) own_changes: std::collections::HashMap<u64, OwnChange>,
     /// The request-id counter every outbound request takes its id from. It
     /// never resets: the worker's handshake ids are its own and never cross
     /// the pending map, so a monotonic counter keeps every in-flight id
@@ -202,6 +208,42 @@ pub(in crate::app) struct SnapcastRuntime {
     /// its member Snapclients), at most one request in flight and one value
     /// pending per key.
     pub(in crate::app) sliders: Coalesced<(String, &'static str), i64>,
+}
+
+/// One change this client asked the Snapserver for, in flight: the
+/// notification that reports it is the user's own change, so it flashes no
+/// toast (spec `gui-snapcast-screen` *A change made elsewhere shows a toast*).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) enum OwnChange {
+    /// A group moved to a stream, from one `Group.SetStream`.
+    Stream { group_id: String, stream_id: String },
+    /// Snapclients moved into a group, from one `Group.SetClients`.
+    Move { client_ids: Vec<String> },
+}
+
+impl OwnChange {
+    /// The change `request` asks for, `None` for every request whose
+    /// notification has no toast to suppress.
+    fn of(request: &RpcRequest) -> Option<Self> {
+        let params = request.params()?;
+        match request.method() {
+            "Group.SetStream" => Some(Self::Stream {
+                group_id: params.get("id")?.as_str()?.to_owned(),
+                stream_id: params.get("stream_id")?.as_str()?.to_owned(),
+            }),
+            "Group.SetClients" => {
+                let client_ids: Vec<String> = params
+                    .get("clients")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
+                (!client_ids.is_empty()).then_some(Self::Move { client_ids })
+            }
+            _ => None,
+        }
+    }
 }
 
 impl SnapcastRuntime {
@@ -222,9 +264,51 @@ impl SnapcastRuntime {
             event_rx,
             snap_state: None,
             pending: std::collections::HashMap::new(),
+            own_changes: std::collections::HashMap::new(),
             rpc: RpcRequests::new(),
             sliders: Coalesced::new(),
         }
+    }
+
+    /// Record the change one outbound request asks for, so the notification
+    /// that reports it flashes no toast: the user made it in mbv.
+    pub(in crate::app) fn record_own_change(&mut self, request: &RpcRequest) {
+        if let Some(change) = OwnChange::of(request) {
+            self.own_changes.insert(request.id(), change);
+        }
+    }
+
+    /// Forget the own change the request `id` answers, whether the answer was a
+    /// result or an error.
+    pub(in crate::app) fn forget_own_change(&mut self, id: u64) {
+        self.own_changes.remove(&id);
+    }
+
+    /// Whether an in-flight request of this client asked for the stream change
+    /// the notification reports.
+    #[must_use]
+    pub(in crate::app) fn owns_stream_change(&self, group_id: &str, stream_id: &str) -> bool {
+        self.own_changes.values().any(|change| {
+            matches!(
+                change,
+                OwnChange::Stream {
+                    group_id: own_group,
+                    stream_id: own_stream,
+                } if own_group == group_id && own_stream == stream_id
+            )
+        })
+    }
+
+    /// Whether an in-flight request of this client moved the Snapclient the
+    /// membership notification reports.
+    #[must_use]
+    pub(in crate::app) fn owns_move(&self, client_id: &str) -> bool {
+        self.own_changes.values().any(|change| {
+            matches!(
+                change,
+                OwnChange::Move { client_ids } if client_ids.iter().any(|id| id == client_id)
+            )
+        })
     }
 
     /// Record the generation the worker started at and hand back the token
@@ -287,6 +371,7 @@ impl SnapcastRuntime {
         self.worker_generation = None;
         self.snap_state = None;
         self.pending.clear();
+        self.own_changes.clear();
         self.sliders = Coalesced::new();
         // Events the stopped worker already reported are stale the moment
         // the held state drops; drain them so a replacement never applies
@@ -310,6 +395,7 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("event_rx", &self.event_rx)
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
+            .field("own_changes", &self.own_changes.len())
             .field("worker_generation", &self.worker_generation)
             .field("worker_tag", &self.worker_tag)
             .field("rpc", &self.rpc)
