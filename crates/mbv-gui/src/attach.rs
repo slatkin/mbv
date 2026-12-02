@@ -2,12 +2,11 @@
 //! thread's pre-attach phase. It finds the Owner, starts one from the
 //! `mbv-owner` program when none runs, and attaches — and for every outcome
 //! that cannot attach immediately, it shows the window state that
-//! `startup::run_local_instance` gives the TUI Client. There is no `App`
-//! before the attach, so the campaign resolves the mismatch state's own keys
-//! and button presses itself; the window interprets nothing. The campaign
-//! ends when the attach succeeds, the user quits the mismatch state, or the
-//! window closes — the close arrives as a [`CoreInput::Close`], because the
-//! App's waker keeps the channel connected for the core thread's whole life.
+//! `startup::run_local_instance` gives the TUI Client, and it follows a
+//! shutting-down Owner up and parks the window on any dead end. The campaign
+//! ends when the attach succeeds or the window closes — the close arrives as
+//! a [`CoreInput::Close`], because the App's waker keeps the channel
+//! connected for the core thread's whole life.
 
 use std::cell::Cell;
 use std::io;
@@ -19,17 +18,12 @@ use mbv_client_core::{
     App, ClientCapabilities, ClientCapability, Config, OwnerStartOptions, OwnerState, attach_owner,
     exclusive_owner_refusal_text, find_owner, owner_program, start_owner,
 };
-use mbv_config::owner_lock_path;
-use mbv_daemon::{SignalOwnerError, signal_owner};
 use mbv_remote_player::RemotePlayerError;
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::theme::GuiTheme;
-use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
-use crate::bridge::layout::{AttachTargetId, RegionTarget};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
-use crate::core_thread::{CoreInput, QuitSink, SectionSink};
+use crate::core_thread::{CoreInput, SectionSink};
 use crate::gui_core::GuiPinCommand;
 use crate::sections::SentRevisions;
 
@@ -83,8 +77,6 @@ pub trait OwnerSteps {
     fn attach(&self, program: &Path) -> Result<App, RemotePlayerError>;
     /// One poll of a shutting-down Owner.
     fn wait_tick(&self) -> OwnerWait;
-    /// `signal_owner` on the owner lock path: the mismatch restart's stop.
-    fn signal(&self) -> Result<(), SignalOwnerError>;
     /// The refusal text for an Owner that holds the lock but accepts no
     /// connections (`refusal_text`).
     fn refusal_text(&self) -> String;
@@ -92,32 +84,20 @@ pub trait OwnerSteps {
 
 /// How the campaign ended without an `App` (design D9). The window's close
 /// arrives as a [`CoreInput::Close`]; a channel that ends without one means
-/// the same, and the mismatch Quit closes the window through the quit edge
-/// before the campaign ends.
+/// the same.
 #[derive(Debug)]
 pub enum CampaignEnd {
-    /// The user quit the mismatch state (key Q or the Quit button): the quit
-    /// edge closed the window.
-    Quit,
     /// The window closed: the close arrived as a [`CoreInput::Close`], or the
     /// channel ended.
     Closed,
 }
 
-/// The mismatch prompt's choice (design D9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PromptOutcome {
-    Restart,
-    Quit,
-}
-
 /// The campaign (design D9): the pre-attach states the window shows and the
 /// Owner steps that resolve them. It runs on the core thread until the attach
-/// succeeds, the user quits, or the window's channel disconnects.
+/// succeeds or the window's channel disconnects.
 pub struct AttachCampaign<'a> {
     rx: &'a Receiver<CoreInput>,
     sink: &'a SectionSink,
-    quit: &'a QuitSink,
     steps: &'a dyn OwnerSteps,
     /// The wait between the shutting-down Owner's polls. Production keeps
     /// `OWNER_WAIT_POLL`; the tests zero it, so a poll step never blocks.
@@ -134,19 +114,17 @@ pub struct AttachCampaign<'a> {
 }
 
 impl<'a> AttachCampaign<'a> {
-    /// A campaign over the window's channel, section sink, and quit edge, with
-    /// the Owner steps that resolve its states (design D9).
+    /// A campaign over the window's channel and section sink, with the Owner
+    /// steps that resolve its states (design D9).
     #[must_use]
     pub fn new(
         rx: &'a Receiver<CoreInput>,
         sink: &'a SectionSink,
-        quit: &'a QuitSink,
         steps: &'a dyn OwnerSteps,
     ) -> Self {
         Self {
             rx,
             sink,
-            quit,
             steps,
             poll_interval: OWNER_WAIT_POLL,
             sent: SentRevisions::default(),
@@ -192,7 +170,6 @@ impl<'a> AttachCampaign<'a> {
     pub fn run(&mut self) -> Result<App, CampaignEnd> {
         let program = owner_program();
         let mut state = self.initial_state()?;
-        let mut restart_requested = false;
         loop {
             match state {
                 OwnerState::Start => {
@@ -217,7 +194,7 @@ impl<'a> AttachCampaign<'a> {
             match self.steps.attach(&program) {
                 Ok(app) => return Ok(app),
                 Err(error) => {
-                    state = self.follow_up(&error, &mut restart_requested)?;
+                    state = self.follow_up(&error)?;
                 }
             }
         }
@@ -236,23 +213,12 @@ impl<'a> AttachCampaign<'a> {
 
     /// The response an attach error gets (design D9), the window form of
     /// `startup::run_local_instance`'s follow-up: wait for a shutting-down
-    /// Owner, prompt on the first mismatch (a mismatch after a requested
-    /// restart waits again, as the TUI's does), refuse a second exclusive
-    /// Client with the shared text, and park on anything else with the exact
-    /// attach-failed text. Returns the state the loop re-runs with.
-    fn follow_up(
-        &mut self,
-        error: &RemotePlayerError,
-        restart_requested: &mut bool,
-    ) -> Result<OwnerState, CampaignEnd> {
+    /// Owner, refuse a second exclusive Client with the shared text, and park
+    /// on anything else with the exact attach-failed text. Returns the state
+    /// the loop re-runs with.
+    fn follow_up(&mut self, error: &RemotePlayerError) -> Result<OwnerState, CampaignEnd> {
         if error.is_owner_shutting_down() {
             return self.wait_for_owner_exit();
-        }
-        if error.is_owner_mismatch() {
-            if *restart_requested {
-                return self.wait_for_owner_exit();
-            }
-            return self.mismatch_prompt(error, restart_requested);
         }
         if error.is_exclusive_owner() {
             return self.park(&GuiAttachState::ExclusiveRefusal(
@@ -315,84 +281,6 @@ impl<'a> AttachCampaign<'a> {
         }
     }
 
-    /// Shows the mismatch state and waits for the user's Restart or Quit —
-    /// key R and key Q, or a press on a button the window names (design D9).
-    /// Any other chord resolves to nothing: the window is not the TUI's
-    /// read-line prompt, where any other line quits.
-    fn mismatch_prompt(
-        &mut self,
-        error: &RemotePlayerError,
-        restart_requested: &mut bool,
-    ) -> Result<OwnerState, CampaignEnd> {
-        let mismatch = GuiAttachState::Mismatch(format!(
-            "{error}\nRestarting stops playback and closes any other mbv terminals."
-        ));
-        self.show(&mismatch);
-        loop {
-            match self.rx.recv() {
-                Ok(CoreInput::Sync) => self.send(&mismatch),
-                Ok(CoreInput::Key { key, .. }) => {
-                    if let Some(outcome) = mismatch_key(key) {
-                        return self.prompt_outcome(outcome, restart_requested);
-                    }
-                }
-                // The window's own pointer act names the button it painted
-                // (design D8), so the campaign resolves no point for it.
-                Ok(CoreInput::PointerAct(act)) => {
-                    if let Some(outcome) = mismatch_pointer_act(act) {
-                        return self.prompt_outcome(outcome, restart_requested);
-                    }
-                }
-                // No App exists before the attach, so no Library or Settings
-                // command can act; a wake serves the tick as it does after the
-                // attach. An art request answers `Missing` (design D7), so no
-                // responder is left open before the attach.
-                Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
-                Ok(CoreInput::Pin(command)) => self.note_pin(&command),
-                Ok(
-                    CoreInput::Layout(_)
-                    | CoreInput::Wake
-                    | CoreInput::PointerActivity
-                    | CoreInput::OutsidePress
-                    | CoreInput::Library(_)
-                    | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_)
-                    | CoreInput::Snapcast(_)
-                    | CoreInput::List(_)
-                    | CoreInput::Hero(_),
-                ) => {}
-                Ok(CoreInput::Close) | Err(RecvError) => {
-                    return Err(CampaignEnd::Closed);
-                }
-            }
-        }
-    }
-
-    /// Runs the prompt's choice (design D9): Restart signals the Owner on the
-    /// owner lock path, marks the restart requested, and waits for the Owner
-    /// to exit; Quit closes the window through the quit edge.
-    fn prompt_outcome(
-        &mut self,
-        outcome: PromptOutcome,
-        restart_requested: &mut bool,
-    ) -> Result<OwnerState, CampaignEnd> {
-        match outcome {
-            PromptOutcome::Restart => {
-                if let Err(signal_error) = self.steps.signal() {
-                    return self.park(&GuiAttachState::Failed(format!(
-                        "failed to stop Owner process: {signal_error}"
-                    )));
-                }
-                *restart_requested = true;
-                self.wait_for_owner_exit()
-            }
-            PromptOutcome::Quit => {
-                (self.quit)();
-                Err(CampaignEnd::Quit)
-            }
-        }
-    }
-
     /// Parks the window in a state that answers nothing (design D9): the run
     /// ends only when the window closes — the close arrives as a
     /// [`CoreInput::Close`], and a channel that ends without one means the
@@ -411,7 +299,7 @@ impl<'a> AttachCampaign<'a> {
                 Ok(CoreInput::Sync) => self.send(state),
                 // The pre-attach window has no App, so a Library or Settings
                 // command has nothing to apply: it is served and dropped as a
-                // key is. The dead end paints no buttons, so a layout report
+                // key is. The dead end paints no button, so a layout report
                 // carries no region the campaign resolves. An art request
                 // answers `Missing` (design D7), so no responder is left open.
                 Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
@@ -480,36 +368,6 @@ impl std::fmt::Debug for AttachCampaign<'_> {
             .field("poll_interval", &self.poll_interval)
             .field("sent", &self.sent)
             .finish_non_exhaustive()
-    }
-}
-
-/// The prompt choice a pointer act makes (design D8): the component named the
-/// Restart or Quit button it painted. A left press acts, the second press of a
-/// double-click pair included; a right press, a wheel, and a seek resolve to
-/// nothing.
-fn mismatch_pointer_act(act: GuiPointerAct) -> Option<PromptOutcome> {
-    if !matches!(
-        act.gesture,
-        GuiPointerGesture::Press | GuiPointerGesture::DoubleClick
-    ) {
-        return None;
-    }
-    match act.target {
-        RegionTarget::Attach(AttachTargetId::Restart) => Some(PromptOutcome::Restart),
-        RegionTarget::Attach(AttachTargetId::Quit) => Some(PromptOutcome::Quit),
-        _ => None,
-    }
-}
-
-/// The prompt choice a key chord makes (design D9): key R restarts and key Q
-/// quits, with no modifier beyond Shift held — the window form of the TUI
-/// prompt's `r`/`R` line. Any other chord resolves to nothing.
-fn mismatch_key(key: KeyEvent) -> Option<PromptOutcome> {
-    let plain = key.modifiers == KeyModifiers::NONE || key.modifiers == KeyModifiers::SHIFT;
-    match (key.code, plain) {
-        (Key::Char('r' | 'R'), true) => Some(PromptOutcome::Restart),
-        (Key::Char('q' | 'Q'), true) => Some(PromptOutcome::Quit),
-        _ => None,
     }
 }
 
@@ -588,11 +446,6 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
             Ok(OwnerState::Refuse) => OwnerWait::Refused,
             Err(error) => OwnerWait::Probe(error),
         }
-    }
-
-    fn signal(&self) -> Result<(), SignalOwnerError> {
-        let lock_path = owner_lock_path();
-        signal_owner(&lock_path).map(|_| ())
     }
 
     fn refusal_text(&self) -> String {

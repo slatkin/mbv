@@ -34,8 +34,8 @@ pub use owner_actions::{
 };
 
 use handshake::{
-    DAEMON_HANDSHAKE_HARD_BOUND, HandshakeRole, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT, PeerBuild,
-    SeedLineRead, perform_handshake_with_role, read_playback_output_seed,
+    DAEMON_HANDSHAKE_HARD_BOUND, HandshakeRole, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT, SeedLineRead,
+    perform_handshake_with_role, read_playback_output_seed,
 };
 
 fn apply_ctrl_event(
@@ -286,14 +286,9 @@ pub(crate) fn connect_endpoint(
     endpoint: &DaemonEndpoint,
     claims: &ClientHelloClaims,
 ) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
-    let peer_build = if matches!(endpoint, DaemonEndpoint::Local) {
-        PeerBuild::MustMatch
-    } else {
-        PeerBuild::Any
-    };
     let stream = endpoint.connect_stream()?;
     tracing::info!(name: "remote.daemon_connection.started", target: "remote", endpoint = %endpoint, "connecting to daemon endpoint");
-    connect_stream(stream, peer_build, claims)
+    connect_stream(stream, claims)
 }
 
 struct ReaderThreadState {
@@ -329,7 +324,6 @@ struct HandshakeOutcome {
 /// TCP-level connect, not these blocking reads (issue #191 fix #5).
 fn run_bounded_handshake(
     handshake_stream: SocketStream,
-    peer_build: PeerBuild,
     claims: ClientHelloClaims,
     seed_read_timeout: Duration,
 ) -> Result<HandshakeOutcome, crate::RemotePlayerError> {
@@ -340,7 +334,6 @@ fn run_bounded_handshake(
                     handshake_stream,
                     || Ok(mbv_config::load_or_create_control_credential()?),
                     HandshakeRole::Client,
-                    peer_build,
                     &claims,
                 )?;
             // An Owner that advertises `playback-output` cold-seeds a
@@ -376,22 +369,15 @@ fn run_bounded_handshake(
 
 fn connect_stream(
     stream: SocketStream,
-    peer_build: PeerBuild,
     claims: &ClientHelloClaims,
 ) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
-    connect_stream_with_seed_timeout(
-        stream,
-        peer_build,
-        claims,
-        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
-    )
+    connect_stream_with_seed_timeout(stream, claims, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT)
 }
 
 /// [`connect_stream`] with the seed-read deadline as a parameter, so a test
 /// can bound the wait it needs instead of waiting the production deadline.
 fn connect_stream_with_seed_timeout(
     stream: SocketStream,
-    peer_build: PeerBuild,
     claims: &ClientHelloClaims,
     seed_read_timeout: Duration,
 ) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
@@ -428,12 +414,7 @@ fn connect_stream_with_seed_timeout(
         ctrl_compatibility,
         owner_build,
         seed,
-    } = run_bounded_handshake(
-        stream.try_clone()?,
-        peer_build,
-        claims.clone(),
-        seed_read_timeout,
-    )?;
+    } = run_bounded_handshake(stream.try_clone()?, claims.clone(), seed_read_timeout)?;
     let SeedLineRead {
         event: playback_output_seed,
         consumed: replayed_bytes,
@@ -757,7 +738,6 @@ pub fn connect_stub_daemon_pair() -> Result<
     });
     let (player, rx) = connect_stream(
         SocketStream::Unix(client),
-        PeerBuild::Any,
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,

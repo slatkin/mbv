@@ -2355,16 +2355,6 @@ button[data-control] {
 	--dialog-button-ink: var(--canvas-destructive);
 }
 
-[data-dialog-button][data-dialog-tone='restart'] {
-	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-icon-ink: var(--mbv-accent);
-}
-
-[data-dialog-button][data-dialog-tone='quit'] {
-	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-icon-ink: var(--mbv-statusError);
-}
-
 [data-dialog-icon] {
 	display: flex;
 	flex: none;

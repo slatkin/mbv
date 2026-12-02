@@ -1,7 +1,5 @@
 use std::{backtrace::Backtrace, error::Error, fmt};
 
-use mbv_ctrl::BuildInfo;
-
 #[derive(Debug)]
 pub struct RemotePlayerError {
     kind: RemotePlayerErrorKind,
@@ -18,14 +16,8 @@ enum RemotePlayerErrorKind {
     RestartRequired,
     QueueOperation,
     Control,
-    ExclusiveOwner {
-        pid: u32,
-    },
+    ExclusiveOwner { pid: u32 },
     OwnerShuttingDown,
-    /// Boxed payload: three owned `String`s would push `RemotePlayerError`
-    /// past the `result_large_err` threshold. Holds the Owner's reported
-    /// identity for the refusal.
-    OwnerMismatch(Box<BuildInfo>),
 }
 
 impl RemotePlayerError {
@@ -73,15 +65,6 @@ impl RemotePlayerError {
         }
     }
 
-    pub(crate) fn owner_mismatch(owner: BuildInfo) -> Self {
-        Self {
-            kind: RemotePlayerErrorKind::OwnerMismatch(Box::new(owner)),
-            message: String::new(),
-            source: None,
-            backtrace: Backtrace::capture(),
-        }
-    }
-
     /// Test support: builds the shutting-down error for callers outside this
     /// crate (the GUI Client's attach-outcome tests), gated behind the `test`
     /// feature like the crate's other test seams.
@@ -98,16 +81,6 @@ impl RemotePlayerError {
     #[must_use]
     pub fn exclusive_owner_for_test(pid: u32) -> Self {
         Self::exclusive_owner(pid)
-    }
-
-    /// Test support: builds the mismatch error for callers outside this crate
-    /// (the `mbv` binary's startup-prompt tests and the GUI Client's attach
-    /// tests), gated behind the `test` feature like the crate's other test
-    /// seams.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn owner_mismatch_for_test(owner: BuildInfo) -> Self {
-        Self::owner_mismatch(owner)
     }
 
     fn new(kind: RemotePlayerErrorKind, message: impl Into<String>) -> Self {
@@ -134,14 +107,6 @@ impl RemotePlayerError {
     #[must_use]
     pub fn is_owner_shutting_down(&self) -> bool {
         matches!(&self.kind, RemotePlayerErrorKind::OwnerShuttingDown)
-    }
-
-    /// The error is a local Owner mismatch: the Owner's version or wire
-    /// identity differs from this binary's, so nothing identifying was sent
-    /// (invariant 15).
-    #[must_use]
-    pub fn is_owner_mismatch(&self) -> bool {
-        matches!(&self.kind, RemotePlayerErrorKind::OwnerMismatch(_))
     }
 
     /// The peer speaks a different ctrl protocol version: the handshake was
@@ -172,40 +137,8 @@ impl RemotePlayerError {
             RemotePlayerErrorKind::Control => "remote-player.control",
             RemotePlayerErrorKind::ExclusiveOwner { .. } => "remote-player.exclusive_owner",
             RemotePlayerErrorKind::OwnerShuttingDown => "remote-player.owner_shutting_down",
-            RemotePlayerErrorKind::OwnerMismatch(_) => "remote-player.owner_mismatch",
         }
     }
-}
-
-/// One side's identity as the mismatch text shows it: application version,
-/// build identity, and wire identity. An empty value (an Owner that predates
-/// a field) shows as `unknown`.
-fn describe_identity(build: &BuildInfo) -> String {
-    let or_unknown = |value: &str| {
-        if value.is_empty() {
-            "unknown".to_string()
-        } else {
-            value.to_string()
-        }
-    };
-    format!(
-        "version {} (build {}, wire {})",
-        or_unknown(&build.app_version),
-        or_unknown(&build.build_id),
-        or_unknown(&build.wire_id),
-    )
-}
-
-/// Canonical user-facing text for a local Owner mismatch: the Owner's and
-/// this Client's identities, then how to proceed. The startup prompt and
-/// every path that only prints the error render this one text, so the
-/// guidance cannot drift between them.
-fn owner_mismatch_message(owner: &BuildInfo) -> String {
-    format!(
-        "Owner process is running {}, but this terminal is {}; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process, then relaunch mbv",
-        describe_identity(owner),
-        describe_identity(&BuildInfo::current()),
-    )
 }
 
 impl fmt::Display for RemotePlayerError {
@@ -213,9 +146,6 @@ impl fmt::Display for RemotePlayerError {
         match &self.kind {
             RemotePlayerErrorKind::ExclusiveOwner { pid } => {
                 write!(f, "local owner process {pid} already has a client")
-            }
-            RemotePlayerErrorKind::OwnerMismatch(owner) => {
-                f.write_str(&owner_mismatch_message(owner))
             }
             _ => f.write_str(&self.message),
         }

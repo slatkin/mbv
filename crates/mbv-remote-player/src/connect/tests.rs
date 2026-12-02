@@ -104,7 +104,6 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
     });
     let (remote, events) = connect_stream(
         SocketStream::Unix(client),
-        PeerBuild::Any,
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
@@ -490,7 +489,6 @@ fn connect_with_advertised_hello(
     });
     let (player, event_rx) = connect_stream(
         SocketStream::Unix(client),
-        PeerBuild::Any,
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
@@ -652,7 +650,6 @@ fn a_late_partial_seed_line_is_never_consumed() {
     // that write by orders of magnitude.
     let (player, event_rx) = connect_stream_with_seed_timeout(
         SocketStream::Unix(client),
-        PeerBuild::Any,
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
@@ -689,5 +686,4 @@ fn a_late_partial_seed_line_is_never_consumed() {
 
 mod daemon_endpoint;
 mod hello;
-mod owner_gate;
 mod queue;

@@ -17,21 +17,6 @@ use mbv_net::stream::SocketStream;
 // tighter than `EmbyClient::AUTHENTICATE_HARD_BOUND`.
 pub(super) const DAEMON_HANDSHAKE_HARD_BOUND: Duration = Duration::from_secs(5);
 
-/// Whether the handshake must reject an Owner of a different version or wire.
-///
-/// The local Owner process is the same binary as this Client, so a differing
-/// application version or wire identity means a stale process or an Owner
-/// whose ctrl messages this Client cannot read. The build identity never
-/// refuses (invariant 15). Every handshake to `control_socket_path()`
-/// compares — the Client attach and both restricted roles — while explicit
-/// `unix://`/`tcp://` endpoints and the packaged `mbvd` are independent
-/// builds and never compare.
-#[derive(Clone, Copy)]
-pub(super) enum PeerBuild {
-    Any,
-    MustMatch,
-}
-
 /// Which non-Client role a handshake plays, mirroring the daemon's
 /// `CtrlConnectionRole` (`mbv-daemon/src/ctrl.rs`): a Client connects as a
 /// full control peer; the two restricted roles each allow only their own
@@ -44,10 +29,10 @@ pub(super) enum HandshakeRole {
     OwnerAction,
 }
 
-/// Test-only entry point to the handshake, on `stream`, with
-/// [`PeerBuild::Any`]. Production goes through `connect_endpoint`, which
-/// runs [`perform_handshake_with_role`] on a worker thread bounded by
-/// `DAEMON_HANDSHAKE_HARD_BOUND` (issue #191 fix #5).
+/// Test-only entry point to the handshake, on `stream`. Production goes
+/// through `connect_endpoint`, which runs [`perform_handshake_with_role`]
+/// on a worker thread bounded by `DAEMON_HANDSHAKE_HARD_BOUND` (issue #191
+/// fix #5).
 #[cfg(test)]
 pub(super) fn perform_handshake<F>(
     stream: SocketStream,
@@ -60,7 +45,6 @@ where
         stream,
         load_control_token,
         HandshakeRole::Client,
-        PeerBuild::Any,
         &crate::ClientHelloClaims::default(),
     )
 }
@@ -76,10 +60,6 @@ where
         stream,
         load_control_token,
         HandshakeRole::ServiceSetupAdmin,
-        // Local-socket only, so the same build gate the Client attach runs
-        // applies: no Control credential reaches a stale Owner (invariant
-        // 15).
-        PeerBuild::MustMatch,
         &crate::ClientHelloClaims::default(),
     )
 }
@@ -105,7 +85,6 @@ pub(super) fn perform_handshake_with_role<F>(
     stream: SocketStream,
     load_control_token: F,
     role: HandshakeRole,
-    peer_build: PeerBuild,
     claims: &crate::ClientHelloClaims,
 ) -> Result<Handshaken, crate::RemotePlayerError>
 where
@@ -115,7 +94,7 @@ where
     let ServerHello {
         compatibility: ctrl_compatibility,
         owner_build,
-    } = read_server_hello(&mut reader, peer_build)?;
+    } = read_server_hello(&mut reader)?;
     send_client_hello(
         &mut reader,
         &ctrl_compatibility,
@@ -130,7 +109,6 @@ where
 
 pub(super) fn read_server_hello(
     reader: &mut BufReader<SocketStream>,
-    peer_build: PeerBuild,
 ) -> Result<ServerHello, crate::RemotePlayerError> {
     let mut first_line = String::new();
     reader.read_line(&mut first_line).map_err(|e| {
@@ -149,23 +127,10 @@ pub(super) fn read_server_hello(
             "daemon did not send protocol hello",
         ));
     };
-    // A local Owner is the same binary as this Client, so a differing
-    // application version or wire identity means the user is attached to a
-    // stale process or to an Owner whose ctrl messages this Client cannot
-    // read (issue #949 item 3, wire-identity change). The build identity is
-    // not compared: it changes with every commit and dirty build. An Owner
-    // that predates the wire-identity field sends an empty `wire_id`, which
-    // never equals this binary's non-empty identity, so it is refused the
-    // same way. Refuse here, before `validate_peer` and therefore before
-    // `send_client_hello`, so no control credential leaves this terminal
-    // (invariant 15). Both sides read the workspace version
-    // (`version.workspace = true`), so the version compares like with like.
+    // The Owner's identity is a reported fact, never a refusal: `validate_peer`
+    // checks the protocol version and the required capabilities, and that check
+    // is the whole wire contract.
     let owner_build = info.build_info();
-    if matches!(peer_build, PeerBuild::MustMatch)
-        && BuildInfo::current().differs_for_gate(&owner_build)
-    {
-        return Err(crate::RemotePlayerError::owner_mismatch(owner_build));
-    }
     info.validate_peer()?;
     let mut compatibility = info.compatibility()?;
     compatibility.supports_lifecycle_shutdown = info.supports_lifecycle_shutdown();

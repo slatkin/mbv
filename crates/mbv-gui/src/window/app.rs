@@ -584,9 +584,8 @@ pub fn App() -> Element {
                 ToastStack {}
             } else {
                 // The pre-attach states (design D9): the wait before the
-                // first batch, the Owner attach outcomes, and the mismatch
-                // prompt. The attach screen reads the `attach` section
-                // itself.
+                // first batch and the Owner attach outcomes. The attach screen
+                // reads the `attach` section itself.
                 AttachScreen {}
             }
         }

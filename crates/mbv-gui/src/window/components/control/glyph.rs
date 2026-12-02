@@ -22,8 +22,8 @@ use crate::window::icons::{
     ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
     Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
-    Plus, RefreshCcw, RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings,
-    Shuffle, SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
+    Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
+    SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -70,8 +70,6 @@ pub enum ControlGlyph {
     SaveOn,
     /// A saved playlist's unsaved-changes mark.
     SaveOff,
-    /// The attach screen's Restart control.
-    Restart,
     /// The tree's Expand all.
     ExpandAll,
     /// The tree's Collapse all.
@@ -132,7 +130,6 @@ impl ControlGlyph {
             Self::RefreshTargets => {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
-            Self::Restart => rsx! { RotateCcw { size, stroke_width: stroke, class } },
             Self::ExpandAll => rsx! { ChevronsUpDown { size, stroke_width: stroke, class } },
             Self::CollapseAll => rsx! { ChevronsDownUp { size, stroke_width: stroke, class } },
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },

@@ -37,10 +37,9 @@ fn missing_program(name: &str) -> String {
 
 /// A sibling Client program the Owner holds from start (design D9).
 ///
-/// A Client attaches only to an Owner of the same build, so a launch must
-/// start the build the Owner itself runs, not whatever the installed path
-/// names after a package upgrade. The open file is held for the Owner's
-/// lifetime: the descriptor names the inode that was there at start.
+/// A launch must start the build the Owner itself runs, not whatever the
+/// installed path names after a package upgrade. The open file is held for the
+/// Owner's lifetime: the descriptor names the inode that was there at start.
 struct HeldProgram {
     /// The open file, `O_CLOEXEC` as `File::open` gives it. It must outlive
     /// the Owner, because [`HeldProgram::launch`] names its descriptor.

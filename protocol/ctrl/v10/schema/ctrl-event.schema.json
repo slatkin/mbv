@@ -208,7 +208,7 @@
         },
         "build_id": {
           "default": "",
-          "description": "Build identity of the sending binary (design D3): the git short SHA\nplus `-dirty` when the tree was dirty at build time. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty\nvalue and is ignored by `PeerBuild::Any` handshakes.",
+          "description": "Build identity of the sending binary (design D3): the git short SHA\nplus `-dirty` when the tree was dirty at build time. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty\nvalue, which no handshake refuses.",
           "type": "string"
         },
         "capabilities": {
@@ -240,7 +240,7 @@
         },
         "wire_id": {
           "default": "",
-          "description": "Wire identity of the sending binary (`ctrl-protocol` delta, design D1):\na digest of the command, event, and hello wire shapes. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty value,\nwhich the local Owner gate refuses.",
+          "description": "Wire identity of the sending binary (`ctrl-protocol` delta, design D1):\na digest of the command, event, and hello wire shapes. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty value.",
           "type": "string"
         }
       },

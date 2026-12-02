@@ -21,8 +21,7 @@ pub mod theme;
 
 /// Why the window has no slice yet (design D9): one variant per Owner attach
 /// outcome, with the text `startup::run_local_instance` gives the TUI Client.
-/// The mismatch state's window paints Restart and Quit buttons and answers
-/// key R and key Q; every other state answers nothing.
+/// Every state answers nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiAttachState {
     /// The Owner holds the lock but does not accept connections
@@ -33,9 +32,6 @@ pub enum GuiAttachState {
     /// An Owner is shutting down; the window waits while the core thread
     /// polls for its exit, then starts an Owner and attaches.
     Waiting,
-    /// A build mismatch. The text names the mismatch and the restart's cost;
-    /// the window paints the Restart and Quit buttons.
-    Mismatch(String),
     /// The attach failed with no recovery path; the text says why.
     Failed(String),
 }

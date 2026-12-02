@@ -127,8 +127,7 @@ impl<'a> QueueLeaf<'a> {
             // the core's own route_pointer arm, never through a surface
             // leaf.
             | RegionTarget::Confirm(_)
-            | RegionTarget::DaemonLost(_)
-            | RegionTarget::Attach(_) => None,
+            | RegionTarget::DaemonLost(_) => None,
         }
     }
 }

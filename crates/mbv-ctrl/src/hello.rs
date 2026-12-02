@@ -21,13 +21,12 @@ pub struct CtrlHello {
     /// Build identity of the sending binary (design D3): the git short SHA
     /// plus `-dirty` when the tree was dirty at build time. `#[serde(default)]`
     /// keeps the field additive: a peer that predates it decodes an empty
-    /// value and is ignored by `PeerBuild::Any` handshakes.
+    /// value, which no handshake refuses.
     #[serde(default)]
     pub build_id: String,
     /// Wire identity of the sending binary (`ctrl-protocol` delta, design D1):
     /// a digest of the command, event, and hello wire shapes. `#[serde(default)]`
-    /// keeps the field additive: a peer that predates it decodes an empty value,
-    /// which the local Owner gate refuses.
+    /// keeps the field additive: a peer that predates it decodes an empty value.
     #[serde(default)]
     pub wire_id: String,
     pub capabilities: Vec<String>,

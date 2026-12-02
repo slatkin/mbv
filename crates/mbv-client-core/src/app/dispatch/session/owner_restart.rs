@@ -1,20 +1,15 @@
-//! The pure half of the Owner build-mismatch handling (issue #559): what an
-//! attach refusal means for a Client whose Owner was built from a different
-//! version.
+//! The pure half of the Owner attach-refusal handling: what an attach
+//! refusal means for a Client.
 //!
-//! The terminal prompt that calls this lives with the TUI Client's startup
-//! (`crate::owner_restart`). [`follow_up`] is pure over
-//! `(error, restart_requested)` so the "do not prompt again while the old
-//! Owner winds down" rule is unit-testable without `process::exit`
-//! (design D6).
+//! The wait for a shutting-down Owner lives with each Client's own run loop.
+//! [`follow_up`] is pure over the error so the mapping is unit-testable
+//! without `process::exit` (design D6).
 
 use mbv_remote_player::RemotePlayerError;
 
 /// What a Client does about an attach refusal.
 #[derive(Debug, PartialEq, Eq)]
 pub enum FollowUp {
-    /// Ask the user, then restart the Owner or quit.
-    Prompt,
     /// The old Owner is shutting down. Wait for it to exit, then attach.
     WaitForOwnerExit,
     /// Another Client already holds the Owner. Refuse.
@@ -23,16 +18,9 @@ pub enum FollowUp {
     Other,
 }
 
-pub fn follow_up(error: &RemotePlayerError, restart_requested: bool) -> FollowUp {
+pub fn follow_up(error: &RemotePlayerError) -> FollowUp {
     if error.is_owner_shutting_down() {
         return FollowUp::WaitForOwnerExit;
-    }
-    if error.is_owner_mismatch() {
-        return if restart_requested {
-            FollowUp::WaitForOwnerExit
-        } else {
-            FollowUp::Prompt
-        };
     }
     if error.is_exclusive_owner() {
         return FollowUp::RefuseSecondTerminal;
