@@ -5,7 +5,11 @@
 //! launcher, signal handling, and stderr reading live outside it; the
 //! [`Launcher`] seam is what tests replace.
 
+mod process;
+
 use std::io;
+
+pub use process::ProcessHandle;
 
 /// The host id mbv's snapclient reports to the Snapserver: `mbv-<hostname>`,
 /// with the hostname read from `/proc/sys/kernel/hostname`.
@@ -185,6 +189,23 @@ impl<L: Launcher> Supervisor<L> {
     #[must_use]
     pub fn gave_up(&self) -> bool {
         self.status.gave_up
+    }
+
+    /// True when the current play-here setting is on. The process layer
+    /// reads it to interpose the restart backoff.
+    #[must_use]
+    pub(crate) fn play_here_on(&self) -> bool {
+        self.setting.on
+    }
+
+    /// The launcher, for the process layer's child bookkeeping.
+    pub(crate) fn launcher(&self) -> &L {
+        &self.launcher
+    }
+
+    /// The launcher, mutable, for the process layer's stop and retire.
+    pub(crate) fn launcher_mut(&mut self) -> &mut L {
+        &mut self.launcher
     }
 
     fn act(&mut self, trigger: Trigger) {
