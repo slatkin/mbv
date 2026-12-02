@@ -58,6 +58,8 @@ enum EventShape {
     ShutdownRejected,
     ServiceSetupApplied,
     ServiceSetupRejected(SetupRejection),
+    SnapclientSetupApplied,
+    SnapclientSetupRejected(SnapRejection),
     OwnerActionAccepted,
     OwnerActionRefused,
     UnifiedQueueState,
@@ -92,6 +94,9 @@ impl EventShape {
                 EventShape::ServiceSetupRejected(_) => {
                     shapes.extend(SetupRejection::iter().map(EventShape::ServiceSetupRejected));
                 }
+                EventShape::SnapclientSetupRejected(_) => {
+                    shapes.extend(SnapRejection::iter().map(EventShape::SnapclientSetupRejected));
+                }
                 EventShape::QueueOpResult(_) => {
                     shapes.extend(QueueOutcome::iter().map(EventShape::QueueOpResult));
                 }
@@ -105,6 +110,7 @@ impl EventShape {
                 | EventShape::ShutdownAccepted
                 | EventShape::ShutdownRejected
                 | EventShape::ServiceSetupApplied
+                | EventShape::SnapclientSetupApplied
                 | EventShape::OwnerActionAccepted
                 | EventShape::OwnerActionRefused
                 | EventShape::UnifiedQueueState
@@ -135,6 +141,10 @@ impl EventShape {
             EventShape::ServiceSetupApplied => "ServiceSetupApplied".into(),
             EventShape::ServiceSetupRejected(reason) => {
                 format!("ServiceSetupRejected.{}", reason.name())
+            }
+            EventShape::SnapclientSetupApplied => "SnapclientSetupApplied".into(),
+            EventShape::SnapclientSetupRejected(reason) => {
+                format!("SnapclientSetupRejected.{}", reason.name())
             }
             EventShape::OwnerActionAccepted => "OwnerActionAccepted".into(),
             EventShape::OwnerActionRefused => "OwnerActionRefused".into(),
@@ -178,6 +188,13 @@ impl EventShape {
             },
             EventShape::ServiceSetupRejected(reason) => CtrlEvent::ServiceSetupRejected {
                 kind: ServiceKind::Audiobookshelf,
+                revision: REVISION,
+                reason: reason.build(),
+            },
+            EventShape::SnapclientSetupApplied => {
+                CtrlEvent::SnapclientSetupApplied { revision: REVISION }
+            }
+            EventShape::SnapclientSetupRejected(reason) => CtrlEvent::SnapclientSetupRejected {
                 revision: REVISION,
                 reason: reason.build(),
             },
@@ -230,6 +247,10 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::ServiceSetupApplied { .. } => EventShape::ServiceSetupApplied,
         CtrlEvent::ServiceSetupRejected { reason, .. } => {
             EventShape::ServiceSetupRejected(setup_rejection_of(*reason))
+        }
+        CtrlEvent::SnapclientSetupApplied { .. } => EventShape::SnapclientSetupApplied,
+        CtrlEvent::SnapclientSetupRejected { reason, .. } => {
+            EventShape::SnapclientSetupRejected(snap_rejection_of(*reason))
         }
         CtrlEvent::OwnerActionAccepted => EventShape::OwnerActionAccepted,
         CtrlEvent::OwnerActionRefused { .. } => EventShape::OwnerActionRefused,
@@ -422,6 +443,46 @@ fn setup_rejection_of(reason: ServiceSetupRejection) -> SetupRejection {
         ServiceSetupRejection::RevisionMismatch => SetupRejection::RevisionMismatch,
         ServiceSetupRejection::StorageUnavailable => SetupRejection::StorageUnavailable,
         ServiceSetupRejection::TransitionRejected => SetupRejection::TransitionRejected,
+    }
+}
+
+/// One `SnapclientSetupRejection`. Every rejection gets a
+/// `SnapclientSetupRejected.<reason>` fixture row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, strum::EnumIter)]
+enum SnapRejection {
+    #[default]
+    RevisionMismatch,
+    ProgramMissing,
+    Unsupported,
+}
+
+impl SnapRejection {
+    /// Exhaustive: a new `SnapclientSetupRejection` variant fails this build
+    /// until its arm and fixture row exist.
+    fn name(self) -> &'static str {
+        match self {
+            SnapRejection::RevisionMismatch => "RevisionMismatch",
+            SnapRejection::ProgramMissing => "ProgramMissing",
+            SnapRejection::Unsupported => "Unsupported",
+        }
+    }
+
+    fn build(self) -> SnapclientSetupRejection {
+        match self {
+            SnapRejection::RevisionMismatch => SnapclientSetupRejection::RevisionMismatch,
+            SnapRejection::ProgramMissing => SnapclientSetupRejection::ProgramMissing,
+            SnapRejection::Unsupported => SnapclientSetupRejection::Unsupported,
+        }
+    }
+}
+
+/// Exhaustive rejection match over `SnapclientSetupRejection` with NO
+/// wildcard arm.
+fn snap_rejection_of(reason: SnapclientSetupRejection) -> SnapRejection {
+    match reason {
+        SnapclientSetupRejection::RevisionMismatch => SnapRejection::RevisionMismatch,
+        SnapclientSetupRejection::ProgramMissing => SnapRejection::ProgramMissing,
+        SnapclientSetupRejection::Unsupported => SnapRejection::Unsupported,
     }
 }
 

@@ -40,6 +40,18 @@ pub enum CtrlEvent {
         revision: u64,
         reason: ServiceSetupRejection,
     },
+    /// The Stay-alive owner reread the committed Snapclient setup. Requires
+    /// the `snapclient-host` capability; additive — no protocol-version bump.
+    #[serde(rename = "SnapclientSetupApplied")]
+    SnapclientSetupApplied {
+        revision: u64,
+    },
+    /// The Stay-alive owner refused or failed the Snapclient setup reread.
+    #[serde(rename = "SnapclientSetupRejected")]
+    SnapclientSetupRejected {
+        revision: u64,
+        reason: SnapclientSetupRejection,
+    },
 
     /// The Owner accepted an Owner action (`CtrlCmd::RunOwnerAction`).
     #[serde(rename = "OwnerActionAccepted")]
@@ -189,6 +201,21 @@ pub enum ServiceSetupRejection {
     RevisionMismatch,
     StorageUnavailable,
     TransitionRejected,
+}
+
+/// Why the owner refused or failed a Snapclient setup reread. Every wire tag
+/// is pinned with `serde(rename)` so a Rust-side rename cannot move the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub enum SnapclientSetupRejection {
+    /// The carried revision is not the committed setup's revision.
+    #[serde(rename = "RevisionMismatch")]
+    RevisionMismatch,
+    /// The `snapclient` program is not installed on the owner host.
+    #[serde(rename = "ProgramMissing")]
+    ProgramMissing,
+    /// The owner does not host a Snapclient output.
+    #[serde(rename = "Unsupported")]
+    Unsupported,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

@@ -32,6 +32,14 @@ pub enum CtrlCmd {
         revision: u64,
     },
 
+    /// Reread the committed owner-local Snapclient setup. Only the Stay-alive
+    /// owner accepts this command; setup values never cross ctrl. Requires
+    /// the `snapclient-host` capability; additive — no protocol-version bump.
+    #[serde(rename = "ApplySnapclientSetup")]
+    ApplySnapclientSetup {
+        revision: u64,
+    },
+
     /// Run one Owner action. Only `owner-action` connections may send this;
     /// the Owner replies `OwnerActionAccepted` or `OwnerActionRefused`.
     #[serde(rename = "RunOwnerAction")]
@@ -250,6 +258,9 @@ pub enum OwnerGateRejection {
     /// The `NamedQueue*` commands: named queues are a local-Owner feature, so
     /// a packaged daemon refuses all of them with one reason.
     NamedQueues,
+    /// The Snapclient host is a local-Owner feature, so a packaged daemon
+    /// refuses `ApplySnapclientSetup`.
+    SnapclientSetup,
 }
 
 /// Owner-role gate for a ctrl command: whether acceptance depends on the
@@ -283,6 +294,9 @@ impl CtrlCmd {
             | CtrlCmd::NamedQueuePlay { .. }
             | CtrlCmd::NamedQueueShow { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::NamedQueues)
+            }
+            CtrlCmd::ApplySnapclientSetup { .. } => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::SnapclientSetup)
             }
             CtrlCmd::Hello(_)
             | CtrlCmd::PlayerCmd(_)
@@ -336,6 +350,7 @@ impl CtrlCmd {
             | CtrlCmd::PlaybackIntent(_)
             | CtrlCmd::RequestShutdown
             | CtrlCmd::ApplyServiceSetup { .. }
+            | CtrlCmd::ApplySnapclientSetup { .. }
             | CtrlCmd::RunOwnerAction(_)
             | CtrlCmd::UnifiedQueuePlaySlot { .. }
             | CtrlCmd::UnifiedAdoptQueue { .. }

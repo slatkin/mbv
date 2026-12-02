@@ -83,6 +83,13 @@ fn apply_ctrl_event(
         CtrlEvent::ServiceSetupApplied { .. } | CtrlEvent::ServiceSetupRejected { .. } => {
             log_ignored_service_setup_event();
         }
+        // Snapclient-setup answers travel on a Client connection but this
+        // read loop keeps no snapclient-setup state, so the event is a
+        // documented no-op here (add-snapcast-service task 4.1; a later
+        // dispatch wires the real handling).
+        CtrlEvent::SnapclientSetupApplied { .. } | CtrlEvent::SnapclientSetupRejected { .. } => {
+            log_ignored_snapclient_setup_event();
+        }
         // Owner-action replies travel only on a dedicated owner-action
         // connection's reply path (tray-pin-swap task 4.5), never on a
         // Client connection.
@@ -143,6 +150,10 @@ fn log_ignored_owner_action_reply() {
 
 fn log_ignored_service_setup_event() {
     tracing::debug!(name: "remote.service_reconciliation_event.ignored", target: "remote", "ignoring owner-service reconciliation event");
+}
+
+fn log_ignored_snapclient_setup_event() {
+    tracing::debug!(name: "remote.snapclient_setup_event.ignored", target: "remote", "ignoring snapclient-setup answer event");
 }
 
 fn apply_status_only(s: PlayerStatus, status: &Arc<Mutex<PlayerStatus>>) {

@@ -1947,6 +1947,26 @@
       ],
       "type": "object"
     },
+    "SnapclientSetupRejection": {
+      "description": "Why the owner refused or failed a Snapclient setup reread. Every wire tag\nis pinned with `serde(rename)` so a Rust-side rename cannot move the wire.",
+      "oneOf": [
+        {
+          "const": "RevisionMismatch",
+          "description": "The carried revision is not the committed setup's revision.",
+          "type": "string"
+        },
+        {
+          "const": "ProgramMissing",
+          "description": "The `snapclient` program is not installed on the owner host.",
+          "type": "string"
+        },
+        {
+          "const": "Unsupported",
+          "description": "The owner does not host a Snapclient output.",
+          "type": "string"
+        }
+      ]
+    },
     "TransitionSummary": {
       "description": "Summary of a pending playback transition carried in the owner snapshot.\nKept independent of internal queue types — the target slot is a raw u64,\nmatching `UnifiedQueueSlot::slot_id`.",
       "properties": {
@@ -2276,6 +2296,56 @@
       },
       "required": [
         "ServiceSetupRejected"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Stay-alive owner reread the committed Snapclient setup. Requires\nthe `snapclient-host` capability; additive — no protocol-version bump.",
+      "properties": {
+        "SnapclientSetupApplied": {
+          "properties": {
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupApplied"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Stay-alive owner refused or failed the Snapclient setup reread.",
+      "properties": {
+        "SnapclientSetupRejected": {
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SnapclientSetupRejection"
+            },
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupRejected"
       ],
       "type": "object"
     },

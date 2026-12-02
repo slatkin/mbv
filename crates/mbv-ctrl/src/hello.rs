@@ -5,8 +5,8 @@ use super::{
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
     CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
+    CTRL_CAP_STATUS_ONLY, CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -251,6 +251,15 @@ impl CtrlHello {
             .any(|cap| cap == CTRL_CAP_QUEUE_SHUFFLE)
     }
 
+    /// Add the `snapclient-host` capability to the Hello of a peer that hosts
+    /// a Snapclient output. `current()` never advertises it; the Stay-alive
+    /// owner adds it when it can host one.
+    #[must_use]
+    pub fn with_snapclient_host(mut self) -> Self {
+        self.capabilities.push(CTRL_CAP_SNAPCLIENT_HOST.to_string());
+        self
+    }
+
     /// The peer honors the optional `start_position_secs` field on
     /// `CtrlCmd::UnifiedQueueReplace` (queue-handoff-and-take design D4).
     #[must_use]
@@ -300,6 +309,15 @@ impl CtrlHello {
         self.capabilities
             .iter()
             .any(|cap| cap == CTRL_CAP_PINNED_WINDOW)
+    }
+
+    /// The peer hosts a Snapclient output and serves
+    /// `CtrlCmd::ApplySnapclientSetup`.
+    #[must_use]
+    pub fn supports_snapclient_host(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == CTRL_CAP_SNAPCLIENT_HOST)
     }
 
     pub fn validate_control_credential(&self, expected: &str) -> Result<(), CtrlError> {

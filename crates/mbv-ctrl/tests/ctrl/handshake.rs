@@ -350,3 +350,17 @@ fn audiobookshelf_queue_item_wire_fields_exact() {
          adding any credential, session id, or resolved url will break this guard"
     );
 }
+
+// add-snapcast-service task 4.1: the snapclient-host capability is additive,
+// so a hello that lists it reads true and one that does not reads false —
+// the Client must not send `ApplySnapclientSetup` to that peer. Only the
+// Stay-alive owner advertises it, through `with_snapclient_host`.
+#[test]
+fn supports_snapclient_host_follows_the_capability() {
+    let advertised = CtrlHello::current().with_snapclient_host();
+    assert!(advertised.supports_snapclient_host());
+
+    let absent = CtrlHello::current();
+    assert!(!absent.supports_snapclient_host());
+    absent.validate_peer().unwrap();
+}

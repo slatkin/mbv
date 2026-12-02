@@ -197,6 +197,10 @@ fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &Reje
             ctx,
             "named queues are supported only by the Stay-alive owner",
         ),
+        mbv_ctrl::OwnerGateRejection::SnapclientSetup => reject_command(
+            ctx,
+            "the Snapclient host is supported only by the Stay-alive owner",
+        ),
     }
 }
 
@@ -429,7 +433,11 @@ fn dispatch_ctrl_command(
         // path. `ReportPinnedWindow` is recorded by the event loop before
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
-        CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
+        // `ApplySnapclientSetup` is a documented no-op until a later dispatch
+        // wires the Snapclient setup reread (add-snapcast-service task 4.1).
+        CtrlCmd::ApplyServiceSetup { .. }
+        | CtrlCmd::ReportPinnedWindow { .. }
+        | CtrlCmd::ApplySnapclientSetup { .. } => {}
         // The commands the event loop consumes before this dispatcher: the
         // owner-action handler takes `RunOwnerAction` (task 3.5),
         // and the Cast connector lives on the loop for the two output-prompt

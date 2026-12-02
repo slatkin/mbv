@@ -1380,6 +1380,29 @@
     },
     {
       "additionalProperties": false,
+      "description": "Reread the committed owner-local Snapclient setup. Only the Stay-alive\nowner accepts this command; setup values never cross ctrl. Requires\nthe `snapclient-host` capability; additive — no protocol-version bump.",
+      "properties": {
+        "ApplySnapclientSetup": {
+          "properties": {
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "ApplySnapclientSetup"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Run one Owner action. Only `owner-action` connections may send this;\nthe Owner replies `OwnerActionAccepted` or `OwnerActionRefused`.",
       "properties": {
         "RunOwnerAction": {
