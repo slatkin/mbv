@@ -61,6 +61,9 @@ pub enum GuiSnapcastCommand {
     /// Open the Settings screen at Services: the Not-configured screen's setup
     /// action.
     OpenSetup,
+    /// Save the play-here preference: the header's Play here toggle, which the
+    /// local Owner process applies at once.
+    PlayHere { on: bool },
 }
 
 impl GuiCore {

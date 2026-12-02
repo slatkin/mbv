@@ -34,6 +34,9 @@ pub struct GuiSnapcastFrame {
     pub streams: Vec<GuiSnapcastStreamFrame>,
     /// The Offline section after the groups.
     pub offline: GuiSnapcastOfflineFrame,
+    /// Whether the local Owner process runs a Snapclient for this machine: the
+    /// screen header's Play here toggle paints this fact and flips it.
+    pub play_here: bool,
     /// This machine's Snapclient while play-here is on: its row is marked in
     /// the groups or in the Offline section, and the screen shows that it is
     /// not connected when the server lists none.

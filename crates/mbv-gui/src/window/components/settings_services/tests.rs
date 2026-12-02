@@ -21,8 +21,8 @@ use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSettingsCommand;
 use crate::window::channel::CoreLink;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk,
-    SettingsRowSlot, SettingsRowSwitch, SettingsWellBlock, SettingsWellField,
+    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
+    SettingsWellField, SettingsWellValue,
 };
 use crate::window::settings::entries::settings_entries;
 use crate::window::settings::state::SettingsState;
@@ -153,44 +153,50 @@ fn badge(data: &SettingsCardData) -> String {
 
 /// The play-here switch the card paints, `None` while Snapcast is Not
 /// configured.
-fn play_here(data: &SettingsCardData) -> Option<&SettingsRowSwitch> {
-    data.body.iter().find_map(|block| match block {
-        SettingsCardBlock::Row(row) => row.trailing.iter().find_map(|slot| match slot {
-            SettingsRowSlot::Switch(switch) => Some(switch),
+fn values(data: &SettingsCardData) -> Vec<&SettingsWellValue> {
+    well_blocks(data)
+        .into_iter()
+        .filter_map(|block| match block {
+            SettingsWellBlock::Value(value) => Some(value),
             _ => None,
-        }),
-        _ => None,
-    })
+        })
+        .collect()
 }
 
-/// The line the card paints at `ink`.
-fn notice(data: &SettingsCardData, ink: SettingsInk) -> Option<String> {
-    data.body.iter().find_map(|block| match block {
-        SettingsCardBlock::Notice(notice) if notice.ink == ink => Some(notice.text.clone()),
-        _ => None,
-    })
+/// Every block of the card's wells, a field grid's own blocks included.
+fn well_blocks(data: &SettingsCardData) -> Vec<&SettingsWellBlock> {
+    fn walk<'a>(blocks: &'a [SettingsWellBlock], out: &mut Vec<&'a SettingsWellBlock>) {
+        for block in blocks {
+            out.push(block);
+            if let SettingsWellBlock::Grid(inner) = block {
+                walk(inner, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for block in &data.body {
+        if let SettingsCardBlock::Well(well) = block {
+            walk(&well.blocks, &mut out);
+        }
+    }
+    out
 }
 
-/// The action buttons the card paints, in paint order.
+/// The action buttons the card's footer paints, in paint order.
 fn actions(data: &SettingsCardData) -> Vec<&SettingsActionData> {
     data.body
         .iter()
         .find_map(|block| match block {
-            SettingsCardBlock::Actions(actions) => Some(actions.iter().collect()),
+            SettingsCardBlock::Footer(actions) => Some(actions.iter().collect()),
             _ => None,
         })
-        .expect("the card paints its actions")
+        .expect("the card paints its footer actions")
 }
 
 /// The fields the card's wells paint, in paint order.
 fn fields(data: &SettingsCardData) -> Vec<&SettingsWellField> {
-    data.body
-        .iter()
-        .filter_map(|block| match block {
-            SettingsCardBlock::Well(well) => Some(&well.blocks),
-            _ => None,
-        })
-        .flatten()
+    well_blocks(data)
+        .into_iter()
         .filter_map(|block| match block {
             SettingsWellBlock::Field(field) => Some(field),
             _ => None,
@@ -262,7 +268,7 @@ fn the_not_configured_card_shows_its_state_and_set_up() {
 
     assert_eq!(data.title.as_deref(), Some("Snapcast"));
     assert_eq!(badge(&data), "Not configured");
-    assert!(play_here(&data).is_none(), "no play-here toggle paints");
+    assert!(values(&data).is_empty(), "no saved server paints");
     assert!(fields(&data).is_empty(), "no Snapclient field paints");
     assert_eq!(
         actions(&data)
@@ -273,10 +279,10 @@ fn the_not_configured_card_shows_its_state_and_set_up() {
     );
 }
 
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*): Ready shows the saved server, the play-here toggle, and the
-/// Snapclient host and port, whose empty fields name the values they default
-/// to; Remove and Replace are its actions.
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
+/// and its setup*): Ready shows the saved server as the mockup's read-only Host
+/// and Port pair and the Snapclient host and port, whose empty fields name the
+/// values they default to; Remove and Replace are its footer actions.
 #[test]
 fn the_ready_card_shows_the_saved_setup_and_its_fields() {
     let fixture = Fixture::new(ready());
@@ -284,13 +290,12 @@ fn the_ready_card_shows_the_saved_setup_and_its_fields() {
 
     assert_eq!(badge(&data), "Ready");
     assert_eq!(
-        notice(&data, SettingsInk::Dim).as_deref(),
-        Some("Server music.local:1780")
-    );
-    assert_eq!(
-        play_here(&data).map(|switch| switch.checked),
-        Some(false),
-        "the saved play-here preference paints"
+        values(&data)
+            .iter()
+            .map(|value| (value.label.as_str(), value.value.as_str()))
+            .collect::<Vec<_>>(),
+        [("Host", "music.local"), ("Port", "1780")],
+        "the saved server paints as the read-only pair"
     );
     let host_default = "music.local (default)".to_owned();
     assert_eq!(
@@ -311,26 +316,6 @@ fn the_ready_card_shows_the_saved_setup_and_its_fields() {
             .map(|action| action.label.as_str())
             .collect::<Vec<_>>(),
         ["Remove", "Replace"]
-    );
-}
-
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*): the play-here toggle saves the flipped preference at once, so a
-/// saved `true` sends `false` and the core saves it.
-#[test]
-fn the_play_here_toggle_sends_the_flipped_preference() {
-    let mut fixture = Fixture::new(GuiSettingsSnapcast {
-        play_here: true,
-        ..ready()
-    });
-    let data = fixture.card();
-    let switch = play_here(&data).expect("the ready card paints the toggle");
-
-    switch.onpress.call(());
-
-    assert_eq!(
-        fixture.commands(),
-        [GuiSettingsCommand::SnapcastPlayHere { on: false }]
     );
 }
 
@@ -422,11 +407,10 @@ fn the_open_setup_form_hides_the_saved_setup_and_its_fields() {
     let data = fixture.card();
 
     assert_eq!(
-        notice(&data, SettingsInk::Dim),
-        None,
-        "the saved server line waits for the form to close"
+        values(&data).len(),
+        0,
+        "the saved server pair waits for the form to close"
     );
-    assert!(play_here(&data).is_none(), "no play-here toggle paints");
     assert_eq!(
         field_names(&data),
         ["snapcastHost", "snapcastPort"],

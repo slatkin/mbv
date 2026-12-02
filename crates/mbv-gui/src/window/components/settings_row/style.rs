@@ -113,6 +113,89 @@ pub(super) enum ActionJustify {
     End,
 }
 
+/// A card's footer: the rule over it and the room its actions take.
+pub(super) fn footer_style() -> &'static str {
+    concat!(
+        "padding: var(--settings-card-footer-padding); ",
+        "border-top: var(--settings-card-footer-rule); ",
+        "gap: var(--settings-actions-gap); "
+    )
+}
+
+/// A card heading's trailing group: its parts at the heading's own gap.
+pub(super) fn card_trail_style() -> &'static str {
+    "gap: var(--settings-card-heading-gap);"
+}
+
+/// A field grid: the two columns of a well's field or value pair.
+pub(super) fn well_grid_style() -> &'static str {
+    concat!(
+        "display: grid; ",
+        "grid-template-columns: repeat(2, minmax(0, 1fr)); ",
+        "gap: var(--settings-well-grid-gap); "
+    )
+}
+
+/// A well's read-only value: the caption above the box that names a saved
+/// fact.
+pub(super) fn well_value_style() -> &'static str {
+    concat!(
+        "display: flex; ",
+        "flex-direction: column; ",
+        "gap: var(--settings-well-caption-gap); ",
+        "font-size: var(--settings-well-caption-size); ",
+        "color: var(--settings-well-caption-ink); "
+    )
+}
+
+/// A read-only value's box, in mono where the value is a number or an
+/// address.
+pub(super) fn well_value_box_style(mono: bool) -> String {
+    let family = if mono {
+        "font-family: var(--font-mono); "
+    } else {
+        ""
+    };
+    format!(
+        concat!(
+            "display: flex; ",
+            "align-items: center; ",
+            "height: var(--settings-well-value-height); ",
+            "padding: var(--settings-well-value-padding); ",
+            "border: var(--settings-well-value-border); ",
+            "border-radius: var(--settings-well-value-radius); ",
+            "background: var(--settings-well-value-fill); ",
+            "color: var(--settings-card-heading-ink); ",
+            "{}"
+        ),
+        family
+    )
+}
+
+/// An error line's alert chrome: the raised fill, the destructive edge, and the
+/// `ERROR` tag before the message (the Sources mockup).
+pub(super) fn alert_style() -> &'static str {
+    concat!(
+        "display: flex; ",
+        "align-items: center; ",
+        "padding: var(--settings-alert-padding); ",
+        "gap: var(--settings-alert-gap); ",
+        "border-radius: var(--settings-alert-radius); ",
+        "background: var(--settings-alert-fill); ",
+        "border: var(--settings-alert-border); ",
+        "color: var(--settings-alert-ink); ",
+        "font-size: var(--settings-alert-size); "
+    )
+}
+
+/// The alert's `ERROR` tag.
+pub(super) fn alert_tag_style() -> &'static str {
+    concat!(
+        "font-size: var(--settings-alert-tag-size); ",
+        "color: var(--settings-alert-tag-ink); "
+    )
+}
+
 /// An entry row's host: the row and an optional action beside it.
 pub(super) fn entry_host_style() -> &'static str {
     "display: flex; align-items: center; gap: var(--settings-entry-gap);"

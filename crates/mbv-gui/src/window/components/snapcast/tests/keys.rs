@@ -100,6 +100,7 @@ fn frame(state: ServiceState) -> GuiSnapcastFrame {
                 clients: Vec::new(),
             }
         },
+        play_here: false,
         this_machine: None,
     }
 }

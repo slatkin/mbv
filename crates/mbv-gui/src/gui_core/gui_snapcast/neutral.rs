@@ -54,6 +54,7 @@ pub(crate) fn frame(
             .collect(),
         streams: view.streams.iter().map(stream_frame).collect(),
         offline: offline_frame(view, marker),
+        play_here,
         this_machine: play_here.then(|| GuiSnapcastThisMachineFrame {
             id: this_machine.to_owned(),
             connected: connected_under(view, this_machine),

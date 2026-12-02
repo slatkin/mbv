@@ -43,6 +43,9 @@ impl GuiCore {
             GuiSnapcastCommand::OpenSetup => {
                 self.open_gui_settings_at(GuiSettingsSection::Services);
             }
+            GuiSnapcastCommand::PlayHere { on } => {
+                self.app.snapcast_set_play_here(on);
+            }
             GuiSnapcastCommand::SetClientVolume { id, percent } => {
                 self.app.snapcast_set_client_volume(&id, percent);
             }

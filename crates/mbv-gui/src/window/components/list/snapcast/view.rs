@@ -219,7 +219,7 @@ pub(crate) fn SnapcastView(
     });
     // The Ready screen's header strip, over the body the rows paint in: the
     // mark, the screen's name, the address, the state pill, and the counts.
-    let header = (!not_ready).then(|| screen_header(&frame));
+    let header = (!not_ready).then(|| screen_header(&frame, &controls));
     let notice = machine_offline.map(|machine| {
         rsx! {
             ThisMachineNotice { id: machine.id }

@@ -260,10 +260,10 @@ fn the_services_pane_paints_snapcast_while_not_configured() {
     assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
 }
 
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*): the configured card paints the saved server, the play-here
-/// toggle, the Snapclient host and port fields, and its Remove and Replace
-/// controls.
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
+/// and its setup*): the configured card paints the saved server as the
+/// read-only pair, the Snapclient host and port fields, and its Remove and
+/// Replace controls; the Play here toggle lives on the Snapcast page, not here.
 #[test]
 fn the_services_pane_paints_snapcast_while_ready() {
     let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
@@ -281,7 +281,9 @@ fn the_services_pane_paints_snapcast_while_ready() {
 
     assert_eq!(painted("[data-settings-state-pill=\"Ready\"]"), 1);
     assert_eq!(painted("[data-settings-snapcast-server]"), 1);
-    assert_eq!(painted("[data-settings-play-here]"), 1);
+    assert_eq!(painted("[data-settings-snapcast-server-host]"), 1);
+    assert_eq!(painted("[data-settings-snapcast-server-port]"), 1);
+    assert_eq!(painted("[data-settings-play-here]"), 0);
     assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
     assert_eq!(painted("[data-settings-entry=\"snapcast:remove\"]"), 1);

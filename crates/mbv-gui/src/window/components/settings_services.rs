@@ -41,18 +41,21 @@ use crate::window::components::control::button::ButtonKind;
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
-    SettingsCardState, SettingsCardTrail, SettingsInk, SettingsNotice, SettingsRowData,
-    SettingsRowSlot, SettingsRowSwitch, SettingsWellBlock, SettingsWellData, SettingsWellField,
+    SettingsCardState, SettingsCardTrail, SettingsInk, SettingsNotice, SettingsWellBlock,
+    SettingsWellData, SettingsWellField, SettingsWellValue,
 };
-use crate::window::components::settings_screen::{
-    SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
-};
+use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
 use crate::window::sections::Sections;
+use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
 use crate::window::settings::state::{
     AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState, submit_settings_frame,
 };
+
+/// The Services stack: the mockup's one column of cards, 18 px apart (the
+/// Sources mockup, 2026-12-02).
+const SERVICES_STACK_STYLE: &str = "display: flex; flex-direction: column; gap: 18px;";
 
 /// The one Services pane.
 #[component]
@@ -79,24 +82,11 @@ pub fn SettingsServices() -> Element {
 
     rsx! {
         div {
-            class: "grid",
-            style: SETTINGS_PANES_GRID_STYLE,
+            class: "flex flex-col",
+            style: SERVICES_STACK_STYLE,
             "data-settings-services": "",
             for service in services {
                 {
-                    let trail = if service.entry == GuiServiceEntry::Feeds && !service.context.is_empty() {
-                        SettingsCardTrail::Count(
-                            SettingsCardCount::new(service.context.clone())
-                                .attrs(vec![Attribute::new(
-                                    "data-settings-service-context",
-                                    "",
-                                    None,
-                                    false,
-                                )]),
-                        )
-                    } else {
-                        SettingsCardTrail::State(service_state(service.state.clone()))
-                    };
                     let actions = service
                         .actions
                         .iter()
@@ -120,10 +110,39 @@ pub fn SettingsServices() -> Element {
                             .cursor(cursor_id.as_deref() == Some(id.as_str()))
                             .attrs(attrs)
                         })
-                        .collect();
-                    let mut body = vec![SettingsCardBlock::Actions(actions)];
+                        .collect::<Vec<_>>();
+                    // Feeds paints no state and no footer: its one action and
+                    // its count sit at the head's end, as the mockup draws them.
+                    let (trail, footer) = if service.entry == GuiServiceEntry::Feeds {
+                        let mut parts = Vec::new();
+                        if !service.context.is_empty() {
+                            parts.push(SettingsCardTrail::Count(
+                                SettingsCardCount::new(service.context.clone()).attrs(vec![
+                                    Attribute::new(
+                                        "data-settings-service-context",
+                                        "",
+                                        None,
+                                        false,
+                                    ),
+                                ]),
+                            ));
+                        }
+                        if let Some(action) = actions.first() {
+                            parts.push(SettingsCardTrail::Action(action.clone()));
+                        }
+                        (SettingsCardTrail::Group(parts), Vec::new())
+                    } else {
+                        (
+                            SettingsCardTrail::State(service_state(service.state.clone())),
+                            actions,
+                        )
+                    };
+                    let mut body = Vec::new();
                     if let Some(well) = setup_well(&settings, &sections, setup.as_ref(), service) {
                         body.push(SettingsCardBlock::Well(well));
+                    }
+                    if !footer.is_empty() {
+                        body.push(SettingsCardBlock::Footer(footer));
                     }
                     rsx! {
                         SettingsCard {
@@ -131,8 +150,15 @@ pub fn SettingsServices() -> Element {
                             data: SettingsCardData {
                                 title: Some(service.name.clone()),
                                 label: Some(service.name.clone()),
+                                mark: Some(service_mark(service.entry)),
                                 trail: Some(trail),
                                 body,
+                                attrs: vec![Attribute::new(
+                                    "data-settings-service",
+                                    service_wire(service.entry),
+                                    None,
+                                    false,
+                                )],
                                 ..SettingsCardData::default()
                             },
                         }
@@ -154,15 +180,35 @@ pub fn SettingsServices() -> Element {
     }
 }
 
+/// A Service's mark in its card head (the Sources mockup): the closing brace's
+/// real Service marks, never the mockup's stand-in squares.
+fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
+    match entry {
+        GuiServiceEntry::Emby => ServiceMark::Emby,
+        GuiServiceEntry::Audiobookshelf => ServiceMark::Audiobookshelf,
+        GuiServiceEntry::Feeds => ServiceMark::Rss,
+    }
+}
+
+/// A Service's wire name, as the card's `data-settings-service` marks it.
+fn service_wire(entry: GuiServiceEntry) -> &'static str {
+    match entry {
+        GuiServiceEntry::Emby => "emby",
+        GuiServiceEntry::Audiobookshelf => "audiobookshelf",
+        GuiServiceEntry::Feeds => "feeds",
+    }
+}
+
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`), painted after the three closed-entry Services: its
 /// state badge, and — while it is configured and its setup form is closed — the
-/// saved server, the play-here toggle, and the Snapclient host and port fields,
-/// whose empty fields name the values they default to. Its setup form paints
-/// while it is open, and the card paints ONLY the form then: the saved server
-/// and the preferences would otherwise paint beside the form that is still
-/// editing them (user requirement 2026-12-02). Its actions are Set up while Not
-/// configured, Replace and Remove while configured.
+/// saved server as the mockup's read-only Host and Port pair, and the
+/// Snapclient host and port fields, whose empty fields name the values they
+/// default to. Its setup form paints while it is open, and the card paints ONLY
+/// the form then: the saved server and the preferences would otherwise paint
+/// beside the form that is still editing them (user requirement 2026-12-02).
+/// Its actions are Set up while Not configured, Replace and Remove while
+/// configured.
 fn snapcast_card(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -171,64 +217,69 @@ fn snapcast_card(
 ) -> SettingsCardData {
     let mut body = Vec::new();
     if snapcast.configured() && snapcast.setup.is_none() {
-        body.push(SettingsCardBlock::Notice(
-            SettingsNotice::new(snapcast_server(snapcast), SettingsInk::Dim).attrs(vec![
-                Attribute::new("data-settings-snapcast-server", "", None, false),
-            ]),
-        ));
+        body.push(SettingsCardBlock::Well(snapcast_server_well(snapcast)));
         body.push(SettingsCardBlock::Well(snapcast_preferences_well(
             settings, snapcast,
-        )));
-        body.push(SettingsCardBlock::Row(snapcast_play_here_row(
-            snapcast, onpress, cursor_id,
         )));
     }
     if let Some(well) = snapcast_setup_well(settings, snapcast) {
         body.push(SettingsCardBlock::Well(well));
     }
-    body.push(SettingsCardBlock::Actions(snapcast_actions(
+    body.push(SettingsCardBlock::Footer(snapcast_actions(
         snapcast, onpress, cursor_id,
     )));
     SettingsCardData {
         title: Some("Snapcast".to_owned()),
         label: Some("Snapcast".to_owned()),
+        mark: Some(ServiceMark::Snapcast),
         trail: Some(SettingsCardTrail::State(service_state(
             snapcast.state.clone(),
         ))),
         body,
+        attrs: vec![Attribute::new(
+            "data-settings-service",
+            "snapcast",
+            None,
+            false,
+        )],
         ..SettingsCardData::default()
     }
 }
 
-/// The saved Snapserver the configured card names, as `host:port`.
-fn snapcast_server(snapcast: &GuiSettingsSnapcast) -> String {
-    format!(
-        "Server {}:{}",
-        snapcast.host.as_deref().unwrap_or_default(),
+/// The saved Snapserver, as the mockup's read-only Host and Port pair. Replace
+/// stays the way to change it: neither value is editable here.
+fn snapcast_server_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
+    let host =
+        SettingsWellValue::new("Host", snapcast.host.clone().unwrap_or_default()).attrs(vec![
+            Attribute::new("data-settings-snapcast-server-host", "", None, false),
+        ]);
+    let port = SettingsWellValue::new(
+        "Port",
         snapcast
             .port
             .map(|port| port.to_string())
-            .unwrap_or_default()
+            .unwrap_or_default(),
     )
-}
-
-/// The play-here row: the saved preference, as the toggle the spec shows.
-fn snapcast_play_here_row(
-    snapcast: &GuiSettingsSnapcast,
-    onpress: &Callback<String>,
-    cursor_id: Option<&str>,
-) -> SettingsRowData {
-    let id = entry_id::snapcast(GuiSnapcastAction::PlayHere);
-    let press = *onpress;
-    let press_id = id.clone();
-    SettingsRowData::new("Play here")
-        .slot(SettingsRowSlot::Switch(SettingsRowSwitch {
-            label: "Play here".to_owned(),
-            checked: snapcast.play_here,
-            onpress: Callback::new(move |()| press.call(press_id.clone())),
-            attrs: vec![Attribute::new("data-settings-play-here", "", None, false)],
-        }))
-        .cursor(cursor_id == Some(id.as_str()))
+    .mono(true)
+    .attrs(vec![Attribute::new(
+        "data-settings-snapcast-server-port",
+        "",
+        None,
+        false,
+    )]);
+    SettingsWellData {
+        blocks: vec![SettingsWellBlock::Grid(vec![
+            SettingsWellBlock::Value(host),
+            SettingsWellBlock::Value(port),
+        ])],
+        attrs: vec![Attribute::new(
+            "data-settings-snapcast-server",
+            "",
+            None,
+            false,
+        )],
+        ..SettingsWellData::default()
+    }
 }
 
 /// The play-here and Snapclient fields' well (spec `gui-settings-screen`): each
@@ -293,7 +344,9 @@ fn snapcast_preferences_well(
         },
     ];
     SettingsWellData {
-        blocks: fields.into_iter().map(SettingsWellBlock::Field).collect(),
+        blocks: vec![SettingsWellBlock::Grid(
+            fields.into_iter().map(SettingsWellBlock::Field).collect(),
+        )],
         on_focus_in: Some(Callback::new(move |()| {
             focus_settings.focus_settings_field(SettingsForm::SnapcastPreferences);
         })),
@@ -497,12 +550,14 @@ fn service_state(state: String) -> SettingsCardState {
         "unavailable" => PillTone::Destructive,
         _ => PillTone::Neutral,
     };
-    SettingsCardState::new(state.clone(), tone).attrs(vec![Attribute::new(
-        "data-settings-state-pill",
-        state,
-        None,
-        false,
-    )])
+    SettingsCardState::new(state.clone(), tone)
+        .dot(false)
+        .attrs(vec![Attribute::new(
+            "data-settings-state-pill",
+            state,
+            None,
+            false,
+        )])
 }
 
 /// The open setup form's well, where the Service's own form is the open one.
@@ -565,16 +620,19 @@ fn setup_form(
     if let Some(first) = fields.first_mut() {
         first.on_mounted = Some(first_mounted);
     }
-    let mut blocks: Vec<SettingsWellBlock> =
-        fields.into_iter().map(SettingsWellBlock::Field).collect();
+    let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
+        fields.into_iter().map(SettingsWellBlock::Field).collect(),
+    )];
     if !error.is_empty() {
         blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(error, SettingsInk::Destructive).attrs(vec![Attribute::new(
-                "data-settings-setup-error",
-                "",
-                None,
-                false,
-            )]),
+            SettingsNotice::new(error, SettingsInk::Destructive)
+                .alert()
+                .attrs(vec![Attribute::new(
+                    "data-settings-setup-error",
+                    "",
+                    None,
+                    false,
+                )]),
         ));
     }
     blocks.push(SettingsWellBlock::Actions(actions));

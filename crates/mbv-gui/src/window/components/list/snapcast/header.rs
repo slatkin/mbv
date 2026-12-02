@@ -11,16 +11,22 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
+use crate::gui_core::GuiSnapcastCommand;
+use crate::window::components::control::switch::Switch;
+use crate::window::components::snapcast::SnapcastControls;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 
 /// The screen's header strip: the mark at 26 px, the screen's name, the host
-/// and port, the state pill, and how many groups and speakers show.
-pub(super) fn screen_header(frame: &GuiSnapcastFrame) -> Element {
+/// and port, the state pill, the Play here toggle, and how many groups and
+/// speakers show.
+pub(super) fn screen_header(frame: &GuiSnapcastFrame, controls: &SnapcastControls) -> Element {
     let host = frame.host.clone();
     let label = frame.state_label;
     let groups = count(frame.groups.len(), "group");
     let speakers: usize = frame.groups.iter().map(|group| group.clients.len()).sum();
     let speakers = count(speakers, "speaker");
+    let play_here = frame.play_here;
+    let command = controls.command;
     rsx! {
         div {
             class: "flex flex-none items-center",
@@ -47,6 +53,18 @@ pub(super) fn screen_header(frame: &GuiSnapcastFrame) -> Element {
                 "{label}"
             }
             div { class: "flex-1" }
+            span {
+                style: "font-size: 12px; color: var(--canvas-muted);",
+                "Play here"
+            }
+            Switch {
+                label: "Play here".to_owned(),
+                checked: play_here,
+                onpress: Callback::new(move |()| {
+                    command.call(GuiSnapcastCommand::PlayHere { on: !play_here });
+                }),
+                attrs: vec![Attribute::new("data-snapcast-play-here", "", None, false)],
+            }
             span {
                 class: "font-mono",
                 style: "font-size: 12px; color: var(--canvas-muted);",
