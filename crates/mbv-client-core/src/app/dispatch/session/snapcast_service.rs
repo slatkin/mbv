@@ -12,6 +12,75 @@ use crate::app::dispatch::session::service_startup::SnapcastSetupCompletion;
 use mbv_core::service_runtime::ServiceState;
 
 impl App {
+    /// Signal the local Owner to reread its committed Snapclient setup, as
+    /// the Audiobookshelf Service's `signal_running_local_daemon` does
+    /// (add-snapcast-service design D12): the seam reaches the local control
+    /// socket whatever Player owner is attached, and a rejected reason or a
+    /// restart requirement flashes its text as a warning toast. A missing
+    /// local Owner is the seam's own `Ok(())`, so this never flashes for a
+    /// bare-mode commit.
+    fn signal_snapclient_setup(&mut self, revision: u64) {
+        let result = (self.snapclient_setup_signal)(revision);
+        if let Err(error) = result {
+            self.flash(error, ToastSeverity::Warning);
+        }
+    }
+
+    /// Save one Snapcast preference mutation through the durable boundary
+    /// and signal the local Owner with the persisted revision. The
+    /// preferences are per-machine and meaningless without a saved setup, so
+    /// a missing setup is a no-op. A durable save failure changes nothing in
+    /// memory and flashes the error.
+    fn save_snapcast_preferences(&mut self, mutate: impl FnOnce(&mut mbv_config::SnapcastSetup)) {
+        let current = self.config.lock().unwrap().snapcast_setup.clone();
+        let Some(mut setup) = current else {
+            return;
+        };
+        mutate(&mut setup);
+        match mbv_config::save_snapcast_setup(&setup) {
+            Ok(persisted) => {
+                let revision = persisted.revision;
+                self.config.lock().unwrap().snapcast_setup = Some(persisted);
+                self.signal_snapclient_setup(revision);
+            }
+            Err(error) => {
+                self.flash(
+                    format!("Could not save Snapcast settings: {error}"),
+                    ToastSeverity::Error,
+                );
+            }
+        }
+    }
+
+    /// The `play_here` preference: whether this machine's local Owner runs
+    /// its Snapclient into the saved server. Saving it raises the setup's
+    /// revision and signals the local Owner.
+    pub fn snapcast_set_play_here(&mut self, play_here: bool) {
+        self.save_snapcast_preferences(|setup| setup.play_here = play_here);
+    }
+
+    /// The Snapclient host override: the host the local Snapclient connects
+    /// to. An empty or whitespace field clears the override, so the
+    /// Snapclient connects to the server's own host (the default the form
+    /// shows).
+    pub fn snapcast_set_snapclient_host(&mut self, host: &str) {
+        let host = host.trim().to_string();
+        self.save_snapcast_preferences(|setup| {
+            setup.snapclient_host = if host.is_empty() {
+                None
+            } else {
+                Some(host.clone())
+            };
+        });
+    }
+
+    /// The Snapclient port override. `None` clears it, so the Snapclient
+    /// connects to the default streaming port 1704 (the default the form
+    /// shows).
+    pub fn snapcast_set_snapclient_port(&mut self, port: Option<u16>) {
+        self.save_snapcast_preferences(|setup| setup.snapclient_port = port);
+    }
+
     pub(in crate::app) fn apply_snapcast_setup_completion(
         &mut self,
         completion: SnapcastSetupCompletion,
@@ -71,9 +140,13 @@ impl App {
                 // connection; the validation succeeded, but the held state
                 // is empty until the worker's handshake lands.
                 self.snapcast_runtime.state = ServiceState::Connecting;
+                let revision = persisted.revision;
                 self.config.lock().unwrap().snapcast_setup = Some(persisted);
                 self.setup.snapcast_setup_form = None;
                 self.setup.snapcast_setup_rx = None;
+                // A replacement re-applies the per-machine Snapclient
+                // preferences on the local Owner (add-snapcast-service 5.5).
+                self.signal_snapclient_setup(revision);
                 self.flash(
                     "Snapcast setup saved; connecting".into(),
                     ToastSeverity::Success,
@@ -120,6 +193,13 @@ impl App {
     /// Snapcast state, and return Snapcast to Not configured"). A durable
     /// removal failure changes nothing in memory.
     pub(in crate::app) fn remove_snapcast_confirmed(&mut self) {
+        let revision = self
+            .config
+            .lock()
+            .unwrap()
+            .snapcast_setup
+            .as_ref()
+            .map(|setup| setup.revision);
         if let Err(error) = mbv_config::remove_snapcast_setup() {
             self.flash(
                 format!("Could not remove Snapcast safely: {error}"),
@@ -131,8 +211,12 @@ impl App {
         self.setup.snapcast_setup_rx = None;
         self.config.lock().unwrap().snapcast_setup = None;
         self.snapcast_runtime.remove_setup();
-        // `signal_local_snapclient_setup` is signalled here by a later task
-        // (add-snapcast-service 5.5) so the local Owner stops its Snapclient.
+        // The local Owner stops its Snapclient on the removed setup's
+        // revision (add-snapcast-service 5.5): the removal itself writes no
+        // new revision, so the signal carries the last one the record held.
+        if let Some(revision) = revision {
+            self.signal_snapclient_setup(revision);
+        }
         self.flash("Snapcast removed".into(), ToastSeverity::Success);
     }
 }

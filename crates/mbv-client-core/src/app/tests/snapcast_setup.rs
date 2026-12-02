@@ -39,6 +39,27 @@ fn failed(generation: SetupGeneration, previous_state: ServiceState) -> Snapcast
     }
 }
 
+/// A stub holding one saved setup at its first revision.
+fn app_with_saved_setup() -> App {
+    let app = tests::make_app_stub();
+    let setup =
+        mbv_config::save_snapcast_setup(&mbv_config::SnapcastSetup::new("music.local")).unwrap();
+    app.config.lock().unwrap().snapcast_setup = Some(setup);
+    app
+}
+
+/// Replace the local-Owner signal seam with a recorder that answers
+/// `result`, and hand back the receiver of the revisions it saw.
+fn record_signals(app: &mut App, result: Result<(), String>) -> std::sync::mpsc::Receiver<u64> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.snapclient_setup_signal = Box::new(move |revision| {
+        tx.send(revision)
+            .expect("the test holds the signal receiver");
+        result.clone()
+    });
+    rx
+}
+
 /// Owns the setup-success contract (spec `snapcast-service`, "Setup
 /// succeeds"): a validated host and port are saved in memory and on disk,
 /// the form clears, and the Service leaves Connecting only through the
@@ -126,6 +147,7 @@ fn confirmed_removal_clears_only_snapcast() {
     app.config.lock().unwrap().snapcast_setup = Some(setup);
     app.snapcast_runtime.state = ServiceState::Ready;
 
+    let signals = record_signals(&mut app, Ok(()));
     app.request_snapcast_removal();
     let action = match app.pending_overlay.as_ref() {
         Some(OverlayRequest::Confirm(modal)) => modal.on_confirm.clone(),
@@ -143,4 +165,63 @@ fn confirmed_removal_clears_only_snapcast() {
     assert!(app.snapcast_runtime.snap_state.is_none());
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
+    // The removal writes no new revision, so the local Owner is signalled
+    // with the last one the removed record held.
+    assert_eq!(signals.try_recv(), Ok(1));
+}
+
+/// Owns the preference-save contract (design D12): a preference change
+/// saves through the durable boundary, raises the setup's revision, and
+/// signals the local Owner with the persisted revision so it rereads the
+/// setup.
+#[test]
+fn preference_save_signals_the_raised_revision() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_play_here(true);
+
+    assert_eq!(signals.try_recv(), Ok(2));
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert!(saved.play_here);
+    assert_eq!(saved.revision, 2);
+}
+
+/// Owns the rejected-signal contract (design D12): a local Owner that cannot
+/// apply the setup answers with its reason, which flashes as a warning toast;
+/// the save itself still lands.
+#[test]
+fn rejected_signal_flashes_the_reason_as_a_warning() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(
+        &mut app,
+        Err("the running mbv does not host a Snapclient; restart it".into()),
+    );
+
+    app.snapcast_set_snapclient_host("  hall.local  ");
+
+    assert_eq!(
+        app.newest_toast_text(),
+        "the running mbv does not host a Snapclient; restart it"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.snapclient_host.as_deref(), Some("hall.local"));
+}
+
+/// Owns the local-owner target of the signal (design D12): the seam reaches
+/// the local control socket whatever Player owner is attached, so a save
+/// while a Direct remote owner is attached still signals the local Owner.
+#[test]
+fn save_with_a_remote_owner_attached_still_signals_the_local_owner() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    app.direct_remote_connected = true;
+    let signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_snapclient_port(Some(1705));
+
+    assert_eq!(signals.try_recv(), Ok(2));
 }

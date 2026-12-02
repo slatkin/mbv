@@ -121,6 +121,11 @@ fn apply_app_stub_defaults(app: &mut App) {
     );
     // Ignore any on-disk feed entry state; a stub starts empty.
     app.feed_entry_state = mbv_feed::FeedEntryStore::default();
+    // The Snapclient-setup signal never leaves the process in a stub: a test
+    // that asserts it installs its own recording closure instead, and every
+    // other stubbed path must not reach a real Owner's control socket
+    // (add-snapcast-service 5.5).
+    app.snapclient_setup_signal = Box::new(|_revision| Ok(()));
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(

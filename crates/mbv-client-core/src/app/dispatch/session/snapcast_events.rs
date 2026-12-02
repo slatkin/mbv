@@ -60,9 +60,15 @@ impl App {
             }
             // The worker reconnects itself; the held state is stale from
             // the loss on, so it drops here rather than at the next Ready.
+            // The pending-request map and the coalescing sliders drop with
+            // it: the worker restarts its connection, so no in-flight
+            // request is ever answered, and a slider value that waited on
+            // one must not go out against a state the next Ready replaces.
             SnapcastEvent::Lost(_) => {
                 self.snapcast_runtime.state = ServiceState::Unavailable;
                 self.snapcast_runtime.snap_state = None;
+                self.snapcast_runtime.pending.clear();
+                self.snapcast_runtime.sliders = mbv_snapcast::Coalesced::new();
             }
             SnapcastEvent::Inbound(inbound) => self.apply_snapcast_inbound(inbound),
         }

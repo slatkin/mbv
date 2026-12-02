@@ -85,6 +85,10 @@ impl App {
         // installed waker reaches every relay, including the one below.
         let client_waker = crate::app::ClientWaker::new();
         let mut app = App {
+            snapclient_setup_signal: Box::new(|revision| {
+                mbv_remote_player::signal_local_snapclient_setup(revision)
+                    .map_err(|error| error.to_string())
+            }),
             #[cfg(any(test, feature = "test"))]
             _test_state_dir_guard: test_state_dir_guard,
             #[cfg(any(test, feature = "test"))]

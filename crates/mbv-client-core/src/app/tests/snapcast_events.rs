@@ -60,6 +60,39 @@ fn lost_sets_unavailable_and_drops_state() {
     assert!(app.snapcast_runtime.snap_state.is_none());
 }
 
+/// Owns the loss contract's request bookkeeping (design D3): the worker
+/// restarts its connection after a loss, so no in-flight request is ever
+/// answered and a slider value that waited on one must not go out against
+/// the state the next `Ready` replaces. Both drop with the loss.
+#[test]
+fn lost_drops_pending_requests_and_coalescing_sliders() {
+    let mut app = app_with_started_worker();
+    send(&mut app, SnapcastEvent::Ready(two_group_server("g1")));
+    app.snapcast_runtime.pending.insert(
+        7,
+        PendingRequest {
+            method: "Client.SetVolume",
+            ids: vec!["c1".into()],
+        },
+    );
+    let key = ("c1".to_string(), "volume");
+    assert_eq!(
+        app.snapcast_runtime.sliders.submit(key.clone(), 40),
+        Some(40)
+    );
+    assert_eq!(app.snapcast_runtime.sliders.submit(key.clone(), 55), None);
+
+    send(
+        &mut app,
+        SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
+    );
+
+    assert!(app.snapcast_runtime.pending.is_empty());
+    // An empty machine accepts a value as its in-flight one; the cleared
+    // machine answers with the value itself.
+    assert_eq!(app.snapcast_runtime.sliders.submit(key, 70), Some(70));
+}
+
 /// Owns the error-response contract (design D3): an error removes its
 /// pending entry, leaves the held state untouched, and flashes the error.
 #[test]

@@ -663,6 +663,14 @@ pub struct App {
     /// palette, held while Settings is open so cycling can return to it
     /// (issue #875). Cleared each time Settings mounts; never persisted.
     pub(in crate::app) accent_custom: Option<mbv_config::PanelAccentColor>,
+    /// The Snapclient-setup signal seam (add-snapcast-service 5.5): after a
+    /// Snapcast setup save, removal, or replacement the core calls this with
+    /// the persisted revision, and the closure signals the local Owner over
+    /// its own control socket — never the attached Player owner. Production
+    /// builds it over `mbv_remote_player::signal_local_snapclient_setup`; the
+    /// error type is the flashed text, so the seam carries `String`. A test
+    /// installs its own recording closure, so no test touches a real socket.
+    pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) _test_state_dir_guard: Option<crate::app::config::TestStateDirGuard>,
     /// How many cast discovery browses this `App` started. Only the Clients'
