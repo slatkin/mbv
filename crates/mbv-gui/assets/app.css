@@ -1062,25 +1062,33 @@ button[data-control] {
 	text-align: start;
 }
 
+[data-control="row"][data-control-kind="word"] {
+	--control-height: 36px;
+}
+
 [data-control="row"][data-control-kind="nav"] {
 	--control-width: 100%;
 	--control-flex: 0 1 auto;
-	--control-height: 38px;
-	--control-gap: 12px;
-	--control-ink: var(--canvas-text);
+	--control-height: 36px;
+	--control-gap: 0;
+	--control-radius: 6px;
+	--control-ink: var(--canvas-muted);
+	--control-font-weight: 400;
 	--control-glyph-ink: var(--canvas-muted);
 }
 
+/* The cursor's rule differs from the open section's fill, so both read when the
+   cursor rests on the open row (the Sources mockup draws neither state). */
 [data-control="row"][data-control-kind="nav"][data-control-cursor] {
 	--control-fill: var(--canvas-selected);
-	outline: none;
+	box-shadow: inset 0 0 0 1px var(--canvas-accent);
 }
 
 [data-control="row"][data-control-kind="nav"][data-control-current] {
-	--control-fill: var(--canvas-accent);
-	--control-ink: var(--canvas-ink);
-	--control-glyph-ink: var(--canvas-ink);
-	--control-font-weight: 600;
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-heading);
+	--control-font-weight: 400;
 }
 
 [data-control="row"][data-control-kind="entry"] {

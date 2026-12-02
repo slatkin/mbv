@@ -2,12 +2,12 @@
 //! `SettingsScreen`; add-gui-settings-screen design D11, D13, ADR
 //! 0037): the sidebar at the left window edge and the shown section's
 //! content in the rest of the window, with the status line closing the
-//! screen. The sidebar is the canvas's fixed 260 px, independent of the
+//! screen. The sidebar is the canvas's fixed 240 px, independent of the
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px
-//! padding, a 1120 px maximum width, and the section's name as its 24 px
-//! title. The root carries `min-w-0 flex-1`: the window root gives it a row
+//! padding, a 900 px maximum width, an 18 px gap, and the section's name as a
+//! mono caps title (the Sources mockup, 2026-12-02). The root carries `min-w-0 flex-1`: the window root gives it a row
 //! of a flex container, so without them the screen shrinks to its content
 //! width instead of taking the canvas (live finding, Settings screen).
 //!
@@ -236,9 +236,10 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                         "data-settings-content": "",
                         div {
                             class: "flex flex-col",
-                            style: "max-width: 1120px; gap: 24px;",
+                            style: "max-width: 900px; gap: 18px;",
                             h1 {
-                                style: "margin: 0; font-size: 24px; font-weight: 600; color: var(--canvas-heading);",
+                                class: "font-mono",
+                                style: "margin: 0; font-size: 18px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
                                 "data-settings-content-title": "",
                                 "{label}"
                             }
