@@ -8,11 +8,11 @@
 //! the rows. A Snapclient's row menu paints its latency and the groups it can
 //! move to, or Delete while it is offline, and a stream's menu paints only the
 //! controls its properties allow. The row data and the level's painter are
-//! data, so the test reads the painted document and presses nothing: the
-//! controls' commands are the screen's own tests
-//! (`components/snapcast/tests.rs`). The two gestures the level resolves without
-//! a document are `tests/acts.rs`. No test opens a window, types into a field,
-//! or waits.
+//! data, so the tests read the painted document: the controls' commands are the
+//! screen's own tests (`components/snapcast/tests.rs`). One test drives the
+//! shell's right press through the document, so the row menu's opening point is
+//! the pointer's. The two gestures the level resolves without a document are
+//! `tests/acts.rs`. No test opens a window, types into a field, or waits.
 
 mod acts;
 
@@ -22,9 +22,14 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 use blitz_dom::Document as _;
+use blitz_traits::events::{
+    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
+    PointerDetails, UiEvent,
+};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use rstest::rstest;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
@@ -40,7 +45,9 @@ use crate::window::components::list::viewport::RowLayout;
 use crate::window::components::list::{ListRow, SnapcastView};
 use crate::window::components::snapcast::last_seen::{now_secs, relative_age_label};
 use crate::window::components::snapcast::{RowMenu, SnapcastControls, StreamPicker};
+use crate::window::input::f32_from_f64;
 use crate::window::list_states::{ListStates, RenameDraft};
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::poll_until_idle;
 use mbv_client_core::StreamControlCommand;
@@ -73,6 +80,9 @@ fn screen(props: Props) -> Element {
     provide_context(states);
     let (sender, _receiver) = mpsc::channel::<CoreInput>();
     provide_context(CoreLink::new(sender));
+    // A right press keeps the pointer point its menu paints at here, as the
+    // app's root scope does.
+    provide_context(use_hook(MenuAnchor::new));
     // A stream row paints its reported art, so the document needs the three
     // contexts `ArtImage` reads: the answers, the fired timers, and the clock.
     provide_context(use_hook(ArtEvents::new));
@@ -215,6 +225,71 @@ fn marked_attribute(doc: &DioxusDocument, marker: &str, attribute: &str) -> Opti
     dom.get_node(node)
         .and_then(|node| node.attr(attribute.into()))
         .map(str::to_owned)
+}
+
+/// The point the row `row_selector` names covers at its name cell's centre.
+fn name_cell_point(doc: &DioxusDocument, row_selector: &str) -> (f32, f32) {
+    let selector = format!("{row_selector} [data-snapcast-name]");
+    let node = doc
+        .inner()
+        .query_selector(&selector)
+        .expect("the selector is valid")
+        .expect("the row paints its name cell");
+    let rect = doc
+        .inner()
+        .get_client_bounding_rect(node)
+        .expect("the row is laid out");
+    (
+        f32_from_f64(rect.x + rect.width / 2.0),
+        f32_from_f64(rect.y + rect.height / 2.0),
+    )
+}
+
+/// The pointer event the shell builds at `coords` for `button`.
+fn pointer_event(
+    coords: PointerCoords,
+    button: MouseEventButton,
+    buttons: MouseEventButtons,
+) -> BlitzPointerEvent {
+    BlitzPointerEvent {
+        id: BlitzPointerId::mouse(),
+        is_primary: true,
+        coords,
+        button,
+        buttons,
+        mods: Modifiers::default(),
+        details: PointerDetails::default(),
+        element: Point::default(),
+        active_pointers: Arc::default(),
+    }
+}
+
+/// A right press and release at `x`/`y`: what the shell delivers before Blitz
+/// raises the row's context menu.
+fn context_press(doc: &mut DioxusDocument, x: f32, y: f32) {
+    let coords = PointerCoords {
+        page_x: x,
+        page_y: y,
+        screen_x: x,
+        screen_y: y,
+        client_x: x,
+        client_y: y,
+    };
+    doc.handle_ui_event(UiEvent::PointerMove(pointer_event(
+        coords,
+        MouseEventButton::Main,
+        MouseEventButtons::None,
+    )));
+    doc.handle_ui_event(UiEvent::PointerDown(pointer_event(
+        coords,
+        MouseEventButton::Secondary,
+        MouseEventButtons::Secondary,
+    )));
+    doc.handle_ui_event(UiEvent::PointerUp(pointer_event(
+        coords,
+        MouseEventButton::Secondary,
+        MouseEventButtons::None,
+    )));
 }
 
 /// The text of every node that carries `marker`, in paint order.
@@ -705,6 +780,31 @@ fn a_row_without_a_menu_paints_none() {
     assert!(!presents(&doc, "[data-menu]"));
     let doc = built_with_menu(frame(), "group:downstairs", None);
     assert!(!presents(&doc, "[data-menu]"));
+}
+
+/// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
+/// audio plays*, *Snapclients move between groups*): a right press on a row
+/// with a menu — a connected Snapclient, an offline one, or a controllable
+/// stream — opens that row's menu at the pointer's point.
+#[rstest]
+#[case::a_connected_client(frame(), false, "[data-snapcast-id=\"kitchen\"]")]
+#[case::an_offline_client(offline_frame(), true, "[data-snapcast-id=\"garage\"]")]
+#[case::a_stream(streams_frame(), false, "[data-snapcast-stream-id=\"default\"]")]
+fn a_right_press_opens_a_rows_menu_at_the_pointer(
+    #[case] frame: GuiSnapcastFrame,
+    #[case] open_offline: bool,
+    #[case] row: &str,
+) {
+    let mut doc = built_with(frame, open_offline);
+    // A headless document resolves no layout until asked, so the press has a
+    // laid-out row to land on.
+    doc.inner.borrow_mut().resolve(0.0);
+    let (x, y) = name_cell_point(&doc, row);
+    context_press(&mut doc, x, y);
+    poll_until_idle(&mut doc);
+    let style = marked_attribute(&doc, "data-row-menu", "style").expect("the row menu paints");
+    assert!(style.contains(&format!("--popup-left: {x}px;")), "{style}");
+    assert!(style.contains(&format!("--popup-top: {y}px;")), "{style}");
 }
 
 /// Contract (task 7.7): a marked Snapclient row paints its mark, and a row the

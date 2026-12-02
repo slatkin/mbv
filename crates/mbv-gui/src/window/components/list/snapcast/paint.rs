@@ -229,11 +229,13 @@ fn client_row(
 ) -> Element {
     let fill = row_style(paint, RowKind::Client);
     let attrs = row_attrs(paint.row.role, &client.id, client.muted);
+    let context = paint.handlers.context;
     if last_seen.is_some() {
         return rsx! {
             div {
                 class: "row-hover-host row-hover-row",
                 style: "{fill}",
+                oncontextmenu: move |event: MouseEvent| context.call(event),
                 ..attrs,
                 {name_cell(paint, &client.name, "flex-1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
                 {last_seen_cell(last_seen.unwrap_or_default())}
@@ -248,6 +250,7 @@ fn client_row(
         div {
             class: "row-hover-host row-hover-row",
             style: "{fill}",
+            oncontextmenu: move |event: MouseEvent| context.call(event),
             ..attrs,
             if marked {
                 {marked_square()}
@@ -446,10 +449,12 @@ fn stream_row(paint: &LevelRow<'_, SnapcastCells>, stream: &GuiSnapcastStreamFra
     let controls = &paint.row.extra.controls;
     let fill = row_style(paint, RowKind::Line);
     let attrs = stream_attrs(stream);
+    let context = paint.handlers.context;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
             style: "{fill}",
+            oncontextmenu: move |event: MouseEvent| context.call(event),
             ..attrs,
             {stream_art(stream)}
             div {

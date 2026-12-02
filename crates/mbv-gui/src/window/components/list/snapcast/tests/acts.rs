@@ -10,7 +10,7 @@ use crate::bridge::intent::GuiRowAnchor;
 use crate::gui_core::GuiSnapcastCommand;
 use mbv_client_core::SnapcastMoveTarget;
 
-use super::{frame, offline_frame};
+use super::offline_frame;
 use crate::window::components::list::snapcast::acts::{drag_move, rename_start};
 
 /// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
@@ -78,6 +78,12 @@ fn a_double_click_opens_the_rows_rename(#[case] key: &str, #[case] name: Option<
     &[],
     None
 )]
+#[case::onto_an_offline_row(
+    "client:kitchen",
+    GuiRowAnchor::Before(GuiRowKey::new("client:garage")),
+    &[],
+    None
+)]
 fn a_drag_onto_a_group_row_moves_the_snapclients(
     #[case] dragged: &str,
     #[case] anchor: GuiRowAnchor,
@@ -85,6 +91,6 @@ fn a_drag_onto_a_group_row_moves_the_snapclients(
     #[case] expected: Option<GuiSnapcastCommand>,
 ) {
     let marked: Vec<String> = marked.iter().map(|id| (*id).to_owned()).collect();
-    let command = drag_move(&frame(), &GuiRowKey::new(dragged), &anchor, &marked);
+    let command = drag_move(&offline_frame(), &GuiRowKey::new(dragged), &anchor, &marked);
     assert_eq!(command, expected);
 }

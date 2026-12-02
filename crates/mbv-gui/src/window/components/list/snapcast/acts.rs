@@ -106,8 +106,9 @@ fn connected_client<'a>(
 }
 
 /// The group a drop on `anchor` moves into: the group row it lands on, or the
-/// group of the Snapclient row it lands on. A drop on any other row moves
-/// nothing.
+/// group of the connected Snapclient row it lands on. A drop on any other row
+/// moves nothing, including the Offline section's rows: an offline Snapclient
+/// names a stale group, so a drop there moves nothing.
 fn drop_group(frame: &GuiSnapcastFrame, anchor: &GuiRowAnchor) -> Option<String> {
     let key = match anchor {
         GuiRowAnchor::Before(key) | GuiRowAnchor::After(key) => key,
@@ -117,5 +118,5 @@ fn drop_group(frame: &GuiSnapcastFrame, anchor: &GuiRowAnchor) -> Option<String>
         .iter()
         .find(|group| &group.key == key)
         .map(|group| group.id.clone())
-        .or_else(|| client(frame, key).map(|(_, group_id)| group_id))
+        .or_else(|| connected_client(frame, key).map(|(_, group_id)| group_id))
 }
