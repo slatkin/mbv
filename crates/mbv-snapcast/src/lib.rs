@@ -10,6 +10,7 @@ mod dto;
 mod error;
 mod inbound;
 mod rpc;
+mod state;
 
 #[doc(inline)]
 pub use dto::{
@@ -20,3 +21,4 @@ pub use error::SnapcastError;
 #[doc(inline)]
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};
 pub use rpc::{RpcRequest, RpcRequests, StreamControlCommand, batch};
+pub use state::{PendingRequest, SnapState};
