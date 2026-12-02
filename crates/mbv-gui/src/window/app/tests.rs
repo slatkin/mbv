@@ -22,7 +22,7 @@ use futures_channel::mpsc::unbounded;
 use futures_util::FutureExt;
 use mbv_config::GuiPanelWidths;
 
-use super::drain_queued;
+use super::drain::drain_queued;
 use super::reset::note_panel_ui_reset;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::sections::GuiSectionBatch;
