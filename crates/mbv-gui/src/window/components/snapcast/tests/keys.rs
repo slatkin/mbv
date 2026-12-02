@@ -186,7 +186,7 @@ fn harness(props: Props) -> Element {
         }
         let id = snapcast_list_id();
         lists.select(&id, picked.map(GuiRowKey::new));
-        let answer = route_snapcast_key(&dom(name), &screen, &controls, &lists, anchor);
+        let answer = route_snapcast_key(&dom(name), &screen, &controls, &lists, anchor, true);
         Routed {
             answer,
             facts: observed(&controls, &lists),

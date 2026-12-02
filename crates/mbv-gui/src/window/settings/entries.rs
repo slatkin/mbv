@@ -399,6 +399,10 @@ pub fn settings_entries(
                 id: entry_id::targets_refresh(),
             }))
             .collect(),
+        // The Snapcast rows paint no entries: their controls are list rows,
+        // sliders, and menus, which the content cursor does not walk. Their
+        // own keys route while the content pane holds the keyboard.
+        GuiSettingsContent::Snapcast { .. } => Vec::new(),
     }
 }
 

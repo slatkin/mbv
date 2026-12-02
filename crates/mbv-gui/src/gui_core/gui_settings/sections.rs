@@ -58,6 +58,7 @@ impl GuiCore {
                 }
             }
             GuiSettingsSection::Services
+            | GuiSettingsSection::Snapcast
             | GuiSettingsSection::Display
             | GuiSettingsSection::Panel
             | GuiSettingsSection::Session

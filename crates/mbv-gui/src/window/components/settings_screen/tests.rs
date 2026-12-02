@@ -17,7 +17,9 @@ use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
-use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
+use crate::bridge::frame::settings::{
+    GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
+};
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -97,14 +99,27 @@ impl Fixture {
 }
 
 /// A settings frame over `section`, with that section's name painted.
+/// The enabled slots the frame's sidebar lists.
+fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
+    sections
+        .iter()
+        .copied()
+        .map(|section| GuiSettingsSectionSlot {
+            section,
+            enabled: true,
+        })
+        .collect()
+}
+
+/// A settings frame over `section`, with that section's name painted.
 fn frame(section: GuiSettingsSection) -> GuiSettingsFrame {
     GuiSettingsFrame {
         section,
-        sections: vec![
+        sections: slots(&[
             GuiSettingsSection::Services,
             GuiSettingsSection::Playback,
             GuiSettingsSection::Mpv,
-        ],
+        ]),
         content: GuiSettingsContent::Rows { rows: Vec::new() },
     }
 }
@@ -212,7 +227,7 @@ fn the_status_line_paints_the_keys_its_width_fits(
 fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
     GuiSettingsFrame {
         section: GuiSettingsSection::Services,
-        sections: vec![GuiSettingsSection::Services],
+        sections: slots(&[GuiSettingsSection::Services]),
         content: GuiSettingsContent::Services {
             services: Vec::new(),
             setup: None,

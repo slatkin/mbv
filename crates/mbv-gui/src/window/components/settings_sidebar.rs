@@ -55,21 +55,23 @@ pub fn SettingsSidebar() -> Element {
             div { style: "height: 12px;" }
             div {
                 class: "min-h-0 flex-1 overflow-y-auto",
-                for (index, section) in view.frame.sections.iter().enumerate() {
+                for (index, slot) in view.frame.sections.iter().enumerate() {
                     {
-                        let current = *section == view.frame.section;
+                        let current = slot.section == view.frame.section;
                         let cursor = index == ui.sidebar_cursor
                             && ui.pane == SettingsPane::Sidebar
                             && ui.keyboard;
                         let row_settings = press_settings.clone();
-                        let pressed_section = *section;
+                        let pressed_section = slot.section;
+                        let enabled = slot.enabled;
                         rsx! {
                             SidebarRow {
                                 key: "{section_wire(pressed_section)}",
                                 section: pressed_section,
                                 current,
                                 cursor,
-                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section)),
+                                enabled,
+                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section, enabled)),
                             }
                         }
                     }
@@ -88,6 +90,9 @@ fn SidebarRow(
     section: GuiSettingsSection,
     current: bool,
     cursor: bool,
+    /// Whether the section's content exists: a section the app has not set
+    /// up paints greyed and takes no press (design D3).
+    enabled: bool,
     onpress: Callback<()>,
 ) -> Element {
     let mut attrs = vec![Attribute::new(
@@ -107,7 +112,8 @@ fn SidebarRow(
             label: section_label(section),
             look: RowLook::Nav,
             state: RowState { current, cursor },
-            onpress: Some(onpress),
+            disabled: !enabled,
+            onpress: enabled.then_some(onpress),
             attrs,
         }
     }
@@ -116,8 +122,17 @@ fn SidebarRow(
 /// A press on a section row: the cursor
 /// takes the row and the keyboard takes the sidebar, then the open command
 /// the Enter key sends moves the keyboard to the content — in Mini the
-/// content is what then shows (the spec's *Narrow window* requirement).
-fn press_section(settings: &SettingsState, index: usize, section: GuiSettingsSection) {
+/// content is what then shows (the spec's *Narrow window* requirement). A
+/// disabled section takes no press: its content does not exist yet.
+fn press_section(
+    settings: &SettingsState,
+    index: usize,
+    section: GuiSettingsSection,
+    enabled: bool,
+) {
+    if !enabled {
+        return;
+    }
     let mut ui = settings.ui;
     ui.with_mut(|ui| {
         ui.pane = SettingsPane::Sidebar;

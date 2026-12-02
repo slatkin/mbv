@@ -1,9 +1,9 @@
-//! The header's Snapcast route and Pin control (`add-snapcast-service` task
-//! 7.4, `gui-pin-window` task 4.1): the Snapcast route sits immediately left of
-//! Settings and marks itself current while the screen shows; the Pin control
-//! shows only with a panel host in context, and its press asks for the opposite
-//! of the pin state. The route tests read the painted trail's child order. No
-//! test opens a window, sleeps, or reaches the core.
+//! The header's Connect-to-Snapserver shortcut and Pin control
+//! (`add-snapcast-service` task 7.4, `gui-pin-window` task 4.1): the Snapcast
+//! shortcut sits immediately left of Settings; the Pin control shows only with
+//! a panel host in context, and its press asks for the opposite of the pin
+//! state. The tests read the painted trail's child order. No test opens a
+//! window, sleeps, or reaches the core.
 
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -16,6 +16,7 @@ use rstest::rstest;
 
 use super::{HeaderScreen, LibraryTopBar, close_available, press_pins};
 use crate::core_thread::CoreInput;
+use crate::window::app::SnapcastToggleFacts;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
@@ -76,6 +77,8 @@ struct FixtureProps {
     sender: mpsc::Sender<CoreInput>,
     panel_host: bool,
     screen: HeaderScreen,
+    /// The Connect-to-Snapserver shortcut's facts.
+    snapcast: SnapcastToggleFacts,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
@@ -84,6 +87,7 @@ fn header_app(props: FixtureProps) -> Element {
         sender,
         panel_host,
         screen,
+        snapcast,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
@@ -114,6 +118,7 @@ fn header_app(props: FixtureProps) -> Element {
             current_tab: None,
             home_active: false,
             screen,
+            snapcast,
         }
     }
 }
@@ -125,6 +130,23 @@ fn built_with(
     panel_host: bool,
     screen: HeaderScreen,
 ) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_with_snapcast_facts(
+        panel_host,
+        screen,
+        SnapcastToggleFacts {
+            configured: false,
+            play_here: false,
+        },
+    )
+}
+
+/// Build the header over a panel host or none, with `screen` showing and the
+/// Connect-to-Snapserver shortcut's facts carried.
+fn built_with_snapcast_facts(
+    panel_host: bool,
+    screen: HeaderScreen,
+    snapcast: SnapcastToggleFacts,
+) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
@@ -133,6 +155,7 @@ fn built_with(
                 sender,
                 panel_host,
                 screen,
+                snapcast,
             },
         ),
         DocumentConfig {
@@ -193,20 +216,30 @@ fn the_snapcast_route_sits_immediately_left_of_settings() {
     );
 }
 
-/// Contract (task 7.4): the Snapcast route marks itself current while the
-/// Snapcast screen shows, and not while it is closed.
+/// Build the header with the Connect-to-Snapserver shortcut's facts only: the
+/// default screen, no panel host.
+fn built_with_snapcast(configured: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_with_snapcast_facts(
+        false,
+        HeaderScreen::Destination,
+        SnapcastToggleFacts {
+            configured,
+            play_here: false,
+        },
+    )
+}
+
+/// Contract (the user decision 2026-12-02): the Connect-to-Snapserver shortcut
+/// paints disabled while Snapcast has no saved setup, and enabled otherwise.
 #[rstest]
-#[case::screen_shows(HeaderScreen::Snapcast, true)]
-#[case::screen_closed(HeaderScreen::Destination, false)]
-fn the_snapcast_route_is_current_only_while_the_screen_shows(
-    #[case] screen: HeaderScreen,
-    #[case] current: bool,
+#[case::not_configured(false, true)]
+#[case::configured(true, false)]
+fn the_snapcast_shortcut_is_disabled_only_without_a_saved_setup(
+    #[case] configured: bool,
+    #[case] disabled: bool,
 ) {
-    let (doc, _receiver) = built_with(false, screen);
-    assert_eq!(
-        presents(&doc, "[data-library-snapcast][aria-current=\"page\"]"),
-        current
-    );
+    let (doc, _receiver) = built_with_snapcast(configured);
+    assert_eq!(presents(&doc, "[data-library-snapcast]:disabled"), disabled);
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the host half): with

@@ -131,6 +131,8 @@ fn window_key_router(
     }
 }
 
+pub use views::SnapcastToggleFacts;
+
 /// The Queue column's class for its one root slot. Two columns pin its width;
 /// a queue-only panel fills the window. An unpinned queue-only panel never
 /// paints the collapsed rail (the `Panel` gates the collapse toggle on the
@@ -242,10 +244,10 @@ pub fn App() -> Element {
         ))
     });
     provide_context(settings_state.clone());
-    // The Snapcast screen's row controls (task 7.8, design D8 of
-    // `add-snapcast-service`): the one store the screen paints from and the
-    // window's local keys write, built here so a key and a pointer write the
-    // same signals.
+    // The Snapcast rows' controls (task 7.8, design D8 of
+    // `add-snapcast-service`): the one store the Settings screen's Snapcast
+    // section paints from and the window's local keys write, built here so a
+    // key and a pointer write the same signals.
     let snapcast_commands = CoreLink::clone(&link);
     let snapcast_command = use_callback(move |command: GuiSnapcastCommand| {
         snapcast_commands.snapcast(command);
@@ -349,17 +351,10 @@ pub fn App() -> Element {
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
-    let snapcast_open = sections.snapcast.read().is_some();
-    // The two screens never show together, so one fact names whichever takes
-    // the Library panel's slot.
-    let screen_open = playlists_open || snapcast_open;
-    let slot_screen = if playlists_open {
-        Some(SlotScreen::Playlists)
-    } else if snapcast_open {
-        Some(SlotScreen::Snapcast)
-    } else {
-        None
-    };
+    // The one screen that takes the Library panel's slot; the Snapcast rows
+    // paint in the Settings screen now.
+    let screen_open = playlists_open;
+    let slot_screen = playlists_open.then_some(SlotScreen::Playlists);
     let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());

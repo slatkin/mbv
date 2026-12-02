@@ -4,8 +4,8 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, Services, Feeds, Keys, and Sessions. No variant
-//! carries a password, an API key, or any other Service credential.
+//! rows, Library, Services, Feeds, Keys, Sessions, and the Snapcast rows. No
+//! variant carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
 pub mod keys;
@@ -14,6 +14,7 @@ pub mod rows;
 pub mod services;
 pub mod sessions;
 
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::gui_core::{GuiCore, GuiSettingsSection as CoreSettingsSection};
 use mbv_client_core::QueuePlaybackProjection;
 
@@ -31,8 +32,9 @@ pub struct GuiSettingsFrame {
     /// The section the window shows.
     pub section: GuiSettingsSection,
     /// The sections the sidebar lists, in order (design D3): a section whose
-    /// every row the GUI hides is absent.
-    pub sections: Vec<GuiSettingsSection>,
+    /// every row the GUI hides is absent, and the Snapcast section always
+    /// listed, disabled while Snapcast has no saved setup.
+    pub sections: Vec<GuiSettingsSectionSlot>,
     /// The shown section's content.
     pub content: GuiSettingsContent,
 }
@@ -49,10 +51,37 @@ impl GuiSettingsFrame {
             section: state.section.into(),
             sections: CoreSettingsSection::shown_sections()
                 .into_iter()
-                .map(GuiSettingsSection::from)
+                .map(|section| GuiSettingsSectionSlot {
+                    section: section.into(),
+                    enabled: section.enabled(core),
+                })
                 .collect(),
             content: GuiSettingsContent::for_section(core, playback, state.section),
         })
+    }
+}
+
+/// One Settings section slot the sidebar paints (design D3): the section, and
+/// whether its content exists yet — a section the app has not set up paints
+/// greyed and takes no selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiSettingsSectionSlot {
+    /// The section.
+    pub section: GuiSettingsSection,
+    /// Whether the section's content exists: `false` for the Snapcast
+    /// section while Snapcast has no saved setup.
+    pub enabled: bool,
+}
+
+impl GuiSettingsFrame {
+    /// The Snapcast rows' frame while the shown section is the Snapcast one,
+    /// `None` otherwise: the key router's own read.
+    #[must_use]
+    pub fn snapcast_frame(&self) -> Option<&GuiSnapcastFrame> {
+        match &self.content {
+            GuiSettingsContent::Snapcast { frame } => Some(frame),
+            _ => None,
+        }
     }
 }
 
@@ -61,6 +90,7 @@ impl GuiSettingsFrame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     Services,
+    Snapcast,
     Playback,
     Display,
     Panel,
@@ -78,6 +108,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
     fn from(section: CoreSettingsSection) -> Self {
         match section {
             CoreSettingsSection::Services => Self::Services,
+            CoreSettingsSection::Snapcast => Self::Snapcast,
             CoreSettingsSection::Playback => Self::Playback,
             CoreSettingsSection::Display => Self::Display,
             CoreSettingsSection::Panel => Self::Panel,
@@ -97,6 +128,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
     fn from(section: GuiSettingsSection) -> Self {
         match section {
             GuiSettingsSection::Services => Self::Services,
+            GuiSettingsSection::Snapcast => Self::Snapcast,
             GuiSettingsSection::Playback => Self::Playback,
             GuiSettingsSection::Display => Self::Display,
             GuiSettingsSection::Panel => Self::Panel,
@@ -150,6 +182,10 @@ pub enum GuiSettingsContent {
         targets: Vec<GuiTargetChoice>,
         refreshing: bool,
     },
+    /// The Snapcast Service's screen, moved out of the Library panel's slot
+    /// (user decision 2026-12-02): the rows, the Service state, and the local
+    /// Snapclient's Connect to Snapserver toggle.
+    Snapcast { frame: GuiSnapcastFrame },
 }
 
 impl GuiSettingsContent {
@@ -169,6 +205,9 @@ impl GuiSettingsContent {
             CoreSettingsSection::Sessions => Self::Sessions {
                 targets: sessions::targets(&playback.target_choices),
                 refreshing: core.gui_playback_target_refresh_busy(),
+            },
+            CoreSettingsSection::Snapcast => Self::Snapcast {
+                frame: core.gui_snapcast_frame(),
             },
             CoreSettingsSection::Playback
             | CoreSettingsSection::Display

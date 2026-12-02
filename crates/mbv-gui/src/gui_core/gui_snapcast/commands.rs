@@ -11,25 +11,21 @@ use crate::gui_core::{GuiCore, GuiSettingsSection};
 
 impl GuiCore {
     /// Apply one Snapcast command. A command built from a stale frame — the
-    /// screen is closed, or the Service is not Ready — logs its receipt at
-    /// debug level and changes nothing.
+    /// Service is not Ready, so the rows it names are gone — logs its receipt
+    /// at debug level and changes nothing. The Connect to Snapserver toggle
+    /// saves a preference whatever the runtime state is, and the setup action
+    /// is the Not-configured state's: neither waits for Ready.
     pub fn apply_gui_snapcast_command(&mut self, command: GuiSnapcastCommand) {
         tracing::debug!(
             name: "gui_snapcast.command",
             target: "gui_snapcast",
             command = ?command,
-            "the GUI Snapcast screen sent a command"
+            "the GUI Snapcast rows sent a command"
         );
-        // The screen-wide commands act on the screen itself, and the setup
-        // action is the Not-configured screen's: neither waits for Ready.
         let screen_wide = matches!(
             command,
-            GuiSnapcastCommand::Toggle | GuiSnapcastCommand::Close | GuiSnapcastCommand::OpenSetup
+            GuiSnapcastCommand::OpenSetup | GuiSnapcastCommand::PlayHere { .. }
         );
-        if !screen_wide && !self.gui.snapcast_screen_open {
-            Self::log_ignored_gui_snapcast_command("stale", "the Snapcast screen is closed");
-            return;
-        }
         if !screen_wide && self.app.snapcast_state() != ServiceState::Ready {
             Self::log_ignored_gui_snapcast_command(
                 "stale",
@@ -38,8 +34,6 @@ impl GuiCore {
             return;
         }
         match command {
-            GuiSnapcastCommand::Toggle => self.toggle_gui_snapcast(),
-            GuiSnapcastCommand::Close => self.close_gui_snapcast(),
             GuiSnapcastCommand::OpenSetup => {
                 self.open_gui_settings_at(GuiSettingsSection::Services);
             }

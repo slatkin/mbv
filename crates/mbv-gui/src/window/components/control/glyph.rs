@@ -231,6 +231,7 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
     let GlyphPaint { size, stroke } = paint;
     match section {
         GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Snapcast => rsx! { SnapcastGlyph { size } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
         GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
         GuiSettingsSection::Panel => rsx! { Pin { size, stroke_width: stroke, class } },

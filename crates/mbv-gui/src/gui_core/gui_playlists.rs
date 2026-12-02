@@ -92,14 +92,11 @@ impl GuiCore {
     }
 
     /// Open the screen and load the saved playlists. The Settings screen and
-    /// the Playlists screen never show together, so the open closes Settings;
-    /// the Snapcast screen and the Playlists screen never show together either,
-    /// so the open closes Snapcast.
+    /// the Playlists screen never show together, so the open closes Settings.
     pub fn open_gui_playlists(&mut self) {
         // The Settings and Playlists screens never show together, so the open
         // closes Settings through the Settings screen's own entry.
         self.close_gui_settings();
-        self.close_gui_snapcast();
         self.gui.playlists_screen_open = true;
         self.app.spawn_load_playlists();
     }

@@ -1,9 +1,9 @@
-//! The Snapcast screen's window-local keys (`add-snapcast-service` design D8,
+//! The Snapcast rows' window-local keys (`add-snapcast-service` design D8,
 //! task 7.8; spec `gui-snapcast-screen` *Every screen action is reachable from
-//! the keyboard*): the keys the screen answers over its own rows, routed by the
-//! window before the Library steps and the core. They are not rebindable — no
-//! keybind action carries them — and they act only while the screen's frame
-//! section is present.
+//! the keyboard*): the keys the rows answer while the Settings screen shows
+//! the Snapcast section and the content pane holds the keyboard. They are not
+//! rebindable — no keybind action carries them — and their open cards' keys
+//! run whatever pane the screen shows.
 //!
 //! One picked row covers the group rows, the Snapclient rows, the stream rows,
 //! the offline Snapclient rows, and the Offline section's header. Up and Down
@@ -53,8 +53,11 @@ enum Picked<'a> {
     Stream,
 }
 
-/// Route one key over the Snapcast screen (design D8). `None` while the screen
-/// answers nothing, so the key reaches the core as any other key does.
+/// Route one key over the Snapcast rows (design D8). `rows_take_keys` is
+/// whether the rows take their own keys: inside the Settings screen the
+/// sidebar pane's movements walk the sidebar, so the rows answer only their
+/// open cards' keys then. `None` while the rows answer nothing, so the key
+/// reaches the next router as any other key does.
 #[must_use]
 pub(crate) fn route_snapcast_key(
     key: &DomKey,
@@ -62,6 +65,7 @@ pub(crate) fn route_snapcast_key(
     controls: &SnapcastControls,
     lists: &ListStates,
     anchor: MenuAnchor,
+    rows_take_keys: bool,
 ) -> Option<KeyOutcome> {
     // An open rename owns the keyboard: Enter sends the typed name, Esc
     // cancels it, and every other key is the field's (the `Text` answer lets
@@ -92,8 +96,20 @@ pub(crate) fn route_snapcast_key(
             KeyOutcome::Text
         });
     }
+    // An open stream pick owns the keyboard: Up and Down move its cursor,
+    // Enter picks the stream it rests on, and Esc closes it. Every other key is
+    // the DOM's, so the screen's pick does not move under the open card.
+    let open_picker = controls.picker.peek().clone();
+    if let Some(open) = open_picker {
+        return Some(stream_picker_key(key, frame, controls, &open));
+    }
+    // The sidebar pane's keys are the Settings screen's, so the rows take none
+    // of their own there.
+    if !rows_take_keys {
+        return None;
+    }
     // The setup action (spec *The keyboard runs the setup action*): while
-    // Snapcast is Not configured the only action the screen has is its setup
+    // Snapcast is Not configured the only action the section has is its setup
     // route. The other not-Ready states show a fact and offer nothing.
     if frame.state != ServiceState::Ready {
         if frame.state == ServiceState::NotConfigured && key.key == "Enter" && bare(key) {
@@ -101,13 +117,6 @@ pub(crate) fn route_snapcast_key(
             return Some(KeyOutcome::Handled);
         }
         return tab_key(key);
-    }
-    // An open stream pick owns the keyboard: Up and Down move its cursor,
-    // Enter picks the stream it rests on, and Esc closes it. Every other key is
-    // the DOM's, so the screen's pick does not move under the open card.
-    let open_picker = controls.picker.peek().clone();
-    if let Some(open) = open_picker {
-        return Some(stream_picker_key(key, frame, controls, &open));
     }
     // Tab reaches the screen's sliders as a native range control does: the
     // forwarder must not prevent its default, or the focus move never runs.

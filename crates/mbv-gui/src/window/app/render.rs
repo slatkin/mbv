@@ -14,18 +14,15 @@ use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
 use crate::window::components::library::LibraryPanel;
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
 use crate::window::components::playlists::PlaylistsScreen;
-use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The screen that takes the Library panel's slot (design D8), `None` while no
-/// screen shows. The two screens never show together, so one value names
-/// whichever shows.
+/// screen shows. The Snapcast rows paint in the Settings screen, so the
+/// Playlists screen is the one slot screen left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SlotScreen {
     /// The Playlists screen.
     Playlists,
-    /// The Snapcast screen.
-    Snapcast,
 }
 
 /// The Library panel's slot (design D8): the screen that shows while one does,
@@ -45,13 +42,6 @@ pub(super) fn library_column(
             PlaylistsScreen {
                 arrangement,
                 list_width: widths.list,
-                library_column: widths.library_column,
-            }
-        }
-    } else if visible && screen == Some(SlotScreen::Snapcast) {
-        // The Snapcast screen takes the same slot, with the Queue to its right.
-        rsx! {
-            SnapcastScreen {
                 library_column: widths.library_column,
             }
         }

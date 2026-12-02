@@ -16,7 +16,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::settings::{GuiSettingsFrame, GuiSettingsSection};
+use crate::bridge::frame::settings::{GuiSettingsFrame, GuiSettingsSectionSlot};
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::window::components::list::viewport::ListMove;
 use crate::window::input::{KeyOutcome, bare, list_move};
@@ -196,8 +196,13 @@ fn activation_key(
 ) -> Option<KeyOutcome> {
     if key.key == "Enter" && bare(key) {
         if ui.pane == SettingsPane::Sidebar {
-            if let Some(section) = focused_settings_section(ui, settings) {
-                state.select_settings_section(section);
+            // A disabled section takes no activation: its content does not
+            // exist yet (design D3). The cursor rests on it and the key still
+            // stays the screen's.
+            if let Some(slot) = focused_settings_section(ui, settings)
+                && slot.enabled
+            {
+                state.select_settings_section(slot.section);
             }
             return Some(KeyOutcome::Handled);
         }
@@ -227,18 +232,15 @@ fn activation_key(
     None
 }
 
-/// The sidebar section under the cursor, clamped to the last section.
-fn focused_settings_section(
+/// The sidebar section slot under the cursor, clamped to the last section.
+fn focused_settings_section<'a>(
     ui: &SettingsUiState,
-    settings: &GuiSettingsFrame,
-) -> Option<GuiSettingsSection> {
-    settings
-        .sections
-        .get(
-            ui.sidebar_cursor
-                .min(settings.sections.len().saturating_sub(1)),
-        )
-        .copied()
+    settings: &'a GuiSettingsFrame,
+) -> Option<&'a GuiSettingsSectionSlot> {
+    settings.sections.get(
+        ui.sidebar_cursor
+            .min(settings.sections.len().saturating_sub(1)),
+    )
 }
 
 /// The focused content entry when Space activates it; `None` on the sidebar

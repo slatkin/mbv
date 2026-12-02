@@ -41,6 +41,7 @@ pub mod settings_screen;
 pub mod settings_services;
 pub mod settings_sessions;
 pub mod settings_sidebar;
+pub mod settings_snapcast;
 pub mod settings_status_bar;
 pub mod snapcast;
 pub mod toast_stack;

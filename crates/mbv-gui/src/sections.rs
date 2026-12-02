@@ -208,11 +208,10 @@ pub struct SectionLedger {
     settings: Slot<Option<GuiSettingsFrame>>,
     /// The Playlists screen's list frame, `None` while the screen is closed.
     playlists: Slot<Option<GuiListFrame>>,
-    /// The Snapcast screen's frame, `None` while the screen is closed. The
-    /// Snapcast runtime drains in the Client core's run loop, outside the
-    /// GUI's drain hooks, so this section is compared like the toast cards:
-    /// it rebuilds every tick and a closed screen's build is free.
-    snapcast: Slot<Option<GuiSnapcastFrame>>,
+    /// The Snapcast rows' frame. The Snapcast runtime drains in the Client
+    /// core's run loop, outside the GUI's drain hooks, so this section is
+    /// compared like the toast cards: it rebuilds every tick.
+    snapcast: Slot<GuiSnapcastFrame>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
     /// carries, and whether the window holds it. A trigger adopts a new
     /// anchor; the window predicts the position between anchors.

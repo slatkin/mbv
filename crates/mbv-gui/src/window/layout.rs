@@ -102,6 +102,14 @@ impl ViewportSize {
             signal.set(size);
         }
     }
+
+    /// The root's signal, if the root has built: a deep component reads the
+    /// window size from the same signal the root writes, so its reads track
+    /// the resizes. `None` while no root has provided its signal yet.
+    #[must_use]
+    pub fn signal(&self) -> Option<Signal<LayoutSize>> {
+        *self.0.borrow()
+    }
 }
 
 /// The root's layout-size signal (D9): the one value the window picks its panel

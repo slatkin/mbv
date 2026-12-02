@@ -67,7 +67,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         let sidebar_cursor = settings
             .sections
             .iter()
-            .position(|section| *section == settings.section)
+            .position(|slot| slot.section == settings.section)
             .unwrap_or(0);
         let opened = ui.section.is_none();
         next = SettingsUiState {

@@ -114,3 +114,21 @@ pub struct GuiSnapcastThisMachineFrame {
     pub id: String,
     pub connected: bool,
 }
+
+impl GuiSnapcastFrame {
+    /// The frame while Snapcast has no saved setup: the Not-configured state
+    /// alone, no address, no rows, and the Connect-to-Snapserver toggle off.
+    /// The fresh window's seed, before the first batch arrives.
+    #[must_use]
+    pub fn not_configured() -> Self {
+        Self {
+            state: ServiceState::NotConfigured,
+            state_label: crate::gui_core::snapcast_state_label(ServiceState::NotConfigured),
+            host: None,
+            groups: Vec::new(),
+            streams: Vec::new(),
+            play_here: false,
+            this_machine: None,
+        }
+    }
+}

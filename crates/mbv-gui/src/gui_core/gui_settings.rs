@@ -46,6 +46,10 @@ use crate::gui_core::GuiCore;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     Services,
+    /// The Snapcast Service's section: the screen the top bar's route used to
+    /// take, shown as the rows it paints. The GUI's own sidebar section, like
+    /// `Sessions` (design D3).
+    Snapcast,
     Playback,
     Display,
     Panel,
@@ -61,8 +65,9 @@ pub enum GuiSettingsSection {
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement).
-    pub const ALL: [GuiSettingsSection; 12] = [
+    pub const ALL: [GuiSettingsSection; 13] = [
         Self::Services,
+        Self::Snapcast,
         Self::Playback,
         Self::Display,
         Self::Panel,
@@ -93,7 +98,7 @@ impl GuiSettingsSection {
             Self::Feeds => Some("Feeds"),
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
-            Self::Panel | Self::Sessions => None,
+            Self::Panel | Self::Sessions | Self::Snapcast => None,
         }
     }
 
@@ -125,13 +130,40 @@ impl GuiSettingsSection {
     }
 
     /// The sections the sidebar lists (design D3): the closed order, without
-    /// a section whose every F2 row the GUI hides.
+    /// a section whose every F2 row the GUI hides. `Snapcast` stays listed
+    /// even while it is disabled — the sidebar paints it greyed, not absent
+    /// (the user decision 2026-12-02).
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|section| *section == Self::Sessions || !section.shown_rows().is_empty())
+            .filter(|section| {
+                matches!(section, Self::Sessions | Self::Snapcast)
+                    || !section.shown_rows().is_empty()
+            })
             .collect()
+    }
+
+    /// Whether the section's content exists yet (design D3): the Snapcast
+    /// section has none while Snapcast has no saved setup, and the sidebar
+    /// paints it greyed; every other section always has one.
+    #[must_use]
+    pub fn enabled(self, core: &GuiCore) -> bool {
+        match self {
+            Self::Snapcast => core.app.snapcast_service_read().host.is_some(),
+            Self::Services
+            | Self::Playback
+            | Self::Display
+            | Self::Panel
+            | Self::Session
+            | Self::Library
+            | Self::Queue
+            | Self::Mpv
+            | Self::Feeds
+            | Self::Actions
+            | Self::Keys
+            | Self::Sessions => true,
+        }
     }
 }
 

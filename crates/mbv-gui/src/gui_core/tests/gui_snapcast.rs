@@ -187,50 +187,18 @@ fn the_frame_marks_this_machines_row(
     assert_eq!(marks_this_machine(&frame), expected_marked);
 }
 
-/// Contract: the Snapcast and Playlists screens never show together, so
-/// opening either closes the other (spec `gui-snapcast-screen`, "The screen
-/// takes the Library slot").
+/// Contract: the Not-configured state's setup action opens the Settings screen
+/// at Services (spec `gui-snapcast-screen`, "Snapcast is not set up").
 #[test]
-fn opening_one_screen_closes_the_other() {
+fn the_setup_action_opens_settings_at_services() {
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
 
-    core.open_gui_snapcast();
-    core.open_gui_playlists();
-    assert!(!core.gui_snapcast_is_open());
-
-    core.open_gui_snapcast();
-    assert!(!core.gui_playlists_is_open());
-    assert!(core.gui_snapcast_is_open());
-}
-
-/// Contract: a press on a destination tab or on the Home control closes the
-/// Snapcast screen (spec `gui-snapcast-screen`, "A tab press closes the
-/// screen").
-#[test]
-fn a_destination_press_closes_the_snapcast_screen() {
-    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
-
-    core.open_gui_snapcast();
-    core.open_gui_library_position(0);
-
-    assert!(!core.gui_snapcast_is_open());
-}
-
-/// Contract: the Not-configured screen's setup action opens the Settings screen
-/// at Services, over the Snapcast screen (spec `gui-snapcast-screen`, "Snapcast
-/// is not set up").
-#[test]
-fn the_setup_action_opens_settings_at_services_over_the_screen() {
-    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
-
-    core.open_gui_snapcast();
     core.apply_gui_snapcast_command(GuiSnapcastCommand::OpenSetup);
 
     assert_eq!(
         core.gui_settings().map(|state| state.section),
         Some(GuiSettingsSection::Services)
     );
-    assert!(core.gui_snapcast_is_open());
 }
 
 /// One kind of row the Ready frame paints.
