@@ -60,6 +60,7 @@ pub(in crate::app) fn fetch_image_bytes(
             server_url,
             api_key,
         } => fetch_audiobookshelf_image(&cache_key, &server_url, &api_key, &item_id, &rendition),
+        ImageSource::Snapcast { art_url } => fetch_snapcast_image(&cache_key, &art_url),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
@@ -137,6 +138,21 @@ pub(in crate::app) fn fetch_url(url: &str) -> FetchedBytes {
         Ok(_) => FetchedBytes::Bytes(bytes),
         Err(_) => FetchedBytes::Interrupted,
     }
+}
+
+/// A `Snapcast` artwork URL is absolute and needs no credentials, so this is a
+/// plain GET: one URL per stream, whatever rendition the caller asks for.
+fn fetch_snapcast_image(cache_key: &str, art_url: &str) -> FetchedBytes {
+    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
+        return FetchedBytes::Bytes(cached);
+    }
+    let bytes = match fetch_url(art_url) {
+        FetchedBytes::Bytes(bytes) => bytes,
+        FetchedBytes::Missing => return FetchedBytes::Missing,
+        FetchedBytes::Interrupted => return FetchedBytes::Interrupted,
+    };
+    mbv_config::write_image_disk_cache(cache_key, &bytes);
+    FetchedBytes::Bytes(bytes)
 }
 
 /// A status code is the server's answer; every other failure is no answer.
