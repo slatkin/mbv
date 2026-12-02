@@ -144,6 +144,18 @@ impl RemotePlayerError {
         matches!(&self.kind, RemotePlayerErrorKind::OwnerMismatch(_))
     }
 
+    /// The peer speaks a different ctrl protocol version: the handshake was
+    /// refused before any command or credential was sent. A Client that
+    /// treats a refused peer as an unreachable one would hide the mismatch
+    /// behind a fallback, so callers name this case apart.
+    #[must_use]
+    pub fn is_incompatible_protocol(&self) -> bool {
+        self.source
+            .as_deref()
+            .and_then(|source| source.downcast_ref::<mbv_ctrl::CtrlError>())
+            .is_some_and(mbv_ctrl::CtrlError::is_incompatible_protocol)
+    }
+
     #[must_use]
     pub fn is_exclusive_owner(&self) -> bool {
         matches!(&self.kind, RemotePlayerErrorKind::ExclusiveOwner { .. })

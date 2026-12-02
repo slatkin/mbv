@@ -31,7 +31,7 @@
     },
     "swap_token": {
       "default": null,
-      "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a window launch (Open, or the Tray's Pin with no GUI window). `None`\nfor every Client the user started.",
+      "description": "One-shot swap token that admits a Client the Owner itself started for a\nwindow launch (Open, or the Tray's Pin with no GUI window) as an\nOpen-launched Client. `None` for every Client the user started.",
       "type": [
         "string",
         "null"

@@ -168,7 +168,7 @@
         },
         "swap_token": {
           "default": null,
-          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a window launch (Open, or the Tray's Pin with no GUI window). `None`\nfor every Client the user started.",
+          "description": "One-shot swap token that admits a Client the Owner itself started for a\nwindow launch (Open, or the Tray's Pin with no GUI window) as an\nOpen-launched Client. `None` for every Client the user started.",
           "type": [
             "string",
             "null"
@@ -666,7 +666,7 @@
       ]
     },
     "OwnerAction": {
-      "description": "An action the Owner process runs on request from the Tray or a CLI flag.\nEach variant has exactly one CLI flag; `cli_flag`, `help`, `from_cli_flag`,\nand `ALL` are the only places a flag string lives. A variant outside `ALL`\nhas its flag owned by another binary (see `TogglePanel`).",
+      "description": "An action the Owner process runs on request from the Tray or a CLI flag.\nEach variant has its CLI flag in `cli_flag`; that is the only place a flag\nstring lives.",
       "oneOf": [
         {
           "const": "swap-panel",
@@ -680,7 +680,7 @@
         },
         {
           "const": "toggle-panel",
-          "description": "Show or hide the newest pinned surface. The flag `--toggle` is the GUI\nbinary's. `mbv-tui` keeps its own direct pinwin `--toggle`, so this\nvariant stays out of `ALL` and `from_cli_flag` never returns it.",
+          "description": "Show or hide the newest pinned surface. The flag `--toggle` is the GUI\nbinary's.",
           "type": "string"
         }
       ]
@@ -1379,9 +1379,27 @@
       "type": "object"
     },
     {
-      "const": "SwapPrepared",
-      "description": "Retired: no Client sends this since the TUI Pin swap was removed. The\nOwner ignores it. The wire name stays decodable until the protocol version\nbump.",
-      "type": "string"
+      "additionalProperties": false,
+      "description": "Reread the committed owner-local Snapclient setup. Only the Stay-alive\nowner accepts this command; setup values never cross ctrl. Requires\nthe `snapclient-host` capability; additive — no protocol-version bump.",
+      "properties": {
+        "ApplySnapclientSetup": {
+          "properties": {
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "ApplySnapclientSetup"
+      ],
+      "type": "object"
     },
     {
       "additionalProperties": false,

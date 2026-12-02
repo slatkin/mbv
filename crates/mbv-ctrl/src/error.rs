@@ -41,6 +41,14 @@ impl CtrlError {
         }
     }
 
+    /// The peer reported a protocol version this build does not speak. No
+    /// connection exists to fall back from: the handshake stopped before the
+    /// Client sent anything.
+    #[must_use]
+    pub fn is_incompatible_protocol(&self) -> bool {
+        matches!(self.kind, CtrlErrorKind::IncompatibleProtocol(_))
+    }
+
     #[must_use]
     pub fn kind_name(&self) -> &'static str {
         match &self.kind {

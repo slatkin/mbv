@@ -37,9 +37,12 @@ the constant in `crates/mbv-ctrl/src/protocol.rs`):
   field on an existing message: add the variant's fixture(s) and regenerate
   the schemas inside `protocol/ctrl/v10/`. `CTRL_PROTOCOL_VERSION` stays 10.
 - **Breaking — bump, open `protocol/ctrl/v11/`.** Renaming or removing a
-  field or variant, changing the meaning, units, or nullability of an
-  existing field, or changing handshake order or framing. The prior
-  directory stays unchanged as the record of version 10.
+  field or variant a live peer still sends or reads, changing the meaning,
+  units, or nullability of an existing field, or changing handshake order or
+  framing. The prior directory stays unchanged as the record of version 10.
+- **Removing dead vocabulary — no bump, update this directory in place.** A
+  variant or capability that no peer sends and none acts on: delete its
+  fixture(s) (`git rm`) and re-bless. An old peer cannot observe the change.
 - **A bump requires explicit user approval.** Never bump as a ride-along
   with a refactor.
 

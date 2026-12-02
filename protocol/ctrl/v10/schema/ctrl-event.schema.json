@@ -232,7 +232,7 @@
         },
         "swap_token": {
           "default": null,
-          "description": "One-shot swap token carried only by a Client the Owner itself started\nfor a window launch (Open, or the Tray's Pin with no GUI window). `None`\nfor every Client the user started.",
+          "description": "One-shot swap token that admits a Client the Owner itself started for a\nwindow launch (Open, or the Tray's Pin with no GUI window) as an\nOpen-launched Client. `None` for every Client the user started.",
           "type": [
             "string",
             "null"
@@ -1415,16 +1415,6 @@
           "type": "object"
         },
         {
-          "const": "SwapPrepare",
-          "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
-          "type": "string"
-        },
-        {
-          "const": "SwapQuit",
-          "description": "Retired, as `SwapPrepare`.",
-          "type": "string"
-        },
-        {
           "additionalProperties": false,
           "description": "Emitted by `RemotePlayer` when the daemon sends redacted Audiobookshelf\nprogress. Dormant: delivered for a future browse-reconciliation\nconsumer, but nothing applies it to queue or browse state yet.",
           "properties": {
@@ -1957,6 +1947,26 @@
       ],
       "type": "object"
     },
+    "SnapclientSetupRejection": {
+      "description": "Why the owner refused or failed a Snapclient setup reread. Every wire tag\nis pinned with `serde(rename)` so a Rust-side rename cannot move the wire.",
+      "oneOf": [
+        {
+          "const": "RevisionMismatch",
+          "description": "The carried revision is not the committed setup's revision.",
+          "type": "string"
+        },
+        {
+          "const": "ProgramMissing",
+          "description": "The `snapclient` program is not installed on the owner host.",
+          "type": "string"
+        },
+        {
+          "const": "Unsupported",
+          "description": "The owner does not host a Snapclient output.",
+          "type": "string"
+        }
+      ]
+    },
     "TransitionSummary": {
       "description": "Summary of a pending playback transition carried in the owner snapshot.\nKept independent of internal queue types — the target slot is a raw u64,\nmatching `UnifiedQueueSlot::slot_id`.",
       "properties": {
@@ -2290,14 +2300,54 @@
       "type": "object"
     },
     {
-      "const": "SwapPrepare",
-      "description": "Retired: the Owner no longer runs a TUI Pin swap and sends this nowhere. The wire\nname stays decodable until the protocol version bump.",
-      "type": "string"
+      "additionalProperties": false,
+      "description": "The Stay-alive owner reread the committed Snapclient setup. Requires\nthe `snapclient-host` capability; additive — no protocol-version bump.",
+      "properties": {
+        "SnapclientSetupApplied": {
+          "properties": {
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupApplied"
+      ],
+      "type": "object"
     },
     {
-      "const": "SwapQuit",
-      "description": "Retired, as `SwapPrepare`.",
-      "type": "string"
+      "additionalProperties": false,
+      "description": "The Stay-alive owner refused or failed the Snapclient setup reread.",
+      "properties": {
+        "SnapclientSetupRejected": {
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SnapclientSetupRejection"
+            },
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupRejected"
+      ],
+      "type": "object"
     },
     {
       "const": "OwnerActionAccepted",

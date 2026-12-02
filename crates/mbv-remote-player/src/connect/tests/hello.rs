@@ -106,3 +106,56 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         "the Hello's pinned-window capability must follow the connect's pinned-window claim"
     );
 }
+
+/// A daemon on another ctrl protocol version is refused outright: the
+/// handshake fails with an error that reads as incompatible, and this
+/// Client sends nothing (no Hello, no credential) before it closes.
+#[test]
+fn a_daemon_on_another_protocol_version_is_refused_before_the_client_sends_anything() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let (sent_tx, sent_rx) = mpsc::channel::<usize>();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        let mut hello = CtrlHello::current();
+        hello.protocol_version = mbv_ctrl::CTRL_PROTOCOL_VERSION - 1;
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(hello)).unwrap()
+        )
+        .unwrap();
+        // The refused Client drops its end; what it sent first, if anything,
+        // is what this read returns.
+        let mut received = String::new();
+        let bytes = reader.read_line(&mut received).unwrap();
+        sent_tx.send(bytes).unwrap();
+    });
+
+    let error = perform_handshake_with_role(
+        SocketStream::Unix(client),
+        || Ok("unused".to_string()),
+        HandshakeRole::Client,
+        PeerBuild::Any,
+        &crate::ClientHelloClaims {
+            named_queues: false,
+            swap_token: None,
+            pinned_window: false,
+        },
+    )
+    .unwrap_err();
+    peer.join().unwrap();
+
+    assert!(
+        error.is_incompatible_protocol(),
+        "the refusal must read as incompatible, got: {error}"
+    );
+    assert_eq!(
+        sent_rx.recv().unwrap(),
+        0,
+        "a refused Client sends nothing to the daemon"
+    );
+}

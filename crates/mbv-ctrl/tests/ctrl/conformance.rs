@@ -1,7 +1,7 @@
 //! Ctrl protocol conformance gate (design D5 of `ctrl-protocol-conformance`).
 //!
-//! The corpus under `protocol/ctrl/v11/fixtures/` and the schema documents
-//! under `protocol/ctrl/v11/schema/` are committed artifacts. Every check
+//! The corpus under `protocol/ctrl/v10/fixtures/` and the schema documents
+//! under `protocol/ctrl/v10/schema/` are committed artifacts. Every check
 //! here compares the wire types in code against those artifacts, so wire
 //! drift fails CI until the corpus is regenerated deliberately with
 //! `MBV_PROTOCOL_BLESS=1 cargo nextest run -p mbv-ctrl conformance`.
@@ -32,7 +32,7 @@ use super::*;
 
 /// Root of the versioned protocol directory this harness pins.
 fn protocol_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/ctrl/v11")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/ctrl/v10")
 }
 
 fn fixtures_dir() -> PathBuf {

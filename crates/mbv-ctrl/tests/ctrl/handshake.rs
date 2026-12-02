@@ -63,6 +63,41 @@ fn hello_rejects_incompatible_protocol_version() {
     assert!(hello.validate_peer().is_err());
 }
 
+/// A version mismatch is named apart from every other refusal, so a Client
+/// can report it instead of treating the peer as merely unreachable.
+#[test]
+fn a_version_mismatch_is_the_only_refusal_that_reads_as_incompatible_protocol() {
+    for version in [CTRL_PROTOCOL_VERSION - 1, CTRL_PROTOCOL_VERSION + 1] {
+        let mut hello = CtrlHello::current();
+        hello.protocol_version = version;
+        let error = hello.validate_peer().unwrap_err();
+        assert!(error.is_incompatible_protocol(), "version {version}");
+    }
+
+    let mut missing = CtrlHello::current();
+    missing
+        .capabilities
+        .retain(|cap| cap != CTRL_CAP_START_INDEX);
+    assert!(
+        !missing
+            .validate_peer()
+            .unwrap_err()
+            .is_incompatible_protocol()
+    );
+}
+
+/// The Pin swap vocabulary was removed without a version bump: a peer that
+/// still advertises the retired capabilities is compatible, and the
+/// capabilities are ignored rather than refused.
+#[test]
+fn a_peer_advertising_the_retired_pin_swap_capabilities_is_compatible() {
+    let mut hello = CtrlHello::current();
+    hello.capabilities.push("pin-swap".to_string());
+    hello.capabilities.push("pinned-surface".to_string());
+    hello.validate_peer().unwrap();
+    assert_eq!(hello.protocol_version, CTRL_PROTOCOL_VERSION);
+}
+
 #[test]
 fn hello_rejects_missing_capability() {
     let mut hello = CtrlHello::current();
