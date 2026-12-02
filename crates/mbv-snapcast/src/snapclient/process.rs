@@ -14,6 +14,28 @@ use std::os::unix::process::CommandExt;
 use std::process::{ChildStderr, Command, Stdio};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// The bound on one clean child stop: SIGTERM, wait this long for the child
+/// to exit, then SIGKILL. A `snapclient` child that ignores SIGTERM must not
+/// hold the supervisor thread — and with it the Owner's shutdown — open.
+const CHILD_STOP_BOUND: Duration = Duration::from_secs(3);
+
+/// The poll interval of the bounded child stop. The waiter thread reports
+/// the exit through its termination, so the stop polls `is_finished`.
+const CHILD_STOP_POLL: Duration = Duration::from_millis(10);
+
+/// The bound on the supervisor-thread join at shutdown. The thread can be
+/// inside its reconnect backoff sleep (capped at 60s) when the shutdown
+/// request arrives, and the Owner's shutdown must not outwait that sleep.
+const SUPERVISOR_STOP_BOUND: Duration = Duration::from_secs(5);
+
+/// The bound on the setting reply wait. While the supervisor thread is
+/// inside its reconnect backoff sleep it cannot answer a setting change,
+/// and the daemon event loop the caller runs on must not freeze for the
+/// rest of that sleep. The setting itself stays queued for the supervisor
+/// either way; only the missing-program report needs the reply.
+const SETTING_REPLY_BOUND: Duration = Duration::from_secs(1);
 
 use mbv_net::ReconnectTarget;
 
@@ -122,8 +144,21 @@ impl Launcher for RealLauncher {
         // exited in between is a signal to a stale or reused pid, the same
         // exposure any pid-based termination has.
         unsafe { libc::kill(child.pid as libc::pid_t, libc::SIGTERM) };
-        // The waiter thread reaps the child once SIGTERM lands; joining it
-        // is the wait half of the clean stop.
+        // The waiter thread reaps the child once SIGTERM lands, but a child
+        // that ignores SIGTERM never exits: bound the wait, then escalate
+        // to SIGKILL, which no process can ignore or block.
+        let deadline = Instant::now() + CHILD_STOP_BOUND;
+        while !child.waiter.is_finished() && Instant::now() < deadline {
+            thread::sleep(CHILD_STOP_POLL);
+        }
+        if !child.waiter.is_finished() {
+            // SAFETY: same exposure as the SIGTERM above. SIGKILL guarantees
+            // the child exits, so the waiter's `wait` returns and the join
+            // below cannot block past the kernel's reaping.
+            unsafe { libc::kill(child.pid as libc::pid_t, libc::SIGKILL) };
+        }
+        // Joining the waiter is the wait half of the clean stop; after
+        // SIGKILL the child is dead or dying, so the join is bounded.
         let _ = child.waiter.join();
     }
 }
@@ -152,6 +187,7 @@ fn drain_stderr(stderr: ChildStderr) {
 pub struct ProcessHandle {
     events: mpsc::Sender<Event>,
     thread: Option<JoinHandle<()>>,
+    done: mpsc::Receiver<()>,
 }
 
 impl std::fmt::Debug for ProcessHandle {
@@ -168,27 +204,42 @@ impl ProcessHandle {
     pub fn start(setting: PlayHereSetting) -> Self {
         let (events, inbox) = mpsc::channel();
         let thread_events = events.clone();
-        let thread = thread::spawn(move || run(&inbox, thread_events, setting));
+        let (done_tx, done) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            run(&inbox, thread_events, setting);
+            let _ = done_tx.send(());
+        });
         Self {
             events,
             thread: Some(thread),
+            done,
         }
     }
 
     /// Apply a changed play-here setting and report whether the program is
     /// missing (`io::ErrorKind::NotFound` on spawn, no retry until the next
     /// setting change). Returns `false` when the supervisor thread is gone.
+    ///
+    /// The reply wait is bounded: while the supervisor is inside its
+    /// reconnect backoff sleep it cannot answer, and the caller — the
+    /// daemon event loop — must not freeze for the rest of that sleep. On
+    /// timeout the setting stays queued for the supervisor and is applied
+    /// when the sleep ends; the call then reports `false` (program not
+    /// missing), because the applied-pending state cannot know yet whether
+    /// the program is missing. The `NotFound` report reaches the caller
+    /// only when the reply arrives within the bound.
     #[must_use]
     pub fn apply_setting(&self, setting: PlayHereSetting) -> bool {
         let (reply_tx, reply_rx) = mpsc::channel();
         if self.events.send(Event::Setting(setting, reply_tx)).is_err() {
             return false;
         }
-        reply_rx.recv().unwrap_or(false)
+        reply_rx.recv_timeout(SETTING_REPLY_BOUND).unwrap_or(false)
     }
 
-    /// Clean stop: SIGTERM the child, wait for it, and join the supervisor
-    /// thread.
+    /// Clean stop, bounded: SIGTERM the child with a SIGKILL escalation
+    /// inside the supervisor, and join the supervisor thread only when it
+    /// ends within [`SUPERVISOR_STOP_BOUND`].
     pub fn shutdown(mut self) {
         self.stop();
     }
@@ -196,10 +247,26 @@ impl ProcessHandle {
     /// The one stop sequence, shared by `shutdown` and `Drop`. Idempotent:
     /// a second run finds no thread to join, and its `Shutdown` message
     /// either never sends or is never read.
+    ///
+    /// The join is bounded because the supervisor thread can be inside its
+    /// reconnect backoff sleep (capped at 60s) when the shutdown request
+    /// arrives, and the Owner's shutdown must not outwait that sleep. On
+    /// timeout the thread is abandoned rather than joined: when it wakes it
+    /// drains the queued `Shutdown` and stops the child, and at process
+    /// exit `PR_SET_PDEATHSIG` kills the child regardless and every thread
+    /// ends with the process.
     fn stop(&mut self) {
         let _ = self.events.send(Event::Shutdown);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        match self.done.recv_timeout(SUPERVISOR_STOP_BOUND) {
+            // The thread ended (`Ok`) or panicked and dropped its sender
+            // (`Disconnected`): either way the join cannot block.
+            Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let _ = thread.join();
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
 }

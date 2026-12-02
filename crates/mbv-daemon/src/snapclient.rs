@@ -21,12 +21,17 @@ pub(crate) trait SnapclientControl {
     /// Apply a changed play-here setting. Returns true when the program is
     /// missing (`io::ErrorKind::NotFound` on spawn).
     fn apply_setting(&self, setting: PlayHereSetting) -> bool;
-    /// Clean stop: SIGTERM the child, wait for it, and end the supervisor.
+    /// Clean stop, bounded: SIGTERM the child with a SIGKILL escalation,
+    /// and end the supervisor without outwaiting its reconnect backoff
+    /// sleep.
     fn shutdown(&mut self);
 }
 
 /// The production control, wrapping the snapclient supervisor thread's
 /// handle. `shutdown` consumes the handle once; a later call is a no-op.
+/// Both the child stop and the supervisor-thread join are bounded, so a
+/// child ignoring SIGTERM or a supervisor inside its backoff sleep cannot
+/// hold the Owner's shutdown open.
 pub(crate) struct RealSnapclientControl {
     handle: Option<ProcessHandle>,
 }
