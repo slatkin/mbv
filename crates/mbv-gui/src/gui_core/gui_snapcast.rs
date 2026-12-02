@@ -14,6 +14,7 @@ pub(super) mod neutral;
 pub(super) mod resolve;
 
 use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
+use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::GuiListAct;
@@ -116,6 +117,37 @@ impl GuiCore {
     pub fn resolve_gui_snapcast_list(&self, act: &GuiListAct) -> Option<GuiSnapcastCommand> {
         let frame = self.gui_snapcast_frame()?;
         resolve::resolve(&frame, act)
+    }
+
+    /// Queue the stream rows' artwork (design D8 of `add-snapcast-service`):
+    /// each stream's reported art URL, fetched with a plain GET under the
+    /// `snapcast:` cache key the row's image URL names. The screen shows all
+    /// its streams at once, so no rows-in-view report gates these fetches, and
+    /// a key the cache already holds or is fetching is skipped.
+    pub(crate) fn gui_snapcast_request_stream_art(&mut self) {
+        let Some(frame) = self.gui_snapcast_frame() else {
+            return;
+        };
+        if frame.state != ServiceState::Ready || !self.app.image_cache().protocol_enabled() {
+            return;
+        }
+        for stream in &frame.streams {
+            let Some(art_url) = stream.art_url.clone() else {
+                continue;
+            };
+            let req = mbv_images::ImageFetchReq {
+                cache_key: mbv_images::snapcast_art_cache_key(&art_url),
+                item_id: stream.id.clone(),
+                series_id: String::new(),
+                types: Vec::new(),
+                source: mbv_images::ImageSource::Snapcast { art_url },
+                rendition: mbv_images::ImageRendition::Row(mbv_images::RowRendition {
+                    square: true,
+                    emby: None,
+                }),
+            };
+            self.app.fetch_sized_image(req);
+        }
     }
 
     /// Log the Snapcast request whose frame is stale: it changes nothing.

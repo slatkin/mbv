@@ -389,6 +389,10 @@ impl SectionLedger {
                 .map(GuiOverlayFrame::from),
         );
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
+        // The Snapcast streams' art (design D8 of `add-snapcast-service`): the
+        // screen's rows name the Snapserver's art URLs, and the cache fetches
+        // them while the screen shows.
+        core.gui_snapcast_request_stream_art();
         let app = core.app();
         // The GUI-only facts (gui-art-player-overlay design D5, D7): the
         // auto-hide preference the core owns, and whether the shown local

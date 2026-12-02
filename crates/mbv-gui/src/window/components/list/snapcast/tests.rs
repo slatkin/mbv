@@ -1,13 +1,18 @@
 //! Headless tests of SNAPCAST LIST's painted structure (`add-snapcast-service`
-//! task 7.5): the screen's rows paint in the frame's order — each group, then
-//! its Snapclients — and each row paints its mute state, its volume control, and
-//! this machine's mark. The row data and the level's painter are data, so the
-//! test reads the painted document and presses nothing: the controls' commands
-//! are the screen's own tests (`components/snapcast/tests.rs`). No test opens a
-//! window, types into a field, or waits.
+//! tasks 7.5, 7.6): the screen's rows paint in the frame's order — each group,
+//! its Snapclients, then the Streams heading and its rows — and each row paints
+//! its mute state, its volume control, this machine's mark, its metadata, and
+//! only the play controls its stream allows. The Offline section paints its
+//! count while closed and each disconnected Snapclient's last-seen time while
+//! open, and a screen that is not Ready paints the state instead of the rows.
+//! The row data and the level's painter are data, so the test reads the painted
+//! document and presses nothing: the controls' commands are the screen's own
+//! tests (`components/snapcast/tests.rs`). No test opens a window, types into a
+//! field, or waits.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use blitz_dom::Document as _;
@@ -23,12 +28,16 @@ use crate::bridge::frame::snapcast::{
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::components::art_image::ArtEvents;
 use crate::window::components::list::viewport::RowLayout;
 use crate::window::components::list::{ListRow, SnapcastView};
+use crate::window::components::snapcast::last_seen::{now_secs, relative_age_label};
 use crate::window::components::snapcast::{SnapcastControls, StreamPicker};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::poll_until_idle;
+use mbv_client_core::StreamControlCommand;
 use mbv_core::service_runtime::ServiceState;
 
 use super::view::snapcast_list_id;
@@ -36,18 +45,33 @@ use super::view::snapcast_list_id;
 /// The list state the root built, which the test measures the viewport through.
 type BuiltStates = Rc<RefCell<Option<ListStates>>>;
 
+/// The properties the root is built with: the frame, the state hook, and
+/// whether the Offline section starts open.
+type Props = (GuiSnapcastFrame, BuiltStates, bool);
+
 /// The root: the contexts the level reads, and the level over the fixture
 /// frame.
-fn screen(props: (GuiSnapcastFrame, BuiltStates)) -> Element {
-    let (frame, built) = props;
+fn screen(props: Props) -> Element {
+    let (frame, built, open_offline) = props;
     let states = use_hook(ListStates::new);
     built.borrow_mut().replace(states.clone());
     provide_context(states);
     let (sender, _receiver) = mpsc::channel::<CoreInput>();
     provide_context(CoreLink::new(sender));
+    // A stream row paints its reported art, so the document needs the three
+    // contexts `ArtImage` reads: the answers, the fired timers, and the clock.
+    provide_context(use_hook(ArtEvents::new));
+    provide_context(use_hook(FiredTimers::new));
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    provide_context(clock);
     let picker = use_signal(|| None::<StreamPicker>);
+    let offline_open = use_signal(|| open_offline);
     let command = use_callback(|_: GuiSnapcastCommand| {});
-    let controls = SnapcastControls { command, picker };
+    let controls = SnapcastControls {
+        command,
+        picker,
+        offline_open,
+    };
     let frame = use_hook(|| SectionRef::new(frame));
     rsx! {
         SnapcastView { frame, controls }
@@ -56,11 +80,16 @@ fn screen(props: (GuiSnapcastFrame, BuiltStates)) -> Element {
 
 /// Build the screen over `frame`, with a measured viewport so the base paints
 /// its rows (a headless document resolves no layout, so the test reports the
-/// height the shell would measure).
+/// height the shell would measure). The Offline section starts closed.
 fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
+    built_with(frame, false)
+}
+
+/// Build the screen over `frame` with the Offline section's given open state.
+fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
     let built: BuiltStates = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(screen, (frame, Rc::clone(&built))),
+        VirtualDom::new_with_props(screen, (frame, Rc::clone(&built), open_offline)),
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Dark)),
             ..DocumentConfig::default()
@@ -82,6 +111,7 @@ fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
     poll_until_idle(&mut doc);
     doc
 }
+
 /// The values of `attribute` on every node that carries it, in paint order.
 fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
     let dom = doc.inner();
@@ -145,7 +175,7 @@ fn group(
     }
 }
 
-/// One stream row.
+/// One stream row with no metadata and no play controls.
 fn stream(id: &str, status: &str) -> GuiSnapcastStreamFrame {
     GuiSnapcastStreamFrame {
         key: GuiRowKey::new(format!("stream:{id}")),
@@ -156,6 +186,25 @@ fn stream(id: &str, status: &str) -> GuiSnapcastStreamFrame {
         album: None,
         art_url: None,
         controls: Vec::new(),
+    }
+}
+
+/// One stream row that reports metadata, art, and the play controls its
+/// properties allow.
+fn rich_stream() -> GuiSnapcastStreamFrame {
+    GuiSnapcastStreamFrame {
+        key: GuiRowKey::new("stream:default"),
+        id: "default".to_owned(),
+        status: Some("playing".to_owned()),
+        title: Some("Track title".to_owned()),
+        artist: Some("Artist".to_owned()),
+        album: Some("Album".to_owned()),
+        art_url: Some("http://music.local/art/1.jpg".to_owned()),
+        controls: vec![
+            StreamControlCommand::Previous,
+            StreamControlCommand::Pause,
+            StreamControlCommand::Next,
+        ],
     }
 }
 
@@ -197,6 +246,49 @@ fn frame() -> GuiSnapcastFrame {
             id: "living".to_owned(),
             connected: true,
         }),
+    }
+}
+
+/// The fixture with one rich stream row: the fixture's group rows over a stream
+/// that reports metadata, art, and play controls.
+fn streams_frame() -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        streams: vec![rich_stream()],
+        ..frame()
+    }
+}
+
+/// The fixture with two disconnected Snapclients in the Offline section, the
+/// first last seen three hours ago.
+fn offline_frame() -> GuiSnapcastFrame {
+    let hour = 3_600;
+    let mut garage = client("garage", "Garage", false, 0, false);
+    garage.last_seen_sec = Some(i64::try_from(now_secs()).unwrap_or_default() - 3 * hour);
+    let mut patio = client("patio", "Patio", false, 0, false);
+    patio.last_seen_sec = Some(i64::try_from(now_secs()).unwrap_or_default() - 30 * hour);
+    GuiSnapcastFrame {
+        offline: GuiSnapcastOfflineFrame {
+            key: GuiRowKey::new("snapcast-offline"),
+            count: 2,
+            clients: vec![garage, patio],
+        },
+        ..frame()
+    }
+}
+
+/// The fixture with the Service in `state`, keeping the host it tries.
+fn not_ready_frame(state: ServiceState, label: &'static str) -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        state,
+        state_label: label,
+        groups: Vec::new(),
+        streams: Vec::new(),
+        offline: GuiSnapcastOfflineFrame {
+            key: GuiRowKey::new("snapcast-offline"),
+            count: 0,
+            clients: Vec::new(),
+        },
+        ..frame()
     }
 }
 
@@ -253,4 +345,187 @@ fn a_group_row_paints_its_stream_choice() {
         attribute_values(&doc, "data-snapcast-stream"),
         vec!["default", "radio"]
     );
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen lists each stream with its
+/// metadata* and *A controllable stream shows its play controls*): a stream
+/// row paints its name, its status, its title, artist, album, and art, with
+/// only the play controls its properties allow, in their order.
+#[test]
+fn a_controllable_stream_paints_its_metadata_and_controls() {
+    let doc = built(streams_frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-id"),
+        vec!["default"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-status"),
+        vec!["playing"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-title"),
+        vec!["Track title"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-artist"),
+        vec!["Artist"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-album"),
+        vec!["Album"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-art"),
+        vec!["image"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-control"),
+        vec!["previous", "pause", "next"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *A controllable stream shows its play
+/// controls* *A stream allows no control* and *A stream has no metadata*): a
+/// stream with no properties and no metadata paints its name and status only.
+#[test]
+fn a_stream_with_no_properties_paints_name_and_status_only() {
+    let doc = built(GuiSnapcastFrame {
+        streams: vec![stream("radio", "idle")],
+        ..frame()
+    });
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-id"),
+        vec!["radio"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-status"),
+        vec!["idle"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-control"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-title"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-art"),
+        vec!["none"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
+/// section*): the closed section paints its count and the names, and no
+/// disconnected Snapclient's row.
+#[test]
+fn the_closed_offline_section_paints_its_count_and_no_rows() {
+    let doc = built(offline_frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-offline-count"),
+        vec!["2"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-offline-open"),
+        vec!["false"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-offline-names"),
+        vec!["Garage, Patio"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-id"),
+        vec!["downstairs", "kitchen", "living", "office", "desk"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-last-seen"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
+/// section* *The user opens the Offline section*): an opened section paints each
+/// disconnected Snapclient's row with the time it was last seen.
+#[test]
+fn an_open_offline_row_paints_its_last_seen_time() {
+    let doc = built_with(offline_frame(), true);
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-offline-open"),
+        vec!["true"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-id"),
+        vec![
+            "downstairs",
+            "kitchen",
+            "living",
+            "office",
+            "desk",
+            "garage",
+            "patio"
+        ]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-last-seen"),
+        vec!["3 h ago", "1 d ago"]
+    );
+}
+
+/// Contract (task 7.6): while Snapcast is Not configured the screen paints the
+/// state and the action that opens Settings at Services, and no rows.
+#[test]
+fn the_not_configured_screen_paints_its_setup_action() {
+    let doc = built(not_ready_frame(
+        ServiceState::NotConfigured,
+        "Not configured",
+    ));
+    assert!(presents(&doc, "[data-snapcast-state=\"not-configured\"]"));
+    assert!(presents(&doc, "[data-snapcast-open-setup]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-id"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen shows the Service state when
+/// it is not Ready*): the Unavailable screen paints the state and the host it
+/// tries, and offers no setup action.
+#[test]
+fn the_unavailable_screen_paints_the_host() {
+    let doc = built(not_ready_frame(ServiceState::Unavailable, "Unavailable"));
+    assert!(presents(&doc, "[data-snapcast-state=\"unavailable\"]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        vec!["music.local:1780"]
+    );
+    assert!(!presents(&doc, "[data-snapcast-open-setup]"));
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen marks this machine's
+/// Snapclient*): while play-here is on and the server lists this machine's
+/// Snapclient as not connected, the screen says so with its identity.
+#[test]
+fn an_unconnected_this_machine_paints_its_notice() {
+    let doc = built(GuiSnapcastFrame {
+        this_machine: Some(GuiSnapcastThisMachineFrame {
+            id: "mbv-desk".to_owned(),
+            connected: false,
+        }),
+        ..frame()
+    });
+    assert!(presents(&doc, "[data-snapcast-this-machine-not-connected]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-this-machine-id"),
+        vec!["mbv-desk"]
+    );
+}
+
+/// Contract (task 7.6): the last-seen label keeps the smallest humane unit, and
+/// an instant the clock reads as ahead of now reads as "just now".
+#[test]
+fn the_last_seen_label_picks_the_smallest_humane_unit() {
+    assert_eq!(relative_age_label(1_000, 1_030), "just now");
+    assert_eq!(relative_age_label(1_000, 1_240), "4 min ago");
+    assert_eq!(relative_age_label(1_000, 10_000), "2 h ago");
+    assert_eq!(relative_age_label(1_000, 1_000_000), "11 d ago");
 }

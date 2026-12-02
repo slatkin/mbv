@@ -20,6 +20,7 @@ pub fn SnapcastScreen() -> Element {
     let sections = consume_context::<Sections>();
     let link = consume_context::<CoreLink>();
     let picker = use_signal(|| None::<StreamPicker>);
+    let offline_open = use_signal(|| false);
     let command_link = CoreLink::clone(&link);
     let command = use_callback(move |command: GuiSnapcastCommand| {
         command_link.snapcast(command);
@@ -27,7 +28,11 @@ pub fn SnapcastScreen() -> Element {
     let Some(frame) = sections.snapcast.cloned() else {
         return rsx! {};
     };
-    let controls = SnapcastControls { command, picker };
+    let controls = SnapcastControls {
+        command,
+        picker,
+        offline_open,
+    };
     rsx! {
         div {
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",

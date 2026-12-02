@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
+use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
@@ -27,6 +28,8 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark};
+use crate::window::components::snapcast::last_seen::now_secs;
+use crate::window::components::snapcast::state_view::{SnapcastStatePanel, ThisMachineNotice};
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
 };
@@ -64,21 +67,50 @@ pub(crate) fn SnapcastView(
 
     // The screen's acts (design D7, D11): the pick is the window's, so a press
     // records it and the frame carries nothing; the row menu, the rename, and
-    // the marks are task 7.7's.
+    // the marks are task 7.7's. The Offline section's open state is the
+    // window's too, so a press on its header or the act its chevron sends sets
+    // it here.
+    let offline_key = frame.offline.key.clone();
+    let mut offline_open = controls.offline_open;
+    let press_key = offline_key.clone();
     let select_states = states.clone();
     let select_id = id.clone();
-    let on_intent = use_callback(move |intent: GuiListIntent| {
-        if let GuiListAct::Press(key) = intent.act {
+    let on_intent = use_callback(move |intent: GuiListIntent| match intent.act {
+        GuiListAct::Press(key) if key == press_key => {
+            let next = !*offline_open.peek();
+            offline_open.set(next);
+        }
+        GuiListAct::Press(key) => {
             select_states.select(&select_id, Some(key));
         }
+        GuiListAct::Toggle(key, open) if key == press_key => offline_open.set(open),
+        GuiListAct::Activate(_)
+        | GuiListAct::Menu(_)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::RowAction(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::Header(_) => {}
     });
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));
 
     // The painted rows and the source over them (design D6, D11).
-    let built: Vec<ListRow<GuiRowKey, SnapcastCells>> = snapcast_rows(&frame, &controls);
+    let offline_open_now = *offline_open.peek();
+    let built: Vec<ListRow<GuiRowKey, SnapcastCells>> =
+        snapcast_rows(&frame, &controls, now_secs());
     let cached = ListRows::new(built, heights, None);
     let rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]> = Arc::clone(&cached.rows);
-    let source = SnapcastSource::new(id.clone(), Arc::clone(&rows), sink, state.selected.clone());
+    let source = SnapcastSource::new(
+        id.clone(),
+        Arc::clone(&rows),
+        sink,
+        state.selected.clone(),
+        offline_key,
+        offline_open_now,
+    );
 
     // The two DOM reports (design D11): the measured viewport and the native
     // offset. The measurement scrolls the picked row back into view.
@@ -118,6 +150,24 @@ pub(crate) fn SnapcastView(
         .cloned()
         .map(|open| stream_menu(&frame, &controls, picker, &open));
     let mut close_picker = picker;
+    // The screen's two out-of-list facts (task 7.6): the state the Service is
+    // in, which replaces the rows, and this machine's Snapclient while
+    // play-here is on and the server does not list it.
+    let not_ready = frame.state != ServiceState::Ready;
+    let machine_offline = frame
+        .this_machine
+        .clone()
+        .filter(|machine| !machine.connected);
+    let state_panel = not_ready.then(|| {
+        rsx! {
+            SnapcastStatePanel { frame: (*frame).clone(), command: controls.command }
+        }
+    });
+    let notice = machine_offline.map(|machine| {
+        rsx! {
+            ThisMachineNotice { id: machine.id }
+        }
+    });
     rsx! {
         div {
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
@@ -128,7 +178,14 @@ pub(crate) fn SnapcastView(
                     close_picker.set(None);
                 }
             },
-            {list_viewport(&wiring)}
+            if let Some(state_panel) = state_panel {
+                {state_panel}
+            } else {
+                if let Some(notice) = notice {
+                    {notice}
+                }
+                {list_viewport(&wiring)}
+            }
             if let Some(menu) = menu {
                 {menu}
             }

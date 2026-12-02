@@ -18,7 +18,14 @@
 use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::snapcast::{GuiSnapcastClientFrame, GuiSnapcastGroupFrame};
+use mbv_client_core::StreamControlCommand;
+
+use crate::art::{GuiArtRef, art_url, card_path};
+use crate::bridge::frame::snapcast::{
+    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame, GuiSnapcastStreamFrame,
+};
+use crate::window::components::art_image::ArtImage;
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
@@ -42,11 +49,18 @@ const VALUE_WIDTH_PX: f32 = 32.0;
 /// picks paint.
 const TEXT_BUTTON: &str = "border: 1px solid var(--canvas-border); background: none; border-radius: 4px; padding: 2px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--canvas-text); cursor: pointer;";
 
-/// One screen row: a group's row, or one of its connected Snapclients.
+/// One screen row: a group's row, one of its Snapclients, a stream, or the
+/// Offline section's header.
 pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
     match &paint.row.extra.data {
         SnapcastRowData::Group(group) => group_row(paint, group),
-        SnapcastRowData::Client(client) => client_row(paint, client),
+        SnapcastRowData::Client { client, last_seen } => {
+            client_row(paint, client, last_seen.as_deref())
+        }
+        SnapcastRowData::Stream(stream) => stream_row(paint, stream),
+        SnapcastRowData::Offline { offline, open } => offline_header(paint, offline, *open),
+        // A heading paints through the base's own heading, never this painter.
+        SnapcastRowData::Heading => rsx! {},
     }
 }
 
@@ -85,23 +99,36 @@ fn row_attrs(
 }
 
 /// The row box's style: the fill the base's row state names, the group row's
-/// accent edge, and the nested indent of a Snapclient row.
-fn row_style(paint: &LevelRow<'_, SnapcastCells>, group: bool) -> String {
-    let fill = row_fill(paint.state, !group);
-    let edge = if group {
+/// accent edge, and the nested indent of a Snapclient row. A stream row and
+/// the Offline header are top-level lines with no accent edge.
+fn row_style(paint: &LevelRow<'_, SnapcastCells>, kind: RowKind) -> String {
+    let nested = kind == RowKind::Client;
+    let fill = row_fill(paint.state, nested);
+    let edge = if kind == RowKind::Group {
         "border-left: 2px solid var(--canvas-accent);"
     } else {
         "border-left: 2px solid transparent;"
     };
-    let padding = if group {
-        "padding: 0 12px;"
-    } else {
+    let padding = if nested {
         "padding: 0 12px 0 24px;"
+    } else {
+        "padding: 0 12px;"
     };
     format!(
         "display: flex; align-items: center; gap: 12px; {padding} {edge} background: var(--row-fill); {}",
         row_host_style(&fill, 0.0)
     )
+}
+
+/// The kinds of row box the screen paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowKind {
+    /// A group's row, marked by the accent edge.
+    Group,
+    /// A Snapclient's row, indented under its group.
+    Client,
+    /// A stream's row, or the Offline section's header.
+    Line,
 }
 
 /// A group's row: its name, its stream choice, its mute, its volume slider, and
@@ -110,7 +137,7 @@ fn group_row(paint: &LevelRow<'_, SnapcastCells>, group: &GuiSnapcastGroupFrame)
     let controls = &paint.row.extra.controls;
     let target = SnapcastTarget::Group(group.id.clone());
     let volume = group.volume;
-    let fill = row_style(paint, true);
+    let fill = row_style(paint, RowKind::Group);
     let attrs = row_attrs(paint.row.role, &group.id, group.muted);
     rsx! {
         div {
@@ -127,14 +154,31 @@ fn group_row(paint: &LevelRow<'_, SnapcastCells>, group: &GuiSnapcastGroupFrame)
     }
 }
 
-/// A Snapclient's row: its name, this machine's mark, its mute, its volume
-/// slider, and its volume.
-fn client_row(paint: &LevelRow<'_, SnapcastCells>, client: &GuiSnapcastClientFrame) -> Element {
+/// A Snapclient's row: its name, the Offline row's last-seen time, this
+/// machine's mark, its mute, its volume slider, and its volume. A
+/// disconnected Snapclient offers no controls: the server holds no volume or
+/// mute for it.
+fn client_row(
+    paint: &LevelRow<'_, SnapcastCells>,
+    client: &GuiSnapcastClientFrame,
+    last_seen: Option<&str>,
+) -> Element {
+    let fill = row_style(paint, RowKind::Client);
+    let attrs = row_attrs(paint.row.role, &client.id, client.muted);
+    if last_seen.is_some() {
+        return rsx! {
+            div {
+                class: "row-hover-host row-hover-row",
+                style: "{fill}",
+                ..attrs,
+                {name_cell(paint, &client.name, "flex-1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+                {last_seen_cell(last_seen.unwrap_or_default())}
+            }
+        };
+    }
     let controls = &paint.row.extra.controls;
     let target = SnapcastTarget::Client(client.id.clone());
     let volume = client.volume_percent;
-    let fill = row_style(paint, false);
-    let attrs = row_attrs(paint.row.role, &client.id, client.muted);
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -148,6 +192,19 @@ fn client_row(paint: &LevelRow<'_, SnapcastCells>, client: &GuiSnapcastClientFra
             {mute_control(controls, &target, client.muted, "speaker mute")}
             {volume_slider(controls, target, volume, "Speaker volume")}
             {volume_value(volume)}
+        }
+    }
+}
+
+/// A disconnected Snapclient's last-seen time: the mockup's mono line at the
+/// row's trailing edge.
+fn last_seen_cell(label: &str) -> Element {
+    rsx! {
+        span {
+            class: "flex-none font-mono",
+            style: "font-size: 12px; color: var(--canvas-accent);",
+            "data-snapcast-last-seen": "{label}",
+            "{label}"
         }
     }
 }
@@ -284,4 +341,274 @@ fn volume_value(volume: Option<i64>) -> Element {
             "{text}"
         }
     }
+}
+
+/// The stream art box's size, in logical pixels: the mockup's square thumb.
+const STREAM_ART_PX: f32 = 40.0;
+
+/// A stream's row: its art when the Snapserver reports one, its name and
+/// status, the metadata's title, artist, and album, and the play controls its
+/// properties allow. A stream with no metadata shows its name and status only.
+fn stream_row(paint: &LevelRow<'_, SnapcastCells>, stream: &GuiSnapcastStreamFrame) -> Element {
+    let controls = &paint.row.extra.controls;
+    let fill = row_style(paint, RowKind::Line);
+    let attrs = stream_attrs(stream);
+    rsx! {
+        div {
+            class: "row-hover-host row-hover-row",
+            style: "{fill}",
+            ..attrs,
+            {stream_art(stream)}
+            div {
+                class: "flex-none flex flex-col",
+                style: "width: 150px; gap: 2px;",
+                {name_cell(paint, &stream.id, "font-size: 13px; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+                {stream_status(stream)}
+            }
+            div {
+                class: "flex min-w-0 flex-1 flex-col",
+                style: "gap: 2px;",
+                {stream_metadata(stream)}
+            }
+            {stream_controls(controls, stream)}
+        }
+    }
+}
+
+/// A stream row's own hooks: the base's role marker and the stream's id.
+fn stream_attrs(stream: &GuiSnapcastStreamFrame) -> Vec<Attribute> {
+    vec![
+        Attribute::new(
+            "data-list-row",
+            role_name(crate::bridge::frame::list::GuiRowRole::Root),
+            None,
+            false,
+        ),
+        Attribute::new("data-snapcast-stream-id", &stream.id, None, false),
+    ]
+}
+
+/// A stream's status line: the Snapserver's own word, `None` while it reports
+/// none.
+fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
+    match &stream.status {
+        Some(status) => rsx! {
+            span {
+                class: "font-mono",
+                style: "font-size: 11px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                "data-snapcast-stream-status": "{status}",
+                "{status}"
+            }
+        },
+        None => rsx! {},
+    }
+}
+
+/// A stream's reported metadata: the title, then the artist and the album. A
+/// stream whose metadata is empty shows no line, as the mockup's idle stream
+/// does.
+fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
+    rsx! {
+        if let Some(title) = stream.title.clone() {
+            span {
+                style: "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                "data-snapcast-stream-title": "{title}",
+                "{title}"
+            }
+        }
+        if let Some(artist) = stream.artist.clone() {
+            span {
+                style: "font-size: 12px; color: var(--canvas-partial); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                "data-snapcast-stream-artist": "{artist}",
+                "{artist}"
+            }
+        }
+        if let Some(album) = stream.album.clone() {
+            span {
+                style: "font-size: 12px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                "data-snapcast-stream-album": "{album}",
+                "{album}"
+            }
+        }
+    }
+}
+
+/// A stream's art: the image the Snapserver reports, fetched under its
+/// `snapcast:` cache key, or the empty well a stream with no art paints.
+fn stream_art(stream: &GuiSnapcastStreamFrame) -> Element {
+    let box_style =
+        format!("width: {STREAM_ART_PX}px; height: {STREAM_ART_PX}px; border-radius: 4px;");
+    match stream.art_url.as_deref() {
+        Some(url) => {
+            let key = mbv_images::snapcast_art_cache_key(url);
+            let art = GuiArtRef::Image {
+                src: art_url(&card_path(&key)),
+            };
+            rsx! {
+                span {
+                    class: "relative flex flex-none items-center justify-center overflow-hidden",
+                    style: "{box_style}",
+                    "data-snapcast-stream-art": "image",
+                    ArtImage {
+                        art: Some(art),
+                        alt: String::new(),
+                        class: "h-full w-full object-cover".to_owned(),
+                        style: String::new(),
+                    }
+                }
+            }
+        }
+        None => rsx! {
+            span {
+                class: "flex-none",
+                style: "{box_style} background: var(--canvas-library-panel);",
+                "data-snapcast-stream-art": "none",
+            }
+        },
+    }
+}
+
+/// The play controls a stream allows, in paint order. A stream whose
+/// properties allow none paints no control.
+fn stream_controls(controls: &SnapcastControls, stream: &GuiSnapcastStreamFrame) -> Element {
+    rsx! {
+        div {
+            class: "flex flex-none items-center",
+            style: "gap: 4px;",
+            for command in stream.controls.iter().copied() {
+                {stream_control_button(controls, &stream.id, command)}
+            }
+        }
+    }
+}
+
+/// One play control: its glyph, and the press that sends it to the stream.
+fn stream_control_button(
+    controls: &SnapcastControls,
+    stream_id: &str,
+    command: StreamControlCommand,
+) -> Element {
+    let pressed_controls = controls.clone();
+    let target = SnapcastTarget::Stream(stream_id.to_owned());
+    let label = stream_control_label(command);
+    let glyph = stream_control_glyph(command);
+    rsx! {
+        button {
+            "type": "button",
+            class: "row-hover-face flex-none",
+            style: "display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--canvas-border); border-radius: 4px; background: none; color: var(--canvas-text); cursor: pointer;",
+            "aria-label": "{label}",
+            "data-snapcast-stream-control": "{label}",
+            onclick: move |event: MouseEvent| {
+                event.stop_propagation();
+                press_snapcast_row(
+                    &pressed_controls,
+                    &target,
+                    SnapcastPress::StreamControl(command),
+                );
+            },
+            {glyph.paint(GlyphPaint { size: 14, stroke: 1.8 }, "")}
+        }
+    }
+}
+
+/// The word a stream control's press and its accessible name use.
+fn stream_control_label(command: StreamControlCommand) -> &'static str {
+    match command {
+        StreamControlCommand::Play => "play",
+        StreamControlCommand::Pause => "pause",
+        StreamControlCommand::Next => "next",
+        StreamControlCommand::Previous => "previous",
+    }
+}
+
+/// The glyph a stream control paints.
+fn stream_control_glyph(command: StreamControlCommand) -> ControlGlyph {
+    match command {
+        StreamControlCommand::Play => ControlGlyph::Play,
+        StreamControlCommand::Pause => ControlGlyph::Pause,
+        StreamControlCommand::Next => ControlGlyph::SkipForward,
+        StreamControlCommand::Previous => ControlGlyph::SkipBack,
+    }
+}
+
+/// The Offline section's header: its chevron, its label, its count, and the
+/// names of the disconnected Snapclients while it is closed. A press on the
+/// header opens it, and one while it is open closes it.
+fn offline_header(
+    paint: &LevelRow<'_, SnapcastCells>,
+    offline: &GuiSnapcastOfflineFrame,
+    open: bool,
+) -> Element {
+    let fill = row_style(paint, RowKind::Line);
+    let attrs = offline_attrs(offline.count, open);
+    let chevron = if open {
+        ControlGlyph::ChevronUp
+    } else {
+        ControlGlyph::ChevronDown
+    };
+    let count = offline.count;
+    let names = offline
+        .clients
+        .iter()
+        .map(|client| client.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut offline_open = paint.row.extra.controls.offline_open;
+    rsx! {
+        div {
+            class: "row-hover-host row-hover-row",
+            style: "{fill}",
+            onclick: move |event: MouseEvent| {
+                event.stop_propagation();
+                let next = !*offline_open.peek();
+                offline_open.set(next);
+            },
+            ..attrs,
+            span {
+                class: "flex-none",
+                style: "display: flex; align-items: center; color: var(--canvas-muted);",
+                {chevron.paint(GlyphPaint { size: 14, stroke: 2.0 }, "")}
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 12px; letter-spacing: 0.12em; color: var(--canvas-muted);",
+                "data-snapcast-offline-label": "",
+                "OFFLINE"
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 12px; color: var(--canvas-partial);",
+                "{count}"
+            }
+            if !open && !names.is_empty() {
+                span {
+                    class: "min-w-0",
+                    style: "font-size: 12px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                    "data-snapcast-offline-names": "{names}",
+                    "{names}"
+                }
+            }
+        }
+    }
+}
+
+/// The Offline header's own hooks: the base's role marker, the section's
+/// count, and its open state.
+fn offline_attrs(count: usize, open: bool) -> Vec<Attribute> {
+    vec![
+        Attribute::new(
+            "data-list-row",
+            role_name(crate::bridge::frame::list::GuiRowRole::Leaf),
+            None,
+            false,
+        ),
+        Attribute::new(
+            "data-snapcast-offline-count",
+            count.to_string(),
+            None,
+            false,
+        ),
+        Attribute::new("data-snapcast-offline-open", open.to_string(), None, false),
+    ]
 }

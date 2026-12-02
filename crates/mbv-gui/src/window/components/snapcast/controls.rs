@@ -9,16 +9,20 @@
 
 use dioxus_native::prelude::*;
 
+use mbv_client_core::StreamControlCommand;
+
 use crate::gui_core::GuiSnapcastCommand;
 
-/// The row one press names: a group or a Snapclient, by its Snapserver id,
-/// never by a row position.
+/// The row one press names: a group, a Snapclient, or a stream, by its
+/// Snapserver id, never by a row position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SnapcastTarget {
     /// One group row.
     Group(String),
-    /// One Snapclient row, under its group.
+    /// One Snapclient row, under its group or in the Offline section.
     Client(String),
+    /// One stream row.
+    Stream(String),
 }
 
 /// One control's press on a row.
@@ -30,6 +34,9 @@ pub(crate) enum SnapcastPress<'a> {
     Volume(i64),
     /// Move the group to the stream. A Snapclient row offers none.
     Stream(&'a str),
+    /// Send one play control to the stream. A stream row sends only the
+    /// controls its properties allow.
+    StreamControl(StreamControlCommand),
 }
 
 /// The stream pick one group row opened: the group, and the client point the
@@ -52,6 +59,10 @@ pub(crate) struct SnapcastControls {
     pub(crate) command: Callback<GuiSnapcastCommand>,
     /// The group whose stream pick is open, `None` while none is.
     pub(crate) picker: Signal<Option<StreamPicker>>,
+    /// Whether the Offline section shows its disconnected Snapclients. The
+    /// section is closed until the window opens it (design D8 of
+    /// `add-snapcast-service`), so the frame carries no open state.
+    pub(crate) offline_open: Signal<bool>,
 }
 
 /// Run one control press on one row: the command the press sends.
@@ -94,7 +105,18 @@ fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<Gu
                 percent,
             })
         }
-        (SnapcastTarget::Client(_), SnapcastPress::Stream(_)) => None,
+        (SnapcastTarget::Stream(stream_id), SnapcastPress::StreamControl(command)) => {
+            Some(GuiSnapcastCommand::StreamControl {
+                stream_id: stream_id.clone(),
+                command,
+            })
+        }
+        (SnapcastTarget::Client(_), SnapcastPress::Stream(_) | SnapcastPress::StreamControl(_))
+        | (SnapcastTarget::Group(_), SnapcastPress::StreamControl(_))
+        | (
+            SnapcastTarget::Stream(_),
+            SnapcastPress::Mute | SnapcastPress::Volume(_) | SnapcastPress::Stream(_),
+        ) => None,
     }
 }
 

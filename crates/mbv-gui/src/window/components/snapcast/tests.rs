@@ -19,6 +19,7 @@ use super::controls::{
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
+use mbv_client_core::StreamControlCommand;
 
 /// The built controls and the press they name, as the root hands them over.
 type Built = Rc<RefCell<Option<SnapcastControls>>>;
@@ -30,9 +31,12 @@ fn controls_root(props: (Sender<CoreInput>, Built)) -> Element {
     let link = use_hook(move || CoreLink::new(sender));
     let command = use_callback(move |command: GuiSnapcastCommand| link.snapcast(command));
     let picker = use_signal(|| None::<StreamPicker>);
-    built
-        .borrow_mut()
-        .replace(SnapcastControls { command, picker });
+    let offline_open = use_signal(|| false);
+    built.borrow_mut().replace(SnapcastControls {
+        command,
+        picker,
+        offline_open,
+    });
     rsx! {}
 }
 
@@ -101,6 +105,11 @@ impl Fixture {
     SnapcastTarget::Group("downstairs".to_owned()),
     SnapcastPress::Stream("radio"),
     GuiSnapcastCommand::SetGroupStream { group_id: "downstairs".to_owned(), stream_id: "radio".to_owned() }
+)]
+#[case::stream_control(
+    SnapcastTarget::Stream("default".to_owned()),
+    SnapcastPress::StreamControl(StreamControlCommand::Next),
+    GuiSnapcastCommand::StreamControl { stream_id: "default".to_owned(), command: StreamControlCommand::Next }
 )]
 fn a_press_sends_its_rows_command(
     #[case] target: SnapcastTarget,

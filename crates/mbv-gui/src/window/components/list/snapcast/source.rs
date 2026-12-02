@@ -18,7 +18,9 @@ use std::sync::Arc;
 use dioxus_native::prelude::Element;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowCellsFrame, GuiRowKey};
-use crate::bridge::frame::snapcast::{GuiSnapcastClientFrame, GuiSnapcastGroupFrame};
+use crate::bridge::frame::snapcast::{
+    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame, GuiSnapcastStreamFrame,
+};
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
@@ -27,13 +29,27 @@ use crate::window::components::snapcast::SnapcastControls;
 
 use super::paint::snapcast_row;
 
-/// The frame row one list row paints: a group, or one of its Snapclients.
+/// The frame row one list row paints: a group, one of its Snapclients, a
+/// stream, a section heading, or the Offline section's header.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum SnapcastRowData {
     /// A group's row.
     Group(GuiSnapcastGroupFrame),
-    /// One connected Snapclient's row.
-    Client(GuiSnapcastClientFrame),
+    /// One Snapclient's row, under its group or in the Offline section. The
+    /// label is the Offline row's last-seen fact, `None` for a connected one.
+    Client {
+        client: GuiSnapcastClientFrame,
+        last_seen: Option<String>,
+    },
+    /// One stream's row.
+    Stream(GuiSnapcastStreamFrame),
+    /// The Streams section's heading: a label over the stream rows.
+    Heading,
+    /// The Offline section's header, with the count it shows.
+    Offline {
+        offline: GuiSnapcastOfflineFrame,
+        open: bool,
+    },
 }
 
 /// The level's own cells (design D2): the typed frame row and the screen's row
@@ -71,23 +87,32 @@ pub(super) struct SnapcastSource {
     sink: ListSink<GuiRowKey>,
     /// The row the window picked, `None` while it picked none.
     selected: Option<GuiRowKey>,
+    /// The Offline section's header key: the one row the base paints as an
+    /// open parent.
+    offline_key: GuiRowKey,
+    /// Whether the window opened the Offline section.
+    offline_open: bool,
 }
 
 impl SnapcastSource {
-    /// The source of one screen: its list identity, its rows, its sink, and the
-    /// row the window picked.
+    /// The source of one screen: its list identity, its rows, its sink, the
+    /// row the window picked, and the Offline section's open state.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
         rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]>,
         sink: ListSink<GuiRowKey>,
         selected: Option<GuiRowKey>,
+        offline_key: GuiRowKey,
+        offline_open: bool,
     ) -> Self {
         Self {
             id,
             rows,
             sink,
             selected,
+            offline_key,
+            offline_open,
         }
     }
 }
@@ -122,7 +147,7 @@ impl ListSource for SnapcastSource {
                 RowFill::Rest
             },
             cursor: false,
-            open: None,
+            open: (row.key == self.offline_key).then_some(self.offline_open),
         }
     }
 
