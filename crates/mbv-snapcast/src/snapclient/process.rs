@@ -190,10 +190,27 @@ impl ProcessHandle {
     /// Clean stop: SIGTERM the child, wait for it, and join the supervisor
     /// thread.
     pub fn shutdown(mut self) {
+        self.stop();
+    }
+
+    /// The one stop sequence, shared by `shutdown` and `Drop`. Idempotent:
+    /// a second run finds no thread to join, and its `Shutdown` message
+    /// either never sends or is never read.
+    fn stop(&mut self) {
         let _ = self.events.send(Event::Shutdown);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl Drop for ProcessHandle {
+    /// A handle dropped without `shutdown` still performs the clean stop:
+    /// the supervisor thread holds a channel sender of its own (for the
+    /// child waiter threads), so the thread never ends on its own and a
+    /// `snapclient` child would leak with it.
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -268,8 +285,11 @@ fn run(inbox: &mpsc::Receiver<Event>, events: mpsc::Sender<Event>, setting: Play
     let mut shutdown = false;
     while !shutdown {
         let Ok(event) = inbox.recv() else {
-            // The handle is gone without a shutdown: the thread ends and
-            // `PR_SET_PDEATHSIG` cleans up any child.
+            // Unreachable in practice: the launcher's own sender keeps the
+            // channel open for the thread's whole life, and the handle's
+            // `Drop` always sends `Shutdown` first. The thread ends here
+            // only if every sender is gone; `PR_SET_PDEATHSIG` then cleans
+            // up any child.
             return;
         };
         handle_event(&mut supervisor, event, &mut backoff, &mut shutdown);
