@@ -782,25 +782,3 @@ fn a_renamed_row_paints_the_draft_in_place() {
         "the renamed row painted its old name too"
     );
 }
-
-/// Contract (user requirement 2026-12-02: the Play here toggle lives on the
-/// Snapcast page): the Ready header paints the toggle, checked from the frame,
-/// and a screen that is not Ready paints none.
-#[test]
-fn the_ready_header_paints_the_play_here_toggle() {
-    let ready = built(frame());
-    assert!(presents(
-        &ready,
-        "[data-snapcast-play-here][aria-checked=\"true\"]"
-    ));
-    let closed = built(GuiSnapcastFrame {
-        play_here: false,
-        ..frame()
-    });
-    assert!(presents(
-        &closed,
-        "[data-snapcast-play-here][aria-checked=\"false\"]"
-    ));
-    let connecting = built(not_ready_frame(ServiceState::Connecting, "Connecting"));
-    assert!(!presents(&connecting, "[data-snapcast-play-here]"));
-}

@@ -1907,11 +1907,17 @@ The screen paints the design canvas `canvas/Settings.dc.html` of the
 path and keys give parity (design D11, *Mouse-centric*). The global header's
 Lucide `Settings` button, at the bar's right end, sends `open`, which opens
 the screen at Services and does nothing while it is open. The sidebar's
-`ArrowLeft` Back button sends `close`. The sidebar is a fixed 260 px
+`ArrowLeft` Back button sends `close`. The sidebar is a fixed 240 px
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
-measures the window width minus it. The sidebar's rows carry one Lucide icon
-each, and the Services section is labelled Sources (a UI label only; the
-code and the domain keep Service). Every section paints only through the
+measures the window width minus it. The sidebar's rows are text only — no
+icons, and no `Settings` title — and the Services section is labelled Sources
+(a UI label only; the code and the domain keep Service). The content column is
+the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
+width over a 18 px gap, a mono caps section title shared by every section, and
+the Services stack in one column. The Snapcast card paints its saved server as
+a read-only Host and Port pair and its Snapclient host and port fields in a
+two-column grid; the Play here toggle paints on the Snapcast screen's header,
+not in Settings, and the page sends `GuiSnapcastCommand::PlayHere`. Every section paints only through the
 shared parts in `src/window/components/`: `SettingsCard`,
 `SettingsRow`, `SettingsSwitch` (every toggle), `SettingsButton` (secondary,
 primary, destructive, ghost), `SettingsCheckboxGrid` (the choice lists, with

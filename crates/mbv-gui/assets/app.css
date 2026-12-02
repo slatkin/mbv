@@ -1597,6 +1597,11 @@ button[data-control] {
 	--settings-well-radius: 0;
 	--settings-well-grid-gap: 16px;
 	--settings-well-value-border: 1px solid var(--canvas-library-control);
+	--settings-card-count-ink: var(--canvas-muted);
+}
+
+[data-settings-services] [data-settings-service-context] {
+	font-family: var(--font-mono);
 }
 
 [data-settings-services] [data-settings-card-head] {
