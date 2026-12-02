@@ -42,6 +42,7 @@ use crate::window::components::list::viewport::reorder::{
 use crate::window::components::list::viewport::scroll::{
     ListScroll, reveal_span, scroll_span_to_top,
 };
+use crate::window::components::list::viewport::scrollbar::list_scrollbar;
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
     ListCap, ListRow, ListSink, ListSource, painted_state, role_takes_press,
@@ -144,35 +145,43 @@ where
             }
             div {
                 class: "min-h-0 flex-1",
-                // The scroller is the window's own scroll box: Blitz paints its
-                // overlay scroll bar from the stylesheet's `scrollbar-color`
-                // and `scrollbar-width` rules, so the list paints one bar for
-                // every row it holds and hides none (design D3). Its border box
-                // is the viewport the shell measures (design D5).
-                style: "overflow-y: auto; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
-                onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
-                onresize: measured_resize,
-                onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
-                ..list_attrs,
-                // The scroll content: the spacers and the rows, whose height is
-                // the list's whole painted height. Its own `onresize` re-runs
-                // the cursor reveal when the content changes height under a
-                // viewport that did not resize (design D5).
-                ol {
-                    style: "list-style: none; margin: 0; padding: 0;",
-                    onresize: content_resize,
-                    li {
-                        style: "height: {above}px;",
-                        "aria-hidden": "true",
-                    }
-                    for (offset, row) in painted.iter().enumerate() {
-                        {painted_row(wiring, row, scrolled.start + offset, &reorder, pressed)}
-                    }
-                    li {
-                        style: "height: {below}px;",
-                        "aria-hidden": "true",
+                // The scroller's box is the containing block of the list's own
+                // scrollbar, which paints over its right edge (design D3).
+                style: "position: relative; display: flex; flex-direction: column;",
+                div {
+                    class: "min-h-0 flex-1",
+                    // The scroller is the window's own scroll box, and the list
+                    // paints the one scrollbar over its right edge (design D3):
+                    // Blitz's overlay scrollbar is hidden because it fades out
+                    // after its last scroll and refuses the pointer while
+                    // hidden, so the list could not be grabbed. Its border box
+                    // is the viewport the shell measures (design D5).
+                    style: "overflow-y: auto; scrollbar-width: none; box-sizing: border-box; border-top: var(--list-frame-divider); padding: {padding};",
+                    onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
+                    onresize: measured_resize,
+                    onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
+                    ..list_attrs,
+                    // The scroll content: the spacers and the rows, whose height is
+                    // the list's whole painted height. Its own `onresize` re-runs
+                    // the cursor reveal when the content changes height under a
+                    // viewport that did not resize (design D5).
+                    ol {
+                        style: "list-style: none; margin: 0; padding: 0;",
+                        onresize: content_resize,
+                        li {
+                            style: "height: {above}px;",
+                            "aria-hidden": "true",
+                        }
+                        for (offset, row) in painted.iter().enumerate() {
+                            {painted_row(wiring, row, scrolled.start + offset, &reorder, pressed)}
+                        }
+                        li {
+                            style: "height: {below}px;",
+                            "aria-hidden": "true",
+                        }
                     }
                 }
+                {list_scrollbar(total, view, wiring.store, &sink.list().to_string())}
             }
         }
     }

@@ -63,6 +63,21 @@ fn write(store: Signal<ListScroll>, next: ListScroll) {
     }
 }
 
+/// Write the scroll offset a scrollbar drag or a track press names into a
+/// list's store, keeping its measured viewport (design D3): the scrollbar
+/// holds the offset inside the list's range before it writes, and the shell's
+/// mirror scrolls the element to it. An unchanged offset marks no subscriber.
+pub(super) fn set_scroll_top(store: Signal<ListScroll>, scroll_top: f32) {
+    let held = *store.peek();
+    write(
+        store,
+        ListScroll {
+            scroll_top,
+            viewport_height: held.viewport_height,
+        },
+    );
+}
+
 /// Return a list's scroll offset to the top, keeping its measured viewport
 /// (gui-flat-list-sort design D7): a list whose sort changed starts at its
 /// first row, because the whole list reorders under it. An unchanged offset

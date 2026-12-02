@@ -1702,12 +1702,15 @@ button[data-control] {
 	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* The scrollbars are filled, not outlined: the thumb paints the canvas
-   scrollbar colour #3D484D on a transparent track, with no border or
-   rounding. The standard properties cover Chromium and Firefox; the WebKit
+/* The scrollbars are filled, not outlined: the thumb paints the theme's
+   scrollbar role on a transparent track, with no border or rounding, and
+   falls back to the canvas scrollbar colour #3D484D before the first theme
+   arrives. A list paints its own scrollbar (`viewport/scrollbar.rs`), which
+   reads the same role; these rules cover the boxes that keep Blitz's overlay
+   bar. The standard properties cover Chromium and Firefox; the WebKit
    pseudo-elements are kept from the earlier webview build. */
 * {
-	scrollbar-color: #3d484d transparent;
+	scrollbar-color: var(--mbv-scrollbar, #3d484d) transparent;
 	scrollbar-width: thin;
 }
 *::-webkit-scrollbar {
@@ -1720,7 +1723,7 @@ button[data-control] {
 	background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-	background: #3d484d;
+	background: var(--mbv-scrollbar, #3d484d);
 	border: 0;
 	border-radius: 0;
 }

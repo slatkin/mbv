@@ -521,7 +521,12 @@ classify the size. The window picks the panel state from the same
 measurement, and the reported capacity already measures the layout that size
 painted (design D10).
 
-The lists scroll natively, and Blitz paints an overlay scroll bar on scroll.
+The lists scroll natively, and each list paints its own always-visible
+scrollbar over the scroller's right edge (`viewport/scrollbar.rs`): the thumb
+follows the list's scroll store, a press on it drags the list, a press on the
+track jumps, and a wheel over the track scrolls. Blitz's overlay scrollbar is
+hidden (`scrollbar-width: none`), because it fades out after its last scroll
+and refuses the pointer while it is hidden.
 No surface reports regions, and no core hit map resolves a point: a press
 names its own target. The Queue is the QUEUE level over LIST BASE
 (`src/window/components/list/queue/`): the core sends every row, the window
@@ -1048,8 +1053,8 @@ row a right-click acts on. A watched row takes the shared played look every row 
 (`RowPlay` and `PlayMark` in `play_mark.rs`): the `--ef-grey1` title at
 weight 400 and the played check mark in its right column, and a hovered
 watched row keeps the primary title. The looks need no focus fact, because the window holds none (ADR
-0040). The list scrolls natively, and Blitz paints an overlay scroll bar on
-scroll.
+0040). The list scrolls natively, and the list's own always-visible scrollbar
+paints over the scroller's right edge (`viewport/scrollbar.rs`).
 
 The row hover is the stylesheet's work on the row host's `:hover`, and the
 window holds no hover state: a hovered row paints the hover fill, and its
