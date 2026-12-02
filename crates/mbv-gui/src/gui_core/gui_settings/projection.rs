@@ -15,6 +15,7 @@ use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::state::shell_reads::SetupFormDraft;
+use mbv_core::service_runtime::ServiceState;
 
 use super::{GuiSettingsState, GuiSetupService};
 
@@ -155,11 +156,55 @@ pub struct GuiSettingsLibraryProjection {
 }
 
 /// The Services section's content (design D9): each Service's state and the
-/// actions it offers now, plus the open setup form's progress and error.
+/// actions it offers now, plus the open setup form's progress and error, and
+/// the Snapcast Service (`add-snapcast-service`), which paints its own card
+/// after the three closed-entry Services.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsServicesProjection {
     pub services: Vec<GuiSettingsServiceProjection>,
     pub setup: Option<GuiSettingsSetupProjection>,
+    pub snapcast: GuiSettingsSnapcastProjection,
+}
+
+/// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
+/// service`): its state, the saved setup, the play-here preference with its
+/// Snapclient overrides, and the open setup form's progress and error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiSettingsSnapcastProjection {
+    /// The Service's state label, as the TUI paints it.
+    pub state: &'static str,
+    /// The saved Snapserver host; `None` while Snapcast is Not configured.
+    pub host: Option<String>,
+    /// The saved control port; `None` while Snapcast is Not configured.
+    pub port: Option<u16>,
+    /// Whether the local Owner process runs a Snapclient.
+    pub play_here: bool,
+    /// The saved Snapclient host override; `None` while it defaults to the
+    /// Snapcast host.
+    pub snapclient_host: Option<String>,
+    /// The saved Snapclient port override; `None` while it defaults to 1704.
+    pub snapclient_port: Option<u16>,
+    /// The open setup form, `None` while it is closed.
+    pub setup: Option<GuiSettingsSnapcastSetupProjection>,
+}
+
+impl GuiSettingsSnapcastProjection {
+    /// Whether Snapcast has a saved setup, which decides between Set up and
+    /// Replace and Remove.
+    #[must_use]
+    pub fn configured(&self) -> bool {
+        self.host.is_some()
+    }
+}
+
+/// The open Snapcast setup form's facts (spec `gui-settings-screen`): the two
+/// typed fields, no secret, and the validation's progress and error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiSettingsSnapcastSetupProjection {
+    pub host: String,
+    pub port: String,
+    pub busy: bool,
+    pub error: String,
 }
 
 /// One Service row (design D9).
@@ -290,6 +335,33 @@ impl GuiCore {
         GuiSettingsServicesProjection {
             services,
             setup: self.gui_settings_setup(),
+            snapcast: self.gui_settings_snapcast(),
+        }
+    }
+
+    /// The Snapcast Service's content (spec `gui-settings-screen`): its state,
+    /// the saved setup, the play-here preference and its Snapclient overrides,
+    /// and the open setup form's facts. The form carries no secret.
+    #[must_use]
+    pub fn gui_settings_snapcast(&self) -> GuiSettingsSnapcastProjection {
+        let read = self.app.snapcast_service_read();
+        let setup =
+            self.app
+                .snapcast_setup_draft()
+                .map(|draft| GuiSettingsSnapcastSetupProjection {
+                    host: draft.fields[0].clone(),
+                    port: draft.fields[1].clone(),
+                    busy: draft.busy,
+                    error: draft.error,
+                });
+        GuiSettingsSnapcastProjection {
+            state: snapcast_state_label(read.state),
+            host: read.host,
+            port: read.port,
+            play_here: read.play_here,
+            snapclient_host: read.snapclient_host,
+            snapclient_port: read.snapclient_port,
+            setup,
         }
     }
 
@@ -403,6 +475,19 @@ impl GuiCore {
             selected: state.and_then(|state| state.route_selection.clone()),
             devices: state.and_then(|state| state.route_devices.clone()),
         }
+    }
+}
+
+/// A Snapcast Service state's label, the twin of the core's own
+/// `service_state_label` (the closed `ServiceEntry` row set does not carry
+/// Snapcast, so the section labels its state here).
+fn snapcast_state_label(state: ServiceState) -> &'static str {
+    match state {
+        ServiceState::NotConfigured => "Not configured",
+        ServiceState::Connecting => "Connecting",
+        ServiceState::Ready => "Ready",
+        ServiceState::NeedsAuthentication => "Needs authentication",
+        ServiceState::Unavailable => "Unavailable",
     }
 }
 

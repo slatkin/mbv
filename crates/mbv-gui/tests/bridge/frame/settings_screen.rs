@@ -128,8 +128,9 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services { services, setup } =
-        &settings.content
+    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services {
+        services, setup, ..
+    } = &settings.content
     else {
         panic!("the Services section carries the Services content")
     };

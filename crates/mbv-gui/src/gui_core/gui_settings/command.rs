@@ -111,6 +111,27 @@ pub enum GuiSettingsCommand {
     ServiceAction { action: ServiceActionIntent },
     /// Cancel the named setup form (row 5.2).
     CancelSetup { service: GuiSetupService },
+    /// Fill the Snapcast setup form with the host and port, opening the form
+    /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
+    /// controls start from the saved setup, and a field's keystroke carries the
+    /// typed pair.
+    SnapcastSetupForm { host: String, port: String },
+    /// Submit the Snapcast setup form through the shared validation, which
+    /// shows its progress and its error.
+    SnapcastSubmit,
+    /// Abandon the Snapcast setup form.
+    SnapcastCancelSetup,
+    /// Raise the Snapcast remove confirmation.
+    SnapcastRemove,
+    /// Set the Snapcast play-here preference, saved and sent to the local Owner
+    /// process at once.
+    SnapcastPlayHere { on: bool },
+    /// Set the Snapclient host override; an empty host clears it, so the
+    /// Snapclient connects to the Snapcast host.
+    SnapcastSnapclientHost { host: String },
+    /// Set the Snapclient port override; `None` clears it, so the Snapclient
+    /// connects to the default streaming port 1704.
+    SnapcastSnapclientPort { port: Option<u16> },
     /// Start a feed add (row 5.3).
     FeedAdd {
         name: String,
@@ -175,6 +196,12 @@ impl GuiCore {
             Self::log_ignored_gui_settings_command("stale", "the Settings screen is closed");
             return;
         }
+        self.apply_gui_settings_request(command);
+    }
+
+    /// Run the one `App` action a received request names (design D5): every
+    /// boundary-crossing variant has its own arm.
+    fn apply_gui_settings_request(&mut self, command: GuiSettingsCommand) {
         match command {
             GuiSettingsCommand::Open => self.open_gui_settings(),
             GuiSettingsCommand::Close => self.close_gui_settings(),
@@ -215,6 +242,23 @@ impl GuiCore {
             }
             GuiSettingsCommand::CancelSetup { service } => {
                 self.apply_gui_settings_cancel_setup(service);
+            }
+            GuiSettingsCommand::SnapcastSetupForm { host, port } => {
+                self.apply_gui_settings_snapcast_setup_form(host, port);
+            }
+            GuiSettingsCommand::SnapcastSubmit => self.apply_gui_settings_snapcast_submit(),
+            GuiSettingsCommand::SnapcastCancelSetup => {
+                self.apply_gui_settings_snapcast_cancel_setup();
+            }
+            GuiSettingsCommand::SnapcastRemove => self.apply_gui_settings_snapcast_remove(),
+            GuiSettingsCommand::SnapcastPlayHere { on } => {
+                self.apply_gui_settings_snapcast_play_here(on);
+            }
+            GuiSettingsCommand::SnapcastSnapclientHost { host } => {
+                self.apply_gui_settings_snapcast_snapclient_host(&host);
+            }
+            GuiSettingsCommand::SnapcastSnapclientPort { port } => {
+                self.apply_gui_settings_snapcast_snapclient_port(port);
             }
             GuiSettingsCommand::FeedAdd { name, url, kind } => {
                 self.apply_gui_settings_feed_add(&name, &url, kind);

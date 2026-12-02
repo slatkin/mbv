@@ -74,8 +74,8 @@ pub use self::gui_settings::{
     GuiSettingsKeyRowProjection, GuiSettingsKeysProjection, GuiSettingsLibraryProjection,
     GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
     GuiSettingsRowProjection, GuiSettingsSection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsState, GuiSetupService,
-    SetupSecret,
+    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
+    GuiSettingsSnapcastSetupProjection, GuiSettingsState, GuiSetupService, SetupSecret,
 };
 pub use self::input::GuiSurfaceLeaf;
 

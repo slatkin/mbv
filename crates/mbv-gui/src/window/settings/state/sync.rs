@@ -5,6 +5,7 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::GuiSetupService;
 
@@ -115,6 +116,21 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
             });
         }
         Some(_) => {}
+    }
+    let snapcast = match &settings.content {
+        GuiSettingsContent::Services { snapcast, .. } => Some(snapcast),
+        _ => None,
+    };
+    // A Snapcast field holds the keyboard only while its own form paints: the
+    // setup form's hold ends with the form, and both holds end with the
+    // Services section.
+    if snapcast.is_none_or(|snapcast| snapcast.setup.is_none())
+        && next.text_field == Some(SettingsForm::SnapcastSetup)
+    {
+        next.text_field = None;
+    }
+    if snapcast.is_none() && next.text_field == Some(SettingsForm::SnapcastPreferences) {
+        next.text_field = None;
     }
     next
 }

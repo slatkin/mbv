@@ -235,7 +235,13 @@ impl SettingsState {
                     state.text_field = None;
                 });
             }
-            None => {}
+            Some(SettingsForm::SnapcastSetup) => {
+                // The core's submit returns early while the validation runs.
+                self.link.settings(GuiSettingsCommand::SnapcastSubmit);
+            }
+            // The Snapclient fields save each keystroke, so Enter has nothing
+            // left to send; a keyboard that holds no form sends nothing either.
+            Some(SettingsForm::SnapcastPreferences) | None => {}
         }
     }
 
@@ -262,6 +268,14 @@ impl SettingsState {
                     state.feed_form = None;
                     state.text_field = None;
                 });
+            }
+            Some(SettingsForm::SnapcastSetup) => {
+                self.link.settings(GuiSettingsCommand::SnapcastCancelSetup);
+            }
+            Some(SettingsForm::SnapcastPreferences) => {
+                // Esc in a field that saves each keystroke only leaves the
+                // field, so the keyboard returns to the screen.
+                self.blur_settings_field(SettingsForm::SnapcastPreferences);
             }
             None => {}
         }

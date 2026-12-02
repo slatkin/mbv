@@ -16,6 +16,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
+use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
@@ -205,4 +206,85 @@ fn the_status_line_paints_the_keys_its_width_fits(
         .query_selector_all("[data-settings-hint]")
         .expect("the selector is valid");
     assert_eq!(hints.len(), keys, "the status line paints {keys} keys");
+}
+
+/// A Services frame whose only Service content is the Snapcast card.
+fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
+    GuiSettingsFrame {
+        section: GuiSettingsSection::Services,
+        sections: vec![GuiSettingsSection::Services],
+        content: GuiSettingsContent::Services {
+            services: Vec::new(),
+            setup: None,
+            snapcast,
+        },
+    }
+}
+
+/// A Snapcast projection in `state`, with a saved setup when `host` names one.
+fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
+    GuiSettingsSnapcast {
+        state: state.to_owned(),
+        host: host.map(str::to_owned),
+        port: host.map(|_| 1780),
+        play_here: false,
+        snapclient_host: None,
+        snapclient_port: None,
+        setup: None,
+    }
+}
+
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
+/// and its setup*): the Services pane paints the Snapcast card with its state
+/// badge and its Set up control while it is Not configured, and no play-here
+/// setting, which needs a saved setup.
+#[test]
+fn the_services_pane_paints_snapcast_while_not_configured() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_frame(snapcast("Not configured", None));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let painted = |selector: &str| {
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .len()
+    };
+
+    assert_eq!(painted("[data-settings-card]"), 1, "one Snapcast card");
+    assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
+    assert_eq!(painted("[data-settings-entry=\"snapcast:setup\"]"), 1);
+    assert_eq!(painted("[data-settings-play-here]"), 0);
+    assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
+}
+
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
+/// settings*): the configured card paints the saved server, the play-here
+/// toggle, the Snapclient host and port fields, and its Remove and Replace
+/// controls.
+#[test]
+fn the_services_pane_paints_snapcast_while_ready() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_frame(snapcast("Ready", Some("music.local")));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let painted = |selector: &str| {
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .len()
+    };
+
+    assert_eq!(painted("[data-settings-state-pill=\"Ready\"]"), 1);
+    assert_eq!(painted("[data-settings-snapcast-server]"), 1);
+    assert_eq!(painted("[data-settings-play-here]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
+    assert_eq!(painted("[data-settings-entry=\"snapcast:remove\"]"), 1);
+    assert_eq!(painted("[data-settings-entry=\"snapcast:replace\"]"), 1);
+    assert_eq!(painted("[data-settings-entry=\"snapcast:setup\"]"), 0);
 }

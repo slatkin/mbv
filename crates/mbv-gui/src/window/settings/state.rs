@@ -19,7 +19,9 @@ use mbv_ui_model::settings::SettingKey;
 
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSnapcastAction,
+};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
@@ -54,6 +56,11 @@ pub enum SettingsForm {
     EmbySetup,
     AudiobookshelfSetup,
     Feed,
+    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels it.
+    SnapcastSetup,
+    /// The Snapcast play-here and Snapclient fields, whose keystrokes save
+    /// their field at once: Enter and Esc send nothing.
+    SnapcastPreferences,
 }
 
 /// The Emby setup form's fields, as the user typed them (`state.ts`'s
@@ -244,6 +251,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
         | SettingsEntry::ServiceAction { id, .. }
+        | SettingsEntry::SnapcastAction { id, .. }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -485,6 +493,29 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
+    /// Run one Snapcast control (spec `gui-settings-screen`): Set up and Replace
+    /// open the setup form over the saved setup, the play-here toggle flips the
+    /// stored preference, and Remove raises the confirmation. Each command is
+    /// saved and sent by the core at once.
+    pub fn run_snapcast_action(&self, action: GuiSnapcastAction, snapcast: &GuiSettingsSnapcast) {
+        let command = match action {
+            GuiSnapcastAction::Setup | GuiSnapcastAction::Replace => {
+                GuiSettingsCommand::SnapcastSetupForm {
+                    host: snapcast.host.clone().unwrap_or_default(),
+                    port: snapcast
+                        .port
+                        .map(|port| port.to_string())
+                        .unwrap_or_default(),
+                }
+            }
+            GuiSnapcastAction::Remove => GuiSettingsCommand::SnapcastRemove,
+            GuiSnapcastAction::PlayHere => GuiSettingsCommand::SnapcastPlayHere {
+                on: !snapcast.play_here,
+            },
+        };
+        self.link.settings(command);
+    }
+
     /// Select a playback target in the Sessions section (`state.ts`'s
     /// `selectSettingsTarget`): the chooser's own path, so the screen stays
     /// open (the spec's *Sessions* requirement).
@@ -553,6 +584,9 @@ impl SettingsState {
                 }
             }
             SettingsEntry::ServiceAction { intent, .. } => self.run_service_action(*intent),
+            SettingsEntry::SnapcastAction {
+                action, snapcast, ..
+            } => self.run_snapcast_action(*action, snapcast),
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
             SettingsEntry::FeedRemove { feed, .. } => {

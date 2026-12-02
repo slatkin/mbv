@@ -141,6 +141,95 @@ impl From<&crate::gui_core::GuiSettingsSetupProjection> for GuiSettingsSetup {
     }
 }
 
+/// The Snapcast Service's content (spec `gui-settings-screen`): its state, the
+/// saved setup, the play-here preference with its Snapclient overrides, and the
+/// open setup form. The form carries no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSettingsSnapcast {
+    /// The Service's state label.
+    pub state: String,
+    /// The saved Snapserver host, `None` while Not configured.
+    pub host: Option<String>,
+    /// The saved control port, `None` while Not configured.
+    pub port: Option<u16>,
+    /// Whether the local Owner process runs a Snapclient.
+    pub play_here: bool,
+    /// The saved Snapclient host override.
+    pub snapclient_host: Option<String>,
+    /// The saved Snapclient port override.
+    pub snapclient_port: Option<u16>,
+    /// The open setup form, `None` while it is closed.
+    pub setup: Option<GuiSettingsSnapcastSetup>,
+}
+
+impl GuiSettingsSnapcast {
+    /// Whether Snapcast has a saved setup, which decides between Set up and
+    /// Replace and Remove.
+    #[must_use]
+    pub fn configured(&self) -> bool {
+        self.host.is_some()
+    }
+}
+
+impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapcast {
+    fn from(snapcast: &crate::gui_core::GuiSettingsSnapcastProjection) -> Self {
+        Self {
+            state: snapcast.state.to_string(),
+            host: snapcast.host.clone(),
+            port: snapcast.port,
+            play_here: snapcast.play_here,
+            snapclient_host: snapcast.snapclient_host.clone(),
+            snapclient_port: snapcast.snapclient_port,
+            setup: snapcast.setup.as_ref().map(GuiSettingsSnapcastSetup::from),
+        }
+    }
+}
+
+/// The open Snapcast setup form's facts: the typed host and port, and the
+/// validation's progress and error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSettingsSnapcastSetup {
+    pub host: String,
+    pub port: String,
+    pub busy: bool,
+    pub error: String,
+}
+
+impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
+    fn from(setup: &crate::gui_core::GuiSettingsSnapcastSetupProjection) -> Self {
+        Self {
+            host: setup.host.clone(),
+            port: setup.port.clone(),
+            busy: setup.busy,
+            error: setup.error.clone(),
+        }
+    }
+}
+
+/// One Snapcast control the card's content cursor reaches. The setup form's
+/// Set up and Replace controls share one action: both open the form over the
+/// saved setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiSnapcastAction {
+    Setup,
+    Replace,
+    Remove,
+    PlayHere,
+}
+
+impl GuiSnapcastAction {
+    /// The action's wire name, which the entry's id carries.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Setup => "setup",
+            Self::Replace => "replace",
+            Self::Remove => "remove",
+            Self::PlayHere => "playHere",
+        }
+    }
+}
+
 /// The setup form the `cancelSetup` command names (design D5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSetupService {

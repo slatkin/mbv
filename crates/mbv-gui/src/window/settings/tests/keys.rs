@@ -10,11 +10,24 @@ use dioxus_native::prelude::*;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
-use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::settings::state::{SettingsPane, SettingsState};
 
 use super::{Facts, frame, press, run, settings_commands, toggle_row};
+
+/// A Services-section Snapcast card with no saved setup.
+fn snapcast() -> GuiSettingsSnapcast {
+    GuiSettingsSnapcast {
+        state: "Not configured".to_owned(),
+        host: None,
+        port: None,
+        play_here: false,
+        snapclient_host: None,
+        snapclient_port: None,
+        setup: None,
+    }
+}
 
 /// A settings frame over the Queue section: the sidebar's full section list
 /// and a two-row content.
@@ -181,6 +194,7 @@ fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
                 busy: false,
                 error: String::new(),
             }),
+            snapcast: snapcast(),
         },
     );
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {

@@ -18,6 +18,7 @@ mod reset;
 mod sections;
 mod services;
 mod sessions;
+mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
 pub use self::projection::{
@@ -25,7 +26,8 @@ pub use self::projection::{
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,
     GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection,
+    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
+    GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 

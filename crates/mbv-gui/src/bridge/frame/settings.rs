@@ -21,7 +21,7 @@ use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
-use self::services::{GuiSettingsService, GuiSettingsSetup};
+use self::services::{GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::frame::playback::GuiTargetChoice;
 
 /// The Settings screen's section value (design D9). `None` while the screen is
@@ -126,10 +126,12 @@ pub enum GuiSettingsContent {
         selected: Option<String>,
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
-    /// The three Services, their actions, and the open setup form.
+    /// The three Services, their actions, the open setup form, and the
+    /// Snapcast Service's own card.
     Services {
         services: Vec<GuiSettingsService>,
         setup: Option<GuiSettingsSetup>,
+        snapcast: GuiSettingsSnapcast,
     },
     /// The feed subscriptions and whether an add is in flight.
     Feeds {
@@ -212,6 +214,7 @@ impl GuiSettingsContent {
                 .map(GuiSettingsService::from)
                 .collect(),
             setup: projection.setup.as_ref().map(GuiSettingsSetup::from),
+            snapcast: GuiSettingsSnapcast::from(&projection.snapcast),
         }
     }
 
