@@ -403,9 +403,10 @@ pub fn settings_entries(
 }
 
 /// The Snapcast card's entries, in paint order (`entries.ts`'s Services arm):
-/// the play-here toggle and Remove and Replace while Snapcast is configured,
-/// and Set up while it is Not configured. The setup form's own controls are not
-/// entries: its fields hold the keyboard and its buttons run their commands.
+/// Remove and Replace while Snapcast is configured, and Set up while it is Not
+/// configured. The Play here toggle paints on the Snapcast page, so it is no
+/// entry here, and the setup form's own controls are not entries: its fields
+/// hold the keyboard and its buttons run their commands.
 fn snapcast_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     let entry = |action: GuiSnapcastAction| SettingsEntry::SnapcastAction {
         id: entry_id::snapcast(action),
@@ -414,7 +415,6 @@ fn snapcast_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     };
     if snapcast.configured() {
         vec![
-            entry(GuiSnapcastAction::PlayHere),
             entry(GuiSnapcastAction::Remove),
             entry(GuiSnapcastAction::Replace),
         ]
