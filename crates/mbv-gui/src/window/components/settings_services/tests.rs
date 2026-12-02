@@ -346,7 +346,8 @@ fn the_snapclient_fields_send_their_saved_values() {
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
 /// and its setup*): Replace opens the setup form over the saved setup, Remove
 /// raises the confirmation, and Set up opens the same form with no setup behind
-/// it.
+/// it, its port carrying the default control port (user requirement
+/// 2026-12-02: the form opens with 1780 prefilled).
 #[test]
 fn the_snapcast_actions_send_their_commands() {
     let ready_actions = {
@@ -383,9 +384,30 @@ fn the_snapcast_actions_send_their_commands() {
         fixture.commands(),
         [GuiSettingsCommand::SnapcastSetupForm {
             host: String::new(),
-            port: String::new(),
+            port: "1780".to_owned(),
         }]
     );
+}
+
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
+/// and its setup*): the form paints the values it carries while its validation
+/// runs, so the typed host and port stay in the fields until the setup
+/// completes (user requirement 2026-12-02).
+#[test]
+fn the_setup_form_paints_the_typed_values_while_it_validates() {
+    let fixture = Fixture::new(GuiSettingsSnapcast {
+        setup: Some(GuiSettingsSnapcastSetup {
+            host: "snapserver.local".to_owned(),
+            port: "1780".to_owned(),
+            busy: true,
+            error: "Validating Snapcast setup…".to_owned(),
+        }),
+        ..not_configured()
+    });
+    let data = fixture.card();
+
+    assert_eq!(field(&data, "snapcastHost").value, "snapserver.local");
+    assert_eq!(field(&data, "snapcastPort").value, "1780");
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service

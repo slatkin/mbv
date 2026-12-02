@@ -146,7 +146,20 @@ impl App {
                 self.snapcast_runtime.state = ServiceState::Connecting;
                 let revision = persisted.revision;
                 self.config.lock().unwrap().snapcast_setup = Some(persisted);
-                self.setup.snapcast_setup_form = None;
+                // The form keeps the values it submitted until the Service
+                // reports Ready: a successful validation only starts the
+                // connection, so closing here would take the values the user
+                // was watching out of the fields (live-test defect,
+                // 2026-12-02).
+                if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+                    form.busy = false;
+                    form.error.clear();
+                    // The saved setup owns the connection now, so a cancel
+                    // must not roll the runtime back to the state the form
+                    // opened from.
+                    form.generation = None;
+                    form.close_on_ready = true;
+                }
                 self.setup.snapcast_setup_rx = None;
                 // A replacement re-applies the per-machine Snapclient
                 // preferences on the local Owner (add-snapcast-service 5.5).
@@ -170,6 +183,19 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Close the setup form a saved setup keeps open once the Service reports
+    /// Ready: the form carries the values it submitted through validation and
+    /// connecting, and the completed setup closes it.
+    pub(in crate::app) fn close_snapcast_setup_form_when_ready(&mut self) {
+        let Some(form) = self.setup.snapcast_setup_form.as_ref() else {
+            return;
+        };
+        if !form.close_on_ready {
+            return;
+        }
+        self.setup.snapcast_setup_form = None;
     }
 
     /// The validation worker exited without answering: restore the state

@@ -496,7 +496,8 @@ impl SettingsState {
     /// Run one Snapcast control (spec `gui-settings-screen`): Set up and Replace
     /// open the setup form over the saved setup, the play-here toggle flips the
     /// stored preference, and Remove raises the confirmation. Each command is
-    /// saved and sent by the core at once.
+    /// saved and sent by the core at once. Set up opens the form on the default
+    /// control port, so the field carries the value a bare submit would use.
     pub fn run_snapcast_action(&self, action: GuiSnapcastAction, snapcast: &GuiSettingsSnapcast) {
         let command = match action {
             GuiSnapcastAction::Setup | GuiSnapcastAction::Replace => {
@@ -504,8 +505,8 @@ impl SettingsState {
                     host: snapcast.host.clone().unwrap_or_default(),
                     port: snapcast
                         .port
-                        .map(|port| port.to_string())
-                        .unwrap_or_default(),
+                        .unwrap_or(mbv_config::DEFAULT_SNAPCAST_PORT)
+                        .to_string(),
                 }
             }
             GuiSnapcastAction::Remove => GuiSettingsCommand::SnapcastRemove,

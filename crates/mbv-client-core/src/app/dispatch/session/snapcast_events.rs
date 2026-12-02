@@ -61,6 +61,9 @@ impl App {
             SnapcastEvent::Ready(state) => {
                 self.snapcast_runtime.state = ServiceState::Ready;
                 self.snapcast_runtime.snap_state = Some(state);
+                // The setup is complete: the form a saved setup kept open
+                // closes with it.
+                self.close_snapcast_setup_form_when_ready();
             }
             // The worker reconnects itself; the held state is stale from
             // the loss on, so it drops here rather than at the next Ready.

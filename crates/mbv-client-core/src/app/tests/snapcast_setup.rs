@@ -4,16 +4,26 @@ use crate::app::dispatch::session::service_startup::{
     SnapcastSetupCompletion, SnapcastValidatedCandidate,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_snapcast::{SnapState, SnapcastEvent};
 use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 fn begin_form_setup(app: &mut App, host: &str) -> SetupGeneration {
-    app.fill_snapcast_setup_form(host.into(), String::new());
+    app.fill_snapcast_setup_form(host.into(), mbv_config::DEFAULT_SNAPCAST_PORT.to_string());
     let generation = app.snapcast_runtime.begin_setup();
     let form = app.setup.snapcast_setup_form.as_mut().unwrap();
     form.generation = Some(generation);
     form.busy = true;
     generation
+}
+
+/// The worker's completed handshake: an empty server is enough for the event
+/// to move the Service to Ready.
+fn ready_event() -> SnapcastEvent {
+    SnapcastEvent::Ready(SnapState {
+        server: serde_json::from_value(serde_json::json!({ "groups": [], "streams": [] }))
+            .expect("an empty server fits"),
+    })
 }
 
 fn validated(
@@ -61,11 +71,13 @@ fn record_signals(app: &mut App, result: Result<(), String>) -> std::sync::mpsc:
 }
 
 /// Owns the setup-success contract (spec `snapcast-service`, "Setup
-/// succeeds"): a validated host and port are saved in memory and on disk,
-/// the form clears, and the Service leaves Connecting only through the
-/// worker, so the completion itself sets Connecting.
+/// succeeds"): a validated host and port are saved in memory and on disk, the
+/// Service moves to Connecting under the new worker, and the form keeps the
+/// values it submitted — a successful validation only starts the connection
+/// (live-test defect 2026-12-02: the form cleared and demoted the entered
+/// values to the saved row above it).
 #[test]
-fn successful_setup_saves_and_connects() {
+fn successful_setup_saves_and_keeps_the_submitted_values() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
@@ -78,13 +90,70 @@ fn successful_setup_saves_and_connects() {
     ));
 
     assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
-    assert!(app.setup.snapcast_setup_form.is_none());
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(
+        draft.fields,
+        [
+            "music.local".to_owned(),
+            mbv_config::DEFAULT_SNAPCAST_PORT.to_string()
+        ]
+    );
+    assert!(!draft.busy);
+    assert_eq!(draft.error, "");
     let in_memory = app.config.lock().unwrap().snapcast_setup.clone().unwrap();
     assert_eq!(in_memory.host, "music.local");
     assert_eq!(in_memory.port, mbv_config::DEFAULT_SNAPCAST_PORT);
     let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(persisted.host, "music.local");
     assert_eq!(persisted.port, mbv_config::DEFAULT_SNAPCAST_PORT);
+}
+
+/// Owns the form-closing contract (live-test requirement 2026-12-02): the form
+/// a saved setup keeps open closes when the worker's handshake lands — the
+/// setup is complete — and the values stay in its fields until then.
+#[test]
+fn the_submitted_form_closes_once_the_service_reports_ready() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let generation = begin_form_setup(&mut app, "music.local");
+    app.apply_snapcast_setup_completion_without_network(validated(
+        generation,
+        ServiceState::NotConfigured,
+        "music.local",
+    ));
+    assert!(app.snapcast_setup_form_present());
+
+    let tag = app.snapcast_runtime.record_worker_start();
+    app.snapcast_runtime
+        .event_tx
+        .send((tag, ready_event()))
+        .expect("the test holds the event receiver");
+    assert!(app.drain_snapcast_events());
+
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert!(!app.snapcast_setup_form_present());
+}
+
+/// Owns the cancel contract of a saved setup's form (live-test requirement
+/// 2026-12-02): the form a completed validation keeps open only closes on
+/// cancel, without rolling the Service back to the state the form opened from
+/// — the saved setup owns the connection by then.
+#[test]
+fn cancelling_a_saved_setups_form_keeps_the_service() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let generation = begin_form_setup(&mut app, "music.local");
+    app.apply_snapcast_setup_completion_without_network(validated(
+        generation,
+        ServiceState::NotConfigured,
+        "music.local",
+    ));
+
+    app.cancel_snapcast_setup();
+
+    assert!(!app.snapcast_setup_form_present());
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
+    assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
 
 /// Owns the setup-failure contract (spec `snapcast-service`, "Setup fails on

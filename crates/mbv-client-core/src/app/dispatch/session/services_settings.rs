@@ -31,6 +31,10 @@ pub(in crate::app) struct SnapcastSetupForm {
     pub(in crate::app) error: String,
     pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
     pub(in crate::app) previous_state: ServiceState,
+    /// The form's validation saved the setup, so the form carries its values
+    /// until the Service reports Ready and closes with it. A cancel no longer
+    /// rolls the runtime back: the saved setup owns the connection.
+    pub(in crate::app) close_on_ready: bool,
 }
 
 impl EmbySetupForm {
@@ -119,6 +123,7 @@ impl App {
             error: String::new(),
             generation: None,
             previous_state: self.snapcast_runtime.state,
+            close_on_ready: false,
         });
     }
 
@@ -150,7 +155,9 @@ impl App {
     /// Submit the Snapcast setup form (spec `snapcast-service`): the host is
     /// required, an empty port means the default Snapserver control port, and
     /// validation runs off the core thread with a generation-guarded
-    /// completion. A resubmit while one validation runs is refused.
+    /// completion. A resubmit while one validation runs is refused. The form
+    /// keeps the typed values through validation and connecting: only a Ready
+    /// Service (or an explicit cancel) closes it.
     pub fn submit_snapcast_setup(&mut self) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
@@ -176,6 +183,9 @@ impl App {
         };
         form.fields[0].clone_from(&host);
         form.fields[1].clone_from(&port_text);
+        // A submit of a form a previous save kept open re-arms the hold: the
+        // new attempt decides again whether the Service completes it.
+        form.close_on_ready = false;
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
