@@ -1617,6 +1617,7 @@ button[data-control] {
    fill that names it as the screen's one special Service. */
 [data-settings-services] [data-settings-card][data-settings-service="snapcast"] {
 	--settings-card-border: 1px solid var(--canvas-library-control);
+	overflow: hidden;
 }
 
 [data-settings-services] [data-settings-card][data-settings-service="snapcast"] [data-settings-card-head] {
@@ -1642,6 +1643,11 @@ button[data-control] {
 /* The Services' buttons: the footer's 34 px pair, and the Feeds head's 30 px
    secondary. */
 [data-settings-services] [data-settings-card-footer] [data-control="button"] {
+	--control-height: 34px;
+	--control-padding: 0 14px;
+}
+
+[data-settings-services] [data-settings-well] [data-control="button"] {
 	--control-height: 34px;
 	--control-padding: 0 14px;
 }
