@@ -131,4 +131,36 @@ impl GuiSnapcastFrame {
             this_machine: None,
         }
     }
+
+    /// The group row `key` names.
+    #[must_use]
+    pub fn group(&self, key: &GuiRowKey) -> Option<&GuiSnapcastGroupFrame> {
+        self.groups.iter().find(|group| &group.key == key)
+    }
+
+    /// The Snapclient row `key` names, and the group it sits in.
+    #[must_use]
+    pub fn client(
+        &self,
+        key: &GuiRowKey,
+    ) -> Option<(&GuiSnapcastClientFrame, &GuiSnapcastGroupFrame)> {
+        self.groups.iter().find_map(|group| {
+            group
+                .clients
+                .iter()
+                .find(|client| &client.key == key)
+                .map(|client| (client, group))
+        })
+    }
+
+    /// The stream row `key` names.
+    #[must_use]
+    pub fn stream(&self, key: &GuiRowKey) -> Option<&GuiSnapcastStreamFrame> {
+        self.streams.iter().find(|stream| &stream.key == key)
+    }
+
+    /// Every Snapclient row the frame holds, in paint order.
+    pub fn clients(&self) -> impl Iterator<Item = &GuiSnapcastClientFrame> {
+        self.groups.iter().flat_map(|group| group.clients.iter())
+    }
 }

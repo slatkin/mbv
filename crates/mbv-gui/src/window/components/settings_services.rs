@@ -137,7 +137,7 @@ pub fn SettingsServices() -> Element {
                         (SettingsCardTrail::Group(parts), Vec::new())
                     } else {
                         (
-                            SettingsCardTrail::State(service_state(service.state.clone())),
+                            SettingsCardTrail::State(service_state(&service.state)),
                             actions,
                         )
                     };
@@ -184,6 +184,26 @@ pub fn SettingsServices() -> Element {
     }
 }
 
+/// A Service's state badge (the canvas state pill): the state's label in a 24 px
+/// badge, with its tone as text, so one label grammar serves every state.
+pub(super) fn service_state(state: &str) -> SettingsCardState {
+    let tone = match state.to_lowercase().as_str() {
+        "ready" => PillTone::Success,
+        "connecting" => PillTone::Source,
+        "needs authentication" => PillTone::Partial,
+        "unavailable" => PillTone::Destructive,
+        _ => PillTone::Neutral,
+    };
+    SettingsCardState::new(state, tone)
+        .dot(false)
+        .attrs(vec![Attribute::new(
+            "data-settings-state-pill",
+            state,
+            None,
+            false,
+        )])
+}
+
 /// A Service's mark in its card head (the Sources mockup): the closing brace's
 /// real Service marks, never the mockup's stand-in squares.
 fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
@@ -203,11 +223,6 @@ fn service_wire(entry: GuiServiceEntry) -> &'static str {
     }
 }
 
-/// A Service's state badge (the canvas state pill): a dot and the state's label
-/// in a 24 px badge. Ready paints the success fill and the accent tone; Not
-/// configured, Connecting, Needs authentication, and Unavailable paint the
-/// muted, source, partial, and destructive tones as text, so one label grammar
-/// serves every state.
 /// Each Service action's button kind (design D13): Remove is destructive,
 /// setup is primary, and every other action is secondary.
 fn action_kind(intent: GuiServiceActionIntent) -> ButtonKind {
@@ -220,24 +235,6 @@ fn action_kind(intent: GuiServiceActionIntent) -> ButtonKind {
         }
         _ => ButtonKind::Secondary,
     }
-}
-
-pub(super) fn service_state(state: String) -> SettingsCardState {
-    let tone = match state.to_lowercase().as_str() {
-        "ready" => PillTone::Success,
-        "connecting" => PillTone::Source,
-        "needs authentication" => PillTone::Partial,
-        "unavailable" => PillTone::Destructive,
-        _ => PillTone::Neutral,
-    };
-    SettingsCardState::new(state.clone(), tone)
-        .dot(false)
-        .attrs(vec![Attribute::new(
-            "data-settings-state-pill",
-            state,
-            None,
-            false,
-        )])
 }
 
 /// The open setup form's well, where the Service's own form is the open one.

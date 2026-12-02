@@ -337,11 +337,3 @@ pub(crate) fn stream_control_label(command: StreamControlCommand) -> &'static st
         StreamControlCommand::Previous => "previous",
     }
 }
-
-/// The volume percent a pointer at `x` names on a track `width` pixels wide:
-/// the fraction of the track, rounded, held inside 0–100. The slider maps a
-/// press and a drag's moves through it, so a pointer never leaves the range.
-pub(crate) fn volume_pct_at(x: f64, width: f32) -> i64 {
-    let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
-    mbv_emby_model::saturating_i64_from_f64((fraction * 100.0).round())
-}

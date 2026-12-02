@@ -12,9 +12,9 @@ use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::window::components::snapcast::{
-    SnapcastControls, SnapcastPress, SnapcastTarget, press_snapcast_row, volume_pct_at,
+    SnapcastControls, SnapcastPress, SnapcastTarget, press_snapcast_row,
 };
-use crate::window::input::slider_key_step;
+use crate::window::input::{slider_key_step, slider_value_at};
 
 /// The value cell's width, in logical pixels: the percent beside the track, so
 /// every row's track starts at the same offset.
@@ -70,7 +70,7 @@ pub(super) fn volume_slider(
             },
             onpointerdown: move |event: PointerEvent| {
                 event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, track);
+                let percent = slider_value_at(event.data.element_coordinates().x, track, 0, 100);
                 press_snapcast_row(&press_controls, &press_target, SnapcastPress::Volume(percent));
             },
             onpointermove: move |event: PointerEvent| {
@@ -78,7 +78,7 @@ pub(super) fn volume_slider(
                     return;
                 }
                 event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, track);
+                let percent = slider_value_at(event.data.element_coordinates().x, track, 0, 100);
                 press_snapcast_row(&drag_controls, &drag_target, SnapcastPress::Volume(percent));
             },
             span {

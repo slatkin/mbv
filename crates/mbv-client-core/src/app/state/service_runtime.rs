@@ -369,14 +369,21 @@ impl SnapcastRuntime {
             sender.shutdown();
         }
         self.worker_generation = None;
-        self.snap_state = None;
-        self.pending.clear();
-        self.own_changes.clear();
-        self.sliders = Coalesced::new();
+        self.drop_held_state();
         // Events the stopped worker already reported are stale the moment
         // the held state drops; drain them so a replacement never applies
         // them to its fresh state.
         while self.event_rx.try_recv().is_ok() {}
+    }
+
+    /// Drop the server state and every fact that depends on it: the pending
+    /// requests no connection will answer, the own changes they carried, and
+    /// the coalescing sliders whose in-flight values are gone with them.
+    pub(in crate::app) fn drop_held_state(&mut self) {
+        self.snap_state = None;
+        self.pending.clear();
+        self.own_changes.clear();
+        self.sliders = Coalesced::new();
     }
 
     #[must_use]

@@ -39,4 +39,14 @@ impl fmt::Display for SnapcastError {
     }
 }
 
+impl SnapcastError {
+    /// A frame, a payload, or a params object that is not valid Snapserver
+    /// JSON-RPC.
+    pub(crate) fn malformed(detail: impl fmt::Display) -> Self {
+        Self::MalformedFrame {
+            detail: detail.to_string(),
+        }
+    }
+}
+
 impl std::error::Error for SnapcastError {}

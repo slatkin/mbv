@@ -25,7 +25,7 @@ pub use dto::{
 pub use error::SnapcastError;
 pub use group::{
     GroupVolumeTarget, group_volume, move_clients_into_group, move_clients_to_own_groups,
-    move_into_group, move_to_own_group, scaled_group_volume, set_group_volume,
+    scaled_group_volume,
 };
 #[doc(inline)]
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};

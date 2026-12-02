@@ -127,33 +127,10 @@ fn heading_row(
     text: &str,
     controls: &SnapcastControls,
 ) -> ListRow<GuiRowKey, SnapcastCells> {
-    let frame = GuiListRowFrame {
-        key: GuiRowKey::new(key),
-        role: GuiRowRole::Heading,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: text.to_owned(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-    };
-    ListRow::from_frame(
-        frame,
-        SnapcastCells {
-            data: SnapcastRowData::Heading,
-            controls: controls.clone(),
-        },
+    row(
+        title_row(GuiRowKey::new(key), GuiRowRole::Heading, 0, text, None),
+        SnapcastRowData::Heading,
+        controls,
     )
 }
 
@@ -161,33 +138,16 @@ fn heading_row(
 /// and takes no press. `anchor` names the row the gap follows, so the key stays
 /// stable while the cards around it change.
 fn gap_row(anchor: &str, controls: &SnapcastControls) -> ListRow<GuiRowKey, SnapcastCells> {
-    let frame = GuiListRowFrame {
-        key: GuiRowKey::new(format!("snapcast-gap-{anchor}")),
-        role: GuiRowRole::Spacer,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: String::new(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-    };
-    ListRow::from_frame(
-        frame,
-        SnapcastCells {
-            data: SnapcastRowData::Gap,
-            controls: controls.clone(),
-        },
+    row(
+        title_row(
+            GuiRowKey::new(format!("snapcast-gap-{anchor}")),
+            GuiRowRole::Spacer,
+            0,
+            "",
+            None,
+        ),
+        SnapcastRowData::Gap,
+        controls,
     )
 }
 
@@ -230,13 +190,11 @@ fn row(
     data: SnapcastRowData,
     controls: &SnapcastControls,
 ) -> ListRow<GuiRowKey, SnapcastCells> {
-    let mut row = ListRow::from_frame(
+    ListRow::from_frame(
         frame,
         SnapcastCells {
             data,
             controls: controls.clone(),
         },
-    );
-    row.extra_height = 0.0;
-    row
+    )
 }

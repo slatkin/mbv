@@ -29,7 +29,6 @@ use crate::window::components::snapcast::{
     commit_latency, latency_draft, latency_ms, latency_slider_ms, press_snapcast_row,
     stream_control_label,
 };
-use crate::window::sections::SectionRef;
 
 /// The one action a row menu entry runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,27 +53,24 @@ enum RowMenuRow<'a> {
 /// The row one key names, `None` for a row with no menu: a group row, the
 /// Streams heading, or a stream that allows no control.
 fn resolve<'a>(frame: &'a GuiSnapcastFrame, key: &GuiRowKey) -> Option<RowMenuRow<'a>> {
-    if let Some(stream) = frame.streams.iter().find(|stream| &stream.key == key) {
+    if let Some(stream) = frame.stream(key) {
         return (!stream.controls.is_empty()).then_some(RowMenuRow::Stream(stream));
     }
-    for group in &frame.groups {
-        if let Some(client) = group.clients.iter().find(|client| &client.key == key) {
-            return Some(RowMenuRow::Client(client));
-        }
-    }
-    None
+    frame
+        .client(key)
+        .map(|(client, _)| RowMenuRow::Client(client))
 }
 
 /// The keys of the rows that have a menu: every Snapclient row, and each
 /// stream row that allows a control. The view opens the menu on the base's
 /// `Menu` act only for one of these.
 pub(crate) fn menu_row_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
-    let clients = frame.groups.iter().flat_map(|group| &group.clients);
     let streams = frame
         .streams
         .iter()
         .filter(|stream| !stream.controls.is_empty());
-    clients
+    frame
+        .clients()
         .map(|client| client.key.clone())
         .chain(streams.map(|stream| stream.key.clone()))
         .collect()
@@ -83,7 +79,7 @@ pub(crate) fn menu_row_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
 /// The open row menu: the card at the press's point, its entries, and, for a
 /// connected Snapclient, its latency row.
 pub(super) fn row_menu(
-    frame: &SectionRef<GuiSnapcastFrame>,
+    frame: &GuiSnapcastFrame,
     controls: &SnapcastControls,
     open: &RowMenu,
 ) -> Option<Element> {
@@ -147,7 +143,7 @@ pub(super) fn row_menu(
 /// A Snapclient's menu: its latency and the groups it can move to (the
 /// mockups' `RowMenu` and `States`).
 fn client_menu(
-    frame: &SectionRef<GuiSnapcastFrame>,
+    frame: &GuiSnapcastFrame,
     controls: &SnapcastControls,
     client: &GuiSnapcastClientFrame,
 ) -> (String, Vec<MenuEntry>, Vec<RowMenuAct>, Option<MenuRange>) {

@@ -388,10 +388,13 @@ impl SectionLedger {
                 .map(GuiOverlayFrame::from),
         );
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
-        // The Snapcast streams' art (design D8 of `add-snapcast-service`): the
-        // screen's rows name the Snapserver's art URLs, and the cache fetches
-        // them while the screen shows.
-        core.gui_snapcast_request_stream_art();
+        // The Snapcast screen's frame, read once: the art request and the
+        // adopted section read the same value, so they cannot disagree inside
+        // one tick. The screen's rows name the Snapserver's art URLs, and the
+        // cache fetches them while the Settings screen shows the section
+        // (design D8 of `add-snapcast-service`).
+        let snapcast = core.gui_snapcast_frame();
+        core.gui_snapcast_request_stream_art(&snapcast);
         let app = core.app();
         // The GUI-only facts (gui-art-player-overlay design D5, D7): the
         // auto-hide preference the core owns, and whether the shown local
@@ -418,7 +421,7 @@ impl SectionLedger {
         // them (design D5).
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
-        self.snapcast.adopt(core.gui_snapcast_frame());
+        self.snapcast.adopt(snapcast);
         self.adopt_marked_gated(core, &marked, &playback);
         if self.audit {
             self.audit_clean_gated(core, &marked, &playback);

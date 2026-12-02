@@ -11,7 +11,6 @@ use dioxus_native::prelude::*;
 
 use mbv_core::service_runtime::ServiceState;
 
-use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 
@@ -36,13 +35,16 @@ fn state_marker(state: ServiceState) -> &'static str {
 /// configured, the action that opens Settings at Services.
 #[component]
 pub(crate) fn SnapcastStatePanel(
-    frame: GuiSnapcastFrame,
+    /// The Service state the panel names.
+    state: ServiceState,
+    /// The state's label, as the Settings screen paints it.
+    label: &'static str,
+    /// The Snapserver host the panel shows, `None` while Snapcast is Not
+    /// configured.
+    host: Option<String>,
     command: Callback<GuiSnapcastCommand>,
 ) -> Element {
-    let state = frame.state;
     let marker = state_marker(state);
-    let label = frame.state_label;
-    let host = frame.host.clone();
     let setup = state == ServiceState::NotConfigured;
     let heading = if setup {
         "SNAPCAST IS NOT SET UP"

@@ -16,11 +16,9 @@
 use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
-use mbv_emby_model::saturating_i64_from_f64;
-
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::input::slider_key_step;
+use crate::window::input::{slider_key_step, slider_value_at};
 
 /// The slider track's width, in logical pixels: the slider maps a pointer's
 /// offset from its left edge over this width, so no layout is read. The canvas
@@ -74,17 +72,6 @@ impl std::fmt::Debug for MenuRange {
     }
 }
 
-/// The value a pointer at `x` names on a track `width` pixels wide: the
-/// fraction of the track mapped over `min..=max`, rounded, and held inside the
-/// range.
-pub(super) fn value_at(x: f64, width: f32, min: i64, max: i64) -> i64 {
-    let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
-    let span = max.saturating_sub(min);
-    let span = u32::try_from(span).unwrap_or(u32::MAX);
-    let offset = saturating_i64_from_f64((fraction * f64::from(span)).round());
-    min.saturating_add(offset)
-}
-
 /// Where a value sits on the range, in percent: a value past either end sits
 /// at that end.
 fn percent(value: i64, min: i64, max: i64) -> i64 {
@@ -109,7 +96,7 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
     let slide = range.on_slide;
     let on_slide = Callback::new(move |event: PointerEvent| {
         event.stop_propagation();
-        let value = value_at(event.data.element_coordinates().x, TRACK_PX, min, max);
+        let value = slider_value_at(event.data.element_coordinates().x, TRACK_PX, min, max);
         slide.call(value);
     });
     let label = range.label.clone();

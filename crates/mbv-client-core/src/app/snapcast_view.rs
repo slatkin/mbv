@@ -162,22 +162,16 @@ impl App {
 }
 
 fn client_view(client: &Snapclient, group_id: &str) -> SnapClientView {
+    let config = client.config.as_ref();
+    let volume = config.and_then(|config| config.volume.as_ref());
     SnapClientView {
         id: client.id.clone(),
         group_id: group_id.to_owned(),
         name: client_label(client),
         connected: client.connected.unwrap_or(false),
-        volume_percent: client
-            .config
-            .as_ref()
-            .and_then(|config| config.volume.as_ref())
-            .map(|volume| volume.percent),
-        muted: client
-            .config
-            .as_ref()
-            .and_then(|config| config.volume.as_ref())
-            .is_some_and(|volume| volume.muted),
-        latency_ms: client.config.as_ref().and_then(|config| config.latency),
+        volume_percent: volume.map(|volume| volume.percent),
+        muted: volume.is_some_and(|volume| volume.muted),
+        latency_ms: config.and_then(|config| config.latency),
         last_seen_sec: client.last_seen.as_ref().map(|seen| seen.sec),
     }
 }
@@ -236,8 +230,9 @@ fn metadata_text(metadata: &serde_json::Value, key: &str) -> Option<String> {
 }
 
 /// The display label of one Snapclient: its configured name, its host name,
-/// or its id.
-fn client_label(client: &Snapclient) -> String {
+/// or its id. The projection and the change toasts name a Snapclient the same
+/// way.
+pub(in crate::app) fn client_label(client: &Snapclient) -> String {
     if let Some(config) = &client.config
         && !config.name.is_empty()
     {

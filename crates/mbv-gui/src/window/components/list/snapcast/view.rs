@@ -101,7 +101,7 @@ pub(crate) fn SnapcastView(
     let mut open_row_menu = row_menu_open;
     let mut clear_draft = controls.latency_draft;
     let mut open_rename = controls.rename;
-    let act_frame = (*frame).clone();
+    let act_frame = frame.clone();
     let act_marked = controls.marked;
     let act_controls = controls.clone();
     let on_intent = use_callback(move |intent: GuiListIntent| match intent.act {
@@ -218,7 +218,12 @@ pub(crate) fn SnapcastView(
         .filter(|machine| !machine.connected);
     let state_panel = not_ready.then(|| {
         rsx! {
-            SnapcastStatePanel { frame: (*frame).clone(), command: controls.command }
+            SnapcastStatePanel {
+                state: frame.state,
+                label: frame.state_label,
+                host: frame.host.clone(),
+                command: controls.command,
+            }
         }
     });
     // The Ready screen's header strip, over the body the rows paint in: the
@@ -269,7 +274,7 @@ pub(crate) fn SnapcastView(
 /// keyboard cursor rests on. A press on one moves the group to that stream and
 /// closes the pick; a press inside the card does not close it.
 fn stream_menu(
-    frame: &SectionRef<GuiSnapcastFrame>,
+    frame: &GuiSnapcastFrame,
     controls: &SnapcastControls,
     picker: Signal<Option<StreamPicker>>,
     open: &StreamPicker,

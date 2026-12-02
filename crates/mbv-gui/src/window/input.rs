@@ -64,6 +64,18 @@ pub(crate) fn slider_key_step(key: &str) -> Option<i64> {
     }
 }
 
+/// The value a pointer at `x` names on a slider track `width` logical pixels
+/// wide: the fraction of the track mapped over `min..=max`, rounded, and held
+/// inside the range. Every slider maps a press and a drag's moves through it,
+/// so a pointer never leaves the range and no slider needs a layout.
+pub(crate) fn slider_value_at(x: f64, width: f32, min: i64, max: i64) -> i64 {
+    let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
+    let span = max.saturating_sub(min);
+    let span = u32::try_from(span).unwrap_or(u32::MAX);
+    let offset = mbv_emby_model::saturating_i64_from_f64((fraction * f64::from(span)).round());
+    min.saturating_add(offset)
+}
+
 /// The handler the forwarder runs before it sends a keydown (D8). The window
 /// content installs one; its answer decides whether the core ever sees the
 /// key. The route runs on the window's main thread only, and the Dioxus

@@ -6,22 +6,20 @@
 //! through.
 
 use std::io::ErrorKind;
-use std::net::TcpStream;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use tungstenite::Message;
-use tungstenite::stream::MaybeTlsStream;
 
 use crate::error::SnapcastError;
 use crate::inbound::{Inbound, parse_frame};
-use crate::rpc::RpcRequests;
+use crate::rpc::{RpcRequest, RpcRequests, batch};
 use crate::state::SnapState;
 
 mod handshake;
 
-use handshake::connect;
+use handshake::{Socket, connect, set_read_timeout};
 
 /// The RPC major version this build speaks. The Snapserver's JSON-RPC API is
 /// stable within one major version; any other major version is refused.
@@ -61,32 +59,30 @@ impl SnapcastSender {
     /// Queue one built request for the wire. A closed channel means the worker
     /// thread is gone; the loss was already reported, so the request drops
     /// with a log line and no error.
-    pub fn send(&self, request: &crate::rpc::RpcRequest) {
-        let text = request.frame().to_string();
-        if self.outbound_tx.send(Outbound::Frame(text)).is_err() {
-            tracing::warn!(
-                name: "snapcast.worker.send_after_exit",
-                target: "snapcast",
-                method = request.method(),
-                "worker thread is gone; dropping request"
-            );
-        }
+    pub fn send(&self, request: &RpcRequest) {
+        self.queue(request.frame().to_string(), "request", request.method());
     }
 
-    /// Queue one batch of built requests for the wire, as the single
-    /// JSON-RPC array frame [`crate::rpc::batch`] builds. A closed channel means the worker
-    /// thread is gone; the loss was already reported, so the batch drops with
-    /// a log line and no error.
-    pub fn send_batch(&self, requests: &[crate::rpc::RpcRequest]) {
+    /// Queue one batch of built requests for the wire, as the single JSON-RPC
+    /// array frame [`batch`] builds. A closed channel means the worker thread
+    /// is gone; the loss was already reported, so the batch drops with a log
+    /// line and no error.
+    pub fn send_batch(&self, requests: &[RpcRequest]) {
         if requests.is_empty() {
             return;
         }
-        let text = crate::rpc::batch(requests).to_string();
+        self.queue(batch(requests).to_string(), "batch", requests[0].method());
+    }
+
+    /// Queue one ready frame for the worker thread. `name` and `method` are
+    /// the log line's, for the one failure a send has: a closed channel.
+    fn queue(&self, text: String, name: &str, method: &str) {
         if self.outbound_tx.send(Outbound::Frame(text)).is_err() {
             tracing::warn!(
                 name: "snapcast.worker.send_after_exit",
                 target: "snapcast",
-                "worker thread is gone; dropping batch"
+                method,
+                "worker thread is gone; dropping {name}"
             );
         }
     }
@@ -278,7 +274,7 @@ fn session<T: Clone>(
 /// The steady-state loop: short read timeout so outbound frames and shutdown
 /// are handled between reads.
 fn read_loop<T: Clone>(
-    socket: &mut tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
+    socket: &mut Socket,
     emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
 ) -> SessionEnd {
@@ -334,16 +330,6 @@ fn handle_text<T: Clone>(text: &str, emit: &Emit<'_, T>) -> bool {
         }
     }
     true
-}
-
-/// Short read timeout so the loop can drain outbound messages between reads.
-fn set_read_timeout(
-    socket: &tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
-    timeout: Option<Duration>,
-) {
-    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
-        let _ = tcp.set_read_timeout(timeout);
-    }
 }
 
 #[cfg(test)]

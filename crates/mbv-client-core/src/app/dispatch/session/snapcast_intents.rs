@@ -36,9 +36,9 @@ impl App {
     /// Set one Snapclient's volume percent, coalesced for slider drags.
     pub fn snapcast_set_client_volume(&mut self, id: &str, percent: i64) {
         let percent = percent.clamp(0, 100);
-        let Some(_client) = self.snapcast_client(id) else {
+        if self.snapcast_client(id).is_none() {
             return;
-        };
+        }
         let key = (id.to_owned(), "volume");
         if let Some(value) = self.snapcast_runtime.sliders.submit(key, percent) {
             self.send_snapcast_volume(id, value);
@@ -49,20 +49,13 @@ impl App {
     /// A toggle is one shot, not a slider value, so it never enters the
     /// coalescing machine.
     pub fn snapcast_toggle_client_mute(&mut self, id: &str) {
-        let Some(client) = self.snapcast_client(id) else {
+        let Some((muted, percent)) = self.snapcast_client(id).and_then(client_volume) else {
             return;
         };
-        let Some(volume) = client
-            .config
-            .as_ref()
-            .and_then(|config| config.volume.as_ref())
-        else {
-            return;
-        };
-        let request =
-            self.snapcast_runtime
-                .rpc
-                .client_set_volume(id, !volume.muted, volume.percent);
+        let request = self
+            .snapcast_runtime
+            .rpc
+            .client_set_volume(id, !muted, percent);
         self.send_snapcast_request(&request);
     }
 
@@ -78,7 +71,7 @@ impl App {
             let Some(group) = self.snapcast_group(group_id) else {
                 return;
             };
-            mbv_snapcast::scaled_group_volume(&group, percent)
+            mbv_snapcast::scaled_group_volume(group, percent)
         };
         let mut requests = Vec::new();
         for target in targets {
@@ -256,7 +249,7 @@ impl App {
 
     /// The Snapclient the held state knows under `id`, wherever its group
     /// holds it. `None` when the runtime is not Ready or the id is unknown.
-    fn snapcast_client(&self, id: &str) -> Option<Snapclient> {
+    fn snapcast_client(&self, id: &str) -> Option<&Snapclient> {
         if !self.snapcast_ready() {
             return None;
         }
@@ -264,26 +257,21 @@ impl App {
             .snap_state
             .as_ref()
             .and_then(|state| find_client(state, id))
-            .cloned()
     }
 
     /// The group the held state knows under `id`. `None` when the runtime
     /// is not Ready or the id is unknown.
-    fn snapcast_group(&self, group_id: &str) -> Option<SnapGroup> {
+    fn snapcast_group(&self, group_id: &str) -> Option<&SnapGroup> {
         if !self.snapcast_ready() {
             return None;
         }
-        self.snapcast_runtime
-            .snap_state
-            .as_ref()
-            .and_then(|state| {
-                state
-                    .server
-                    .groups
-                    .iter()
-                    .find(|group| group.id == group_id)
-            })
-            .cloned()
+        self.snapcast_runtime.snap_state.as_ref().and_then(|state| {
+            state
+                .server
+                .groups
+                .iter()
+                .find(|group| group.id == group_id)
+        })
     }
 
     /// Build one `Client.SetVolume` for a coalesced slider value: the
@@ -301,9 +289,8 @@ impl App {
     fn send_snapcast_volume(&mut self, id: &str, percent: i64) {
         let muted = self
             .snapcast_client(id)
-            .and_then(|client| client.config)
-            .and_then(|config| config.volume)
-            .is_some_and(|volume| volume.muted);
+            .and_then(client_volume)
+            .is_some_and(|(muted, _)| muted);
         let request = self
             .snapcast_runtime
             .rpc
@@ -318,10 +305,7 @@ impl App {
         if let Some(sender) = &self.snapcast_runtime.sender {
             sender.send(request);
         }
-        self.snapcast_runtime.record_own_change(request);
-        self.snapcast_runtime
-            .pending
-            .insert(request.id(), PendingRequest::of(request));
+        self.record_sent(request);
     }
 
     /// Send several built requests as one batch frame and record each in
@@ -329,22 +313,25 @@ impl App {
     /// Snapserver answers a batch per request, so the pending map keys them
     /// individually either way.
     fn send_snapcast_batch(&mut self, requests: &[RpcRequest]) {
-        if requests.is_empty() {
-            return;
-        }
-        if let [request] = requests {
-            self.send_snapcast_request(request);
-            return;
-        }
         if let Some(sender) = &self.snapcast_runtime.sender {
-            sender.send_batch(requests);
+            match requests {
+                [] => {}
+                [request] => sender.send(request),
+                _ => sender.send_batch(requests),
+            }
         }
         for request in requests {
-            self.snapcast_runtime.record_own_change(request);
-            self.snapcast_runtime
-                .pending
-                .insert(request.id(), PendingRequest::of(request));
+            self.record_sent(request);
         }
+    }
+
+    /// Record one sent request in the pending map, with the change it asks for
+    /// when that change suppresses a toast.
+    fn record_sent(&mut self, request: &RpcRequest) {
+        self.snapcast_runtime.record_own_change(request);
+        self.snapcast_runtime
+            .pending
+            .insert(request.id(), PendingRequest::of(request));
     }
 
     /// The coalesced follow-up a slider response releases (design D3): when
@@ -391,4 +378,11 @@ fn find_client<'a>(state: &'a SnapState, id: &str) -> Option<&'a Snapclient> {
         .iter()
         .flat_map(|group| group.clients.iter())
         .find(|client| client.id == id)
+}
+
+/// One Snapclient's mute flag and volume percent, `None` while the server
+/// reports no volume for it.
+fn client_volume(client: &Snapclient) -> Option<(bool, i64)> {
+    let volume = client.config.as_ref()?.volume.as_ref()?;
+    Some((volume.muted, volume.percent))
 }

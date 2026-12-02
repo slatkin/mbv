@@ -89,8 +89,8 @@ impl GuiCore {
     /// its streams at once, so no rows-in-view report gates these fetches, and
     /// a key the cache already holds or is fetching is skipped. The fetches
     /// run while the Settings screen shows the Snapcast section — the place
-    /// the rows paint now.
-    pub(crate) fn gui_snapcast_request_stream_art(&mut self) {
+    /// the rows paint now — and read the frame the caller adopts.
+    pub(crate) fn gui_snapcast_request_stream_art(&mut self, frame: &GuiSnapcastFrame) {
         if !self.gui_settings_is_open()
             || self
                 .gui
@@ -100,7 +100,6 @@ impl GuiCore {
         {
             return;
         }
-        let frame = self.gui_snapcast_frame();
         if frame.state != ServiceState::Ready || !self.app.image_cache().protocol_enabled() {
             return;
         }

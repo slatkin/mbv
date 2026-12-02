@@ -1,12 +1,10 @@
 //! The pure planners over the held Snapserver state: the group volume
 //! function and its proportional change, and the two regroup forms. Each
-//! planner reads `SnapState` or one `SnapGroup` and answers with the
-//! requests to send; nothing here touches the wire.
-
-use serde_json::Value;
+//! planner reads `SnapState` or one `SnapGroup` and answers with the requests to
+//! send; nothing here touches the wire.
 
 use crate::dto::{SnapGroup, Snapclient};
-use crate::rpc::{RpcRequest, RpcRequests, batch};
+use crate::rpc::{RpcRequest, RpcRequests};
 use crate::state::SnapState;
 
 /// One group's volume: the mean of its connected Snapclients' percents,
@@ -28,20 +26,6 @@ pub fn group_volume(group: &SnapGroup) -> Option<i64> {
     Some(round_div(sum, count))
 }
 
-/// The batch of `Client.SetVolume` requests that moves one group from its
-/// current volume to `new_percent`, keeping each Snapclient's relative
-/// position: a rise scales each headroom `(100 - v)` by
-/// `(new - old) / (100 - old)`, a fall scales each `v` by `(old - new) / old`.
-/// Each percent rounds and clamps into `0..=100`, and each request carries
-/// the Snapclient's current `muted` unchanged. An empty batch when the group
-/// has no current volume or no scalable Snapclient, or when old and new are
-/// equal.
-#[must_use]
-pub fn set_group_volume(rpc: &mut RpcRequests, group: &SnapGroup, new_percent: i64) -> Value {
-    let requests = plan_group_volume(rpc, group, new_percent);
-    batch(&requests)
-}
-
 /// One Snapclient's proportional target in a group volume change: its id,
 /// its current `muted` carried unchanged, and its scaled percent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,11 +36,10 @@ pub struct GroupVolumeTarget {
 }
 
 /// The pure form of the proportional group volume change: each connected
-/// Snapclient's scaled target percent, by the same rule the batch builder
-/// uses. The caller builds the requests itself — the Client core's slider
-/// coalescing decides per Snapclient whether its target goes out now or
-/// waits pending. Empty when the group has no current volume or no scalable
-/// Snapclient, or when old and new are equal.
+/// Snapclient's scaled target percent. The caller builds the requests itself —
+/// the Client core's slider coalescing decides per Snapclient whether its
+/// target goes out now or waits pending. Empty when the group has no current
+/// volume or no scalable Snapclient, or when old and new are equal.
 #[must_use]
 pub fn scaled_group_volume(group: &SnapGroup, new_percent: i64) -> Vec<GroupVolumeTarget> {
     let Some(old) = group_volume(group) else {
@@ -84,71 +67,6 @@ pub fn scaled_group_volume(group: &SnapGroup, new_percent: i64) -> Vec<GroupVolu
             })
         })
         .collect()
-}
-
-fn plan_group_volume(
-    rpc: &mut RpcRequests,
-    group: &SnapGroup,
-    new_percent: i64,
-) -> Vec<RpcRequest> {
-    scaled_group_volume(group, new_percent)
-        .iter()
-        .map(|target| rpc.client_set_volume(&target.client_id, target.muted, target.percent))
-        .collect()
-}
-
-/// Move one Snapclient into one group: `Group.SetClients` for the target
-/// group with its current members plus the Snapclient. `None` when the state
-/// holds no group with that id or the Snapclient already is a member.
-#[must_use]
-pub fn move_into_group(
-    rpc: &mut RpcRequests,
-    state: &SnapState,
-    client_id: &str,
-    group_id: &str,
-) -> Option<RpcRequest> {
-    let group = state
-        .server
-        .groups
-        .iter()
-        .find(|group| group.id == group_id)?;
-    if group.clients.iter().any(|client| client.id == client_id) {
-        return None;
-    }
-    let mut members: Vec<String> = group
-        .clients
-        .iter()
-        .map(|client| client.id.clone())
-        .collect();
-    members.push(client_id.to_owned());
-    Some(rpc.group_set_clients(&group.id, &members))
-}
-
-/// A group of its own for one Snapclient: `Group.SetClients` for the
-/// Snapclient's current group with that group's members minus the
-/// Snapclient. `None` when the state holds no group with that Snapclient or
-/// the Snapclient already is alone in its group.
-#[must_use]
-pub fn move_to_own_group(
-    rpc: &mut RpcRequests,
-    state: &SnapState,
-    client_id: &str,
-) -> Option<RpcRequest> {
-    let group = state
-        .server
-        .groups
-        .iter()
-        .find(|group| group.clients.iter().any(|client| client.id == client_id))?;
-    let members: Vec<String> = group
-        .clients
-        .iter()
-        .filter(|client| client.id != client_id)
-        .map(|client| client.id.clone())
-        .collect();
-    if group.clients.len() == 1 {
-        return None;
-    }
-    Some(rpc.group_set_clients(&group.id, &members))
 }
 
 /// Move several Snapclients into one group: one `Group.SetClients` for the
@@ -205,19 +123,17 @@ pub fn move_clients_to_own_groups(
         .groups
         .iter()
         .filter_map(|group| {
-            let leaving: Vec<&String> = group
+            if !group
                 .clients
                 .iter()
-                .map(|client| &client.id)
-                .filter(|id| client_ids.iter().any(|moved| moved == *id))
-                .collect();
-            if leaving.is_empty() {
+                .any(|client| client_ids.contains(&client.id))
+            {
                 return None;
             }
             let members: Vec<String> = group
                 .clients
                 .iter()
-                .filter(|client| !leaving.contains(&&client.id))
+                .filter(|client| !client_ids.contains(&client.id))
                 .map(|client| client.id.clone())
                 .collect();
             Some(rpc.group_set_clients(&group.id, &members))

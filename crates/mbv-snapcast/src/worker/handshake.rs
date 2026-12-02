@@ -20,14 +20,24 @@ use crate::worker::SUPPORTED_RPC_MAJOR;
 /// answer a handshake request within it fails the handshake.
 const HANDSHAKE_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
+/// The one socket type the worker reads and writes; the read timeout lives on
+/// its plain TCP stream.
+pub(crate) type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
+
+/// Set the socket's read timeout, which is what makes the worker's read loop
+/// poll its outbound channel: only a plain TCP stream carries one.
+pub(crate) fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) {
+    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+        let _ = tcp.set_read_timeout(timeout);
+    }
+}
 
 /// Open the WebSocket connection. A TCP-level failure is
 /// [`SnapcastError::ConnectFailed`]; a failure of the WebSocket handshake
 /// itself is [`SnapcastError::HandshakeFailed`].
 pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
     let (socket, _) = tungstenite::connect(url).map_err(|error| map_connect_error(&error))?;
-    set_handshake_timeout(&socket);
+    set_read_timeout(&socket, Some(HANDSHAKE_READ_TIMEOUT));
     tracing::info!(
         name: "snapcast.worker.connected",
         target: "snapcast",
@@ -40,12 +50,6 @@ fn map_connect_error(error: &tungstenite::Error) -> SnapcastError {
     match error {
         tungstenite::Error::Io(_) | tungstenite::Error::Url(_) => SnapcastError::ConnectFailed,
         _ => SnapcastError::HandshakeFailed,
-    }
-}
-
-fn set_handshake_timeout(socket: &Socket) {
-    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
-        let _ = tcp.set_read_timeout(Some(HANDSHAKE_READ_TIMEOUT));
     }
 }
 
@@ -71,9 +75,7 @@ pub(crate) fn status_handshake(
     send_request(socket, &request)?;
     let result = await_response(socket, request.id())?;
     let server = serde_json::from_value(result.get("server").cloned().unwrap_or(Value::Null))
-        .map_err(|error| SnapcastError::MalformedFrame {
-            detail: format!("server: {error}"),
-        })?;
+        .map_err(|error| SnapcastError::malformed(format!("server: {error}")))?;
     Ok(SnapState { server })
 }
 
@@ -136,9 +138,9 @@ fn id_matches(id: &RpcId, request_id: u64) -> bool {
 /// malformed; any other major is refused.
 pub(crate) fn check_rpc_version(result: &Value) -> Result<(), SnapcastError> {
     let Some(major) = result.get("major").and_then(Value::as_i64) else {
-        return Err(SnapcastError::MalformedFrame {
-            detail: "RPC version result without a numeric major".to_owned(),
-        });
+        return Err(SnapcastError::malformed(
+            "RPC version result without a numeric major",
+        ));
     };
     if major != SUPPORTED_RPC_MAJOR {
         return Err(SnapcastError::UnsupportedRpcVersion);

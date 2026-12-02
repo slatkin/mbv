@@ -11,7 +11,7 @@
 //! names no row, and every act on it runs nothing.
 
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
-use crate::bridge::frame::snapcast::{GuiSnapcastClientFrame, GuiSnapcastFrame};
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
 
 use super::GuiSnapcastCommand;
@@ -26,7 +26,7 @@ use super::GuiSnapcastCommand;
 pub(crate) fn resolve(frame: &GuiSnapcastFrame, act: &GuiListAct) -> Option<GuiSnapcastCommand> {
     match act {
         GuiListAct::Rename(key, name) => rename(frame, key, name),
-        GuiListAct::RowAction(key, action) => row_action(frame, key, *action),
+        GuiListAct::RowAction(_, action) => row_action(*action),
         // The press picks the row, the double-click and the Enter open the
         // row's menu, and the menu press opens that menu at the pointer. The
         // open control is the Offline section's header, whose open state is the
@@ -49,15 +49,15 @@ pub(crate) fn resolve(frame: &GuiSnapcastFrame, act: &GuiListAct) -> Option<GuiS
 /// Offline section). A stream row cannot be renamed, and a key the frame no
 /// longer holds names no row.
 fn rename(frame: &GuiSnapcastFrame, key: &GuiRowKey, name: &str) -> Option<GuiSnapcastCommand> {
-    if let Some(group) = frame.groups.iter().find(|group| group.key == *key) {
+    if let Some(group) = frame.group(key) {
         return Some(GuiSnapcastCommand::RenameGroup {
             group_id: group.id.clone(),
             name: name.to_owned(),
         });
     }
-    client_rows(frame)
-        .find(|client| client.key == *key)
-        .map(|client| GuiSnapcastCommand::RenameClient {
+    frame
+        .client(key)
+        .map(|(client, _)| GuiSnapcastCommand::RenameClient {
             id: client.id.clone(),
             name: name.to_owned(),
         })
@@ -67,12 +67,7 @@ fn rename(frame: &GuiSnapcastFrame, key: &GuiRowKey, name: &str) -> Option<GuiSn
 /// confirmation, and only the Offline section's rows hold it (a connected
 /// Snapclient cannot leave the server). The other three actions belong to
 /// destinations whose rows carry queue work the Snapcast screen has none of.
-fn row_action(
-    frame: &GuiSnapcastFrame,
-    key: &GuiRowKey,
-    action: GuiRowActionId,
-) -> Option<GuiSnapcastCommand> {
-    let _ = (frame, key);
+fn row_action(action: GuiRowActionId) -> Option<GuiSnapcastCommand> {
     match action {
         GuiRowActionId::Delete
         | GuiRowActionId::Play
@@ -90,9 +85,4 @@ fn header(act: GuiListHeaderAct) -> Option<GuiSnapcastCommand> {
         | GuiListHeaderAct::ExpandAll
         | GuiListHeaderAct::CollapseAll => None,
     }
-}
-
-/// Every Snapclient row the frame holds, under its group.
-fn client_rows(frame: &GuiSnapcastFrame) -> impl Iterator<Item = &GuiSnapcastClientFrame> {
-    frame.groups.iter().flat_map(|group| group.clients.iter())
 }

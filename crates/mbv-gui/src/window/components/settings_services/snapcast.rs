@@ -52,9 +52,7 @@ pub(super) fn snapcast_card(
         title: Some("Snapcast".to_owned()),
         label: Some("Snapcast".to_owned()),
         mark: Some(ServiceMark::Snapcast),
-        trail: Some(SettingsCardTrail::State(service_state(
-            snapcast.state.clone(),
-        ))),
+        trail: Some(SettingsCardTrail::State(service_state(&snapcast.state))),
         body,
         attrs: vec![Attribute::new(
             "data-settings-service",
@@ -102,7 +100,7 @@ fn snapcast_server_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
     }
 }
 
-/// The play-here and Snapclient fields' well (spec `gui-settings-screen`): each
+/// The Snapclient host and port fields' well (spec `gui-settings-screen`): each
 /// field shows its saved value, and its empty state names the value it defaults
 /// to — the Snapcast host, and the streaming port 1704. A keystroke saves its
 /// field and sends it to the local Owner process at once.

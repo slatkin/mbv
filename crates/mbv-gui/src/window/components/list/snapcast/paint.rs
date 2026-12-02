@@ -26,6 +26,7 @@ use dioxus_native::prelude::*;
 use mbv_client_core::StreamControlCommand;
 
 use crate::art::{GuiArtRef, art_url, card_path};
+use crate::bridge::frame::list::GuiRowRole;
 use crate::bridge::frame::snapcast::{
     GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
@@ -156,16 +157,26 @@ fn rename_field(paint: &LevelRow<'_, SnapcastCells>, name: &str, draft: &RenameD
 
 /// The row's own hooks: the base's role marker and the row's Snapserver id and
 /// mute state, which the painted structure reads.
-fn row_attrs(
-    role: crate::bridge::frame::list::GuiRowRole,
-    id: &str,
-    muted: bool,
-) -> Vec<Attribute> {
-    vec![
-        Attribute::new("data-list-row", role_name(role), None, false),
-        Attribute::new("data-snapcast-id", id, None, false),
-        Attribute::new("data-snapcast-muted", muted.to_string(), None, false),
-    ]
+fn row_attrs(role: GuiRowRole, id: &str, muted: bool) -> Vec<Attribute> {
+    let mut attrs = role_attr(role);
+    attrs.push(Attribute::new("data-snapcast-id", id, None, false));
+    attrs.push(Attribute::new(
+        "data-snapcast-muted",
+        muted.to_string(),
+        None,
+        false,
+    ));
+    attrs
+}
+
+/// The base's row-role marker, which every level row paints.
+fn role_attr(role: GuiRowRole) -> Vec<Attribute> {
+    vec![Attribute::new(
+        "data-list-row",
+        role_name(role),
+        None,
+        false,
+    )]
 }
 
 /// One card row's box: the card's fill and edges as its place names them, and
@@ -486,15 +497,14 @@ fn stream_row(
 
 /// A stream row's own hooks: the base's role marker and the stream's id.
 fn stream_attrs(stream: &GuiSnapcastStreamFrame) -> Vec<Attribute> {
-    vec![
-        Attribute::new(
-            "data-list-row",
-            role_name(crate::bridge::frame::list::GuiRowRole::Root),
-            None,
-            false,
-        ),
-        Attribute::new("data-snapcast-stream-id", &stream.id, None, false),
-    ]
+    let mut attrs = role_attr(GuiRowRole::Root);
+    attrs.push(Attribute::new(
+        "data-snapcast-stream-id",
+        &stream.id,
+        None,
+        false,
+    ));
+    attrs
 }
 
 /// A stream's status line: the Snapserver's own word in green while the stream
@@ -524,21 +534,21 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
 /// case reads.
 fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
     rsx! {
-        if let Some(title) = stream.title.clone() {
+        if let Some(title) = stream.title.as_deref() {
             span {
                 style: "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                 "data-snapcast-stream-title": "{title}",
                 "{title}"
             }
         }
-        if let Some(artist) = stream.artist.clone() {
+        if let Some(artist) = stream.artist.as_deref() {
             span {
                 style: "font-size: 12px; color: var(--canvas-type-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                 "data-snapcast-stream-artist": "{artist}",
                 "{artist}"
             }
         }
-        if let Some(album) = stream.album.clone() {
+        if let Some(album) = stream.album.as_deref() {
             span {
                 style: "font-size: 12px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                 "data-snapcast-stream-album": "{album}",

@@ -3,23 +3,11 @@
 // is one atomic config rewrite and needs no multi-file rollback.
 
 use super::{
-    ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, write_config_text_at,
+    ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, save::read_config_doc,
+    write_config_text_at,
 };
 
-fn load_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text)
-            .map_err(|e| ConfigError::lifecycle(format!("parse {}: {e}", path.display()))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(toml::Value::Table(toml::map::Map::new()))
-        }
-        Err(e) => Err(ConfigError::lifecycle(format!(
-            "read {}: {e}",
-            path.display()
-        ))),
-    }
-}
-
+/// Serialize and write a document one save or removal read and changed.
 fn write_doc(doc: &toml::Value, path: &std::path::Path) -> Result<(), ConfigError> {
     let text = toml::to_string(doc)
         .map_err(|e| ConfigError::lifecycle(format!("serialize {}: {e}", path.display())))?;
@@ -100,7 +88,7 @@ pub fn save_snapcast_setup_at(
     if setup.host.trim().is_empty() {
         return Err(ConfigError::lifecycle("Snapcast setup requires a host"));
     }
-    let mut doc = load_doc(path)?;
+    let mut doc = read_config_doc(path)?;
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::lifecycle(format!("update {}: root is not a table", path.display()))
     })?;
@@ -130,7 +118,7 @@ pub fn remove_snapcast_setup_at(path: &std::path::Path) -> Result<(), ConfigErro
     if !path.exists() {
         return Ok(());
     }
-    let mut doc = load_doc(path)?;
+    let mut doc = read_config_doc(path)?;
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::lifecycle(format!("update {}: root is not a table", path.display()))
     })?;

@@ -1,6 +1,6 @@
 use super::{Config, ConfigError, LibraryAggregation, config_path, snapcast_setup};
 
-fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
+pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str(&text)
             .map_err(|e| ConfigError::parse(format!("parse {}: {e}", path.display()))),

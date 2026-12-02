@@ -94,8 +94,8 @@ pub enum Notification {
 /// batch, a response without result or error, or a known notification whose
 /// params do not fit its shape — is a [`SnapcastError::MalformedFrame`].
 pub fn parse_frame(text: &str) -> Result<Vec<Inbound>, SnapcastError> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|error| malformed(format!("invalid JSON: {error}")))?;
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| SnapcastError::malformed(format!("invalid JSON: {error}")))?;
     match value {
         Value::Array(elements) => {
             let mut inbound = Vec::with_capacity(elements.len());
@@ -111,7 +111,7 @@ pub fn parse_frame(text: &str) -> Result<Vec<Inbound>, SnapcastError> {
 }
 
 fn parse_value(value: Value) -> Result<Option<Inbound>, SnapcastError> {
-    let frame: WireFrame = serde_json::from_value(value).map_err(malformed)?;
+    let frame: WireFrame = serde_json::from_value(value).map_err(SnapcastError::malformed)?;
     if let Some(method) = frame.method {
         return parse_notification(&method, frame.params);
     }
@@ -122,9 +122,15 @@ fn parse_value(value: Value) -> Result<Option<Inbound>, SnapcastError> {
             code: error.code,
             message: error.message,
         })),
-        (Some(_), None, None) => Err(malformed("response with id but neither result nor error")),
-        (Some(_), Some(_), Some(_)) => Err(malformed("response with both result and error")),
-        (None, _, _) => Err(malformed("frame without method and without id")),
+        (Some(_), None, None) => Err(SnapcastError::malformed(
+            "response with id but neither result nor error",
+        )),
+        (Some(_), Some(_), Some(_)) => Err(SnapcastError::malformed(
+            "response with both result and error",
+        )),
+        (None, _, _) => Err(SnapcastError::malformed(
+            "frame without method and without id",
+        )),
     }
 }
 
@@ -199,13 +205,7 @@ where
 {
     let params = params.unwrap_or(Value::Null);
     serde_json::from_value(params)
-        .map_err(|error| malformed(format!("notification params: {error}")))
-}
-
-fn malformed(detail: impl std::fmt::Display) -> SnapcastError {
-    SnapcastError::MalformedFrame {
-        detail: detail.to_string(),
-    }
+        .map_err(|error| SnapcastError::malformed(format!("notification params: {error}")))
 }
 
 /// The loose shape of one inbound JSON-RPC object before it is classified.

@@ -18,12 +18,13 @@ use rstest::rstest;
 use super::controls::{
     RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename,
     commit_latency, commit_rename, latency_draft, latency_ms, latency_slider_ms,
-    press_snapcast_row, volume_pct_at,
+    press_snapcast_row,
 };
 use crate::bridge::frame::list::GuiRowKey;
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
+use crate::window::input::slider_value_at;
 use crate::window::list_states::RenameDraft;
 use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
@@ -237,7 +238,7 @@ fn the_slider_paints_a_latency_inside_its_range(#[case] value: i64, #[case] pain
 #[case::past_the_right_edge(200.0, 100)]
 #[case::past_the_left_edge(-8.0, 0)]
 fn the_slider_maps_a_pointer_offset_to_a_percent(#[case] x: f64, #[case] percent: i64) {
-    assert_eq!(volume_pct_at(x, 140.0), percent);
+    assert_eq!(slider_value_at(x, 140.0, 0, 100), percent);
 }
 
 /// Contract (spec `gui-snapcast-screen` *Snapclients move between groups*): a

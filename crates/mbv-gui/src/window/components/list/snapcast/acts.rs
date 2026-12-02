@@ -13,7 +13,7 @@
 use mbv_client_core::SnapcastMoveTarget;
 
 use crate::bridge::frame::list::GuiRowKey;
-use crate::bridge::frame::snapcast::{GuiSnapcastClientFrame, GuiSnapcastFrame};
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::GuiRowAnchor;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::list_states::RenameDraft;
@@ -23,11 +23,9 @@ use crate::window::list_states::RenameDraft;
 /// edit, and the streams and the heading open none.
 pub(crate) fn rename_start(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<RenameDraft> {
     let name = frame
-        .groups
-        .iter()
-        .find(|group| &group.key == key)
+        .group(key)
         .map(|group| group.name.clone())
-        .or_else(|| client(frame, key).map(|(client, _)| client.name.clone()))?;
+        .or_else(|| frame.client(key).map(|(client, _)| client.name.clone()))?;
     Some(RenameDraft {
         key: key.clone(),
         draft: name,
@@ -47,14 +45,14 @@ pub(super) fn drag_move(
     anchor: &GuiRowAnchor,
     marked: &[String],
 ) -> Option<GuiSnapcastCommand> {
-    let (client, group_id) = connected_client(frame, dragged)?;
+    let (client, group) = frame.client(dragged)?;
     let target = drop_group(frame, anchor)?;
     let ids = if marked.iter().any(|marked| marked == &client.id) {
         marked.to_vec()
     } else {
         vec![client.id.clone()]
     };
-    if ids.len() == 1 && group_id == target {
+    if ids.len() == 1 && group.id == target {
         return None;
     }
     Some(GuiSnapcastCommand::MoveClients {
@@ -63,47 +61,15 @@ pub(super) fn drag_move(
     })
 }
 
-/// One Snapclient row's frame row and the group it sits in, `None` on a row
-/// that is no Snapclient.
-fn client<'a>(
-    frame: &'a GuiSnapcastFrame,
-    key: &GuiRowKey,
-) -> Option<(&'a GuiSnapcastClientFrame, String)> {
-    frame.groups.iter().find_map(|group| {
-        group
-            .clients
-            .iter()
-            .find(|client| &client.key == key)
-            .map(|client| (client, group.id.clone()))
-    })
-}
-
-/// One connected Snapclient row's frame row and the group it sits in, `None` on
-/// every other row.
-fn connected_client<'a>(
-    frame: &'a GuiSnapcastFrame,
-    key: &GuiRowKey,
-) -> Option<(&'a GuiSnapcastClientFrame, String)> {
-    frame.groups.iter().find_map(|group| {
-        group
-            .clients
-            .iter()
-            .find(|client| &client.key == key)
-            .map(|client| (client, group.id.clone()))
-    })
-}
-
 /// The group a drop on `anchor` moves into: the group row it lands on, or the
-/// group of the connected Snapclient row it lands on. A drop on any other row
-/// moves nothing.
+/// group of the Snapclient row it lands on. A drop on any other row moves
+/// nothing.
 fn drop_group(frame: &GuiSnapcastFrame, anchor: &GuiRowAnchor) -> Option<String> {
     let key = match anchor {
         GuiRowAnchor::Before(key) | GuiRowAnchor::After(key) => key,
     };
     frame
-        .groups
-        .iter()
-        .find(|group| &group.key == key)
+        .group(key)
         .map(|group| group.id.clone())
-        .or_else(|| connected_client(frame, key).map(|(_, group_id)| group_id))
+        .or_else(|| frame.client(key).map(|(_, group)| group.id.clone()))
 }

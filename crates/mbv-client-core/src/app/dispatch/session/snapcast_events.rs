@@ -14,13 +14,12 @@
 //! connection. Nothing else flashes.
 
 use mbv_core::service_runtime::ServiceState;
-use mbv_snapcast::{
-    Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent, Snapclient,
-};
+use mbv_snapcast::{Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent};
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::snapcast_intents::snapcast_slider_key;
+use crate::app::snapcast_view::client_label;
 
 impl App {
     /// Start the Snapcast worker for one server endpoint and record the
@@ -76,10 +75,7 @@ impl App {
             // one must not go out against a state the next Ready replaces.
             SnapcastEvent::Lost(_) => {
                 self.snapcast_runtime.state = ServiceState::Unavailable;
-                self.snapcast_runtime.snap_state = None;
-                self.snapcast_runtime.pending.clear();
-                self.snapcast_runtime.own_changes.clear();
-                self.snapcast_runtime.sliders = mbv_snapcast::Coalesced::new();
+                self.snapcast_runtime.drop_held_state();
             }
             SnapcastEvent::Inbound(inbound) => self.apply_snapcast_inbound(inbound),
         }
@@ -164,11 +160,12 @@ impl App {
                 .snapcast_runtime
                 .owns_stream_change(&group_id, &stream_id)
         {
+            // A Snapserver stream has no display name of its own: its id is
+            // the name every surface shows.
             self.flash(
                 format!(
-                    "{} now plays {}",
-                    self.snapcast_group_label(&group_id),
-                    self.snapcast_stream_label(&stream_id)
+                    "{} now plays {stream_id}",
+                    self.snapcast_group_label(&group_id)
                 ),
                 ToastSeverity::Neutral,
             );
@@ -197,27 +194,11 @@ impl App {
                     && old_group.id != group.id
                     && !self.snapcast_runtime.owns_move(&client.id)
                 {
-                    moves.push((snapcast_client_label(client), snapcast_group_label(group)));
+                    moves.push((client_label(client), snapcast_group_label(group)));
                 }
             }
         }
         moves
-    }
-
-    /// The display label of the stream the held state knows, or the id the
-    /// notification named. The Snapserver names a stream by its id, so the
-    /// held stream is the display name; an id the state no longer holds falls
-    /// back to the reported one.
-    fn snapcast_stream_label(&self, stream_id: &str) -> String {
-        let Some(state) = self.snapcast_runtime.snap_state.as_ref() else {
-            return stream_id.to_owned();
-        };
-        state
-            .server
-            .streams
-            .iter()
-            .find(|stream| stream.id == stream_id)
-            .map_or_else(|| stream_id.to_owned(), |stream| stream.id.clone())
     }
 
     /// The display label of the group the held state knows, or its id.
@@ -241,23 +222,6 @@ fn numeric_id(id: &RpcId) -> Option<u64> {
         RpcId::Number(value) => u64::try_from(*value).ok(),
         _ => None,
     }
-}
-
-/// The label a toast gives one Snapclient: its configured name, its host
-/// name, or its id.
-fn snapcast_client_label(client: &Snapclient) -> String {
-    if let Some(config) = &client.config
-        && !config.name.is_empty()
-    {
-        return config.name.clone();
-    }
-    if let Some(host) = &client.host
-        && let Some(name) = &host.name
-        && !name.is_empty()
-    {
-        return name.clone();
-    }
-    client.id.clone()
 }
 
 /// The label a toast gives one group: its name, or its id.

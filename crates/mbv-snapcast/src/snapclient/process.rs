@@ -16,6 +16,10 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use mbv_net::ReconnectTarget;
+
+use super::{CommandLine, Launcher, PlayHereSetting, Supervisor};
+
 /// The bound on one clean child stop: SIGTERM, wait this long for the child
 /// to exit, then SIGKILL. A `snapclient` child that ignores SIGTERM must not
 /// hold the supervisor thread — and with it the Owner's shutdown — open.
@@ -36,10 +40,6 @@ const SUPERVISOR_STOP_BOUND: Duration = Duration::from_secs(5);
 /// rest of that sleep. The setting itself stays queued for the supervisor
 /// either way; only the missing-program report needs the reply.
 const SETTING_REPLY_BOUND: Duration = Duration::from_secs(1);
-
-use mbv_net::ReconnectTarget;
-
-use super::{CommandLine, Launcher, PlayHereSetting, Supervisor};
 
 /// The message queue the supervisor thread drains: setting changes from the
 /// handle, child exits from the per-child waiter threads, and the shutdown

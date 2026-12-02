@@ -9,13 +9,102 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use mbv_ctrl::{CtrlCmd, CtrlEvent, OwnerAction};
+use mbv_ctrl::{CtrlCmd, CtrlCompatibility, CtrlEvent, OwnerAction};
 use mbv_net::stream::SocketStream;
 
 use super::handshake::{
     HandshakeRole, perform_service_setup_admin_handshake, read_initial_state, read_server_hello,
     send_client_hello,
 };
+
+/// The bound on one signal's reply wait: the Owner answers the setup signal
+/// within it, or the caller reports a restart requirement.
+const SIGNAL_READ_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// Open the local Owner's control socket and complete the service-setup
+/// handshake, `Ok(None)` when no Owner is reachable: a bare-mode commit then
+/// proceeds without one. The negotiated compatibility comes back so a caller
+/// can refuse an Owner that cannot read the command it is about to send.
+fn open_setup_control()
+-> Result<Option<(BufReader<SocketStream>, CtrlCompatibility)>, crate::RemotePlayerError> {
+    let path = PathBuf::from(mbv_config::control_socket_path());
+    let Ok(stream) = UnixStream::connect(&path) else {
+        return Ok(None);
+    };
+    stream
+        .set_read_timeout(Some(SIGNAL_READ_TIMEOUT))
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (cannot read local daemon ctrl): {error}"
+            ))
+        })?;
+    let (reader, _state, compatibility, _owner_build) =
+        perform_service_setup_admin_handshake(SocketStream::Unix(stream), || {
+            Ok(mbv_config::load_or_create_control_credential()?)
+        })
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (local daemon handshake failed): {error}"
+            ))
+        })?;
+    Ok(Some((reader, compatibility)))
+}
+
+/// Send one setup signal over the handshaken socket. `what` names it in the
+/// error text (`setup`, `snapclient setup`).
+fn send_setup_command(
+    reader: &mut BufReader<SocketStream>,
+    command: &CtrlCmd,
+    what: &str,
+) -> Result<(), crate::RemotePlayerError> {
+    let request = serde_json::to_string(command).map_err(|error| {
+        crate::RemotePlayerError::restart_required(format!(
+            "restart required (cannot serialize {what} request): {error}"
+        ))
+    })?;
+    writeln!(reader.get_mut(), "{request}")
+        .and_then(|()| reader.get_mut().flush())
+        .map_err(|error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (cannot send {what} request): {error}"
+            ))
+        })
+}
+
+/// Read the Owner's events until the one that answers the signal. `answer`
+/// maps an event to the signal's answer — `Some(Ok(()))` applied,
+/// `Some(Err(reason))` rejected, `None` for every other event — and `what`
+/// names the signal in the error text.
+fn await_setup_answer(
+    reader: &mut BufReader<SocketStream>,
+    what: &str,
+    answer: impl Fn(CtrlEvent) -> Option<Result<(), String>>,
+) -> Result<(), crate::RemotePlayerError> {
+    for next in reader.lines() {
+        let line = next.map_err(|_error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required ({what} acknowledgement unavailable)"
+            ))
+        })?;
+        let event = serde_json::from_str::<CtrlEvent>(&line).map_err(|_error| {
+            crate::RemotePlayerError::restart_required(format!(
+                "restart required (invalid {what} acknowledgement)"
+            ))
+        })?;
+        match answer(event) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(reason)) => {
+                return Err(crate::RemotePlayerError::restart_required(format!(
+                    "restart required (live {what} rejected: {reason})"
+                )));
+            }
+            None => {}
+        }
+    }
+    Err(crate::RemotePlayerError::restart_required(format!(
+        "restart required ({what} acknowledgement unavailable)"
+    )))
+}
 
 /// Best-effort signal to a running same-user Local daemon to reread its own
 /// owner-local Service storage. A single non-blocking connect attempt is made;
@@ -28,69 +117,19 @@ pub fn signal_local_daemon_service_setup(
     kind: mbv_queue::ServiceKind,
     revision: u64,
 ) -> Result<(), crate::RemotePlayerError> {
-    let path = PathBuf::from(mbv_config::control_socket_path());
-    let Ok(stream) = UnixStream::connect(&path) else {
+    let Some((mut reader, _compatibility)) = open_setup_control()? else {
         return Ok(());
     };
-    stream
-        .set_read_timeout(Some(Duration::from_secs(6)))
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot read local daemon ctrl): {error}"
-            ))
-        })?;
-    let (mut reader, _state, _compatibility, _owner_build) =
-        perform_service_setup_admin_handshake(SocketStream::Unix(stream), || {
-            Ok(mbv_config::load_or_create_control_credential()?)
-        })
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (local daemon handshake failed): {error}"
-            ))
-        })?;
-    let request =
-        serde_json::to_string(&CtrlCmd::ApplyServiceSetup { kind, revision }).map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot serialize setup request): {error}"
-            ))
-        })?;
-    writeln!(reader.get_mut(), "{request}")
-        .and_then(|()| reader.get_mut().flush())
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot send setup request): {error}"
-            ))
-        })?;
-    await_service_setup_acknowledgement(&mut reader)
-}
-
-fn await_service_setup_acknowledgement(
-    reader: &mut BufReader<SocketStream>,
-) -> Result<(), crate::RemotePlayerError> {
-    for next in reader.lines() {
-        let line = next.map_err(|_error| {
-            crate::RemotePlayerError::restart_required(
-                "restart required (setup acknowledgement unavailable)",
-            )
-        })?;
-        let event = serde_json::from_str::<CtrlEvent>(&line).map_err(|_error| {
-            crate::RemotePlayerError::restart_required(
-                "restart required (invalid setup acknowledgement)",
-            )
-        })?;
-        match event {
-            CtrlEvent::ServiceSetupApplied { .. } => return Ok(()),
-            CtrlEvent::ServiceSetupRejected { reason, .. } => {
-                return Err(crate::RemotePlayerError::restart_required(format!(
-                    "restart required (live setup rejected: {reason:?})"
-                )));
-            }
-            _ => {}
-        }
-    }
-    Err(crate::RemotePlayerError::restart_required(
-        "restart required (setup acknowledgement unavailable)",
-    ))
+    send_setup_command(
+        &mut reader,
+        &CtrlCmd::ApplyServiceSetup { kind, revision },
+        "setup",
+    )?;
+    await_setup_answer(&mut reader, "setup", |event| match event {
+        CtrlEvent::ServiceSetupApplied { .. } => Some(Ok(())),
+        CtrlEvent::ServiceSetupRejected { reason, .. } => Some(Err(format!("{reason:?}"))),
+        _ => None,
+    })
 }
 
 /// Best-effort signal to this machine's running Local Owner to reread its
@@ -107,74 +146,24 @@ fn await_service_setup_acknowledgement(
 /// flash. The signal reaches the local Owner whatever Playback target is
 /// attached, because the local control socket is the Stay-alive owner's.
 pub fn signal_local_snapclient_setup(revision: u64) -> Result<(), crate::RemotePlayerError> {
-    let path = PathBuf::from(mbv_config::control_socket_path());
-    let Ok(stream) = UnixStream::connect(&path) else {
+    let Some((mut reader, compatibility)) = open_setup_control()? else {
         return Ok(());
     };
-    stream
-        .set_read_timeout(Some(Duration::from_secs(6)))
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot read local daemon ctrl): {error}"
-            ))
-        })?;
-    let (mut reader, _state, compatibility, _owner_build) =
-        perform_service_setup_admin_handshake(SocketStream::Unix(stream), || {
-            Ok(mbv_config::load_or_create_control_credential()?)
-        })
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (local daemon handshake failed): {error}"
-            ))
-        })?;
     if !compatibility.supports_snapclient_host {
         return Err(crate::RemotePlayerError::restart_required(
             "the running mbv does not host a Snapclient; restart it",
         ));
     }
-    let request =
-        serde_json::to_string(&CtrlCmd::ApplySnapclientSetup { revision }).map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot serialize snapclient setup request): {error}"
-            ))
-        })?;
-    writeln!(reader.get_mut(), "{request}")
-        .and_then(|()| reader.get_mut().flush())
-        .map_err(|error| {
-            crate::RemotePlayerError::restart_required(format!(
-                "restart required (cannot send snapclient setup request): {error}"
-            ))
-        })?;
-    await_snapclient_setup_acknowledgement(&mut reader)
-}
-
-fn await_snapclient_setup_acknowledgement(
-    reader: &mut BufReader<SocketStream>,
-) -> Result<(), crate::RemotePlayerError> {
-    for next in reader.lines() {
-        let line = next.map_err(|_error| {
-            crate::RemotePlayerError::restart_required(
-                "restart required (snapclient setup acknowledgement unavailable)",
-            )
-        })?;
-        let event = serde_json::from_str::<CtrlEvent>(&line).map_err(|_error| {
-            crate::RemotePlayerError::restart_required(
-                "restart required (invalid snapclient setup acknowledgement)",
-            )
-        })?;
-        match event {
-            CtrlEvent::SnapclientSetupApplied { .. } => return Ok(()),
-            CtrlEvent::SnapclientSetupRejected { reason, .. } => {
-                return Err(crate::RemotePlayerError::restart_required(format!(
-                    "live snapclient setup rejected: {reason:?}"
-                )));
-            }
-            _ => {}
-        }
-    }
-    Err(crate::RemotePlayerError::restart_required(
-        "restart required (snapclient setup acknowledgement unavailable)",
-    ))
+    send_setup_command(
+        &mut reader,
+        &CtrlCmd::ApplySnapclientSetup { revision },
+        "snapclient setup",
+    )?;
+    await_setup_answer(&mut reader, "snapclient setup", |event| match event {
+        CtrlEvent::SnapclientSetupApplied { .. } => Some(Ok(())),
+        CtrlEvent::SnapclientSetupRejected { reason, .. } => Some(Err(format!("{reason:?}"))),
+        _ => None,
+    })
 }
 
 /// Runs one Owner action on this machine's running Local Owner process

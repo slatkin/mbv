@@ -275,17 +275,12 @@ fn target_id(request: &PendingRequest) -> Result<&str, SnapcastError> {
         .ids
         .first()
         .map(String::as_str)
-        .ok_or_else(|| malformed(format!("{} names no target id", request.method)))
+        .ok_or_else(|| SnapcastError::malformed(format!("{} names no target id", request.method)))
 }
 
 /// Parse one response field as the type the method's payload carries.
 fn parse_field<T: DeserializeOwned>(result: &Value, field: &str) -> Result<T, SnapcastError> {
     let value = result.get(field).cloned().unwrap_or(Value::Null);
-    serde_json::from_value(value).map_err(|error| malformed(format!("{field}: {error}")))
-}
-
-fn malformed(detail: impl std::fmt::Display) -> SnapcastError {
-    SnapcastError::MalformedFrame {
-        detail: detail.to_string(),
-    }
+    serde_json::from_value(value)
+        .map_err(|error| SnapcastError::malformed(format!("{field}: {error}")))
 }

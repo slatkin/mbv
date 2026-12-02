@@ -208,19 +208,13 @@ fn move_pick(
 /// The picked row, resolved against the frame: `None` for a key no painted row
 /// carries.
 fn picked_row<'a>(frame: &'a GuiSnapcastFrame, key: &GuiRowKey) -> Option<Picked<'a>> {
-    if let Some(group) = frame.groups.iter().find(|group| &group.key == key) {
+    if let Some(group) = frame.group(key) {
         return Some(Picked::Group(group));
     }
-    for group in &frame.groups {
-        if let Some(client) = group.clients.iter().find(|client| &client.key == key) {
-            return Some(Picked::Client(client));
-        }
+    if let Some((client, _)) = frame.client(key) {
+        return Some(Picked::Client(client));
     }
-    frame
-        .streams
-        .iter()
-        .any(|stream| &stream.key == key)
-        .then_some(Picked::Stream)
+    frame.stream(key).map(|_| Picked::Stream)
 }
 
 /// `m`: flip the picked group's or connected Snapclient's mute. Other rows
@@ -353,7 +347,7 @@ fn commit_open_rename(frame: &GuiSnapcastFrame, controls: &SnapcastControls) {
         cancel_rename(controls);
         return;
     };
-    let _ = commit_rename(controls, &target);
+    commit_rename(controls, &target);
 }
 
 /// The target a rename draft names: its group or Snapclient row.

@@ -28,6 +28,6 @@ pub(crate) const CONNECT_TO_SNAPSERVER_LABEL: &str = "Connect to Snapserver";
 pub(crate) use controls::{
     LATENCY_MAX_MS, LATENCY_MIN_MS, RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget,
     StreamPicker, cancel_rename, commit_latency, commit_rename, latency_draft, latency_ms,
-    latency_slider_ms, press_snapcast_row, stream_control_label, track_width, volume_pct_at,
+    latency_slider_ms, press_snapcast_row, stream_control_label, track_width,
 };
 pub(crate) use keys::route_snapcast_key;
