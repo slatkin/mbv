@@ -26,6 +26,7 @@ use crate::bridge::frame::playback::{
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::frame::theme::{GuiRole, GuiTheme};
 use crate::bridge::frame::{GuiAttachState, GuiPanelToggles};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -85,6 +86,9 @@ pub struct Sections {
     /// The Playlists screen's list frame, `None` while the screen is closed,
     /// as the one handle every reader clones.
     pub playlists: Signal<Option<SectionRef<GuiListFrame>>>,
+    /// The Snapcast screen's frame, `None` while the screen is closed, as the
+    /// one handle every reader clones.
+    pub snapcast: Signal<Option<SectionRef<GuiSnapcastFrame>>>,
     /// Whether a section batch has arrived: the window paints the main
     /// content while this holds and the `attach` section is `None`, and the
     /// attach screen before that — the wait before the first batch is not
@@ -123,6 +127,7 @@ struct Held {
     search: Option<u64>,
     settings: Option<u64>,
     playlists: Option<u64>,
+    snapcast: Option<u64>,
 }
 
 impl Default for Sections {
@@ -173,6 +178,7 @@ impl Sections {
             search: Signal::new(None),
             settings: Signal::new(None),
             playlists: Signal::new(None),
+            snapcast: Signal::new(None),
             connected: Signal::new(false),
             held: Signal::new(Held::default()),
         }
@@ -210,6 +216,7 @@ impl Sections {
             search,
             settings,
             playlists,
+            snapcast,
             playhead: _playhead,
         } = batch;
         if !*self.connected.peek() {
@@ -249,6 +256,12 @@ impl Sections {
             playlists.as_ref(),
             &mut held.playlists,
             self.playlists,
+            shared_option,
+        );
+        write_shared(
+            snapcast.as_ref(),
+            &mut held.snapcast,
+            self.snapcast,
             shared_option,
         );
     }

@@ -25,6 +25,7 @@ use crate::window::icons::{
     Plus, RefreshCcw, RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings,
     Shuffle, SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
 };
+use crate::window::service_mark::SnapcastGlyph;
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,6 +47,9 @@ pub enum ControlGlyph {
     Home,
     /// The Library top bar's Playlists route.
     Playlists,
+    /// The Library top bar's Snapcast route: the Snapcast mark in the
+    /// control's ink, so the bar's current tone tints it.
+    Snapcast,
     /// The Library top bar's Settings route, and a Service mark's fallback.
     Settings,
     /// The header's Pin control, while the window is unpinned.
@@ -166,6 +170,7 @@ impl ControlGlyph {
             Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
             Self::Back => rsx! { ArrowLeft { size, stroke_width: stroke, class } },
             Self::SettingsSection(section) => section_glyph(section, paint, class),
+            Self::Snapcast => rsx! { SnapcastGlyph { size } },
             // The bars' routes, marks, and indicators paint their own family.
             Self::Home
             | Self::Playlists

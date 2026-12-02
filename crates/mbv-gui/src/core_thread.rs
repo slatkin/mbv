@@ -82,6 +82,10 @@ pub enum CoreInput {
     /// One Playlists screen request: the window content's `playlists`
     /// command, applied through [`GuiCore::apply_gui_playlists_command`].
     Playlists(crate::gui_core::GuiPlaylistsCommand),
+    /// One Snapcast screen request (`add-snapcast-service` design D8): the
+    /// top bar's Snapcast route and the screen's own controls, applied
+    /// through [`GuiCore::apply_gui_snapcast_command`].
+    Snapcast(crate::gui_core::GuiSnapcastCommand),
     /// One pin request the window reports (design D10 of `add-gui-pin-window`):
     /// a refusal flashes the host's reason as a warning toast, and an accepted
     /// pin's state is held for the launch-state save and reported to the local

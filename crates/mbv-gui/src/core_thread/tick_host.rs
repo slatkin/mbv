@@ -518,6 +518,13 @@ impl ClientTickHost for CoreThread {
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_playlists_command(command);
                 }
+                CoreInput::Snapcast(command) => {
+                    // The Snapcast screen's request: the App applies the
+                    // semantic intent, and the sections it marks rebuild.
+                    outcome.input_received = true;
+                    self.ledger.mark_all_gated();
+                    self.core.apply_gui_snapcast_command(command);
+                }
                 CoreInput::Pin(command) => {
                     // A pin request changes the toast stack or the held pin state,
                     // so it marks the gated sections like the other request arms.

@@ -1,6 +1,9 @@
-//! The header's Pin control (`gui-pin-window` task 4.1, dispatch 4a): it shows
-//! only with a panel host in context, and its press asks for the opposite of
-//! the pin state. No test opens a window, sleeps, or reaches the core.
+//! The header's Snapcast route and Pin control (`add-snapcast-service` task
+//! 7.4, `gui-pin-window` task 4.1): the Snapcast route sits immediately left of
+//! Settings and marks itself current while the screen shows; the Pin control
+//! shows only with a panel host in context, and its press asks for the opposite
+//! of the pin state. The route tests read the painted trail's child order. No
+//! test opens a window, sleeps, or reaches the core.
 
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -11,7 +14,7 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
-use super::{LibraryTopBar, close_available, press_pins};
+use super::{HeaderScreen, LibraryTopBar, close_available, press_pins};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -66,17 +69,22 @@ impl PanelHost for IdleHost {
     }
 }
 
-/// The harness's props: the mock core sender, and whether a panel host is in
-/// context.
+/// The harness's props: the mock core sender, whether a panel host is in
+/// context, and the screen the bar's routes show.
 #[derive(Clone)]
 struct FixtureProps {
     sender: mpsc::Sender<CoreInput>,
     panel_host: bool,
+    screen: HeaderScreen,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
 fn header_app(props: FixtureProps) -> Element {
-    let FixtureProps { sender, panel_host } = props;
+    let FixtureProps {
+        sender,
+        panel_host,
+        screen,
+    } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
@@ -105,16 +113,28 @@ fn header_app(props: FixtureProps) -> Element {
             tabs: Vec::new(),
             current_tab: None,
             home_active: false,
+            screen,
         }
     }
 }
 
-/// Build the header over a panel host or none. The receiver is returned so the
-/// link's sends stay open for the life of the document.
-fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+/// Build the header over a panel host or none, with `screen` showing. The
+/// receiver is returned so the link's sends stay open for the life of the
+/// document.
+fn built_with(
+    panel_host: bool,
+    screen: HeaderScreen,
+) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(header_app, FixtureProps { sender, panel_host }),
+        VirtualDom::new_with_props(
+            header_app,
+            FixtureProps {
+                sender,
+                panel_host,
+                screen,
+            },
+        ),
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Light)),
             ..DocumentConfig::default()
@@ -124,9 +144,31 @@ fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     (doc, receiver)
 }
 
+/// Build the header with no screen showing.
+fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_with(panel_host, HeaderScreen::Destination)
+}
+
 /// Whether the selector names a node in the painted header.
 fn presents(doc: &DioxusDocument, selector: &str) -> bool {
     matches!(doc.inner().query_selector(selector), Ok(Some(_)))
+}
+
+/// The position of the trail control carrying the `marker` attribute, in the
+/// bar's trail.
+fn trail_position(doc: &DioxusDocument, marker: &str) -> Option<usize> {
+    let dom = doc.inner();
+    let trail = dom.query_selector("[data-bar-trail]").ok()??;
+    let children = &dom.get_node(trail)?.children;
+    children.iter().position(|id| {
+        dom.get_node(*id).is_some_and(|node| {
+            node.attrs().is_some_and(|attrs| {
+                attrs
+                    .iter()
+                    .any(|attr| attr.name.local.as_ref() as &str == marker)
+            })
+        })
+    })
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the no-host half):
@@ -135,6 +177,36 @@ fn presents(doc: &DioxusDocument, selector: &str) -> bool {
 fn the_header_paints_no_pin_control_without_a_panel_host() {
     let (doc, _receiver) = built(false);
     assert!(!presents(&doc, "[data-library-pin]"));
+}
+
+/// Contract (task 7.4): the Snapcast route sits immediately left of the
+/// Settings control it shares the trail with.
+#[test]
+fn the_snapcast_route_sits_immediately_left_of_settings() {
+    let (doc, _receiver) = built(false);
+    let snapcast = trail_position(&doc, "data-library-snapcast");
+    let settings = trail_position(&doc, "data-library-settings");
+    assert_eq!(
+        snapcast.map(|position| position + 1),
+        settings,
+        "the Snapcast route is not the control immediately left of Settings"
+    );
+}
+
+/// Contract (task 7.4): the Snapcast route marks itself current while the
+/// Snapcast screen shows, and not while it is closed.
+#[rstest]
+#[case::screen_shows(HeaderScreen::Snapcast, true)]
+#[case::screen_closed(HeaderScreen::Destination, false)]
+fn the_snapcast_route_is_current_only_while_the_screen_shows(
+    #[case] screen: HeaderScreen,
+    #[case] current: bool,
+) {
+    let (doc, _receiver) = built_with(false, screen);
+    assert_eq!(
+        presents(&doc, "[data-library-snapcast][aria-current=\"page\"]"),
+        current
+    );
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the host half): with

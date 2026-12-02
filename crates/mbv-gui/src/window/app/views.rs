@@ -7,7 +7,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress};
+use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
 use crate::window::pin::state::{PinState, pinned_destination_view};
 use crate::window::sections::Sections;
 
@@ -130,5 +130,19 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
             .unwrap_or_default(),
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
+    }
+}
+
+/// The screen the header's routes show, from the sections the frame carries:
+/// the Playlists screen, else the Snapcast one, else no screen. The two
+/// screens never show together, so one value names whichever shows.
+#[must_use]
+pub(crate) fn header_screen(sections: &Sections) -> HeaderScreen {
+    if sections.playlists.read().is_some() {
+        HeaderScreen::Playlists
+    } else if sections.snapcast.read().is_some() {
+        HeaderScreen::Snapcast
+    } else {
+        HeaderScreen::Destination
     }
 }

@@ -21,19 +21,22 @@
 //! and its rows are the same tabs in the same order. The Home and Playlists
 //! icons stay beside it.
 //!
-//! The Search control sits at the bar's right end, before the Settings
-//! control (user request 2026-11-19): the route out of the Library Status
-//! bar. It paints a Search icon at rest, and the field inline in the bar once
-//! a press or `Ctrl+K` expands it (user request 2026-11-30). The Pin control sits at the bar's trailing edge while it shows,
+//! The Search control sits at the bar's right end, before the Snapcast route
+//! and the Settings control (user request 2026-11-19): the route out of the
+//! Library Status bar. It paints a Search icon at rest, and the field inline in
+//! the bar once a press or `Ctrl+K` expands it (user request 2026-11-30). The
+//! Snapcast route sits just left of the Settings control in every arrangement:
+//! its press toggles the Snapcast screen, and the icon is current while that
+//! screen shows. The Pin control sits at the bar's trailing edge while it shows,
 //! with the Settings control just inside it (user request 2026-11-30); the
 //! Pin press sends the re-dock request, and a Settings press opens the
 //! Settings screen at Services, so the pointer has its own way into the
 //! screen.
 //!
-//! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
-//! routes are icon controls, the tab strip is the bar's tab slot with its
-//! overflow window, the Mini dropdown is a menu slot, and the Search control is
-//! the bar's one stateful content slot.
+//! Every part of the bar is BAR BASE data: the Home, Playlists, Snapcast, and
+//! Settings routes are icon controls, the tab strip is the bar's tab slot with
+//! its overflow window, the Mini dropdown is a menu slot, and the Search
+//! control is the bar's one stateful content slot.
 //!
 //! The Pin control sits beside the Settings control while a panel host is in
 //! context (`gui-pin-window` design D7). Its press sends the re-dock request
@@ -52,6 +55,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
+use crate::gui_core::GuiSnapcastCommand;
 use crate::window::components::bar::{
     Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
 };
@@ -93,10 +97,10 @@ pub struct LibraryTopBarProps {
     /// marks itself current on it alone.
     #[props(default)]
     pub home_active: bool,
-    /// Whether the Playlists screen shows: the Playlists icon marks itself
-    /// current, as the Home icon does on its content.
+    /// The screen the bar's routes show, if any: that screen's route marks
+    /// itself current, as the Home icon does on its content.
     #[props(default)]
-    pub playlists_active: bool,
+    pub screen: HeaderScreen,
     /// A header press reported to the root (design D8): a destination press
     /// carries its position, and the Playlists icon's press carries its
     /// screen's state. The root shows the Library in place of the Queue while
@@ -106,6 +110,34 @@ pub struct LibraryTopBarProps {
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
+}
+
+/// The screen the bar's routes show, which marks that screen's route current.
+/// The Playlists and Snapcast screens never show together, so one value names
+/// whichever shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HeaderScreen {
+    /// No screen: a destination or Home holds the panel.
+    #[default]
+    Destination,
+    /// The Playlists screen.
+    Playlists,
+    /// The Snapcast screen.
+    Snapcast,
+}
+
+impl HeaderScreen {
+    /// Whether the Playlists screen shows.
+    #[must_use]
+    pub fn playlists(self) -> bool {
+        matches!(self, Self::Playlists)
+    }
+
+    /// Whether the Snapcast screen shows.
+    #[must_use]
+    pub fn snapcast(self) -> bool {
+        matches!(self, Self::Snapcast)
+    }
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
@@ -217,6 +249,12 @@ fn open_settings(library: &LibraryState) {
     library.link.settings(GuiSettingsCommand::Open);
 }
 
+/// Open the Snapcast screen, and close it while it shows: the bar's route to
+/// the screen.
+fn open_snapcast(library: &LibraryState) {
+    library.link.snapcast(GuiSnapcastCommand::Toggle);
+}
+
 /// Open the Playlists screen, and close it while it shows — the
 /// `playlists_open` action's toggle: the icon beside Home is the screen's
 /// route. The root hears the press with the screen's state before it.
@@ -231,8 +269,8 @@ fn open_playlists(
     }
 }
 
-/// The bar's route icon at `glyph`: the Home and Playlists marks share one
-/// look, and each marks itself current in the tab hue.
+/// The bar's route icon at `glyph`: the Home, Playlists, and Snapcast marks
+/// share one look, and each marks itself current in the tab hue.
 fn route_icon(
     glyph: ControlGlyph,
     label: &str,
@@ -384,11 +422,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     );
     let playlists_library = library.clone();
     let playlists_opened = props.on_destination_opened;
-    let playlists_shows = props.playlists_active;
+    let playlists_shows = props.screen.playlists();
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
-        props.playlists_active,
+        playlists_shows,
         "data-library-playlists",
         Callback::new(move |()| {
             open_playlists(&playlists_library, playlists_shows, playlists_opened);
@@ -431,9 +469,10 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         })
     };
 
-    // The Search control, before the Settings control at the bar's right end
-    // (user request 2026-11-19): the icon at rest, the field once expanded
-    // (user request 2026-11-30). The control reads the Search section itself.
+    // The Search control, before the Snapcast route and the Settings control
+    // at the bar's right end (user request 2026-11-19): the icon at rest, the
+    // field once expanded (user request 2026-11-30). The control reads the
+    // Search section itself.
     let search = BarSlot::Search;
     // The Pin control shows only with a panel host in context (design D7). The
     // tests' header has none, so the lookups stay optional.
@@ -447,6 +486,14 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         })
     });
     let pin_trail = pin_controls(pin_host.as_deref(), pin_state, shell, pin_inputs);
+    let snapcast_library = library.clone();
+    let snapcast = route_icon(
+        ControlGlyph::Snapcast,
+        "Snapcast",
+        props.screen.snapcast(),
+        "data-library-snapcast",
+        Callback::new(move |()| open_snapcast(&snapcast_library)),
+    );
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
@@ -460,10 +507,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: vec![Attribute::new("data-library-settings", "", None, false)],
     });
 
-    // The trail runs Search, then Settings, then the Pin control, then the
-    // Close control while pinned, at the bar's trailing edge (user request
-    // 2026-11-30: the pin is the outermost control, and Close sits outside it).
-    let mut trail = vec![search, settings];
+    // The trail runs Search, then the Snapcast route, then Settings, then the
+    // Pin control, then the Close control while pinned, at the bar's trailing
+    // edge (user request 2026-11-30: the pin is the outermost control, and
+    // Close sits outside it).
+    let mut trail = vec![search, snapcast, settings];
     trail.extend(pin_trail);
 
     rsx! {

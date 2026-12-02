@@ -58,7 +58,7 @@ use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
 use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider};
 use views::{
-    MiniView, destination_pressed, header_facts, library_column_shows, painted_view,
+    MiniView, destination_pressed, header_facts, header_screen, library_column_shows, painted_view,
     queue_column_shows,
 };
 
@@ -726,7 +726,7 @@ pub fn App() -> Element {
                             // while it shows: no tab and not Home marks itself.
                             current_tab: if playlists_open { None } else { header.current_tab },
                             home_active: header.home_active && !playlists_open,
-                            playlists_active: playlists_open,
+                            screen: header_screen(&sections),
                             on_destination_opened: Some(on_destination_opened),
                             mini: arrangement == GuiArrangement::Mini,
                         }
