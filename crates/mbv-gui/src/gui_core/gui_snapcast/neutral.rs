@@ -28,11 +28,14 @@ pub(super) fn offline_section_key() -> GuiRowKey {
 /// The header row key's text, minted once by [`offline_section_key`].
 const OFFLINE_SECTION_KEY: &str = "snapcast-offline";
 
-/// The Snapcast screen's frame (design D8): the Service state, the host, and
-/// the Ready content when the Service is Ready.
+/// The Snapcast screen's frame (design D8): the Service state, the address the
+/// screen shows, and the Ready content when the Service is Ready. The address
+/// is the host and port the setup holds, as the screen's header and its
+/// Connecting and Unavailable states paint them.
 pub(crate) fn frame(
     view: &SnapcastView,
     host: Option<String>,
+    port: Option<u16>,
     play_here: bool,
     this_machine: &str,
 ) -> GuiSnapcastFrame {
@@ -42,7 +45,7 @@ pub(crate) fn frame(
     GuiSnapcastFrame {
         state: view.state,
         state_label: snapcast_state_label(view.state),
-        host,
+        host: address(host, port),
         groups: view
             .groups
             .iter()
@@ -56,6 +59,16 @@ pub(crate) fn frame(
             connected: connected_under(view, this_machine),
         }),
     }
+}
+
+/// The address the screen paints: the host and port the setup holds, joined as
+/// the screens show them (`music.local:1780`). A setup with no port yet shows
+/// its host alone.
+fn address(host: Option<String>, port: Option<u16>) -> Option<String> {
+    host.map(|host| match port {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    })
 }
 
 /// One group's row and its connected Snapclient rows. A group with no

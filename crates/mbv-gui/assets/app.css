@@ -164,6 +164,12 @@
 	--canvas-library-panel: #2d353b; /* the list column's and the Search dropdown's raised fill */
 	--canvas-library-raise: #343f44; /* the Hero's raised fill: the hovered and cursor track row, the album art box, and the secondary controls */
 	--canvas-library-control: #475258; /* the Hero's control border */
+	/* The Snapcast screen's card values (Snapcast mockups, `Main.dc.html`):
+	   the hairline between the rows of one card, and the dimmest text tier a
+	   latency, an idle stream's status, and a closed section's name list
+	   paint. */
+	--canvas-list-hairline: #24292c; /* the 1 px line between the rows of one card */
+	--canvas-faint: #7f897d; /* the dimmest text: a latency, an idle status, a name list */
 	/* The playing Workspace row's fill (gui-hero-design-polish design D6): a
 	   blue-grey lifted above the striped rows, so the playing row reads at a
 	   glance. Estimated from the album artboard; confirm live. */

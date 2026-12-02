@@ -16,6 +16,8 @@
 //! marks, and the drag are task 7.7's; the window's local keys are task 7.8's.
 
 mod acts;
+mod card;
+mod header;
 mod heights;
 mod menu;
 mod paint;

@@ -1,21 +1,26 @@
-//! SNAPCAST LIST's row painter (`add-snapcast-service` task 7.5): the screen's
-//! own look, named through [`RowExtra::paint_row`](crate::window::components::list::RowExtra),
-//! so a group's name, stream choice, mute, and volume, and a Snapclient's name,
+//! SNAPCAST LIST's row painter (`add-snapcast-service` task 7.5; Snapcast
+//! fidelity pass 2026-12-02): the screen's own look, named through
+//! [`RowExtra::paint_row`](crate::window::components::list::RowExtra), so a
+//! group's name, stream choice, mute, and volume, and a Snapclient's name,
 //! this machine's mark, mute, and volume stay the level's own, while the row's
 //! mechanics — the fills, the hover, the press, and the pointer marker the
 //! shell paints on the row's `li` — stay the base's.
 //!
+//! Each group's head and its speaker rows paint one card ([`CardPlace`]): the
+//! head rounds the card's top and carries its left rail, the last row rounds
+//! its bottom, and every row but the first carries the hairline above it. The
+//! stream rows share one card the same way.
+//!
 //! Every control reports through [`press_snapcast_row`], the one press path the
 //! screen's tests press too, so a painted control and a test cannot disagree
-//! about the command a control sends. The volume slider is the level's own
-//! primitive: the window has no reusable slider outside the player's scrubber,
-//! so the level paints a track, a fill, and a value, maps a press and a drag's
-//! moves over the track's fixed width, and starts no drag of its own beyond the
-//! moves the pointer reports over it.
+//! about the command a control sends. The volume slider is its own module
+//! ([`slider`]) because the window has no reusable slider outside the player's
+//! scrubber.
 //!
 //! No colour, size, or radius is named outside a token or a part constant.
 
-use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
+mod slider;
+
 use dioxus_native::prelude::*;
 
 use mbv_client_core::StreamControlCommand;
@@ -28,45 +33,45 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill};
 use crate::window::components::snapcast::last_seen::NEVER_SEEN;
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
-    press_snapcast_row, stream_control_label, volume_pct_at,
+    press_snapcast_row, stream_control_label,
 };
-use crate::window::input::{f32_from_f64, slider_key_step};
+use crate::window::icons::{ChevronDown, Volume2, VolumeX};
+use crate::window::input::f32_from_f64;
 use crate::window::list_states::RenameDraft;
 
+use slider::{volume_slider, volume_value};
+
+use super::card::{
+    CARD_FILL, CardPlace, PICKED_HEAD_FILL, PICKED_HEAD_RAIL, PICKED_ROW_FILL, RESTING_HEAD_RAIL,
+};
 use super::source::{SnapcastCells, SnapcastRowData};
 
-/// The volume track's width, in logical pixels: the slider maps a pointer's
-/// offset from its left edge over this width, so no layout is read.
-pub(super) const VOLUME_TRACK_PX: f32 = 140.0;
-
-/// The value cell's width, in logical pixels: the percent beside the track, so
-/// every row's track starts at the same offset.
-const VALUE_WIDTH_PX: f32 = 32.0;
-
-/// The text button's look: the small bordered control a row's mute and stream
-/// picks paint.
-const TEXT_BUTTON: &str = "border: 1px solid var(--canvas-border); background: none; border-radius: 4px; padding: 2px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--canvas-text); cursor: pointer;";
-
-/// One screen row: a group's row, one of its Snapclients, a stream, or the
-/// Offline section's header.
+/// One screen row: a group's head, one of its Snapclients, a stream, the
+/// Offline section's header, or one of the base's own rows.
 pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
     match &paint.row.extra.data {
-        SnapcastRowData::Group(group) => group_row(paint, group),
+        SnapcastRowData::Group {
+            group,
+            place,
+            picked,
+            stream_playing,
+        } => group_row(paint, group, *place, *picked, *stream_playing),
         SnapcastRowData::Client {
             client,
             offline,
             last_seen,
-        } => client_row(paint, client, *offline, last_seen.as_deref()),
-        SnapcastRowData::Stream(stream) => stream_row(paint, stream),
+            place,
+        } => client_row(paint, client, *offline, last_seen.as_deref(), *place),
+        SnapcastRowData::Stream { stream, place } => stream_row(paint, stream, *place),
         SnapcastRowData::Offline { offline, open } => offline_header(paint, offline, *open),
-        // A heading paints through the base's own heading, never this painter.
-        SnapcastRowData::Heading => rsx! {},
+        // A heading and a gap paint through the base's own boxes, never this
+        // painter.
+        SnapcastRowData::Heading | SnapcastRowData::Gap => rsx! {},
     }
 }
 
@@ -113,9 +118,12 @@ fn open_rename(paint: &LevelRow<'_, SnapcastCells>) -> Option<RenameDraft> {
 fn rename_field(paint: &LevelRow<'_, SnapcastCells>, name: &str, draft: &RenameDraft) -> Element {
     let controls = &paint.row.extra.controls;
     let target = match &paint.row.extra.data {
-        SnapcastRowData::Group(group) => SnapcastTarget::Group(group.id.clone()),
+        SnapcastRowData::Group { group, .. } => SnapcastTarget::Group(group.id.clone()),
         SnapcastRowData::Client { client, .. } => SnapcastTarget::Client(client.id.clone()),
-        SnapcastRowData::Stream(_) | SnapcastRowData::Heading | SnapcastRowData::Offline { .. } => {
+        SnapcastRowData::Stream { .. }
+        | SnapcastRowData::Heading
+        | SnapcastRowData::Gap
+        | SnapcastRowData::Offline { .. } => {
             return rsx! {};
         }
     };
@@ -165,64 +173,71 @@ fn row_attrs(
     ]
 }
 
-/// The row box's style: the fill the base's row state names, the group row's
-/// accent edge, and the nested indent of a Snapclient row. A stream row and
-/// the Offline header are top-level lines with no accent edge.
-fn row_style(paint: &LevelRow<'_, SnapcastCells>, kind: RowKind) -> String {
-    let nested = kind == RowKind::Client;
-    let fill = row_fill(paint.state, nested);
-    let edge = if kind == RowKind::Group {
-        "border-left: 2px solid var(--canvas-accent);"
-    } else {
-        "border-left: 2px solid transparent;"
-    };
-    let padding = if nested {
-        "padding: 0 12px 0 24px;"
-    } else {
-        "padding: 0 12px;"
-    };
+/// One card row's box: the card's fill and edges as its place names them, and
+/// the row's own layout.
+fn card_box(place: CardPlace, fill: &str, layout: &str) -> String {
     format!(
-        "display: flex; align-items: center; gap: 12px; {padding} {edge} background: var(--row-fill); {}",
-        row_host_style(&fill, 0.0)
+        "{layout} box-sizing: border-box; height: 100%; {}",
+        place.box_style(fill)
     )
 }
 
-/// The kinds of row box the screen paints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RowKind {
-    /// A group's row, marked by the accent edge.
-    Group,
-    /// A Snapclient's row, indented under its group.
-    Client,
-    /// A stream's row, or the Offline section's header.
-    Line,
+/// The card's own hook: the row's place in it, which the painted structure
+/// reads.
+fn card_place(place: CardPlace) -> Attribute {
+    Attribute::new("data-snapcast-card", place.name(), None, false)
 }
 
-/// A group's row: its name, its stream choice, its mute, its volume slider, and
-/// its volume.
-fn group_row(paint: &LevelRow<'_, SnapcastCells>, group: &GuiSnapcastGroupFrame) -> Element {
+/// A group's head row: its name, its stream choice, its mute, its volume
+/// slider, and its volume. The row that holds the pick paints the raised fill
+/// and the accent rail, as the mockup's picked group does.
+fn group_row(
+    paint: &LevelRow<'_, SnapcastCells>,
+    group: &GuiSnapcastGroupFrame,
+    place: CardPlace,
+    picked: bool,
+    stream_playing: bool,
+) -> Element {
     let controls = &paint.row.extra.controls;
     let target = SnapcastTarget::Group(group.id.clone());
-    let volume = group.volume;
-    let fill = row_style(paint, RowKind::Group);
-    let attrs = row_attrs(paint.row.role, &group.id, group.muted);
+    let fill = if picked { PICKED_HEAD_FILL } else { CARD_FILL };
+    let rail = if picked {
+        PICKED_HEAD_RAIL
+    } else {
+        RESTING_HEAD_RAIL
+    };
+    let layout = format!(
+        "display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-left: 3px solid {rail};"
+    );
+    let style = card_box(place, fill, &layout);
+    let mut attrs = row_attrs(paint.row.role, &group.id, group.muted);
+    attrs.push(card_place(place));
+    if picked {
+        attrs.push(Attribute::new(
+            "data-snapcast-group-picked",
+            "",
+            None,
+            false,
+        ));
+    }
+    let name_style = "width: 150px; flex: none; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
-            style: "{fill}",
+            style: "{style}",
             ..attrs,
-            {name_cell(paint, &group.name, "font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
-            {stream_control(controls, group)}
+            {name_cell(paint, &group.name, name_style)}
+            {stream_control(controls, group, stream_playing)}
             div { class: "flex-1" }
-            {mute_control(controls, &target, group.muted, "group mute")}
-            {volume_slider(controls, target, volume, "Group volume")}
-            {volume_value(volume)}
+            {mute_control(controls, &target, group.muted, MuteKind::Group)}
+            {volume_slider(controls, &target, group.volume, "Group volume", false)}
+            {volume_value(group.volume, "var(--canvas-partial)")}
         }
     }
 }
 
 /// A Snapclient's row: its name, the Offline row's last-seen time, this
-/// machine's mark, its mute, its volume slider, and its volume. A
+/// machine's mark, its latency, its mute, its volume slider, and its volume. A
 /// disconnected Snapclient offers no volume or mute: the server holds no live
 /// one for it, and its row is offline by its section rather than by whether
 /// the server reported the instant it was last seen.
@@ -231,43 +246,71 @@ fn client_row(
     client: &GuiSnapcastClientFrame,
     offline: bool,
     last_seen: Option<&str>,
+    place: Option<CardPlace>,
 ) -> Element {
-    let fill = row_style(paint, RowKind::Client);
-    let attrs = row_attrs(paint.row.role, &client.id, client.muted);
     let context = paint.handlers.context;
+    let mut attrs = row_attrs(paint.row.role, &client.id, client.muted);
     if offline {
+        let style = "display: flex; align-items: center; gap: 12px; padding: 0 12px 0 24px; height: 100%; background: var(--canvas-library-panel);";
         return rsx! {
             div {
                 class: "row-hover-host row-hover-row",
-                style: "{fill}",
+                style: "{style}",
                 oncontextmenu: move |event: MouseEvent| context.call(event),
                 ..attrs,
-                {name_cell(paint, &client.name, "flex-1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+                {name_cell(paint, &client.name, "flex: 1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
                 {last_seen_cell(last_seen.unwrap_or(NEVER_SEEN))}
             }
         };
     }
+    let place = place.unwrap_or(CardPlace::Only);
+    let fill = match paint.state.fill {
+        RowFill::Selected => PICKED_ROW_FILL,
+        RowFill::Marked => "var(--canvas-library-raise)",
+        RowFill::Rest | RowFill::Active | RowFill::Striped => CARD_FILL,
+    };
+    let layout = "display: flex; align-items: center; gap: 14px; padding: 0 14px 0 34px;";
+    let style = card_box(place, fill, layout);
+    attrs.push(card_place(place));
     let controls = &paint.row.extra.controls;
     let target = SnapcastTarget::Client(client.id.clone());
-    let volume = client.volume_percent;
     let marked = paint.state.fill == RowFill::Marked;
+    let picked = paint.state.fill == RowFill::Selected;
+    let name_tone = if client.muted {
+        "var(--canvas-muted)"
+    } else if picked {
+        "var(--canvas-heading)"
+    } else {
+        "var(--canvas-text)"
+    };
+    let name_weight = if picked { 500 } else { 400 };
+    let name_style = format!(
+        "width: 180px; flex: none; font-size: 13px; font-weight: {name_weight}; color: {name_tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+    );
+    let latency = client.latency_ms.unwrap_or_default();
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
-            style: "{fill}",
+            style: "{style}",
             oncontextmenu: move |event: MouseEvent| context.call(event),
             ..attrs,
             if marked {
                 {marked_square()}
             }
-            {name_cell(paint, &client.name, "font-size: 13px; color: var(--canvas-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+            {name_cell(paint, &client.name, &name_style)}
             if client.this_machine {
                 {this_machine_mark()}
             }
             div { class: "flex-1" }
-            {mute_control(controls, &target, client.muted, "speaker mute")}
-            {volume_slider(controls, target, volume, "Speaker volume")}
-            {volume_value(volume)}
+            span {
+                class: "flex-none font-mono",
+                style: "font-size: 11px; color: var(--canvas-faint);",
+                "data-snapcast-latency": "{latency}",
+                "+{latency} ms"
+            }
+            {mute_control(controls, &target, client.muted, MuteKind::Speaker)}
+            {volume_slider(controls, &target, client.volume_percent, "Speaker volume", client.muted)}
+            {volume_value(client.volume_percent, "var(--canvas-muted)")}
         }
     }
 }
@@ -286,13 +329,14 @@ fn last_seen_cell(label: &str) -> Element {
 }
 
 /// This machine's mark: the badge the row of the Snapclient this machine runs
-/// paints.
+/// paints, with the mockup's monitor glyph.
 fn this_machine_mark() -> Element {
     rsx! {
         span {
             class: "flex flex-none items-center",
-            style: "font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--canvas-accent); color: var(--canvas-accent);",
+            style: "gap: 6px; font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--canvas-source); color: var(--canvas-source);",
             "data-snapcast-this-machine": "",
+            {ControlGlyph::Monitor.paint(GlyphPaint { size: 11, stroke: 2.0 }, "")}
             "This machine"
         }
     }
@@ -310,18 +354,28 @@ fn marked_square() -> Element {
     }
 }
 
-/// A group's stream choice: a button that names the stream it plays and opens
-/// the pick of the Snapserver's streams. Its press opens the pick at the
-/// pointer, and the screen paints the pick there.
-fn stream_control(controls: &SnapcastControls, group: &GuiSnapcastGroupFrame) -> Element {
+/// A group's stream choice: a button that names the stream it plays — with the
+/// dot that says whether it plays — and opens the pick of the Snapserver's
+/// streams. Its press opens the pick at the pointer, and the screen paints the
+/// pick there.
+fn stream_control(
+    controls: &SnapcastControls,
+    group: &GuiSnapcastGroupFrame,
+    playing: bool,
+) -> Element {
     let mut picker = controls.picker;
     let group_id = group.id.clone();
     let stream = group.stream_id.clone().unwrap_or_default();
+    let dot = if playing {
+        "var(--canvas-accent)"
+    } else {
+        "var(--canvas-faint)"
+    };
     rsx! {
         button {
             "type": "button",
-            class: "row-hover-face",
-            style: TEXT_BUTTON,
+            class: "row-hover-face flex-none",
+            style: "display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid var(--canvas-library-control); border-radius: 6px; background: var(--canvas-library-raise); font-size: 13px; cursor: pointer;",
             "aria-haspopup": "menu",
             "aria-label": "Stream for this group",
             "data-snapcast-stream": "{stream}",
@@ -335,29 +389,71 @@ fn stream_control(controls: &SnapcastControls, group: &GuiSnapcastGroupFrame) ->
                     selected: 0,
                 }));
             },
-            "{stream}"
+            span {
+                class: "flex-none",
+                style: "width: 7px; height: 7px; border-radius: 50%; background: {dot};",
+                "data-snapcast-stream-dot": if playing { "playing" } else { "idle" },
+            }
+            span { "{stream}" }
+            span {
+                class: "flex-none",
+                style: "display: flex; align-items: center; color: var(--canvas-muted);",
+                ChevronDown { size: 12, stroke_width: 2.0 }
+            }
         }
     }
 }
 
-/// A row's mute control: the word the state reads, in the same button at every
-/// state.
+/// Which row a mute control acts on: its glyph's size and its accessible name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MuteKind {
+    /// A group's mute: the 18 px glyph.
+    Group,
+    /// A speaker's mute: the 16 px glyph.
+    Speaker,
+}
+
+impl MuteKind {
+    /// The glyph's box, in CSS pixels.
+    fn glyph_size(self) -> u16 {
+        match self {
+            Self::Group => 18,
+            Self::Speaker => 16,
+        }
+    }
+
+    /// The noun the control's accessible name ends with.
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Group => "group",
+            Self::Speaker => "speaker",
+        }
+    }
+}
+
+/// A row's mute control: the speaker glyph, or the speaker-with-X glyph in red
+/// while the row is muted.
 fn mute_control(
     controls: &SnapcastControls,
     target: &SnapcastTarget,
     muted: bool,
-    label: &str,
+    kind: MuteKind,
 ) -> Element {
     let pressed_controls = controls.clone();
     let pressed_target = target.clone();
     let action = if muted { "Unmute" } else { "Mute" };
-    let name = format!("{action} {label}");
-    let text = if muted { "Muted" } else { "Mute" };
+    let name = format!("{action} {}", kind.noun());
+    let tone = if muted {
+        "var(--canvas-destructive)"
+    } else {
+        "var(--canvas-muted)"
+    };
+    let size = kind.glyph_size();
     rsx! {
         button {
             "type": "button",
             class: "row-hover-face flex-none",
-            style: TEXT_BUTTON,
+            style: "display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: {tone}; cursor: pointer;",
             "aria-pressed": muted.to_string(),
             "aria-label": "{name}",
             "data-snapcast-mute": "",
@@ -365,82 +461,11 @@ fn mute_control(
                 event.stop_propagation();
                 press_snapcast_row(&pressed_controls, &pressed_target, SnapcastPress::Mute);
             },
-            "{text}"
-        }
-    }
-}
-
-/// A row's volume: the track, its fill, and the press and the drag's moves over
-/// it that send the volume they name.
-fn volume_slider(
-    controls: &SnapcastControls,
-    target: SnapcastTarget,
-    volume: Option<i64>,
-    label: &str,
-) -> Element {
-    let value = volume.unwrap_or_default().clamp(0, 100);
-    let press_controls = controls.clone();
-    let press_target = target.clone();
-    let drag_controls = controls.clone();
-    let drag_target = target.clone();
-    let key_controls = controls.clone();
-    let key_target = target;
-    rsx! {
-        div {
-            role: "slider",
-            tabindex: 0,
-            class: "row-hover-face relative flex-none",
-            style: "width: {VOLUME_TRACK_PX}px; height: 16px; cursor: pointer;",
-            "aria-label": "{label}",
-            "aria-valuemin": "0",
-            "aria-valuemax": "100",
-            "aria-valuenow": "{value}",
-            "data-snapcast-volume": "{value}",
-            // A focused slider takes the arrow keys as a native range control
-            // does (task 7.8): one step per press, inside the range.
-            onkeydown: move |event: KeyboardEvent| {
-                let Some(step) = slider_key_step(&event.key().to_string()) else {
-                    return;
-                };
-                event.stop_propagation();
-                let percent = value.saturating_add(step).clamp(0, 100);
-                press_snapcast_row(&key_controls, &key_target, SnapcastPress::Volume(percent));
-            },
-            onpointerdown: move |event: PointerEvent| {
-                event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, VOLUME_TRACK_PX);
-                press_snapcast_row(&press_controls, &press_target, SnapcastPress::Volume(percent));
-            },
-            onpointermove: move |event: PointerEvent| {
-                if !event.data.held_buttons().contains(MouseButton::Primary) {
-                    return;
-                }
-                event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, VOLUME_TRACK_PX);
-                press_snapcast_row(&drag_controls, &drag_target, SnapcastPress::Volume(percent));
-            },
-            span {
-                class: "absolute",
-                style: "left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-border);",
+            if muted {
+                VolumeX { size, stroke_width: 1.8 }
+            } else {
+                Volume2 { size, stroke_width: 1.8 }
             }
-            span {
-                class: "absolute",
-                style: "left: 0; width: {value}%; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-accent);",
-            }
-        }
-    }
-}
-
-/// A row's volume value: the percent beside its track, or a dash while no
-/// connected Snapclient reports one.
-fn volume_value(volume: Option<i64>) -> Element {
-    let text = volume.map_or_else(|| "—".to_owned(), |percent| percent.to_string());
-    rsx! {
-        span {
-            class: "flex-none text-right font-mono tabular-nums",
-            style: "width: {VALUE_WIDTH_PX}px; font-size: 12px; color: var(--canvas-muted);",
-            "data-snapcast-volume-value": "{text}",
-            "{text}"
         }
     }
 }
@@ -450,23 +475,30 @@ const STREAM_ART_PX: f32 = 40.0;
 
 /// A stream's row: its art when the Snapserver reports one, its name and
 /// status, the metadata's title, artist, and album, and the play controls its
-/// properties allow. A stream with no metadata shows its name and status only.
-fn stream_row(paint: &LevelRow<'_, SnapcastCells>, stream: &GuiSnapcastStreamFrame) -> Element {
+/// properties allow. A stream with no metadata shows its name and status only
+/// (spec `gui-snapcast-screen` *A stream has no metadata*).
+fn stream_row(
+    paint: &LevelRow<'_, SnapcastCells>,
+    stream: &GuiSnapcastStreamFrame,
+    place: CardPlace,
+) -> Element {
     let controls = &paint.row.extra.controls;
-    let fill = row_style(paint, RowKind::Line);
-    let attrs = stream_attrs(stream);
+    let layout = "display: flex; align-items: center; gap: 14px; padding: 0 14px;";
+    let style = card_box(place, CARD_FILL, layout);
+    let mut attrs = stream_attrs(stream);
+    attrs.push(card_place(place));
     let context = paint.handlers.context;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
-            style: "{fill}",
+            style: "{style}",
             oncontextmenu: move |event: MouseEvent| context.call(event),
             ..attrs,
             {stream_art(stream)}
             div {
                 class: "flex-none flex flex-col",
                 style: "width: 150px; gap: 2px;",
-                {name_cell(paint, &stream.id, "font-size: 13px; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+                {name_cell(paint, &stream.id, "font-size: 13px; font-weight: 500; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
                 {stream_status(stream)}
             }
             div {
@@ -492,14 +524,20 @@ fn stream_attrs(stream: &GuiSnapcastStreamFrame) -> Vec<Attribute> {
     ]
 }
 
-/// A stream's status line: the Snapserver's own word, `None` while it reports
-/// none.
+/// A stream's status line: the Snapserver's own word in green while the stream
+/// plays and in the dimmer tone while it does not, `None` while the server
+/// reports none.
 fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
+    let tone = if stream.status.as_deref() == Some("playing") {
+        "var(--canvas-accent)"
+    } else {
+        "var(--canvas-faint)"
+    };
     match &stream.status {
         Some(status) => rsx! {
             span {
                 class: "font-mono",
-                style: "font-size: 11px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                style: "font-size: 11px; color: {tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                 "data-snapcast-stream-status": "{status}",
                 "{status}"
             }
@@ -509,8 +547,8 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
 }
 
 /// A stream's reported metadata: the title, then the artist and the album. A
-/// stream whose metadata is empty shows no line, as the mockup's idle stream
-/// does.
+/// stream whose metadata is empty shows no line, as the spec's "no metadata"
+/// case reads.
 fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
     rsx! {
         if let Some(title) = stream.title.clone() {
@@ -522,7 +560,7 @@ fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
         }
         if let Some(artist) = stream.artist.clone() {
             span {
-                style: "font-size: 12px; color: var(--canvas-partial); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                style: "font-size: 12px; color: var(--canvas-type-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                 "data-snapcast-stream-artist": "{artist}",
                 "{artist}"
             }
@@ -538,7 +576,7 @@ fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
 }
 
 /// A stream's art: the image the Snapserver reports, fetched under its
-/// `snapcast:` cache key, or the empty well a stream with no art paints.
+/// `snapcast:` cache key, or the plain raised well a stream with no art paints.
 fn stream_art(stream: &GuiSnapcastStreamFrame) -> Element {
     let box_style =
         format!("width: {STREAM_ART_PX}px; height: {STREAM_ART_PX}px; border-radius: 4px;");
@@ -565,7 +603,7 @@ fn stream_art(stream: &GuiSnapcastStreamFrame) -> Element {
         None => rsx! {
             span {
                 class: "flex-none",
-                style: "{box_style} background: var(--canvas-library-panel);",
+                style: "{box_style} background: var(--canvas-library-raise);",
                 "data-snapcast-stream-art": "none",
             }
         },
@@ -586,7 +624,9 @@ fn stream_controls(controls: &SnapcastControls, stream: &GuiSnapcastStreamFrame)
     }
 }
 
-/// One play control: its glyph, and the press that sends it to the stream.
+/// One play control: its glyph, and the press that sends it to the stream. The
+/// play and pause control is the mockup's filled green circle in a dark glyph;
+/// every other control is a raised square button.
 fn stream_control_button(
     controls: &SnapcastControls,
     stream_id: &str,
@@ -596,11 +636,19 @@ fn stream_control_button(
     let target = SnapcastTarget::Stream(stream_id.to_owned());
     let label = stream_control_label(command);
     let glyph = stream_control_glyph(command);
+    let (fill, radius, ink) = if matches!(
+        command,
+        StreamControlCommand::Play | StreamControlCommand::Pause
+    ) {
+        ("var(--canvas-accent)", "50%", "var(--canvas-ink)")
+    } else {
+        ("var(--canvas-library-raise)", "6px", "var(--canvas-text)")
+    };
     rsx! {
         button {
             "type": "button",
             class: "row-hover-face flex-none",
-            style: "display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--canvas-border); border-radius: 4px; background: none; color: var(--canvas-text); cursor: pointer;",
+            style: "display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: {radius}; background: {fill}; color: {ink}; cursor: pointer;",
             "aria-label": "{label}",
             "data-snapcast-stream-control": "{label}",
             onclick: move |event: MouseEvent| {
@@ -634,12 +682,16 @@ fn offline_header(
     offline: &GuiSnapcastOfflineFrame,
     open: bool,
 ) -> Element {
-    let fill = row_style(paint, RowKind::Line);
+    let style = if open {
+        "display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 100%; background: var(--canvas-library-column);"
+    } else {
+        "display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 100%; box-sizing: border-box; border: 1px dashed var(--canvas-border); border-radius: 8px; background: transparent;"
+    };
     let attrs = offline_attrs(offline.count, open);
     let chevron = if open {
-        ControlGlyph::ChevronUp
-    } else {
         ControlGlyph::ChevronDown
+    } else {
+        ControlGlyph::ChevronStepRight
     };
     let count = offline.count;
     let names = offline
@@ -650,9 +702,10 @@ fn offline_header(
         .join(", ");
     let mut offline_open = paint.row.extra.controls.offline_open;
     rsx! {
-        div {
+        button {
+            "type": "button",
             class: "row-hover-host row-hover-row",
-            style: "{fill}",
+            style: "{style} font: inherit; text-align: left; cursor: pointer;",
             onclick: move |event: MouseEvent| {
                 event.stop_propagation();
                 let next = !*offline_open.peek();
@@ -678,7 +731,7 @@ fn offline_header(
             if !open && !names.is_empty() {
                 span {
                     class: "min-w-0",
-                    style: "font-size: 12px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+                    style: "font-size: 12px; color: var(--canvas-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                     "data-snapcast-offline-names": "{names}",
                     "{names}"
                 }

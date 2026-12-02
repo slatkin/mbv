@@ -13,6 +13,7 @@
 //! a field, or waits.
 
 mod acts;
+mod composition;
 mod menu;
 
 use std::cell::RefCell;
@@ -117,7 +118,7 @@ fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
 
 /// Build the screen over `frame` with the Offline section's given open state.
 fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
-    built_full(frame, open_offline, None, None, Vec::new(), None)
+    built_full(frame, open_offline, None, None, Vec::new(), None, None)
 }
 
 /// Build the screen over `frame` with the row menu's row open and its latency
@@ -134,6 +135,7 @@ fn built_with_menu(frame: GuiSnapcastFrame, key: &str, draft: Option<&str>) -> D
         draft.map(str::to_owned),
         Vec::new(),
         None,
+        None,
     )
 }
 
@@ -144,7 +146,12 @@ fn built_marked(
     marked: Vec<String>,
     rename: Option<RenameDraft>,
 ) -> DioxusDocument {
-    built_full(frame, false, None, None, marked, rename)
+    built_full(frame, false, None, None, marked, rename, None)
+}
+
+/// Build the screen over `frame` with `key` picked in the window's list state.
+fn built_picked(frame: GuiSnapcastFrame, key: &str) -> DioxusDocument {
+    built_full(frame, false, None, None, Vec::new(), None, Some(key))
 }
 
 /// Build the screen over `frame` with every window fact the level reads.
@@ -155,6 +162,7 @@ fn built_full(
     draft: Option<String>,
     marked: Vec<String>,
     rename: Option<RenameDraft>,
+    picked: Option<&str>,
 ) -> DioxusDocument {
     let built: BuiltStates = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
@@ -181,13 +189,17 @@ fn built_full(
         .borrow()
         .clone()
         .expect("the root built the list state");
+    let picked_key = picked.map(GuiRowKey::new);
     states.measure(
         &snapcast_list_id(),
         &[] as &[ListRow<GuiRowKey, ()>],
         &RowLayout::default(),
-        None,
+        picked_key.as_ref(),
         900.0,
     );
+    if let Some(key) = picked_key {
+        states.select(&snapcast_list_id(), Some(key));
+    }
     poll_until_idle(&mut doc);
     doc
 }

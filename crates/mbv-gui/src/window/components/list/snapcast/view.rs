@@ -42,6 +42,7 @@ use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
 
 use super::acts::{drag_move, rename_start};
+use super::header::screen_header;
 use super::heights::snapcast_heights;
 use super::menu::{menu_row_keys, row_menu};
 use super::rows::snapcast_rows;
@@ -54,10 +55,10 @@ pub(crate) fn snapcast_list_id() -> GuiListId {
     GuiListId::new("snapcast")
 }
 
-/// The level's look tokens (design D10): the group rows rest on the column's
-/// fill, and their Snapclients on the raised panel's, as the mockup's group
-/// bands read.
-const TOKENS: &str = "--list-row-fill: var(--canvas-library-column); --list-row-fill-nested: var(--canvas-library-panel); --list-frame-divider: 0;";
+/// The level's look tokens (design D10; Snapcast fidelity pass 2026-12-02): the
+/// rows rest on the card fill the card painter names, the section labels paint
+/// the mockup's mono line, and the frame paints no divider of its own.
+const TOKENS: &str = "--list-row-fill: var(--canvas-library-column); --list-row-fill-nested: var(--canvas-library-panel); --list-frame-divider: 0; --list-heading-padding: 0 8px; --list-heading-size: 11px; --list-heading-spacing: 0.14em; --list-heading-tone: var(--canvas-type-label);";
 
 /// The Snapcast screen's list: the rows over the base's viewport, and the open
 /// stream pick over them.
@@ -140,11 +141,14 @@ pub(crate) fn SnapcastView(
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));
 
     // The painted rows and the source over them (design D6, D11). The marks
-    // are read here, so the rows repaint when the set changes.
+    // are read here, so the rows repaint when the set changes; the pick is read
+    // here too, because a group's head paints the picked look while the pick
+    // rests on any of its rows.
     let offline_open_now = *offline_open.peek();
     let marked = controls.marked.read().clone();
+    let selected = state.selected.clone();
     let built: Vec<ListRow<GuiRowKey, SnapcastCells>> =
-        snapcast_rows(&frame, &controls, now_secs());
+        snapcast_rows(&frame, &controls, selected.as_ref(), now_secs());
     let cached = ListRows::new(built, heights, None);
     let rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]> = Arc::clone(&cached.rows);
     let source = SnapcastSource::new(
@@ -159,7 +163,6 @@ pub(crate) fn SnapcastView(
 
     // The two DOM reports (design D11): the measured viewport and the native
     // offset. The measurement scrolls the picked row back into view.
-    let selected = state.selected.clone();
     let measure_states = states.clone();
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
@@ -185,7 +188,7 @@ pub(crate) fn SnapcastView(
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
-        padding: "4px 8px",
+        padding: "4px 20px 20px",
         on_measure,
         on_scroll,
         report_rows_in_view: false,
@@ -214,6 +217,9 @@ pub(crate) fn SnapcastView(
             SnapcastStatePanel { frame: (*frame).clone(), command: controls.command }
         }
     });
+    // The Ready screen's header strip, over the body the rows paint in: the
+    // mark, the screen's name, the address, the state pill, and the counts.
+    let header = (!not_ready).then(|| screen_header(&frame));
     let notice = machine_offline.map(|machine| {
         rsx! {
             ThisMachineNotice { id: machine.id }
@@ -236,6 +242,9 @@ pub(crate) fn SnapcastView(
             if let Some(state_panel) = state_panel {
                 {state_panel}
             } else {
+                if let Some(header) = header {
+                    {header}
+                }
                 if let Some(notice) = notice {
                     {notice}
                 }

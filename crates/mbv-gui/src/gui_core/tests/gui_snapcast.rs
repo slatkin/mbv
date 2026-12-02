@@ -75,6 +75,7 @@ fn ready_frame() -> GuiSnapcastFrame {
     neutral::frame(
         &ready_view(),
         Some("music.local".to_owned()),
+        Some(1780),
         true,
         THIS_MACHINE,
     )
@@ -89,7 +90,7 @@ fn the_ready_frame_lists_the_groups_the_streams_and_the_offline_section() {
     let frame = ready_frame();
     assert_eq!(frame.state, ServiceState::Ready);
     assert_eq!(frame.state_label, "Ready");
-    assert_eq!(frame.host.as_deref(), Some("music.local"));
+    assert_eq!(frame.host.as_deref(), Some("music.local:1780"));
     assert_eq!(frame.groups.len(), 1);
     assert_eq!(frame.groups[0].name, "Kitchen");
     assert_eq!(frame.groups[0].clients.len(), 1);
@@ -119,10 +120,16 @@ fn the_not_ready_frame_carries_the_state_and_the_host_only() {
         streams: Vec::new(),
         offline_clients: Vec::new(),
     };
-    let frame = neutral::frame(&view, Some("music.local".to_owned()), false, THIS_MACHINE);
+    let frame = neutral::frame(
+        &view,
+        Some("music.local".to_owned()),
+        Some(1780),
+        false,
+        THIS_MACHINE,
+    );
     assert_eq!(frame.state, ServiceState::Unavailable);
     assert_eq!(frame.state_label, "Unavailable");
-    assert_eq!(frame.host.as_deref(), Some("music.local"));
+    assert_eq!(frame.host.as_deref(), Some("music.local:1780"));
     assert_eq!(frame.groups.len(), 0);
     assert_eq!(frame.streams.len(), 0);
     assert_eq!(frame.offline.count, 0);
@@ -146,6 +153,7 @@ fn this_machine_frame(play_here: bool, connected: bool) -> GuiSnapcastFrame {
     neutral::frame(
         &view,
         Some("music.local".to_owned()),
+        Some(1780),
         play_here,
         THIS_MACHINE,
     )

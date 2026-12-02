@@ -28,14 +28,27 @@ use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::snapcast::SnapcastControls;
 
+use super::card::CardPlace;
 use super::paint::snapcast_row;
 
 /// The frame row one list row paints: a group, one of its Snapclients, a
-/// stream, a section heading, or the Offline section's header.
+/// stream, a section heading, the gap between two cards, or the Offline
+/// section's header.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum SnapcastRowData {
-    /// A group's row.
-    Group(GuiSnapcastGroupFrame),
+    /// A group's head row, which is its card's first row.
+    Group {
+        group: GuiSnapcastGroupFrame,
+        /// The place the head takes in its card.
+        place: CardPlace,
+        /// Whether any row of this group holds the pick: the head then paints
+        /// the raised fill and the accent rail, as the mockup's picked group
+        /// does.
+        picked: bool,
+        /// Whether the group's stream plays: the stream control's dot paints
+        /// green while it does and dim while it does not.
+        stream_playing: bool,
+    },
     /// One Snapclient's row, under its group or in the Offline section. The
     /// row is offline by its section, not by whether the server reported a
     /// last-seen time: an offline row shows the label its section computes,
@@ -44,11 +57,21 @@ pub(super) enum SnapcastRowData {
         client: GuiSnapcastClientFrame,
         offline: bool,
         last_seen: Option<String>,
+        /// The place the row takes in its group's card, `None` in the Offline
+        /// section, whose rows paint outside a card.
+        place: Option<CardPlace>,
     },
-    /// One stream's row.
-    Stream(GuiSnapcastStreamFrame),
-    /// The Streams section's heading: a label over the stream rows.
+    /// One stream's row, in the card the stream rows share.
+    Stream {
+        stream: GuiSnapcastStreamFrame,
+        /// The place the row takes in the streams' card.
+        place: CardPlace,
+    },
+    /// The Streams or Groups section's heading: a label over the rows.
     Heading,
+    /// The 14 px gap between two cards, and under a section label: the base's
+    /// own spacer row, which paints no cell and takes no press.
+    Gap,
     /// The Offline section's header, with the count it shows.
     Offline {
         offline: GuiSnapcastOfflineFrame,
@@ -151,9 +174,10 @@ impl ListSource for SnapcastSource {
     fn row_state(&self, row: &ListRow<GuiRowKey, SnapcastCells>) -> RowState {
         let marked = match &row.extra.data {
             SnapcastRowData::Client { client, .. } => self.marked.contains(&client.id),
-            SnapcastRowData::Group(_)
-            | SnapcastRowData::Stream(_)
+            SnapcastRowData::Group { .. }
+            | SnapcastRowData::Stream { .. }
             | SnapcastRowData::Heading
+            | SnapcastRowData::Gap
             | SnapcastRowData::Offline { .. } => false,
         };
         RowState {

@@ -1,0 +1,103 @@
+//! SNAPCAST LIST's card-composition tests (Snapcast fidelity pass, checklist
+//! 7.2): the Ready screen's header strip, the one card each group paints with
+//! the gap between two cards, the picked group's raised head, and the speaker
+//! row's latency, mute control, and slider thumb. The parent module holds the
+//! document harness these tests build through.
+
+use super::{attribute_values, built, built_picked, frame, marked_texts, presents};
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): the Ready screen paints its
+/// header strip — the Snapcast mark, the host and port, the state pill, and the
+/// connected groups' and speakers' counts.
+#[test]
+fn the_ready_screen_paints_its_header_strip() {
+    let doc = built(frame());
+    assert!(presents(
+        &doc,
+        "[data-snapcast-header] [data-library-list-mark=\"snapcast\"]"
+    ));
+    assert_eq!(
+        marked_texts(&doc, "data-snapcast-host"),
+        vec!["music.local:1780"]
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-snapcast-state-pill"),
+        vec!["Ready"]
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-snapcast-counts"),
+        vec!["2 groups · 3 speakers"]
+    );
+}
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): each group's head and its
+/// speaker rows paint one card — the head rounds its top, the last row rounds
+/// its bottom — and a spacer row holds the gap between two cards.
+#[test]
+fn each_group_paints_one_card_with_gaps_between_cards() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-card"),
+        vec!["top", "middle", "bottom", "top", "bottom", "top", "bottom"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-list-heading"),
+        vec!["GROUPS", "STREAMS"]
+    );
+    let gaps = attribute_values(&doc, "data-list-row")
+        .iter()
+        .filter(|role| role.as_str() == "spacer")
+        .count();
+    assert_eq!(gaps, 4);
+}
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): the group that holds the
+/// pick paints the raised head, and the group the pick does not touch paints
+/// the resting one.
+#[test]
+fn the_group_that_holds_the_pick_paints_the_picked_head() {
+    let doc = built_picked(frame(), "client:living");
+    assert!(presents(
+        &doc,
+        "[data-snapcast-id=\"downstairs\"][data-snapcast-group-picked]"
+    ));
+    assert!(!presents(
+        &doc,
+        "[data-snapcast-id=\"office\"][data-snapcast-group-picked]"
+    ));
+}
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): every connected speaker row
+/// paints its latency.
+#[test]
+fn every_connected_speaker_row_paints_its_latency() {
+    let mut fixture = frame();
+    fixture.groups[0].clients[1].latency_ms = Some(25);
+    let doc = built(fixture);
+    assert_eq!(
+        marked_texts(&doc, "data-snapcast-latency"),
+        vec!["+0 ms", "+25 ms", "+0 ms"]
+    );
+}
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): every volume slider paints
+/// its green thumb at the volume it shows.
+#[test]
+fn every_volume_slider_paints_its_thumb() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-slider-thumb"),
+        vec!["58", "46", "70", "32", "0"]
+    );
+}
+
+/// Contract (Snapcast fidelity pass, checklist 7.2): a muted speaker's mute
+/// control offers to unmute that speaker.
+#[test]
+fn a_muted_speaker_paints_the_unmute_control() {
+    let doc = built(frame());
+    assert!(presents(
+        &doc,
+        "[data-snapcast-id=\"desk\"] [aria-label=\"Unmute speaker\"]"
+    ));
+}

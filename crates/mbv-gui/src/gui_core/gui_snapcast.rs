@@ -106,6 +106,7 @@ impl GuiCore {
         Some(neutral::frame(
             &self.app.snapcast_view(),
             read.host,
+            read.port,
             read.play_here,
             &self.app.snapcast_this_machine_id(),
         ))
