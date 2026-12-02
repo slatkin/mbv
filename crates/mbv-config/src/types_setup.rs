@@ -60,3 +60,61 @@ impl AudiobookshelfSetup {
         }
     }
 }
+
+/// The Snapcast control port a setup form leaves empty resolves to.
+pub const DEFAULT_SNAPCAST_PORT: u16 = 1780;
+
+/// The Snapcast streaming port a snapclient connects to when the setup
+/// names no explicit `snapclient_port`.
+pub const DEFAULT_SNAPCLIENT_PORT: u16 = 1704;
+
+/// Snapcast setup persisted in config.toml `[snapcast]` (change
+/// `add-snapcast-service`, design D7). There is no secret file: the
+/// Snapcast API is unauthenticated. An absent `snapclient_host` resolves
+/// to `host` and an absent `snapclient_port` to 1704; both resolutions
+/// happen only in [`SnapcastSetup::snapclient_address`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapcastSetup {
+    pub host: String,
+    pub port: u16,
+    pub play_here: bool,
+    pub snapclient_host: Option<String>,
+    pub snapclient_port: Option<u16>,
+    pub revision: u64,
+}
+
+impl SnapcastSetup {
+    pub fn new(host: impl Into<String>) -> Self {
+        Self {
+            host: host.into().trim().to_string(),
+            port: DEFAULT_SNAPCAST_PORT,
+            play_here: false,
+            snapclient_host: None,
+            snapclient_port: None,
+            revision: 1,
+        }
+    }
+
+    /// The `host:port` endpoint a local snapclient connects to: the
+    /// explicit snapclient fields when set, otherwise `host` and the
+    /// Snapcast streaming port 1704.
+    #[must_use]
+    pub fn snapclient_address(&self) -> String {
+        let host = self
+            .snapclient_host
+            .as_deref()
+            .filter(|host| !host.is_empty())
+            .unwrap_or(&self.host);
+        let port = self.snapclient_port.unwrap_or(DEFAULT_SNAPCLIENT_PORT);
+        format!("{host}:{port}")
+    }
+
+    /// True when both records name the same setup, ignoring `revision`.
+    pub(crate) fn matches_content(&self, other: &Self) -> bool {
+        self.host == other.host
+            && self.port == other.port
+            && self.play_here == other.play_here
+            && self.snapclient_host == other.snapclient_host
+            && self.snapclient_port == other.snapclient_port
+    }
+}

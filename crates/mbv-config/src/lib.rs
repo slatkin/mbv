@@ -20,7 +20,9 @@ pub use types_paths::{
 };
 mod types_setup;
 #[doc(inline)]
-pub use types_setup::{AudiobookshelfSetup, EmbySetup};
+pub use types_setup::{
+    AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup, SnapcastSetup,
+};
 mod launch_state;
 #[doc(inline)]
 pub use launch_state::LaunchStateError;
@@ -132,6 +134,11 @@ pub use audiobookshelf_lifecycle::{
     persist_audiobookshelf_setup_and_secret, remove_audiobookshelf_setup_and_secret,
     remove_audiobookshelf_setup_and_secret_with_owned_state,
     replace_audiobookshelf_setup_and_secret,
+};
+mod snapcast_setup;
+#[doc(inline)]
+pub use snapcast_setup::{
+    remove_snapcast_setup, remove_snapcast_setup_at, save_snapcast_setup, save_snapcast_setup_at,
 };
 mod emby_lifecycle;
 #[doc(inline)]

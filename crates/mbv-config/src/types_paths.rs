@@ -1,6 +1,6 @@
 #[cfg(test)]
 use super::TEST_DEFAULT_STATE_DIR;
-use super::{AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig};
+use super::{AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig, SnapcastSetup};
 #[cfg(any(test, feature = "test"))]
 use super::{TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
 use std::env;
@@ -18,6 +18,10 @@ pub struct Config {
     /// Singleton Audiobookshelf setup. Its API key lives only in the
     /// Audiobookshelf Service secret file.
     pub audiobookshelf_setup: Option<AudiobookshelfSetup>,
+    /// Singleton Snapcast setup from `[snapcast]` (change
+    /// `add-snapcast-service`, design D7). There is no secret file: the
+    /// Snapcast API is unauthenticated.
+    pub snapcast_setup: Option<SnapcastSetup>,
     pub server_url: String,
     pub username: String,
     pub password: String,
@@ -131,6 +135,7 @@ impl Default for Config {
         Config {
             emby_setup: None,
             audiobookshelf_setup: None,
+            snapcast_setup: None,
             server_url: String::new(),
             username: String::new(),
             password: String::new(),

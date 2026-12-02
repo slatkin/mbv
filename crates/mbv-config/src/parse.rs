@@ -1,7 +1,7 @@
 use super::{
     AudiobookshelfSetup, Config, ConfigError, DEFAULT_VIDEO_CACHE_BACK_MB,
     DEFAULT_VIDEO_CACHE_FORWARD_MB, EmbySetup, FeedKind, FeedSubscription, LibraryAggregation,
-    PanelAccentColor, PanelConfig, PanelSide, config_path, default_audio_pipe_path,
+    PanelAccentColor, PanelConfig, PanelSide, SnapcastSetup, config_path, default_audio_pipe_path,
     default_daemon_server_tcp_listen, is_valid_audio_device,
 };
 use std::num::NonZeroU16;
@@ -33,6 +33,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let panel = parse_panel_section(doc.get("panel"));
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
     let audiobookshelf_setup = parse_audiobookshelf_section(doc.get("audiobookshelf"));
+    let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
 
     // `[keys]`: parsed into the raw
@@ -51,6 +52,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     Ok(Config {
         emby_setup,
         audiobookshelf_setup,
+        snapcast_setup,
         server_url,
         username: String::new(),
         password: String::new(),
@@ -609,6 +611,52 @@ fn parse_audiobookshelf_section(
             .unwrap_or(setup.revision);
         setup
     })
+}
+
+/// Parse `[snapcast]` (change `add-snapcast-service`, design D7): an
+/// absent or empty `host` means no setup. An absent `port` resolves to
+/// 1780, an absent `play_here` to false; `snapclient_host` and
+/// `snapclient_port` stay optional here and resolve only in
+/// `SnapcastSetup::snapclient_address`.
+pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<SnapcastSetup> {
+    let host = snapcast
+        .map(|s| get_str(s, "host"))
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if host.is_empty() {
+        return None;
+    }
+    let port = snapcast
+        .and_then(|s| s.get("port"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u16::try_from(v).ok())
+        .filter(|port| *port > 0);
+    let snapclient_port = snapcast
+        .and_then(|s| s.get("snapclient_port"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u16::try_from(v).ok())
+        .filter(|port| *port > 0);
+    let mut setup = SnapcastSetup::new(host);
+    setup.port = port.unwrap_or(setup.port);
+    setup.play_here = snapcast
+        .and_then(|s| s.get("play_here"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(false);
+    setup.snapclient_host = snapcast
+        .and_then(|s| s.get("snapclient_host"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(String::from);
+    setup.snapclient_port = snapclient_port;
+    setup.revision = snapcast
+        .and_then(|s| s.get("revision"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u64::try_from(v).ok())
+        .filter(|revision| *revision > 0)
+        .unwrap_or(setup.revision);
+    Some(setup)
 }
 
 fn parse_library_routes_section(

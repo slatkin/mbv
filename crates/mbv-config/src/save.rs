@@ -1,4 +1,4 @@
-use super::{Config, ConfigError, LibraryAggregation, config_path};
+use super::{Config, ConfigError, LibraryAggregation, config_path, snapcast_setup};
 
 fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     match std::fs::read_to_string(path) {
@@ -25,6 +25,7 @@ pub(super) fn save_config_settings_at(
 
     write_server_section(table, cfg);
     write_audiobookshelf_section(table, cfg);
+    snapcast_setup::write_snapcast_table(table, cfg.snapcast_setup.as_ref());
     write_session_section(table, cfg);
     write_library_section(table, cfg);
     write_display_section(table, cfg);

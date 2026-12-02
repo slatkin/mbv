@@ -16,4 +16,5 @@ mod config {
     mod paths_env;
     mod script_source;
     mod settings;
+    mod snapcast;
 }
