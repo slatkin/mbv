@@ -156,11 +156,13 @@ pub fn SettingsServices() -> Element {
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`), painted after the three closed-entry Services: its
-/// state badge, and — while it is configured — the saved server, the play-here
-/// toggle, and the Snapclient host and port fields, whose empty fields name the
-/// values they default to. Its setup form paints while it is open, and its
-/// actions are Set up while Not configured, Replace and Remove while
-/// configured.
+/// state badge, and — while it is configured and its setup form is closed — the
+/// saved server, the play-here toggle, and the Snapclient host and port fields,
+/// whose empty fields name the values they default to. Its setup form paints
+/// while it is open, and the card paints ONLY the form then: the saved server
+/// and the preferences would otherwise paint beside the form that is still
+/// editing them (user requirement 2026-12-02). Its actions are Set up while Not
+/// configured, Replace and Remove while configured.
 fn snapcast_card(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -168,7 +170,7 @@ fn snapcast_card(
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let mut body = Vec::new();
-    if snapcast.configured() {
+    if snapcast.configured() && snapcast.setup.is_none() {
         body.push(SettingsCardBlock::Notice(
             SettingsNotice::new(snapcast_server(snapcast), SettingsInk::Dim).attrs(vec![
                 Attribute::new("data-settings-snapcast-server", "", None, false),

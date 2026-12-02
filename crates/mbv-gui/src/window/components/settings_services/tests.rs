@@ -198,6 +198,21 @@ fn fields(data: &SettingsCardData) -> Vec<&SettingsWellField> {
         .collect()
 }
 
+/// The field names the card's wells paint, in paint order.
+fn field_names(data: &SettingsCardData) -> Vec<String> {
+    fields(data)
+        .into_iter()
+        .filter_map(|field| {
+            field.input_attrs.iter().find_map(|attr| match &attr.value {
+                AttributeValue::Text(name) if attr.name == "data-settings-field" => {
+                    Some(name.clone())
+                }
+                _ => None,
+            })
+        })
+        .collect()
+}
+
 /// The field the card's wells paint at `name`.
 fn field<'a>(data: &'a SettingsCardData, name: &str) -> &'a SettingsWellField {
     fields(data)
@@ -387,6 +402,38 @@ fn the_snapcast_actions_send_their_commands() {
             port: "1780".to_owned(),
         }]
     );
+}
+
+/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
+/// settings*): while its setup form is open the card paints only the form, so
+/// the saved server line and the Snapclient preferences do not paint beside
+/// the form that still edits them (user requirement 2026-12-02).
+#[test]
+fn the_open_setup_form_hides_the_saved_setup_and_its_fields() {
+    let fixture = Fixture::new(GuiSettingsSnapcast {
+        setup: Some(GuiSettingsSnapcastSetup {
+            host: "snapserver.local".to_owned(),
+            port: "1780".to_owned(),
+            busy: false,
+            error: String::new(),
+        }),
+        ..ready()
+    });
+    let data = fixture.card();
+
+    assert_eq!(
+        notice(&data, SettingsInk::Dim),
+        None,
+        "the saved server line waits for the form to close"
+    );
+    assert!(play_here(&data).is_none(), "no play-here toggle paints");
+    assert_eq!(
+        field_names(&data),
+        ["snapcastHost", "snapcastPort"],
+        "the form's own fields are the only fields that paint"
+    );
+    assert_eq!(field(&data, "snapcastHost").value, "snapserver.local");
+    assert_eq!(field(&data, "snapcastPort").value, "1780");
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
