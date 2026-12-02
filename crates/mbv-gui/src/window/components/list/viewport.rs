@@ -18,11 +18,17 @@
 //! The `Reorder` capability is the viewport's drag (design D9): a row press arms
 //! the window's one gesture over the level's row boxes, and the shell paints the
 //! insertion line and the ghost card inside the anchored row's box (`reorder`).
+//!
+//! The scrollbar is the list's own (`scrollbar`): Blitz's overlay scrollbar
+//! fades out and refuses the pointer while hidden, so the shell hides it and
+//! paints a track and a thumb the scroll store places, the pointer drags, and a
+//! track press jumps.
 
 mod cached;
 mod heights;
 mod reorder;
 mod scroll;
+mod scrollbar;
 mod shell;
 #[cfg(test)]
 mod tests;
