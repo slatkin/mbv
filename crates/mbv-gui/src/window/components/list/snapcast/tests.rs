@@ -5,31 +5,20 @@
 //! metadata, and only the play controls its stream allows. The Offline section
 //! paints its count while closed and each disconnected Snapclient's last-seen
 //! time while open, and a screen that is not Ready paints the state instead of
-//! the rows. A Snapclient's row menu paints its latency and the groups it can
-//! move to, or Delete while it is offline, and a stream's menu paints only the
-//! controls its properties allow. The row data and the level's painter are
-//! data, so the tests read the painted document: the controls' commands are the
-//! screen's own tests (`components/snapcast/tests.rs`). One test drives the
-//! shell's right press through the document, so the row menu's opening point is
-//! the pointer's. The two gestures the level resolves without a document are
-//! `tests/acts.rs`. No test opens a window, types into a field, or waits.
+//! the rows. The row data and the level's painter are data, so the tests read
+//! the painted document: the controls' commands are the screen's own tests
+//! (`components/snapcast/tests.rs`). The two gestures the level resolves without
+//! a document are `tests/acts.rs`, and the painted row menus plus the right
+//! press that opens one are `tests/menu.rs`. No test opens a window, types into
+//! a field, or waits.
 
 mod acts;
+mod menu;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
-
-use blitz_dom::Document as _;
-use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
-};
-use blitz_traits::shell::{ColorScheme, Viewport};
-use dioxus_native::prelude::*;
-use dioxus_native::{DioxusDocument, DocumentConfig};
-use rstest::rstest;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
@@ -50,6 +39,14 @@ use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::poll_until_idle;
+use blitz_dom::Document as _;
+use blitz_traits::events::{
+    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
+    PointerDetails, UiEvent,
+};
+use blitz_traits::shell::{ColorScheme, Viewport};
+use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::StreamControlCommand;
 use mbv_core::service_runtime::ServiceState;
 
@@ -699,112 +696,6 @@ fn the_last_seen_label_picks_the_smallest_humane_unit() {
     assert_eq!(relative_age_label(1_000, 1_240), "4 min ago");
     assert_eq!(relative_age_label(1_000, 10_000), "2 h ago");
     assert_eq!(relative_age_label(1_000, 1_000_000), "11 d ago");
-}
-
-/// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
-/// audio plays*, *Snapclients move between groups*, *A connected Snapclient
-/// offers no Delete*; task 7.7): a connected Snapclient's menu paints the
-/// latency row and one move entry per other group plus a group of its own, and
-/// no Delete.
-#[test]
-fn a_connected_clients_menu_has_latency_and_moves() {
-    let doc = built_with_menu(frame(), "client:kitchen", None);
-    assert_eq!(attribute_values(&doc, "data-menu-range"), vec!["Latency"]);
-    assert!(presents(&doc, "[data-menu-range-slider]"));
-    assert_eq!(
-        marked_attribute(&doc, "data-menu-range-slider", "aria-valuemin"),
-        Some("0".to_owned())
-    );
-    assert_eq!(
-        marked_texts(&doc, "data-menu-label-text"),
-        vec!["Downstairs", "Office", "A group of its own"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-menu-entry-tone"),
-        Vec::<String>::new()
-    );
-}
-
-/// Contract (spec `gui-snapcast-screen` *An offline Snapclient can be deleted*,
-/// *A connected Snapclient offers no Delete*; task 7.7): an offline Snapclient's
-/// menu paints Delete as its destructive entry and no latency row.
-#[test]
-fn an_offline_clients_menu_has_delete() {
-    let doc = built_with_menu(offline_frame(), "client:garage", None);
-    assert_eq!(marked_texts(&doc, "data-menu-label-text"), vec!["Delete"]);
-    assert_eq!(
-        attribute_values(&doc, "data-menu-entry-tone"),
-        vec!["destructive"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-menu-range"),
-        Vec::<String>::new()
-    );
-}
-
-/// Contract (task 7.7): a typed latency past the slider's end paints the slider
-/// at its end while the value field keeps the typed text.
-#[test]
-fn a_latency_past_the_end_paints_the_slider_at_its_end() {
-    let doc = built_with_menu(frame(), "client:kitchen", Some("900"));
-    assert_eq!(
-        marked_attribute(&doc, "data-menu-range-slider", "aria-valuenow"),
-        Some("500".to_owned())
-    );
-    assert!(
-        marked_attribute(&doc, "data-menu-range-fill", "style")
-            .is_some_and(|style| style.contains("width: 100%"))
-    );
-}
-
-/// Contract (task 7.7): a stream row's menu paints only the play controls its
-/// properties allow, and no latency row.
-#[test]
-fn a_stream_rows_menu_holds_only_its_controls() {
-    let doc = built_with_menu(streams_frame(), "stream:default", None);
-    assert_eq!(
-        marked_texts(&doc, "data-menu-label-text"),
-        vec!["previous", "pause", "next"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-menu-range"),
-        Vec::<String>::new()
-    );
-}
-
-/// Contract (task 7.7): a stream that allows no control, a group row, and the
-/// Offline header open no menu.
-#[test]
-fn a_row_without_a_menu_paints_none() {
-    let doc = built_with_menu(frame(), "stream:radio", None);
-    assert!(!presents(&doc, "[data-menu]"));
-    let doc = built_with_menu(frame(), "group:downstairs", None);
-    assert!(!presents(&doc, "[data-menu]"));
-}
-
-/// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
-/// audio plays*, *Snapclients move between groups*): a right press on a row
-/// with a menu — a connected Snapclient, an offline one, or a controllable
-/// stream — opens that row's menu at the pointer's point.
-#[rstest]
-#[case::a_connected_client(frame(), false, "[data-snapcast-id=\"kitchen\"]")]
-#[case::an_offline_client(offline_frame(), true, "[data-snapcast-id=\"garage\"]")]
-#[case::a_stream(streams_frame(), false, "[data-snapcast-stream-id=\"default\"]")]
-fn a_right_press_opens_a_rows_menu_at_the_pointer(
-    #[case] frame: GuiSnapcastFrame,
-    #[case] open_offline: bool,
-    #[case] row: &str,
-) {
-    let mut doc = built_with(frame, open_offline);
-    // A headless document resolves no layout until asked, so the press has a
-    // laid-out row to land on.
-    doc.inner.borrow_mut().resolve(0.0);
-    let (x, y) = name_cell_point(&doc, row);
-    context_press(&mut doc, x, y);
-    poll_until_idle(&mut doc);
-    let style = marked_attribute(&doc, "data-row-menu", "style").expect("the row menu paints");
-    assert!(style.contains(&format!("--popup-left: {x}px;")), "{style}");
-    assert!(style.contains(&format!("--popup-top: {y}px;")), "{style}");
 }
 
 /// Contract (task 7.7): a marked Snapclient row paints its mark, and a row the
