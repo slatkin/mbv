@@ -628,6 +628,10 @@ pub struct DaemonPlayerHandle {
     /// which refreshes it on connect and disconnect (design D1). The Tray
     /// reads it to label its Pin swap item.
     pub attached_clients: Arc<mbv_ctrl::AttachedClientsCell>,
+    /// The saved play-here setting — written by the daemon when a setup is
+    /// applied or the Tray's own toggle lands. The Tray reads it to label
+    /// its Connect and Disconnect Snapclient item.
+    pub snapclient_tray: Arc<mbv_ctrl::SnapclientTrayCell>,
 }
 
 type OnPlayerReady = Box<dyn FnOnce(DaemonPlayerHandle)>;

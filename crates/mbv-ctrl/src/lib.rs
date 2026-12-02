@@ -11,6 +11,7 @@ mod events;
 mod output;
 mod owner_action;
 mod protocol;
+mod snapclient_tray;
 mod wire_identity;
 
 #[doc(inline)]
@@ -51,6 +52,8 @@ pub use protocol::{
     PlaybackGeneration, PlaybackRequestId, ProgressUpdate, QueueOpId, SWAP_TOKEN_ENV,
     TransitionSummary, UnifiedQueueSlot, UnifiedQueueStateData, slot_id_to_u64,
 };
+#[doc(inline)]
+pub use snapclient_tray::{SnapclientTrayCell, SnapclientTrayState};
 
 mod error;
 mod hello;

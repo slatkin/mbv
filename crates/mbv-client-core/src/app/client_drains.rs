@@ -286,9 +286,9 @@ impl App {
     }
 
     /// Drain ctrl transport commands. Owner actions are resolved inside the
-    /// Owner process (tray-pin-swap task 3.5), and the pinned panel belongs to
-    /// that process too, which runs the toggle request itself: the Client
-    /// never receives either one.
+    /// Owner process (tray-pin-swap task 3.5), and the pinned panel and the
+    /// Snapclient toggle belong to that process too, which runs those
+    /// requests itself: the Client never receives any of them.
     pub fn drain_transport_events(&mut self) -> bool {
         let mut had_events = false;
         while let Ok(transport) = self.transport_rx.try_recv() {
@@ -304,7 +304,8 @@ impl App {
                     self.player.stop();
                 }
                 mbv_ctrl::TransportCommand::OwnerAction(_)
-                | mbv_ctrl::TransportCommand::TogglePanel => {}
+                | mbv_ctrl::TransportCommand::TogglePanel
+                | mbv_ctrl::TransportCommand::ToggleSnapclient => {}
             }
         }
         had_events

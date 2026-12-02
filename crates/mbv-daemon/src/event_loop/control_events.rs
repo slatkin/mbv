@@ -84,6 +84,10 @@ impl DaemonLoop {
             return EventOutcome::CONTINUE;
         }
         let persist_after_command = cmd.mutates_owner_queue();
+        // A committed Snapcast setup changes the Tray's Connect and
+        // Disconnect Snapclient item (add-snapcast-service D11): the handler
+        // reconciled the supervisor from disk, so republish what it read.
+        let refresh_snapclient_tray = matches!(&cmd, CtrlCmd::ApplySnapclientSetup { .. });
         handle_ctrl_for_role(
             cmd,
             CtrlContext {
@@ -103,6 +107,9 @@ impl DaemonLoop {
                 op: std::cell::Cell::new(None),
             },
         );
+        if refresh_snapclient_tray {
+            crate::snapclient::publish_saved_state(&self.snapclient_tray);
+        }
         if persist_after_command {
             return EventOutcome::DIRTY;
         }

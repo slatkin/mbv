@@ -281,6 +281,7 @@ pub fn run_local_daemon_main() -> ! {
                     handle.status,
                     handle.transport_tx,
                     handle.attached_clients,
+                    handle.snapclient_tray,
                 )
             }),
             open_command: Box::new(move |flavor| launch_open_command(flavor, held_gui.as_ref())),

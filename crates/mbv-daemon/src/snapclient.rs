@@ -8,7 +8,7 @@
 //! only a revision, and the reread happens from the on-disk config here.
 
 use mbv_config::SnapcastSetup;
-use mbv_ctrl::{CtrlEvent, SnapclientSetupRejection};
+use mbv_ctrl::{CtrlEvent, SnapclientSetupRejection, SnapclientTrayCell, SnapclientTrayState};
 use mbv_snapcast::{PlayHereSetting, ProcessHandle};
 
 use super::control::CtrlContext;
@@ -59,6 +59,19 @@ impl SnapclientControl for RealSnapclientControl {
     }
 }
 
+/// The Snapclient supervisor the role hosts (add-snapcast-service design
+/// D11/D12): the Local role starts one from the saved play-here setting, and
+/// the packaged `mbvd` role never starts one.
+pub(crate) fn start_for_role(
+    role: crate::DaemonRole,
+    setup: Option<&SnapcastSetup>,
+) -> Option<Box<dyn SnapclientControl>> {
+    (role == crate::DaemonRole::Local).then(|| {
+        Box::new(RealSnapclientControl::start(play_here_setting(setup)))
+            as Box<dyn SnapclientControl>
+    })
+}
+
 /// The play-here setting a saved Snapcast setup implies: play-here off with
 /// no endpoint when the `[snapcast]` table is absent.
 pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSetting {
@@ -72,6 +85,59 @@ pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSettin
             address: String::new(),
         },
     }
+}
+
+/// What the Tray's Snapclient item reads from a saved setup: whether one
+/// exists and whether its play-here setting is on.
+pub(crate) fn tray_state(setup: Option<&SnapcastSetup>) -> SnapclientTrayState {
+    SnapclientTrayState {
+        configured: setup.is_some(),
+        enabled: setup.is_some_and(|setup| setup.play_here),
+    }
+}
+
+/// The Tray's Connect and Disconnect Snapclient items (change
+/// `add-snapcast-service`): flip the saved play-here setting, save it, and
+/// reconcile the supervisor. Returns the state to publish, or `None` when the
+/// saved setup cannot be read or written (the Tray keeps its last state).
+pub(super) fn toggle_play_here(
+    snapclient: Option<&dyn SnapclientControl>,
+) -> Option<SnapclientTrayState> {
+    let snapclient = snapclient?;
+    let saved = match mbv_config::load_config() {
+        Ok(config) => config.snapcast_setup?,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_toggle_config_load.failed", target: "daemon", error = %error, "failed to load owner config for the Snapclient toggle");
+            return None;
+        }
+    };
+    let mut next = saved.clone();
+    next.play_here = !saved.play_here;
+    let persisted = match mbv_config::save_snapcast_setup(&next) {
+        Ok(persisted) => persisted,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_toggle_save.failed", target: "daemon", error = %error, "failed to save the Snapclient toggle");
+            return None;
+        }
+    };
+    if snapclient.apply_setting(play_here_setting(Some(&persisted))) {
+        tracing::warn!(name: "daemon.snapclient_toggle_program_missing", target: "daemon", "the snapclient program is missing; the saved play-here setting stays on");
+    }
+    Some(tray_state(Some(&persisted)))
+}
+
+/// Republish the Tray's Snapclient state from the saved config, after a ctrl
+/// reread or a startup change. A config that cannot be read leaves the last
+/// published state in place.
+pub(super) fn publish_saved_state(cell: &SnapclientTrayCell) {
+    let setup = match mbv_config::load_config() {
+        Ok(config) => config.snapcast_setup,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_tray_config_load.failed", target: "daemon", error = %error, "failed to load owner config for the Snapclient Tray item");
+            return;
+        }
+    };
+    cell.publish(tray_state(setup.as_ref()));
 }
 
 /// `CtrlCmd::ApplySnapclientSetup` (design D12): reread the committed setup

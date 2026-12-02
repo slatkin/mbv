@@ -415,6 +415,12 @@ pub enum TransportCommand {
     /// click); the result is not reported back.
     #[serde(rename = "TogglePanel")]
     TogglePanel,
+    /// Start or stop this machine's Snapclient (the Tray's Connect and
+    /// Disconnect items). The Owner flips the saved play-here setting, saves
+    /// it, and reconciles the Snapclient supervisor; the result is not
+    /// reported back.
+    #[serde(rename = "ToggleSnapclient")]
+    ToggleSnapclient,
 }
 
 impl From<&PlaybackIntentAction> for Option<Direction> {

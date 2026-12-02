@@ -167,3 +167,63 @@ fn a_missing_program_is_rejected() {
         other => panic!("expected a program-missing rejection, got {other:?}"),
     }
 }
+
+/// Contract: change `add-snapcast-service` (the Owner's Connect and Disconnect
+/// Snapclient tray items) — the toggle flips the saved play-here setting,
+/// persists it with a raised revision, and reconciles the supervisor with the
+/// committed record.
+#[rstest::rstest]
+#[case(false, true)]
+#[case(true, false)]
+fn the_tray_toggle_flips_the_saved_play_here(#[case] saved_on: bool, #[case] expected_on: bool) {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let saved = save_setup("snap.example", saved_on);
+    let snapclient = fake_snapclient(false);
+
+    let state = crate::snapclient::toggle_play_here(Some(&snapclient)).expect("a saved setup");
+
+    assert_eq!(
+        state,
+        mbv_ctrl::SnapclientTrayState {
+            configured: true,
+            enabled: expected_on,
+        }
+    );
+    let persisted = mbv_config::load_config()
+        .expect("the config loads")
+        .snapcast_setup
+        .expect("the setup stays saved");
+    assert_eq!(persisted.play_here, expected_on);
+    assert!(persisted.revision > saved.revision);
+    assert_eq!(
+        *snapclient.settings.lock().unwrap(),
+        vec![crate::snapclient::play_here_setting(Some(&persisted))],
+        "the supervisor gets the committed play-here setting"
+    );
+}
+
+/// Contract: change `add-snapcast-service` — the tray's shared state follows the
+/// saved setup: a Settings change republishes it, and removing the setup both
+/// stops the item and reads play-here off.
+#[test]
+fn the_tray_state_follows_the_saved_setup() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let cell = mbv_ctrl::SnapclientTrayCell::default();
+
+    crate::snapclient::publish_saved_state(&cell);
+    assert_eq!(cell.snapshot(), mbv_ctrl::SnapclientTrayState::default());
+
+    save_setup("snap.example", true);
+    crate::snapclient::publish_saved_state(&cell);
+    assert_eq!(
+        cell.snapshot(),
+        mbv_ctrl::SnapclientTrayState {
+            configured: true,
+            enabled: true,
+        }
+    );
+
+    mbv_config::remove_snapcast_setup().expect("the setup removes");
+    crate::snapclient::publish_saved_state(&cell);
+    assert_eq!(cell.snapshot(), mbv_ctrl::SnapclientTrayState::default());
+}

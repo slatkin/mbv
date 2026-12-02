@@ -114,6 +114,10 @@ pub(crate) struct DaemonLoop {
     /// design D11/D12). `None` on the packaged role, which hosts no
     /// Snapclient output.
     pub(super) snapclient: Option<Box<dyn crate::snapclient::SnapclientControl>>,
+    /// The Tray's Connect and Disconnect Snapclient item's shared state
+    /// (add-snapcast-service D11): republished whenever a saved setup is
+    /// applied, and updated in place by the Tray's own toggle.
+    pub(super) snapclient_tray: Arc<mbv_ctrl::SnapclientTrayCell>,
 }
 
 impl DaemonLoop {
@@ -296,6 +300,15 @@ impl DaemonLoop {
             mbv_ctrl::TransportCommand::TogglePanel => {
                 if let Err(reason) = self.toggle_pinned_surface() {
                     tracing::debug!(name: "daemon.panel_toggle.no_pinned_client", target: "panel_toggle", reason = %reason, "the pinned toggle does nothing");
+                }
+            }
+            // The Tray's Connect and Disconnect Snapclient item
+            // (add-snapcast-service D11): the saved play-here setting is the
+            // switch, so it survives the Owner and the Clients.
+            mbv_ctrl::TransportCommand::ToggleSnapclient => {
+                if let Some(state) = crate::snapclient::toggle_play_here(self.snapclient.as_deref())
+                {
+                    self.snapclient_tray.publish(state);
                 }
             }
             mbv_ctrl::TransportCommand::Step(direction) => {
