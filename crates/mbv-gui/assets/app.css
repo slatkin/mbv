@@ -647,8 +647,8 @@ button[data-control] {
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
 	--control-font-size: 14px;
-	--control-font-weight: 600;
-	--control-tracking: 0.08em;
+	--control-font-weight: 400;
+	--control-tracking: 0.14em;
 	--control-transform: uppercase;
 }
 

@@ -242,7 +242,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                             style: "max-width: 900px; gap: 18px;",
                             h1 {
                                 class: "font-mono",
-                                style: "margin: 0; font-size: 18px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                                style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
                                 "data-settings-content-title": "",
                                 "{label}"
                             }
