@@ -1,17 +1,29 @@
-//! The Snapcast screen's row controls (`add-snapcast-service` task 7.5): what
-//! one control press on one row sends, and the stream pick a group row opens.
+//! The Snapcast screen's row controls (`add-snapcast-service` tasks 7.5, 7.7):
+//! what one control press on one row sends, the stream pick a group row opens,
+//! and the row menu the window has open.
 //!
 //! The rows ride LIST BASE, so a row painter builds its controls from the data
 //! the screen hands the level, and every control reports through the one press
 //! path below. A painted control and a test therefore press the same path, and
 //! the volume slider's pointer map is pure, so neither needs a layout to press
-//! it.
+//! it. The row menu's commands take the same path: a move, a latency, a
+//! deletion, and a stream control each leave through [`press_snapcast_row`],
+//! and the latency's typed text maps to its milliseconds in a pure function.
 
 use dioxus_native::prelude::*;
 
-use mbv_client_core::StreamControlCommand;
+use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
+use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::GuiSnapcastCommand;
+
+/// The latency range the row menu's slider covers, in milliseconds.
+pub(crate) const LATENCY_MIN_MS: i64 = 0;
+pub(crate) const LATENCY_MAX_MS: i64 = 500;
+
+/// The digits a latency value draft keeps: the value field takes digits only,
+/// at most this many.
+const LATENCY_DIGITS: usize = 5;
 
 /// The row one press names: a group, a Snapclient, or a stream, by its
 /// Snapserver id, never by a row position.
@@ -34,9 +46,28 @@ pub(crate) enum SnapcastPress<'a> {
     Volume(i64),
     /// Move the group to the stream. A Snapclient row offers none.
     Stream(&'a str),
+    /// Move the row's Snapclient into a group, or into a group of its own.
+    MoveTo(Option<&'a str>),
+    /// Set the row's Snapclient latency to a millisecond value.
+    SetLatency(i64),
+    /// Raise the removal confirmation for the row's offline Snapclient.
+    Delete,
     /// Send one play control to the stream. A stream row sends only the
     /// controls its properties allow.
     StreamControl(StreamControlCommand),
+}
+
+/// The row menu the window has open: the row it names and the client point the
+/// press opened it at. The window owns the open row menu (design D8 of
+/// `add-snapcast-service`), as it owns the stream pick.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RowMenu {
+    /// The row whose menu is open, by its stable key.
+    pub(crate) key: GuiRowKey,
+    /// The press's client x, in logical pixels.
+    pub(crate) x: f32,
+    /// The press's client y, in logical pixels.
+    pub(crate) y: f32,
 }
 
 /// The stream pick one group row opened: the group, and the client point the
@@ -63,6 +94,11 @@ pub(crate) struct SnapcastControls {
     /// section is closed until the window opens it (design D8 of
     /// `add-snapcast-service`), so the frame carries no open state.
     pub(crate) offline_open: Signal<bool>,
+    /// The row menu the window has open, `None` while none is.
+    pub(crate) row_menu: Signal<Option<RowMenu>>,
+    /// The open latency value's text while the user drags or types it, `None`
+    /// while the value field paints the Snapserver's value.
+    pub(crate) latency_draft: Signal<Option<String>>,
 }
 
 /// Run one control press on one row: the command the press sends.
@@ -105,6 +141,21 @@ fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<Gu
                 percent,
             })
         }
+        (SnapcastTarget::Client(id), SnapcastPress::SetLatency(ms)) => {
+            Some(GuiSnapcastCommand::SetLatency { id: id.clone(), ms })
+        }
+        (SnapcastTarget::Client(id), SnapcastPress::MoveTo(target)) => {
+            Some(GuiSnapcastCommand::MoveClients {
+                ids: vec![id.clone()],
+                target: match target {
+                    Some(group_id) => SnapcastMoveTarget::Group((*group_id).to_owned()),
+                    None => SnapcastMoveTarget::OwnGroup,
+                },
+            })
+        }
+        (SnapcastTarget::Client(id), SnapcastPress::Delete) => {
+            Some(GuiSnapcastCommand::DeleteClient { id: id.clone() })
+        }
         (SnapcastTarget::Stream(stream_id), SnapcastPress::StreamControl(command)) => {
             Some(GuiSnapcastCommand::StreamControl {
                 stream_id: stream_id.clone(),
@@ -112,11 +163,69 @@ fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<Gu
             })
         }
         (SnapcastTarget::Client(_), SnapcastPress::Stream(_) | SnapcastPress::StreamControl(_))
-        | (SnapcastTarget::Group(_), SnapcastPress::StreamControl(_))
+        | (
+            SnapcastTarget::Group(_),
+            SnapcastPress::StreamControl(_)
+            | SnapcastPress::SetLatency(_)
+            | SnapcastPress::MoveTo(_)
+            | SnapcastPress::Delete,
+        )
         | (
             SnapcastTarget::Stream(_),
-            SnapcastPress::Mute | SnapcastPress::Volume(_) | SnapcastPress::Stream(_),
+            SnapcastPress::Mute
+            | SnapcastPress::Volume(_)
+            | SnapcastPress::Stream(_)
+            | SnapcastPress::SetLatency(_)
+            | SnapcastPress::MoveTo(_)
+            | SnapcastPress::Delete,
         ) => None,
+    }
+}
+
+/// The digits a latency value draft keeps: digits only, at most five.
+pub(crate) fn latency_draft(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_digit)
+        .take(LATENCY_DIGITS)
+        .collect()
+}
+
+/// The milliseconds a typed latency names, `None` while it names none.
+pub(crate) fn latency_ms(text: &str) -> Option<i64> {
+    let digits = latency_draft(text);
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// The value the latency slider paints: the value held inside the range, so a
+/// typed value past its end paints at the end.
+pub(crate) fn latency_slider_ms(value: i64) -> i64 {
+    value.clamp(LATENCY_MIN_MS, LATENCY_MAX_MS)
+}
+
+/// Send the latency a typed value names, `false` while it names none. The
+/// value field's Enter runs this, and the menu stays open.
+pub(crate) fn commit_latency(
+    controls: &SnapcastControls,
+    target: &SnapcastTarget,
+    text: &str,
+) -> bool {
+    let Some(ms) = latency_ms(text) else {
+        return false;
+    };
+    press_snapcast_row(controls, target, SnapcastPress::SetLatency(ms));
+    true
+}
+
+/// The word a stream control's press and its accessible name use.
+pub(crate) fn stream_control_label(command: StreamControlCommand) -> &'static str {
+    match command {
+        StreamControlCommand::Play => "play",
+        StreamControlCommand::Pause => "pause",
+        StreamControlCommand::Next => "next",
+        StreamControlCommand::Previous => "previous",
     }
 }
 

@@ -31,7 +31,7 @@ use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
-    volume_pct_at,
+    stream_control_label, volume_pct_at,
 };
 use crate::window::input::f32_from_f64;
 
@@ -509,16 +509,6 @@ fn stream_control_button(
             },
             {glyph.paint(GlyphPaint { size: 14, stroke: 1.8 }, "")}
         }
-    }
-}
-
-/// The word a stream control's press and its accessible name use.
-fn stream_control_label(command: StreamControlCommand) -> &'static str {
-    match command {
-        StreamControlCommand::Play => "play",
-        StreamControlCommand::Pause => "pause",
-        StreamControlCommand::Next => "next",
-        StreamControlCommand::Previous => "previous",
     }
 }
 

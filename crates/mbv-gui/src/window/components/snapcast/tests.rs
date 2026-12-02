@@ -1,8 +1,10 @@
 //! Headless tests of the Snapcast screen's row presses (`add-snapcast-service`
-//! task 7.5): the one press path a painted control calls sends the row's
-//! command, addressed by the row's Snapserver id, and a Snapclient row offers
-//! no stream press. The volume slider's pointer map is pure, so its range needs
-//! no layout. No test opens a window, types into a field, or waits.
+//! tasks 7.5, 7.7): the one press path a painted control calls sends the row's
+//! command, addressed by the row's Snapserver id. The row menu's move, latency,
+//! and delete presses take the same path, a typed latency sends its command,
+//! and a Snapclient row offers no stream press. The volume slider's pointer map
+//! is pure, so its range needs no layout. No test opens a window, types into a
+//! field, or waits.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,13 +15,13 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::controls::{
-    SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
-    volume_pct_at,
+    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, commit_latency,
+    latency_draft, latency_ms, latency_slider_ms, press_snapcast_row, volume_pct_at,
 };
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
-use mbv_client_core::StreamControlCommand;
+use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
 /// The built controls and the press they name, as the root hands them over.
 type Built = Rc<RefCell<Option<SnapcastControls>>>;
@@ -32,10 +34,14 @@ fn controls_root(props: (Sender<CoreInput>, Built)) -> Element {
     let command = use_callback(move |command: GuiSnapcastCommand| link.snapcast(command));
     let picker = use_signal(|| None::<StreamPicker>);
     let offline_open = use_signal(|| false);
+    let row_menu = use_signal(|| None::<RowMenu>);
+    let latency_draft = use_signal(|| None::<String>);
     built.borrow_mut().replace(SnapcastControls {
         command,
         picker,
         offline_open,
+        row_menu,
+        latency_draft,
     });
     rsx! {}
 }
@@ -111,6 +117,32 @@ impl Fixture {
     SnapcastPress::StreamControl(StreamControlCommand::Next),
     GuiSnapcastCommand::StreamControl { stream_id: "default".to_owned(), command: StreamControlCommand::Next }
 )]
+#[case::client_latency(
+    SnapcastTarget::Client("kitchen".to_owned()),
+    SnapcastPress::SetLatency(140),
+    GuiSnapcastCommand::SetLatency { id: "kitchen".to_owned(), ms: 140 }
+)]
+#[case::client_move_to_group(
+    SnapcastTarget::Client("kitchen".to_owned()),
+    SnapcastPress::MoveTo(Some("office")),
+    GuiSnapcastCommand::MoveClients {
+        ids: vec!["kitchen".to_owned()],
+        target: SnapcastMoveTarget::Group("office".to_owned())
+    }
+)]
+#[case::client_move_to_own_group(
+    SnapcastTarget::Client("kitchen".to_owned()),
+    SnapcastPress::MoveTo(None),
+    GuiSnapcastCommand::MoveClients {
+        ids: vec!["kitchen".to_owned()],
+        target: SnapcastMoveTarget::OwnGroup
+    }
+)]
+#[case::client_delete(
+    SnapcastTarget::Client("garage".to_owned()),
+    SnapcastPress::Delete,
+    GuiSnapcastCommand::DeleteClient { id: "garage".to_owned() }
+)]
 fn a_press_sends_its_rows_command(
     #[case] target: SnapcastTarget,
     #[case] press: SnapcastPress<'_>,
@@ -131,8 +163,54 @@ fn a_client_row_sends_no_stream_command() {
     assert_eq!(fixture.commands(), Vec::new());
 }
 
-/// Contract (task 7.5): the slider's pointer map covers the track's whole
-/// range, and a pointer past either end stays inside it.
+/// Contract (`add-snapcast-service` task 7.7): the value field's Enter sends the
+/// latency its text names, including a value past the slider's end, and an
+/// empty or non-numeric text sends nothing.
+#[rstest]
+#[case::typed("140", Some(GuiSnapcastCommand::SetLatency { id: "kitchen".to_owned(), ms: 140 }))]
+#[case::past_the_slider("900", Some(GuiSnapcastCommand::SetLatency { id: "kitchen".to_owned(), ms: 900 }))]
+#[case::empty("", None)]
+fn a_typed_latency_sends_its_command(
+    #[case] text: &str,
+    #[case] expected: Option<GuiSnapcastCommand>,
+) {
+    let mut fixture = Fixture::new();
+    let target = SnapcastTarget::Client("kitchen".to_owned());
+    assert_eq!(
+        commit_latency(&fixture.controls, &target, text),
+        expected.is_some()
+    );
+    assert_eq!(fixture.commands(), expected.into_iter().collect::<Vec<_>>());
+}
+
+/// Contract (`add-snapcast-service` design D6, task 7.7): the value field keeps
+/// digits only, at most five, and the slider's painted value stays inside its
+/// range while the sent value does not.
+#[rstest]
+#[case::digits_kept("1a4", "14", Some(14))]
+#[case::five_digits("123456", "12345", Some(12_345))]
+#[case::no_digits("ms", "", None)]
+fn a_latency_draft_names_its_milliseconds(
+    #[case] text: &str,
+    #[case] draft: &str,
+    #[case] ms: Option<i64>,
+) {
+    assert_eq!(latency_draft(text), draft);
+    assert_eq!(latency_ms(text), ms);
+}
+
+/// Contract (`add-snapcast-service` design D6, task 7.7): a typed latency past
+/// the slider's end paints the slider at its end.
+#[rstest]
+#[case::inside(250, 250)]
+#[case::past_the_end(900, 500)]
+#[case::below_zero(-10, 0)]
+fn the_slider_paints_a_latency_inside_its_range(#[case] value: i64, #[case] painted: i64) {
+    assert_eq!(latency_slider_ms(value), painted);
+}
+
+/// Contract (task 7.5): the volume slider's pointer map covers the track's
+/// whole range, and a pointer past either end stays inside it.
 #[rstest]
 #[case::left_edge(0.0, 0)]
 #[case::middle(70.0, 50)]

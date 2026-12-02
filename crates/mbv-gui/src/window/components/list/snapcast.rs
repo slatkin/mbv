@@ -12,10 +12,11 @@
 //! pick is the window's (`ListStates`, design D11 of the GUI client design), so
 //! the level sends no act to the core.
 //!
-//! Selection and hover are all this task paints: the row menu, the inline
-//! rename, the marks, and the drag are task 7.7's.
+//! Selection and hover are all task 7.5 paints: the row menu is task 7.7's,
+//! and the inline rename, the marks, and the drag follow it.
 
 mod heights;
+mod menu;
 mod paint;
 mod rows;
 mod source;

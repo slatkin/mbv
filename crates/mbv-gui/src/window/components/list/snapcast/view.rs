@@ -31,12 +31,14 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark};
 use crate::window::components::snapcast::last_seen::now_secs;
 use crate::window::components::snapcast::state_view::{SnapcastStatePanel, ThisMachineNotice};
 use crate::window::components::snapcast::{
-    SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
+    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
 };
 use crate::window::list_states::ListStates;
+use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
 
 use super::heights::snapcast_heights;
+use super::menu::{menu_row_keys, row_menu};
 use super::rows::snapcast_rows;
 use super::source::{SnapcastCells, SnapcastSource};
 
@@ -60,21 +62,26 @@ pub(crate) fn SnapcastView(
     controls: SnapcastControls,
 ) -> Element {
     let picker = controls.picker;
+    let row_menu_open = controls.row_menu;
     let states = consume_context::<ListStates>();
+    let anchor = try_consume_context::<MenuAnchor>();
     let id = snapcast_list_id();
     let state = states.state(&id);
     let heights = snapcast_heights();
 
     // The screen's acts (design D7, D11): the pick is the window's, so a press
-    // records it and the frame carries nothing; the row menu, the rename, and
-    // the marks are task 7.7's. The Offline section's open state is the
-    // window's too, so a press on its header or the act its chevron sends sets
-    // it here.
+    // records it and the frame carries nothing. The Offline section's open
+    // state is the window's too, so a press on its header or the act its
+    // chevron sends sets it here. A right press opens the row menu of a row
+    // that has one (design D8, task 7.7), at the point the press opened.
     let offline_key = frame.offline.key.clone();
     let mut offline_open = controls.offline_open;
     let press_key = offline_key.clone();
+    let menu_keys: Vec<GuiRowKey> = menu_row_keys(&frame);
     let select_states = states.clone();
     let select_id = id.clone();
+    let mut open_row_menu = row_menu_open;
+    let mut clear_draft = controls.latency_draft;
     let on_intent = use_callback(move |intent: GuiListIntent| match intent.act {
         GuiListAct::Press(key) if key == press_key => {
             let next = !*offline_open.peek();
@@ -83,9 +90,26 @@ pub(crate) fn SnapcastView(
         GuiListAct::Press(key) => {
             select_states.select(&select_id, Some(key));
         }
+        GuiListAct::Menu(key) => {
+            if !menu_keys.contains(&key) {
+                return;
+            }
+            let point = anchor.and_then(|anchor| {
+                let point = anchor.point();
+                // The row menu is the one menu this press opened, so the
+                // pointer point that served it is closed with it.
+                anchor.close();
+                point
+            });
+            open_row_menu.set(Some(RowMenu {
+                key,
+                x: point.map_or(0.0, |point| point.x),
+                y: point.map_or(0.0, |point| point.y),
+            }));
+            clear_draft.set(None);
+        }
         GuiListAct::Toggle(key, open) if key == press_key => offline_open.set(open),
         GuiListAct::Activate(_)
-        | GuiListAct::Menu(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::RowAction(..)
@@ -150,6 +174,12 @@ pub(crate) fn SnapcastView(
         .cloned()
         .map(|open| stream_menu(&frame, &controls, picker, &open));
     let mut close_picker = picker;
+    let mut close_row_menu = row_menu_open;
+    let mut close_draft = controls.latency_draft;
+    let row_card = row_menu_open
+        .peek()
+        .clone()
+        .and_then(|open| row_menu(&frame, &controls, &open));
     // The screen's two out-of-list facts (task 7.6): the state the Service is
     // in, which replaces the rows, and this machine's Snapclient while
     // play-here is on and the server does not list it.
@@ -177,6 +207,10 @@ pub(crate) fn SnapcastView(
                 if close_picker.peek().is_some() {
                     close_picker.set(None);
                 }
+                if close_row_menu.peek().is_some() {
+                    close_row_menu.set(None);
+                    close_draft.set(None);
+                }
             },
             if let Some(state_panel) = state_panel {
                 {state_panel}
@@ -188,6 +222,9 @@ pub(crate) fn SnapcastView(
             }
             if let Some(menu) = menu {
                 {menu}
+            }
+            if let Some(row_card) = row_card {
+                {row_card}
             }
         }
     }

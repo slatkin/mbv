@@ -11,7 +11,7 @@ use crate::window::channel::CoreLink;
 use crate::window::components::list::SnapcastView;
 use crate::window::sections::Sections;
 
-use super::controls::{SnapcastControls, StreamPicker};
+use super::controls::{RowMenu, SnapcastControls, StreamPicker};
 
 /// The Snapcast screen: the section's rows on LIST BASE, or nothing while the
 /// screen is closed.
@@ -21,6 +21,8 @@ pub fn SnapcastScreen() -> Element {
     let link = consume_context::<CoreLink>();
     let picker = use_signal(|| None::<StreamPicker>);
     let offline_open = use_signal(|| false);
+    let row_menu = use_signal(|| None::<RowMenu>);
+    let latency_draft = use_signal(|| None::<String>);
     let command_link = CoreLink::clone(&link);
     let command = use_callback(move |command: GuiSnapcastCommand| {
         command_link.snapcast(command);
@@ -32,6 +34,8 @@ pub fn SnapcastScreen() -> Element {
         command,
         picker,
         offline_open,
+        row_menu,
+        latency_draft,
     };
     rsx! {
         div {

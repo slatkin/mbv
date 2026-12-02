@@ -1,13 +1,16 @@
 //! Headless tests of SNAPCAST LIST's painted structure (`add-snapcast-service`
-//! tasks 7.5, 7.6): the screen's rows paint in the frame's order — each group,
-//! its Snapclients, then the Streams heading and its rows — and each row paints
-//! its mute state, its volume control, this machine's mark, its metadata, and
-//! only the play controls its stream allows. The Offline section paints its
-//! count while closed and each disconnected Snapclient's last-seen time while
-//! open, and a screen that is not Ready paints the state instead of the rows.
-//! The row data and the level's painter are data, so the test reads the painted
-//! document and presses nothing: the controls' commands are the screen's own
-//! tests (`components/snapcast/tests.rs`). No test opens a window, types into a
+//! tasks 7.5, 7.6, 7.7): the screen's rows paint in the frame's order — each
+//! group, its Snapclients, then the Streams heading and its rows — and each row
+//! paints its mute state, its volume control, this machine's mark, its
+//! metadata, and only the play controls its stream allows. The Offline section
+//! paints its count while closed and each disconnected Snapclient's last-seen
+//! time while open, and a screen that is not Ready paints the state instead of
+//! the rows. A Snapclient's row menu paints its latency and the groups it can
+//! move to, or Delete while it is offline, and a stream's menu paints only the
+//! controls its properties allow. The row data and the level's painter are
+//! data, so the test reads the painted document and presses nothing: the
+//! controls' commands are the screen's own tests
+//! (`components/snapcast/tests.rs`). No test opens a window, types into a
 //! field, or waits.
 
 use std::cell::RefCell;
@@ -33,7 +36,7 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::list::viewport::RowLayout;
 use crate::window::components::list::{ListRow, SnapcastView};
 use crate::window::components::snapcast::last_seen::{now_secs, relative_age_label};
-use crate::window::components::snapcast::{SnapcastControls, StreamPicker};
+use crate::window::components::snapcast::{RowMenu, SnapcastControls, StreamPicker};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::poll_until_idle;
@@ -45,14 +48,20 @@ use super::view::snapcast_list_id;
 /// The list state the root built, which the test measures the viewport through.
 type BuiltStates = Rc<RefCell<Option<ListStates>>>;
 
-/// The properties the root is built with: the frame, the state hook, and
-/// whether the Offline section starts open.
-type Props = (GuiSnapcastFrame, BuiltStates, bool);
+/// The properties the root is built with: the frame, the state hook, whether
+/// the Offline section starts open, the open row menu, and its latency draft.
+type Props = (
+    GuiSnapcastFrame,
+    BuiltStates,
+    bool,
+    Option<RowMenu>,
+    Option<String>,
+);
 
 /// The root: the contexts the level reads, and the level over the fixture
 /// frame.
 fn screen(props: Props) -> Element {
-    let (frame, built, open_offline) = props;
+    let (frame, built, open_offline, row_menu, draft) = props;
     let states = use_hook(ListStates::new);
     built.borrow_mut().replace(states.clone());
     provide_context(states);
@@ -66,11 +75,15 @@ fn screen(props: Props) -> Element {
     provide_context(clock);
     let picker = use_signal(|| None::<StreamPicker>);
     let offline_open = use_signal(|| open_offline);
+    let row_menu = use_signal(|| row_menu);
+    let latency_draft = use_signal(|| draft);
     let command = use_callback(|_: GuiSnapcastCommand| {});
     let controls = SnapcastControls {
         command,
         picker,
         offline_open,
+        row_menu,
+        latency_draft,
     };
     let frame = use_hook(|| SectionRef::new(frame));
     rsx! {
@@ -87,9 +100,37 @@ fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
 
 /// Build the screen over `frame` with the Offline section's given open state.
 fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
+    built_full(frame, open_offline, None, None)
+}
+
+/// Build the screen over `frame` with the row menu's row open and its latency
+/// text held.
+fn built_with_menu(frame: GuiSnapcastFrame, key: &str, draft: Option<&str>) -> DioxusDocument {
+    built_full(
+        frame,
+        true,
+        Some(RowMenu {
+            key: GuiRowKey::new(key),
+            x: 120.0,
+            y: 80.0,
+        }),
+        draft.map(str::to_owned),
+    )
+}
+
+/// Build the screen over `frame` with every window fact the level reads.
+fn built_full(
+    frame: GuiSnapcastFrame,
+    open_offline: bool,
+    row_menu: Option<RowMenu>,
+    draft: Option<String>,
+) -> DioxusDocument {
     let built: BuiltStates = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(screen, (frame, Rc::clone(&built), open_offline)),
+        VirtualDom::new_with_props(
+            screen,
+            (frame, Rc::clone(&built), open_offline, row_menu, draft),
+        ),
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Dark)),
             ..DocumentConfig::default()
@@ -132,6 +173,29 @@ fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
 /// Whether the selector names a node in the painted screen.
 fn presents(doc: &DioxusDocument, selector: &str) -> bool {
     matches!(doc.inner().query_selector(selector), Ok(Some(_)))
+}
+
+/// The value of `attribute` on the one node that carries `marker`.
+fn marked_attribute(doc: &DioxusDocument, marker: &str, attribute: &str) -> Option<String> {
+    let dom = doc.inner();
+    let selector = format!("[{marker}]");
+    let node = dom.query_selector(&selector).ok().flatten()?;
+    dom.get_node(node)
+        .and_then(|node| node.attr(attribute.into()))
+        .map(str::to_owned)
+}
+
+/// The text of every node that carries `marker`, in paint order.
+fn marked_texts(doc: &DioxusDocument, marker: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let selector = format!("[{marker}]");
+    let Ok(nodes) = dom.query_selector_all(&selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id).map(blitz_dom::Node::text_content))
+        .collect()
 }
 
 /// One Snapclient row.
@@ -528,4 +592,85 @@ fn the_last_seen_label_picks_the_smallest_humane_unit() {
     assert_eq!(relative_age_label(1_000, 1_240), "4 min ago");
     assert_eq!(relative_age_label(1_000, 10_000), "2 h ago");
     assert_eq!(relative_age_label(1_000, 1_000_000), "11 d ago");
+}
+
+/// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
+/// audio plays*, *Snapclients move between groups*, *A connected Snapclient
+/// offers no Delete*; task 7.7): a connected Snapclient's menu paints the
+/// latency row and one move entry per other group plus a group of its own, and
+/// no Delete.
+#[test]
+fn a_connected_clients_menu_has_latency_and_moves() {
+    let doc = built_with_menu(frame(), "client:kitchen", None);
+    assert_eq!(attribute_values(&doc, "data-menu-range"), vec!["Latency"]);
+    assert!(presents(&doc, "[data-menu-range-slider]"));
+    assert_eq!(
+        marked_attribute(&doc, "data-menu-range-slider", "aria-valuemin"),
+        Some("0".to_owned())
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-menu-label-text"),
+        vec!["Downstairs", "Office", "A group of its own"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-menu-entry-tone"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *An offline Snapclient can be deleted*,
+/// *A connected Snapclient offers no Delete*; task 7.7): an offline Snapclient's
+/// menu paints Delete as its destructive entry and no latency row.
+#[test]
+fn an_offline_clients_menu_has_delete() {
+    let doc = built_with_menu(offline_frame(), "client:garage", None);
+    assert_eq!(marked_texts(&doc, "data-menu-label-text"), vec!["Delete"]);
+    assert_eq!(
+        attribute_values(&doc, "data-menu-entry-tone"),
+        vec!["destructive"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-menu-range"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (task 7.7): a typed latency past the slider's end paints the slider
+/// at its end while the value field keeps the typed text.
+#[test]
+fn a_latency_past_the_end_paints_the_slider_at_its_end() {
+    let doc = built_with_menu(frame(), "client:kitchen", Some("900"));
+    assert_eq!(
+        marked_attribute(&doc, "data-menu-range-slider", "aria-valuenow"),
+        Some("500".to_owned())
+    );
+    assert!(
+        marked_attribute(&doc, "data-menu-range-fill", "style")
+            .is_some_and(|style| style.contains("width: 100%"))
+    );
+}
+
+/// Contract (task 7.7): a stream row's menu paints only the play controls its
+/// properties allow, and no latency row.
+#[test]
+fn a_stream_rows_menu_holds_only_its_controls() {
+    let doc = built_with_menu(streams_frame(), "stream:default", None);
+    assert_eq!(
+        marked_texts(&doc, "data-menu-label-text"),
+        vec!["previous", "pause", "next"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-menu-range"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (task 7.7): a stream that allows no control, a group row, and the
+/// Offline header open no menu.
+#[test]
+fn a_row_without_a_menu_paints_none() {
+    let doc = built_with_menu(frame(), "stream:radio", None);
+    assert!(!presents(&doc, "[data-menu]"));
+    let doc = built_with_menu(frame(), "group:downstairs", None);
+    assert!(!presents(&doc, "[data-menu]"));
 }

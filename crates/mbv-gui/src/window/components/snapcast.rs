@@ -20,7 +20,8 @@ pub(crate) mod state_view;
 mod tests;
 
 pub(crate) use controls::{
-    SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
-    volume_pct_at,
+    LATENCY_MAX_MS, LATENCY_MIN_MS, RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget,
+    StreamPicker, commit_latency, latency_draft, latency_ms, latency_slider_ms, press_snapcast_row,
+    stream_control_label, volume_pct_at,
 };
 pub use screen::SnapcastScreen;

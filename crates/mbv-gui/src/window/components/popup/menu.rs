@@ -7,11 +7,12 @@
 //!
 //! A menu takes data: its look as a [`MenuLook`], its placement as a
 //! [`PopupPlacement`], its entries as [`MenuEntry`] values, its optional filter
-//! as a [`MenuFilter`], the marks of the rows a surface reports, and its press
-//! callbacks. It takes no `Element`, no children, and no closure that returns
-//! one (design D2), so no consumer hands its own row to the menu. The card's
-//! chrome and placement are POPUP BASE's ([`card_style`]); the menu adds the entry,
-//! the filter row, and the divider above a destructive entry.
+//! as a [`MenuFilter`], its optional range as a [`MenuRange`], the marks of the
+//! rows a surface reports, and its press callbacks. It takes no `Element`, no
+//! children, and no closure that returns one (design D2), so no consumer hands
+//! its own row to the menu. The card's chrome and placement are POPUP BASE's
+//! ([`card_style`]); the menu adds the entry, the filter row, the range row, and
+//! the divider above a destructive entry.
 //!
 //! The look lives in `assets/app.css`, keyed by the card's `data-popup` and
 //! `data-menu` attributes (design D10). A look sets only the popup and entry
@@ -38,8 +39,10 @@ use crate::window::components::popup::press::inside_press;
 use crate::window::components::popup::style::card_style;
 
 pub mod entry;
+pub mod range;
 
 use entry::{MenuEntry, MenuTone};
+pub use range::MenuRange;
 
 /// One menu's look: the card and entry values the stylesheet sets at the card's
 /// `data-menu` root.
@@ -148,6 +151,10 @@ pub struct MenuProps {
     /// The filter row a dropdown paints above its entries.
     #[props(default)]
     pub filter: Option<MenuFilter>,
+    /// The range row a row menu paints above its entries: a label, a slider,
+    /// and an editable value (design D6, D14).
+    #[props(default)]
+    pub range: Option<MenuRange>,
     /// The press on an entry: it carries the entry's own index where the frame
     /// names one, the paint order otherwise.
     #[props(default)]
@@ -231,6 +238,9 @@ pub fn Menu(props: MenuProps) -> Element {
             ..attrs,
             if let Some(filter) = props.filter.as_ref() {
                 { paint_filter(filter) }
+            }
+            if let Some(range) = props.range.as_ref() {
+                { range::paint_range(range) }
             }
             div {
                 "data-menu-list": "",
