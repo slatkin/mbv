@@ -1,6 +1,7 @@
 //! The Snapcast screen's row controls (`add-snapcast-service` tasks 7.5, 7.7):
 //! what one control press on one row sends, the stream pick a group row opens,
-//! and the row menu the window has open.
+//! the row menu the window has open, the Snapclients the user marked, and the
+//! row whose name the user edits.
 //!
 //! The rows ride LIST BASE, so a row painter builds its controls from the data
 //! the screen hands the level, and every control reports through the one press
@@ -9,6 +10,8 @@
 //! it. The row menu's commands take the same path: a move, a latency, a
 //! deletion, and a stream control each leave through [`press_snapcast_row`],
 //! and the latency's typed text maps to its milliseconds in a pure function.
+//! The rename's Enter and Esc take the same path too: the open draft's text is
+//! what Enter sends, and Esc sends nothing.
 
 use dioxus_native::prelude::*;
 
@@ -16,6 +19,7 @@ use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::GuiSnapcastCommand;
+use crate::window::list_states::RenameDraft;
 
 /// The latency range the row menu's slider covers, in milliseconds.
 pub(crate) const LATENCY_MIN_MS: i64 = 0;
@@ -99,6 +103,14 @@ pub(crate) struct SnapcastControls {
     /// The open latency value's text while the user drags or types it, `None`
     /// while the value field paints the Snapserver's value.
     pub(crate) latency_draft: Signal<Option<String>>,
+    /// The Snapclients the user marked, by their Snapserver ids in mark order:
+    /// a marked row paints the marked fill, and a move or a drag takes every
+    /// one of them. The mark key that writes it is task 7.8's.
+    pub(crate) marked: Signal<Vec<String>>,
+    /// The row whose name the user edits and the text typed so far, `None`
+    /// while no rename is open: the draft is the window's, as the pick and the
+    /// row menu are.
+    pub(crate) rename: Signal<Option<RenameDraft>>,
 }
 
 /// Run one control press on one row: the command the press sends.
@@ -107,13 +119,17 @@ pub(crate) fn press_snapcast_row(
     target: &SnapcastTarget,
     press: SnapcastPress<'_>,
 ) {
-    if let Some(command) = press_command(target, press) {
+    if let Some(command) = press_command(controls, target, press) {
         controls.command.call(command);
     }
 }
 
 /// The command one press sends, `None` for a control the row does not offer.
-fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<GuiSnapcastCommand> {
+fn press_command(
+    controls: &SnapcastControls,
+    target: &SnapcastTarget,
+    press: SnapcastPress<'_>,
+) -> Option<GuiSnapcastCommand> {
     match (target, press) {
         (SnapcastTarget::Group(group_id), SnapcastPress::Mute) => {
             Some(GuiSnapcastCommand::ToggleGroupMute {
@@ -146,11 +162,8 @@ fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<Gu
         }
         (SnapcastTarget::Client(id), SnapcastPress::MoveTo(target)) => {
             Some(GuiSnapcastCommand::MoveClients {
-                ids: vec![id.clone()],
-                target: match target {
-                    Some(group_id) => SnapcastMoveTarget::Group((*group_id).to_owned()),
-                    None => SnapcastMoveTarget::OwnGroup,
-                },
+                ids: move_ids(controls, id),
+                target: move_target(target),
             })
         }
         (SnapcastTarget::Client(id), SnapcastPress::Delete) => {
@@ -179,6 +192,26 @@ fn press_command(target: &SnapcastTarget, press: SnapcastPress<'_>) -> Option<Gu
             | SnapcastPress::MoveTo(_)
             | SnapcastPress::Delete,
         ) => None,
+    }
+}
+
+/// The Snapclients a move carries (spec `gui-snapcast-screen` *Snapclients move
+/// between groups*): every marked one while the moved row is marked, else the
+/// moved row alone.
+fn move_ids(controls: &SnapcastControls, id: &str) -> Vec<String> {
+    let marked = controls.marked.peek();
+    if marked.iter().any(|marked| marked == id) {
+        marked.clone()
+    } else {
+        vec![id.to_owned()]
+    }
+}
+
+/// The group a move names: one group, or a group of the Snapclient's own.
+fn move_target(target: Option<&str>) -> SnapcastMoveTarget {
+    match target {
+        Some(group_id) => SnapcastMoveTarget::Group(group_id.to_owned()),
+        None => SnapcastMoveTarget::OwnGroup,
     }
 }
 
@@ -217,6 +250,47 @@ pub(crate) fn commit_latency(
     };
     press_snapcast_row(controls, target, SnapcastPress::SetLatency(ms));
     true
+}
+
+/// Send the name the open rename draft holds, and close the draft: `false`
+/// while no draft is open or it names no name. The row's field's Enter runs
+/// this, and Esc runs [`cancel_rename`], which sends nothing.
+pub(crate) fn commit_rename(controls: &SnapcastControls, target: &SnapcastTarget) -> bool {
+    let draft = controls.rename.peek().clone();
+    cancel_rename(controls);
+    let Some(draft) = draft else {
+        return false;
+    };
+    let Some(command) = rename_command(target, draft.draft.trim()) else {
+        return false;
+    };
+    controls.command.call(command);
+    true
+}
+
+/// Close the open rename draft and send nothing: Esc runs this.
+pub(crate) fn cancel_rename(controls: &SnapcastControls) {
+    let mut rename = controls.rename;
+    rename.set(None);
+}
+
+/// The command a rename sends, `None` while the name is blank or the row keeps
+/// no name of its own.
+fn rename_command(target: &SnapcastTarget, name: &str) -> Option<GuiSnapcastCommand> {
+    if name.is_empty() {
+        return None;
+    }
+    match target {
+        SnapcastTarget::Group(group_id) => Some(GuiSnapcastCommand::RenameGroup {
+            group_id: group_id.clone(),
+            name: name.to_owned(),
+        }),
+        SnapcastTarget::Client(id) => Some(GuiSnapcastCommand::RenameClient {
+            id: id.clone(),
+            name: name.to_owned(),
+        }),
+        SnapcastTarget::Stream(_) => None,
+    }
 }
 
 /// The word a stream control's press and its accessible name use.

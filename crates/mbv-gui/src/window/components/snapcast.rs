@@ -7,8 +7,9 @@
 //! and while this machine's Snapclient is not connected it paints that fact
 //! above them. The window owns the pick (the level's list state), the open
 //! stream pick, the Offline section's open state, the row menus, and the rename
-//! draft (design D11 of the GUI client design); the core owns the data and the
-//! marks.
+//! draft (design D11 of the GUI client design); the core owns the data. The
+//! window's marks are the Snapclients the user marked, and its rename draft is
+//! the row whose name the user edits.
 //!
 //! The row menu, the inline rename, the marks, and the drag are task 7.7's.
 
@@ -21,7 +22,7 @@ mod tests;
 
 pub(crate) use controls::{
     LATENCY_MAX_MS, LATENCY_MIN_MS, RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget,
-    StreamPicker, commit_latency, latency_draft, latency_ms, latency_slider_ms, press_snapcast_row,
-    stream_control_label, volume_pct_at,
+    StreamPicker, cancel_rename, commit_latency, commit_rename, latency_draft, latency_ms,
+    latency_slider_ms, press_snapcast_row, stream_control_label, volume_pct_at,
 };
 pub use screen::SnapcastScreen;

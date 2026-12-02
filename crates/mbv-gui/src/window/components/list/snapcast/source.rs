@@ -10,8 +10,9 @@
 //! its rows paint no play state.
 //!
 //! The row facts are the window's own (design D11): the screen keeps its pick
-//! in the window's list map, so a row's one state is the selection fill. The
-//! marks and the drag are task 7.7's.
+//! in the window's list map, so a row's one state is the selection fill, and a
+//! marked Snapclient row paints the marked fill. The level turns on the base's
+//! drag (design D9), whose drop the view turns into the group move.
 
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ use crate::bridge::frame::snapcast::{
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
-use crate::window::components::list::{ListCaps, ListRow, ListSource, RowExtra};
+use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::snapcast::SnapcastControls;
 
 use super::paint::snapcast_row;
@@ -92,6 +93,9 @@ pub(super) struct SnapcastSource {
     offline_key: GuiRowKey,
     /// Whether the window opened the Offline section.
     offline_open: bool,
+    /// The Snapclients the user marked, by their Snapserver ids: a marked row
+    /// paints the marked fill.
+    marked: Vec<String>,
 }
 
 impl SnapcastSource {
@@ -105,6 +109,7 @@ impl SnapcastSource {
         selected: Option<GuiRowKey>,
         offline_key: GuiRowKey,
         offline_open: bool,
+        marked: Vec<String>,
     ) -> Self {
         Self {
             id,
@@ -113,6 +118,7 @@ impl SnapcastSource {
             selected,
             offline_key,
             offline_open,
+            marked,
         }
     }
 }
@@ -132,7 +138,7 @@ impl ListSource for SnapcastSource {
     }
 
     fn caps(&self) -> ListCaps {
-        ListCaps::new(&[])
+        ListCaps::new(&[ListCap::Reorder])
     }
 
     fn sink(&self) -> ListSink<GuiRowKey> {
@@ -140,9 +146,18 @@ impl ListSource for SnapcastSource {
     }
 
     fn row_state(&self, row: &ListRow<GuiRowKey, SnapcastCells>) -> RowState {
+        let marked = match &row.extra.data {
+            SnapcastRowData::Client { client, .. } => self.marked.contains(&client.id),
+            SnapcastRowData::Group(_)
+            | SnapcastRowData::Stream(_)
+            | SnapcastRowData::Heading
+            | SnapcastRowData::Offline { .. } => false,
+        };
         RowState {
             fill: if self.selected.as_ref() == Some(&row.key) {
                 RowFill::Selected
+            } else if marked {
+                RowFill::Marked
             } else {
                 RowFill::Rest
             },

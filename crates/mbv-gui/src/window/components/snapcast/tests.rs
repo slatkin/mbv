@@ -1,10 +1,11 @@
 //! Headless tests of the Snapcast screen's row presses (`add-snapcast-service`
 //! tasks 7.5, 7.7): the one press path a painted control calls sends the row's
 //! command, addressed by the row's Snapserver id. The row menu's move, latency,
-//! and delete presses take the same path, a typed latency sends its command,
-//! and a Snapclient row offers no stream press. The volume slider's pointer map
-//! is pure, so its range needs no layout. No test opens a window, types into a
-//! field, or waits.
+//! and delete presses take the same path, a typed latency sends its command, a
+//! move from a marked row takes every marked Snapclient, and a rename's Enter
+//! sends the typed name while its Esc sends nothing. A Snapclient row offers no
+//! stream press. The volume slider's pointer map is pure, so its range needs no
+//! layout. No test opens a window, types into a field, or waits.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,33 +16,44 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::controls::{
-    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, commit_latency,
-    latency_draft, latency_ms, latency_slider_ms, press_snapcast_row, volume_pct_at,
+    RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename,
+    commit_latency, commit_rename, latency_draft, latency_ms, latency_slider_ms,
+    press_snapcast_row, volume_pct_at,
 };
+use crate::bridge::frame::list::GuiRowKey;
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
+use crate::window::list_states::RenameDraft;
 use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 
 /// The built controls and the press they name, as the root hands them over.
 type Built = Rc<RefCell<Option<SnapcastControls>>>;
 
+/// The root's properties: the core's sender, the built controls, the marked
+/// Snapclients, and the open rename draft.
+type Props = (Sender<CoreInput>, Built, Vec<String>, Option<RenameDraft>);
+
 /// The root: it builds the controls in its own scope, where their callbacks
 /// find their owner, and hands them to the test.
-fn controls_root(props: (Sender<CoreInput>, Built)) -> Element {
-    let (sender, built) = props;
+fn controls_root(props: Props) -> Element {
+    let (sender, built, marked_ids, rename_draft) = props;
     let link = use_hook(move || CoreLink::new(sender));
     let command = use_callback(move |command: GuiSnapcastCommand| link.snapcast(command));
     let picker = use_signal(|| None::<StreamPicker>);
     let offline_open = use_signal(|| false);
     let row_menu = use_signal(|| None::<RowMenu>);
     let latency_draft = use_signal(|| None::<String>);
+    let marked = use_signal(|| marked_ids);
+    let rename = use_signal(|| rename_draft);
     built.borrow_mut().replace(SnapcastControls {
         command,
         picker,
         offline_open,
         row_menu,
         latency_draft,
+        marked,
+        rename,
     });
     rsx! {}
 }
@@ -57,10 +69,15 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::window(Vec::new(), None)
+    }
+
+    /// A fixture over a screen holding `marked` and the open `rename` draft.
+    fn window(marked: Vec<String>, rename: Option<RenameDraft>) -> Self {
         let (sender, receiver) = channel();
         let built: Built = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
-            VirtualDom::new_with_props(controls_root, (sender, Rc::clone(&built))),
+            VirtualDom::new_with_props(controls_root, (sender, Rc::clone(&built), marked, rename)),
             DocumentConfig::default(),
         );
         doc.initial_build();
@@ -81,6 +98,11 @@ impl Fixture {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The open rename draft, `None` while no rename is open.
+    fn rename(&self) -> Option<RenameDraft> {
+        self.controls.rename.peek().clone()
     }
 }
 
@@ -219,4 +241,73 @@ fn the_slider_paints_a_latency_inside_its_range(#[case] value: i64, #[case] pain
 #[case::past_the_left_edge(-8.0, 0)]
 fn the_slider_maps_a_pointer_offset_to_a_percent(#[case] x: f64, #[case] percent: i64) {
     assert_eq!(volume_pct_at(x, 140.0), percent);
+}
+
+/// Contract (spec `gui-snapcast-screen` *Snapclients move between groups*): a
+/// move from a marked row's menu takes every marked Snapclient.
+#[test]
+fn a_marked_move_sends_every_marked_snapclient() {
+    let mut fixture = Fixture::window(vec!["kitchen".to_owned(), "living".to_owned()], None);
+    let target = SnapcastTarget::Client("kitchen".to_owned());
+    press_snapcast_row(
+        &fixture.controls,
+        &target,
+        SnapcastPress::MoveTo(Some("office")),
+    );
+    assert_eq!(
+        fixture.commands(),
+        vec![GuiSnapcastCommand::MoveClients {
+            ids: vec!["kitchen".to_owned(), "living".to_owned()],
+            target: SnapcastMoveTarget::Group("office".to_owned()),
+        }]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
+/// place*): Enter sends the name the draft holds for the row it names, and
+/// closes the draft.
+#[rstest]
+#[case::client(
+    SnapcastTarget::Client("kitchen".to_owned()),
+    "client:kitchen",
+    GuiSnapcastCommand::RenameClient {
+        id: "kitchen".to_owned(),
+        name: "Kitchen Shelf".to_owned()
+    }
+)]
+#[case::group(
+    SnapcastTarget::Group("downstairs".to_owned()),
+    "group:downstairs",
+    GuiSnapcastCommand::RenameGroup {
+        group_id: "downstairs".to_owned(),
+        name: "Kitchen Shelf".to_owned()
+    }
+)]
+fn a_rename_enter_sends_the_typed_name(
+    #[case] target: SnapcastTarget,
+    #[case] key: &str,
+    #[case] expected: GuiSnapcastCommand,
+) {
+    let draft = RenameDraft {
+        key: GuiRowKey::new(key),
+        draft: "Kitchen Shelf".to_owned(),
+    };
+    let mut fixture = Fixture::window(Vec::new(), Some(draft));
+    assert!(commit_rename(&fixture.controls, &target));
+    assert_eq!(fixture.commands(), vec![expected]);
+    assert_eq!(fixture.rename(), None);
+}
+
+/// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
+/// place*): Esc cancels the rename and sends nothing.
+#[test]
+fn a_rename_escape_sends_nothing() {
+    let draft = RenameDraft {
+        key: GuiRowKey::new("client:kitchen"),
+        draft: "Kitchen Shelf".to_owned(),
+    };
+    let mut fixture = Fixture::window(Vec::new(), Some(draft));
+    cancel_rename(&fixture.controls);
+    assert_eq!(fixture.commands(), Vec::new());
+    assert_eq!(fixture.rename(), None);
 }

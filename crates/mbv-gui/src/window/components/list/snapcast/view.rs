@@ -13,6 +13,10 @@
 //! control records the group and the press's point, and the view paints the
 //! Snapserver's streams at that point, each with its status. A press outside
 //! the pick closes it.
+//!
+//! The screen's two gestures (task 7.7) resolve against the frame here: a
+//! double-click on a group row or a Snapclient row opens that row's rename
+//! draft, and the base's drag drop becomes the move its anchor names.
 
 use std::sync::Arc;
 
@@ -37,6 +41,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
 
+use super::acts::{drag_move, rename_start};
 use super::heights::snapcast_heights;
 use super::menu::{menu_row_keys, row_menu};
 use super::rows::snapcast_rows;
@@ -82,6 +87,10 @@ pub(crate) fn SnapcastView(
     let select_id = id.clone();
     let mut open_row_menu = row_menu_open;
     let mut clear_draft = controls.latency_draft;
+    let mut open_rename = controls.rename;
+    let act_frame = (*frame).clone();
+    let act_marked = controls.marked;
+    let act_controls = controls.clone();
     let on_intent = use_callback(move |intent: GuiListIntent| match intent.act {
         GuiListAct::Press(key) if key == press_key => {
             let next = !*offline_open.peek();
@@ -89,6 +98,17 @@ pub(crate) fn SnapcastView(
         }
         GuiListAct::Press(key) => {
             select_states.select(&select_id, Some(key));
+        }
+        GuiListAct::Activate(key) => {
+            if let Some(draft) = rename_start(&act_frame, &key) {
+                open_rename.set(Some(draft));
+            }
+        }
+        GuiListAct::Reorder(dragged, anchor) => {
+            let marked = act_marked.peek().clone();
+            if let Some(command) = drag_move(&act_frame, &dragged, &anchor, &marked) {
+                act_controls.command.call(command);
+            }
         }
         GuiListAct::Menu(key) => {
             if !menu_keys.contains(&key) {
@@ -109,11 +129,9 @@ pub(crate) fn SnapcastView(
             clear_draft.set(None);
         }
         GuiListAct::Toggle(key, open) if key == press_key => offline_open.set(open),
-        GuiListAct::Activate(_)
-        | GuiListAct::Toggle(..)
+        GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::RowAction(..)
-        | GuiListAct::Reorder(..)
         | GuiListAct::Choose(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
@@ -121,8 +139,10 @@ pub(crate) fn SnapcastView(
     });
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));
 
-    // The painted rows and the source over them (design D6, D11).
+    // The painted rows and the source over them (design D6, D11). The marks
+    // are read here, so the rows repaint when the set changes.
     let offline_open_now = *offline_open.peek();
+    let marked = controls.marked.read().clone();
     let built: Vec<ListRow<GuiRowKey, SnapcastCells>> =
         snapcast_rows(&frame, &controls, now_secs());
     let cached = ListRows::new(built, heights, None);
@@ -134,6 +154,7 @@ pub(crate) fn SnapcastView(
         state.selected.clone(),
         offline_key,
         offline_open_now,
+        marked,
     );
 
     // The two DOM reports (design D11): the measured viewport and the native

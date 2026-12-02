@@ -26,14 +26,17 @@ use crate::bridge::frame::snapcast::{
 };
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
-use crate::window::components::list::row::LevelRow;
+use crate::window::components::list::row::{LevelRow, RowFill};
 use crate::window::components::snapcast::{
-    SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
-    stream_control_label, volume_pct_at,
+    SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
+    press_snapcast_row, stream_control_label, volume_pct_at,
 };
 use crate::window::input::f32_from_f64;
+use crate::window::list_states::RenameDraft;
 
 use super::source::{SnapcastCells, SnapcastRowData};
 
@@ -66,8 +69,12 @@ pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
 
 /// A named row's text: one line, cut with an ellipsis when the column is
 /// narrow. The name is the row's press and double-click target, so a press on
-/// it picks the row.
+/// it picks the row, and a double-click starts its rename. While the rename
+/// draft names the row, the name cell is FIELD BASE's input instead.
 fn name_cell(paint: &LevelRow<'_, SnapcastCells>, name: &str, style: &str) -> Element {
+    if let Some(draft) = open_rename(paint) {
+        return rename_field(paint, name, &draft);
+    }
     let press = paint.handlers.press;
     let double = paint.handlers.double;
     rsx! {
@@ -80,6 +87,63 @@ fn name_cell(paint: &LevelRow<'_, SnapcastCells>, name: &str, style: &str) -> El
             ondoubleclick: move |_| double.call(()),
             "data-snapcast-name": "{name}",
             "{name}"
+        }
+    }
+}
+
+/// The rename draft that names this row, `None` while the row's name is not
+/// being edited.
+fn open_rename(paint: &LevelRow<'_, SnapcastCells>) -> Option<RenameDraft> {
+    paint
+        .row
+        .extra
+        .controls
+        .rename
+        .read()
+        .clone()
+        .filter(|draft| draft.key == paint.row.key)
+}
+
+/// The row's name while the user edits it: the field the row's name cell paints
+/// in place of the name. Enter sends the typed name and Esc cancels it with no
+/// request.
+fn rename_field(paint: &LevelRow<'_, SnapcastCells>, name: &str, draft: &RenameDraft) -> Element {
+    let controls = &paint.row.extra.controls;
+    let target = match &paint.row.extra.data {
+        SnapcastRowData::Group(group) => SnapcastTarget::Group(group.id.clone()),
+        SnapcastRowData::Client { client, .. } => SnapcastTarget::Client(client.id.clone()),
+        SnapcastRowData::Stream(_) | SnapcastRowData::Heading | SnapcastRowData::Offline { .. } => {
+            return rsx! {};
+        }
+    };
+    let key = paint.row.key.clone();
+    let mut input_draft = controls.rename;
+    let on_input = Callback::new(move |text: String| {
+        input_draft.set(Some(RenameDraft {
+            key: key.clone(),
+            draft: text,
+        }));
+    });
+    let commit_controls = controls.clone();
+    let on_commit = Callback::new(move |()| {
+        commit_rename(&commit_controls, &target);
+    });
+    let cancel_controls = controls.clone();
+    let on_cancel = Callback::new(move |()| cancel_rename(&cancel_controls));
+    rsx! {
+        div {
+            class: "flex min-w-0",
+            style: "flex: 1; --field-flex: 1 1 auto; --field-min-width: 0;",
+            "data-snapcast-rename": "{draft.draft}",
+            Field {
+                value: draft.draft.clone(),
+                look: FieldLook::Search,
+                aria_label: format!("Rename {name}"),
+                open: Some(true),
+                on_input,
+                on_commit: Some(on_commit),
+                on_cancel: Some(on_cancel),
+            }
         }
     }
 }
@@ -179,11 +243,15 @@ fn client_row(
     let controls = &paint.row.extra.controls;
     let target = SnapcastTarget::Client(client.id.clone());
     let volume = client.volume_percent;
+    let marked = paint.state.fill == RowFill::Marked;
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
             style: "{fill}",
             ..attrs,
+            if marked {
+                {marked_square()}
+            }
             {name_cell(paint, &client.name, "font-size: 13px; color: var(--canvas-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
             if client.this_machine {
                 {this_machine_mark()}
@@ -218,6 +286,18 @@ fn this_machine_mark() -> Element {
             style: "font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--canvas-accent); color: var(--canvas-accent);",
             "data-snapcast-this-machine": "",
             "This machine"
+        }
+    }
+}
+
+/// A marked Snapclient row's mark: the mockup's small square before the row's
+/// name.
+fn marked_square() -> Element {
+    rsx! {
+        span {
+            class: "flex-none",
+            style: "width: 10px; height: 10px; border-radius: 2px; background: var(--canvas-accent);",
+            "data-snapcast-marked": "",
         }
     }
 }

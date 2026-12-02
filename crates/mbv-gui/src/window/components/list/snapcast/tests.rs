@@ -10,8 +10,11 @@
 //! controls its properties allow. The row data and the level's painter are
 //! data, so the test reads the painted document and presses nothing: the
 //! controls' commands are the screen's own tests
-//! (`components/snapcast/tests.rs`). No test opens a window, types into a
-//! field, or waits.
+//! (`components/snapcast/tests.rs`). The two gestures the level resolves without
+//! a document are `tests/acts.rs`. No test opens a window, types into a field,
+//! or waits.
+
+mod acts;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -37,7 +40,7 @@ use crate::window::components::list::viewport::RowLayout;
 use crate::window::components::list::{ListRow, SnapcastView};
 use crate::window::components::snapcast::last_seen::{now_secs, relative_age_label};
 use crate::window::components::snapcast::{RowMenu, SnapcastControls, StreamPicker};
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::poll_until_idle;
 use mbv_client_core::StreamControlCommand;
@@ -49,19 +52,22 @@ use super::view::snapcast_list_id;
 type BuiltStates = Rc<RefCell<Option<ListStates>>>;
 
 /// The properties the root is built with: the frame, the state hook, whether
-/// the Offline section starts open, the open row menu, and its latency draft.
+/// the Offline section starts open, the open row menu, its latency draft, the
+/// marked Snapclients, and the open rename draft.
 type Props = (
     GuiSnapcastFrame,
     BuiltStates,
     bool,
     Option<RowMenu>,
     Option<String>,
+    Vec<String>,
+    Option<RenameDraft>,
 );
 
 /// The root: the contexts the level reads, and the level over the fixture
 /// frame.
 fn screen(props: Props) -> Element {
-    let (frame, built, open_offline, row_menu, draft) = props;
+    let (frame, built, open_offline, row_menu, draft, marked_ids, rename_draft) = props;
     let states = use_hook(ListStates::new);
     built.borrow_mut().replace(states.clone());
     provide_context(states);
@@ -77,6 +83,8 @@ fn screen(props: Props) -> Element {
     let offline_open = use_signal(|| open_offline);
     let row_menu = use_signal(|| row_menu);
     let latency_draft = use_signal(|| draft);
+    let marked = use_signal(|| marked_ids);
+    let rename = use_signal(|| rename_draft);
     let command = use_callback(|_: GuiSnapcastCommand| {});
     let controls = SnapcastControls {
         command,
@@ -84,6 +92,8 @@ fn screen(props: Props) -> Element {
         offline_open,
         row_menu,
         latency_draft,
+        marked,
+        rename,
     };
     let frame = use_hook(|| SectionRef::new(frame));
     rsx! {
@@ -100,7 +110,7 @@ fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
 
 /// Build the screen over `frame` with the Offline section's given open state.
 fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
-    built_full(frame, open_offline, None, None)
+    built_full(frame, open_offline, None, None, Vec::new(), None)
 }
 
 /// Build the screen over `frame` with the row menu's row open and its latency
@@ -115,7 +125,19 @@ fn built_with_menu(frame: GuiSnapcastFrame, key: &str, draft: Option<&str>) -> D
             y: 80.0,
         }),
         draft.map(str::to_owned),
+        Vec::new(),
+        None,
     )
+}
+
+/// Build the screen over `frame` with `marked` marked and the `rename` draft
+/// open.
+fn built_marked(
+    frame: GuiSnapcastFrame,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
+) -> DioxusDocument {
+    built_full(frame, false, None, None, marked, rename)
 }
 
 /// Build the screen over `frame` with every window fact the level reads.
@@ -124,12 +146,22 @@ fn built_full(
     open_offline: bool,
     row_menu: Option<RowMenu>,
     draft: Option<String>,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
 ) -> DioxusDocument {
     let built: BuiltStates = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             screen,
-            (frame, Rc::clone(&built), open_offline, row_menu, draft),
+            (
+                frame,
+                Rc::clone(&built),
+                open_offline,
+                row_menu,
+                draft,
+                marked,
+                rename,
+            ),
         ),
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Dark)),
@@ -673,4 +705,40 @@ fn a_row_without_a_menu_paints_none() {
     assert!(!presents(&doc, "[data-menu]"));
     let doc = built_with_menu(frame(), "group:downstairs", None);
     assert!(!presents(&doc, "[data-menu]"));
+}
+
+/// Contract (task 7.7): a marked Snapclient row paints its mark, and a row the
+/// window did not mark paints none.
+#[test]
+fn a_marked_row_paints_its_mark() {
+    let doc = built_marked(
+        frame(),
+        vec!["kitchen".to_owned(), "living".to_owned()],
+        None,
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-marked").len(),
+        2,
+        "the marked rows did not paint their mark"
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
+/// place*): the renamed row's name cell paints the rename draft's text instead
+/// of its name.
+#[test]
+fn a_renamed_row_paints_the_draft_in_place() {
+    let draft = RenameDraft {
+        key: GuiRowKey::new("client:kitchen"),
+        draft: "Kitchen Shelf".to_owned(),
+    };
+    let doc = built_marked(frame(), Vec::new(), Some(draft));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-rename"),
+        vec!["Kitchen Shelf"]
+    );
+    assert!(
+        !attribute_values(&doc, "data-snapcast-name").contains(&"Kitchen".to_owned()),
+        "the renamed row painted its old name too"
+    );
 }
