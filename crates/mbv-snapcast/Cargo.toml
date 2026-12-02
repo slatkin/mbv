@@ -1,0 +1,21 @@
+[package]
+name = "mbv-snapcast"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Snapserver JSON-RPC protocol types and inbound frame parser for mbv."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+mbv-net = { path = "../mbv-net" }
+tungstenite = { workspace = true, features = ["handshake"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tracing.workspace = true

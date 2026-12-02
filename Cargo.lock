@@ -3633,6 +3633,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mbv-snapcast"
+version = "0.30.1"
+dependencies = [
+ "mbv-net",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tungstenite",
+]
+
+[[package]]
 name = "mbv-surfaces"
 version = "0.30.1"
 dependencies = [

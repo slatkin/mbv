@@ -1,0 +1,38 @@
+//! The Snapcast error type: every failure the Snapserver transport can report.
+
+use std::fmt;
+
+/// Everything that can go wrong between mbv and a Snapserver: the connection,
+/// the handshake, the negotiated RPC version, a protocol-level error object,
+/// or a frame that is not valid Snapserver JSON-RPC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SnapcastError {
+    /// The connection to the Snapserver could not be established.
+    ConnectFailed,
+    /// The WebSocket handshake with the Snapserver did not complete.
+    HandshakeFailed,
+    /// The Snapserver reports an RPC version this build does not speak.
+    UnsupportedRpcVersion,
+    /// The Snapserver returned a JSON-RPC error object.
+    ProtocolError { code: i64, message: String },
+    /// A WebSocket text frame was not valid Snapserver JSON-RPC.
+    MalformedFrame { detail: String },
+}
+
+impl fmt::Display for SnapcastError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ConnectFailed => write!(f, "could not connect to the Snapserver"),
+            Self::HandshakeFailed => write!(f, "the Snapserver WebSocket handshake failed"),
+            Self::UnsupportedRpcVersion => {
+                write!(f, "the Snapserver RPC version is not supported")
+            }
+            Self::ProtocolError { code, message } => {
+                write!(f, "Snapserver protocol error {code}: {message}")
+            }
+            Self::MalformedFrame { detail } => write!(f, "malformed Snapserver frame: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for SnapcastError {}
