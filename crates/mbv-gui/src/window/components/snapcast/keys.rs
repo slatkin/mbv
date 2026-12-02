@@ -47,15 +47,10 @@ use super::controls::{
 enum Picked<'a> {
     /// One group row.
     Group(&'a GuiSnapcastGroupFrame),
-    /// One Snapclient row, under its group or in the Offline section.
-    Client {
-        client: &'a GuiSnapcastClientFrame,
-        offline: bool,
-    },
+    /// One Snapclient row, under its group.
+    Client(&'a GuiSnapcastClientFrame),
     /// One stream row.
     Stream,
-    /// The Offline section's header.
-    OfflineHeader,
 }
 
 /// Route one key over the Snapcast screen (design D8). `None` while the screen
@@ -124,20 +119,19 @@ pub(crate) fn route_snapcast_key(
     }
     let id = snapcast_list_id();
     let picked = lists.state(&id).selected;
-    let offline_open = *controls.offline_open.peek();
     if let Some(step) = list_pick_move(key) {
-        let keys = pick_keys(frame, offline_open);
+        let keys = pick_keys(frame);
         return move_pick(lists, &id, &keys, picked.as_ref(), step).then_some(KeyOutcome::Handled);
     }
     let picked_key = picked?;
-    let row = picked_row(frame, &picked_key, offline_open)?;
+    let row = picked_row(frame, &picked_key)?;
     let acted = match key.key.as_str() {
         "m" => mute_picked(controls, &row),
         "s" => stream_picked(frame, controls, &row),
         "F2" => start_rename(frame, controls, &picked_key),
         // The row-local multi-select key the Library list's rows take.
         " " => mark_picked(controls, &row),
-        "Enter" => enter_picked(frame, controls, &row, &picked_key),
+        "Enter" => enter_picked(frame, controls, &picked_key),
         _ => false,
     };
     acted.then_some(KeyOutcome::Handled)
@@ -160,29 +154,19 @@ fn list_pick_move(key: &DomKey) -> Option<isize> {
 }
 
 /// The rows the pick covers, in paint order (spec *The pick covers group rows,
-/// Snapclient rows, stream rows, offline Snapclient rows, and the Offline
-/// section's header*): each group over its connected Snapclients, the streams,
-/// then the Offline section's header and, while the window opened it, its
-/// disconnected Snapclients.
-fn pick_keys(frame: &GuiSnapcastFrame, offline_open: bool) -> Vec<GuiRowKey> {
+/// Snapclient rows, and stream rows*): each group over its connected
+/// Snapclients, then the streams.
+fn pick_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
     let mut keys = Vec::new();
     for group in &frame.groups {
-        keys.push(group.key.clone());
+        // A group of one Snapclient paints no head, so the pick never lands on
+        // one (user requirement 2026-12-02).
+        if group.clients.len() > 1 {
+            keys.push(group.key.clone());
+        }
         keys.extend(group.clients.iter().map(|client| client.key.clone()));
     }
     keys.extend(frame.streams.iter().map(|stream| stream.key.clone()));
-    if frame.offline.count > 0 {
-        keys.push(frame.offline.key.clone());
-        if offline_open {
-            keys.extend(
-                frame
-                    .offline
-                    .clients
-                    .iter()
-                    .map(|client| client.key.clone()),
-            );
-        }
-    }
     keys
 }
 
@@ -213,55 +197,30 @@ fn move_pick(
 }
 
 /// The picked row, resolved against the frame: `None` for a key no painted row
-/// carries, and for an offline Snapclient row while the Offline section is
-/// closed.
-fn picked_row<'a>(
-    frame: &'a GuiSnapcastFrame,
-    key: &GuiRowKey,
-    offline_open: bool,
-) -> Option<Picked<'a>> {
+/// carries.
+fn picked_row<'a>(frame: &'a GuiSnapcastFrame, key: &GuiRowKey) -> Option<Picked<'a>> {
     if let Some(group) = frame.groups.iter().find(|group| &group.key == key) {
         return Some(Picked::Group(group));
     }
     for group in &frame.groups {
         if let Some(client) = group.clients.iter().find(|client| &client.key == key) {
-            return Some(Picked::Client {
-                client,
-                offline: false,
-            });
+            return Some(Picked::Client(client));
         }
     }
-    if frame.streams.iter().any(|stream| &stream.key == key) {
-        return Some(Picked::Stream);
-    }
-    if frame.offline.count > 0 && &frame.offline.key == key {
-        return Some(Picked::OfflineHeader);
-    }
-    if !offline_open {
-        return None;
-    }
     frame
-        .offline
-        .clients
+        .streams
         .iter()
-        .find(|client| &client.key == key)
-        .map(|client| Picked::Client {
-            client,
-            offline: true,
-        })
+        .any(|stream| &stream.key == key)
+        .then_some(Picked::Stream)
 }
 
-/// `m`: flip the picked group's or connected Snapclient's mute. An offline
-/// Snapclient has no mute of its own while it is disconnected, so the key
-/// sends nothing there.
+/// `m`: flip the picked group's or connected Snapclient's mute. Other rows
+/// have no mute of their own.
 fn mute_picked(controls: &SnapcastControls, row: &Picked<'_>) -> bool {
     let target = match row {
         Picked::Group(group) => SnapcastTarget::Group(group.id.clone()),
-        Picked::Client {
-            client,
-            offline: false,
-        } => SnapcastTarget::Client(client.id.clone()),
-        Picked::Client { offline: true, .. } | Picked::Stream | Picked::OfflineHeader => {
+        Picked::Client(client) => SnapcastTarget::Client(client.id.clone()),
+        Picked::Stream => {
             return false;
         }
     };
@@ -365,8 +324,7 @@ fn close_stream_picker(controls: &SnapcastControls) {
 }
 
 /// `F2`: open the picked group's or Snapclient's inline rename draft. A stream
-/// row and the Offline header keep no name of their own, so the key sends
-/// nothing there.
+/// row keeps no name of its own, so the key sends nothing there.
 fn start_rename(frame: &GuiSnapcastFrame, controls: &SnapcastControls, key: &GuiRowKey) -> bool {
     let Some(draft) = rename_start(frame, key) else {
         return false;
@@ -391,10 +349,10 @@ fn commit_open_rename(frame: &GuiSnapcastFrame, controls: &SnapcastControls) {
 
 /// The target a rename draft names: its group or Snapclient row.
 fn rename_target(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<SnapcastTarget> {
-    match picked_row(frame, key, true)? {
+    match picked_row(frame, key)? {
         Picked::Group(group) => Some(SnapcastTarget::Group(group.id.clone())),
-        Picked::Client { client, .. } => Some(SnapcastTarget::Client(client.id.clone())),
-        Picked::Stream | Picked::OfflineHeader => None,
+        Picked::Client(client) => Some(SnapcastTarget::Client(client.id.clone())),
+        Picked::Stream => None,
     }
 }
 
@@ -402,7 +360,7 @@ fn rename_target(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<SnapcastTa
 /// it while it is marked. The set is the window's (`SnapcastControls::marked`),
 /// in mark order, so a move or a drag takes every marked Snapclient.
 fn mark_picked(controls: &SnapcastControls, row: &Picked<'_>) -> bool {
-    let Picked::Client { client, .. } = row else {
+    let Picked::Client(client) = row else {
         return false;
     };
     let mut marked = controls.marked;
@@ -417,21 +375,9 @@ fn mark_picked(controls: &SnapcastControls, row: &Picked<'_>) -> bool {
     true
 }
 
-/// Enter: open the picked row's menu, or open or close the Offline section over
-/// its header. A group row carries no menu (its stream and mute have their own
-/// controls), so Enter over one sends nothing.
-fn enter_picked(
-    frame: &GuiSnapcastFrame,
-    controls: &SnapcastControls,
-    row: &Picked<'_>,
-    key: &GuiRowKey,
-) -> bool {
-    if matches!(row, Picked::OfflineHeader) {
-        let mut open = controls.offline_open;
-        let next = !*open.peek();
-        open.set(next);
-        return true;
-    }
+/// Enter: open the picked row's menu. A group row carries no menu (its stream
+/// and mute have their own controls), so Enter over one sends nothing.
+fn enter_picked(frame: &GuiSnapcastFrame, controls: &SnapcastControls, key: &GuiRowKey) -> bool {
     if !menu_row_keys(frame).contains(key) {
         return false;
     }

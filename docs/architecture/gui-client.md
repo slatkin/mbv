@@ -1756,52 +1756,53 @@ album (design D13).
 The Snapcast screen is its own main-UI screen beside the Playlists screen: it
 takes the Library panel's slot under the top bar, with the Queue to its right,
 and the two never show together. It paints the Snapcast Service's state and —
-while the Service is Ready — the groups with their Snapclient rows, the
-streams with their metadata and play controls, and the Offline section of
-disconnected Snapclients. The top bar's Snapcast route toggles it, and that
-control is current while the screen shows. Its rows address Snapserver ids — a
-group id, a Snapclient id, a stream id — never a row position, so a press,
-rename, or delete built from a stale frame names the row that frame painted or
-nothing.
+while the Service is Ready — the Snapclient rows, the streams with their
+metadata and play controls, and a group head only over a group of more than one
+client (a lone Snapclient is just its own row). A disconnected Snapclient
+paints no row and no section: the screen lists what plays. The top bar's
+Snapcast route toggles it, and that control is current while the screen shows.
+Its rows address Snapserver ids — a group id, a Snapclient id, a stream id —
+never a row position, so a press, rename, or move built from a stale frame names
+the row that frame painted or nothing. The screen narrows with its pane: the
+volume track takes the room the row leaves, the header drops its address and
+the toggle's label, and each row drops its latency.
 
 The Client core owns whether the screen is open (`GuiCore::gui_snapcast`,
 `src/gui_core/gui_snapcast.rs`) and sends the `snapcast` section
 (`GuiSnapcastFrame`): the state and its label, the host the Connecting and
 Unavailable states show, the groups with their connected Snapclients, the
-streams, the Offline section's count and rows, and this machine's Snapclient.
-Each group row carries its key, its id, its name, its stream, its mute state,
-and its volume; each Snapclient row its key, its id, its group, its name, its
-volume, its mute, its latency, its this-machine flag, and its last-seen time;
-each stream row its key, its id, its status, the metadata's title, artist,
-album, and art URL, and the play controls it allows. The section is absent
-while the screen is closed, so the window mounts the screen only for a `Some`
-value, and the window owns the pick, the row menus, the rename draft, and the
-Offline section's open state.
+streams, and this machine's Snapclient. Each group row carries its key, its id,
+its name, its stream, its mute state, and its volume; each Snapclient row its
+key, its id, its group, its name, its volume, its mute, its latency, and its
+this-machine flag; each stream row its key, its id, its status, the metadata's
+title, artist, album, and art URL, and the play controls it allows. The section
+is absent while the screen is closed, so the window mounts the screen only for
+a `Some` value, and the window owns the pick, the row menus, and the rename
+draft.
 
-Its `snapcast` command carries `toggle`, `close`, `setClientVolume` (`id`,
-`percent`), `toggleClientMute` (`id`), `setGroupVolume` (`group_id`,
-`percent`), `toggleGroupMute` (`group_id`), `setGroupStream` (`group_id`,
-`stream_id`), `renameClient` (`id`, `name`), `renameGroup` (`group_id`,
-`name`), `setLatency` (`id`, `ms`), `moveClients` (`ids`, and the target group
-or each client's own group), `deleteClient` (`id`), `streamControl`
-(`stream_id` and the control), and `openSetup`. A `deleteClient` raises the
-confirmation modal before the server sees anything, and an offline Snapclient
-is the only one it asks about; `openSetup` opens the Settings screen at
-Services for the Not-configured state.
+Its `snapcast` command carries `toggle`, `close`, `playHere` (`on`),
+`setClientVolume` (`id`, `percent`), `toggleClientMute` (`id`),
+`setGroupVolume` (`group_id`, `percent`), `toggleGroupMute` (`group_id`),
+`setGroupStream` (`group_id`, `stream_id`), `renameClient` (`id`, `name`),
+`renameGroup` (`group_id`, `name`), `setLatency` (`id`, `ms`), `moveClients`
+(`ids`, and the target group or each client's own group), `streamControl`
+(`stream_id` and the control), and `openSetup`. `playHere` saves the local
+Snapclient's setting through the one App intent, so the header's Connect to
+Snapcast toggle and the Services card agree; `openSetup` opens the Settings
+screen at Services for the Not-configured state.
 
 The screen's keys are window-local and not rebindable
 (`src/window/components/snapcast/keys.rs`, routed by
 `src/window/screen_gate.rs` before the Library steps and the core). One pick
-covers the group rows, their Snapclients, the streams, the Offline section's
-header, and — once the window opens it — its disconnected Snapclients: Up and
-Down move the pick, `m` toggles the picked group's or Snapclient's mute, `s`
-moves the picked group to the next stream, `F2` starts an inline rename, Space
-marks or unmarks a Snapclient, and Enter opens the picked row's menu, opens or
-closes the Offline section over its header, or runs the setup action while
-Snapcast is Not configured. Esc closes the open row menu or cancels the
-rename, and Tab stays the DOM's, so the volume and latency sliders are
-reachable as native range controls. Every one of those presses goes through
-the path the painted controls use, so a key and a pointer send one command.
+covers a group head only where it paints, its Snapclients, and the streams: Up
+and Down move the pick, `m` toggles the picked group's or Snapclient's mute,
+`s` moves the picked group to the next stream, `F2` starts an inline rename,
+Space marks or unmarks a Snapclient, and Enter opens the picked row's menu or
+runs the setup action while Snapcast is Not configured. Esc closes the open row
+menu or cancels the rename, and Tab stays the DOM's, so the volume and latency
+sliders are reachable as native range controls. Every one of those presses goes
+through the path the painted controls use, so a key and a pointer send one
+command.
 
 ## The Settings screen
 

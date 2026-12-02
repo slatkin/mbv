@@ -20,7 +20,7 @@ use dioxus_native::prelude::Element;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowCellsFrame, GuiRowKey};
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
@@ -49,17 +49,19 @@ pub(super) enum SnapcastRowData {
         /// green while it does and dim while it does not.
         stream_playing: bool,
     },
-    /// One Snapclient's row, under its group or in the Offline section. The
-    /// row is offline by its section, not by whether the server reported a
-    /// last-seen time: an offline row shows the label its section computes,
-    /// and a connected one shows none.
+    /// One Snapclient's row, under its group's head or alone.
     Client {
         client: GuiSnapcastClientFrame,
-        offline: bool,
-        last_seen: Option<String>,
-        /// The place the row takes in its group's card, `None` in the Offline
-        /// section, whose rows paint outside a card.
+        /// The place the row takes in its group's card.
         place: Option<CardPlace>,
+        /// The group whose stream the row chooses, on a lone Snapclient's row:
+        /// a group of one client paints no head of its own (user requirement
+        /// 2026-12-02: the screen lists Snapclients, not invented groups), so
+        /// its row carries the group's stream choice. `None` under a painted
+        /// head.
+        group: Option<GuiSnapcastGroupFrame>,
+        /// Whether that group's stream plays: the stream control's dot.
+        stream_playing: bool,
     },
     /// One stream's row, in the card the stream rows share.
     Stream {
@@ -72,11 +74,6 @@ pub(super) enum SnapcastRowData {
     /// The 14 px gap between two cards, and under a section label: the base's
     /// own spacer row, which paints no cell and takes no press.
     Gap,
-    /// The Offline section's header, with the count it shows.
-    Offline {
-        offline: GuiSnapcastOfflineFrame,
-        open: bool,
-    },
 }
 
 /// The level's own cells (design D2): the typed frame row and the screen's row
@@ -114,11 +111,6 @@ pub(super) struct SnapcastSource {
     sink: ListSink<GuiRowKey>,
     /// The row the window picked, `None` while it picked none.
     selected: Option<GuiRowKey>,
-    /// The Offline section's header key: the one row the base paints as an
-    /// open parent.
-    offline_key: GuiRowKey,
-    /// Whether the window opened the Offline section.
-    offline_open: bool,
     /// The Snapclients the user marked, by their Snapserver ids: a marked row
     /// paints the marked fill.
     marked: Vec<String>,
@@ -126,15 +118,13 @@ pub(super) struct SnapcastSource {
 
 impl SnapcastSource {
     /// The source of one screen: its list identity, its rows, its sink, the
-    /// row the window picked, and the Offline section's open state.
+    /// row the window picked, and the marked Snapclients.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
         rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]>,
         sink: ListSink<GuiRowKey>,
         selected: Option<GuiRowKey>,
-        offline_key: GuiRowKey,
-        offline_open: bool,
         marked: Vec<String>,
     ) -> Self {
         Self {
@@ -142,8 +132,6 @@ impl SnapcastSource {
             rows,
             sink,
             selected,
-            offline_key,
-            offline_open,
             marked,
         }
     }
@@ -177,8 +165,7 @@ impl ListSource for SnapcastSource {
             SnapcastRowData::Group { .. }
             | SnapcastRowData::Stream { .. }
             | SnapcastRowData::Heading
-            | SnapcastRowData::Gap
-            | SnapcastRowData::Offline { .. } => false,
+            | SnapcastRowData::Gap => false,
         };
         RowState {
             fill: if self.selected.as_ref() == Some(&row.key) {
@@ -189,7 +176,7 @@ impl ListSource for SnapcastSource {
                 RowFill::Rest
             },
             cursor: false,
-            open: (row.key == self.offline_key).then_some(self.offline_open),
+            open: None,
         }
     }
 

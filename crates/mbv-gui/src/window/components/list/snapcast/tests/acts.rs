@@ -10,21 +10,20 @@ use crate::bridge::intent::GuiRowAnchor;
 use crate::gui_core::GuiSnapcastCommand;
 use mbv_client_core::SnapcastMoveTarget;
 
-use super::offline_frame;
+use super::frame;
 use crate::window::components::list::snapcast::acts::{drag_move, rename_start};
 
 /// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
-/// place*): a double-click opens the rename of a group row or a Snapclient row,
-/// connected or offline, with the name the row shows, and opens none on a row
-/// that keeps no name of its own.
+/// place*): a double-click opens the rename of a group row or a Snapclient row
+/// with the name the row shows, and opens none on a row that keeps no name of
+/// its own.
 #[rstest]
 #[case::group("group:office", Some("Office"))]
 #[case::client("client:kitchen", Some("Kitchen"))]
-#[case::offline_client("client:garage", Some("Garage"))]
 #[case::stream("stream:default", None)]
 #[case::heading("snapcast-streams-heading", None)]
 fn a_double_click_opens_the_rows_rename(#[case] key: &str, #[case] name: Option<&str>) {
-    let frame = offline_frame();
+    let frame = frame();
     let draft = rename_start(&frame, &GuiRowKey::new(key));
     assert_eq!(draft.map(|draft| draft.draft), name.map(str::to_owned));
 }
@@ -78,11 +77,14 @@ fn a_double_click_opens_the_rows_rename(#[case] key: &str, #[case] name: Option<
     &[],
     None
 )]
-#[case::onto_an_offline_row(
+#[case::onto_a_client_row_of_another_group(
     "client:kitchen",
-    GuiRowAnchor::Before(GuiRowKey::new("client:garage")),
+    GuiRowAnchor::Before(GuiRowKey::new("client:desk")),
     &[],
-    None
+    Some(GuiSnapcastCommand::MoveClients {
+        ids: vec!["kitchen".to_owned()],
+        target: SnapcastMoveTarget::Group("office".to_owned())
+    })
 )]
 fn a_drag_onto_a_group_row_moves_the_snapclients(
     #[case] dragged: &str,
@@ -91,6 +93,6 @@ fn a_drag_onto_a_group_row_moves_the_snapclients(
     #[case] expected: Option<GuiSnapcastCommand>,
 ) {
     let marked: Vec<String> = marked.iter().map(|id| (*id).to_owned()).collect();
-    let command = drag_move(&offline_frame(), &GuiRowKey::new(dragged), &anchor, &marked);
+    let command = drag_move(&frame(), &GuiRowKey::new(dragged), &anchor, &marked);
     assert_eq!(command, expected);
 }

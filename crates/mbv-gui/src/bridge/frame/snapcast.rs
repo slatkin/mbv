@@ -32,14 +32,13 @@ pub struct GuiSnapcastFrame {
     pub groups: Vec<GuiSnapcastGroupFrame>,
     /// The Snapserver's streams.
     pub streams: Vec<GuiSnapcastStreamFrame>,
-    /// The Offline section after the groups.
-    pub offline: GuiSnapcastOfflineFrame,
     /// Whether the local Owner process runs a Snapclient for this machine: the
-    /// screen header's Play here toggle paints this fact and flips it.
+    /// screen header's Connect to Snapcast toggle paints this fact and flips
+    /// it.
     pub play_here: bool,
     /// This machine's Snapclient while play-here is on: its row is marked in
-    /// the groups or in the Offline section, and the screen shows that it is
-    /// not connected when the server lists none.
+    /// the groups, and the screen shows that it is not connected when the
+    /// server lists none.
     pub this_machine: Option<GuiSnapcastThisMachineFrame>,
 }
 
@@ -84,22 +83,9 @@ pub struct GuiSnapcastClientFrame {
     /// Whether this is the Snapclient this machine's Owner process runs.
     pub this_machine: bool,
     /// When the server last saw the Snapclient, in whole seconds since the Unix
-    /// epoch: the Offline section's row fact, `None` for a connected one.
+    /// epoch: a screen that lists it paints the time, `None` for a connected
+    /// one.
     pub last_seen_sec: Option<i64>,
-}
-
-/// The Offline section (design D8): every disconnected Snapclient with the time
-/// it was last seen, and the count the section's header shows. The section is
-/// closed until the window opens it, so the frame carries no open state.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GuiSnapcastOfflineFrame {
-    /// The section header's row key: the pick covers it, and Enter there opens
-    /// or closes the section.
-    pub key: GuiRowKey,
-    /// How many disconnected Snapclients the section holds.
-    pub count: usize,
-    /// One row per disconnected Snapclient, in the Snapserver's order.
-    pub clients: Vec<GuiSnapcastClientFrame>,
 }
 
 /// One stream row (design D8): its name (the Snapserver's stream id), its

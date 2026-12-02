@@ -50,7 +50,7 @@ pub(crate) fn SnapcastStatePanel(
         "CANNOT REACH THE SNAPSERVER"
     };
     let explain = if setup {
-        "Connect mbv to your Snapserver to manage groups, speakers, and streams."
+        "Connect mbv to your Snapserver to manage speakers and streams."
     } else {
         "mbv tries again on its own. While it connects, this shows Connecting with the same host."
     };

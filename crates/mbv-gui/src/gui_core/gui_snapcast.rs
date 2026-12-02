@@ -51,8 +51,6 @@ pub enum GuiSnapcastCommand {
         ids: Vec<String>,
         target: SnapcastMoveTarget,
     },
-    /// Raise the removal confirmation for an offline Snapclient.
-    DeleteClient { id: String },
     /// Send one play control to a stream.
     StreamControl {
         stream_id: String,

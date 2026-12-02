@@ -18,8 +18,7 @@ use rstest::rstest;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame,
-    GuiSnapcastStreamFrame,
+    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::core_thread::CoreInput;
@@ -34,8 +33,8 @@ use crate::window::menu_anchor::MenuAnchor;
 /// The rows the fixture screen carries, by the keys the pick names.
 const GROUP: &str = "group:downstairs";
 const CLIENT: &str = "client:kitchen";
+const SECOND_CLIENT: &str = "client:bedroom";
 const STREAM: &str = "stream:default";
-const OFFLINE: &str = "offline";
 
 /// What one key over the screen must leave behind (spec `gui-snapcast-screen`
 /// *Every screen action is reachable from the keyboard*).
@@ -49,8 +48,6 @@ enum Effect {
     Marked(Vec<&'static str>),
     /// The key opens this row's menu.
     Menu(&'static str),
-    /// The key opens or closes the Offline section.
-    OfflineOpen(bool),
     /// The key opens this group's stream pick.
     Picker(&'static str),
     /// The key opens this row's rename draft.
@@ -66,7 +63,6 @@ enum Effect {
 struct Observed {
     pick: Option<String>,
     marked: Vec<String>,
-    offline_open: bool,
     menu: Option<String>,
     picker: Option<String>,
     picker_selected: Option<usize>,
@@ -80,9 +76,8 @@ struct Routed {
     facts: Observed,
 }
 
-/// The fixture screen: one group with one connected Snapclient, two streams,
-/// and one disconnected Snapclient in the Offline section. A screen that is not
-/// Ready carries no rows, as the core builds it.
+/// The fixture screen: one group with two connected Snapclients and two
+/// streams. A screen that is not Ready carries no rows, as the core builds it.
 fn frame(state: ServiceState) -> GuiSnapcastFrame {
     let ready = state == ServiceState::Ready;
     GuiSnapcastFrame {
@@ -91,21 +86,12 @@ fn frame(state: ServiceState) -> GuiSnapcastFrame {
         host: Some("snapserver.local".to_owned()),
         groups: ready.then(group).into_iter().collect(),
         streams: if ready { streams() } else { Vec::new() },
-        offline: if ready {
-            offline()
-        } else {
-            GuiSnapcastOfflineFrame {
-                key: GuiRowKey::new(OFFLINE),
-                count: 0,
-                clients: Vec::new(),
-            }
-        },
         play_here: false,
         this_machine: None,
     }
 }
 
-/// One group row over its connected Snapclient.
+/// One group row over its connected Snapclients.
 fn group() -> GuiSnapcastGroupFrame {
     GuiSnapcastGroupFrame {
         key: GuiRowKey::new(GROUP),
@@ -114,7 +100,10 @@ fn group() -> GuiSnapcastGroupFrame {
         stream_id: Some("default".to_owned()),
         muted: false,
         volume: Some(50),
-        clients: vec![client(CLIENT, "kitchen", "Kitchen", None)],
+        clients: vec![
+            client(CLIENT, "kitchen", "Kitchen", None),
+            client(SECOND_CLIENT, "bedroom", "Bedroom", None),
+        ],
     }
 }
 
@@ -151,15 +140,6 @@ fn stream(id: &str) -> GuiSnapcastStreamFrame {
         album: None,
         art_url: None,
         controls: vec![mbv_client_core::StreamControlCommand::Next],
-    }
-}
-
-/// The Offline section with one disconnected Snapclient.
-fn offline() -> GuiSnapcastOfflineFrame {
-    GuiSnapcastOfflineFrame {
-        key: GuiRowKey::new(OFFLINE),
-        count: 1,
-        clients: vec![client("client:garage", "garage", "Garage", Some(0))],
     }
 }
 
@@ -222,7 +202,6 @@ fn observed(controls: &SnapcastControls, lists: &ListStates) -> Observed {
     Observed {
         pick: lists.state(&id).selected.map(|key| key.as_str().to_owned()),
         marked: controls.marked.peek().clone(),
-        offline_open: *controls.offline_open.peek(),
         menu: controls
             .row_menu
             .peek()
@@ -249,7 +228,6 @@ fn expected(picked: Option<&str>, effect: &Effect) -> Observed {
         Effect::Pick(key) => facts.pick = Some((*key).to_owned()),
         Effect::Marked(ids) => facts.marked = ids.iter().map(|id| (*id).to_owned()).collect(),
         Effect::Menu(key) => facts.menu = Some((*key).to_owned()),
-        Effect::OfflineOpen(open) => facts.offline_open = *open,
         Effect::Picker(group) => {
             facts.picker = Some((*group).to_owned());
             facts.picker_selected = Some(0);
@@ -269,7 +247,6 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
         | Effect::Pick(_)
         | Effect::Marked(_)
         | Effect::Menu(_)
-        | Effect::OfflineOpen(_)
         | Effect::Picker(_)
         | Effect::Rename(_) => Some(KeyOutcome::Handled),
     }
@@ -288,18 +265,12 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
     None,
     ServiceState::Ready,
     "ArrowUp",
-    Effect::Pick(OFFLINE)
+    Effect::Pick("stream:radio")
 )]
 #[case::rename_starts_on_a_group(Some(GROUP), ServiceState::Ready, "F2", Effect::Rename(GROUP))]
 #[case::mark_marks_a_client(Some(CLIENT), ServiceState::Ready, " ", Effect::Marked(vec!["kitchen"]))]
 #[case::enter_opens_a_client_menu(Some(CLIENT), ServiceState::Ready, "Enter", Effect::Menu(CLIENT))]
 #[case::enter_opens_a_stream_menu(Some(STREAM), ServiceState::Ready, "Enter", Effect::Menu(STREAM))]
-#[case::enter_opens_the_offline_section(
-    Some(OFFLINE),
-    ServiceState::Ready,
-    "Enter",
-    Effect::OfflineOpen(true)
-)]
 #[case::a_group_row_has_no_menu(Some(GROUP), ServiceState::Ready, "Enter", Effect::Core)]
 #[case::tab_is_the_doms(Some(GROUP), ServiceState::Ready, "Tab", Effect::Text)]
 #[case::enter_runs_the_setup_action(

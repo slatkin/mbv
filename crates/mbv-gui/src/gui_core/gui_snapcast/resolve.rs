@@ -72,16 +72,12 @@ fn row_action(
     key: &GuiRowKey,
     action: GuiRowActionId,
 ) -> Option<GuiSnapcastCommand> {
+    let _ = (frame, key);
     match action {
-        GuiRowActionId::Delete => frame
-            .offline
-            .clients
-            .iter()
-            .find(|client| client.key == *key)
-            .map(|client| GuiSnapcastCommand::DeleteClient {
-                id: client.id.clone(),
-            }),
-        GuiRowActionId::Play | GuiRowActionId::Enqueue | GuiRowActionId::Shuffle => None,
+        GuiRowActionId::Delete
+        | GuiRowActionId::Play
+        | GuiRowActionId::Enqueue
+        | GuiRowActionId::Shuffle => None,
     }
 }
 
@@ -96,12 +92,7 @@ fn header(act: GuiListHeaderAct) -> Option<GuiSnapcastCommand> {
     }
 }
 
-/// Every Snapclient row the frame holds, the connected ones under their groups
-/// and the disconnected ones in the Offline section.
+/// Every Snapclient row the frame holds, under its group.
 fn client_rows(frame: &GuiSnapcastFrame) -> impl Iterator<Item = &GuiSnapcastClientFrame> {
-    frame
-        .groups
-        .iter()
-        .flat_map(|group| group.clients.iter())
-        .chain(frame.offline.clients.iter())
+    frame.groups.iter().flat_map(|group| group.clients.iter())
 }

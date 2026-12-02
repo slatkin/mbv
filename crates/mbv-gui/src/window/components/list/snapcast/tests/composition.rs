@@ -8,9 +8,10 @@ use super::{
     attribute_values, built, built_picked, frame, marked_texts, not_ready_frame, presents,
 };
 
-/// Contract (Snapcast fidelity pass, checklist 7.2): the Ready screen paints its
-/// header strip — the Snapcast mark, the host and port, the state pill, and the
-/// connected groups' and speakers' counts.
+/// Contract (Snapcast fidelity pass, checklist 7.2; user requirement
+/// 2026-12-02): the Ready screen paints its header strip — the Snapcast mark,
+/// the host and port, the state pill, and the local Snapclient's toggle — and
+/// no counts line.
 #[test]
 fn the_ready_screen_paints_its_header_strip() {
     let doc = built(frame());
@@ -28,8 +29,9 @@ fn the_ready_screen_paints_its_header_strip() {
     );
     assert_eq!(
         marked_texts(&doc, "data-snapcast-counts"),
-        vec!["2 groups · 3 speakers"]
+        Vec::<String>::new()
     );
+    assert!(presents(&doc, "[data-snapcast-play-here]"));
 }
 
 /// Contract (Snapcast fidelity pass, checklist 7.2): each group's head and its
@@ -40,7 +42,7 @@ fn each_group_paints_one_card_with_gaps_between_cards() {
     let doc = built(frame());
     assert_eq!(
         attribute_values(&doc, "data-snapcast-card"),
-        vec!["top", "middle", "bottom", "top", "bottom", "top", "bottom"]
+        vec!["top", "middle", "bottom", "only", "top", "bottom"]
     );
     assert_eq!(
         attribute_values(&doc, "data-list-heading"),
@@ -89,7 +91,7 @@ fn every_volume_slider_paints_its_thumb() {
     let doc = built(frame());
     assert_eq!(
         attribute_values(&doc, "data-snapcast-slider-thumb"),
-        vec!["58", "46", "70", "32", "0"]
+        vec!["58", "46", "70", "0"]
     );
 }
 
@@ -127,4 +129,17 @@ fn the_ready_header_paints_the_play_here_toggle() {
         "Connecting",
     ));
     assert!(!presents(&connecting, "[data-snapcast-play-here]"));
+}
+
+/// Contract (user requirement 2026-12-02: the screen lists Snapclients, not
+/// invented groups): a group of one Snapclient paints that client's row alone,
+/// with the group's stream choice on it, and no head naming a group after it.
+#[test]
+fn a_lone_snapclient_paints_no_group_head() {
+    let doc = built(frame());
+    assert!(!presents(&doc, "[data-snapcast-id=\"office\"]"));
+    assert!(presents(
+        &doc,
+        "[data-snapcast-id=\"desk\"] [data-snapcast-stream=\"radio\"]"
+    ));
 }

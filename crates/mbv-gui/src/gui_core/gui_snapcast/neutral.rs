@@ -13,20 +13,10 @@ use mbv_client_core::{SnapClientView, SnapGroupView, SnapStreamView, SnapcastVie
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame,
-    GuiSnapcastStreamFrame, GuiSnapcastThisMachineFrame,
+    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastThisMachineFrame,
 };
 use crate::gui_core::snapcast_state_label;
-
-/// The Offline section's header row key: the frame mints it so the window's
-/// pick covers the header, and no act on it reaches the core (its open state is
-/// the window's own).
-pub(super) fn offline_section_key() -> GuiRowKey {
-    GuiRowKey::new(OFFLINE_SECTION_KEY)
-}
-
-/// The header row key's text, minted once by [`offline_section_key`].
-const OFFLINE_SECTION_KEY: &str = "snapcast-offline";
 
 /// The Snapcast screen's frame (design D8): the Service state, the address the
 /// screen shows, and the Ready content when the Service is Ready. The address
@@ -53,7 +43,6 @@ pub(crate) fn frame(
             .map(|group| group_frame(group, marker))
             .collect(),
         streams: view.streams.iter().map(stream_frame).collect(),
-        offline: offline_frame(view, marker),
         play_here,
         this_machine: play_here.then(|| GuiSnapcastThisMachineFrame {
             id: this_machine.to_owned(),
@@ -73,8 +62,8 @@ fn address(host: Option<String>, port: Option<u16>) -> Option<String> {
 }
 
 /// One group's row and its connected Snapclient rows. A group with no
-/// connected Snapclient paints no row: the screen shows it only through the
-/// Offline section.
+/// connected Snapclient paints no row: a disconnected Snapclient is not the
+/// screen's business (user requirement 2026-12-02).
 fn group_frame(group: &SnapGroupView, this_machine: Option<&str>) -> GuiSnapcastGroupFrame {
     GuiSnapcastGroupFrame {
         key: row_key("group", &group.id),
@@ -108,20 +97,6 @@ fn client_frame(client: &SnapClientView, this_machine: Option<&str>) -> GuiSnapc
         } else {
             client.last_seen_sec
         },
-    }
-}
-
-/// The Offline section: every disconnected Snapclient across all groups, with
-/// its last-seen time and the count the header shows.
-fn offline_frame(view: &SnapcastView, this_machine: Option<&str>) -> GuiSnapcastOfflineFrame {
-    GuiSnapcastOfflineFrame {
-        key: offline_section_key(),
-        count: view.offline_clients.len(),
-        clients: view
-            .offline_clients
-            .iter()
-            .map(|client| client_frame(client, this_machine))
-            .collect(),
     }
 }
 

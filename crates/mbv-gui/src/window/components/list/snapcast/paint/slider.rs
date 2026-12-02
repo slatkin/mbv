@@ -16,10 +16,6 @@ use crate::window::components::snapcast::{
 };
 use crate::window::input::slider_key_step;
 
-/// The volume track's width, in logical pixels: the slider maps a pointer's
-/// offset from its left edge over this width, so no layout is read.
-pub(super) const VOLUME_TRACK_PX: f32 = 220.0;
-
 /// The value cell's width, in logical pixels: the percent beside the track, so
 /// every row's track starts at the same offset.
 pub(super) const VALUE_WIDTH_PX: f32 = 30.0;
@@ -42,6 +38,7 @@ pub(super) fn volume_slider(
     muted: bool,
 ) -> Element {
     let value = volume.unwrap_or_default().clamp(0, 100);
+    let track = *controls.track.read();
     let press_controls = controls.clone();
     let press_target = target.clone();
     let drag_controls = controls.clone();
@@ -49,13 +46,13 @@ pub(super) fn volume_slider(
     let key_controls = controls.clone();
     let key_target = target.clone();
     let opacity = if muted { "; opacity: 0.5;" } else { "" };
-    let thumb = thumb_centre_px(value);
+    let thumb = thumb_centre_px(value, track);
     rsx! {
         div {
             role: "slider",
             tabindex: 0,
             class: "row-hover-face relative flex-none",
-            style: "width: {VOLUME_TRACK_PX}px; height: 20px; cursor: pointer;{opacity}",
+            style: "width: {track}px; flex: none; height: 20px; cursor: pointer;{opacity}",
             "aria-label": "{label}",
             "aria-valuemin": "0",
             "aria-valuemax": "100",
@@ -73,7 +70,7 @@ pub(super) fn volume_slider(
             },
             onpointerdown: move |event: PointerEvent| {
                 event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, VOLUME_TRACK_PX);
+                let percent = volume_pct_at(event.data.element_coordinates().x, track);
                 press_snapcast_row(&press_controls, &press_target, SnapcastPress::Volume(percent));
             },
             onpointermove: move |event: PointerEvent| {
@@ -81,7 +78,7 @@ pub(super) fn volume_slider(
                     return;
                 }
                 event.stop_propagation();
-                let percent = volume_pct_at(event.data.element_coordinates().x, VOLUME_TRACK_PX);
+                let percent = volume_pct_at(event.data.element_coordinates().x, track);
                 press_snapcast_row(&drag_controls, &drag_target, SnapcastPress::Volume(percent));
             },
             span {
@@ -101,11 +98,12 @@ pub(super) fn volume_slider(
     }
 }
 
-/// The thumb's centre along the track, in logical pixels: the percent of the
-/// travel the thumb may cover, held inside the track's two ends.
-fn thumb_centre_px(percent: i64) -> f32 {
+/// The thumb's centre along a `track`-wide track, in logical pixels: the
+/// percent of the travel the thumb may cover, held inside the track's two
+/// ends.
+fn thumb_centre_px(percent: i64, track: f32) -> f32 {
     let percent = f32::from(i16::try_from(percent).unwrap_or_default());
-    let travel = VOLUME_TRACK_PX - THUMB_PX;
+    let travel = (track - THUMB_PX).max(0.0);
     THUMB_PX / 2.0 + travel * percent / 100.0
 }
 

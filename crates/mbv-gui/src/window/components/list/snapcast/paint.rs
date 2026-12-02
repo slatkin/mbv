@@ -27,7 +27,7 @@ use mbv_client_core::StreamControlCommand;
 
 use crate::art::{GuiArtRef, art_url, card_path};
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
@@ -35,7 +35,6 @@ use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill};
-use crate::window::components::snapcast::last_seen::NEVER_SEEN;
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
     press_snapcast_row, stream_control_label,
@@ -63,12 +62,11 @@ pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
         } => group_row(paint, group, *place, *picked, *stream_playing),
         SnapcastRowData::Client {
             client,
-            offline,
-            last_seen,
             place,
-        } => client_row(paint, client, *offline, last_seen.as_deref(), *place),
+            group,
+            stream_playing,
+        } => client_row(paint, client, *place, group.as_ref(), *stream_playing),
         SnapcastRowData::Stream { stream, place } => stream_row(paint, stream, *place),
-        SnapcastRowData::Offline { offline, open } => offline_header(paint, offline, *open),
         // A heading and a gap paint through the base's own boxes, never this
         // painter.
         SnapcastRowData::Heading | SnapcastRowData::Gap => rsx! {},
@@ -120,10 +118,7 @@ fn rename_field(paint: &LevelRow<'_, SnapcastCells>, name: &str, draft: &RenameD
     let target = match &paint.row.extra.data {
         SnapcastRowData::Group { group, .. } => SnapcastTarget::Group(group.id.clone()),
         SnapcastRowData::Client { client, .. } => SnapcastTarget::Client(client.id.clone()),
-        SnapcastRowData::Stream { .. }
-        | SnapcastRowData::Heading
-        | SnapcastRowData::Gap
-        | SnapcastRowData::Offline { .. } => {
+        SnapcastRowData::Stream { .. } | SnapcastRowData::Heading | SnapcastRowData::Gap => {
             return rsx! {};
         }
     };
@@ -220,7 +215,7 @@ fn group_row(
             false,
         ));
     }
-    let name_style = "width: 150px; flex: none; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -228,7 +223,7 @@ fn group_row(
             ..attrs,
             {name_cell(paint, &group.name, name_style)}
             {stream_control(controls, group, stream_playing)}
-            div { class: "flex-1" }
+            div { class: "flex-none" }
             {mute_control(controls, &target, group.muted, MuteKind::Group)}
             {volume_slider(controls, &target, group.volume, "Group volume", false)}
             {volume_value(group.volume, "var(--canvas-partial)")}
@@ -236,33 +231,18 @@ fn group_row(
     }
 }
 
-/// A Snapclient's row: its name, the Offline row's last-seen time, this
-/// machine's mark, its latency, its mute, its volume slider, and its volume. A
-/// disconnected Snapclient offers no volume or mute: the server holds no live
-/// one for it, and its row is offline by its section rather than by whether
-/// the server reported the instant it was last seen.
+/// A Snapclient's row: its name, this machine's mark, its latency, its mute,
+/// its volume slider, and its volume. Its group's stream choice rides the row
+/// when the group has no head of its own.
 fn client_row(
     paint: &LevelRow<'_, SnapcastCells>,
     client: &GuiSnapcastClientFrame,
-    offline: bool,
-    last_seen: Option<&str>,
     place: Option<CardPlace>,
+    group: Option<&GuiSnapcastGroupFrame>,
+    stream_playing: bool,
 ) -> Element {
     let context = paint.handlers.context;
     let mut attrs = row_attrs(paint.row.role, &client.id, client.muted);
-    if offline {
-        let style = "display: flex; align-items: center; gap: 12px; padding: 0 12px 0 24px; height: 100%; background: var(--canvas-library-panel);";
-        return rsx! {
-            div {
-                class: "row-hover-host row-hover-row",
-                style: "{style}",
-                oncontextmenu: move |event: MouseEvent| context.call(event),
-                ..attrs,
-                {name_cell(paint, &client.name, "flex: 1; font-size: 13px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
-                {last_seen_cell(last_seen.unwrap_or(NEVER_SEEN))}
-            }
-        };
-    }
     let place = place.unwrap_or(CardPlace::Only);
     let fill = match paint.state.fill {
         RowFill::Selected => PICKED_ROW_FILL,
@@ -285,9 +265,10 @@ fn client_row(
     };
     let name_weight = if picked { 500 } else { 400 };
     let name_style = format!(
-        "width: 180px; flex: none; font-size: 13px; font-weight: {name_weight}; color: {name_tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+        "flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: {name_weight}; color: {name_tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
     );
     let latency = client.latency_ms.unwrap_or_default();
+    let narrow = *controls.narrow.read();
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -298,32 +279,24 @@ fn client_row(
                 {marked_square()}
             }
             {name_cell(paint, &client.name, &name_style)}
+            if let Some(group) = group {
+                {stream_control(controls, group, stream_playing)}
+            }
             if client.this_machine {
                 {this_machine_mark()}
             }
-            div { class: "flex-1" }
-            span {
-                class: "flex-none font-mono",
-                style: "font-size: 11px; color: var(--canvas-faint);",
-                "data-snapcast-latency": "{latency}",
-                "+{latency} ms"
+            div { class: "flex-none" }
+            if !narrow {
+                span {
+                    class: "flex-none font-mono",
+                    style: "font-size: 11px; color: var(--canvas-faint);",
+                    "data-snapcast-latency": "{latency}",
+                    "+{latency} ms"
+                }
             }
             {mute_control(controls, &target, client.muted, MuteKind::Speaker)}
             {volume_slider(controls, &target, client.volume_percent, "Speaker volume", client.muted)}
             {volume_value(client.volume_percent, "var(--canvas-muted)")}
-        }
-    }
-}
-
-/// A disconnected Snapclient's last-seen time: the mockup's mono line at the
-/// row's trailing edge.
-fn last_seen_cell(label: &str) -> Element {
-    rsx! {
-        span {
-            class: "flex-none font-mono",
-            style: "font-size: 12px; color: var(--canvas-accent);",
-            "data-snapcast-last-seen": "{label}",
-            "{label}"
         }
     }
 }
@@ -672,90 +645,4 @@ fn stream_control_glyph(command: StreamControlCommand) -> ControlGlyph {
         StreamControlCommand::Next => ControlGlyph::SkipForward,
         StreamControlCommand::Previous => ControlGlyph::SkipBack,
     }
-}
-
-/// The Offline section's header: its chevron, its label, its count, and the
-/// names of the disconnected Snapclients while it is closed. A press on the
-/// header opens it, and one while it is open closes it.
-fn offline_header(
-    paint: &LevelRow<'_, SnapcastCells>,
-    offline: &GuiSnapcastOfflineFrame,
-    open: bool,
-) -> Element {
-    let style = if open {
-        "display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 100%; background: var(--canvas-library-column);"
-    } else {
-        "display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 100%; box-sizing: border-box; border: 1px dashed var(--canvas-border); border-radius: 8px; background: transparent;"
-    };
-    let attrs = offline_attrs(offline.count, open);
-    let chevron = if open {
-        ControlGlyph::ChevronDown
-    } else {
-        ControlGlyph::ChevronStepRight
-    };
-    let count = offline.count;
-    let names = offline
-        .clients
-        .iter()
-        .map(|client| client.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut offline_open = paint.row.extra.controls.offline_open;
-    rsx! {
-        button {
-            "type": "button",
-            class: "row-hover-host row-hover-row",
-            style: "{style} font: inherit; text-align: left; cursor: pointer;",
-            onclick: move |event: MouseEvent| {
-                event.stop_propagation();
-                let next = !*offline_open.peek();
-                offline_open.set(next);
-            },
-            ..attrs,
-            span {
-                class: "flex-none",
-                style: "display: flex; align-items: center; color: var(--canvas-muted);",
-                {chevron.paint(GlyphPaint { size: 14, stroke: 2.0 }, "")}
-            }
-            span {
-                class: "font-mono",
-                style: "font-size: 12px; letter-spacing: 0.12em; color: var(--canvas-muted);",
-                "data-snapcast-offline-label": "",
-                "OFFLINE"
-            }
-            span {
-                class: "font-mono",
-                style: "font-size: 12px; color: var(--canvas-partial);",
-                "{count}"
-            }
-            if !open && !names.is_empty() {
-                span {
-                    class: "min-w-0",
-                    style: "font-size: 12px; color: var(--canvas-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                    "data-snapcast-offline-names": "{names}",
-                    "{names}"
-                }
-            }
-        }
-    }
-}
-
-/// The Offline header's own hooks: the base's role marker, the section's
-/// count, and its open state.
-fn offline_attrs(count: usize, open: bool) -> Vec<Attribute> {
-    vec![
-        Attribute::new(
-            "data-list-row",
-            role_name(crate::bridge::frame::list::GuiRowRole::Leaf),
-            None,
-            false,
-        ),
-        Attribute::new(
-            "data-snapcast-offline-count",
-            count.to_string(),
-            None,
-            false,
-        ),
-        Attribute::new("data-snapcast-offline-open", open.to_string(), None, false),
-    ]
 }

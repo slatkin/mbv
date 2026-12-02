@@ -51,7 +51,9 @@ pub(super) fn library_column(
     } else if visible && screen == Some(SlotScreen::Snapcast) {
         // The Snapcast screen takes the same slot, with the Queue to its right.
         rsx! {
-            SnapcastScreen {}
+            SnapcastScreen {
+                library_column: widths.library_column,
+            }
         }
     } else if visible && has_library_list {
         rsx! {

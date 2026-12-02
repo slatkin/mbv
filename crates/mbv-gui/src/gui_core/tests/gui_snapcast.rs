@@ -3,7 +3,7 @@
 //! action, and the row acts its rows resolve.
 
 use super::*;
-use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::gui_snapcast::neutral;
@@ -82,11 +82,10 @@ fn ready_frame() -> GuiSnapcastFrame {
 }
 
 /// Contract: the Ready frame lists each group that has a connected Snapclient
-/// with its connected Snapclient rows, the streams, and the Offline section
-/// (spec `gui-snapcast-screen`, "The screen lists each group with its
-/// Snapclients" and "Offline Snapclients fold into their own section").
+/// with its connected Snapclient rows, and the streams (spec
+/// `gui-snapcast-screen`, "The screen lists each group with its Snapclients").
 #[test]
-fn the_ready_frame_lists_the_groups_the_streams_and_the_offline_section() {
+fn the_ready_frame_lists_the_groups_and_the_streams() {
     let frame = ready_frame();
     assert_eq!(frame.state, ServiceState::Ready);
     assert_eq!(frame.state_label, "Ready");
@@ -95,9 +94,6 @@ fn the_ready_frame_lists_the_groups_the_streams_and_the_offline_section() {
     assert_eq!(frame.groups[0].name, "Kitchen");
     assert_eq!(frame.groups[0].clients.len(), 1);
     assert_eq!(frame.groups[0].clients[0].id, "c1");
-    assert_eq!(frame.offline.count, 2);
-    assert_eq!(frame.offline.clients[0].id, "c-off");
-    assert_eq!(frame.offline.clients[0].last_seen_sec, Some(1_700_000_000));
     assert_eq!(frame.streams.len(), 1);
     assert_eq!(frame.streams[0].title.as_deref(), Some("Song"));
     assert_eq!(frame.streams[0].artist.as_deref(), Some("Artist"));
@@ -132,7 +128,6 @@ fn the_not_ready_frame_carries_the_state_and_the_host_only() {
     assert_eq!(frame.host.as_deref(), Some("music.local:1780"));
     assert_eq!(frame.groups.len(), 0);
     assert_eq!(frame.streams.len(), 0);
-    assert_eq!(frame.offline.count, 0);
     assert!(frame.this_machine.is_none());
 }
 
@@ -165,7 +160,6 @@ fn marks_this_machine(frame: &GuiSnapcastFrame) -> bool {
         .groups
         .iter()
         .flat_map(|group| group.clients.iter())
-        .chain(frame.offline.clients.iter())
         .any(|client| client.this_machine)
 }
 
@@ -174,7 +168,7 @@ fn marks_this_machine(frame: &GuiSnapcastFrame) -> bool {
 /// `gui-snapcast-screen`, "The screen marks this machine's Snapclient").
 #[rstest::rstest]
 #[case::connected(true, true, Some(true), true)]
-#[case::not_connected(true, false, Some(false), true)]
+#[case::not_connected(true, false, Some(false), false)]
 #[case::play_here_off(false, true, None, false)]
 fn the_frame_marks_this_machines_row(
     #[case] play_here: bool,
@@ -244,7 +238,6 @@ fn the_setup_action_opens_settings_at_services_over_the_screen() {
 enum Row {
     Group,
     Client,
-    Offline,
     Stream,
 }
 
@@ -253,7 +246,6 @@ fn key_of(frame: &GuiSnapcastFrame, row: Row) -> GuiRowKey {
     match row {
         Row::Group => frame.groups[0].key.clone(),
         Row::Client => frame.groups[0].clients[0].key.clone(),
-        Row::Offline => frame.offline.clients[0].key.clone(),
         Row::Stream => frame.streams[0].key.clone(),
     }
 }
@@ -264,7 +256,6 @@ fn key_of(frame: &GuiSnapcastFrame, row: Row) -> GuiRowKey {
 #[rstest::rstest]
 #[case::a_group_row(Row::Group, Some(rename_group("Kitchen Shelf")))]
 #[case::a_connected_snapclient_row(Row::Client, Some(rename_client("c1", "Kitchen Shelf")))]
-#[case::an_offline_snapclient_row(Row::Offline, Some(rename_client("c-off", "Kitchen Shelf")))]
 #[case::a_stream_row(Row::Stream, None)]
 fn a_rename_act_renames_the_row_it_names(
     #[case] row: Row,
@@ -272,23 +263,6 @@ fn a_rename_act_renames_the_row_it_names(
 ) {
     let frame = ready_frame();
     let act = GuiListAct::Rename(key_of(&frame, row), "Kitchen Shelf".to_owned());
-    assert_eq!(resolve::resolve(&frame, &act), expected);
-}
-
-/// Contract: Delete removes an offline Snapclient and no connected one (spec
-/// `gui-snapcast-screen`, "An offline Snapclient can be deleted").
-#[rstest::rstest]
-#[case::an_offline_snapclient_row(Row::Offline, Some(GuiSnapcastCommand::DeleteClient {
-    id: "c-off".to_owned(),
-}))]
-#[case::a_connected_snapclient_row(Row::Client, None)]
-#[case::a_group_row(Row::Group, None)]
-fn only_an_offline_row_offers_delete(
-    #[case] row: Row,
-    #[case] expected: Option<GuiSnapcastCommand>,
-) {
-    let frame = ready_frame();
-    let act = GuiListAct::RowAction(key_of(&frame, row), GuiRowActionId::Delete);
     assert_eq!(resolve::resolve(&frame, &act), expected);
 }
 

@@ -4,8 +4,8 @@
 //! A Snapclient's menu holds its latency — a slider from 0 to 500 ms with an
 //! editable value, so a drag sends while the audio plays and a typed value is
 //! sent on Enter — the groups the Snapclient can move to and a group of its
-//! own, and, for an offline Snapclient only, Delete. A stream's menu holds the
-//! play controls its properties allow, and a group row has no menu.
+//! own. A stream's menu holds the play controls its properties allow, and a
+//! group row has no menu.
 //!
 //! The window owns the open menu (design D8): the view records the row and the
 //! press's point, and this module paints the card there. Every press reports
@@ -22,7 +22,7 @@ use crate::bridge::frame::snapcast::{
     GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastStreamFrame,
 };
 use crate::window::components::popup::PopupPlacement;
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
+use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook, MenuRange};
 use crate::window::components::snapcast::{
     LATENCY_MAX_MS, LATENCY_MIN_MS, RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget,
@@ -38,58 +38,38 @@ enum RowMenuAct {
     Move(String),
     /// Move the Snapclient into a group of its own.
     OwnGroup,
-    /// Raise the removal confirmation.
-    Delete,
     /// Send one play control to the stream.
     StreamControl(StreamControlCommand),
 }
 
 /// The row an open menu names, resolved against the frame: a connected
-/// Snapclient, an offline one, or a stream with a control to offer.
+/// Snapclient, or a stream with a control to offer.
 enum RowMenuRow<'a> {
-    /// A Snapclient row, and whether the server lists it as disconnected.
-    Client {
-        client: &'a GuiSnapcastClientFrame,
-        offline: bool,
-    },
+    /// A Snapclient row.
+    Client(&'a GuiSnapcastClientFrame),
     /// A stream row that allows at least one play control.
     Stream(&'a GuiSnapcastStreamFrame),
 }
 
 /// The row one key names, `None` for a row with no menu: a group row, the
-/// Streams heading, the Offline header, or a stream that allows no control.
+/// Streams heading, or a stream that allows no control.
 fn resolve<'a>(frame: &'a GuiSnapcastFrame, key: &GuiRowKey) -> Option<RowMenuRow<'a>> {
     if let Some(stream) = frame.streams.iter().find(|stream| &stream.key == key) {
         return (!stream.controls.is_empty()).then_some(RowMenuRow::Stream(stream));
     }
     for group in &frame.groups {
         if let Some(client) = group.clients.iter().find(|client| &client.key == key) {
-            return Some(RowMenuRow::Client {
-                client,
-                offline: false,
-            });
+            return Some(RowMenuRow::Client(client));
         }
     }
-    frame
-        .offline
-        .clients
-        .iter()
-        .find(|client| &client.key == key)
-        .map(|client| RowMenuRow::Client {
-            client,
-            offline: true,
-        })
+    None
 }
 
-/// The keys of the rows that have a menu: every Snapclient row, connected or
-/// offline, and each stream row that allows a control. The view opens the menu
-/// on the base's `Menu` act only for one of these.
+/// The keys of the rows that have a menu: every Snapclient row, and each
+/// stream row that allows a control. The view opens the menu on the base's
+/// `Menu` act only for one of these.
 pub(crate) fn menu_row_keys(frame: &GuiSnapcastFrame) -> Vec<GuiRowKey> {
-    let clients = frame
-        .groups
-        .iter()
-        .flat_map(|group| &group.clients)
-        .chain(&frame.offline.clients);
+    let clients = frame.groups.iter().flat_map(|group| &group.clients);
     let streams = frame
         .streams
         .iter()
@@ -109,8 +89,8 @@ pub(super) fn row_menu(
 ) -> Option<Element> {
     let row = resolve(frame, &open.key)?;
     let (label, entries, acts, range, target) = match row {
-        RowMenuRow::Client { client, offline } => {
-            let (label, entries, acts, range) = client_menu(frame, controls, client, offline);
+        RowMenuRow::Client(client) => {
+            let (label, entries, acts, range) = client_menu(frame, controls, client);
             (
                 label,
                 entries,
@@ -164,23 +144,13 @@ pub(super) fn row_menu(
     })
 }
 
-/// A Snapclient's menu: its latency and the groups it can move to while it is
-/// connected, and Delete while it is offline (the mockups' `RowMenu` and
-/// `States`).
+/// A Snapclient's menu: its latency and the groups it can move to (the
+/// mockups' `RowMenu` and `States`).
 fn client_menu(
     frame: &SectionRef<GuiSnapcastFrame>,
     controls: &SnapcastControls,
     client: &GuiSnapcastClientFrame,
-    offline: bool,
 ) -> (String, Vec<MenuEntry>, Vec<RowMenuAct>, Option<MenuRange>) {
-    if offline {
-        return (
-            client.name.clone(),
-            vec![destructive_entry("Delete")],
-            vec![RowMenuAct::Delete],
-            None,
-        );
-    }
     let mut entries = Vec::new();
     let mut acts = Vec::new();
     for group in &frame.groups {
@@ -263,7 +233,6 @@ fn run_act(controls: &SnapcastControls, target: &SnapcastTarget, act: &RowMenuAc
     let press = match act {
         RowMenuAct::Move(group_id) => SnapcastPress::MoveTo(Some(group_id)),
         RowMenuAct::OwnGroup => SnapcastPress::MoveTo(None),
-        RowMenuAct::Delete => SnapcastPress::Delete,
         RowMenuAct::StreamControl(command) => SnapcastPress::StreamControl(*command),
     };
     press_snapcast_row(controls, target, press);
@@ -273,15 +242,6 @@ fn run_act(controls: &SnapcastControls, target: &SnapcastTarget, act: &RowMenuAc
 fn plain_entry(label: &str) -> MenuEntry {
     MenuEntry {
         label: label.to_owned(),
-        ..MenuEntry::default()
-    }
-}
-
-/// The destructive entry the menu paints under a divider.
-fn destructive_entry(label: &str) -> MenuEntry {
-    MenuEntry {
-        label: label.to_owned(),
-        tone: MenuTone::Destructive,
         ..MenuEntry::default()
     }
 }

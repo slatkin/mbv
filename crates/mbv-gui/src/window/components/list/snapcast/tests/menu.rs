@@ -1,8 +1,8 @@
 //! SNAPCAST LIST's painted row menus (`add-snapcast-service` task 7.7): a
 //! connected Snapclient's menu paints its latency slider and the groups it can
-//! move to, an offline one paints Delete, and a stream's menu paints only the
-//! play controls its properties allow. The last test drives the shell's right
-//! press through the document, so the row menu's opening point is the pointer's.
+//! move to, and a stream's menu paints only the play controls its properties
+//! allow. The last test drives the shell's right press through the document, so
+//! the row menu's opening point is the pointer's.
 
 use rstest::rstest;
 
@@ -10,8 +10,8 @@ use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::window::test_fixture::poll_until_idle;
 
 use super::{
-    attribute_values, built_with, built_with_menu, context_press, frame, marked_attribute,
-    marked_texts, name_cell_point, offline_frame, presents, streams_frame,
+    attribute_values, built_full, built_with_menu, context_press, frame, marked_attribute,
+    marked_texts, name_cell_point, presents, streams_frame,
 };
 
 /// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
@@ -34,23 +34,6 @@ fn a_connected_clients_menu_has_latency_and_moves() {
     );
     assert_eq!(
         attribute_values(&doc, "data-menu-entry-tone"),
-        Vec::<String>::new()
-    );
-}
-
-/// Contract (spec `gui-snapcast-screen` *An offline Snapclient can be deleted*,
-/// *A connected Snapclient offers no Delete*; task 7.7): an offline Snapclient's
-/// menu paints Delete as its destructive entry and no latency row.
-#[test]
-fn an_offline_clients_menu_has_delete() {
-    let doc = built_with_menu(offline_frame(), "client:garage", None);
-    assert_eq!(marked_texts(&doc, "data-menu-label-text"), vec!["Delete"]);
-    assert_eq!(
-        attribute_values(&doc, "data-menu-entry-tone"),
-        vec!["destructive"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-menu-range"),
         Vec::<String>::new()
     );
 }
@@ -97,18 +80,16 @@ fn a_row_without_a_menu_paints_none() {
 
 /// Contract (spec `gui-snapcast-screen` *Latency is set with a slider while
 /// audio plays*, *Snapclients move between groups*): a right press on a row
-/// with a menu — a connected Snapclient, an offline one, or a controllable
-/// stream — opens that row's menu at the pointer's point.
+/// with a menu — a connected Snapclient or a controllable stream — opens that
+/// row's menu at the pointer's point.
 #[rstest]
-#[case::a_connected_client(frame(), false, "[data-snapcast-id=\"kitchen\"]")]
-#[case::an_offline_client(offline_frame(), true, "[data-snapcast-id=\"garage\"]")]
-#[case::a_stream(streams_frame(), false, "[data-snapcast-stream-id=\"default\"]")]
+#[case::a_connected_client(frame(), "[data-snapcast-id=\"kitchen\"]")]
+#[case::a_stream(streams_frame(), "[data-snapcast-stream-id=\"default\"]")]
 fn a_right_press_opens_a_rows_menu_at_the_pointer(
     #[case] frame: GuiSnapcastFrame,
-    #[case] open_offline: bool,
     #[case] row: &str,
 ) {
-    let mut doc = built_with(frame, open_offline);
+    let mut doc = built_full(frame, None, None, Vec::new(), None, None);
     // A headless document resolves no layout until asked, so the press has a
     // laid-out row to land on.
     doc.inner.borrow_mut().resolve(0.0);

@@ -32,7 +32,6 @@ use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark};
-use crate::window::components::snapcast::last_seen::now_secs;
 use crate::window::components::snapcast::state_view::{SnapcastStatePanel, ThisMachineNotice};
 use crate::window::components::snapcast::{
     RowMenu, SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, press_snapcast_row,
@@ -47,10 +46,15 @@ use super::heights::snapcast_heights;
 use super::menu::{menu_row_keys, row_menu};
 use super::rows::snapcast_rows;
 use super::source::{SnapcastCells, SnapcastSource};
+use crate::window::components::snapcast::track_width;
 
 /// The screen's one list identity: the frame mints no list identity, so the
 /// window names the screen's list, and the pick and the scroll of the screen
 /// live under it.
+/// The pane width below which the header drops the host, the Play here label,
+/// and the counts: at 400 px the strip's cells would otherwise overflow.
+const NARROW_HEADER_PX: f32 = 560.0;
+
 pub(crate) fn snapcast_list_id() -> GuiListId {
     GuiListId::new("snapcast")
 }
@@ -66,7 +70,19 @@ const TOKENS: &str = "--list-row-fill: var(--canvas-library-column); --list-row-
 pub(crate) fn SnapcastView(
     frame: SectionRef<GuiSnapcastFrame>,
     controls: SnapcastControls,
+    /// The pane's width in logical pixels: the volume track takes the room the
+    /// row's other controls leave, and the header drops its secondary cells
+    /// when the pane is narrow.
+    #[props(default = 900.0)]
+    library_column: f32,
 ) -> Element {
+    let mut track = controls.track;
+    let mut narrow_signal = controls.narrow;
+    use_effect(use_reactive(&(library_column,), move |(pane,)| {
+        track.set(track_width(pane));
+        narrow_signal.set(pane < NARROW_HEADER_PX);
+    }));
+    let narrow = library_column < NARROW_HEADER_PX;
     let picker = controls.picker;
     let row_menu_open = controls.row_menu;
     let states = consume_context::<ListStates>();
@@ -76,13 +92,9 @@ pub(crate) fn SnapcastView(
     let heights = snapcast_heights();
 
     // The screen's acts (design D7, D11): the pick is the window's, so a press
-    // records it and the frame carries nothing. The Offline section's open
-    // state is the window's too, so a press on its header or the act its
-    // chevron sends sets it here. A right press opens the row menu of a row
-    // that has one (design D8, task 7.7), at the point the press opened.
-    let offline_key = frame.offline.key.clone();
-    let mut offline_open = controls.offline_open;
-    let press_key = offline_key.clone();
+    // records it and the frame carries nothing. A right press opens the row
+    // menu of a row that has one (design D8, task 7.7), at the point the press
+    // opened.
     let menu_keys: Vec<GuiRowKey> = menu_row_keys(&frame);
     let select_states = states.clone();
     let select_id = id.clone();
@@ -93,10 +105,6 @@ pub(crate) fn SnapcastView(
     let act_marked = controls.marked;
     let act_controls = controls.clone();
     let on_intent = use_callback(move |intent: GuiListIntent| match intent.act {
-        GuiListAct::Press(key) if key == press_key => {
-            let next = !*offline_open.peek();
-            offline_open.set(next);
-        }
         GuiListAct::Press(key) => {
             select_states.select(&select_id, Some(key));
         }
@@ -129,7 +137,6 @@ pub(crate) fn SnapcastView(
             }));
             clear_draft.set(None);
         }
-        GuiListAct::Toggle(key, open) if key == press_key => offline_open.set(open),
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::RowAction(..)
@@ -144,11 +151,10 @@ pub(crate) fn SnapcastView(
     // are read here, so the rows repaint when the set changes; the pick is read
     // here too, because a group's head paints the picked look while the pick
     // rests on any of its rows.
-    let offline_open_now = *offline_open.peek();
     let marked = controls.marked.read().clone();
     let selected = state.selected.clone();
     let built: Vec<ListRow<GuiRowKey, SnapcastCells>> =
-        snapcast_rows(&frame, &controls, selected.as_ref(), now_secs());
+        snapcast_rows(&frame, &controls, selected.as_ref());
     let cached = ListRows::new(built, heights, None);
     let rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]> = Arc::clone(&cached.rows);
     let source = SnapcastSource::new(
@@ -156,8 +162,6 @@ pub(crate) fn SnapcastView(
         Arc::clone(&rows),
         sink,
         state.selected.clone(),
-        offline_key,
-        offline_open_now,
         marked,
     );
 
@@ -219,7 +223,7 @@ pub(crate) fn SnapcastView(
     });
     // The Ready screen's header strip, over the body the rows paint in: the
     // mark, the screen's name, the address, the state pill, and the counts.
-    let header = (!not_ready).then(|| screen_header(&frame, &controls));
+    let header = (!not_ready).then(|| screen_header(&frame, &controls, narrow));
     let notice = machine_offline.map(|machine| {
         rsx! {
             ThisMachineNotice { id: machine.id }

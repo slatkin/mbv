@@ -23,8 +23,8 @@ use std::sync::mpsc;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastOfflineFrame,
-    GuiSnapcastStreamFrame, GuiSnapcastThisMachineFrame,
+    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastThisMachineFrame,
 };
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSnapcastCommand;
@@ -33,7 +33,6 @@ use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::list::viewport::RowLayout;
 use crate::window::components::list::{ListRow, SnapcastView};
-use crate::window::components::snapcast::last_seen::{now_secs, relative_age_label};
 use crate::window::components::snapcast::{RowMenu, SnapcastControls, StreamPicker};
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::{ListStates, RenameDraft};
@@ -56,23 +55,23 @@ use super::view::snapcast_list_id;
 /// The list state the root built, which the test measures the viewport through.
 type BuiltStates = Rc<RefCell<Option<ListStates>>>;
 
-/// The properties the root is built with: the frame, the state hook, whether
-/// the Offline section starts open, the open row menu, its latency draft, the
-/// marked Snapclients, and the open rename draft.
+/// The properties the root is built with: the frame, the state hook, the open
+/// row menu, its latency draft, the marked Snapclients, the open rename draft,
+/// and the pane's width.
 type Props = (
     GuiSnapcastFrame,
     BuiltStates,
-    bool,
     Option<RowMenu>,
     Option<String>,
     Vec<String>,
     Option<RenameDraft>,
+    f32,
 );
 
 /// The root: the contexts the level reads, and the level over the fixture
 /// frame.
 fn screen(props: Props) -> Element {
-    let (frame, built, open_offline, row_menu, draft, marked_ids, rename_draft) = props;
+    let (frame, built, row_menu, draft, marked_ids, rename_draft, pane) = props;
     let states = use_hook(ListStates::new);
     built.borrow_mut().replace(states.clone());
     provide_context(states);
@@ -88,7 +87,6 @@ fn screen(props: Props) -> Element {
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     provide_context(clock);
     let picker = use_signal(|| None::<StreamPicker>);
-    let offline_open = use_signal(|| open_offline);
     let row_menu = use_signal(|| row_menu);
     let latency_draft = use_signal(|| draft);
     let marked = use_signal(|| marked_ids);
@@ -97,28 +95,29 @@ fn screen(props: Props) -> Element {
     let controls = SnapcastControls {
         command,
         picker,
-        offline_open,
         row_menu,
         latency_draft,
         marked,
         rename,
+        track: use_signal(|| crate::window::components::snapcast::track_width(900.0)),
+        narrow: use_signal(|| false),
     };
     let frame = use_hook(|| SectionRef::new(frame));
     rsx! {
-        SnapcastView { frame, controls }
+        SnapcastView { frame, controls, library_column: pane }
     }
 }
 
 /// Build the screen over `frame`, with a measured viewport so the base paints
 /// its rows (a headless document resolves no layout, so the test reports the
-/// height the shell would measure). The Offline section starts closed.
+/// height the shell would measure).
 fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
-    built_with(frame, false)
+    built_full(frame, None, None, Vec::new(), None, None)
 }
 
-/// Build the screen over `frame` with the Offline section's given open state.
-fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
-    built_full(frame, open_offline, None, None, Vec::new(), None, None)
+/// Build the screen over `frame` in a pane `pane` logical pixels wide.
+fn built_in_pane(frame: GuiSnapcastFrame, pane: f32) -> DioxusDocument {
+    built_with_pane(frame, None, None, Vec::new(), None, None, pane)
 }
 
 /// Build the screen over `frame` with the row menu's row open and its latency
@@ -126,7 +125,6 @@ fn built_with(frame: GuiSnapcastFrame, open_offline: bool) -> DioxusDocument {
 fn built_with_menu(frame: GuiSnapcastFrame, key: &str, draft: Option<&str>) -> DioxusDocument {
     built_full(
         frame,
-        true,
         Some(RowMenu {
             key: GuiRowKey::new(key),
             x: 120.0,
@@ -146,23 +144,35 @@ fn built_marked(
     marked: Vec<String>,
     rename: Option<RenameDraft>,
 ) -> DioxusDocument {
-    built_full(frame, false, None, None, marked, rename, None)
+    built_full(frame, None, None, marked, rename, None)
 }
 
 /// Build the screen over `frame` with `key` picked in the window's list state.
 fn built_picked(frame: GuiSnapcastFrame, key: &str) -> DioxusDocument {
-    built_full(frame, false, None, None, Vec::new(), None, Some(key))
+    built_full(frame, None, None, Vec::new(), None, Some(key))
 }
 
 /// Build the screen over `frame` with every window fact the level reads.
 fn built_full(
     frame: GuiSnapcastFrame,
-    open_offline: bool,
     row_menu: Option<RowMenu>,
     draft: Option<String>,
     marked: Vec<String>,
     rename: Option<RenameDraft>,
     picked: Option<&str>,
+) -> DioxusDocument {
+    built_with_pane(frame, row_menu, draft, marked, rename, picked, 900.0)
+}
+
+/// Build the screen over `frame` in a pane `pane` logical pixels wide.
+fn built_with_pane(
+    frame: GuiSnapcastFrame,
+    row_menu: Option<RowMenu>,
+    draft: Option<String>,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
+    picked: Option<&str>,
+    pane: f32,
 ) -> DioxusDocument {
     let built: BuiltStates = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
@@ -171,11 +181,11 @@ fn built_full(
             (
                 frame,
                 Rc::clone(&built),
-                open_offline,
                 row_menu,
                 draft,
                 marked,
                 rename,
+                pane,
             ),
         ),
         DocumentConfig {
@@ -224,11 +234,6 @@ fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
 /// Whether the selector names a node in the painted screen.
 fn presents(doc: &DioxusDocument, selector: &str) -> bool {
     matches!(doc.inner().query_selector(selector), Ok(Some(_)))
-}
-
-/// Whether the row `row` contains a node that matches `marker`.
-fn row_presents(doc: &DioxusDocument, row: &str, marker: &str) -> bool {
-    presents(doc, &format!("{row} {marker}"))
 }
 
 /// The value of `attribute` on the one node that carries `marker`.
@@ -422,11 +427,6 @@ fn frame() -> GuiSnapcastFrame {
             ),
         ],
         streams: vec![stream("default", "playing"), stream("radio", "idle")],
-        offline: GuiSnapcastOfflineFrame {
-            key: GuiRowKey::new("snapcast-offline"),
-            count: 0,
-            clients: Vec::new(),
-        },
         play_here: true,
         this_machine: Some(GuiSnapcastThisMachineFrame {
             id: "living".to_owned(),
@@ -444,37 +444,6 @@ fn streams_frame() -> GuiSnapcastFrame {
     }
 }
 
-/// The fixture with two disconnected Snapclients in the Offline section, the
-/// first last seen three hours ago.
-fn offline_frame() -> GuiSnapcastFrame {
-    let hour = 3_600;
-    let mut garage = client("garage", "Garage", false, 0, false);
-    garage.last_seen_sec = Some(i64::try_from(now_secs()).unwrap_or_default() - 3 * hour);
-    let mut patio = client("patio", "Patio", false, 0, false);
-    patio.last_seen_sec = Some(i64::try_from(now_secs()).unwrap_or_default() - 30 * hour);
-    GuiSnapcastFrame {
-        offline: GuiSnapcastOfflineFrame {
-            key: GuiRowKey::new("snapcast-offline"),
-            count: 2,
-            clients: vec![garage, patio],
-        },
-        ..frame()
-    }
-}
-
-/// The fixture with the Offline section's one Snapclient, which the server
-/// reports as disconnected without a time it was last seen.
-fn offline_frame_without_last_seen() -> GuiSnapcastFrame {
-    GuiSnapcastFrame {
-        offline: GuiSnapcastOfflineFrame {
-            key: GuiRowKey::new("snapcast-offline"),
-            count: 1,
-            clients: vec![client("garage", "Garage", false, 0, false)],
-        },
-        ..frame()
-    }
-}
-
 /// The fixture with the Service in `state`, keeping the host it tries.
 fn not_ready_frame(state: ServiceState, label: &'static str) -> GuiSnapcastFrame {
     GuiSnapcastFrame {
@@ -482,24 +451,20 @@ fn not_ready_frame(state: ServiceState, label: &'static str) -> GuiSnapcastFrame
         state_label: label,
         groups: Vec::new(),
         streams: Vec::new(),
-        offline: GuiSnapcastOfflineFrame {
-            key: GuiRowKey::new("snapcast-offline"),
-            count: 0,
-            clients: Vec::new(),
-        },
         ..frame()
     }
 }
 
 /// Contract (spec `gui-snapcast-screen` *The screen lists each group with its
-/// Snapclients*): the rows paint in the frame's order, each group's Snapclients
-/// under it.
+/// Snapclients*): the rows paint in the frame's order, each multi-client
+/// group's head over its Snapclients, and a lone Snapclient's row with no group
+/// head of its own (user requirement 2026-12-02).
 #[test]
 fn the_rows_paint_group_then_clients_in_frame_order() {
     let doc = built(frame());
     assert_eq!(
         attribute_values(&doc, "data-snapcast-id"),
-        vec!["downstairs", "kitchen", "living", "office", "desk"]
+        vec!["downstairs", "kitchen", "living", "desk"]
     );
 }
 
@@ -508,8 +473,8 @@ fn the_rows_paint_group_then_clients_in_frame_order() {
 fn every_row_paints_its_volume_and_mute_controls() {
     let doc = built(frame());
     let volumes = attribute_values(&doc, "data-snapcast-volume");
-    assert_eq!(volumes, vec!["58", "46", "70", "32", "0"]);
-    assert_eq!(attribute_values(&doc, "data-snapcast-mute").len(), 5);
+    assert_eq!(volumes, vec!["58", "46", "70", "0"]);
+    assert_eq!(attribute_values(&doc, "data-snapcast-mute").len(), 4);
 }
 
 /// Contract (task 7.5): a muted row paints its mute state, and an unmuted one
@@ -519,7 +484,7 @@ fn a_row_paints_its_mute_state() {
     let doc = built(frame());
     assert_eq!(
         attribute_values(&doc, "data-snapcast-muted"),
-        vec!["false", "false", "false", "true", "true"]
+        vec!["false", "false", "false", "true"]
     );
 }
 
@@ -614,80 +579,6 @@ fn a_stream_with_no_properties_paints_name_and_status_only() {
     );
 }
 
-/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
-/// section*): the closed section paints its count and the names, and no
-/// disconnected Snapclient's row.
-#[test]
-fn the_closed_offline_section_paints_its_count_and_no_rows() {
-    let doc = built(offline_frame());
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-offline-count"),
-        vec!["2"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-offline-open"),
-        vec!["false"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-offline-names"),
-        vec!["Garage, Patio"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-id"),
-        vec!["downstairs", "kitchen", "living", "office", "desk"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-last-seen"),
-        Vec::<String>::new()
-    );
-}
-
-/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
-/// section* *The user opens the Offline section*): an opened section paints each
-/// disconnected Snapclient's row with the time it was last seen.
-#[test]
-fn an_open_offline_row_paints_its_last_seen_time() {
-    let doc = built_with(offline_frame(), true);
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-offline-open"),
-        vec!["true"]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-id"),
-        vec![
-            "downstairs",
-            "kitchen",
-            "living",
-            "office",
-            "desk",
-            "garage",
-            "patio"
-        ]
-    );
-    assert_eq!(
-        attribute_values(&doc, "data-snapcast-last-seen"),
-        vec!["3 h ago", "1 d ago"]
-    );
-}
-
-/// Contract (spec `gui-snapcast-screen` *Offline Snapclients fold into their own
-/// section* and *A Snapclient's volume and mute are changed in place*): a
-/// disconnected Snapclient's row offers no volume or mute, because its row is
-/// offline by its section, even while the server reported no time it was last
-/// seen, and it shows the last-seen fallback text.
-#[test]
-fn an_offline_row_without_a_last_seen_time_offers_no_controls() {
-    let doc = built_with(offline_frame_without_last_seen(), true);
-    let row = "[data-snapcast-id=\"garage\"]";
-
-    assert!(!row_presents(&doc, row, "[data-snapcast-volume]"));
-    assert!(!row_presents(&doc, row, "[data-snapcast-mute]"));
-    assert_eq!(
-        marked_texts(&doc, "data-snapcast-last-seen"),
-        vec!["never seen"]
-    );
-}
-
 /// Contract (task 7.6): while Snapcast is Not configured the screen paints the
 /// state and the action that opens Settings at Services, and no rows.
 #[test]
@@ -737,16 +628,6 @@ fn an_unconnected_this_machine_paints_its_notice() {
     );
 }
 
-/// Contract (task 7.6): the last-seen label keeps the smallest humane unit, and
-/// an instant the clock reads as ahead of now reads as "just now".
-#[test]
-fn the_last_seen_label_picks_the_smallest_humane_unit() {
-    assert_eq!(relative_age_label(1_000, 1_030), "just now");
-    assert_eq!(relative_age_label(1_000, 1_240), "4 min ago");
-    assert_eq!(relative_age_label(1_000, 10_000), "2 h ago");
-    assert_eq!(relative_age_label(1_000, 1_000_000), "11 d ago");
-}
-
 /// Contract (task 7.7): a marked Snapclient row paints its mark, and a row the
 /// window did not mark paints none.
 #[test]
@@ -780,5 +661,23 @@ fn a_renamed_row_paints_the_draft_in_place() {
     assert!(
         !attribute_values(&doc, "data-snapcast-name").contains(&"Kitchen".to_owned()),
         "the renamed row painted its old name too"
+    );
+}
+
+/// Contract (user requirement 2026-12-02: the screen handles narrow widths): a
+/// narrow pane drops the header's address, the toggle's label, and each row's
+/// latency, and keeps the toggle itself.
+#[test]
+fn a_narrow_pane_drops_the_secondary_cells() {
+    let doc = built_in_pane(frame(), 500.0);
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        Vec::<String>::new()
+    );
+    assert!(!presents(&doc, "[data-snapcast-play-here-label]"));
+    assert!(presents(&doc, "[data-snapcast-play-here]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-latency"),
+        Vec::<String>::new()
     );
 }

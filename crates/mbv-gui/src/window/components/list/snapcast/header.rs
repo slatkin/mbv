@@ -1,12 +1,12 @@
 //! SNAPCAST LIST's screen header strip (Snapcast fidelity pass 2026-12-02): the
 //! mark, the screen's name, the Snapserver's address, the Service state's pill,
-//! and the connected counts, as the mockup's Ready screen header reads.
+//! and the local Snapclient's toggle.
 //!
 //! The strip paints only while the Service is Ready: the not-Ready states show
 //! their own panel in the body in place of the screen's content (spec
 //! `gui-snapcast-screen` *The screen shows the Service state when it is not
-//! Ready*). The counts are the connected groups and their connected
-//! Snapclients, the rows the screen paints under the strip.
+//! Ready*). The address and the toggle's label drop while the pane is narrow,
+//! so the strip fits the window's least width.
 
 use dioxus_native::prelude::*;
 
@@ -16,15 +16,19 @@ use crate::window::components::control::switch::Switch;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 
+/// The toggle's label: the local Snapclient's connection, which the Owner
+/// process runs (user requirement 2026-12-02).
+const TOGGLE_LABEL: &str = "Connect to Snapcast";
+
 /// The screen's header strip: the mark at 26 px, the screen's name, the host
-/// and port, the state pill, the Play here toggle, and how many groups and
-/// speakers show.
-pub(super) fn screen_header(frame: &GuiSnapcastFrame, controls: &SnapcastControls) -> Element {
+/// and port, the state pill, and the local Snapclient's toggle.
+pub(super) fn screen_header(
+    frame: &GuiSnapcastFrame,
+    controls: &SnapcastControls,
+    narrow: bool,
+) -> Element {
     let host = frame.host.clone();
     let label = frame.state_label;
-    let groups = count(frame.groups.len(), "group");
-    let speakers: usize = frame.groups.iter().map(|group| group.clients.len()).sum();
-    let speakers = count(speakers, "speaker");
     let play_here = frame.play_here;
     let command = controls.command;
     rsx! {
@@ -38,10 +42,10 @@ pub(super) fn screen_header(frame: &GuiSnapcastFrame, controls: &SnapcastControl
                 style: "margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.14em; color: var(--canvas-heading);",
                 "SNAPCAST"
             }
-            if let Some(host) = host {
+            if let Some(host) = host.filter(|_| !narrow) {
                 span {
                     class: "font-mono",
-                    style: "font-size: 13px; color: var(--canvas-source);",
+                    style: "font-size: 13px; color: var(--canvas-source); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
                     "data-snapcast-host": "{host}",
                     "{host}"
                 }
@@ -53,33 +57,21 @@ pub(super) fn screen_header(frame: &GuiSnapcastFrame, controls: &SnapcastControl
                 "{label}"
             }
             div { class: "flex-1" }
-            span {
-                style: "font-size: 12px; color: var(--canvas-muted);",
-                "Play here"
+            if !narrow {
+                span {
+                    style: "font-size: 12px; color: var(--canvas-muted);",
+                    "data-snapcast-play-here-label": "",
+                    "{TOGGLE_LABEL}"
+                }
             }
             Switch {
-                label: "Play here".to_owned(),
+                label: TOGGLE_LABEL.to_owned(),
                 checked: play_here,
                 onpress: Callback::new(move |()| {
                     command.call(GuiSnapcastCommand::PlayHere { on: !play_here });
                 }),
                 attrs: vec![Attribute::new("data-snapcast-play-here", "", None, false)],
             }
-            span {
-                class: "font-mono",
-                style: "font-size: 12px; color: var(--canvas-muted);",
-                "data-snapcast-counts": "",
-                "{groups} · {speakers}"
-            }
         }
-    }
-}
-
-/// One count and its noun, in the noun's number: "1 group", "3 groups".
-fn count(number: usize, noun: &str) -> String {
-    if number == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{number} {noun}s")
     }
 }

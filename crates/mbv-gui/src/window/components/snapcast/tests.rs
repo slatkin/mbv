@@ -43,7 +43,6 @@ fn controls_root(props: Props) -> Element {
     let link = use_hook(move || CoreLink::new(sender));
     let command = use_callback(move |command: GuiSnapcastCommand| link.snapcast(command));
     let picker = use_signal(|| None::<StreamPicker>);
-    let offline_open = use_signal(|| false);
     let row_menu = use_signal(|| None::<RowMenu>);
     let latency_draft = use_signal(|| None::<String>);
     let marked = use_signal(|| marked_ids);
@@ -51,11 +50,12 @@ fn controls_root(props: Props) -> Element {
     built.borrow_mut().replace(SnapcastControls {
         command,
         picker,
-        offline_open,
         row_menu,
         latency_draft,
         marked,
         rename,
+        track: use_signal(|| crate::window::components::snapcast::track_width(900.0)),
+        narrow: use_signal(|| false),
     });
     rsx! {}
 }
@@ -161,11 +161,6 @@ impl Fixture {
         ids: vec!["kitchen".to_owned()],
         target: SnapcastMoveTarget::OwnGroup
     }
-)]
-#[case::client_delete(
-    SnapcastTarget::Client("garage".to_owned()),
-    SnapcastPress::Delete,
-    GuiSnapcastCommand::DeleteClient { id: "garage".to_owned() }
 )]
 fn a_press_sends_its_rows_command(
     #[case] target: SnapcastTarget,

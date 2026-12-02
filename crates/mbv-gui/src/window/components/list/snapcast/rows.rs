@@ -3,25 +3,21 @@
 //! order. Each group's head and its connected Snapclients share one card, and
 //! the rows state their place in it; the 14 px gap between two cards is the
 //! base's spacer row. After the groups come the Streams heading and the card
-//! the stream rows share, then the Offline section's header and, while the
-//! window opened it, one row per disconnected Snapclient.
+//! the stream rows share. A disconnected Snapclient paints no row (user
+//! requirement 2026-12-02).
 //!
 //! The row's text cells carry what the base reads as data — a row's name — and
 //! the level's own cells carry the typed frame row and the screen's controls,
 //! which the painter reads. Every key is the frame's, so a press addresses the
-//! row the frame minted. The section headings, the gaps, and the Offline
-//! section's header are the rows the frame mints no data for except the
-//! header's own key.
-
-use dioxus_native::prelude::ReadableExt;
+//! row the frame minted. The section headings and the gaps are the rows the
+//! frame mints no data for.
 
 use crate::bridge::frame::list::{
     GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::frame::snapcast::{GuiSnapcastFrame, GuiSnapcastOfflineFrame};
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::window::components::list::ListRow;
 use crate::window::components::snapcast::SnapcastControls;
-use crate::window::components::snapcast::last_seen::last_seen_label;
 
 use super::card::CardPlace;
 use super::source::{SnapcastCells, SnapcastRowData};
@@ -39,25 +35,17 @@ const GROUPS_HEADING: &str = "GROUPS";
 /// The Streams heading's text, as the mockup's section label reads.
 const STREAMS_HEADING: &str = "STREAMS";
 
-/// The Offline section's header text.
-const OFFLINE_HEADING: &str = "OFFLINE";
-
 /// The extra height a stream row takes over its role's, in logical pixels: the
 /// mockup's stream band is the group head plus one art line, which the role's
 /// height cannot say on its own.
 const STREAM_ROW_EXTRA_PX: f32 = 8.0;
 
-/// The Offline header's extra height over its role's, in logical pixels: the
-/// mockup's band is the client band less a few pixels.
-const OFFLINE_HEADER_EXTRA_PX: f32 = -4.0;
-
 /// The screen's rows, in paint order: the Groups label and the groups' cards,
-/// the Streams label and the streams' card, then the Offline section.
+/// then the Streams label and the streams' card.
 pub(super) fn snapcast_rows(
     frame: &GuiSnapcastFrame,
     controls: &SnapcastControls,
     selected: Option<&GuiRowKey>,
-    now_secs: u64,
 ) -> Vec<ListRow<GuiRowKey, SnapcastCells>> {
     let mut rows = Vec::new();
     rows.push(heading_row(GROUPS_HEADING_KEY, GROUPS_HEADING, controls));
@@ -72,25 +60,35 @@ pub(super) fn snapcast_rows(
             .and_then(|id| frame.streams.iter().find(|stream| stream.id == id))
             .and_then(|stream| stream.status.as_deref())
             == Some("playing");
-        let card_len = group.clients.len().saturating_add(1);
-        rows.push(row(
-            title_row(group.key.clone(), GuiRowRole::Root, 0, &group.name, None),
-            SnapcastRowData::Group {
-                group: group.clone(),
-                place: CardPlace::of(0, card_len),
-                picked,
-                stream_playing,
-            },
-            controls,
-        ));
+        // A group of one Snapclient paints no head: Snapcast's group is the
+        // set of clients that play one stream together, and a lone client is
+        // just that client (user requirement 2026-12-02). Its row carries the
+        // group's stream choice instead.
+        let head = group.clients.len() > 1;
+        let card_len = group.clients.len().saturating_add(usize::from(head));
+        if head {
+            rows.push(row(
+                title_row(group.key.clone(), GuiRowRole::Root, 0, &group.name, None),
+                SnapcastRowData::Group {
+                    group: group.clone(),
+                    place: CardPlace::of(0, card_len),
+                    picked,
+                    stream_playing,
+                },
+                controls,
+            ));
+        }
         for (index, client) in group.clients.iter().enumerate() {
             rows.push(row(
                 title_row(client.key.clone(), GuiRowRole::Leaf, 1, &client.name, None),
                 SnapcastRowData::Client {
                     client: client.clone(),
-                    offline: false,
-                    last_seen: None,
-                    place: Some(CardPlace::of(index.saturating_add(1), card_len)),
+                    place: Some(CardPlace::of(
+                        index.saturating_add(usize::from(head)),
+                        card_len,
+                    )),
+                    group: (!head).then(|| group.clone()),
+                    stream_playing,
                 },
                 controls,
             ));
@@ -117,27 +115,6 @@ pub(super) fn snapcast_rows(
             );
             stream_row.extra_height = STREAM_ROW_EXTRA_PX;
             rows.push(stream_row);
-        }
-        if frame.offline.count > 0 {
-            rows.push(gap_row("offline", controls));
-        }
-    }
-    if frame.offline.count > 0 {
-        let open = *controls.offline_open.peek();
-        rows.push(offline_header_row(&frame.offline, open, controls));
-        if open {
-            for client in &frame.offline.clients {
-                rows.push(row(
-                    title_row(client.key.clone(), GuiRowRole::Leaf, 1, &client.name, None),
-                    SnapcastRowData::Client {
-                        client: client.clone(),
-                        offline: true,
-                        last_seen: Some(last_seen_label(client.last_seen_sec, now_secs)),
-                        place: None,
-                    },
-                    controls,
-                ));
-            }
         }
     }
     rows
@@ -212,33 +189,6 @@ fn gap_row(anchor: &str, controls: &SnapcastControls) -> ListRow<GuiRowKey, Snap
             controls: controls.clone(),
         },
     )
-}
-
-/// The Offline section's header: the row the window presses and opens, with
-/// the count it shows while closed.
-fn offline_header_row(
-    offline: &GuiSnapcastOfflineFrame,
-    open: bool,
-    controls: &SnapcastControls,
-) -> ListRow<GuiRowKey, SnapcastCells> {
-    let mut frame = title_row(
-        offline.key.clone(),
-        GuiRowRole::Leaf,
-        0,
-        OFFLINE_HEADING,
-        None,
-    );
-    frame.expandable = true;
-    let mut row = row(
-        frame,
-        SnapcastRowData::Offline {
-            offline: offline.clone(),
-            open,
-        },
-        controls,
-    );
-    row.extra_height = OFFLINE_HEADER_EXTRA_PX;
-    row
 }
 
 /// One row's neutral facts: a key, a role, a depth, a title, and a subtitle,

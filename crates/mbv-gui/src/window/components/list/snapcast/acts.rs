@@ -19,9 +19,8 @@ use crate::gui_core::GuiSnapcastCommand;
 use crate::window::list_states::RenameDraft;
 
 /// The rename draft a double-click on `key` opens, `None` on a row that keeps
-/// no name of its own: a group row and a Snapclient row, connected or offline,
-/// open their name for edit, and the streams, the heading, and the Offline
-/// section's header open none.
+/// no name of its own: a group row and a Snapclient row open their name for
+/// edit, and the streams and the heading open none.
 pub(crate) fn rename_start(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<RenameDraft> {
     let name = frame
         .groups
@@ -64,34 +63,23 @@ pub(super) fn drag_move(
     })
 }
 
-/// One Snapclient row's frame row and the group it sits in, connected or
-/// offline, `None` on a row that is no Snapclient.
+/// One Snapclient row's frame row and the group it sits in, `None` on a row
+/// that is no Snapclient.
 fn client<'a>(
     frame: &'a GuiSnapcastFrame,
     key: &GuiRowKey,
 ) -> Option<(&'a GuiSnapcastClientFrame, String)> {
-    frame
-        .groups
-        .iter()
-        .find_map(|group| {
-            group
-                .clients
-                .iter()
-                .find(|client| &client.key == key)
-                .map(|client| (client, group.id.clone()))
-        })
-        .or_else(|| {
-            frame
-                .offline
-                .clients
-                .iter()
-                .find(|client| &client.key == key)
-                .map(|client| (client, client.group_id.clone()))
-        })
+    frame.groups.iter().find_map(|group| {
+        group
+            .clients
+            .iter()
+            .find(|client| &client.key == key)
+            .map(|client| (client, group.id.clone()))
+    })
 }
 
 /// One connected Snapclient row's frame row and the group it sits in, `None` on
-/// every other row: an offline Snapclient moves nowhere.
+/// every other row.
 fn connected_client<'a>(
     frame: &'a GuiSnapcastFrame,
     key: &GuiRowKey,
@@ -107,8 +95,7 @@ fn connected_client<'a>(
 
 /// The group a drop on `anchor` moves into: the group row it lands on, or the
 /// group of the connected Snapclient row it lands on. A drop on any other row
-/// moves nothing, including the Offline section's rows: an offline Snapclient
-/// names a stale group, so a drop there moves nothing.
+/// moves nothing.
 fn drop_group(frame: &GuiSnapcastFrame, anchor: &GuiRowAnchor) -> Option<String> {
     let key = match anchor {
         GuiRowAnchor::Before(key) | GuiRowAnchor::After(key) => key,

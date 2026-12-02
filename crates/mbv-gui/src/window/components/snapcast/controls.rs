@@ -29,6 +29,21 @@ pub(crate) const LATENCY_MAX_MS: i64 = 500;
 /// at most this many.
 const LATENCY_DIGITS: usize = 5;
 
+/// The volume track's width where the pane has the room, in logical pixels:
+/// the mockup's 220 px, and the slider's own default before any measurement.
+pub(crate) const VOLUME_TRACK_PX: f32 = 220.0;
+
+/// The least track a narrow pane leaves, in logical pixels.
+pub(crate) const MIN_TRACK_PX: f32 = 80.0;
+
+/// The track width a pane of `pane` logical pixels leaves its rows: the
+/// mockup's 220 px where there is room, and the space about 250 px of name,
+/// latency, mute, percent, gaps, and padding leave otherwise.
+#[must_use]
+pub(crate) fn track_width(pane: f32) -> f32 {
+    (pane - 250.0).clamp(MIN_TRACK_PX, VOLUME_TRACK_PX)
+}
+
 /// The row one press names: a group, a Snapclient, or a stream, by its
 /// Snapserver id, never by a row position.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +69,6 @@ pub(crate) enum SnapcastPress<'a> {
     MoveTo(Option<&'a str>),
     /// Set the row's Snapclient latency to a millisecond value.
     SetLatency(i64),
-    /// Raise the removal confirmation for the row's offline Snapclient.
-    Delete,
     /// Send one play control to the stream. A stream row sends only the
     /// controls its properties allow.
     StreamControl(StreamControlCommand),
@@ -97,10 +110,6 @@ pub(crate) struct SnapcastControls {
     pub(crate) command: Callback<GuiSnapcastCommand>,
     /// The group whose stream pick is open, `None` while none is.
     pub(crate) picker: Signal<Option<StreamPicker>>,
-    /// Whether the Offline section shows its disconnected Snapclients. The
-    /// section is closed until the window opens it (design D8 of
-    /// `add-snapcast-service`), so the frame carries no open state.
-    pub(crate) offline_open: Signal<bool>,
     /// The row menu the window has open, `None` while none is.
     pub(crate) row_menu: Signal<Option<RowMenu>>,
     /// The open latency value's text while the user drags or types it, `None`
@@ -114,24 +123,32 @@ pub(crate) struct SnapcastControls {
     /// while no rename is open: the draft is the window's, as the pick and the
     /// row menu are.
     pub(crate) rename: Signal<Option<RenameDraft>>,
+    /// The volume track's width in logical pixels. The pane narrows with the
+    /// window, so the screen writes the width its rows have room for and the
+    /// slider maps a pointer over it; the window has no usable fixed width
+    /// below the mockup's 220 px.
+    pub(crate) track: Signal<f32>,
+    /// Whether the pane is narrow enough to drop a row's secondary cells (the
+    /// latency) and the header's. The screen writes it from the pane's width.
+    pub(crate) narrow: Signal<bool>,
 }
 
 impl SnapcastControls {
-    /// The screen's controls over one command route: the empty picker, a
-    /// closed Offline section, no open row menu or latency draft, no marked
-    /// Snapclient, and no open rename. The window builds them once, in its
-    /// root, so a key the window router routes and a press on a painted row
-    /// write the same facts.
+    /// The screen's controls over one command route: the empty picker, no open
+    /// row menu or latency draft, no marked Snapclient, and no open rename.
+    /// The window builds them once, in its root, so a key the window router
+    /// routes and a press on a painted row write the same facts.
     #[must_use]
     pub(crate) fn new(command: Callback<GuiSnapcastCommand>) -> Self {
         Self {
             command,
             picker: Signal::new(None),
-            offline_open: Signal::new(false),
             row_menu: Signal::new(None),
             latency_draft: Signal::new(None),
             marked: Signal::new(Vec::new()),
             rename: Signal::new(None),
+            track: Signal::new(VOLUME_TRACK_PX),
+            narrow: Signal::new(false),
         }
     }
 }
@@ -189,9 +206,6 @@ fn press_command(
                 target: move_target(target),
             })
         }
-        (SnapcastTarget::Client(id), SnapcastPress::Delete) => {
-            Some(GuiSnapcastCommand::DeleteClient { id: id.clone() })
-        }
         (SnapcastTarget::Stream(stream_id), SnapcastPress::StreamControl(command)) => {
             Some(GuiSnapcastCommand::StreamControl {
                 stream_id: stream_id.clone(),
@@ -203,8 +217,7 @@ fn press_command(
             SnapcastTarget::Group(_),
             SnapcastPress::StreamControl(_)
             | SnapcastPress::SetLatency(_)
-            | SnapcastPress::MoveTo(_)
-            | SnapcastPress::Delete,
+            | SnapcastPress::MoveTo(_),
         )
         | (
             SnapcastTarget::Stream(_),
@@ -212,8 +225,7 @@ fn press_command(
             | SnapcastPress::Volume(_)
             | SnapcastPress::Stream(_)
             | SnapcastPress::SetLatency(_)
-            | SnapcastPress::MoveTo(_)
-            | SnapcastPress::Delete,
+            | SnapcastPress::MoveTo(_),
         ) => None,
     }
 }

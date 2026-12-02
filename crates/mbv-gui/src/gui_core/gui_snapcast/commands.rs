@@ -74,7 +74,6 @@ impl GuiCore {
             GuiSnapcastCommand::MoveClients { ids, target } => {
                 self.app.snapcast_move_clients(&ids, &target);
             }
-            GuiSnapcastCommand::DeleteClient { id } => self.app.snapcast_delete_client(&id),
             GuiSnapcastCommand::StreamControl { stream_id, command } => {
                 self.app.snapcast_stream_control(&stream_id, command);
             }
