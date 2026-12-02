@@ -33,7 +33,7 @@ pub struct GuiSnapcastFrame {
     /// The Snapserver's streams.
     pub streams: Vec<GuiSnapcastStreamFrame>,
     /// Whether the local Owner process runs a Snapclient for this machine: the
-    /// screen header's Connect to Snapcast toggle paints this fact and flips
+    /// screen header's Connect to Snapserver toggle paints this fact and flips
     /// it.
     pub play_here: bool,
     /// This machine's Snapclient while play-here is on: its row is marked in

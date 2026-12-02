@@ -489,7 +489,9 @@ fn a_row_paints_its_mute_state() {
 }
 
 /// Contract (spec `gui-snapcast-screen` *The screen marks this machine's
-/// Snapclient*): the row the frame marks paints this machine's badge, once.
+/// Snapclient*; user requirement 2026-12-02): the row the frame marks paints
+/// this machine's badge once, directly after its name and before the group's
+/// stream choice.
 #[test]
 fn this_machines_row_paints_the_mark() {
     let doc = built(frame());
@@ -497,7 +499,10 @@ fn this_machines_row_paints_the_mark() {
         attribute_values(&doc, "data-snapcast-this-machine").len(),
         1
     );
-    assert!(presents(&doc, "[data-snapcast-this-machine]"));
+    assert!(presents(
+        &doc,
+        "[data-snapcast-id] [data-snapcast-name] + [data-snapcast-this-machine]"
+    ));
 }
 
 /// Contract (task 7.5): a group row paints its stream choice, and a Snapclient

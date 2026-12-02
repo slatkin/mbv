@@ -279,11 +279,11 @@ fn client_row(
                 {marked_square()}
             }
             {name_cell(paint, &client.name, &name_style)}
-            if let Some(group) = group {
-                {stream_control(controls, group, stream_playing)}
-            }
             if client.this_machine {
                 {this_machine_mark()}
+            }
+            if let Some(group) = group {
+                {stream_control(controls, group, stream_playing)}
             }
             div { class: "flex-none" }
             if !narrow {

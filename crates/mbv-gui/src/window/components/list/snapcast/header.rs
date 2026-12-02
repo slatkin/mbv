@@ -16,9 +16,9 @@ use crate::window::components::control::switch::Switch;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 
-/// The toggle's label: the local Snapclient's connection, which the Owner
-/// process runs (user requirement 2026-12-02).
-const TOGGLE_LABEL: &str = "Connect to Snapcast";
+/// The toggle's label: the local Snapclient's connection to the Snapserver,
+/// which the Owner process runs (user requirement 2026-12-02).
+const TOGGLE_LABEL: &str = "Connect to Snapserver";
 
 /// The screen's header strip: the mark at 26 px, the screen's name, the host
 /// and port, the state pill, and the local Snapclient's toggle.

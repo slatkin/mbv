@@ -1788,7 +1788,7 @@ Its `snapcast` command carries `toggle`, `close`, `playHere` (`on`),
 (`ids`, and the target group or each client's own group), `streamControl`
 (`stream_id` and the control), and `openSetup`. `playHere` saves the local
 Snapclient's setting through the one App intent, so the header's Connect to
-Snapcast toggle and the Services card agree; `openSetup` opens the Settings
+Snapserver toggle and the Services card agree; `openSetup` opens the Settings
 screen at Services for the Not-configured state.
 
 The screen's keys are window-local and not rebindable
