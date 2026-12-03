@@ -70,3 +70,67 @@ fn persisted_setup_revision_round_trips_without_persisting_password() {
     assert!(!text.contains("password"));
     assert_eq!(load_config().unwrap().emby_setup.unwrap().revision, 9);
 }
+
+/// Contract (PR 1091 review, 2026-12-03): the Emby setup+secret transaction
+/// holds the shared `config.toml.lock` across snapshot, save, and rollback,
+/// so a concurrent whole-doc save — the `[snapcast]` update here — can
+/// commit only before or after the transaction, never inside it, and the
+/// rollback that restores the pre-transaction `config.toml` can never revert
+/// that save. The injected secret write probes the concurrent writer and
+/// then fails: `try_update_snapcast_setup_at` must be refused while the
+/// transaction runs (the lock is held), the rollback must leave the
+/// pre-transaction `[snapcast]` table and drop only the Emby keys, and the
+/// same update must land once the transaction releases the lock — so the
+/// probe's refusal is the lock, not a broken update path.
+#[test]
+fn an_emby_transaction_rolls_back_only_its_own_keys_while_a_snapcast_save_waits() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let result = crate::persist_emby_setup_and_secret_at(
+        &EmbySetup::new("https://emby.example", "viewer"),
+        "token",
+        &path,
+        &scratch.join("secrets/emby.json"),
+        crate::save_emby_setup_unlocked_at,
+        |_token, _secret_path| {
+            let flip = |committed: Option<crate::SnapcastSetup>| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            };
+            assert!(
+                crate::try_update_snapcast_setup_at(&path, flip).is_err(),
+                "the concurrent update waits for the transaction's lock"
+            );
+            Err(crate::ConfigError::admin("secret write rejected"))
+        },
+    );
+    let error = result.unwrap_err();
+    assert!(error.is_admin());
+    assert_eq!(
+        error.to_string(),
+        "persist Emby secret: secret write rejected"
+    );
+
+    // The rollback restored the pre-transaction document: the Emby keys are
+    // gone and the `[snapcast]` table it never snapshotted over is untouched.
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(saved.emby_setup.is_none(), "the Emby keys rolled back");
+    assert!(!saved.snapcast_setup.expect("the table survives").play_here);
+
+    // The waiting writer commits now that the transaction released the lock.
+    crate::update_snapcast_setup_at(&path, |committed| {
+        let mut next = committed.expect("a committed record");
+        next.play_here = true;
+        Some(next)
+    })
+    .unwrap();
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(saved.snapcast_setup.expect("the table survives").play_here);
+}

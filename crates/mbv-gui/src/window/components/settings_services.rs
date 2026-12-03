@@ -28,10 +28,11 @@
 //! own fields blurs one field and focuses the next, so the hold survives the
 //! move and a focus-out of the form ends it. A well is always visible, so it
 //! mounts with the section and takes no keyboard then: a field takes the DOM
-//! focus only once the user puts the keyboard there — a click into the form, or
-//! Enter on that field's content entry, which arms the hold and asks for the
-//! field (PR 1091 review, 2026-12-03) — and Esc in a field drops the hold, so
-//! the screen's own keys work again.
+//! focus only once the user puts the keyboard there — a click into the field,
+//! or Enter on that field's content entry, which arm the hold and ask for the
+//! field together (PR 1091 review, 2026-12-03) — and Esc in a field drops the
+//! hold and the ask, so the screen's own keys work again and the field's DOM
+//! focus goes with them.
 //!
 //! The card, the action run, the well, and the fields are SETTINGS ROW data;
 //! this component keeps the stores and the acts. The Snapcast Service paints
@@ -112,23 +113,23 @@ fn service_card(
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
+    // Each setup card names its own `SetupCard`, not one derived through
+    // `SetupCard::of`'s `None` arm: that arm is Feeds' — impossible inside
+    // these arms — and an `.unwrap_or(SetupCard::Emby)` there would give a
+    // Service added to an arm Emby's wire name and dirty rule silently (PR
+    // 1091 review, 2026-12-03).
     let (trail, body) = match service.entry {
         GuiServiceEntry::Feeds => (feeds_trail(service, onpress), Vec::new()),
-        GuiServiceEntry::Emby | GuiServiceEntry::Audiobookshelf => {
-            let card = SetupCard::of(service.entry).unwrap_or(SetupCard::Emby);
-            (
-                SettingsCardTrail::State(service_state(&service.state)),
-                vec![
-                    SettingsCardBlock::Well(setup_well(
-                        settings,
-                        &frame.content,
-                        service.entry,
-                        cursor_id,
-                    )),
-                    SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
-                ],
-            )
+        GuiServiceEntry::Emby => {
+            service_setup_card(settings, frame, service, SetupCard::Emby, cursor_id)
         }
+        GuiServiceEntry::Audiobookshelf => service_setup_card(
+            settings,
+            frame,
+            service,
+            SetupCard::Audiobookshelf,
+            cursor_id,
+        ),
     };
     SettingsCardData {
         title: Some(service.name.clone()),
@@ -144,6 +145,29 @@ fn service_card(
         )],
         ..SettingsCardData::default()
     }
+}
+
+/// One Service's setup card, as the Emby and Audiobookshelf arms build it:
+/// the state badge over its always-visible form and the form's four actions.
+fn service_setup_card(
+    settings: &SettingsState,
+    frame: &SectionRef<GuiSettingsFrame>,
+    service: &GuiSettingsService,
+    card: SetupCard,
+    cursor_id: Option<&str>,
+) -> (SettingsCardTrail, Vec<SettingsCardBlock>) {
+    (
+        SettingsCardTrail::State(service_state(&service.state)),
+        vec![
+            SettingsCardBlock::Well(setup_well(
+                settings,
+                &frame.content,
+                service.entry,
+                cursor_id,
+            )),
+            SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
+        ],
+    )
 }
 
 /// A Service's state badge (the canvas state pill): the state's label in a 24 px
@@ -226,8 +250,9 @@ fn feeds_trail(service: &GuiSettingsService, onpress: &Callback<String>) -> Sett
 /// draft, the attempt's error and success, and the focus facts the keyboard
 /// hold reads. The well mounts with the section, so it takes no keyboard on
 /// mount: the asked field takes the DOM focus while the content cursor's field
-/// entry has asked for it (`focus_request`), and a click into any field arms
-/// the hold through the well's `focusin`.
+/// entry has asked for it (`focus_request`), and the field's own focus — a
+/// click into it or a Tab onto it — asks for the keyboard with the hold
+/// (`mark_fields`).
 fn setup_well(
     settings: &SettingsState,
     content: &GuiSettingsContent,
@@ -251,8 +276,7 @@ fn setup_well(
         GuiServiceEntry::Feeds => return SettingsWellData::default(),
     };
     let form = card.form();
-    let ask = settings.ui.peek().focus_request.clone();
-    mark_fields(&mut fields, names, card, cursor_id, ask.as_ref());
+    mark_fields(settings, &mut fields, names, card, cursor_id);
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
@@ -322,6 +346,7 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
                 url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -341,6 +366,7 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
                 username_settings.update_emby_setup(move |draft| draft.username = username);
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -360,6 +386,7 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -394,6 +421,7 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
                     .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -408,6 +436,7 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },

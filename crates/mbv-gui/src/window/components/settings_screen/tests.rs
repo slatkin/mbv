@@ -429,10 +429,14 @@ fn entering_services_with_no_form_opened_leaves_the_screens_keys_with_the_router
     );
 }
 
-/// Contract (spec `gui-settings-screen`, the Services setup wells): Esc in a
-/// setup field cancels the form *and* hands the keyboard back, so the screen's
-/// own keys work again instead of the cancel repeating forever (PR 1091
-/// review, 2026-12-03).
+/// Contract (spec `gui-settings-screen`, the Services setup wells, PR 1091
+/// review 2026-12-03): Esc in a setup field cancels the form *and* hands the
+/// keyboard back — the hold and the field's DOM focus are one fact, so both
+/// drop with the Esc — and a second press on that field asks again and types.
+/// The second press's ask rides the field's own focus handler; the test drives
+/// its state side (`ask_settings_field`), because a headless document cannot
+/// dispatch a DOM focus event. That a real click on a focused field fires the
+/// handler needs the live window.
 #[test]
 fn esc_in_a_setup_field_gives_the_keyboard_back() {
     let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
@@ -475,6 +479,19 @@ fn esc_in_a_setup_field_gives_the_keyboard_back() {
         fixture.state.ui.peek().sidebar_cursor,
         1,
         "and walks the sidebar"
+    );
+
+    // The second press's state side: the field's own focus asks again.
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        state.ask_settings_field(SettingsForm::SnapcastSetup, "snapcastHost");
+    });
+    settle(&mut fixture);
+
+    assert_eq!(
+        press(&mut fixture, &carried, "a"),
+        KeyOutcome::Text,
+        "a second press on the field types instead of the screen's keys"
     );
 }
 

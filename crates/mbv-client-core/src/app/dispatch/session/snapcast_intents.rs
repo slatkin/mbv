@@ -279,18 +279,24 @@ impl App {
         // The coalescing machine holds at most one volume request per
         // Snapclient in flight, and every coalesced one is marked, so an
         // unmarked `Client.SetVolume` naming this Snapclient can only be
-        // the one-shot mute toggle.
+        // the one-shot mute toggle. More than one toggle can be in flight
+        // (each drag's follow-up can ride behind one), and a HashMap's
+        // iteration order would make the flag arbitrary, so the lookup takes
+        // the greatest pending id: the ids are monotonic, and the greatest
+        // in-flight toggle is the user's freshest mute intent — the same
+        // one the server applies last.
         let muted = self
             .snapcast_runtime
             .pending
-            .values()
-            .find(|pending| {
+            .iter()
+            .filter(|(_, pending)| {
                 pending.slider.is_none()
                     && pending.method == "Client.SetVolume"
                     && pending.volume_muted.is_some()
                     && pending.ids.iter().any(|named| named == id)
             })
-            .and_then(|pending| pending.volume_muted)
+            .max_by_key(|(sent_id, _)| **sent_id)
+            .and_then(|(_, pending)| pending.volume_muted)
             .unwrap_or(held_muted);
         let request = self
             .snapcast_runtime
@@ -300,29 +306,53 @@ impl App {
         self.send_snapcast_request(&request);
     }
 
-    /// Send one built request and record it in the pending map, so the
-    /// response can apply to the held state.
+    /// Send one built request and, when the worker took it, record it in
+    /// the pending map so the response can apply to the held state. A frame
+    /// the worker did not take — a full queue, or a closed channel — never
+    /// reaches the wire, so no response will ever answer it: its pending
+    /// entry stays unrecorded and its coalescing slot abandons, so the next
+    /// value for that key goes out instead of waiting behind a request that
+    /// has ended (PR 1091 review, 2026-12-03).
     fn send_snapcast_request(&mut self, request: &RpcRequest) {
-        if let Some(sender) = &self.snapcast_runtime.sender {
-            sender.send(request);
+        let queued = match &self.snapcast_runtime.sender {
+            Some(sender) => sender.send(request),
+            None => false,
+        };
+        if queued {
+            self.record_sent(request);
+        } else {
+            self.abandon_unsent(request);
         }
-        self.record_sent(request);
     }
 
-    /// Send several built requests as one batch frame and record each in
-    /// the pending map; a single request goes out as its own frame. The
-    /// Snapserver answers a batch per request, so the pending map keys them
-    /// individually either way.
+    /// Send several built requests as one batch frame and, when the worker
+    /// took it, record each in the pending map; a single request goes out as
+    /// its own frame. The Snapserver answers a batch per request, so the
+    /// pending map keys them individually either way. A frame the worker did
+    /// not take drops every request it carried, as
+    /// [`Self::send_snapcast_request`] drops a single one.
     fn send_snapcast_batch(&mut self, requests: &[RpcRequest]) {
-        if let Some(sender) = &self.snapcast_runtime.sender {
-            match requests {
-                [] => {}
-                [request] => sender.send(request),
-                _ => sender.send_batch(requests),
+        let queued = match (&self.snapcast_runtime.sender, requests) {
+            (Some(_), []) => true,
+            (Some(sender), [request]) => sender.send(request),
+            (Some(sender), _) => sender.send_batch(requests),
+            (None, _) => false,
+        };
+        for request in requests {
+            if queued {
+                self.record_sent(request);
+            } else {
+                self.abandon_unsent(request);
             }
         }
-        for request in requests {
-            self.record_sent(request);
+    }
+
+    /// Release the coalescing slot one request would have held: no frame
+    /// went out, so no response will ever release the slot, and the key's
+    /// next value must go out instead of waiting behind it.
+    fn abandon_unsent(&mut self, request: &RpcRequest) {
+        if let Some((id, property)) = snapcast_slider_key(&PendingRequest::of(request)) {
+            self.snapcast_runtime.sliders.abandon(&(id, property));
         }
     }
 

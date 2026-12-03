@@ -35,17 +35,29 @@ impl SettingsState {
         });
     }
 
-    /// Ask one setup field for the keyboard (a content cursor's field entry,
-    /// run by its press or by Enter): the hold arms and the asked field is
-    /// painted focus-while-requested, so it takes the DOM focus too. A setup
-    /// well is always visible, so it mounts without the keyboard — this act,
-    /// and the field's own `focusin`, are what put it there (PR 1091 review,
-    /// 2026-12-03).
+    /// Ask one setup field for the keyboard: the hold arms and the asked
+    /// field is painted focus-while-requested, so it takes the DOM focus too.
+    /// A setup well is always visible, so it mounts without the keyboard, and
+    /// this act is what puts the keyboard in it — a content cursor's field
+    /// entry (run by its press or by Enter), and the field's own focus, which
+    /// a click into the field or a Tab onto it runs (PR 1091 review,
+    /// 2026-12-03). The hold and the asked fact are one fact with the field's
+    /// DOM focus: both entry paths arm them together, and
+    /// [`Self::blur_settings_field`] drops them together, so the asked field's
+    /// `open` fact always changes on the exit and the DOM focus goes with it.
+    /// The ask is rewritten only when it changes, so a focus that arrives with
+    /// the ask already set reruns nothing.
     pub fn ask_settings_field(&self, form: SettingsForm, field: &str) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
+            let same_ask = ui
+                .focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.form == form && ask.field == field);
             ui.text_field = Some(form);
-            ui.focus_request = Some(FieldAsk::new(form, field));
+            if !same_ask {
+                ui.focus_request = Some(FieldAsk::new(form, field));
+            }
         });
     }
 

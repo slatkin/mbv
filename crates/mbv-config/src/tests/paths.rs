@@ -6,8 +6,9 @@ use crate::{
     load_config, load_library_position_state, load_service_secret,
     persist_audiobookshelf_setup_and_secret, persist_emby_setup_and_secret,
     persist_emby_setup_and_secret_at, remove_audiobookshelf_setup_and_secret_with_owned_state,
-    replace_audiobookshelf_setup_and_secret, save_audiobookshelf_setup_at, save_emby_setup_at,
-    save_library_position_state, save_service_secret, service_secret_path,
+    replace_audiobookshelf_setup_and_secret, save_audiobookshelf_setup_at,
+    save_emby_setup_unlocked_at, save_library_position_state, save_service_secret,
+    service_secret_path,
 };
 #[cfg(test)]
 use mbv_queue::{LibraryPosition, LibraryPositionLevel, LibraryPositionState, ServiceKind};
@@ -135,7 +136,10 @@ fn emby_setup_transaction_restores_exact_files_on_either_write_failure() {
         "new-token",
         &config,
         &secret,
-        save_emby_setup_at,
+        // The transaction holds the shared config lock, so the injected save
+        // is the unlocked body — the locked one would deadlock on a second
+        // `flock` from this process (PR 1091 review, 2026-12-03).
+        save_emby_setup_unlocked_at,
         |_token, _path| Err(crate::ConfigError::admin("secret write rejected")),
     );
     let error = result.unwrap_err();

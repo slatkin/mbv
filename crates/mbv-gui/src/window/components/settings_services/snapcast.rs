@@ -72,7 +72,9 @@ pub(super) fn snapcast_card(
 /// The Snapclient host and port fields' well (spec `gui-settings-screen`): each
 /// field shows its saved value, and its empty state names the value it
 /// defaults to — the Snapcast host, and the streaming port 1704. A keystroke
-/// saves its field and sends it to the local Owner process at once.
+/// saves its field and sends it to the local Owner process at once. A click
+/// into a field arms the hold and the ask together through the field's own
+/// focus, as every setup field does (`mark_fields`).
 fn snapcast_preferences_well(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -105,6 +107,7 @@ fn snapcast_preferences_well(
                     .settings(GuiSettingsCommand::SnapcastSnapclientHost { host });
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -131,17 +134,17 @@ fn snapcast_preferences_well(
                     });
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
     ];
-    let ask = settings.ui.peek().focus_request.clone();
     mark_fields(
+        settings,
         &mut fields,
         &SNAPCAST_PREFERENCE_FIELDS,
         SetupCard::Snapcast,
         cursor_id,
-        ask.as_ref(),
     );
     SettingsWellData {
         blocks: vec![SettingsWellBlock::Grid(
@@ -172,7 +175,8 @@ fn snapcast_port(text: &str) -> Option<u16> {
 /// host and the port over the core's draft, and the attempt's error and
 /// success. The well mounts with the section, so it takes no keyboard then: its
 /// first field holds the DOM focus while the keyboard was asked for it, and a
-/// click into either field arms the hold through the well's `focusin`.
+/// click into either field asks for the keyboard with the hold through the
+/// field's own focus (`mark_fields`).
 fn snapcast_setup_well(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -207,6 +211,7 @@ fn snapcast_setup_well(
                     .settings(GuiSettingsCommand::SnapcastSetupHost { host });
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
@@ -228,17 +233,17 @@ fn snapcast_setup_well(
                     .settings(GuiSettingsCommand::SnapcastSetupPort { port });
             }),
             open: None,
+            on_focus: None,
             on_mounted: None,
             cursor: false,
         },
     ];
-    let ask = settings.ui.peek().focus_request.clone();
     mark_fields(
+        settings,
         &mut fields,
         &SNAPCAST_SETUP_FIELDS,
         SetupCard::Snapcast,
         cursor_id,
-        ask.as_ref(),
     );
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),

@@ -277,15 +277,18 @@ impl SnapcastRuntime {
     }
 
     /// Send one `Server.GetStatus` through the running worker and remember
-    /// it, so its answer replaces the held state.
+    /// it, so its answer replaces the held state. A frame the worker did not
+    /// take records nothing: no response will ever answer it (PR 1091
+    /// review, 2026-12-03).
     fn queue_server_get_status(&mut self) {
         let Some(sender) = &self.sender else {
             return;
         };
         let request = self.rpc.server_get_status();
-        sender.send(&request);
-        self.pending
-            .insert(request.id(), PendingRequest::of(&request));
+        if sender.send(&request) {
+            self.pending
+                .insert(request.id(), PendingRequest::of(&request));
+        }
     }
 
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {

@@ -10,7 +10,12 @@
 // removals, and owner-state clear (`emby_admin`, `emby_lifecycle`,
 // `audiobookshelf_lifecycle`) — so a whole-doc save never puts a
 // `[snapcast]` table it read before one of these writes back over it (PR
-// 1091 review, 2026-12-03). The lock file is a sidecar, not the config
+// 1091 review, 2026-12-03). The Emby setup+secret transactions
+// (`persist_emby_setup_and_secret_at`, `remove_emby_setup_and_secret`) hold
+// the same lock across their snapshot and rollback too: a rollback restores
+// the whole document it snapshotted, so a `[snapcast]` save committed
+// between that snapshot and the write would otherwise be reverted with the
+// rest (PR 1091 review, 2026-12-03). The lock file is a sidecar, not the config
 // itself, because the config write is an atomic rename that replaces the
 // file's inode mid-save; a lock held on that inode would not survive it.
 

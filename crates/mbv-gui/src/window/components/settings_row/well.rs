@@ -97,6 +97,10 @@ pub struct SettingsWellField {
     /// names the ask that puts the keyboard in it, and `None` leaves the DOM
     /// focus alone.
     pub open: Option<bool>,
+    /// The input took the keyboard: a setup field asks for the keyboard with
+    /// it, so the hold and the asked fact arm together however the focus
+    /// arrived (PR 1091 review, 2026-12-03).
+    pub on_focus: Option<Callback<()>>,
     /// The input's mount event, which the form's first field uses to take the
     /// keyboard.
     pub on_mounted: Option<Callback<Event<MountedData>>>,
@@ -216,6 +220,7 @@ impl SettingsWellBlock {
                     cursor: field.cursor,
                     input_attrs: field.input_attrs,
                     on_input: field.on_input,
+                    on_focus: field.on_focus,
                     on_mounted: field.on_mounted,
                 }
             },

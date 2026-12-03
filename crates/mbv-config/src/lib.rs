@@ -105,6 +105,7 @@ mod emby_admin;
 #[cfg(test)]
 pub(crate) use emby_admin::{
     clear_emby_setup_at, persist_emby_setup_and_secret_at, save_emby_setup_at,
+    save_emby_setup_unlocked_at,
 };
 #[doc(inline)]
 pub use emby_admin::{

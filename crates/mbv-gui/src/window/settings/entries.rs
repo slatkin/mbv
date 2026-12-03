@@ -390,7 +390,10 @@ pub fn settings_entries(
                             card.form(),
                             match card {
                                 SetupCard::Emby => &EMBY_SETUP_FIELDS,
-                                _ => &AUDIOBOOKSHELF_SETUP_FIELDS,
+                                SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_FIELDS,
+                                // The Snapcast card's wells are painted and
+                                // walked below, after the other Services.
+                                SetupCard::Snapcast => &SNAPCAST_SETUP_FIELDS,
                             },
                         ));
                         entries.extend(footer_entries(card));

@@ -13,12 +13,12 @@
 //! whose field exists exactly while the form does. A setup well is always
 //! visible (the Sources pane's visible fields), so its fields mount with the
 //! section and hold no keyboard then. What puts the keyboard in one is the act
-//! that asks for it — the content cursor's field entry, run by its press or by
-//! Enter, arms the hold (`SettingsState::ask_settings_field`) and the asked
-//! field takes the DOM focus through its `open` fact — or a click into the
-//! form, whose `focusin` arms the hold. Esc in a field drops the hold and
-//! gives the keyboard back, so an always-visible well never swallows the
-//! screen's keys (PR 1091 review, 2026-12-03).
+//! that asks for it (`SettingsState::ask_settings_field`, which arms the hold
+//! and the ask together): the content cursor's field entry, run by its press or
+//! by Enter, and the field's own focus, which a click into the field or a Tab
+//! onto it runs. Esc in a field drops both and gives the keyboard and the DOM
+//! focus back, so an always-visible well never swallows the screen's keys (PR
+//! 1091 review, 2026-12-03).
 //!
 //! The mount also arms the router's text-field hold (`state.ts`'s
 //! `focusSettingsField`): Blitz's `set_focus` writes the document's focus

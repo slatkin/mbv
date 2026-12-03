@@ -21,7 +21,7 @@ use crate::window::components::settings_row::SettingsWellField;
 
 use super::entries::entry_id;
 use super::state::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, FieldAsk, SettingsForm, SettingsUiState,
+    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState, SettingsUiState,
 };
 
 /// The Emby setup well's fields, in paint order: the `data-settings-field`
@@ -217,18 +217,27 @@ pub fn footer_acts(
 /// it is the field the keyboard was asked for. `fields` and `names` are one
 /// well's fields in paint order, and the well builds its fields from exactly
 /// the names it passes here, so a painted field cannot miss its cursor stop.
+/// The asked fact and the input's own focus ask both read `settings`, so the
+/// ask arms here with the field's focus callback (PR 1091 review,
+/// 2026-12-03).
 pub fn mark_fields(
+    settings: &SettingsState,
     fields: &mut [SettingsWellField],
     names: &[&str],
     card: SetupCard,
     cursor_id: Option<&str>,
-    ask: Option<&FieldAsk>,
 ) {
     let form = card.form();
+    let ask = settings.ui.peek().focus_request.clone();
     for (field, name) in fields.iter_mut().zip(names) {
         let id = entry_id::service_field(card, name);
         field.cursor = cursor_id == Some(id.as_str());
-        field.open = Some(ask.is_some_and(|ask| ask.focuses(form, name)));
+        field.open = Some(ask.as_ref().is_some_and(|ask| ask.focuses(form, name)));
+        let ask_settings = settings.clone();
+        let ask_field = String::from(*name);
+        field.on_focus = Some(Callback::new(move |()| {
+            ask_settings.ask_settings_field(form, &ask_field);
+        }));
         field
             .input_attrs
             .push(Attribute::new("data-settings-entry", id, None, false));

@@ -4,7 +4,9 @@
 //! thread — and its receiver observes every queued frame.
 
 use super::*;
-use mbv_snapcast::{Inbound, RpcId, SnapcastEvent, SnapcastSender, StreamControlCommand};
+use mbv_snapcast::{
+    Inbound, Notification, RpcId, SnapVolume, SnapcastEvent, SnapcastSender, StreamControlCommand,
+};
 use rstest::rstest;
 use serde_json::{Value, json};
 
@@ -425,29 +427,48 @@ fn ready_app_with_tag() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outboun
     (app, rx, tag)
 }
 
-/// Contract: a follow-up sent while a mute toggle is in flight carries the
-/// toggle's mute, not the held state's stale pre-toggle one (PR 1091 review,
-/// 2026-12-03): the held state learns the toggle's flag only when the
-/// toggle's own response lands, so the follow-up reads the mute when it
-/// sends — the in-flight toggle's flag — instead of reverting the user's
-/// mute on the server. The order is the one the single session produces:
-/// the server answers the drag's request before the toggle's, because it
-/// processed the requests in that order. The mute's own response releases
-/// no coalescing slot either: the pending value already went out behind the
-/// drag's own answer, and the toggle is one-shot, unmarked.
+/// Contract: a follow-up sent while mute toggles are in flight carries the
+/// *latest* toggle's mute, not an arbitrary one (PR 1091 review,
+/// 2026-12-03): more than one unmarked `Client.SetVolume` toggle can be in
+/// flight for one Snapclient, the held state learns a toggle's flag only
+/// when that toggle's own response lands, and the pending map's iteration
+/// order is arbitrary — so the follow-up reads the greatest pending id, the
+/// monotonic counter's freshest toggle, which is also the one the server
+/// applies last. The order is the one the session produces: the drag's
+/// request, the first toggle, the server-side mute report that flips the
+/// held state while the first toggle is in flight, and the second toggle
+/// off it. The first toggle's flag (mute) must lose to the second's
+/// (unmute).
 #[test]
-fn a_followup_while_a_mute_toggle_is_inflight_carries_the_toggled_mute() {
+fn a_followup_while_mute_toggles_are_inflight_carries_the_latest_toggle() {
     let (mut app, rx, tag) = ready_app_with_tag();
     app.snapcast_set_client_volume("c1", 30);
     app.snapcast_set_client_volume("c1", 70);
     app.snapcast_toggle_client_mute("c1");
-    let [(inflight_id, _, _), (mute_id, _, _)] = sent_with_id(&rx)[..] else {
-        panic!("expected the in-flight drag frame and the mute frame");
+    // Another control session mutes c1, so the second toggle flips the
+    // now-muted held state back off while the first toggle is in flight.
+    app.snapcast_runtime
+        .event_tx
+        .send((
+            tag,
+            SnapcastEvent::Inbound(Inbound::Notification(Notification::ClientOnVolumeChanged {
+                id: "c1".to_owned(),
+                volume: SnapVolume {
+                    percent: 20,
+                    muted: true,
+                },
+            })),
+        ))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+    app.snapcast_toggle_client_mute("c1");
+    let [(inflight_id, _, _), _, _] = sent_with_id(&rx)[..] else {
+        panic!("expected the drag frame and the two toggle frames");
     };
     assert_eq!(sent_with_id(&rx), Vec::new(), "the pending value waits");
 
     // The drag's response carries the state after the drag applied, before
-    // the toggle: still unmuted at the drag's value.
+    // either toggle: still unmuted at the drag's value.
     respond(
         &mut app,
         tag,
@@ -462,22 +483,9 @@ fn a_followup_while_a_mute_toggle_is_inflight_carries_the_toggled_mute() {
             .collect::<Vec<_>>(),
         vec![(
             "Client.SetVolume".to_owned(),
-            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
+            json!({ "id": "c1", "volume": { "muted": false, "percent": 70 } })
         )],
-        "the pending value goes out when the drag's own request is answered, carrying the in-flight toggle's mute"
-    );
-
-    respond(
-        &mut app,
-        tag,
-        mute_id,
-        json!({ "volume": { "muted": true, "percent": 70 } }),
-    );
-
-    assert_eq!(
-        sent_with_id(&rx),
-        Vec::new(),
-        "the mute response releases no coalesced value"
+        "the pending value goes out when the drag's own request is answered, carrying the latest in-flight toggle's mute"
     );
 }
 

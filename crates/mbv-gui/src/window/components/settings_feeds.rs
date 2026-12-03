@@ -213,6 +213,7 @@ fn feed_form(
             name_settings.update_feed_form(move |form| form.name = name);
         }),
         open: None,
+        on_focus: None,
         on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
             focus_on_mount(event, &arm_settings, SettingsForm::Feed);
         })),
@@ -230,6 +231,7 @@ fn feed_form(
                 url_settings.update_feed_form(move |form| form.url = url);
             }),
             open: None,
+            on_focus: None,
             cursor: false,
             on_mounted: None,
         }));

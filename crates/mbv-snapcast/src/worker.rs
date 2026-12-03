@@ -87,41 +87,52 @@ pub struct SnapcastSender {
 }
 
 impl SnapcastSender {
-    /// Queue one built request for the wire. A closed channel means the worker
-    /// thread is gone; the loss was already reported, so the request drops
-    /// with a log line and no error.
-    pub fn send(&self, request: &RpcRequest) {
-        self.queue(request.frame().to_string(), "request", request.method());
+    /// Queue one built request for the wire. `false` when the frame did not
+    /// queue: a closed channel means the worker thread is gone (the loss was
+    /// already reported), and a full queue means the worker cannot take the
+    /// frame yet — either way the request never reaches the wire, so the
+    /// caller must not wait on a response to it.
+    #[must_use]
+    pub fn send(&self, request: &RpcRequest) -> bool {
+        self.queue(request.frame().to_string(), "request", request.method())
     }
 
     /// Queue one batch of built requests for the wire, as the single JSON-RPC
-    /// array frame [`batch`] builds. A closed channel means the worker thread
-    /// is gone; the loss was already reported, so the batch drops with a log
-    /// line and no error.
-    pub fn send_batch(&self, requests: &[RpcRequest]) {
+    /// array frame [`batch`] builds. `false` when the frame did not queue, as
+    /// [`Self::send`] answers; an empty batch queues nothing and answers
+    /// `true`.
+    #[must_use]
+    pub fn send_batch(&self, requests: &[RpcRequest]) -> bool {
         if requests.is_empty() {
-            return;
+            return true;
         }
-        self.queue(batch(requests).to_string(), "batch", requests[0].method());
+        self.queue(batch(requests).to_string(), "batch", requests[0].method())
     }
 
-    /// Queue one ready frame for the worker thread. `name` and `method` are
-    /// the log line's, for the one failure a send has: a closed channel.
-    fn queue(&self, text: String, name: &str, method: &str) {
+    /// Queue one ready frame for the worker thread, `false` when it did not
+    /// queue. `name` and `method` are the log line's, for the two failures a
+    /// send has: a full queue, and a closed channel.
+    fn queue(&self, text: String, name: &str, method: &str) -> bool {
         match self.outbound_tx.try_send(Outbound::Frame(text)) {
-            Ok(()) => {}
-            Err(mpsc::TrySendError::Full(_)) => tracing::warn!(
-                name: "snapcast.worker.queue_full",
-                target: "snapcast",
-                method,
-                "the worker's outbound queue is full; dropping {name}"
-            ),
-            Err(mpsc::TrySendError::Disconnected(_)) => tracing::warn!(
-                name: "snapcast.worker.send_after_exit",
-                target: "snapcast",
-                method,
-                "worker thread is gone; dropping {name}"
-            ),
+            Ok(()) => true,
+            Err(mpsc::TrySendError::Full(_)) => {
+                tracing::warn!(
+                    name: "snapcast.worker.queue_full",
+                    target: "snapcast",
+                    method,
+                    "the worker's outbound queue is full; dropping {name}"
+                );
+                false
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => {
+                tracing::warn!(
+                    name: "snapcast.worker.send_after_exit",
+                    target: "snapcast",
+                    method,
+                    "worker thread is gone; dropping {name}"
+                );
+                false
+            }
         }
     }
 
@@ -129,15 +140,17 @@ impl SnapcastSender {
     /// poll, within one read timeout, and a disconnected backoff wait ends at
     /// once; a connect or handshake in progress is not covered by that bound
     /// and ends by its own timeouts instead. A queue already full of frames
-    /// cannot take the shutdown request: the worker still ends, either when
-    /// the queue drains or with the sender's drop, because both leave the
-    /// channel empty and then disconnected.
+    /// cannot take the shutdown request: the worker still ends when the
+    /// sender's drop closes the channel, which both the connected read loop
+    /// and the disconnected wait treat as exit. A drained queue alone never
+    /// ends the thread: with the sender alive the channel stays connected, so
+    /// the read loop keeps polling it.
     pub fn shutdown(&self) {
         if self.outbound_tx.try_send(Outbound::Shutdown).is_err() {
             tracing::debug!(
                 name: "snapcast.worker.shutdown_not_queued",
                 target: "snapcast",
-                "shutdown request not queued; the worker ends through the queue drain or the sender drop"
+                "shutdown request not queued; the worker ends when the sender's drop closes the channel"
             );
         }
     }
