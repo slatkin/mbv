@@ -359,8 +359,9 @@ impl App {
     }
 
     /// Apply the setup Test's answer (the Sources pane's Test button): the
-    /// form reports the outcome, and the committed record, the worker, and
-    /// the Owner signal are untouched.
+    /// form reports the outcome through the shared helper
+    /// ([`apply_setup_test_report`]), and the committed record, the worker,
+    /// and the Owner signal are untouched.
     pub(in crate::app) fn apply_snapcast_setup_test_completion(
         &mut self,
         completion: crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion,
@@ -368,17 +369,11 @@ impl App {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
         };
-        form.busy = false;
-        match completion.result {
-            Ok(()) => {
-                form.error.clear();
-                form.success = "Snapcast setup checks out".into();
-            }
-            Err(error) => {
-                form.success.clear();
-                form.error = error.to_string();
-            }
-        }
+        super::services_forms::apply_setup_test_report(
+            form,
+            "Snapcast setup checks out",
+            completion.result.map_err(|error| error.to_string()),
+        );
     }
 
     /// Close the setup form a saved setup keeps open once the Service reports

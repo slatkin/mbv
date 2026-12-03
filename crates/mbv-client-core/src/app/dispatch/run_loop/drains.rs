@@ -82,8 +82,10 @@ impl App {
         }
     }
 
-    /// Apply the setup Test's answer: the form reports the outcome, and the
-    /// committed record, the worker, and the Owner signal are untouched.
+    /// Apply the setup Test's answer: the form reports the outcome through
+    /// the shared helper
+    /// ([`apply_setup_test_report`]), and the committed record, the worker,
+    /// and the Owner signal are untouched.
     fn apply_audiobookshelf_setup_test_completion(
         &mut self,
         completion: crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
@@ -91,17 +93,11 @@ impl App {
         let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
             return;
         };
-        form.busy = false;
-        match completion.result {
-            Ok(()) => {
-                form.error.clear();
-                form.success = "Audiobookshelf setup checks out".into();
-            }
-            Err(error) => {
-                form.success.clear();
-                form.error = error.to_string();
-            }
-        }
+        crate::app::dispatch::session::services_forms::apply_setup_test_report(
+            form,
+            "Audiobookshelf setup checks out",
+            completion.result.map_err(|error| error.to_string()),
+        );
     }
 
     /// Drain the finished-state mark worker's completion (design D5). A

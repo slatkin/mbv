@@ -127,9 +127,16 @@ pub enum GuiSettingsCommand {
     CancelSetup { service: GuiSetupService },
     /// Fill the Snapcast setup form with the host and port, opening the form
     /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
-    /// controls start from the saved setup, and a field's keystroke carries the
-    /// typed pair.
+    /// controls start from the saved setup, and the Clear action empties it.
     SnapcastSetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SnapcastSetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
+    SnapcastSetupPort { port: String },
     /// Submit the Snapcast setup form through the shared validation, which
     /// shows its progress and its error.
     SnapcastSubmit,
@@ -266,6 +273,12 @@ impl GuiCore {
             }
             GuiSettingsCommand::SnapcastSetupForm { host, port } => {
                 self.apply_gui_settings_snapcast_setup_form(host, port);
+            }
+            GuiSettingsCommand::SnapcastSetupHost { host } => {
+                self.apply_gui_settings_snapcast_setup_host(host);
+            }
+            GuiSettingsCommand::SnapcastSetupPort { port } => {
+                self.apply_gui_settings_snapcast_setup_port(port);
             }
             GuiSettingsCommand::SnapcastSubmit => self.apply_gui_settings_snapcast_submit(),
             GuiSettingsCommand::SnapcastTest { host, port } => {

@@ -71,6 +71,14 @@ pub enum GuiSettingsCommand {
     /// Fill the Snapcast setup form with the host and port, opening it while it
     /// is closed.
     SnapcastSetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SnapcastSetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
+    SnapcastSetupPort { port: String },
     /// Submit the Snapcast setup form.
     SnapcastSubmit,
     /// Test the typed Snapcast setup against its Snapserver without saving
@@ -220,6 +228,8 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::SnapcastSetupForm { host, port } => {
             Core::SnapcastSetupForm { host, port }
         }
+        GuiSettingsCommand::SnapcastSetupHost { host } => Core::SnapcastSetupHost { host },
+        GuiSettingsCommand::SnapcastSetupPort { port } => Core::SnapcastSetupPort { port },
         GuiSettingsCommand::SnapcastSubmit => Core::SnapcastSubmit,
         GuiSettingsCommand::SnapcastTest { host, port } => Core::SnapcastTest { host, port },
         GuiSettingsCommand::SnapcastCancelSetup => Core::SnapcastCancelSetup,

@@ -168,8 +168,6 @@ fn snapcast_setup_well(
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let arm_settings = settings.clone();
-    let host_form = setup.clone();
-    let port_form = setup.clone();
     let mut fields = vec![
         SettingsWellField {
             label: "Host".to_owned(),
@@ -183,13 +181,15 @@ fn snapcast_setup_well(
                 None,
                 false,
             )],
+            // Each field sends only itself (as the preferences well above
+            // sends each override field), so a keystroke never carries the
+            // other field's value captured at a stale render — a cross-field
+            // keystroke inside one frame window used to revert it (PR 1091
+            // review, 2026-12-03).
             on_input: Callback::new(move |host: String| {
                 host_settings
                     .link
-                    .settings(GuiSettingsCommand::SnapcastSetupForm {
-                        host,
-                        port: host_form.port.clone(),
-                    });
+                    .settings(GuiSettingsCommand::SnapcastSetupHost { host });
             }),
             on_mounted: None,
         },
@@ -208,10 +208,7 @@ fn snapcast_setup_well(
             on_input: Callback::new(move |port: String| {
                 port_settings
                     .link
-                    .settings(GuiSettingsCommand::SnapcastSetupForm {
-                        host: port_form.host.clone(),
-                        port,
-                    });
+                    .settings(GuiSettingsCommand::SnapcastSetupPort { port });
             }),
             on_mounted: None,
         },

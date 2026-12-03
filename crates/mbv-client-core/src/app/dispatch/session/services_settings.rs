@@ -1,68 +1,8 @@
+use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::{ConfirmAction, ConfirmModal};
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::{ServiceActionIntent, ServiceEntry, SettingsDestination};
-
-pub(in crate::app) struct EmbySetupForm {
-    pub(in crate::app) fields: [String; 3],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    /// The success line a Test left, empty while it reports none.
-    pub(in crate::app) success: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-pub(in crate::app) struct AudiobookshelfSetupForm {
-    pub(in crate::app) fields: [String; 2],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    /// The success line a Test left, empty while it reports none.
-    pub(in crate::app) success: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
-/// the host, field 1 the port. An empty port means the Snapserver HTTP
-/// control port (1780).
-pub(in crate::app) struct SnapcastSetupForm {
-    pub(in crate::app) fields: [String; 2],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    /// The success line a Test left, empty while it reports none.
-    pub(in crate::app) success: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-    /// The form's validation saved the setup, so the form carries its values
-    /// until the Service reports Ready and closes with it. A cancel no longer
-    /// rolls the runtime back: the saved setup owns the connection.
-    pub(in crate::app) close_on_ready: bool,
-}
-
-impl EmbySetupForm {
-    fn new(config: &crate::app::config::Config, previous_state: ServiceState) -> Self {
-        Self {
-            fields: [
-                config.emby_setup.as_ref().map_or_else(
-                    || config.server_url.trim_end_matches('/').to_string(),
-                    |setup| setup.server_url.clone(),
-                ),
-                String::new(),
-                String::new(),
-            ],
-            focus: 1,
-            busy: false,
-            error: String::new(),
-            success: String::new(),
-            generation: None,
-            previous_state,
-        }
-    }
-}
 
 impl App {
     pub(crate) fn open_services_settings(&mut self) {
@@ -221,6 +161,31 @@ impl App {
         }
     }
 
+    /// Change the Snapcast setup form's host field with one field's keystroke:
+    /// only the edited field changes, so a keystroke in one field never
+    /// carries the other field's value captured at a stale render (PR 1091
+    /// review, 2026-12-03). The whole-form fill stays for a command that sets
+    /// both fields.
+    pub fn fill_snapcast_setup_host(&mut self, host: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields[0] = host;
+        }
+    }
+
+    /// Change the Snapcast setup form's port field with one field's keystroke,
+    /// as [`Self::fill_snapcast_setup_host`] changes the host.
+    pub fn fill_snapcast_setup_port(&mut self, port: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields[1] = port;
+        }
+    }
+
     /// Cancel the Snapcast setup form: the fields are always visible, so the
     /// form stays mounted and its fields revert to the committed setup while
     /// a running validation is cancelled.
@@ -293,6 +258,9 @@ impl App {
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
+        // The attempt arms over the form's whole report: a success line an
+        // earlier Test left must not paint beside this attempt's outcome.
+        form.success.clear();
         form.error = "Validating Snapcast setup…".into();
         let previous = form.previous_state;
         let rx = (self.snapcast_setup_validation)(host, port, generation, previous);
@@ -385,6 +353,9 @@ impl App {
         let generation = self.audiobookshelf_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
+        // The attempt arms over the form's whole report, as the Snapcast
+        // submit does: an earlier Test's success line does not survive it.
+        form.success.clear();
         form.error = "Validating Audiobookshelf setup…".into();
         self.setup.audiobookshelf_setup_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
@@ -528,6 +499,9 @@ impl App {
         let generation = self.emby_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
+        // The attempt arms over the form's whole report, as the Snapcast
+        // submit does: an earlier Test's success line does not survive it.
+        form.success.clear();
         form.error = "Validating Emby setup…".into();
         let previous = form.previous_state;
         let config = self.config.lock().unwrap().clone();

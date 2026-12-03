@@ -4,7 +4,7 @@ use crate::app::dispatch::session::service_startup::{
     AudiobookshelfStartupReceiver, EmbySetupTestCompletion, SetupCompletion,
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup, StartupReceiver,
 };
-use crate::app::dispatch::session::services_settings::{
+use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
 };
 use std::sync::mpsc;

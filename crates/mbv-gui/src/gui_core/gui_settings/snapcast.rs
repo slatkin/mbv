@@ -14,6 +14,18 @@ impl GuiCore {
         self.app.fill_snapcast_setup_form(host, port);
     }
 
+    /// Change the Snapcast setup form's host field, as its field's keystroke
+    /// reports it: only the edited field changes.
+    pub(super) fn apply_gui_settings_snapcast_setup_host(&mut self, host: String) {
+        self.app.fill_snapcast_setup_host(host);
+    }
+
+    /// Change the Snapcast setup form's port field, as its field's keystroke
+    /// reports it: only the edited field changes.
+    pub(super) fn apply_gui_settings_snapcast_setup_port(&mut self, port: String) {
+        self.app.fill_snapcast_setup_port(port);
+    }
+
     /// Submit the Snapcast setup form through the shared validation.
     pub(super) fn apply_gui_settings_snapcast_submit(&mut self) {
         self.app.submit_snapcast_setup();

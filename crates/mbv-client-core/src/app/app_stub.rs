@@ -563,7 +563,7 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_failed_emby_setup_form() -> App {
-    use crate::app::dispatch::session::services_settings::EmbySetupForm;
+    use crate::app::dispatch::session::services_forms::EmbySetupForm;
     use mbv_core::service_runtime::ServiceState;
 
     let mut app = make_app_stub();

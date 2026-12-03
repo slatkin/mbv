@@ -9,6 +9,7 @@ pub(in crate::app) mod output_handoff;
 pub mod owner_restart;
 pub(in crate::app) mod player_event;
 pub mod service_startup;
+pub(in crate::app) mod services_forms;
 pub(in crate::app) mod services_settings;
 pub(in crate::app) mod snapcast_events;
 pub(in crate::app) mod snapcast_intents;
