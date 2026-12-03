@@ -1,4 +1,4 @@
-//! The Services section's three setup forms and their Test reporting (the
+//! The Services section's one setup form machine and its Test reporting (the
 //! Sources pane's always-visible forms, `add-snapcast-service`): the fields
 //! the forms carry, the Save attempt they arm, and the one helper a Test's
 //! completion reports through. The submit, cancel, and fill intents live in
@@ -6,33 +6,12 @@
 
 use mbv_core::service_runtime::ServiceState;
 
-pub(in crate::app) struct EmbySetupForm {
-    pub(in crate::app) fields: [String; 3],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    /// The success line a Test left, empty while it reports none.
-    pub(in crate::app) success: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-pub(in crate::app) struct AudiobookshelfSetupForm {
-    pub(in crate::app) fields: [String; 2],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    /// The success line a Test left, empty while it reports none.
-    pub(in crate::app) success: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
-/// the host, field 1 the port. An empty port means the Snapserver HTTP
-/// control port (1780).
-pub(in crate::app) struct SnapcastSetupForm {
-    pub(in crate::app) fields: [String; 2],
+/// One Services setup form machine, one for Emby, Audiobookshelf, and
+/// Snapcast alike: `N` is the Service's field count (3 / 2 / 2), and the
+/// per-service values live only in the fields and in how each Service's
+/// submit validates them.
+pub(in crate::app) struct SetupForm<const N: usize> {
+    pub(in crate::app) fields: [String; N],
     pub(in crate::app) focus: usize,
     pub(in crate::app) busy: bool,
     pub(in crate::app) error: String,
@@ -42,11 +21,81 @@ pub(in crate::app) struct SnapcastSetupForm {
     pub(in crate::app) previous_state: ServiceState,
     /// The form's validation saved the setup, so the form carries its values
     /// until the Service reports Ready and closes with it. A cancel no longer
-    /// rolls the runtime back: the saved setup owns the connection.
+    /// rolls the runtime back: the saved setup owns the connection. Only the
+    /// Snapcast submit arms it; Emby and Audiobookshelf close their form at
+    /// the completion, so the flag stays false there.
     pub(in crate::app) close_on_ready: bool,
 }
 
-/// The report fields the three setup forms share (the Sources pane's
+/// The Emby setup form: field 0 the server URL, field 1 the username, field 2
+/// the password.
+pub(in crate::app) type EmbySetupForm = SetupForm<3>;
+
+/// The Audiobookshelf setup form: field 0 the server URL, field 1 the API
+/// key.
+pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
+
+/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
+/// the host, field 1 the port. An empty port means the Snapserver HTTP
+/// control port (1780).
+pub(in crate::app) type SnapcastSetupForm = SetupForm<2>;
+
+impl<const N: usize> SetupForm<N> {
+    /// A fresh form seeded with `fields` and `focus`, no attempt armed and
+    /// nothing reported.
+    pub(in crate::app) fn fresh(
+        fields: [String; N],
+        focus: usize,
+        previous_state: ServiceState,
+    ) -> Self {
+        Self {
+            fields,
+            focus,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+            generation: None,
+            previous_state,
+            close_on_ready: false,
+        }
+    }
+
+    /// Whether a mounted form keeps its fields against a re-seed: a running
+    /// validation, an armed attempt, a saved setup it keeps open, or a
+    /// failure or success line it still reports.
+    pub(in crate::app) fn holds(&self) -> bool {
+        self.busy
+            || self.close_on_ready
+            || self.generation.is_some()
+            || !self.error.is_empty()
+            || !self.success.is_empty()
+    }
+}
+
+impl EmbySetupForm {
+    /// The Emby form the Settings screen opens with: the committed server
+    /// URL (else the configured one), and the credential fields empty with
+    /// the focus on the username.
+    pub(in crate::app) fn new(
+        config: &crate::app::config::Config,
+        previous_state: ServiceState,
+    ) -> Self {
+        Self::fresh(
+            [
+                config.emby_setup.as_ref().map_or_else(
+                    || config.server_url.trim_end_matches('/').to_string(),
+                    |setup| setup.server_url.clone(),
+                ),
+                String::new(),
+                String::new(),
+            ],
+            1,
+            previous_state,
+        )
+    }
+}
+
+/// The report fields the setup form carries (the Sources pane's
 /// always-visible forms): a Test's answer lands in them, while a Save attempt
 /// still armed leaves them to its own completion.
 pub(in crate::app) trait SetupTestReport {
@@ -91,56 +140,12 @@ pub(in crate::app) fn apply_setup_test_report(
     }
 }
 
-impl SetupTestReport for EmbySetupForm {
+impl<const N: usize> SetupTestReport for SetupForm<N> {
     fn save_attempt_armed(&self) -> bool {
         self.busy
     }
 
     fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
         (&mut self.busy, &mut self.success, &mut self.error)
-    }
-}
-
-impl SetupTestReport for AudiobookshelfSetupForm {
-    fn save_attempt_armed(&self) -> bool {
-        self.busy
-    }
-
-    fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
-        (&mut self.busy, &mut self.success, &mut self.error)
-    }
-}
-
-impl SetupTestReport for SnapcastSetupForm {
-    fn save_attempt_armed(&self) -> bool {
-        self.busy
-    }
-
-    fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
-        (&mut self.busy, &mut self.success, &mut self.error)
-    }
-}
-
-impl EmbySetupForm {
-    pub(in crate::app) fn new(
-        config: &crate::app::config::Config,
-        previous_state: ServiceState,
-    ) -> Self {
-        Self {
-            fields: [
-                config.emby_setup.as_ref().map_or_else(
-                    || config.server_url.trim_end_matches('/').to_string(),
-                    |setup| setup.server_url.clone(),
-                ),
-                String::new(),
-                String::new(),
-            ],
-            focus: 1,
-            busy: false,
-            error: String::new(),
-            success: String::new(),
-            generation: None,
-            previous_state,
-        }
     }
 }

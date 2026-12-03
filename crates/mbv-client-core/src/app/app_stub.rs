@@ -567,19 +567,17 @@ pub fn stub_app_with_failed_emby_setup_form() -> App {
     use mbv_core::service_runtime::ServiceState;
 
     let mut app = make_app_stub();
-    app.setup.emby_setup_form = Some(EmbySetupForm {
-        fields: [
+    let mut form = EmbySetupForm::fresh(
+        [
             "https://emby.example.test".to_string(),
             "viewer".to_string(),
             "hunter2".to_string(),
         ],
-        focus: 2,
-        busy: false,
-        error: "Invalid username or password".to_string(),
-        success: String::new(),
-        generation: None,
-        previous_state: ServiceState::NotConfigured,
-    });
+        2,
+        ServiceState::NotConfigured,
+    );
+    form.error = "Invalid username or password".to_string();
+    app.setup.emby_setup_form = Some(form);
     app
 }
 

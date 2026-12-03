@@ -1,4 +1,4 @@
-use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm};
+use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::{ConfirmAction, ConfirmModal};
 use mbv_core::service_runtime::ServiceState;
@@ -70,8 +70,8 @@ impl App {
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> SnapcastSetupForm {
-        SnapcastSetupForm {
-            fields: [
+        SnapcastSetupForm::fresh(
+            [
                 config
                     .snapcast_setup
                     .as_ref()
@@ -81,14 +81,9 @@ impl App {
                     .as_ref()
                     .map_or_else(String::new, |s| s.port.to_string()),
             ],
-            focus: 0,
-            busy: false,
-            error: String::new(),
-            success: String::new(),
-            generation: None,
+            0,
             previous_state,
-            close_on_ready: false,
-        }
+        )
     }
 
     /// Mount the three setup forms the Sources pane's always-visible fields
@@ -110,7 +105,7 @@ impl App {
             .setup
             .emby_setup_form
             .as_ref()
-            .is_some_and(emby_form_holds)
+            .is_some_and(SetupForm::holds)
         {
             let state = self.emby_runtime.state;
             self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
@@ -119,30 +114,26 @@ impl App {
             .setup
             .audiobookshelf_setup_form
             .as_ref()
-            .is_some_and(audiobookshelf_form_holds)
+            .is_some_and(SetupForm::holds)
         {
             let state = self.audiobookshelf_runtime.state;
-            self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm {
-                fields: [
+            self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
+                [
                     config
                         .audiobookshelf_setup
                         .as_ref()
                         .map_or_else(String::new, |s| s.server_url.clone()),
                     String::new(),
                 ],
-                focus: 1,
-                busy: false,
-                error: String::new(),
-                success: String::new(),
-                generation: None,
-                previous_state: state,
-            });
+                1,
+                state,
+            ));
         }
         if !self
             .setup
             .snapcast_setup_form
             .as_ref()
-            .is_some_and(snapcast_form_holds)
+            .is_some_and(SetupForm::holds)
         {
             let state = self.snapcast_runtime.state;
             self.setup.snapcast_setup_form = Some(Self::snapcast_form(&config, state));
@@ -273,21 +264,17 @@ impl App {
     }
 
     fn open_audiobookshelf_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm {
-            fields: [
+        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
+            [
                 config
                     .audiobookshelf_setup
                     .as_ref()
                     .map_or_else(String::new, |s| s.server_url.clone()),
                 String::new(),
             ],
-            focus: 1,
-            busy: false,
-            error: String::new(),
-            success: String::new(),
-            generation: None,
-            previous_state: self.audiobookshelf_runtime.state,
-        });
+            1,
+            self.audiobookshelf_runtime.state,
+        ));
     }
 
     /// Cancel the Emby setup form: the fields are always visible, so the
@@ -709,22 +696,4 @@ fn service_state_label(state: ServiceState) -> &'static str {
         ServiceState::NeedsAuthentication => "Needs authentication",
         ServiceState::Unavailable => "Unavailable",
     }
-}
-
-/// Whether a mounted Audiobookshelf form keeps its fields against a re-seed,
-/// as [`emby_form_holds`] reads Emby's: a running validation, an armed
-/// attempt, or a failure or success line it still reports.
-fn audiobookshelf_form_holds(form: &AudiobookshelfSetupForm) -> bool {
-    form.busy || form.generation.is_some() || !form.error.is_empty() || !form.success.is_empty()
-}
-
-/// Whether a mounted Emby form keeps its fields against a re-seed: a running
-/// validation, an armed attempt, or a failure or success line it still
-/// reports.
-fn emby_form_holds(form: &EmbySetupForm) -> bool {
-    form.busy || form.generation.is_some() || !form.error.is_empty() || !form.success.is_empty()
-}
-
-fn snapcast_form_holds(form: &SnapcastSetupForm) -> bool {
-    form.busy || form.close_on_ready || !form.error.is_empty() || !form.success.is_empty()
 }
