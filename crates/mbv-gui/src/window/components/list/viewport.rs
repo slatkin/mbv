@@ -15,9 +15,11 @@
 //! rules its keys, its native scroll, and its measurement share, and the shell
 //! reads that value and reports the DOM's two facts back into it.
 //!
-//! The `Reorder` capability is the viewport's drag (design D9): a row press arms
-//! the window's one gesture over the level's row boxes, and the shell paints the
-//! insertion line and the ghost card inside the anchored row's box (`reorder`).
+//! The drag reorder is the viewport's drag (design D9): a row press arms the
+//! window's one gesture over the level's row boxes — the boxes [`use_list_rows`]
+//! built because the level's row build passed its sink — and the shell paints
+//! the insertion line and the ghost card inside the anchored row's box
+//! (`reorder`).
 //!
 //! The scrollbar is the list's own (`scrollbar`): Blitz's overlay scrollbar
 //! fades out and refuses the pointer while hidden, so the shell hides it and

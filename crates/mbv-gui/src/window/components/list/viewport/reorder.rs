@@ -1,5 +1,5 @@
-//! LIST BASE's drag reorder (design D3, D9): the `Reorder` capability over the
-//! window's one drag gesture. A row press arms the gesture at the press's
+//! LIST BASE's drag reorder (design D3, D9): the one drag gesture over a list's
+//! row boxes. A row press arms the gesture at the press's
 //! point; the first motion past the threshold starts the drag; every motion
 //! after that resolves the pointer against the list's row boxes and paints the
 //! insertion line and the ghost card the drop would leave; the release sends the
@@ -155,9 +155,10 @@ pub(super) struct ReorderMarker<Extra> {
     drop: Option<RowDrop>,
 }
 
-/// Every row's box, in paint order, for a list whose `Reorder` capability is on
-/// (design D3, D9): the level's keys through its sink, and the level's heights,
-/// laid out from the list's first row.
+/// Every row's box, in paint order, for a list that reorders (design D3, D9):
+/// the level's keys through its sink, and the level's heights, laid out from
+/// the list's first row. Building these is the one declaration of a
+/// reordering list — the row build passes its sink to `use_list_rows`.
 pub(super) fn row_boxes<Key: Clone + 'static, Extra>(
     rows: &[ListRow<Key, Extra>],
     heights: RowHeights,
@@ -297,8 +298,8 @@ impl<Extra: Clone + 'static> ReorderPress<Extra> {
     }
 }
 
-/// The `Reorder` capability of one list paint (design D3, D9): the window's one
-/// drag gesture, the drag the list paints in its marker, and the scroller's top
+/// One list paint's drag reorder (design D3, D9): the window's one drag
+/// gesture, the drag the list paints in its marker, and the scroller's top
 /// edge. The shell holds one and asks it for each painted row's parts.
 #[derive(Clone, Copy)]
 pub(super) struct ReorderCapability<Extra> {
@@ -350,7 +351,7 @@ impl<Extra: RowPainter> ReorderCapability<Extra> {
 
     /// One painted row's drag parts (design D9): the press the row arms the
     /// window's drag with, and the parts the drop paints when it anchors here.
-    /// A list whose level left the capability off holds no row boxes, so every
+    /// A list whose row build left its sink out holds no row boxes, so every
     /// row paints nothing.
     pub(super) fn row(
         &self,

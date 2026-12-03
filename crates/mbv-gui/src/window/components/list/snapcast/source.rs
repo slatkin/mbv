@@ -1,7 +1,6 @@
 //! SNAPCAST LIST's source (`gui-component-architecture` design D2, D4, D6,
 //! D11; `add-snapcast-service` task 7.5): the screen's rows as the base's list
-//! data, the level's one capability, its sink, and the picked row the window
-//! holds.
+//! data, its sink, and the picked row the window holds.
 //!
 //! The source is the level's whole data, as LIST BASE's sealed [`ListSource`]
 //! requires: the screen list's identity, its rows in paint order, and where its
@@ -11,8 +10,10 @@
 //!
 //! The row facts are the window's own (design D11): the screen keeps its pick
 //! in the window's list map, so a row's one state is the selection fill, and a
-//! marked Snapclient row paints the marked fill. The level turns on the base's
-//! drag (design D9), whose drop the view turns into the group move.
+//! marked Snapclient row paints the marked fill. The level arms the base's
+//! drag (design D9) where its row build passes its sink to `use_list_rows`, so
+//! the rows always carry their drag boxes, and the view turns the drop into
+//! the group move.
 
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ use crate::bridge::frame::snapcast::{
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
-use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
+use crate::window::components::list::{ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::snapcast::SnapcastControls;
 
 use super::card::CardPlace;
@@ -150,8 +151,11 @@ impl ListSource for SnapcastSource {
         &self.rows
     }
 
+    // The drag reorder (design D9) is no capability here: the snapcast list's
+    // row build arms it by passing its sink to [`super::view`]'s
+    // [`use_list_rows`], so its rows always carry their drag boxes.
     fn caps(&self) -> ListCaps {
-        ListCaps::new(&[ListCap::Reorder])
+        ListCaps::default()
     }
 
     fn sink(&self) -> ListSink<GuiRowKey> {

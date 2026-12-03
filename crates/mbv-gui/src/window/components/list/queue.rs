@@ -2,8 +2,9 @@
 //! list level the Queue panel and the folded queue paint. It extends LIST BASE
 //! with the facts only the Queue has — the stable `QueueSlotId` rows, the padded
 //! queue ordinal, the progress ring in the right column, the now-playing and
-//! marked fills, and the drag reorder that the base's `Reorder` capability arms
-//! and the Queue's own resolution turns into the move request it sends today.
+//! marked fills, and the drag reorder that the row build arms — it passes its
+//! sink to [`viewport::use_list_rows`] — and the Queue's own resolution turns
+//! into the move request it sends today.
 //!
 //! The level reads the queue frame's rows — one `Root` row per slot, the
 //! structural rows a queue never mints — and paints them through the base's

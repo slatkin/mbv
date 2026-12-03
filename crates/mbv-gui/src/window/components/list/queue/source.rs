@@ -4,9 +4,10 @@
 //!
 //! The source is the level's whole data, as LIST BASE's sealed [`ListSource`]
 //! requires: the list identity the consumer names, the rows in paint order
-//! ([`super::rows`]), the two mechanics the Queue turns on — the drag reorder
-//! (design D9) and the now-playing row (the `ActiveRow` capability) — and where
-//! its acts go. The base reads it as data and paints it.
+//! ([`super::rows`]), the now-playing row mechanic the Queue turns on (the
+//! `ActiveRow` capability), and where its acts go. The base reads it as data
+//! and paints it. The drag reorder (design D9) is no capability: the Queue's
+//! row build arms it by passing its sink to `use_list_rows`.
 //!
 //! The row facts are the window's own (design D11): the marked slot paints the
 //! marked fill, which the level's root token values name, and the slot under
@@ -31,9 +32,10 @@ use mbv_queue::QueueSlotId;
 
 use super::row::queue_row;
 
-/// The mechanics a Queue list turns on: the drag reorder (design D9) and the
-/// row the playhead is on (design D3, D4).
-pub(super) const QUEUE_CAPS: &[ListCap] = &[ListCap::Reorder, ListCap::ActiveRow];
+/// The mechanics a Queue list turns on: the row the playhead is on (design D3,
+/// D4). The drag reorder (design D9) is no capability here: the Queue's row
+/// build arms it by passing its sink to [`super::view`]'s [`use_list_rows`].
+pub(super) const QUEUE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 
 /// The level's own cells (design D2): the row's slot, its played or resume
 /// state, which picks the title's look, the progress ring's percent, and the

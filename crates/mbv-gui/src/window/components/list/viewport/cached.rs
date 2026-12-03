@@ -1,6 +1,6 @@
 //! LIST BASE's cached rows (design D3, D11): a level's painted rows, their top
-//! edges, and — for a list that drags its rows — their boxes, built once for
-//! one revision of the level's data.
+//! edges, and — for a list that drags its rows, one whose build took a sink —
+//! their boxes, built once for one revision of the level's data.
 //!
 //! A level's view reads the list map (design D11) — its scroll store and its
 //! row facts — so every native scroll tick re-renders the view, and building
@@ -33,13 +33,15 @@ pub struct ListRows<Key, Extra> {
     pub rows: Arc<[ListRow<Key, Extra>]>,
     /// The top edge of every row, and the list's painted height.
     pub layout: RowLayout,
-    /// Every row's box, for a list whose `Reorder` capability is on.
+    /// Every row's box, for a list that reorders — one whose build took its
+    /// sink.
     boxes: Option<RowBoxes>,
 }
 
 impl<Key, Extra> ListRows<Key, Extra> {
-    /// Build one revision's rows, at `heights`, with the boxes of a
-    /// reorderable list (`keys`) or none.
+    /// Build one revision's rows, at `heights`. A reordering list passes its
+    /// `keys` (its sink), and its rows then carry their drag boxes; `None`
+    /// builds no boxes and the list cannot reorder.
     #[must_use]
     pub fn new(
         rows: Vec<ListRow<Key, Extra>>,
@@ -59,7 +61,8 @@ impl<Key, Extra> ListRows<Key, Extra> {
         }
     }
 
-    /// Every row's box, in paint order, for a reorderable list.
+    /// Every row's box, in paint order, for a list that reorders; `None` when
+    /// the build took no sink.
     #[must_use]
     pub(super) fn boxes(&self) -> Option<&RowBoxes> {
         self.boxes.as_ref()

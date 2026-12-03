@@ -2,16 +2,18 @@
 //! the mechanics it paints, and the empty set is the default.
 //!
 //! A capability is LIST BASE's switch, not level behaviour: the level supplies
-//! the data and the base paints the mechanic once. `Reorder` is a drag drop of a
-//! row (design D9), `ActiveRow` is the row the playhead is on, `Letters` is
-//! LIBRARY LIST's letter headings and A to Z rail, and `Header` is the list's
-//! header BAR.
+//! the data and the base paints the mechanic once. `ActiveRow` is the row the
+//! playhead is on, `Letters` is LIBRARY LIST's letter headings and A to Z rail,
+//! and `Header` is the list's header BAR.
+//!
+//! The drag reorder (design D9) is no capability: it is declared at the one
+//! decision point that can arm it — the level's row build takes its sink
+//! ([`super::viewport::use_list_rows`]) — so a list that reorders always carries
+//! its rows' drag boxes, and no separate flag can disagree with them.
 
 /// One mechanic a list level turns on (design D2, D3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListCap {
-    /// The rows take a drag drop that reorders them (design D9).
-    Reorder,
     /// One row is the active row the playhead is on.
     ActiveRow,
     /// The list paints its letter headings and its A to Z rail.
