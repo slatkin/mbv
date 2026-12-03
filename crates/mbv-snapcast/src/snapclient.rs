@@ -250,7 +250,17 @@ impl<L: Launcher> Supervisor<L> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 self.act(Trigger::SpawnNotFound);
             }
-            Err(_) => {
+            Err(error) => {
+                // The retry loop on the supervisor thread restarts after the
+                // backoff while the setting stays on, so the failure must be
+                // named in the trace: no child runs, no waiter thread
+                // exists, and nothing else reports why.
+                tracing::warn!(
+                    name: "snapcast.snapclient.spawn_failed",
+                    target: "snapcast",
+                    error = %error,
+                    "snapclient spawn failed; retrying after the backoff"
+                );
                 self.status.running = false;
                 self.status.running_address.clear();
             }

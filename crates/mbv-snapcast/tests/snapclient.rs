@@ -141,10 +141,11 @@ struct FakeRecord {
     spawns: usize,
     stops: usize,
     missing: bool,
+    denied: bool,
 }
 
 /// A launcher fake shared with the supervisor: it records spawns and stops
-/// and can be scripted to report the program as missing.
+/// and can be scripted to report the program as missing or not runnable.
 #[derive(Clone)]
 struct FakeLauncher {
     record: Rc<RefCell<FakeRecord>>,
@@ -157,12 +158,17 @@ impl FakeLauncher {
                 spawns: 0,
                 stops: 0,
                 missing: false,
+                denied: false,
             })),
         }
     }
 
     fn script_missing(&self) {
         self.record.borrow_mut().missing = true;
+    }
+
+    fn script_denied(&self) {
+        self.record.borrow_mut().denied = true;
     }
 
     fn spawns(&self) -> usize {
@@ -179,6 +185,12 @@ impl Launcher for FakeLauncher {
         self.record.borrow_mut().spawns += 1;
         if self.record.borrow().missing {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no snapclient"));
+        }
+        if self.record.borrow().denied {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "snapclient is not executable",
+            ));
         }
         Ok(())
     }
@@ -217,6 +229,25 @@ fn running_child_stops_once_when_play_here_turns_off() {
     supervisor.child_exited();
     assert_eq!(launcher.spawns(), 1);
     assert_eq!(launcher.stops(), 1);
+}
+
+/// Contract: a non-NotFound first spawn failure does not latch the give-up
+/// and the retry the supervisor thread injects after the backoff (the
+/// `child_exited` observation) spawns again while the setting stays on —
+/// unlike a missing program, which never retries (2026-12-03 PR 1091
+/// review: a `PermissionDenied` first spawn used to park the supervisor
+/// thread until the next setting change).
+#[rstest]
+fn non_not_found_first_spawn_failure_still_retries() {
+    let launcher = FakeLauncher::new();
+    launcher.script_denied();
+    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    assert_eq!(launcher.spawns(), 1);
+    assert!(!supervisor.gave_up());
+
+    supervisor.child_exited();
+    assert_eq!(launcher.spawns(), 2);
+    assert!(!supervisor.gave_up());
 }
 
 /// Contract: a give-up latch does not survive play-here turning off —

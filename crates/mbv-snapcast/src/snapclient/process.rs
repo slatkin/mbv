@@ -139,9 +139,18 @@ impl Launcher for RealLauncher {
         let Some(child) = self.child.take() else {
             return;
         };
+        // A finished waiter proves the child already exited on its own and
+        // the waiter reaped it: no signal is needed, and signalling the pid
+        // could hit a stale or reused pid. Join the reaper and stop here.
+        if child.waiter.is_finished() {
+            let _ = child.waiter.join();
+            return;
+        }
         // SAFETY: `libc::kill` touches no memory; the pid names this
-        // supervisor's own child, and the worst case of the child having
-        // exited in between is a signal to a stale or reused pid, the same
+        // supervisor's own child. A waiter that has not finished does not
+        // guarantee the child still lives — it may have reaped the exit and
+        // not yet ended — so the worst case of the child having exited in
+        // between is still a signal to a stale or reused pid, the same
         // exposure any pid-based termination has.
         unsafe { libc::kill(child.pid as libc::pid_t, libc::SIGTERM) };
         // The waiter thread reaps the child once SIGTERM lands, but a child
@@ -336,11 +345,12 @@ fn drain(
     }
 }
 
-/// The supervisor thread loop: block for events, apply them to the pure
-/// core, and interpose the reconnect backoff between a lost child (exit or
-/// failed spawn) and the next start. Messages arriving during the backoff
-/// are drained before the restart decision, so a setting change made while
-/// the backoff sleeps is never answered with a stale child.
+/// The supervisor thread loop: apply the current state to the pure core,
+/// then block for events, and interpose the reconnect backoff between a
+/// lost child (exit or failed spawn) and the next start. Messages arriving
+/// during the backoff are drained before the restart decision, so a setting
+/// change made while the backoff sleeps is never answered with a stale
+/// child.
 fn run(inbox: &mpsc::Receiver<Event>, events: mpsc::Sender<Event>, setting: PlayHereSetting) {
     let launcher = RealLauncher {
         events,
@@ -351,6 +361,23 @@ fn run(inbox: &mpsc::Receiver<Event>, events: mpsc::Sender<Event>, setting: Play
     let mut backoff: u64 = 1;
     let mut shutdown = false;
     while !shutdown {
+        // The retry decision runs before the blocking recv, every pass. The
+        // constructor's first act can leave a spawn owed — a failed spawn
+        // leaves no child and no waiter thread, so no event will ever
+        // announce it — and without this check such a failure parked the
+        // thread in `recv` forever instead of retrying after the backoff.
+        while !shutdown && wants_child(&supervisor) {
+            mbv_net::reconnect_backoff_sleep(&mut backoff, ReconnectTarget::Other("snapclient"));
+            drain(&mut supervisor, inbox, &mut backoff, &mut shutdown);
+            if !shutdown && wants_child(&supervisor) {
+                // No child runs, so the exit trigger cannot clobber a live
+                // one; the decision it drives is the retried start.
+                supervisor.child_exited();
+            }
+        }
+        if shutdown {
+            break;
+        }
         let Ok(event) = inbox.recv() else {
             // Unreachable in practice: the launcher's own sender keeps the
             // channel open for the thread's whole life, and the handle's
@@ -361,14 +388,5 @@ fn run(inbox: &mpsc::Receiver<Event>, events: mpsc::Sender<Event>, setting: Play
         };
         handle_event(&mut supervisor, event, &mut backoff, &mut shutdown);
         drain(&mut supervisor, inbox, &mut backoff, &mut shutdown);
-        while !shutdown && wants_child(&supervisor) {
-            mbv_net::reconnect_backoff_sleep(&mut backoff, ReconnectTarget::Other("snapclient"));
-            drain(&mut supervisor, inbox, &mut backoff, &mut shutdown);
-            if !shutdown && wants_child(&supervisor) {
-                // No child runs, so the exit trigger cannot clobber a live
-                // one; the decision it drives is the retried start.
-                supervisor.child_exited();
-            }
-        }
     }
 }
