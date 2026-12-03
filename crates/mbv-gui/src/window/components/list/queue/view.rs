@@ -27,14 +27,15 @@ use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::intent::GuiListIntent;
 use crate::window::channel::CoreLink;
-use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list::queue::heights::queue_heights;
 use crate::window::components::list::queue::row::{
     HOVERED_TRAILING_PAD_PX, RIGHT_COL_PX, ROW_INSET_PX,
 };
 use crate::window::components::list::queue::rows::painted_rows;
 use crate::window::components::list::queue::source::{QueueCells, QueueSource, queue_row_key};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
+use crate::window::components::list::viewport::{
+    ViewportWiring, list_viewport, use_list_drag, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
@@ -63,12 +64,6 @@ const PADDING: &str = "0 8px";
 /// attaches only to a local Owner (design D9).
 const EMPTY_QUEUE_TEXT: &str = "¯\\_(ツ)_/¯";
 
-/// The window point a pointer event carries, in the window's logical pixels.
-fn point(event: &PointerEvent) -> DragPoint {
-    let point = event.data.client_coordinates();
-    DragPoint::from_client(point.x, point.y)
-}
-
 /// One Queue list (design D1, D4): the queue's rows over the base's viewport, or
 /// the empty-queue placeholder while the whole queue carries no row — the
 /// summary's filter can empty the rows of a populated queue, which paints no
@@ -90,19 +85,13 @@ pub fn QueueView(
     let states = consume_context::<ListStates>();
     let heights = queue_heights();
     let tokens = tokens();
-    // The window's one drag, `None` in a tree that provides none (a headless
-    // test of the list alone paints no drag).
-    let gesture = try_consume_context::<DragGesture>();
-    // The window's link to the core, `None` in a tree that provides none (a
-    // headless test of the list alone reaches no core): the list reports the
-    // pointer activity the root reports for every motion it forwards.
+    // This root drives the row drag its rows armed (design D4, D9): the base's
+    // one driver, over the window's drag. The window's link to the core,
+    // `None` in a tree that provides none (a headless test of the list alone
+    // reaches no core), carries the pointer activity the window root reports
+    // for every motion it forwards.
     let link = try_consume_context::<CoreLink>();
-    // The element the drag captures the pointer on (design D4).
-    let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    // Whether the press under way armed this list's drag: a press that lands on
-    // a row arms it, a press on the padding, a heading, or the placeholder
-    // arms nothing. Only this list's own drag captures, ends, and drives.
-    let mut drag_here: Signal<bool> = use_signal(|| false);
+    let drag = use_list_drag();
 
     // The list's acts (design D7): the sink stamps the list instance into every
     // act and names the core's row by the slot's raw number. Every callback here
@@ -161,88 +150,12 @@ pub fn QueueView(
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{tokens}",
             "data-queue-list": "",
-            onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
-            onpointerdown: move |_event: PointerEvent| {
-                // A new press cancels a drag already under way (design D4): the
-                // capture sends the press here, where no row arms a new drag.
-                if let Some(mut gesture) = gesture
-                    && gesture.captured()
-                {
-                    gesture.cancel();
-                }
-                // The row's own press ran first and armed the window's drag; a
-                // press that armed nothing leaves the drag to the window.
-                let armed = gesture.is_some_and(|gesture| gesture.armed());
-                drag_here.set(armed);
-            },
-            onpointermove: move |event: PointerEvent| {
-                if !*drag_here.peek() {
-                    return;
-                }
-                // A motion with no primary button held means the release never
-                // reached this list (a fast flick out of it before the drag
-                // threshold, or a release before the capture): the arm is
-                // stale, so the list ends it and leaves the motion to the
-                // window. Without this, the next ordinary hover motion would
-                // start a drag with no button held.
-                if !event
-                    .data
-                    .held_buttons()
-                    .contains(dioxus_html::input_data::MouseButton::Primary)
-                {
-                    drag_here.set(false);
-                    if let Some(mut gesture) = gesture {
-                        gesture.cancel();
-                    }
-                    return;
-                }
-                let Some(mut gesture) = gesture else {
-                    return;
-                };
-                if !gesture.armed() {
-                    // The drag was cancelled while this list still claimed it:
-                    // there is none left to drive.
-                    drag_here.set(false);
-                    return;
-                }
-                let at = point(&event);
-                let starts = gesture.starts_at(at);
-                gesture.pointer_move(at);
-                // This list's drag is driven here, once (design D4). The
-                // activity report the root makes for every motion it forwards
-                // is this list's to make for the motion it keeps.
-                if let Some(link) = &link {
-                    link.pointer_activity();
-                }
-                event.stop_propagation();
-                if starts && let Some(mounted) = mounted.cloned() {
-                    gesture.capture(mounted, event.pointer_id());
-                }
-            },
-            onpointerup: move |event: PointerEvent| {
-                if !*drag_here.peek() {
-                    return;
-                }
-                drag_here.set(false);
-                let Some(mut gesture) = gesture else {
-                    return;
-                };
-                gesture.pointer_up(point(&event));
-            },
-            onlostpointercapture: move |_event: PointerEvent| {
-                drag_here.set(false);
-                if let Some(mut gesture) = gesture {
-                    gesture.cancel();
-                }
-            },
-            onclick: move |event: MouseEvent| {
-                // The release that ended a drag raises its click on this list
-                // element, the capture's target: the drag's click is not the
-                // list's, so the list ignores it (design D4).
-                if gesture.is_some_and(|gesture| gesture.took_release()) {
-                    event.stop_propagation();
-                }
-            },
+            onmounted: move |event: Event<MountedData>| drag.mount(event),
+            onpointerdown: move |_event: PointerEvent| drag.press(),
+            onpointermove: move |event: PointerEvent| drag.motion(&event, link.as_ref()),
+            onpointerup: move |event: PointerEvent| drag.release(&event),
+            onlostpointercapture: move |_event: PointerEvent| drag.lost_capture(),
+            onclick: move |event: MouseEvent| drag.click(&event),
             if queue.empty {
                 {empty_queue()}
             } else {

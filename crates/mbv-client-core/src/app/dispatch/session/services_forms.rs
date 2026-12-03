@@ -1,8 +1,8 @@
 //! The Services section's one setup form machine and its Test reporting (the
 //! Sources pane's always-visible forms, `add-snapcast-service`): the fields
 //! the forms carry, the Save attempt they arm, and the one helper a Test's
-//! completion reports through. The submit, cancel, and fill intents live in
-//! [`super::services_settings`].
+//! completion reports through. The submit,
+//! cancel, and fill intents live in [`super::services_settings`].
 
 use mbv_core::service_runtime::ServiceState;
 
@@ -95,57 +95,33 @@ impl EmbySetupForm {
     }
 }
 
-/// The report fields the setup form carries (the Sources pane's
-/// always-visible forms): a Test's answer lands in them, while a Save attempt
-/// still armed leaves them to its own completion.
-pub(in crate::app) trait SetupTestReport {
-    /// Whether a Save attempt is still armed on the form: the submit sets the
-    /// busy flag and every completion — success and failure alike — clears
-    /// it, so the flag alone covers the whole armed window. The generation is
-    /// deliberately not consulted: a failed Save leaves it armed forever,
-    /// which used to make every later Test completion drop its report (PR
-    /// 1091 review finding 3, 2026-12-03).
-    fn save_attempt_armed(&self) -> bool;
-
-    /// The form's busy flag, success line, and error line, for the Test's
-    /// answer to set.
-    fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String);
-}
-
 /// Apply a setup Test's answer to one form, one helper for the three Services
-/// (PR 1091 review, 2026-12-03): while no Save attempt is armed, the busy flag
-/// clears and the success or the error line reports the outcome, clearing the
-/// other line. A form whose Save attempt is still armed is left alone — a
-/// completion that landed beside a running Save used to clear its busy flag
-/// and overwrite the report the Save's "Validating…" line holds.
-pub(in crate::app) fn apply_setup_test_report(
-    form: &mut impl SetupTestReport,
+/// (PR 1091 review, 2026-12-03): the busy flag clears and the success or the
+/// error line reports the outcome, clearing the other line.
+///
+/// A form whose Save attempt is still armed is left alone — a completion that
+/// landed beside a running Save used to clear its busy flag and overwrite the
+/// report the Save's "Validating…" line holds. The armed window is the busy flag
+/// itself: the submit sets it and every completion, success and failure alike,
+/// clears it. The generation is deliberately not consulted, because a failed
+/// Save leaves it armed forever, which used to make every later Test completion
+/// drop its report (PR 1091 review finding 3, 2026-12-03).
+pub(in crate::app) fn apply_setup_test_report<const N: usize>(
+    form: &mut SetupForm<N>,
     success_line: &str,
     result: Result<(), String>,
 ) {
-    if form.save_attempt_armed() {
+    if form.busy {
         return;
     }
-    let (busy, success, error) = form.test_report_fields();
-    *busy = false;
     match result {
         Ok(()) => {
-            error.clear();
-            success_line.clone_into(success);
+            form.error.clear();
+            success_line.clone_into(&mut form.success);
         }
         Err(message) => {
-            success.clear();
-            *error = message;
+            form.success.clear();
+            form.error = message;
         }
-    }
-}
-
-impl<const N: usize> SetupTestReport for SetupForm<N> {
-    fn save_attempt_armed(&self) -> bool {
-        self.busy
-    }
-
-    fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
-        (&mut self.busy, &mut self.success, &mut self.error)
     }
 }

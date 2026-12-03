@@ -130,5 +130,24 @@ test modules) plus semantic press/drag helpers.
   Negative-checked against the reintroduced review bugs. The drag test exposed
   a production bug beyond the review findings: the snapcast section armed the
   drag but had no pointer driver at all — fixed in `view.rs` by mirroring the
-  Queue's driver. Open follow-up: the drag driver is now duplicated (Queue list
-  root vs Snapcast section root, ~60 lines); fold it into the base viewport.
+  Queue's driver. The duplication that fix left is closed: the base owns the one
+  driver (`list/viewport/drag.rs`, `use_list_drag`), and both roots hand it to
+  their pointer events.
+
+## Simplification pass (code-simplifier, after the plan's tasks)
+
+Behaviour-preserving cleanups of the code this plan wrote:
+
+- The drag driver is one base value instead of two hand-copied handler blocks
+  (`list/viewport/drag.rs`); the two roots keep only their own element facts,
+  and the Queue's and the Snapcast section's copies are gone. `DragPoint::from_event`
+  replaces the two private pointer-point helpers. The Snapcast painted drag test
+  passes unchanged, which is the wiring check the copy existed for.
+- `SetupTestReport` is gone: Task 4 left a trait with one impl behind, so the
+  helper takes the machine itself and reads the busy flag the guard always used.
+- The Audiobookshelf and Snapcast seeds have one construction site each:
+  `ensure_services_setup_forms` calls the `open_*_setup_from` helpers instead of
+  rebuilding the fields, so a seed edit lands once. Per-alias form constructors
+  are impossible while `AudiobookshelfSetupForm` and `SnapcastSetupForm` are
+  aliases over one `SetupForm<2>` (two `new` impls collide), which is why Emby,
+  the `SetupForm<3>`, keeps its own.

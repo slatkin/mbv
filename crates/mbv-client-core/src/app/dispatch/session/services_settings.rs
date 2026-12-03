@@ -116,18 +116,7 @@ impl App {
             .as_ref()
             .is_some_and(SetupForm::holds)
         {
-            let state = self.audiobookshelf_runtime.state;
-            self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
-                [
-                    config
-                        .audiobookshelf_setup
-                        .as_ref()
-                        .map_or_else(String::new, |s| s.server_url.clone()),
-                    String::new(),
-                ],
-                1,
-                state,
-            ));
+            self.open_audiobookshelf_setup_from(&config);
         }
         if !self
             .setup
@@ -135,8 +124,7 @@ impl App {
             .as_ref()
             .is_some_and(SetupForm::holds)
         {
-            let state = self.snapcast_runtime.state;
-            self.setup.snapcast_setup_form = Some(Self::snapcast_form(&config, state));
+            self.open_snapcast_setup_from(&config);
         }
     }
 

@@ -27,8 +27,9 @@ use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::channel::CoreLink;
-use crate::window::components::gesture::{DragGesture, DragPoint};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
+use crate::window::components::list::viewport::{
+    ViewportWiring, list_viewport, use_list_drag, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
@@ -59,12 +60,6 @@ const NARROW_HEADER_PX: f32 = 560.0;
 
 pub(crate) fn snapcast_list_id() -> GuiListId {
     GuiListId::new("snapcast")
-}
-
-/// The window point a pointer event carries, in the window's logical pixels.
-fn pointer_point(event: &PointerEvent) -> DragPoint {
-    let point = event.data.client_coordinates();
-    DragPoint::from_client(point.x, point.y)
 }
 
 /// The level's look tokens (design D10; Snapcast fidelity pass 2026-12-02): the
@@ -98,15 +93,11 @@ pub(crate) fn SnapcastView(
     // The row drag's driver (design D9): a row's press arms the window's one
     // drag and captures nothing, and this section is the element that sees the
     // motion past the threshold, captures the pointer, and drives the armed
-    // drag's motion and release — the same driver the Queue's list root
-    // carries. `None` in a tree that provides no gesture, as the level's
-    // headless tests do.
-    let gesture = try_consume_context::<DragGesture>();
+    // drag's motion and release. This is the base's one driver, the one the
+    // Queue's list root carries too. The link is `None` in a tree that
+    // provides none, as the level's headless tests do.
     let drag_link = try_consume_context::<CoreLink>();
-    // The element the drag captures the pointer on, and whether the press
-    // under way armed this section's drag.
-    let mut drag_mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
-    let mut drag_here: Signal<bool> = use_signal(|| false);
+    let drag = use_list_drag();
     let id = snapcast_list_id();
     let state = states.state(&id);
     let heights = snapcast_heights();
@@ -188,7 +179,7 @@ pub(crate) fn SnapcastView(
         id.clone(),
         Arc::clone(&rows),
         sink,
-        state.selected.clone(),
+        selected.clone(),
         marked,
     );
 
@@ -267,88 +258,15 @@ pub(crate) fn SnapcastView(
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
             style: "{TOKENS}",
             "data-snapcast-list": "",
-            onmounted: move |event: Event<MountedData>| drag_mounted.set(Some(event)),
+            onmounted: move |event: Event<MountedData>| drag.mount(event),
             onpointerdown: move |event: PointerEvent| {
-                // A press inside the section but outside the two cards closes
-                // them, as the window root's press closes them anywhere else
-                // (`close_open_cards`). A press inside a card stops this
-                // handler, so it keeps its card open.
                 close_cards(event);
-                // The row's own press ran first and armed the window's drag: a
-                // captured drag a new press cancels (design D4), and only an
-                // armed press is this section's to drive.
-                if let Some(mut gesture) = gesture
-                    && gesture.captured()
-                {
-                    gesture.cancel();
-                }
-                drag_here.set(gesture.is_some_and(|gesture| gesture.armed()));
+                drag.press();
             },
-            onpointermove: move |event: PointerEvent| {
-                if !*drag_here.peek() {
-                    return;
-                }
-                // A motion with no primary button held means the release never
-                // reached this section: the arm is stale, so the section ends
-                // it and leaves the motion to the window.
-                if !event
-                    .data
-                    .held_buttons()
-                    .contains(dioxus_html::input_data::MouseButton::Primary)
-                {
-                    drag_here.set(false);
-                    if let Some(mut gesture) = gesture {
-                        gesture.cancel();
-                    }
-                    return;
-                }
-                let Some(mut gesture) = gesture else {
-                    return;
-                };
-                if !gesture.armed() {
-                    // The drag was cancelled while this section still claimed
-                    // it: there is none left to drive.
-                    drag_here.set(false);
-                    return;
-                }
-                let at = pointer_point(&event);
-                let starts = gesture.starts_at(at);
-                gesture.pointer_move(at);
-                // This section's drag is driven here, so the activity report
-                // the window root makes for every motion is this section's to
-                // make for the motion it keeps.
-                if let Some(link) = &drag_link {
-                    link.pointer_activity();
-                }
-                event.stop_propagation();
-                if starts && let Some(mounted) = drag_mounted.cloned() {
-                    gesture.capture(mounted, event.pointer_id());
-                }
-            },
-            onpointerup: move |event: PointerEvent| {
-                if !*drag_here.peek() {
-                    return;
-                }
-                drag_here.set(false);
-                let Some(mut gesture) = gesture else {
-                    return;
-                };
-                gesture.pointer_up(pointer_point(&event));
-            },
-            onlostpointercapture: move |_event: PointerEvent| {
-                drag_here.set(false);
-                if let Some(mut gesture) = gesture {
-                    gesture.cancel();
-                }
-            },
-            onclick: move |event: MouseEvent| {
-                // The release that ended a drag raises its click on this
-                // section, the capture's target: the drag's click is not the
-                // section's, so the section ignores it (design D4).
-                if gesture.is_some_and(|gesture| gesture.took_release()) {
-                    event.stop_propagation();
-                }
-            },
+            onpointermove: move |event: PointerEvent| drag.motion(&event, drag_link.as_ref()),
+            onpointerup: move |event: PointerEvent| drag.release(&event),
+            onlostpointercapture: move |_event: PointerEvent| drag.lost_capture(),
+            onclick: move |event: MouseEvent| drag.click(&event),
             if let Some(state_panel) = state_panel {
                 {state_panel}
             } else {
