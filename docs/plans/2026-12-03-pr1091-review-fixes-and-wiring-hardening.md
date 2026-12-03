@@ -30,7 +30,7 @@ caps/boxes decision point) and adds painted smoke tests so wiring bugs go red in
 ### Task 1: snapcast list view wiring fixes (mbv-gui) — BLOCKING
 Files: `crates/mbv-gui/src/window/components/list/snapcast/view.rs` only.
 
-- [ ] Read `view.rs`, `list/viewport/cached.rs`, `list/viewport/shell.rs`, and the
+- [x] Read `view.rs`, `list/viewport/cached.rs`, `list/viewport/shell.rs`, and the
   queue's `list/queue/view.rs:118` as the template.
 - [ ] Row menu repaint: change the `row_menu_open.peek()` read to `.cloned()` so
   the component subscribes (review finding 1, view.rs ~line 204).
@@ -113,3 +113,22 @@ test modules) plus semantic press/drag helpers.
   separate PRs; the openspec change already sequences it that way.
 - Review checklist rule: grep render bodies for `.peek()`; control structs
   expose subscribing read methods and `peek` lives in event handlers only.
+
+## Completion record (2026-12-03)
+
+- Phase 1: Task 1 `0fcaedaf0`, Task 2 `99cb95196`, Task 3 `431d88bd5`.
+- Task 4 `a5b31ac27` — one `SetupForm<const N: usize>` machine; Emby/ABS/Snapcast
+  are type aliases over it, one `SetupTestReport` impl.
+- Task 5 `2659d1a54` — `ListCap::Reorder` removed; the drag arms only where the
+  row build takes its sink (`cached.boxes()`), so the caps/boxes disagreement is
+  unwritable. Residual failure mode: forgetting the sink means no drag at all —
+  silent absence, caught by Task 6's painted drag test for the snapcast screen.
+- Merge of origin/main (global header restructure): `9154257b9` — main's
+  `top_bar`/`Option<HeaderScreen>` kept, the snapcast shortcut re-threaded.
+- Task 6 `dd4be3b06` — painted smoke tests in `list/snapcast/tests/wiring.rs`:
+  Enter paints the row menu, Esc closes it, a painted drag fires MoveClients.
+  Negative-checked against the reintroduced review bugs. The drag test exposed
+  a production bug beyond the review findings: the snapcast section armed the
+  drag but had no pointer driver at all — fixed in `view.rs` by mirroring the
+  Queue's driver. Open follow-up: the drag driver is now duplicated (Queue list
+  root vs Snapcast section root, ~60 lines); fold it into the base viewport.
