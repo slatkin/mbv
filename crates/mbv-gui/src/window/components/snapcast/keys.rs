@@ -133,12 +133,16 @@ pub(crate) fn route_snapcast_key(
         let keys = pick_keys(frame);
         return move_pick(lists, &id, &keys, picked.as_ref(), step).then_some(KeyOutcome::Handled);
     }
+    // `p` needs no pick: the play-here preference belongs to the section, as
+    // the header's Connect-to-Snapserver toggle shows.
+    if key.key == "p" && play_here_toggle(frame, controls) {
+        return Some(KeyOutcome::Handled);
+    }
     let picked_key = picked?;
     let row = picked_row(frame, &picked_key)?;
     let acted = match key.key.as_str() {
         "m" => mute_picked(controls, &row),
         "s" => stream_picked(frame, controls, &row),
-        "p" => play_here_toggle(frame, controls),
         "F2" => start_rename(frame, controls, &picked_key),
         // The row-local multi-select key the Library list's rows take.
         " " => mark_picked(controls, &row),

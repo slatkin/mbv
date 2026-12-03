@@ -259,6 +259,7 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
 #[case::client_mute(Some(CLIENT), ServiceState::Ready, "m", Effect::Command(GuiSnapcastCommand::ToggleClientMute { id: "kitchen".to_owned() }))]
 #[case::group_stream_pick(Some(GROUP), ServiceState::Ready, "s", Effect::Picker("downstairs"))]
 #[case::play_here_toggle(Some(GROUP), ServiceState::Ready, "p", Effect::Command(GuiSnapcastCommand::PlayHere { on: true }))]
+#[case::play_here_toggle_without_a_pick(None, ServiceState::Ready, "p", Effect::Command(GuiSnapcastCommand::PlayHere { on: true }))]
 #[case::play_here_toggle_needs_a_saved_setup(None, ServiceState::NotConfigured, "p", Effect::Core)]
 #[case::down_moves_the_pick(Some(GROUP), ServiceState::Ready, "ArrowDown", Effect::Pick(CLIENT))]
 #[case::up_from_no_pick_takes_the_last_row(
