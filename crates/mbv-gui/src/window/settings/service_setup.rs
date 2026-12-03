@@ -217,17 +217,21 @@ pub fn footer_acts(
 /// it is the field the keyboard was asked for. `fields` and `names` are one
 /// well's fields in paint order, and the well builds its fields from exactly
 /// the names it passes here, so a painted field cannot miss its cursor stop.
-/// The asked fact and the input's own focus ask both read `settings`, so the
-/// ask arms here with the field's focus callback (PR 1091 review,
-/// 2026-12-03).
+/// `form` is the form the well holds, which the field's ask and the well's
+/// blur must name together: a card can paint more than one well, so each well
+/// passes its own form and the ask never derives it from the card (the
+/// Snapcast preferences well's hold is not its card's setup form). The card
+/// stays the entry-id source, because the cursor walks the painted ids. The
+/// asked fact and the input's own focus ask both read `settings`, so the ask
+/// arms here with the field's focus callback (PR 1091 review, 2026-12-03).
 pub fn mark_fields(
     settings: &SettingsState,
     fields: &mut [SettingsWellField],
     names: &[&str],
     card: SetupCard,
+    form: SettingsForm,
     cursor_id: Option<&str>,
 ) {
-    let form = card.form();
     let ask = settings.ui.peek().focus_request.clone();
     for (field, name) in fields.iter_mut().zip(names) {
         let id = entry_id::service_field(card, name);

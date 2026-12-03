@@ -276,7 +276,7 @@ fn setup_well(
         GuiServiceEntry::Feeds => return SettingsWellData::default(),
     };
     let form = card.form();
-    mark_fields(settings, &mut fields, names, card, cursor_id);
+    mark_fields(settings, &mut fields, names, card, form, cursor_id);
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(

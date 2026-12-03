@@ -144,6 +144,7 @@ fn snapcast_preferences_well(
         &mut fields,
         &SNAPCAST_PREFERENCE_FIELDS,
         SetupCard::Snapcast,
+        SettingsForm::SnapcastPreferences,
         cursor_id,
     );
     SettingsWellData {
@@ -243,6 +244,7 @@ fn snapcast_setup_well(
         &mut fields,
         &SNAPCAST_SETUP_FIELDS,
         SetupCard::Snapcast,
+        SetupCard::Snapcast.form(),
         cursor_id,
     );
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(

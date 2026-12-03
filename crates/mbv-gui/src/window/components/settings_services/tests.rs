@@ -27,10 +27,10 @@ use crate::gui_core::GuiSettingsCommand;
 use crate::window::channel::CoreLink;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
-    SettingsWellField, SettingsWellValue,
+    SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::sections::SectionRef;
-use crate::window::settings::state::SettingsState;
+use crate::window::settings::state::{SettingsForm, SettingsState};
 
 /// The built card and the store it reads, as the root hands them over.
 type Built = Rc<RefCell<Option<(SettingsCardData, SettingsState)>>>;
@@ -65,6 +65,9 @@ struct Fixture {
     _doc: DioxusDocument,
     receiver: Receiver<CoreInput>,
     data: SettingsCardData,
+    /// The store the card's callbacks read and write; its clones share the
+    /// storage, so the card's callbacks mutate this one.
+    state: SettingsState,
 }
 
 impl Fixture {
@@ -83,7 +86,7 @@ impl Fixture {
             DocumentConfig::default(),
         );
         doc.initial_build();
-        let (data, _) = built
+        let (data, state) = built
             .borrow()
             .as_ref()
             .expect("the root built the card")
@@ -92,6 +95,7 @@ impl Fixture {
             _doc: doc,
             receiver,
             data,
+            state,
         }
     }
 
@@ -435,6 +439,58 @@ fn the_snapclient_fields_send_their_saved_values() {
             },
             GuiSettingsCommand::SnapcastSnapclientPort { port: None },
         ]
+    );
+}
+
+/// The card's well that carries the attribute `name` (the marker a well
+/// paints for the consumer's query).
+fn well_with_attr<'a>(data: &'a SettingsCardData, name: &str) -> &'a SettingsWellData {
+    data.body
+        .iter()
+        .find_map(|block| match block {
+            SettingsCardBlock::Well(well) if well.attrs.iter().any(|attr| attr.name == name) => {
+                Some(well)
+            }
+            _ => None,
+        })
+        .expect("the card paints the named well")
+}
+
+/// Contract (spec `gui-settings-screen`, PR 1091 review 2026-12-03): a press
+/// into a Snapclient preference field arms the preferences hold, so the
+/// field's blur drops it and Enter sends no setup command — the Snapclient
+/// fields save each keystroke, so Enter has nothing left to send.
+#[test]
+fn a_press_into_a_snapclient_field_arms_the_preferences_hold() {
+    let mut fixture = Fixture::new(ready());
+    let data = fixture.card().clone();
+    let content = services_frame(ready()).content;
+
+    field(&data, "snapclientHost")
+        .on_focus
+        .expect("the field asks for the keyboard")
+        .call(());
+    assert_eq!(
+        fixture.state.ui.peek().text_field,
+        Some(SettingsForm::SnapcastPreferences),
+        "the press arms the hold for the preferences form, not the setup form"
+    );
+
+    well_with_attr(&data, "data-settings-snapcast-preferences")
+        .on_focus_out
+        .expect("the well drops the hold")
+        .call(());
+    assert_eq!(
+        fixture.state.ui.peek().text_field,
+        None,
+        "the well's blur matches the armed hold and drops it"
+    );
+
+    fixture.state.submit_settings_form(&content);
+    assert_eq!(
+        fixture.commands(),
+        [],
+        "Enter in a Snapclient field sends no setup command"
     );
 }
 
