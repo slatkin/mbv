@@ -22,7 +22,8 @@ use crate::gui_core::GuiSettingsCommand as Core;
 pub enum GuiSettingsCommand {
     /// Open the screen at Services, as the `settings_open` action does, and
     /// change nothing while it is open (design D5's `open`, D11
-    /// *Mouse-centric*). The Library top bar's Settings control sends it.
+    /// *Mouse-centric*). The Library top bar's Settings control sends it while
+    /// the screen is closed, and [`Self::Close`] while it shows.
     Open,
     /// Close the screen.
     Close,

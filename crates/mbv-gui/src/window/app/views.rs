@@ -11,6 +11,21 @@ use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, Hea
 use crate::window::pin::state::{PinState, pinned_destination_view};
 use crate::window::sections::Sections;
 
+/// The screen the window shows in place of the Library panel (design D2, D8):
+/// the Playlists screen while it shows, the Settings screen while it shows, and
+/// none otherwise. The core closes one when the other opens, so the two never
+/// show together.
+#[must_use]
+pub(crate) fn header_screen(playlists_open: bool, settings_open: bool) -> Option<HeaderScreen> {
+    if playlists_open {
+        Some(HeaderScreen::Playlists)
+    } else if settings_open {
+        Some(HeaderScreen::Settings)
+    } else {
+        None
+    }
+}
+
 /// The panel the Mini arrangement shows (design D8): the Queue until a press
 /// on a destination tab shows the Library in its place. Every other
 /// arrangement shows both columns, so only Mini reads this value.
@@ -145,17 +160,5 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
             configured: snapcast.host.is_some(),
             play_here: snapcast.play_here,
         },
-    }
-}
-
-/// The screen the header's routes show, from the sections the frame carries:
-/// the Playlists screen, else no screen. The Snapcast rows paint in the
-/// Settings screen, so the Playlists screen is the one route screen left.
-#[must_use]
-pub(crate) fn header_screen(sections: &Sections) -> HeaderScreen {
-    if sections.playlists.read().is_some() {
-        HeaderScreen::Playlists
-    } else {
-        HeaderScreen::Destination
     }
 }

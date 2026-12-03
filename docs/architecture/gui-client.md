@@ -1220,12 +1220,17 @@ its controls send: the core runs no gesture recogniser and keeps no hit map. The
 `into-queue-footer` D7) is `LibraryTopBar` (`src/window/components/`
 `library_top_bar.rs`): the root mounts it in `src/window/app.rs`, above the
 panel row and across both columns or the collapsed rail, in every
-arrangement; the Settings screen mounts none. It paints the Home icon and
+arrangement — the Settings screen included (user request 2026-12-03), which
+paints in the panel row below it, so no screen of the window hides the bar. It
+paints the Home icon and
 one tab per presented Service library destination — its Home icon opens
 Home — and the Settings control at its right end; it carries the Library
 pointer zone, so a key pressed over it routes as over the Library column.
-The Search control sits at its right end, before the Snapcast route and the
-Settings control
+A destination press closes the Settings screen if it shows
+(`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
+of a window the user cannot see.
+The Search control sits at its right end, before the Connect-to-Snapserver
+shortcut and the Settings control
 (`src/window/components/library_search_control.rs`, user request
 2026-11-19): the bar's measure decides the form — wide enough it paints the
 field inline; too narrow it paints the Search icon
@@ -1702,12 +1707,14 @@ drag paints the geometry the thresholds measure, and the moved columns'
 `onresize` handlers re-measure them.
 
 While the Settings screen is open it replaces the two columns
-(add-gui-settings-screen design D11): the sidebar sits at the left window
-edge and paints no divider; the shown section's content takes the rest of
-the window, and the status line closes the screen with the frame's `status`
-facts (the prefix-armed state); toasts show as floating cards over the
+(add-gui-settings-screen design D11): the window's global header stays above
+it, as above every other screen, and the screen takes the panel row. The
+sidebar sits at the left edge of that row and paints no divider; the shown
+section's content takes the rest of the row, and the status line closes the
+screen with the frame's `status` facts (the prefix-armed state); toasts show as
+floating cards over the
 screen (`gui-toasts`). Below the Mini threshold
-— `libraryArrangement` measured on the window width minus the sidebar's
+— `libraryArrangement` measured on the panel row's width minus the sidebar's
 column — only the pane that holds the keyboard shows: the sidebar until a
 section opens, then its content. A resize across the threshold keeps the
 open section, which the core owns.
@@ -1915,15 +1922,19 @@ drafts, the choice marks, and the capture — and `settings/entries.rs` builds e
 section's flat list of activatable controls, which `settings/keys.rs` routes the
 screen keys over. `src/window/components/settings_*.rs` holds the screen,
 the sidebar, one component per section kind, and the status line, and
-`src/window/app.rs` mounts `SettingsScreen` in place of the two columns while
-`frame.settings` is present. Commands go through `CoreLink::settings`.
+`src/window/app.rs` mounts `SettingsScreen` in the panel row, below the global
+header, while `frame.settings` is present. Commands go through
+`CoreLink::settings`.
 
 The screen paints the design canvas `canvas/Settings.dc.html` of the
 `add-gui-settings-screen` change (design D13). The pointer is the primary
 path and keys give parity (design D11, *Mouse-centric*). The global header's
-Lucide `Settings` button, at the bar's right end, sends `open`, which opens
-the screen at Services and does nothing while it is open. The sidebar's
-`ArrowLeft` Back button sends `close`. The sidebar is a fixed 240 px
+Lucide `Settings` button, at the bar's right end, sends `open` and opens
+the screen at Services, and sends `close` while the screen shows, so the
+control that enters the screen is the control that leaves it; the icon marks
+itself current in between, as the Home and Playlists icons do on their
+screens. The sidebar's
+`ArrowLeft` Back button sends `close`. The sidebar is a fixed 260 px
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
 measures the window width minus it. The sidebar's rows are text only — no
 icons, and no `Settings` title — and the Services section is labelled Sources

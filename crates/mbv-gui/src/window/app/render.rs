@@ -1,41 +1,66 @@
 //! The window shell's render helpers (gtds 12.4): the sub-trees of `App`'s
-//! rsx that hang together — the Library panel's slot, the Queue column, and
-//! the window-modal overlays. Each returns the `Element` its parent splices
-//! inline, so the painted tree keeps the nodes, attributes, and order it had
-//! when `App` built them itself.
+//! rsx that hang together — the global header, the Library panel's slot, the
+//! Queue column, and the window-modal overlays. Each returns the `Element` its
+//! parent splices inline, so the painted tree keeps the nodes, attributes, and
+//! order it had when `App` built them itself.
 
 use dioxus_native::prelude::*;
 
+use super::views::HeaderFacts;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
 use crate::window::components::library::LibraryPanel;
+use crate::window::components::library_top_bar::{HeaderPress, HeaderScreen, LibraryTopBar};
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
-/// The screen that takes the Library panel's slot (design D8), `None` while no
-/// screen shows. The Snapcast rows paint in the Settings screen, so the
-/// Playlists screen is the one slot screen left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SlotScreen {
-    /// The Playlists screen.
-    Playlists,
+/// The window's global header (design D7): the bar above the panel row, in
+/// every arrangement. The panel row keeps the box the arrangement measures, so
+/// the header's 56 px band sits outside that measure. The Settings screen
+/// paints under this same header, so the tab bar stays the way in and out of
+/// it (user request 2026-12-03); a pinned collapsed window paints no header at
+/// all, because the rail paints beside the Queue alone (gui-pin-window design
+/// D7 *Rail*).
+pub(super) fn top_bar(
+    visible: bool,
+    header: HeaderFacts,
+    screen: Option<HeaderScreen>,
+    mini: bool,
+    on_destination_opened: Callback<HeaderPress>,
+) -> Element {
+    if !visible {
+        return rsx! {};
+    }
+    rsx! {
+        LibraryTopBar {
+            tabs: header.tabs,
+            // A screen of the window is the selected route while it shows:
+            // its own control marks itself, and no tab and not Home does.
+            current_tab: if screen.is_some() { None } else { header.current_tab },
+            home_active: header.home_active && screen.is_none(),
+            screen,
+            snapcast: header.snapcast,
+            on_destination_opened: Some(on_destination_opened),
+            mini,
+        }
+    }
 }
 
-/// The Library panel's slot (design D8): the screen that shows while one does,
+/// The Library panel's slot (design D8): the Playlists screen while it shows,
 /// the active destination's Library panel while the window holds one, and
 /// nothing otherwise. The Queue divider and the Queue column mount after it.
 pub(super) fn library_column(
     visible: bool,
-    screen: Option<SlotScreen>,
+    playlists_open: bool,
     has_library_list: bool,
     arrangement: GuiArrangement,
     widths: PanelWidths,
 ) -> Element {
-    if visible && screen == Some(SlotScreen::Playlists) {
+    if visible && playlists_open {
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its right.
         rsx! {

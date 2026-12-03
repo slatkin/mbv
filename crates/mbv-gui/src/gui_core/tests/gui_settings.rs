@@ -35,6 +35,19 @@ fn the_open_actions_follow_the_toggle_rule(
     assert_eq!(core.gui_settings().map(|state| state.section), expected);
 }
 
+/// Contract (the spec's *The top bar stays above the Settings screen*): the
+/// header paints above that screen, so a press on a destination tab shows the
+/// destination it names instead of changing a window the user cannot see.
+#[test]
+fn opening_a_destination_leaves_the_settings_screen() {
+    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
+    core.open_gui_settings_at(GuiSettingsSection::Services);
+
+    core.apply_gui_library_command(GuiLibraryCommand::OpenDestination { position: 0 });
+
+    assert_eq!(core.gui_settings().map(|state| state.section), None);
+}
+
 /// A setup secret never reaches a log line (design D9, the spec's *A failed
 /// setup does not echo the password*): the log sites format the whole command
 /// and the GUI Client's sink is a file, so the command's `Debug` form masks the

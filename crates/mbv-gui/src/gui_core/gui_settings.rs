@@ -296,9 +296,9 @@ impl GuiCore {
 
     /// The `open` command's rule (design D5, design D11 *Mouse-centric*):
     /// open the screen exactly as `settings_open` opens a closed one — at
-    /// Services — and change nothing while it shows, so a press on the top
-    /// bar's Settings control never moves a screen the pointer can already
-    /// see.
+    /// Services — and change nothing while it shows. The top bar's Settings
+    /// control sends `close` while the screen shows, so this arm never has to
+    /// move a screen the pointer can already see.
     pub fn open_gui_settings(&mut self) {
         if self.gui_settings_is_open() {
             Self::log_ignored_gui_settings_command("open", "the Settings screen is open");

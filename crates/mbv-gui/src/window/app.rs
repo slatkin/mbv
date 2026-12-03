@@ -23,7 +23,7 @@ use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
-use crate::window::components::library_top_bar::{HeaderPress, LibraryTopBar};
+use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
@@ -50,7 +50,7 @@ use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
-use render::{QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider};
+use render::{QueueFacts, library_column, overlay_layer, queue_column, queue_divider, top_bar};
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows, painted_view,
     queue_column_shows,
@@ -351,10 +351,9 @@ pub fn App() -> Element {
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
-    // The one screen that takes the Library panel's slot; the Snapcast rows
-    // paint in the Settings screen now.
-    let screen_open = playlists_open;
-    let slot_screen = playlists_open.then_some(SlotScreen::Playlists);
+    // The screen that shows in place of the Library panel, which the header
+    // marks and its own control presses.
+    let screen = header_screen(playlists_open, settings_open);
     let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());
@@ -366,13 +365,13 @@ pub fn App() -> Element {
     // window holds the active destination's content, whose painters the
     // panel mounts. The key router gates on the same fact. (`libraryShown`
     // of `lib/library/state.ts`; its port lands with task 6.1.)
-    let panel_shows = has_library_section || screen_open;
+    let panel_shows = has_library_section || playlists_open;
     // The panel row's two columns (design D8): both in every arrangement but
     // Mini, which shows the Mini view's pick. The header's destination press
     // flips that pick while Mini holds; the Playlists screen is the Library
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
-    let mini = painted_view(mini_view.cloned(), screen_open);
+    let mini = painted_view(mini_view.cloned(), playlists_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
     let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
@@ -518,41 +517,34 @@ pub fn App() -> Element {
                     // keeps the box the arrangement measures, so the header's
                     // 56 px band sits outside that measure.
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                    // A pinned collapsed window has no header: the rail paints
-                    // beside the Queue alone (gui-pin-window design D7 *Rail*).
-                    if !settings_open && !header_hidden {
-                        LibraryTopBar {
-                            tabs: header.tabs.clone(),
-                            // The Playlists screen is the selected destination
-                            // while it shows: no tab and not Home marks itself.
-                            current_tab: if screen_open { None } else { header.current_tab },
-                            home_active: header.home_active && !screen_open,
-                            screen: header_screen(&sections),
-                            snapcast: header.snapcast,
-                            on_destination_opened: Some(on_destination_opened),
-                            mini: arrangement == GuiArrangement::Mini,
-                        }
-                    }
+                    {top_bar(
+                        !header_hidden,
+                        header,
+                        screen,
+                        arrangement == GuiArrangement::Mini,
+                        on_destination_opened,
+                    )}
                     div {
                         class: "relative flex min-h-0 flex-1 w-full min-w-0 overflow-hidden",
                         "data-arrangement": arrangement.name(),
                         style: "background: {queue_canvas};",
                         onresize: container_resize,
                         if settings_open {
-                            // The Settings screen replaces the two panels while
-                            // its section is present (add-gui-settings-screen
-                            // design D11): no player panel, queue, or Library
-                            // panel mounts, and playback continues. The screen's
-                            // Mini check measures the window minus its fixed
-                            // 260 px sidebar, which the root measures separately
-                            // from the Library panel's own arrangement.
+                            // The Settings screen takes the panel row while its
+                            // section is present (add-gui-settings-screen design
+                            // D11), below the same global header as every other
+                            // screen: no player panel, queue, or Library panel
+                            // mounts, and playback continues. The screen's Mini
+                            // check measures this row minus its fixed 260 px
+                            // sidebar, which the root measures separately from
+                            // the Library panel's own arrangement.
                             SettingsScreen { arrangement: settings_screen_arrangement }
                         } else {
                             // Paint order, left to right: Library panel, Queue
                             // divider, Queue column (design D1).
                             {library_column(
                                 library_visible,
-                                slot_screen,
+                                playlists_open,
                                 has_library_section,
                                 arrangement,
                                 widths,

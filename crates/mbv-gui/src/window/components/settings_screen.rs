@@ -1,8 +1,9 @@
 //! The Settings screen (`replace-tauri-with-blitz` task 8.3, the port of
 //! `SettingsScreen`; add-gui-settings-screen design D11, D13, ADR
-//! 0037): the sidebar at the left window edge and the shown section's
-//! content in the rest of the window, with the status line closing the
-//! screen. The sidebar is the canvas's fixed 240 px, independent of the
+//! 0037): the sidebar at the left edge of the panel row and the shown
+//! section's content in the rest of that row, under the window's global header
+//! and with the status line closing the screen. The sidebar is the canvas's
+//! fixed 260 px, independent of the
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px

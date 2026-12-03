@@ -2,8 +2,9 @@
 //! `LibraryTopBar`; add-gui-library-panel design D2, D12; design D7 of
 //! `move-playback-header-into-queue-footer`; BAR BASE's `top-bar` look,
 //! `gui-component-architecture` task 4.12): the root mounts it above the
-//! panel row, across the full window width, in every arrangement, and the
-//! Settings screen mounts none. It paints the canvas's Home icon, then one tab
+//! panel row, across the full window width, in every arrangement — the
+//! Settings screen included, so that screen paints below the same tab bar as
+//! every other one. It paints the canvas's Home icon, then one tab
 //! per presented destination in the frame's catalog order, with the active
 //! destination's tab marked current. The icon is current while the Home
 //! content is present (the destinations are exclusive), and a press on the
@@ -21,24 +22,27 @@
 //! and its rows are the same tabs in the same order. The Home and Playlists
 //! icons stay beside it.
 //!
-//! The Search control sits at the bar's right end, before the
-//! Connect-to-Snapserver shortcut and the Settings control (user request
-//! 2026-11-19): the route out of the Library Status bar. It paints a Search
-//! icon at rest, and the field inline in the bar once a press or `Ctrl+K`
-//! expands it (user request 2026-11-30). The Snapcast shortcut sits just left
-//! of the Settings control in every arrangement (user decision 2026-12-02):
-//! its press flips the Connect-to-Snapserver toggle, its tone marks the
-//! toggle's state, and Snapcast without a saved setup leaves it disabled. The
-//! Pin control sits at the bar's trailing edge while it shows,
+//! The Search control sits at the bar's right end, before the Settings
+//! control (user request 2026-11-19): the route out of the Library Status
+//! bar. It paints a Search icon at rest, and the field inline in the bar once
+//! a press or `Ctrl+K` expands it (user request 2026-11-30). It paints on every
+//! screen but the Settings screen: the screen's key router takes every key, so
+//! a field mounted there could not be walked, and `Ctrl+K` keeps its core
+//! effect. The Connect-to-Snapserver shortcut sits just left of the Settings
+//! control in every arrangement (user decision 2026-12-02): its press flips
+//! the Connect-to-Snapserver toggle, its tone marks the toggle's state, and
+//! Snapcast without a saved setup leaves it disabled. The Pin control sits at
+//! the bar's trailing edge while it shows,
 //! with the Settings control just inside it (user request 2026-11-30); the
 //! Pin press sends the re-dock request, and a Settings press opens the
-//! Settings screen at Services, so the pointer has its own way into the
-//! screen.
+//! Settings screen at Services while it is closed, so the pointer has its own
+//! way into the screen and the same control back out of it.
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
-//! routes and the Snapcast shortcut are icon controls, the tab strip is the bar's tab slot with
-//! its overflow window, the Mini dropdown is a menu slot, and the Search
-//! control is the bar's one stateful content slot.
+//! routes and the Snapcast shortcut are icon controls, the tab strip is the
+//! bar's tab slot with its
+//! overflow window, the Mini dropdown is a menu slot, and the Search control is
+//! the bar's one stateful content slot.
 //!
 //! The Pin control sits beside the Settings control while a panel host is in
 //! context (`gui-pin-window` design D7). Its press sends the re-dock request
@@ -87,6 +91,17 @@ pub enum HeaderPress {
     Playlists { screen_shows: bool },
 }
 
+/// A screen the window shows in place of the Library panel, which the bar
+/// marks and whose own control it presses. The two never show together, so
+/// one fact names both (design D2, D8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderScreen {
+    /// The Playlists screen, which the Playlists icon opens and closes.
+    Playlists,
+    /// The Settings screen, which the Settings control opens and closes.
+    Settings,
+}
+
 /// The props of the Library top bar (the `LibraryTopBar` props, in
 /// order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -94,17 +109,20 @@ pub struct LibraryTopBarProps {
     /// The presented destination tabs in catalog order (design D2).
     pub tabs: Vec<GuiLibraryTabFrame>,
     /// The active tab's position, or `None` while the active destination is
-    /// not one of the tabs (design D2): Home, and every destination the GUI
-    /// does not present yet.
+    /// not one of the tabs (design D2): Home, every destination the GUI does
+    /// not present yet, and every screen of [`HeaderScreen`], whose own
+    /// control marks itself instead.
     pub current_tab: Option<usize>,
     /// Whether the Home content is present (design D12): the Home icon
     /// marks itself current on it alone.
     #[props(default)]
     pub home_active: bool,
-    /// The screen the bar's routes show, if any: that screen's route marks
-    /// itself current, as the Home icon does on its content.
+    /// The screen that shows in place of the Library panel, whose own control
+    /// marks itself current, as the Home icon does on its content. The
+    /// Settings control's press closes that screen instead of opening it, so
+    /// the bar's own trail is the pointer's way back out.
     #[props(default)]
-    pub screen: HeaderScreen,
+    pub screen: Option<HeaderScreen>,
     /// The Connect-to-Snapserver shortcut's facts: the toggle's state and
     /// whether Snapcast has a saved setup. No default: a mount that leaves
     /// the facts out would paint a permanently disabled shortcut.
@@ -118,26 +136,6 @@ pub struct LibraryTopBarProps {
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
-}
-
-/// The screen the bar's routes show, which marks that screen's route current.
-/// The Playlists screen is the one route screen left: the Snapcast rows paint
-/// in the Settings screen (user decision 2026-12-02).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum HeaderScreen {
-    /// No screen: a destination or Home holds the panel.
-    #[default]
-    Destination,
-    /// The Playlists screen.
-    Playlists,
-}
-
-impl HeaderScreen {
-    /// Whether the Playlists screen shows.
-    #[must_use]
-    pub fn playlists(self) -> bool {
-        matches!(self, Self::Playlists)
-    }
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
@@ -242,11 +240,31 @@ fn open_destination(
     }
 }
 
-/// Open the Settings screen at Services (design D11 *Mouse-centric*), as the
-/// `settings_open` action does: the pointer's way in, so a user can enter
-/// the screen without a key.
-fn open_settings(library: &LibraryState) {
-    library.link.settings(GuiSettingsCommand::Open);
+/// The command a Settings press sends: open the screen at Services
+/// (design D11 *Mouse-centric*), or close it while it already shows, so the
+/// one control both enters and leaves the screen the pointer can see beneath
+/// the bar.
+fn settings_press(active: bool) -> GuiSettingsCommand {
+    if active {
+        GuiSettingsCommand::Close
+    } else {
+        GuiSettingsCommand::Open
+    }
+}
+
+/// Send the Settings command a Settings press asks for.
+fn open_settings(library: &LibraryState, active: bool) {
+    library.link.settings(settings_press(active));
+}
+
+/// The Settings control's own attributes: its marker, and the current mark
+/// while the screen shows, as the Home and Playlists icons mark theirs.
+fn settings_attrs(active: bool) -> Vec<Attribute> {
+    let mut attrs = vec![Attribute::new("data-library-settings", "", None, false)];
+    if active {
+        attrs.push(Attribute::new("aria-current", "page", None, false));
+    }
+    attrs
 }
 
 /// Open the Playlists screen, and close it while it shows — the
@@ -438,14 +456,14 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     );
     let playlists_library = library.clone();
     let playlists_opened = props.on_destination_opened;
-    let playlists_shows = props.screen.playlists();
+    let playlists_active = props.screen == Some(HeaderScreen::Playlists);
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
-        playlists_shows,
+        playlists_active,
         "data-library-playlists",
         Callback::new(move |()| {
-            open_playlists(&playlists_library, playlists_shows, playlists_opened);
+            open_playlists(&playlists_library, playlists_active, playlists_opened);
         }),
     );
 
@@ -485,11 +503,16 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         })
     };
 
-    // The Search control, before the Snapcast route and the Settings control
-    // at the bar's right end (user request 2026-11-19): the icon at rest, the
-    // field once expanded (user request 2026-11-30). The control reads the
-    // Search section itself.
-    let search = BarSlot::Search;
+    // The Search control, before the Settings control at the bar's right end
+    // (user request 2026-11-19): the icon at rest, the field once expanded
+    // (user request 2026-11-30). The control reads the Search section itself.
+    // The Settings screen mounts none: its key router takes every key while it
+    // shows, so a field there could paint and take no key of its own.
+    let settings_active = props.screen == Some(HeaderScreen::Settings);
+    let mut trail = Vec::new();
+    if !settings_active {
+        trail.push(BarSlot::Search);
+    }
     // The Pin control shows only with a panel host in context (design D7). The
     // tests' header has none, so the lookups stay optional.
     let pin_host = use_hook(try_consume_context::<Rc<PinAvailability>>);
@@ -523,18 +546,25 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         label: "Settings".to_owned(),
         title: None,
         look: IconButtonLook::TopBarTrail,
-        tone: IconButtonTone::Look,
+        tone: if settings_active {
+            IconButtonTone::Selected
+        } else {
+            IconButtonTone::Look
+        },
         disabled: false,
         spin: false,
-        onpress: Some(Callback::new(move |()| open_settings(&settings_library))),
-        attrs: vec![Attribute::new("data-library-settings", "", None, false)],
+        onpress: Some(Callback::new(move |()| {
+            open_settings(&settings_library, settings_active);
+        })),
+        attrs: settings_attrs(settings_active),
     });
 
     // The trail runs Search, then the Connect-to-Snapserver shortcut, then
     // Settings, then the Pin control, then the Close control while pinned, at
     // the bar's trailing edge (user request 2026-11-30: the pin is the
     // outermost control, and Close sits outside it).
-    let mut trail = vec![search, snapcast, settings];
+    trail.push(snapcast);
+    trail.push(settings);
     trail.extend(pin_trail);
 
     rsx! {
