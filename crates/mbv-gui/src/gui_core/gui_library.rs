@@ -565,8 +565,15 @@ impl GuiCore {
     /// position resolves to the same destination state however it arrived. A
     /// position that names no presented destination opens nothing — the top
     /// bar paints no tab for it, so it is the absent digit key.
+    ///
+    /// The open leaves the Settings screen, because the header that sends it
+    /// paints above that screen: the two screens never show together, as the
+    /// Playlists screen's toggle already keeps them apart, so a press on a tab
+    /// shows the destination it names instead of changing a window the user
+    /// cannot see.
     pub(crate) fn open_gui_library_position(&mut self, position: usize) {
         if launch::presents_open_position(&self.app, position) {
+            self.close_gui_settings();
             self.app.set_library_tab(position);
             self.open_gui_active_destination();
         } else {

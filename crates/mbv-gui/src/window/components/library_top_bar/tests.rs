@@ -11,7 +11,8 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
-use super::{LibraryTopBar, close_available, press_pins};
+use super::{HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press};
+use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -72,11 +73,16 @@ impl PanelHost for IdleHost {
 struct FixtureProps {
     sender: mpsc::Sender<CoreInput>,
     panel_host: bool,
+    screen: Option<HeaderScreen>,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
 fn header_app(props: FixtureProps) -> Element {
-    let FixtureProps { sender, panel_host } = props;
+    let FixtureProps {
+        sender,
+        panel_host,
+        screen,
+    } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
@@ -105,6 +111,7 @@ fn header_app(props: FixtureProps) -> Element {
             tabs: Vec::new(),
             current_tab: None,
             home_active: false,
+            screen,
         }
     }
 }
@@ -112,9 +119,25 @@ fn header_app(props: FixtureProps) -> Element {
 /// Build the header over a panel host or none. The receiver is returned so the
 /// link's sends stay open for the life of the document.
 fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_over(panel_host, None)
+}
+
+/// Build the header over a panel host and the screen that shows in place of
+/// the Library panel.
+fn built_over(
+    panel_host: bool,
+    screen: Option<HeaderScreen>,
+) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(header_app, FixtureProps { sender, panel_host }),
+        VirtualDom::new_with_props(
+            header_app,
+            FixtureProps {
+                sender,
+                panel_host,
+                screen,
+            },
+        ),
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Light)),
             ..DocumentConfig::default()
@@ -152,6 +175,37 @@ fn the_header_paints_the_pin_control_with_a_panel_host() {
 #[case::unpin_while_pinned(PinState::Pinned { view: PinnedView::Full }, false)]
 fn a_press_asks_for_the_opposite_of_the_pin_state(#[case] state: PinState, #[case] pinned: bool) {
     assert_eq!(press_pins(state), pinned);
+}
+
+/// Contract (the spec's *The top bar stays above the Settings screen*): the
+/// header's Settings control enters the screen while it is closed, and leaves
+/// it while it shows, because the control stays painted above it.
+#[rstest]
+#[case::closed_opens(false, GuiSettingsCommand::Open)]
+#[case::shown_closes(true, GuiSettingsCommand::Close)]
+fn a_settings_press_enters_the_screen_and_leaves_it(
+    #[case] active: bool,
+    #[case] command: GuiSettingsCommand,
+) {
+    assert_eq!(settings_press(active), command);
+}
+
+/// Contract (the spec's *The top bar stays above the Settings screen*): the
+/// header's Settings control marks itself current while the screen shows, and
+/// the header mounts no Search control there, whose field could take no key of
+/// its own.
+#[test]
+fn the_settings_control_marks_itself_current_and_drops_the_search_control() {
+    let (showing, _receiver) = built_over(false, Some(HeaderScreen::Settings));
+    assert!(presents(
+        &showing,
+        "[data-library-settings][aria-current=\"page\"]"
+    ));
+    assert!(!presents(&showing, "[data-library-search-control]"));
+
+    let (closed, _receiver) = built(false);
+    assert!(presents(&closed, "[data-library-search-control]"));
+    assert!(!presents(&closed, "[data-library-settings][aria-current]"));
 }
 
 /// Contract (the spec's *A pinned window can be closed*): the header shows its

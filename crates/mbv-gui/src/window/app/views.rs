@@ -7,9 +7,24 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress};
+use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
 use crate::window::pin::state::{PinState, pinned_destination_view};
 use crate::window::sections::Sections;
+
+/// The screen the window shows in place of the Library panel (design D2, D8):
+/// the Playlists screen while it shows, the Settings screen while it shows, and
+/// none otherwise. The core closes one when the other opens, so the two never
+/// show together.
+#[must_use]
+pub(crate) fn header_screen(playlists_open: bool, settings_open: bool) -> Option<HeaderScreen> {
+    if playlists_open {
+        Some(HeaderScreen::Playlists)
+    } else if settings_open {
+        Some(HeaderScreen::Settings)
+    } else {
+        None
+    }
+}
 
 /// The panel the Mini arrangement shows (design D8): the Queue until a press
 /// on a destination tab shows the Library in its place. Every other
