@@ -83,26 +83,60 @@ pub enum Notification {
     },
 }
 
+/// The JSON-RPC code the synthetic [`Inbound::Error`] for a malformed batch
+/// element carries: "Invalid Request", the code the JSON-RPC 2.0 spec gives
+/// a request object the receiver cannot parse.
+const INVALID_BATCH_ELEMENT: i64 = -32600;
+
 /// Parse one WebSocket text frame. A JSON-RPC batch yields one entry per
 /// element, in order; an element whose notification method is unknown is
-/// logged and dropped, so the result can be shorter than the batch. A single
-/// frame yields zero entries (dropped unknown notification) or one.
+/// logged and dropped, and a malformed element is isolated: its siblings
+/// still parse, and the malformed one is counted and, when its `id` is
+/// recoverable, answered with a synthetic [`Inbound::Error`] — no request in
+/// the batch may wait forever behind a frame that cannot be read, because
+/// the coalescing slots release only on an inbound response or error. The
+/// result can be longer than the batch only through those synthetic errors.
+/// A single frame yields zero entries (dropped unknown notification) or one.
 ///
 /// # Errors
 ///
 /// A frame that is not valid Snapserver JSON-RPC — not JSON, not an object or
-/// batch, a response without result or error, or a known notification whose
-/// params do not fit its shape — is a [`SnapcastError::MalformedFrame`].
+/// batch — is a [`SnapcastError::MalformedFrame`]. A malformed batch element
+/// does not error the frame; a malformed single frame does.
 pub fn parse_frame(text: &str) -> Result<Vec<Inbound>, SnapcastError> {
     let value: Value = serde_json::from_str(text)
         .map_err(|error| SnapcastError::malformed(format!("invalid JSON: {error}")))?;
     match value {
         Value::Array(elements) => {
             let mut inbound = Vec::with_capacity(elements.len());
+            let mut malformed = 0usize;
             for element in elements {
-                if let Some(message) = parse_value(element)? {
-                    inbound.push(message);
+                // Recover the element's `id` before `parse_value` consumes
+                // it: the synthetic error needs it to reach the request the
+                // element answered.
+                let id = element.get("id").cloned();
+                match parse_value(element) {
+                    Ok(Some(message)) => inbound.push(message),
+                    Ok(None) => {}
+                    Err(error) => {
+                        malformed += 1;
+                        if let Some(id) = id.and_then(|id| serde_json::from_value(id).ok()) {
+                            inbound.push(Inbound::Error {
+                                id,
+                                code: INVALID_BATCH_ELEMENT,
+                                message: error.to_string(),
+                            });
+                        }
+                    }
                 }
+            }
+            if malformed > 0 {
+                tracing::warn!(
+                    name: "snapcast.worker.malformed_batch_element",
+                    target: "snapcast",
+                    count = malformed,
+                    "dropping malformed Snapserver batch elements"
+                );
             }
             Ok(inbound)
         }

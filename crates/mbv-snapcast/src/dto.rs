@@ -6,14 +6,26 @@
 //! its empty default instead of an error. Fields mbv does not need are left
 //! out entirely; serde ignores the rest of the object.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// A Snapclient's volume: a percent and its mute flag.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SnapVolume {
+    #[serde(deserialize_with = "clamp_wire_percent")]
     pub percent: i64,
     #[serde(default)]
     pub muted: bool,
+}
+
+/// The wire boundary of a server-supplied volume percent. The Snapserver
+/// reports an unclamped integer, and the planners feed that percent into i64
+/// arithmetic (the proportional scale multiplies by it), so the clamp is the
+/// wire boundary's job, not each planner's: every value outside 0..=100
+/// saturates into the range here, so no later conversion or arithmetic can
+/// wrap or overflow.
+fn clamp_wire_percent<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    let percent = i64::deserialize(deserializer)?;
+    Ok(percent.clamp(0, 100))
 }
 
 /// The mutable configuration block of a Snapclient.

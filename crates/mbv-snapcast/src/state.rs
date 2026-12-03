@@ -181,9 +181,26 @@ impl SnapState {
                 self.with_group_mut(id, |group| group.name = Some(name));
                 Ok(())
             }
-            // Server.GetRPCVersion and Stream.Control carry no state. No
-            // other method is built.
-            _ => Ok(()),
+            // The two methods whose result carries no state: nothing to
+            // apply, and the response still releases the request's pending
+            // entry upstream.
+            "Server.GetRPCVersion" | "Stream.Control" => Ok(()),
+            // A JSON-RPC method name is an open key space the type system
+            // cannot close, so this catch-all stays: every method
+            // `RpcRequests` builds has an arm above, and mbv builds no
+            // other, so no request reaches it today. A builder added
+            // without its arm here lands here, and the log names it instead
+            // of letting the variant vanish silently; the held state keeps
+            // what it held.
+            _ => {
+                tracing::debug!(
+                    name: "snapcast.response_without_dispatch_arm",
+                    target: "snapcast",
+                    method = request.method,
+                    "response for a method with no apply_response arm"
+                );
+                Ok(())
+            }
         }
     }
 

@@ -7,6 +7,7 @@
 use mbv_snapcast::{
     Inbound, Notification, RpcId, SnapServer, SnapStream, SnapcastError, parse_frame,
 };
+use rstest::rstest;
 
 // From control.md, "Server.GetStatus" response sample. Its streams carry no
 // `properties` object (the stream-plugin shape had not landed in this doc).
@@ -236,4 +237,56 @@ fn response_without_result_or_error_is_error() {
     let error =
         parse_frame(r#"{"id":1,"jsonrpc":"2.0"}"#).expect_err("empty response is malformed");
     assert!(matches!(error, SnapcastError::MalformedFrame { .. }));
+}
+
+/// Owns the batch-isolation contract (PR 1091 review, 2026-12-03): a
+/// malformed batch element never aborts its siblings — the good elements
+/// still parse, and the malformed one is answered with a synthetic error
+/// that carries its `id`, so the request it answered releases its
+/// coalescing slot instead of waiting forever behind an unread frame.
+#[test]
+fn a_malformed_batch_element_does_not_abort_its_siblings() {
+    // The first element is a response with an id but neither result nor
+    // error: unreadable, but its id is recoverable.
+    let batch = format!(r#"[{{"id":9,"jsonrpc":"2.0"}},{CLIENT_ON_VOLUME_CHANGED}]"#);
+    let messages = parse_frame(&batch).expect("the good element still parses");
+    assert_eq!(messages.len(), 2);
+    let Inbound::Error { id, code, .. } = &messages[0] else {
+        panic!("the malformed element answers with a synthetic error");
+    };
+    assert_eq!(id, &RpcId::Number(9));
+    assert_eq!(*code, -32600);
+    assert!(matches!(messages[1], Inbound::Notification(_)));
+}
+
+/// A malformed batch element with no recoverable `id` can answer nothing:
+/// it is counted and dropped, and its siblings still parse.
+#[test]
+fn a_malformed_batch_element_without_an_id_drops_and_its_siblings_survive() {
+    // A bare number is no JSON-RPC object and carries no id.
+    let batch = format!(r"[7,{CLIENT_ON_VOLUME_CHANGED}]");
+    let messages = parse_frame(&batch).expect("the good element still parses");
+    assert_eq!(messages.len(), 1);
+    assert!(matches!(messages[0], Inbound::Notification(_)));
+}
+
+/// Owns the wire-boundary percent clamp (PR 1091 review, 2026-12-03): a
+/// server-supplied volume percent outside 0..=100 saturates into the range
+/// where it enters the typed state, so the planners' i64 arithmetic on it
+/// can neither wrap nor overflow.
+#[rstest]
+#[case::above("150", 100)]
+#[case::below("-5", 0)]
+fn a_wire_percent_outside_the_range_saturates_into_0_to_100(
+    #[case] wire: &str,
+    #[case] expected: i64,
+) {
+    let text = format!(
+        r#"{{"jsonrpc":"2.0","method":"Client.OnVolumeChanged","params":{{"id":"c1","volume":{{"muted":false,"percent":{wire}}}}}}}"#
+    );
+    let Inbound::Notification(Notification::ClientOnVolumeChanged { volume, .. }) = single(&text)
+    else {
+        panic!("expected a Client.OnVolumeChanged notification");
+    };
+    assert_eq!(volume.percent, expected);
 }

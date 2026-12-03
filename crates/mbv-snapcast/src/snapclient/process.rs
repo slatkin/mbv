@@ -174,21 +174,42 @@ impl Launcher for RealLauncher {
 
 /// Reads the child's stderr line by line into `tracing` under target
 /// `snapclient`, so a chatty child never blocks on a full stderr pipe.
+///
+/// The read drains bytes and decodes each line lossily instead of using
+/// `BufRead::lines`: `lines` ends the loop on the first non-UTF-8 line, the
+/// read end then closes, the child's next write raises `SIGPIPE`, and a
+/// logging snapclient dies and respawns forever. No byte sequence may end
+/// the drain, so the pipe stays open for the child's lifetime.
 fn drain_stderr(stderr: ChildStderr) {
     thread::spawn(move || {
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            let line = line.trim_end().to_owned();
-            if line.is_empty() {
-                continue;
+        let mut reader = BufReader::new(stderr);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            match reader.read_until(b'\n', &mut line) {
+                // EOF ends the drain the normal way. A read error ends it
+                // too: the pipe is broken, and no further line can arrive.
+                Ok(0) | Err(_) => break,
+                Ok(_) => log_stderr_line(&line),
             }
-            tracing::info!(
-                name: "snapclient.stderr",
-                target: "snapclient",
-                message = %line,
-                "snapclient wrote to stderr"
-            );
         }
     });
+}
+
+/// One drained stderr line, decoded lossily and logged the way `lines()`
+/// logged it before. An empty line carries nothing worth a log entry.
+fn log_stderr_line(bytes: &[u8]) {
+    let line = String::from_utf8_lossy(bytes);
+    let line = line.trim_end();
+    if line.is_empty() {
+        return;
+    }
+    tracing::info!(
+        name: "snapclient.stderr",
+        target: "snapclient",
+        message = %line,
+        "snapclient wrote to stderr"
+    );
 }
 
 /// The public handle to the running snapclient supervisor. `start` spawns

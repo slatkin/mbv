@@ -7,6 +7,7 @@ use mbv_snapcast::{
     Notification, PendingRequest, RpcRequests, SnapServer, SnapState, SnapStream, SnapVolume,
     Snapclient,
 };
+use rstest::rstest;
 
 // Two groups, two connected clients, two streams: the base fixture every
 // test starts from.
@@ -204,4 +205,23 @@ fn pending_request_carries_method_and_target_ids() {
     let pending = PendingRequest::of(&request);
     assert_eq!(pending.method, "Group.SetClients");
     assert_eq!(pending.ids, ["g1", "c1", "c2"]);
+}
+
+/// Owns the no-state response contract: a response to a method whose result
+/// carries no state (`Server.GetRPCVersion`, `Stream.Control`) applies as a
+/// no-op — the held state keeps what it held, and the response is no error.
+#[rstest]
+#[case::rpc_version("Server.GetRPCVersion", json!({"major": 2, "minor": 0}))]
+#[case::stream_control("Stream.Control", json!({"stream": {"id": "stream 1"}}))]
+fn a_no_state_response_applies_as_a_no_op(#[case] method: &'static str, #[case] result: Value) {
+    let mut snap = state();
+    let before = snap.server.clone();
+    let request = PendingRequest {
+        method,
+        ids: Vec::new(),
+        slider: None,
+    };
+    snap.apply_response(&request, &result)
+        .expect("a no-state response is no error");
+    assert_eq!(snap.server, before);
 }
