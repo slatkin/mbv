@@ -102,6 +102,12 @@ pub fn clear_emby_owned_state() -> Result<(), ConfigError> {
 
     let config = config_path();
     if let Ok(text) = std::fs::read_to_string(&config) {
+        // The whole read-modify-write holds the shared config lock, as every
+        // whole-doc writer does (`snapcast_setup`'s module doc), so a
+        // concurrent `[snapcast]` save commits before this removal reads or
+        // after it writes — never in between, where this rename would put the
+        // stale table back over it (PR 1091 review, 2026-12-03).
+        let _guard = crate::snapcast_setup::lock_config_at(&config)?;
         let mut document: toml::Value = toml::from_str(&text).map_err(|error| {
             ConfigError::lifecycle(format!("parse owner configuration: {error}"))
         })?;

@@ -1,6 +1,7 @@
 use super::{
     AudiobookshelfSetup, ConfigError, ServiceKind, clear_service_secret_result, config_path,
-    load_config, save_service_secret_at, service_secret_path, write_config_text_at,
+    load_config, save_service_secret_at, service_secret_path, snapcast_setup::lock_config_at,
+    write_config_text_at,
 };
 
 pub(super) fn save_audiobookshelf_setup_at(
@@ -12,6 +13,12 @@ pub(super) fn save_audiobookshelf_setup_at(
             "Audiobookshelf setup requires a server URL",
         ));
     }
+    // The whole read-modify-write holds the shared config lock, as every
+    // whole-doc writer does (`snapcast_setup`'s module doc): a concurrent
+    // `[snapcast]` save commits before this save reads or after it writes —
+    // never in between, where this save's rename would put the stale table
+    // back over it (PR 1091 review, 2026-12-03).
+    let _guard = lock_config_at(path)?;
     let mut doc: toml::Value = match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str(&text).map_err(|error| {
             ConfigError::lifecycle(format!("parse {}: {error}", path.display()))
@@ -63,6 +70,9 @@ fn clear_audiobookshelf_setup_at(path: &std::path::Path) -> Result<(), ConfigErr
             )));
         }
     };
+    // The whole read-modify-write holds the shared config lock, as
+    // [`save_audiobookshelf_setup_at`] does.
+    let _guard = lock_config_at(path)?;
     let mut doc: toml::Value = toml::from_str(&text)
         .map_err(|error| ConfigError::lifecycle(format!("parse {}: {error}", path.display())))?;
     let table = doc.as_table_mut().ok_or_else(|| {

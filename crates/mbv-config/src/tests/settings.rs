@@ -2,8 +2,8 @@
 use crate::tests::SYS_ENV_LOCK;
 #[cfg(test)]
 use crate::{
-    Config, PanelAccentColor, PanelConfig, PanelSide, config_path, load_config, parse_config,
-    save_config_settings,
+    Config, EmbySetup, PanelAccentColor, PanelConfig, PanelSide, config_path, load_config,
+    parse_config, save_config_settings,
 };
 #[cfg(test)]
 use std::num::NonZeroU16;
@@ -442,6 +442,53 @@ fn a_settings_save_leaves_the_snapcast_table_untouched() {
     assert_eq!(setup.host, "snap.example");
     assert_eq!(setup.port, 1781);
     assert!(setup.play_here);
+}
+
+/// Contract: an Emby setup save serializes against the `[snapcast]` update
+/// path on the shared `config.toml.lock` too (PR 1091 review, 2026-12-03),
+/// as the settings save above does: the Emby writer is a whole-doc
+/// read-modify-write of its own, so without the lock a save that read the
+/// file before a play-here flip committed and wrote after it put the stale
+/// `[snapcast]` table back and reverted the flip.
+#[test]
+fn an_emby_setup_save_racing_a_snapcast_update_keeps_both_changes() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let flip = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            crate::update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    let save = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            crate::save_emby_setup_at(&EmbySetup::new("https://emby.example", "viewer"), &path)
+                .unwrap();
+        })
+    };
+    flip.join().unwrap();
+    save.join().unwrap();
+
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let setup = saved.snapcast_setup.expect("the saved table survives");
+    assert!(setup.play_here, "the flip lands: {setup:?}");
+    assert_eq!(
+        saved.emby_setup.map(|emby| emby.server_url),
+        Some("https://emby.example".to_owned()),
+        "the Emby write lands"
+    );
 }
 
 /// Contract: a settings save serializes against the `[snapcast]` update

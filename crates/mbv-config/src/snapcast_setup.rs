@@ -4,12 +4,15 @@
 //
 // Two processes write the table — the GUI Client (preferences save) and the
 // Owner daemon (play-here toggle) — so every read-modify-write here runs
-// under an advisory `flock` on a lock file beside the config. The settings
-// and section saves (`save`) take the same lock, so a whole-doc save never
-// puts a `[snapcast]` table it read before one of these writes back over
-// it. The lock file is a sidecar, not the config itself, because the
-// config write is an atomic rename that replaces the file's inode mid-save;
-// a lock held on that inode would not survive it.
+// under an advisory `flock` on a lock file beside the config. Every other
+// whole-doc `config.toml` writer takes the same lock — the settings and
+// section saves (`save`), and the Emby and Audiobookshelf setup saves,
+// removals, and owner-state clear (`emby_admin`, `emby_lifecycle`,
+// `audiobookshelf_lifecycle`) — so a whole-doc save never puts a
+// `[snapcast]` table it read before one of these writes back over it (PR
+// 1091 review, 2026-12-03). The lock file is a sidecar, not the config
+// itself, because the config write is an atomic rename that replaces the
+// file's inode mid-save; a lock held on that inode would not survive it.
 
 use super::{
     ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, save::read_config_doc,
@@ -25,11 +28,13 @@ fn lock_path(path: &std::path::Path) -> std::path::PathBuf {
 
 /// The advisory exclusive lock around one whole-doc `config.toml`
 /// read-modify-write. Every writer shares this one lock file — the
-/// `[snapcast]` paths here and the settings and section saves in `save` —
-/// so a whole-doc save that read the file before a `[snapcast]` write
-/// commits waits instead of putting the stale table back; the lock
-/// releases when the guard drops. The lock file's directory is created, as
-/// the save itself would, so a first-ever save works.
+/// `[snapcast]` paths here, the settings and section saves in `save`, and
+/// the Emby and Audiobookshelf setup writers (`emby_admin`,
+/// `emby_lifecycle`, `audiobookshelf_lifecycle`) — so a whole-doc save
+/// that read the file before a `[snapcast]` write commits waits instead of
+/// putting the stale table back; the lock releases when the guard drops.
+/// The lock file's directory is created, as the save itself would, so a
+/// first-ever save works.
 pub(crate) fn lock_config_at(path: &std::path::Path) -> Result<Flock<std::fs::File>, ConfigError> {
     let lock_path = lock_path(path);
     if let Some(parent) = lock_path.parent() {

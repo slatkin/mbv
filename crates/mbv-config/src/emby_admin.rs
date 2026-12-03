@@ -163,6 +163,12 @@ fn clear_emby_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
             )));
         }
     };
+    // The whole read-modify-write holds the shared config lock, as every
+    // whole-doc writer does (`snapcast_setup`'s module doc), so a concurrent
+    // `[snapcast]` save commits before this removal reads or after it writes
+    // — never in between, where this rename would put the stale table back
+    // over it (PR 1091 review, 2026-12-03).
+    let _guard = crate::snapcast_setup::lock_config_at(path)?;
     let mut doc: toml::Value = toml::from_str(&text)
         .map_err(|error| ConfigError::admin(format!("parse {}: {error}", path.display())))?;
     let table = doc.as_table_mut().ok_or_else(|| {
@@ -225,6 +231,9 @@ pub(super) fn save_emby_setup_at(
             "Emby setup requires a server URL and user ID",
         ));
     }
+    // The whole read-modify-write holds the shared config lock, as
+    // [`clear_emby_setup_at`] does.
+    let _guard = crate::snapcast_setup::lock_config_at(path)?;
     let mut doc: toml::Value = load_emby_setup_doc(path)?;
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::admin(format!("update {}: root is not a table", path.display()))
