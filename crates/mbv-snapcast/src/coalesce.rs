@@ -77,4 +77,16 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq> Coalesced<K, V> {
     pub fn abandon(&mut self, key: &K) {
         self.slots.remove(key);
     }
+
+    /// The value the machine will leave the server at for one key: the
+    /// pending one when a value waits, else the in-flight one. `None` — no
+    /// slot, so the machine holds nothing for the key. A one-shot command
+    /// that must carry the key's freshest value (a mute toggle riding a
+    /// drag) reads this instead of the last value painted from the held
+    /// state.
+    #[must_use]
+    pub fn effective(&self, key: &K) -> Option<V> {
+        let slot = self.slots.get(key)?;
+        Some(slot.pending.as_ref().unwrap_or(&slot.inflight).clone())
+    }
 }

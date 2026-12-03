@@ -42,13 +42,21 @@ impl App {
         }
     }
 
-    /// Flip one Snapclient's mute, carrying its current percent unchanged.
-    /// A toggle is one shot, not a slider value, so it never enters the
-    /// coalescing machine.
+    /// Flip one Snapclient's mute. A toggle is one shot, not a slider
+    /// value, so it never enters the coalescing machine — but while a drag
+    /// is in flight the held state's percent is stale (the server applies
+    /// the toggle after the drag), so the toggle carries the machine's
+    /// effective value for the volume key when one is held, and the held
+    /// state's percent otherwise.
     pub fn snapcast_toggle_client_mute(&mut self, id: &str) {
-        let Some((muted, percent)) = self.snapcast_client(id).and_then(client_volume) else {
+        let Some((muted, held_percent)) = self.snapcast_client(id).and_then(client_volume) else {
             return;
         };
+        let percent = self
+            .snapcast_runtime
+            .sliders
+            .effective(&(id.to_owned(), "volume"))
+            .unwrap_or(held_percent);
         let request = self
             .snapcast_runtime
             .rpc
@@ -244,12 +252,17 @@ impl App {
 
     /// Send one coalesced volume value for one Snapclient, reading its
     /// current mute from the held state. A Snapclient that left the state
-    /// mid-drag drops the value.
+    /// mid-drag, or one the server reports no volume for, drops the value:
+    /// sending would build `muted: false` out of nothing and could silently
+    /// unmute the Snapclient. The dropped value's slot abandons too — no
+    /// request went out, so no response will ever release it.
     fn send_snapcast_volume(&mut self, id: &str, percent: i64) {
-        let muted = self
-            .snapcast_client(id)
-            .and_then(client_volume)
-            .is_some_and(|(muted, _)| muted);
+        let Some((muted, _)) = self.snapcast_client(id).and_then(client_volume) else {
+            self.snapcast_runtime
+                .sliders
+                .abandon(&(id.to_owned(), "volume"));
+            return;
+        };
         let request = self
             .snapcast_runtime
             .rpc

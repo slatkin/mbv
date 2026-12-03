@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use mbv_config::{
     SnapcastSetup, committed_snapcast_setup_at, parse_config, remove_snapcast_setup_at,
-    save_snapcast_setup_at,
+    save_snapcast_setup_at, update_snapcast_setup_at,
 };
 
 /// A unique scratch directory that removes itself on drop. No test here
@@ -181,4 +181,89 @@ fn the_committed_record_read_serves_the_saved_table() {
     save_snapcast_setup_at(&setup, &path).unwrap();
 
     assert_eq!(committed_snapcast_setup_at(&path).unwrap(), Some(setup));
+}
+
+/// Contract: a serialized update applies its closure to the committed
+/// record — the file's values, not a caller's stale copy — and persists
+/// what the closure answers, with the revision raised over it.
+#[test]
+fn an_update_applies_the_committed_record() {
+    let scratch = ScratchDir::new("update");
+    let path = scratch.config();
+    let saved = save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
+
+    let persisted = update_snapcast_setup_at(&path, |committed| {
+        let mut next = committed.expect("a committed record");
+        next.play_here = true;
+        Some(next)
+    })
+    .unwrap()
+    .expect("a persisted record");
+
+    assert!(persisted.play_here);
+    assert_eq!(persisted.revision, saved.revision + 1);
+    assert_eq!(committed_snapcast_setup_at(&path).unwrap(), Some(persisted));
+}
+
+/// Contract: an update whose closure answers `None` removes the table, and
+/// reports `None` when no record was there to begin with.
+#[test]
+fn an_update_answering_none_removes_the_table() {
+    let scratch = ScratchDir::new("update-none");
+    let path = scratch.config();
+    save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
+
+    assert_eq!(
+        update_snapcast_setup_at(&path, |_| None).unwrap(),
+        None,
+        "the removal reports nothing persisted"
+    );
+    assert_eq!(committed_snapcast_setup_at(&path).unwrap(), None);
+
+    assert_eq!(
+        update_snapcast_setup_at(&path, |_| None).unwrap(),
+        None,
+        "a second removal is already removed"
+    );
+}
+
+/// Contract: the save lock serializes two racing read-modify-writes from
+/// separate threads, so both changes land whatever the interleaving —
+/// without the lock, one thread's save clobbers the other's
+/// (the review's cross-process race, run here on two threads).
+#[test]
+fn racing_updates_land_on_top_of_each_other() {
+    let scratch = ScratchDir::new("racing");
+    let path = scratch.config();
+    let saved = save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
+
+    let flip_play_here = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    let move_host = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.host = "other.example".to_string();
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    flip_play_here.join().unwrap();
+    move_host.join().unwrap();
+
+    let persisted = committed_snapcast_setup_at(&path).unwrap().unwrap();
+    assert_eq!(persisted.host, "other.example");
+    assert!(persisted.play_here);
+    assert_eq!(persisted.revision, saved.revision + 2);
 }

@@ -1,11 +1,47 @@
 // Snapcast setup persistence: save and removal of the `[snapcast]` table.
 // There is no secret file — the Snapcast API is unauthenticated — so a save
 // is one atomic config rewrite and needs no multi-file rollback.
+//
+// Two processes write the table — the GUI Client (preferences save) and the
+// Owner daemon (play-here toggle) — so every read-modify-write here runs
+// under an advisory `flock` on a lock file beside the config. The lock file
+// is a sidecar, not the config itself, because the config write is an
+// atomic rename that replaces the file's inode mid-save; a lock held on
+// that inode would not survive it.
 
 use super::{
     ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, save::read_config_doc,
     write_config_text_at,
 };
+use nix::fcntl::{Flock, FlockArg};
+
+/// The lock file beside the config: `config.toml.lock` in the same
+/// directory.
+fn lock_path(path: &std::path::Path) -> std::path::PathBuf {
+    path.with_extension("toml.lock")
+}
+
+/// The advisory exclusive lock around one `[snapcast]` read-modify-write.
+/// Every caller in both processes goes through the `_at` functions here,
+/// so one lock file serializes them all with no caller changes; the lock
+/// releases when the guard drops. The lock file's directory is created, as
+/// the save itself would, so a first-ever save works.
+fn lock_config_at(path: &std::path::Path) -> Result<Flock<std::fs::File>, ConfigError> {
+    let lock_path = lock_path(path);
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            ConfigError::save(format!("create directory {}: {e}", parent.display()))
+        })?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|e| ConfigError::save(format!("open {}: {e}", lock_path.display())))?;
+    Flock::lock(file, FlockArg::LockExclusive)
+        .map_err(|(_, error)| ConfigError::save(format!("lock {}: {error}", lock_path.display())))
+}
 
 /// Serialize and write a document one save or removal read and changed.
 fn write_doc(doc: &toml::Value, path: &std::path::Path) -> Result<(), ConfigError> {
@@ -103,6 +139,16 @@ pub fn save_snapcast_setup_at(
     setup: &SnapcastSetup,
     path: &std::path::Path,
 ) -> Result<SnapcastSetup, ConfigError> {
+    let _guard = lock_config_at(path)?;
+    save_snapcast_setup_locked(setup, path)
+}
+
+/// The save body without the lock: the caller holds it. The host check
+/// lives here, so an update-path save is guarded too.
+fn save_snapcast_setup_locked(
+    setup: &SnapcastSetup,
+    path: &std::path::Path,
+) -> Result<SnapcastSetup, ConfigError> {
     if setup.host.trim().is_empty() {
         return Err(ConfigError::lifecycle("Snapcast setup requires a host"));
     }
@@ -126,6 +172,38 @@ pub fn save_snapcast_setup_at(
     Ok(persisted)
 }
 
+/// One serialized `[snapcast]` read-modify-write: the lock covers the
+/// committed-record read, `apply`'s change, and the write as one step, so
+/// a save or toggle from the other process lands on top of this one
+/// instead of being clobbered by a copy read before the lock. `apply`
+/// receives the committed record — `None` while the file or its table is
+/// absent — and answers the next record; `None` removes the table, and
+/// skips the write when nothing was there.
+pub fn update_snapcast_setup(
+    apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
+    update_snapcast_setup_at(&config_path(), apply)
+}
+
+pub fn update_snapcast_setup_at(
+    path: &std::path::Path,
+    apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
+    let _guard = lock_config_at(path)?;
+    let existing = committed_snapcast_setup_at(path)?;
+    let had_record = existing.is_some();
+    if let Some(setup) = apply(existing) {
+        save_snapcast_setup_locked(&setup, path).map(Some)
+    } else {
+        // Nothing to remove when no record was read — or the file was
+        // deleted while the update ran.
+        if had_record && path.exists() {
+            remove_snapcast_setup_locked(path)?;
+        }
+        Ok(None)
+    }
+}
+
 /// Remove the `[snapcast]` table, preserving every other section and key.
 /// A missing file is already removed.
 pub fn remove_snapcast_setup() -> Result<(), ConfigError> {
@@ -133,9 +211,16 @@ pub fn remove_snapcast_setup() -> Result<(), ConfigError> {
 }
 
 pub fn remove_snapcast_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    let _guard = lock_config_at(path)?;
     if !path.exists() {
         return Ok(());
     }
+    remove_snapcast_setup_locked(path)
+}
+
+/// The removal body without the lock: the caller holds it, and the file
+/// exists.
+fn remove_snapcast_setup_locked(path: &std::path::Path) -> Result<(), ConfigError> {
     let mut doc = read_config_doc(path)?;
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::lifecycle(format!("update {}: root is not a table", path.display()))

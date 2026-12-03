@@ -98,23 +98,24 @@ pub(crate) fn tray_state(setup: Option<&SnapcastSetup>) -> SnapclientTrayState {
 
 /// The Tray's Connect and Disconnect Snapclient items (change
 /// `add-snapcast-service`): flip the saved play-here setting, save it, and
-/// reconcile the supervisor. Returns the state to publish, or `None` when the
-/// saved setup cannot be read or written (the Tray keeps its last state).
+/// reconcile the supervisor. The flip runs as one serialized update — the
+/// committed record is read and flipped under the Snapcast save lock, so a
+/// concurrent preference save from the GUI lands on top of it instead of
+/// one reverting the other. Returns the state to publish, or `None` when
+/// there is no saved setup or the update fails (the Tray keeps its last
+/// state).
 pub(super) fn toggle_play_here(
     snapclient: Option<&dyn SnapclientControl>,
 ) -> Option<SnapclientTrayState> {
     let snapclient = snapclient?;
-    let saved = match mbv_config::load_config() {
-        Ok(config) => config.snapcast_setup?,
-        Err(error) => {
-            tracing::warn!(name: "daemon.snapclient_toggle_config_load.failed", target: "daemon", error = %error, "failed to load owner config for the Snapclient toggle");
-            return None;
-        }
-    };
-    let mut next = saved.clone();
-    next.play_here = !saved.play_here;
-    let persisted = match mbv_config::save_snapcast_setup(&next) {
-        Ok(persisted) => persisted,
+    let persisted = match mbv_config::update_snapcast_setup(|committed| {
+        committed.map(|mut next| {
+            next.play_here = !next.play_here;
+            next
+        })
+    }) {
+        Ok(Some(persisted)) => persisted,
+        Ok(None) => return None,
         Err(error) => {
             tracing::warn!(name: "daemon.snapclient_toggle_save.failed", target: "daemon", error = %error, "failed to save the Snapclient toggle");
             return None;

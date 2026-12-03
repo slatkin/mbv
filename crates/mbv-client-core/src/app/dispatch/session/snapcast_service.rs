@@ -93,43 +93,49 @@ impl App {
 
     /// Save the settled pending Snapcast preferences through the durable
     /// boundary and signal the local Owner with the persisted revision. The
-    /// save starts from the committed record on disk, not the Client's
-    /// cached copy, so a preference the user did not touch keeps the file's
-    /// value and a play-here flip the Tray made is never reverted.
+    /// save runs as one serialized update: the committed record on disk is
+    /// read under the Snapcast save lock and the touched fields apply to
+    /// it, not to the Client's cached copy and not to a copy read before
+    /// the lock — a preference the user did not touch keeps the file's
+    /// value, and a play-here flip the Tray makes while the fields type
+    /// lands on top of this save instead of being reverted by it.
     ///
     /// The preferences are per-machine and meaningless without a saved
-    /// setup, so a missing setup is a no-op. A durable save failure changes
-    /// nothing in memory and flashes the error.
+    /// setup, so a missing setup is a no-op. A durable update failure —
+    /// the read or the write — changes nothing in memory and flashes the
+    /// error.
     fn save_snapcast_preferences(&mut self, pending: &PendingSnapcastPreference) {
-        match mbv_config::committed_snapcast_setup() {
-            Err(error) => {
-                // A malformed config: the read failed, before any save ran.
-                self.flash(
-                    format!("Could not read Snapcast settings: {error}"),
-                    ToastSeverity::Error,
-                );
+        match mbv_config::update_snapcast_setup(|committed| match committed {
+            None => None,
+            Some(mut setup) => {
+                pending.apply_to(&mut setup);
+                Some(setup)
             }
+        }) {
             Ok(None) => {
                 // The committed record is gone (the Tray removed it):
                 // drop the typed preference and refresh memory instead of
                 // resurrecting the setup.
                 self.config.lock().unwrap().snapcast_setup = None;
             }
-            Ok(Some(mut setup)) => {
-                pending.apply_to(&mut setup);
-                match mbv_config::save_snapcast_setup(&setup) {
-                    Ok(persisted) => {
-                        let revision = persisted.revision;
-                        self.config.lock().unwrap().snapcast_setup = Some(persisted);
-                        self.signal_snapclient_setup(revision);
-                    }
-                    Err(error) => {
-                        self.flash(
-                            format!("Could not save Snapcast settings: {error}"),
-                            ToastSeverity::Error,
-                        );
-                    }
-                }
+            Ok(Some(persisted)) => {
+                let revision = persisted.revision;
+                self.config.lock().unwrap().snapcast_setup = Some(persisted);
+                self.signal_snapclient_setup(revision);
+            }
+            // A malformed or unreadable config: the committed-record read
+            // failed, before any save ran.
+            Err(error) if error.is_parse() || error.is_io() => {
+                self.flash(
+                    format!("Could not read Snapcast settings: {error}"),
+                    ToastSeverity::Error,
+                );
+            }
+            Err(error) => {
+                self.flash(
+                    format!("Could not save Snapcast settings: {error}"),
+                    ToastSeverity::Error,
+                );
             }
         }
     }

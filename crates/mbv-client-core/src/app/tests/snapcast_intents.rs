@@ -147,6 +147,57 @@ fn method_params(frame: &Value) -> (String, Value) {
     )
 }
 
+/// One held Snapclient in a fixture server, so a helper can strip its
+/// `volume` object.
+fn client_json_mut<'a>(server: &'a mut Value, id: &str) -> &'a mut Value {
+    server["groups"]
+        .as_array_mut()
+        .expect("groups")
+        .iter_mut()
+        .flat_map(|group| group["clients"].as_array_mut().expect("clients"))
+        .find(|client| client["id"] == id)
+        .expect("the fixture holds the id")
+}
+
+/// A Ready app whose held state reports no volume for one Snapclient: the
+/// server knows the client but omitted its `volume` object.
+fn ready_app_without_volume(
+    id: &'static str,
+) -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outbound>) {
+    let mut app = tests::make_app_stub();
+    let tag = app.snapcast_runtime.record_worker_start();
+    let (sender, rx) = SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    let mut server = fixture_server();
+    client_json_mut(&mut server, id)["config"]
+        .as_object_mut()
+        .expect("config")
+        .remove("volume");
+    let state = mbv_snapcast::SnapState {
+        server: serde_json::from_value(server).unwrap(),
+    };
+    app.snapcast_runtime
+        .event_tx
+        .send((tag, SnapcastEvent::Ready(state)))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+    (app, rx)
+}
+
+/// Replace the held state with a fresh Ready carrying the full fixture, as
+/// a later `Server.OnUpdate` would: the same clients, volume restored.
+fn restate_from_fixture(app: &mut App) {
+    let tag = app.snapcast_runtime.record_worker_start();
+    let state = mbv_snapcast::SnapState {
+        server: serde_json::from_value(fixture_server()).unwrap(),
+    };
+    app.snapcast_runtime
+        .event_tx
+        .send((tag, SnapcastEvent::Ready(state)))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+}
+
 /// Owns the wire contract of every Snapcast intent (design D3): each
 /// intent sends the request the table pins — method and params — through
 /// the runtime's sender.
@@ -207,4 +258,96 @@ fn intent_sends_its_request(#[case] intent: Intent, #[case] expected: Vec<(&str,
         .map(|(method, params)| ((*method).to_owned(), params.clone()))
         .collect();
     assert_eq!(sent, expected);
+}
+
+/// Contract: a Snapclient the server reports no volume for drops its
+/// slider value — nothing goes out, and no `muted: false` default leaks
+/// to the server (the request was built with the default and could
+/// silently unmute the Snapclient).
+#[test]
+fn a_snapclient_without_a_reported_volume_drops_its_slider_value() {
+    let (mut app, rx) = ready_app_without_volume("c1");
+
+    app.snapcast_set_client_volume("c1", 55);
+
+    assert_eq!(sent_frames(&rx), Vec::new());
+}
+
+/// Contract: a dropped slider value leaves no stuck coalescing slot —
+/// the dropped submit's slot abandons, so the client's next drag goes out
+/// at once once the server reports its volume again. Without the abandon
+/// the slot waits for a response that never comes and every later drag
+/// pends forever.
+#[test]
+fn a_dropped_value_leaves_no_stuck_slot() {
+    let (mut app, rx) = ready_app_without_volume("c1");
+    app.snapcast_set_client_volume("c1", 55);
+    assert_eq!(sent_frames(&rx), Vec::new());
+
+    restate_from_fixture(&mut app);
+    app.snapcast_set_client_volume("c1", 66);
+
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": false, "percent": 66 } })
+        )]
+    );
+}
+
+/// Contract: a mute toggle carries the coalescing machine's effective
+/// value for the client's volume key — the pending value while one waits —
+/// not the held state's stale percent, so the server applies the toggle
+/// at the value the drag ends on and the volume does not snap back.
+#[test]
+fn mute_toggle_carries_the_value_the_drag_waits_pending() {
+    let (mut app, rx) = ready_app();
+    app.snapcast_set_client_volume("c1", 30);
+    app.snapcast_set_client_volume("c1", 70);
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": false, "percent": 30 } })
+        )],
+        "the drag's first value is in flight"
+    );
+
+    app.snapcast_toggle_client_mute("c1");
+
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
+        )]
+    );
+}
+
+/// Contract: with a value in flight and nothing pending, the mute toggle
+/// carries that in-flight value — the newest value the server will have
+/// applied. The no-slot fallback (the held state's percent) is the
+/// `toggle_client_mute` case of the intent table above.
+#[test]
+fn mute_toggle_carries_the_inflight_value_when_nothing_waits_pending() {
+    let (mut app, rx) = ready_app();
+    app.snapcast_set_client_volume("c1", 30);
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": false, "percent": 30 } })
+        )]
+    );
+
+    app.snapcast_toggle_client_mute("c1");
+
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": true, "percent": 30 } })
+        )]
+    );
 }

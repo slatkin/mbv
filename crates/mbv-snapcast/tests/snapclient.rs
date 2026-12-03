@@ -218,3 +218,23 @@ fn running_child_stops_once_when_play_here_turns_off() {
     assert_eq!(launcher.spawns(), 1);
     assert_eq!(launcher.stops(), 1);
 }
+
+/// Contract: a give-up latch does not survive play-here turning off —
+/// a missing program is irrelevant while nothing should run, so the
+/// disabling act answers applied and turning play-here back on tries the
+/// program again (a give-up that held across the off state made the
+/// daemon answer `ProgramMissing` for the act of disabling itself).
+#[rstest]
+fn gave_up_clears_when_play_here_turns_off() {
+    let launcher = FakeLauncher::new();
+    launcher.script_missing();
+    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    assert!(supervisor.gave_up());
+
+    supervisor.apply_setting(setting(false, "host:1704"));
+    assert!(!supervisor.gave_up());
+
+    supervisor.apply_setting(setting(true, "host:1704"));
+    assert_eq!(launcher.spawns(), 2);
+    assert!(supervisor.gave_up());
+}

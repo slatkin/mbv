@@ -209,6 +209,14 @@ impl<L: Launcher> Supervisor<L> {
     }
 
     fn act(&mut self, trigger: Trigger) {
+        // While play-here is off nothing should run, so a give-up on a
+        // missing program is irrelevant: the latch clears, and turning
+        // play-here back on tries the program again. Without this, a
+        // disabling act after a give-up would still answer "program
+        // missing" for a child it was asked to stop.
+        if !self.setting.on {
+            self.status.gave_up = false;
+        }
         match decide(&self.setting, &self.status, trigger) {
             Decision::Start => self.spawn(),
             Decision::Restart => {
