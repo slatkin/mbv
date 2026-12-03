@@ -219,6 +219,31 @@ impl GuiSettingsContent {
         }
     }
 
+    /// The Snapcast card's facts, or an empty stand-in for a section that
+    /// carries no Services content: no saved setup, no typed values.
+    #[must_use]
+    pub fn snapcast(&self) -> &GuiSettingsSnapcast {
+        static EMPTY: GuiSettingsSnapcast = GuiSettingsSnapcast {
+            state: String::new(),
+            host: None,
+            port: None,
+            play_here: false,
+            snapclient_host: None,
+            snapclient_port: None,
+            setup: self::services::GuiSettingsSnapcastSetup {
+                host: String::new(),
+                port: String::new(),
+                busy: false,
+                error: String::new(),
+                success: String::new(),
+            },
+        };
+        match self {
+            Self::Services { snapcast, .. } => snapcast,
+            _ => &EMPTY,
+        }
+    }
+
     /// The content the section shows (design D9). The F2 pages carry their
     /// rows; the five sections with their own data carry theirs, and Sessions
     /// reads the tick's one playback projection.

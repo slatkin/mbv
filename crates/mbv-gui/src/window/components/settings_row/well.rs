@@ -92,9 +92,17 @@ pub struct SettingsWellField {
     pub input_attrs: Vec<Attribute>,
     /// A keystroke: the new draft text.
     pub on_input: Callback<String>,
+    /// Whether the input holds the keyboard while the fact does
+    /// (focus-while-open): a setup well is always visible, so its first field
+    /// names the ask that puts the keyboard in it, and `None` leaves the DOM
+    /// focus alone.
+    pub open: Option<bool>,
     /// The input's mount event, which the form's first field uses to take the
     /// keyboard.
     pub on_mounted: Option<Callback<Event<MountedData>>>,
+    /// Whether the Settings content cursor rests on this field, as the rows
+    /// paint their own cursor fact (the Services wells' fields are entries).
+    pub cursor: bool,
 }
 
 /// A well's read-only value: the caption above the box, and the fact it names.
@@ -204,6 +212,8 @@ impl SettingsWellBlock {
                     placeholder: field.placeholder,
                     secret: field.secret,
                     value: field.value,
+                    open: field.open,
+                    cursor: field.cursor,
                     input_attrs: field.input_attrs,
                     on_input: field.on_input,
                     on_mounted: field.on_mounted,

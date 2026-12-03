@@ -14,14 +14,24 @@
 //! window in the command and never in a frame or a draft (the spec's *Secrets
 //! never return*).
 //!
+//! Every control the card paints is a content entry, in paint order: each well
+//! field carries `entry_id::service_field`, each footer button
+//! `entry_id::service_footer`, and the content cursor walks exactly that list
+//! (`settings::entries`). Enter on a button sends the command its press sends
+//! — both run `SettingsState::run_service_footer` — and a button the card
+//! paints unavailable refuses both. Enter on a field puts the keyboard in it,
+//! which is how a keyboard reaches an always-visible well at all.
+//!
 //! The form host owns the keyboard hold's focus facts (task 8.4's wiring
-//! requirement): its `focusin` re-arms the hold (`focusSettingsField`) and
+//! requirement): its `focusin` arms the hold (`focusSettingsField`) and
 //! its `focusout` drops it (`blurSettingsField`) — moving between the form's
 //! own fields blurs one field and focuses the next, so the hold survives the
-//! move and a focus-out of the form ends it. The form's first field mounts
-//! with `focus_on_mount`, which arms the hold and focuses the field: the
-//! port's stand-in for the former client `focusOnMount` action's first-input query,
-//! plus the arm Blitz's focus event does not deliver.
+//! move and a focus-out of the form ends it. A well is always visible, so it
+//! mounts with the section and takes no keyboard then: a field takes the DOM
+//! focus only once the user puts the keyboard there — a click into the form, or
+//! Enter on that field's content entry, which arms the hold and asks for the
+//! field (PR 1091 review, 2026-12-03) — and Esc in a field drops the hold, so
+//! the screen's own keys work again.
 //!
 //! The card, the action run, the well, and the fields are SETTINGS ROW data;
 //! this component keeps the stores and the acts. The Snapcast Service paints
@@ -30,11 +40,8 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::{
-    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService, GuiSettingsSetup,
-};
-use crate::bridge::settings::GuiSettingsCommand;
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsService};
+use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
@@ -43,12 +50,14 @@ use crate::window::components::settings_row::{
     SettingsWellData, SettingsWellField,
 };
 use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
+use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
-use crate::window::settings::focus::focus_on_mount;
-use crate::window::settings::state::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState,
+use crate::window::settings::service_setup::{
+    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, FooterAction, SetupCard,
+    SetupFacts, mark_fields, setup_facts,
 };
+use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
 
 mod snapcast;
 
@@ -65,75 +74,75 @@ pub fn SettingsServices() -> Element {
         settings,
         frame,
         onpress,
+        cursor_id,
         ..
     }) = settings_pane()
     else {
         return rsx! {};
     };
-    let GuiSettingsContent::Services {
-        services,
-        emby_setup,
-        audiobookshelf_setup,
-        snapcast,
-    } = &frame.content
-    else {
+    let GuiSettingsContent::Services { services, .. } = &frame.content else {
         return rsx! {};
     };
+    let cards: Vec<SettingsCardData> = services
+        .iter()
+        .map(|service| service_card(&settings, &frame, service, &onpress, cursor_id.as_deref()))
+        .collect();
+    let snapcast = snapcast_card(&settings, &frame, cursor_id.as_deref());
 
     rsx! {
         div {
             class: "flex flex-col",
             style: SERVICES_STACK_STYLE,
             "data-settings-services": "",
-            for service in services {
-                {
-                    // Feeds paints no state and no footer: its one action and
-                    // its count sit at the head's end, as the mockup draws
-                    // them. Every other Service paints its always-visible
-                    // form and the form's four actions.
-                    let (trail, body) = if service.entry == GuiServiceEntry::Feeds {
-                        (feeds_trail(service, &onpress), Vec::new())
-                    } else {
-                        let form = match service.entry {
-                            GuiServiceEntry::Emby => emby_setup,
-                            _ => audiobookshelf_setup,
-                        };
-                        (
-                            SettingsCardTrail::State(service_state(&service.state)),
-                            vec![
-                                SettingsCardBlock::Well(setup_well(&settings, service.entry, form)),
-                                SettingsCardBlock::Footer(form_actions(&settings, service.entry, form)),
-                            ],
-                        )
-                    };
-                    rsx! {
-                        SettingsCard {
-                            key: "{service.entry:?}",
-                            data: SettingsCardData {
-                                title: Some(service.name.clone()),
-                                label: Some(service.name.clone()),
-                                mark: Some(service_mark(service.entry)),
-                                trail: Some(trail),
-                                body,
-                                attrs: vec![Attribute::new(
-                                    "data-settings-service",
-                                    service_wire(service.entry),
-                                    None,
-                                    false,
-                                )],
-                                ..SettingsCardData::default()
-                            },
-                        }
-                    }
-                }
+            for data in cards {
+                SettingsCard { key: "{data.label:?}", data }
             }
-            {
-                let data = snapcast_card(&settings, snapcast.as_ref());
-                rsx! {
-                    SettingsCard { data }
-                }
-            }
+            SettingsCard { data: snapcast }
         }
+    }
+}
+
+/// One Service's card, in the head-band and body the mockup draws: Feeds' one
+/// action and its count at the head's end, or the Service's state badge over
+/// its always-visible form and the form's four actions.
+fn service_card(
+    settings: &SettingsState,
+    frame: &SectionRef<GuiSettingsFrame>,
+    service: &GuiSettingsService,
+    onpress: &Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsCardData {
+    let (trail, body) = match service.entry {
+        GuiServiceEntry::Feeds => (feeds_trail(service, onpress), Vec::new()),
+        GuiServiceEntry::Emby | GuiServiceEntry::Audiobookshelf => {
+            let card = SetupCard::of(service.entry).unwrap_or(SetupCard::Emby);
+            (
+                SettingsCardTrail::State(service_state(&service.state)),
+                vec![
+                    SettingsCardBlock::Well(setup_well(
+                        settings,
+                        &frame.content,
+                        service.entry,
+                        cursor_id,
+                    )),
+                    SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
+                ],
+            )
+        }
+    };
+    SettingsCardData {
+        title: Some(service.name.clone()),
+        label: Some(service.name.clone()),
+        mark: Some(service_mark(service.entry)),
+        trail: Some(trail),
+        body,
+        attrs: vec![Attribute::new(
+            "data-settings-service",
+            service_wire(service.entry),
+            None,
+            false,
+        )],
+        ..SettingsCardData::default()
     }
 }
 
@@ -215,30 +224,37 @@ fn feeds_trail(service: &GuiSettingsService, onpress: &Callback<String>) -> Sett
 
 /// One Service's always-visible setup form: the field list over the Service's
 /// draft, the attempt's error and success, and the focus facts the keyboard
-/// hold reads. The first field mounts focused and arms the hold.
+/// hold reads. The well mounts with the section, so it takes no keyboard on
+/// mount: the asked field takes the DOM focus while the content cursor's field
+/// entry has asked for it (`focus_request`), and a click into any field arms
+/// the hold through the well's `focusin`.
 fn setup_well(
     settings: &SettingsState,
+    content: &GuiSettingsContent,
     entry: GuiServiceEntry,
-    setup: &GuiSettingsSetup,
+    cursor_id: Option<&str>,
 ) -> SettingsWellData {
-    let (form, wire, fields) = match entry {
-        GuiServiceEntry::Emby => (SettingsForm::EmbySetup, "emby", emby_setup_fields(settings)),
-        _ => (
-            SettingsForm::AudiobookshelfSetup,
-            "audiobookshelf",
+    let (card, setup, names, mut fields) = match entry {
+        GuiServiceEntry::Emby => (
+            SetupCard::Emby,
+            content.emby_setup(),
+            &EMBY_SETUP_FIELDS[..],
+            emby_setup_fields(settings),
+        ),
+        GuiServiceEntry::Audiobookshelf => (
+            SetupCard::Audiobookshelf,
+            content.audiobookshelf_setup(),
+            &AUDIOBOOKSHELF_SETUP_FIELDS[..],
             audiobookshelf_setup_fields(settings),
         ),
+        // Feeds paints no well: its card is the head's action and count.
+        GuiServiceEntry::Feeds => return SettingsWellData::default(),
     };
+    let form = card.form();
+    let ask = settings.ui.peek().focus_request.clone();
+    mark_fields(&mut fields, names, card, cursor_id, ask.as_ref());
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
-    let arm_settings = settings.clone();
-    let first_mounted = Callback::new(move |event: Event<MountedData>| {
-        focus_on_mount(event, &arm_settings, form);
-    });
-    let mut fields = fields;
-    if let Some(first) = fields.first_mut() {
-        first.on_mounted = Some(first_mounted);
-    }
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),
     )];
@@ -269,7 +285,12 @@ fn setup_well(
         on_focus_out: Some(Callback::new(move |()| {
             blur_settings.blur_settings_field(form);
         })),
-        attrs: vec![Attribute::new("data-settings-setup", wire, None, false)],
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            card.wire(),
+            None,
+            false,
+        )],
     }
 }
 
@@ -300,7 +321,9 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
             on_input: Callback::new(move |server_url: String| {
                 url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
             }),
+            open: None,
             on_mounted: None,
+            cursor: false,
         },
         SettingsWellField {
             label: "Username".to_owned(),
@@ -317,7 +340,9 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
             on_input: Callback::new(move |username: String| {
                 username_settings.update_emby_setup(move |draft| draft.username = username);
             }),
+            open: None,
             on_mounted: None,
+            cursor: false,
         },
         SettingsWellField {
             label: "Password".to_owned(),
@@ -334,7 +359,9 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
             on_input: Callback::new(move |password: String| {
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
+            open: None,
             on_mounted: None,
+            cursor: false,
         },
     ]
 }
@@ -366,7 +393,9 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
                 url_settings
                     .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
             }),
+            open: None,
             on_mounted: None,
+            cursor: false,
         },
         SettingsWellField {
             label: "API key".to_owned(),
@@ -378,7 +407,9 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
             on_input: Callback::new(move |api_key: String| {
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
+            open: None,
             on_mounted: None,
+            cursor: false,
         },
     ]
 }
@@ -390,154 +421,51 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
 /// grey out while the draft matches the committed values; Test and Clear grey
 /// out while no setup is saved. Save keeps its progress label and disabled
 /// state while the validation runs.
+///
+/// The button set and its enabled facts are `service_setup`'s, the same ones
+/// the content cursor's entries read, and each button's press runs the act
+/// Enter on its entry runs (`SettingsState::run_service_footer`), so the
+/// pointer and the keyboard cannot send different commands.
 fn form_actions(
     settings: &SettingsState,
-    entry: GuiServiceEntry,
-    setup: &GuiSettingsSetup,
+    frame: &SectionRef<GuiSettingsFrame>,
+    card: SetupCard,
+    cursor_id: Option<&str>,
 ) -> Vec<SettingsActionData> {
-    let dirty = setup_dirty(settings, entry, setup);
-    let busy = setup.busy;
-    let configured = setup.configured;
-    let committed = setup.committed_server_url.clone();
-    let save_settings = settings.clone();
-    let cancel_settings = settings.clone();
-    let test_settings = settings.clone();
-    let clear_settings = settings.clone();
-    let save_kind = ButtonKind::Primary;
-    let test_kind = ButtonKind::Secondary;
-    let clear_kind = ButtonKind::Destructive;
-    vec![
-        SettingsActionData::new(
-            if busy { "Checking…" } else { "Save" },
-            save_kind,
-            Callback::new(move |()| {
-                if !busy {
-                    submit_draft(&save_settings, entry);
-                }
-            }),
-        )
-        .disabled(busy || !dirty)
-        .attrs(button_attrs(save_kind)),
-        SettingsActionData::word(
-            "Cancel",
-            Callback::new({
-                let committed = committed.clone();
-                move |()| cancel_setup(&cancel_settings, entry, &committed)
-            }),
-        )
-        .disabled(!dirty)
-        .attrs(button_attrs(ButtonKind::Secondary)),
-        SettingsActionData::new(
-            "Test",
-            test_kind,
-            Callback::new(move |()| test_draft(&test_settings, entry)),
-        )
-        .disabled(!configured)
-        .attrs(button_attrs(test_kind)),
-        SettingsActionData::new(
-            "Clear",
-            clear_kind,
-            Callback::new(move |()| clear_setup(&clear_settings, entry)),
-        )
-        .disabled(!configured)
-        .attrs(button_attrs(clear_kind)),
-    ]
+    let facts = setup_facts(card, &frame.content, &settings.ui.peek());
+    FOOTER_ACTIONS
+        .iter()
+        .map(|action| footer_action(settings, frame, card, *action, facts, cursor_id))
+        .collect()
 }
 
-/// The markers one footer button paints: its button kind, which the paint's
-/// contract tests read.
-fn button_attrs(kind: ButtonKind) -> Vec<Attribute> {
-    vec![Attribute::new(
-        "data-settings-button",
-        kind.name(),
-        None,
-        false,
-    )]
-}
-
-/// Whether the Service's draft differs from its committed values (the Sources
-/// pane's dirty rule), the fact Save's and Cancel's disabled states read.
-fn setup_dirty(settings: &SettingsState, entry: GuiServiceEntry, setup: &GuiSettingsSetup) -> bool {
-    match entry {
-        GuiServiceEntry::Emby => settings.emby_setup_dirty(&setup.committed_server_url),
-        GuiServiceEntry::Audiobookshelf => {
-            settings.audiobookshelf_setup_dirty(&setup.committed_server_url)
-        }
-        GuiServiceEntry::Feeds => false,
-    }
-}
-
-/// Submit the Service's draft (the Sources pane's Save). The validation runs
-/// in the core, which owns the frame the save addresses.
-fn submit_draft(settings: &SettingsState, entry: GuiServiceEntry) {
-    match entry {
-        GuiServiceEntry::Emby => settings.submit_emby_setup_form(),
-        GuiServiceEntry::Audiobookshelf => settings.submit_audiobookshelf_setup_form(),
-        GuiServiceEntry::Feeds => {}
-    }
-}
-
-/// Test the Service's typed values against its Service without saving them:
-/// the values ride the command, whose answer lands in the form's success or
-/// error line.
-fn test_draft(settings: &SettingsState, entry: GuiServiceEntry) {
-    let command = match entry {
-        GuiServiceEntry::Emby => {
-            let draft = settings
-                .ui
-                .peek()
-                .emby_setup
-                .clone()
-                .unwrap_or_else(EmbySetupDraft::empty);
-            GuiSettingsCommand::EmbySetupTest {
-                server_url: draft.server_url,
-                username: draft.username,
-                password: draft.password,
-            }
-        }
-        GuiServiceEntry::Audiobookshelf => {
-            let draft = settings
-                .ui
-                .peek()
-                .audiobookshelf_setup
-                .clone()
-                .unwrap_or_else(AudiobookshelfSetupDraft::empty);
-            GuiSettingsCommand::AudiobookshelfSetupTest {
-                server_url: draft.server_url,
-                api_key: draft.api_key,
-            }
-        }
-        GuiServiceEntry::Feeds => return,
-    };
-    settings.link.settings(command);
-}
-
-/// Cancel the Service's form: the command reverts the core's form, and the
-/// draft reverts to the committed server URL with the typed secrets cleared.
-fn cancel_setup(settings: &SettingsState, entry: GuiServiceEntry, committed: &str) {
-    match entry {
-        GuiServiceEntry::Emby => settings.cancel_emby_setup_form(committed),
-        GuiServiceEntry::Audiobookshelf => settings.cancel_audiobookshelf_setup_form(committed),
-        GuiServiceEntry::Feeds => {}
-    }
-}
-
-/// Clear the Service's saved setup (the Replace in Remove's place): the draft
-/// empties and the removal raises its confirmation, whose answer removes the
-/// committed record. A cancelled confirmation leaves the empty draft, which
-/// Cancel can revert.
-fn clear_setup(settings: &SettingsState, entry: GuiServiceEntry) {
-    match entry {
-        GuiServiceEntry::Emby => {
-            settings.clear_emby_setup_draft();
-            settings.run_service_action(GuiServiceActionIntent::RemoveEmby);
-        }
-        GuiServiceEntry::Audiobookshelf => {
-            settings.clear_audiobookshelf_setup_draft();
-            settings.run_service_action(GuiServiceActionIntent::RemoveAudiobookshelf);
-        }
-        GuiServiceEntry::Feeds => {}
-    }
+/// One footer button: its label, kind, enabled and cursor facts, and the act
+/// its press runs.
+fn footer_action(
+    settings: &SettingsState,
+    frame: &SectionRef<GuiSettingsFrame>,
+    card: SetupCard,
+    action: FooterAction,
+    facts: SetupFacts,
+    cursor_id: Option<&str>,
+) -> SettingsActionData {
+    let id = entry_id::service_footer(card, action);
+    let kind = action.kind();
+    let press_settings = settings.clone();
+    let press_frame = frame.clone();
+    SettingsActionData::new(
+        action.label(facts.busy),
+        kind,
+        Callback::new(move |()| {
+            press_settings.run_service_footer(card, action, &press_frame.content);
+        }),
+    )
+    .disabled(!facts.enables(action))
+    .cursor(cursor_id == Some(id.as_str()))
+    .attrs(vec![
+        Attribute::new("data-settings-entry", id, None, false),
+        Attribute::new("data-settings-button", kind.name(), None, false),
+    ])
 }
 
 #[cfg(test)]

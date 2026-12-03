@@ -137,21 +137,31 @@ pub(crate) struct SettingsPaneScaffold {
 
 /// The panes' shared prologue: consume the two contexts, read
 /// [`settings_section_view`], and build the press over the view's entries.
-/// A pane returns an empty element while no frame is shown.
+/// A pane returns an empty element while no frame is shown. The press reads
+/// the shown frame's content at press time from the shared handle, as the
+/// Feeds form's submit does, so no repaint clones the section's content into a
+/// callback.
 #[must_use]
 pub(crate) fn settings_pane() -> Option<SettingsPaneScaffold> {
     let sections = consume_context::<Sections>();
     let settings = consume_context::<SettingsState>();
     let view = settings_section_view(&sections, &settings)?;
     let press_settings = settings.clone();
+    let press_frame = view.frame.clone();
     let press_entries = view.entries;
     let shifted_settings = settings.clone();
+    let shifted_frame = view.frame.clone();
     let shifted_entries = press_entries.clone();
     let onpress = Callback::new(move |id: String| {
-        press_settings.press_settings_entry(&press_entries, &id);
+        press_settings.press_settings_entry(&press_entries, &id, &press_frame.content);
     });
     let onpress_shifted = Callback::new(move |(id, shift): (String, bool)| {
-        shifted_settings.press_settings_entry_shifted(&shifted_entries, &id, shift);
+        shifted_settings.press_settings_entry_shifted(
+            &shifted_entries,
+            &id,
+            &shifted_frame.content,
+            shift,
+        );
     });
     Some(SettingsPaneScaffold {
         sections,

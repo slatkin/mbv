@@ -1,7 +1,7 @@
 use super::{
     AudiobookshelfSetup, ConfigError, ServiceKind, clear_service_secret_result, config_path,
-    load_config, save_service_secret_at, service_secret_path, snapcast_setup::lock_config_at,
-    write_config_text_at,
+    load_config, save::read_config_doc_if_present, save_service_secret_at, service_secret_path,
+    snapcast_setup::lock_config_at, write_config_text_at,
 };
 
 pub(super) fn save_audiobookshelf_setup_at(
@@ -59,22 +59,18 @@ pub(super) fn save_audiobookshelf_setup_at(
     write_config_text_at(path, &text)
 }
 
-fn clear_audiobookshelf_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(ConfigError::lifecycle(format!(
-                "read {}: {error}",
-                path.display()
-            )));
-        }
-    };
-    // The whole read-modify-write holds the shared config lock, as
-    // [`save_audiobookshelf_setup_at`] does.
+pub(super) fn clear_audiobookshelf_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    // The lock is taken before the read and held across the write, so this
+    // whole read-modify-write is one critical section, as
+    // [`save_audiobookshelf_setup_at`]'s is: a concurrent `[snapcast]` save
+    // commits before this removal reads or after it writes — never in
+    // between, where this removal's rename would put the document read here
+    // back over that save (PR 1091 review, 2026-12-03).
     let _guard = lock_config_at(path)?;
-    let mut doc: toml::Value = toml::from_str(&text)
-        .map_err(|error| ConfigError::lifecycle(format!("parse {}: {error}", path.display())))?;
+    let Some(mut doc) = read_config_doc_if_present(path)? else {
+        // Nothing to remove: a missing file stays a no-op.
+        return Ok(());
+    };
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::lifecycle(format!("update {}: root is not a table", path.display()))
     })?;

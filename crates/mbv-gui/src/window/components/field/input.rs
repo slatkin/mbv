@@ -15,6 +15,7 @@
 
 use dioxus_native::prelude::*;
 
+use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::field::clear::paint_clear;
 use crate::window::components::field::focus::use_focus_open;
 use crate::window::components::field::keys::take_key;
@@ -43,7 +44,8 @@ pub struct FieldProps {
     /// A keystroke: the new draft text.
     pub on_input: Callback<String>,
     /// Whether the field takes the keyboard while it holds (focus-while-open);
-    /// `None` leaves the DOM focus alone, as a Settings form's field does.
+    /// `None` leaves the DOM focus alone, as an ordinary Settings field does.
+    /// A setup well's first field names the ask that puts the keyboard in it.
     #[props(default)]
     pub open: Option<bool>,
     /// Whether the input holds a secret, which paints masked.
@@ -65,6 +67,11 @@ pub struct FieldProps {
     /// the window's key router.
     #[props(default)]
     pub on_cancel: Option<Callback<()>>,
+    /// Whether the Settings content cursor rests on this field: the frame
+    /// paints the cursor fact and the field reveals itself, as every cursor row
+    /// does.
+    #[props(default)]
+    pub cursor: bool,
     /// The input took the keyboard.
     #[props(default)]
     pub on_focus: Option<Callback<()>>,
@@ -103,10 +110,15 @@ pub fn Field(props: FieldProps) -> Element {
         on_mounted,
         attrs,
         input_attrs,
+        cursor,
     } = props;
 
     let mut mounted = use_focus_open(open);
-    let attrs = field_attrs(look, attrs);
+    let mut reveal = cursor_reveal(cursor);
+    let mut attrs = field_attrs(look, attrs);
+    if cursor {
+        attrs.push(Attribute::new("data-settings-cursor", "", None, false));
+    }
     let holds_text = !value.is_empty();
     // A Settings field's placeholder names its label, as the field painted
     // before FIELD BASE owned it; a look with no label paints what it is given.
@@ -137,6 +149,7 @@ pub fn Field(props: FieldProps) -> Element {
                 value: "{value}",
                 onmounted: move |event: Event<MountedData>| {
                     mounted.set(Some(event.clone()));
+                    reveal.set(Some(event.clone()));
                     if let Some(on_mounted) = on_mounted {
                         on_mounted.call(event);
                     }

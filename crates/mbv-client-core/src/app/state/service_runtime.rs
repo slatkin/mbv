@@ -260,11 +260,28 @@ impl SnapcastRuntime {
     /// with the attempt's generation, so the held state can be stale until
     /// the next `Server.OnUpdate` or reconnect. A fresh `Server.GetStatus`
     /// queues the catch-up: its answer replaces the held state.
+    ///
+    /// Every request in flight when the attempt began is unanswerable — the
+    /// answers went with the dropped events — so re-adoption forgets them
+    /// exactly as a connection loss does: the pending map clears and the
+    /// coalescing machine resets, or a volume or latency value that waited
+    /// on one of those requests would stay latched and keep that Snapclient's
+    /// slider silent until some later connection loss.
     pub(crate) fn readopt_worker(&mut self) {
+        if self.sender.is_none() {
+            return;
+        }
+        self.worker_generation = Some(self.generation);
+        self.forget_unanswered_requests();
+        self.queue_server_get_status();
+    }
+
+    /// Send one `Server.GetStatus` through the running worker and remember
+    /// it, so its answer replaces the held state.
+    fn queue_server_get_status(&mut self) {
         let Some(sender) = &self.sender else {
             return;
         };
-        self.worker_generation = Some(self.generation);
         let request = self.rpc.server_get_status();
         sender.send(&request);
         self.pending
@@ -314,6 +331,14 @@ impl SnapcastRuntime {
     /// in-flight values are gone with them.
     pub(in crate::app) fn drop_held_state(&mut self) {
         self.snap_state = None;
+        self.forget_unanswered_requests();
+    }
+
+    /// Forget the requests no answer can reach: the pending map, and the
+    /// coalescing sliders whose in-flight values went with them. Both a
+    /// connection loss and a re-adoption after a dropped `Lost` run this, so
+    /// no unanswered request stays awaited and no slider slot stays latched.
+    fn forget_unanswered_requests(&mut self) {
         self.pending.clear();
         self.sliders = Coalesced::new();
     }

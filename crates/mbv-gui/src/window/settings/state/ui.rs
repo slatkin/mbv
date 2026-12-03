@@ -1,0 +1,234 @@
+//! The Settings screen's interaction state and its store (the port of
+//! `state.ts`'s module-level stores): the pane and the cursors, the keyboard
+//! hold and the field it was asked for, the setup and feed drafts, and the
+//! [`SettingsState`] the root provides. The store's methods live in
+//! [`super`], so a reader finds the state here and its behaviour there.
+
+use dioxus_native::prelude::*;
+
+use crate::window::channel::CoreLink;
+use crate::window::settings::pick_menu::PickMenuState;
+use crate::window::settings::pin::PinnedSettings;
+
+/// The pane the keyboard is on — and the one Mini paints (`state.ts`'s
+/// `SettingsPane`, design D11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsPane {
+    Sidebar,
+    Content,
+}
+
+/// The form a focused text field belongs to (`state.ts`'s `SettingsForm`,
+/// design D11, step 3): the fact the key router reads before it types into
+/// the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsForm {
+    EmbySetup,
+    AudiobookshelfSetup,
+    Feed,
+    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels it.
+    SnapcastSetup,
+    /// The Snapcast play-here and Snapclient fields, whose keystrokes save
+    /// their field at once: Enter and Esc send nothing.
+    SnapcastPreferences,
+}
+
+/// The field a form's well is asked for (`SettingsUiState::focus_request`):
+/// the form, and the field within it — the `data-settings-field` name the well
+/// paints. A well is always visible and mounts with no hold, so the content
+/// cursor's field entry names the one field that takes the keyboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldAsk {
+    pub form: SettingsForm,
+    pub field: String,
+}
+
+impl FieldAsk {
+    /// The ask for one field of one form.
+    #[must_use]
+    pub fn new(form: SettingsForm, field: &str) -> Self {
+        Self {
+            form,
+            field: field.to_owned(),
+        }
+    }
+
+    /// Whether this ask puts the keyboard in `form`'s `field`.
+    #[must_use]
+    pub fn focuses(&self, form: SettingsForm, field: &str) -> bool {
+        self.form == form && self.field == field
+    }
+}
+
+/// The Emby setup form's fields, as the user typed them (`state.ts`'s
+/// `EmbySetupDraft`, design D9). The password lives here until the submit
+/// carries it to the core; no frame brings it back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbySetupDraft {
+    pub server_url: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl EmbySetupDraft {
+    /// The draft an untyped form starts from.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            server_url: String::new(),
+            username: String::new(),
+            password: String::new(),
+        }
+    }
+}
+
+/// The Audiobookshelf setup form's fields (`state.ts`'s
+/// `AudiobookshelfSetupDraft`, design D9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudiobookshelfSetupDraft {
+    pub server_url: String,
+    pub api_key: String,
+}
+
+impl AudiobookshelfSetupDraft {
+    /// The draft an untyped form starts from.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            server_url: String::new(),
+            api_key: String::new(),
+        }
+    }
+}
+
+/// The feed add or edit form's fields (`state.ts`'s `FeedFormDraft`, design
+/// D9). `identity` is the subscription URL an edit addresses; `None` on an
+/// add.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedFormDraft {
+    pub identity: Option<String>,
+    pub name: String,
+    pub url: String,
+    pub kind: mbv_queue::FeedKind,
+    /// The open kind menu's cursor, an index into [`FEED_KINDS`]; `None`
+    /// while the menu is closed. the former client `<select>` drew its own options,
+    /// so the port keeps the menu's one UI fact beside the draft it edits
+    /// and lets it die with the form.
+    pub kind_menu: Option<usize>,
+}
+
+/// The kinds the feed form offers, in the former client `<select>`'s option order.
+pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
+    [mbv_queue::FeedKind::Audio, mbv_queue::FeedKind::Video];
+
+/// The kind `index` names, while it is one of [`FEED_KINDS`].
+#[must_use]
+pub fn feed_kind_at(index: usize) -> Option<mbv_queue::FeedKind> {
+    FEED_KINDS.get(index).copied()
+}
+
+/// The binding target a capture waits on (`state.ts`'s `capture`, design D6):
+/// the frame's own target grammar — an action id, `prefix:<action id>`, or
+/// `prefix`. `sent` marks the capture that sent its `keysCapture` and waits
+/// for the next frame's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capture {
+    pub target: String,
+    pub sent: bool,
+}
+
+/// The Settings screen's interaction state (`state.ts`'s `SettingsUiState`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsUiState {
+    /// The pane the keyboard is on (design D11): the sidebar or the content.
+    /// In Mini it is also the pane that paints.
+    pub pane: SettingsPane,
+    /// The sidebar's cursor, an index into the frame's `sections`.
+    pub sidebar_cursor: usize,
+    /// The content pane's cursor, an index into the section's entries.
+    pub content_cursor: usize,
+    /// Whether the cursor paints: a screen key shows it and a pointer press
+    /// hides it, like `:focus-visible`. A pointer user sees no row that looks
+    /// picked.
+    pub keyboard: bool,
+    /// The section the last frame showed: a change re-anchors the sidebar
+    /// cursor and drops the content cursor and every draft. `None` before the
+    /// first open frame.
+    pub section: Option<crate::bridge::frame::settings::GuiSettingsSection>,
+    /// The binding target a capture waits on, or `None`.
+    pub capture: Option<Capture>,
+    /// The marked ids of each touched choice list, by the row's setting name,
+    /// in mark order; a row the user has not marked yet falls back to the
+    /// frame's `selected` flags. The pair list keeps the TypeScript record's
+    /// insertion order, which the apply command's `selected` preserves.
+    pub choice_marks: Vec<(String, Vec<String>)>,
+    /// The form whose text field holds the keyboard (design D11, step 3), or
+    /// `None`. A field's DOM focus events set and clear it, and so does the act
+    /// that puts the keyboard in a setup form.
+    pub text_field: Option<SettingsForm>,
+    /// The field the keyboard was asked for: the content cursor's field entry,
+    /// run by its press or by Enter. A setup well is always visible, so it does
+    /// not take the keyboard on mount: the asked field takes the DOM focus
+    /// while this names it, and the hold drops with it (PR 1091 review,
+    /// 2026-12-03).
+    pub focus_request: Option<FieldAsk>,
+    /// The Emby setup draft; `None` while the frame opens no Emby form.
+    pub emby_setup: Option<EmbySetupDraft>,
+    /// The Audiobookshelf setup draft; `None` while the frame opens no
+    /// Audiobookshelf form.
+    pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
+    /// The feed add or edit draft; `None` while no feed form is open.
+    pub feed_form: Option<FeedFormDraft>,
+}
+
+impl SettingsUiState {
+    /// The state a freshly opened screen starts with (`state.ts`'s
+    /// `initialSettingsUi`).
+    #[must_use]
+    pub fn initial() -> Self {
+        Self {
+            pane: SettingsPane::Sidebar,
+            sidebar_cursor: 0,
+            content_cursor: 0,
+            keyboard: false,
+            section: None,
+            capture: None,
+            choice_marks: Vec::new(),
+            text_field: None,
+            focus_request: None,
+            emby_setup: None,
+            audiobookshelf_setup: None,
+            feed_form: None,
+        }
+    }
+}
+
+/// The Settings screen's interaction store (D15): the port of `state.ts`'s
+/// module-level stores as one context-provided struct. The root creates it
+/// once and provides it as context; the key router and the painters read and
+/// write it. A clone shares every field's storage, so the key router's
+/// closure and the painters see one state.
+#[derive(Clone)]
+pub struct SettingsState {
+    /// The screen's interaction state (`state.ts`'s `settingsUi`).
+    pub ui: Signal<SettingsUiState>,
+    /// The open pick menu (`pick-menu.ts`'s `pickMenu`), or `None` while
+    /// every menu is closed.
+    pub pick_menu: Signal<Option<PickMenuState>>,
+    /// The core link the Settings commands go through
+    /// (`lib/bridge/settings.ts`'s `sendSettingsCommand`).
+    pub link: CoreLink,
+    /// The pinned Panel-step context (design D9). `None` leaves every Panel step
+    /// on the ordinary `PanelStep` path. The store's methods live in the parent
+    /// module, so the field is visible to them.
+    pub(super) pinned: Option<PinnedSettings>,
+}
+
+impl std::fmt::Debug for SettingsState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsState")
+            .field("ui", &self.ui.peek().clone())
+            .field("pick_menu", &self.pick_menu.peek().clone())
+            .finish_non_exhaustive()
+    }
+}

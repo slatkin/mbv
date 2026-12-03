@@ -634,3 +634,50 @@ fn readopting_a_worker_queues_a_status_request() {
         serde_json::from_str(queued.frame_text().expect("frame")).unwrap();
     assert_eq!(frame["method"], "Server.GetStatus");
 }
+
+/// Owns the re-adoption's dropped-`Lost` contract (PR 1091 review,
+/// 2026-12-03): a `Lost` that arrived while a re-setup attempt ran dropped
+/// with the attempt's generation, so every request in flight when the attempt
+/// began can never be answered. Re-adoption forgets them, as a connection loss
+/// does — the queued `Server.GetStatus` is the only answer still awaited, and
+/// no coalescing slot stays latched behind a request that ended — so a slider
+/// keeps sending instead of stopping until some later loss.
+#[test]
+fn readopting_a_worker_forgets_the_attempts_unanswered_requests() {
+    let mut app = tests::make_app_stub();
+    let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    app.snapcast_runtime.record_worker_start();
+    // What the attempt left in flight: one volume request and the slider slot
+    // that waits on its answer.
+    let volume = app.snapcast_runtime.rpc.client_set_volume("c1", false, 40);
+    let volume_id = volume.id();
+    app.snapcast_runtime
+        .pending
+        .insert(volume_id, mbv_snapcast::PendingRequest::of(&volume));
+    let key = ("c1".to_string(), "volume");
+    assert_eq!(
+        app.snapcast_runtime.sliders.submit(key.clone(), 40),
+        Some(40)
+    );
+    app.snapcast_runtime.begin_setup();
+
+    app.snapcast_runtime.readopt_worker();
+
+    assert!(
+        !app.snapcast_runtime.pending.contains_key(&volume_id),
+        "the attempt's request is no longer awaited"
+    );
+    assert!(
+        app.snapcast_runtime
+            .pending
+            .values()
+            .all(|pending| pending.method == "Server.GetStatus"),
+        "only the catch-up is still awaited"
+    );
+    assert_eq!(
+        app.snapcast_runtime.sliders.effective(&key),
+        None,
+        "no coalescing slot stays latched"
+    );
+}

@@ -17,16 +17,21 @@ use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
 use crate::bridge::frame::settings::services::{
+    GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
+use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
+use crate::window::input::KeyOutcome;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::settings::state::SettingsState;
+use crate::window::settings::entries::settings_entries;
+use crate::window::settings::keys::route_settings_key;
+use crate::window::settings::state::{SettingsForm, SettingsState, entry_id_string};
 
 /// What the root hands the test: the section stores and the Settings store.
 type FixtureHandles = (Sections, SettingsState);
@@ -227,11 +232,19 @@ fn the_status_line_paints_the_keys_its_width_fits(
 
 /// A Services frame whose only Service content is the Snapcast card.
 fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
+    services_card_frame(Vec::new(), snapcast)
+}
+
+/// A Services frame over the carried Service cards and Snapcast card.
+fn services_card_frame(
+    services: Vec<GuiSettingsService>,
+    snapcast: GuiSettingsSnapcast,
+) -> GuiSettingsFrame {
     GuiSettingsFrame {
         section: GuiSettingsSection::Services,
         sections: slots(&[GuiSettingsSection::Services]),
         content: GuiSettingsContent::Services {
-            services: Vec::new(),
+            services,
             emby_setup: GuiSettingsSetup::default(),
             audiobookshelf_setup: GuiSettingsSetup::default(),
             snapcast: Box::new(snapcast),
@@ -307,4 +320,324 @@ fn the_services_pane_paints_snapcast_while_ready() {
     assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapcastPort\"]"), 1);
+}
+
+/// One keydown as the DOM names it.
+fn key(value: &str) -> DomKey {
+    DomKey {
+        key: value.to_owned(),
+        code: String::new(),
+        meta_key: false,
+        repeat: false,
+        modifiers: DomModifiers::default(),
+    }
+}
+
+/// Whether a painted text field holds the document's focus: the fact that
+/// decides where Blitz types a key it does not prevent.
+fn a_field_holds_the_dom_focus(fixture: &Fixture) -> bool {
+    let dom = fixture.doc.inner();
+    let field = dom.get_focussed_node_id();
+    dom.query_selector_all("[data-field-input]")
+        .expect("the selector is valid")
+        .into_iter()
+        .any(|input| Some(input) == field)
+}
+
+/// An Emby card as a Not configured Service carries it: the card paints its
+/// setup well and footer whatever actions the core offers (the core still
+/// offers setup and retry, and the card's painted control is its own footer).
+fn emby_not_configured() -> GuiSettingsService {
+    GuiSettingsService {
+        entry: GuiServiceEntry::Emby,
+        name: "Emby".to_owned(),
+        state: "Not configured".to_owned(),
+        context: String::new(),
+        actions: vec![GuiServiceAction {
+            intent: GuiServiceActionIntent::SetupEmby,
+            label: "Set up Emby".to_owned(),
+        }],
+    }
+}
+
+/// Settle the paint and the DOM events it queued: the focus an ask sets is
+/// queued as a DOM event, so the field's own `focusin` runs on the poll after
+/// it — and a key routed before that would race it.
+fn settle(fixture: &mut Fixture) {
+    fixture.poll_until_idle();
+    fixture.poll_until_idle();
+}
+
+/// Route one keydown against the carried frame, outside the paint.
+fn press(fixture: &mut Fixture, frame: &GuiSettingsFrame, name: &str) -> KeyOutcome {
+    let state = fixture.state.clone();
+    let frame = frame.clone();
+    let key = key(name);
+    let outcome = fixture
+        .doc
+        .vdom
+        .in_runtime(move || route_settings_key(&key, &frame, &state, KeyTarget::None));
+    fixture.poll_until_idle();
+    outcome
+}
+
+/// Contract (spec `gui-settings-screen`, the Services setup wells): the wells
+/// paint at all times, so they must not take the keyboard when the section
+/// opens — entering Services leaves every screen key with the router, and a
+/// movement key walks the sidebar (PR 1091 review, 2026-12-03).
+#[test]
+fn entering_services_with_no_form_opened_leaves_the_screens_keys_with_the_router() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let mut carried = services_card_frame(
+        vec![emby_not_configured()],
+        snapcast("Not configured", None),
+    );
+    carried.sections = slots(&[GuiSettingsSection::Services, GuiSettingsSection::Playback]);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    assert_eq!(
+        fixture
+            .doc
+            .inner()
+            .query_selector_all("[data-settings-setup]")
+            .expect("the selector is valid")
+            .len(),
+        2,
+        "the Emby and Snapcast setup wells paint"
+    );
+
+    assert!(
+        fixture.state.ui.peek().text_field.is_none(),
+        "no always-visible well arms a text-field hold on mount"
+    );
+    assert!(
+        !a_field_holds_the_dom_focus(&fixture),
+        "no setup field takes the DOM focus on mount"
+    );
+
+    let outcome = press(&mut fixture, &carried, "ArrowDown");
+
+    assert_eq!(
+        outcome,
+        KeyOutcome::Handled,
+        "the movement key is the screen's, not the field's"
+    );
+    assert_eq!(
+        fixture.state.ui.peek().sidebar_cursor,
+        1,
+        "the sidebar cursor moved"
+    );
+}
+
+/// Contract (spec `gui-settings-screen`, the Services setup wells): Esc in a
+/// setup field cancels the form *and* hands the keyboard back, so the screen's
+/// own keys work again instead of the cancel repeating forever (PR 1091
+/// review, 2026-12-03).
+#[test]
+fn esc_in_a_setup_field_gives_the_keyboard_back() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let mut carried = services_frame(snapcast("Not configured", None));
+    carried.sections = slots(&[GuiSettingsSection::Services, GuiSettingsSection::Playback]);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        state.ask_settings_field(SettingsForm::SnapcastSetup, "snapcastHost");
+    });
+    settle(&mut fixture);
+    assert_eq!(
+        fixture.state.ui.peek().text_field,
+        Some(SettingsForm::SnapcastSetup),
+        "the setup field holds the keyboard"
+    );
+    assert!(
+        a_field_holds_the_dom_focus(&fixture),
+        "the asked-for field takes the DOM focus"
+    );
+
+    let outcome = press(&mut fixture, &carried, "Escape");
+
+    assert_eq!(outcome, KeyOutcome::Handled, "the field's Esc cancels");
+    assert!(
+        fixture.state.ui.peek().text_field.is_none(),
+        "the hold drops with the cancel"
+    );
+    assert!(
+        !a_field_holds_the_dom_focus(&fixture),
+        "the field gives the DOM focus back"
+    );
+    assert_eq!(
+        press(&mut fixture, &carried, "ArrowDown"),
+        KeyOutcome::Handled,
+        "a later movement key reaches the screen"
+    );
+    assert_eq!(
+        fixture.state.ui.peek().sidebar_cursor,
+        1,
+        "and walks the sidebar"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *keyboard reachability*): Enter on a
+/// setup well's field entry puts the keyboard in that field — the keyboard's
+/// way into an always-visible well, which mounts with no hold (PR 1091 review,
+/// 2026-12-03).
+#[test]
+fn enter_on_a_services_field_entry_focuses_that_field() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_card_frame(
+        vec![emby_not_configured()],
+        snapcast("Not configured", None),
+    );
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    fixture
+        .doc
+        .vdom
+        .in_runtime(move || state.switch_settings_pane());
+    fixture.poll_until_idle();
+
+    let outcome = press(&mut fixture, &carried, "Enter");
+    settle(&mut fixture);
+
+    assert_eq!(outcome, KeyOutcome::Handled, "the entry's Enter acts");
+    assert!(
+        fixture.settings_commands().is_empty(),
+        "a field entry asks for the field and sends no command"
+    );
+    assert_eq!(
+        fixture.state.ui.peek().text_field,
+        Some(SettingsForm::EmbySetup),
+        "the hold arms with the act"
+    );
+    let dom = fixture.doc.inner();
+    let first = dom
+        .query_selector("[data-settings-field=\"serverUrl\"]")
+        .expect("the selector is valid")
+        .expect("the Emby server URL field paints");
+    assert_eq!(
+        dom.get_focussed_node_id(),
+        Some(first),
+        "the field the entry names holds the DOM focus"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *keyboard reachability*, task 9's
+/// visible fields): the Services cursor walks the Snapcast setup well's
+/// fields, and Enter on one puts the keyboard in it, so a keyboard user
+/// reaches the Snapcast host field an always-visible well paints (PR 1091
+/// review, 2026-12-03).
+#[test]
+fn the_keyboard_reaches_the_snapcast_host_field() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_frame(snapcast("Not configured", None));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    fixture
+        .doc
+        .vdom
+        .in_runtime(move || state.switch_settings_pane());
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        press(&mut fixture, &carried, "ArrowDown"),
+        KeyOutcome::Handled,
+        "the cursor walks to the port field"
+    );
+    assert_eq!(
+        press(&mut fixture, &carried, "ArrowUp"),
+        KeyOutcome::Handled,
+        "and back to the host field"
+    );
+    assert_eq!(
+        press(&mut fixture, &carried, "Enter"),
+        KeyOutcome::Handled,
+        "the field's Enter asks for it"
+    );
+    settle(&mut fixture);
+
+    assert!(
+        fixture.settings_commands().is_empty(),
+        "asking for a field sends no command"
+    );
+    assert_eq!(
+        fixture.state.ui.peek().text_field,
+        Some(SettingsForm::SnapcastSetup),
+        "the Snapcast hold arms with the act"
+    );
+    let dom = fixture.doc.inner();
+    let host = dom
+        .query_selector("[data-settings-field=\"snapcastHost\"]")
+        .expect("the selector is valid")
+        .expect("the Snapcast host field paints");
+    assert_eq!(
+        dom.get_focussed_node_id(),
+        Some(host),
+        "the Snapcast host field holds the DOM focus"
+    );
+}
+
+/// The `data-settings-entry` ids on every painted control, in paint order.
+fn painted_entry_ids(fixture: &Fixture) -> Vec<String> {
+    let dom = fixture.doc.inner();
+    let Ok(nodes) = dom.query_selector_all("[data-settings-entry]") else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| {
+            dom.get_node(id)
+                .and_then(|node| node.attr("data-settings-entry".into()))
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// A Feeds card: the Manage feeds action at its head's end and no well.
+fn feeds_card() -> GuiSettingsService {
+    GuiSettingsService {
+        entry: GuiServiceEntry::Feeds,
+        name: "Feeds".to_owned(),
+        state: "Ready".to_owned(),
+        context: "3 subscriptions".to_owned(),
+        actions: vec![GuiServiceAction {
+            intent: GuiServiceActionIntent::ManageFeeds,
+            label: "Manage feeds".to_owned(),
+        }],
+    }
+}
+
+/// Contract (PR 1091 review, the Services keyboard path): the content cursor
+/// visits exactly the controls the card paints — each well's fields, then its
+/// footer's four buttons, and Feeds' one head action — in paint order, so no
+/// invisible Service action stays a cursor stop and no painted control is
+/// unreachable.
+#[test]
+fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_card_frame(
+        vec![emby_not_configured(), feeds_card()],
+        snapcast("Ready", Some("music.local")),
+    );
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    let painted = painted_entry_ids(&fixture);
+    let entries: Vec<String> = settings_entries(&carried.content, &[])
+        .iter()
+        .map(entry_id_string)
+        .collect();
+
+    assert_eq!(
+        painted, entries,
+        "the cursor's stops are the painted controls, in paint order"
+    );
+    assert_eq!(
+        painted.len(),
+        16,
+        "Emby's three fields and four buttons, Feeds' one action, and Snapcast's \
+         two Snapclient fields, two setup fields, and four buttons"
+    );
 }

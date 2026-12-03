@@ -212,9 +212,11 @@ fn feed_form(
         on_input: Callback::new(move |name: String| {
             name_settings.update_feed_form(move |form| form.name = name);
         }),
+        open: None,
         on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
             focus_on_mount(event, &arm_settings, SettingsForm::Feed);
         })),
+        cursor: false,
     }));
     if !editing {
         blocks.push(SettingsWellBlock::Field(SettingsWellField {
@@ -227,6 +229,8 @@ fn feed_form(
             on_input: Callback::new(move |url: String| {
                 url_settings.update_feed_form(move |form| form.url = url);
             }),
+            open: None,
+            cursor: false,
             on_mounted: None,
         }));
     }

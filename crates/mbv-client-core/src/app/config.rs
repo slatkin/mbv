@@ -86,65 +86,32 @@ pub(crate) fn save_config_with_ui(cfg: &Config, ui: &UiConfig) {
             "config save failed"
         );
     }
-    save_ui_config(ui);
+    // The `[display]` keys the Client holds in its own state, saved as one
+    // locked section write next to the settings write: a concurrent
+    // `[snapcast]`, tray, or other section save is never reverted and this
+    // save never reverts one of those (PR 1091 review, 2026-12-03). A failure
+    // is reported and otherwise ignored — a display preference is not worth
+    // failing a settings save over.
+    if let Err(e) = mbv_config::save_display_settings(&ui_display(ui)) {
+        tracing::warn!(
+            name: "config.display_save.failed",
+            target: "config",
+            error = %e,
+            "display config save failed"
+        );
+    }
 }
 
-/// Writes the `display` section of the config file, keeping every other key.
-///
-/// # Panics
-///
-/// Panics when the config file's `display` key holds something other than a
-/// table.
-pub(crate) fn save_ui_config(ui: &UiConfig) {
-    let path = mbv_config::config_path();
-    let mut doc: toml::Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| toml::from_str(&s).ok())
-        .unwrap_or_else(|| toml::Value::Table(toml::map::Map::new()));
-    let Some(table) = doc.as_table_mut() else {
-        return;
-    };
-
-    let display = table
-        .entry("display".to_string())
-        .or_insert_with(|| toml::Value::Table(toml::map::Map::new()))
-        .as_table_mut()
-        .unwrap();
-
-    display.insert(
-        "image_cache_size".to_string(),
-        toml::Value::Integer(i64::try_from(ui.image_cache_size).unwrap_or(i64::MAX)),
-    );
-    display.insert(
-        "use_nerd_fonts".to_string(),
-        toml::Value::Boolean(ui.use_nerd_fonts),
-    );
-    display.insert(
-        "indicator_style".to_string(),
-        toml::Value::String(ui.indicator_style.clone()),
-    );
-    display.insert(
-        "visualizer_glyph".to_string(),
-        toml::Value::String(validated_visualizer_glyph(Some(&ui.visualizer_glyph))),
-    );
-    if let Some(protocol) = &ui.image_protocol {
-        display.insert(
-            "image_protocol".to_string(),
-            toml::Value::String(protocol.clone()),
-        );
-    } else {
-        display.remove("image_protocol");
-        display.remove("card_image_protocol");
-    }
-
-    if let Ok(text) = toml::to_string(&doc) {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let tmp = path.with_extension("toml.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(tmp, path);
-        }
+/// The `mbv-config` view of a [`UiConfig`]. The visualizer glyph is
+/// normalised here, where the read path normalises it too, so the file never
+/// holds a glyph the UI could not draw.
+fn ui_display(ui: &UiConfig) -> mbv_config::UiDisplay {
+    mbv_config::UiDisplay {
+        image_cache_size: ui.image_cache_size,
+        use_nerd_fonts: ui.use_nerd_fonts,
+        indicator_style: ui.indicator_style.clone(),
+        visualizer_glyph: validated_visualizer_glyph(Some(&ui.visualizer_glyph)),
+        image_protocol: ui.image_protocol.clone(),
     }
 }
 
@@ -162,7 +129,21 @@ fn validated_visualizer_glyph(value: Option<&str>) -> String {
 
 #[cfg(test)]
 mod ui_config_tests {
-    use super::{DEFAULT_VISUALIZER_GLYPH, parse_ui_config, validated_visualizer_glyph};
+    use super::{
+        DEFAULT_VISUALIZER_GLYPH, UiConfig, parse_ui_config, ui_display, validated_visualizer_glyph,
+    };
+
+    /// Owns the save path's glyph contract: the visualizer glyph a Client
+    /// writes through `mbv-config` is normalised the same way a read
+    /// normalises it, so the file never holds a glyph the UI cannot draw.
+    #[test]
+    fn a_saved_ui_display_normalises_the_visualizer_glyph() {
+        let ui = UiConfig {
+            visualizer_glyph: "界".into(),
+            ..UiConfig::default()
+        };
+        assert_eq!(ui_display(&ui).visualizer_glyph, DEFAULT_VISUALIZER_GLYPH);
+    }
 
     #[test]
     fn visualizer_glyph_round_trips_and_invalid_values_fall_back() {

@@ -8,10 +8,9 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
-use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsPane, SettingsState,
-    SettingsUiState,
-};
+use crate::window::settings::service_setup::{audiobookshelf_draft, emby_draft};
+
+use super::{SettingsForm, SettingsPane, SettingsState, SettingsUiState};
 
 impl SettingsState {
     /// Fold one arriving frame's Settings section into the interaction state
@@ -106,22 +105,18 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         ) {
             next.text_field = None;
         }
+        next.focus_request = None;
         next.emby_setup = None;
         next.audiobookshelf_setup = None;
         return next;
     };
     if next.emby_setup.is_none() {
-        next.emby_setup = Some(EmbySetupDraft {
-            server_url: emby_setup.committed_server_url.clone(),
-            username: String::new(),
-            password: String::new(),
-        });
+        next.emby_setup = Some(emby_draft(&emby_setup.committed_server_url));
     }
     if next.audiobookshelf_setup.is_none() {
-        next.audiobookshelf_setup = Some(AudiobookshelfSetupDraft {
-            server_url: audiobookshelf_setup.committed_server_url.clone(),
-            api_key: String::new(),
-        });
+        next.audiobookshelf_setup = Some(audiobookshelf_draft(
+            &audiobookshelf_setup.committed_server_url,
+        ));
     }
     next
 }

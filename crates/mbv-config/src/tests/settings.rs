@@ -2,8 +2,8 @@
 use crate::tests::SYS_ENV_LOCK;
 #[cfg(test)]
 use crate::{
-    Config, EmbySetup, PanelAccentColor, PanelConfig, PanelSide, config_path, load_config,
-    parse_config, save_config_settings,
+    Config, EmbySetup, PanelAccentColor, PanelConfig, PanelSide, UiDisplay, config_path,
+    load_config, parse_config, save_config_settings,
 };
 #[cfg(test)]
 use std::num::NonZeroU16;
@@ -533,4 +533,220 @@ fn a_settings_save_racing_a_snapcast_update_keeps_both_changes() {
     let setup = saved.snapcast_setup.expect("the saved table survives");
     assert!(setup.play_here, "the flip lands: {setup:?}");
     assert!(saved.stay_alive, "the settings write lands");
+}
+
+/// The `[display]` keys a UI holds in its own state, as a display save writes
+/// them.
+#[cfg(test)]
+const UI_DISPLAY_TOML: &str = "[display]\n\
+image_cache_size = 120\n\
+use_nerd_fonts = true\n\
+indicator_style = \"bar\"\n\
+visualizer_glyph = \"x\"\n\
+image_protocol = \"jxl\"\n";
+
+#[cfg(test)]
+fn ui_display() -> UiDisplay {
+    UiDisplay {
+        image_cache_size: 120,
+        use_nerd_fonts: true,
+        indicator_style: "bar".into(),
+        visualizer_glyph: "x".into(),
+        image_protocol: Some("jxl".into()),
+    }
+}
+
+#[cfg(test)]
+fn expected_ui_display() -> toml::Value {
+    toml::from_str(UI_DISPLAY_TOML).unwrap()
+}
+
+/// Contract: a display save keeps a concurrent `[snapcast]` write (PR 1091
+/// review, 2026-12-03). The display save is a whole-doc read-modify-write, so
+/// without the shared `config.toml.lock` a save that read the file before a
+/// play-here flip committed and wrote after it put the stale `[snapcast]`
+/// table back and reverted the flip.
+#[test]
+fn a_display_save_racing_a_snapcast_update_keeps_both_changes() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let flip = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            crate::update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    let save = {
+        let path = path.clone();
+        std::thread::spawn(move || crate::save_display_settings_at(&ui_display(), &path).unwrap())
+    };
+    flip.join().unwrap();
+    save.join().unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let saved = crate::parse_config(&text).unwrap();
+    let setup = saved.snapcast_setup.expect("the saved table survives");
+    assert!(setup.play_here, "the flip lands: {setup:?}");
+    let doc: toml::Value = toml::from_str(&text).unwrap();
+    assert_eq!(
+        doc.get("display"),
+        expected_ui_display().get("display"),
+        "the display write lands"
+    );
+}
+
+/// Contract: a settings save does not write the `[display]` keys a UI owns
+/// (PR 1091 review, 2026-12-03), as it writes neither `[keys]` nor
+/// `[snapcast]`. The display save is their only writer, so a settings save
+/// from a Client whose cached UI state is stale never reverts a display change
+/// another window made.
+#[test]
+fn a_settings_save_leaves_the_display_keys_the_ui_owns_untouched() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(&path, UI_DISPLAY_TOML).unwrap();
+
+    crate::save_config_settings_at(&Config::default(), &path).unwrap();
+
+    let doc: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let display = doc
+        .get("display")
+        .and_then(toml::Value::as_table)
+        .expect("[display] survives the settings save");
+    assert_eq!(
+        display
+            .get("image_cache_size")
+            .and_then(toml::Value::as_integer),
+        Some(120)
+    );
+    assert_eq!(
+        display.get("use_nerd_fonts").and_then(toml::Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        display.get("indicator_style").and_then(toml::Value::as_str),
+        Some("bar")
+    );
+    assert_eq!(
+        display
+            .get("visualizer_glyph")
+            .and_then(toml::Value::as_str),
+        Some("x")
+    );
+    assert_eq!(
+        display.get("image_protocol").and_then(toml::Value::as_str),
+        Some("jxl")
+    );
+}
+
+/// Contract: a display save owns exactly the `[display]` keys a UI holds (PR
+/// 1091 review, 2026-12-03): it writes them, takes out both `image_protocol`
+/// and the retired `card_image_protocol` when the protocol is `None`, and
+/// leaves every other section as it found it.
+#[test]
+fn a_display_save_writes_only_the_keys_the_ui_owns() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[display]\nimage_protocol = \"jxl\"\ncard_image_protocol = \"jxl\"\n\n\
+[snapcast]\nhost = \"snap.example\"\n",
+    )
+    .unwrap();
+    let display = UiDisplay {
+        image_protocol: None,
+        ..ui_display()
+    };
+
+    crate::save_display_settings_at(&display, &path).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let doc: toml::Value = toml::from_str(&text).unwrap();
+    let written = doc
+        .get("display")
+        .and_then(toml::Value::as_table)
+        .expect("[display] is written");
+    assert!(
+        !written.contains_key("image_protocol") && !written.contains_key("card_image_protocol"),
+        "no protocol means neither protocol key survives:\n{text}"
+    );
+    assert_eq!(
+        written.get("indicator_style").and_then(toml::Value::as_str),
+        Some("bar")
+    );
+    assert!(
+        doc.get("snapcast").is_some(),
+        "the rest of the file is kept:\n{text}"
+    );
+}
+
+/// Contract: a `[display]` value that is not a table is reported as an error
+/// rather than panicking (PR 1091 review, 2026-12-03): the save's caller logs
+/// the failure, so a hand-edited config cannot crash the Client.
+#[test]
+fn a_display_save_reports_a_display_that_is_not_a_table() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(&path, "display = 3\n").unwrap();
+
+    let error = crate::save_display_settings_at(&ui_display(), &path).unwrap_err();
+
+    assert!(
+        error.to_string().contains("display is not a table"),
+        "{error}"
+    );
+}
+
+/// Contract: a clear path that runs while another whole-doc writer commits
+/// does not revert that write (PR 1091 review, 2026-12-03). The Emby clear
+/// takes the shared `config.toml.lock` before it reads, so a play-here flip
+/// racing it lands whatever the interleaving: a clear that read the file
+/// before the flip committed and renamed after it put the stale `[snapcast]`
+/// table back.
+#[test]
+fn an_emby_clear_racing_a_snapcast_update_keeps_both_changes() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[server]\nurl = \"https://emby.example\"\nuser_id = \"viewer\"\n\n\
+[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let flip = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            crate::update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    let clear = {
+        let path = path.clone();
+        std::thread::spawn(move || crate::clear_emby_setup_at(&path).unwrap())
+    };
+    flip.join().unwrap();
+    clear.join().unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let saved = crate::parse_config(&text).unwrap();
+    let setup = saved.snapcast_setup.expect("the saved table survives");
+    assert!(setup.play_here, "the flip lands: {setup:?}");
+    let doc: toml::Value = toml::from_str(&text).unwrap();
+    assert!(doc.get("server").is_none(), "the clear lands:\n{text}");
 }

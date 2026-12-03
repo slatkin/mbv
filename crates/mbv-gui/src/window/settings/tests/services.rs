@@ -1,15 +1,24 @@
 //! The Services section's window-content state (the Sources pane's visible
 //! fields, `add-snapcast-service`): the draft edits the always-visible Emby
-//! form keeps, and the revert and clear that answer the form's Cancel and
-//! Clear. The contracts of the card's own buttons live beside the card; this
-//! module owns the store's draft state.
+//! form keeps, the revert and clear that answer the form's Cancel and Clear,
+//! and the footer's one act — the command Enter on a footer entry sends is the
+//! command its press sends, and an unavailable button sends nothing. The
+//! contracts of the card's own paint live beside the card; this module owns
+//! the store.
 
-use dioxus_native::prelude::ReadableExt;
+use dioxus_native::prelude::{ReadableExt, WritableExt};
 
+use crate::bridge::frame::settings::services::{
+    GuiServiceEntry, GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast,
+    GuiSettingsSnapcastSetup,
+};
+use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, GuiSetupService};
-use crate::window::settings::state::SettingsState;
+use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::service_setup::{FooterAction, SetupCard};
+use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
 
-use super::{Facts, run, settings_commands};
+use super::{Facts, frame, press, run, settings_commands};
 
 /// Contract (the Sources pane's Clear action): Clear empties the Emby draft's
 /// every field — the state a removal leaves the committed setup in — so the
@@ -70,5 +79,114 @@ fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
             service: GuiSetupService::Emby,
         }],
         "the core's form reverts with the draft"
+    );
+}
+
+/// The Services content over one Snapcast card, configured or not: the Emby
+/// card carries a setup well and a footer, so the content lists both.
+fn services_content(host: Option<&str>) -> GuiSettingsContent {
+    GuiSettingsContent::Services {
+        services: vec![GuiSettingsService {
+            entry: GuiServiceEntry::Emby,
+            name: "Emby".to_owned(),
+            state: "Not configured".to_owned(),
+            context: String::new(),
+            actions: Vec::new(),
+        }],
+        emby_setup: GuiSettingsSetup::default(),
+        audiobookshelf_setup: GuiSettingsSetup::default(),
+        snapcast: Box::new(GuiSettingsSnapcast {
+            state: host.map_or_else(|| "Not configured".to_owned(), |_| "Ready".to_owned()),
+            host: host.map(str::to_owned),
+            port: host.map(|_| 1780),
+            play_here: false,
+            snapclient_host: None,
+            snapclient_port: None,
+            setup: GuiSettingsSnapcastSetup {
+                host: host.map_or_else(String::new, str::to_owned),
+                port: host.map_or_else(String::new, |_| "1780".to_owned()),
+                ..GuiSettingsSnapcastSetup::default()
+            },
+        }),
+    }
+}
+
+/// The Services frame over `content`.
+fn services_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::Services,
+        &[GuiSettingsSection::Services],
+        content,
+    )
+}
+
+/// Put the keyboard on the content entry `id`, as a movement key would.
+fn cursor_on(state: &SettingsState, content: &GuiSettingsContent, id: &str) {
+    let entries = settings_entries(content, &[]);
+    let index = entries
+        .iter()
+        .position(|entry| entry_id_string(entry) == id)
+        .expect("the entry is in the content");
+    let mut ui = state.ui;
+    ui.with_mut(|ui| {
+        ui.pane = SettingsPane::Content;
+        ui.content_cursor = index;
+    });
+}
+
+/// Contract (the Services footer's one act, PR 1091 review): Enter on a footer
+/// button sends exactly the command the button's press sends.
+#[test]
+fn enter_on_a_footer_button_sends_what_its_press_sends() {
+    let test_id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
+    let press_id = test_id.clone();
+    let (_, pressed) = run(move |state: &SettingsState, _facts: &Facts| {
+        let content = services_content(Some("music.local"));
+        let entries = settings_entries(&content, &[]);
+        state.press_settings_entry(&entries, &press_id, &content);
+    });
+    let (facts, entered) = run(move |state: &SettingsState, facts: &Facts| {
+        let content = services_content(Some("music.local"));
+        let carried = services_frame(content.clone());
+        cursor_on(state, &content, &test_id);
+        press(state, facts, "enter", "Enter", &carried);
+    });
+
+    assert_eq!(facts, vec!["enter=Handled".to_owned()]);
+    let pressed_commands = settings_commands(&pressed);
+    let entered_commands = settings_commands(&entered);
+    assert_eq!(
+        entered_commands, pressed_commands,
+        "the keyboard sends what the press sends"
+    );
+    assert_eq!(
+        pressed_commands,
+        [GuiSettingsCommand::SnapcastTest {
+            host: "music.local".to_owned(),
+            port: "1780".to_owned(),
+        }],
+        "the press sends the card's own command"
+    );
+}
+
+/// Contract (the Services footer's disabled state, PR 1091 review): a button
+/// the card paints unavailable refuses activation, so Enter sends nothing —
+/// and a press on it sends nothing either.
+#[test]
+fn a_disabled_footer_button_refuses_activation() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let content = services_content(None);
+        let carried = services_frame(content.clone());
+        let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
+        cursor_on(state, &content, &id);
+        press(state, facts, "enter", "Enter", &carried);
+        let entries = settings_entries(&content, &[]);
+        state.press_settings_entry(&entries, &id, &content);
+    });
+
+    assert_eq!(facts, vec!["enter=Handled".to_owned()]);
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "no saved setup leaves Test unavailable, so neither path sends"
     );
 }

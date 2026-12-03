@@ -1590,9 +1590,15 @@ and Queue-filter steps, and the Library steps do not run
 1. An active capture takes every key: Esc cancels it, and any other key
    sends `keysCapture` with the capture's target and the raw `DomKey`. A
    sent capture keeps swallowing keys until the next frame answers it.
-2. A focused text field takes the key: Esc cancels the form, Enter submits
+2. A text field that holds the keyboard takes the key: Esc cancels the form
+   and gives the keyboard back, Enter submits
    it, and every other key is the field's typing — the `text` answer lets
-   the browser's own default run, so Tab walks the form's fields.
+   the browser's own default run, so Tab walks the form's fields. A field
+   holds the keyboard only once the user puts it there: a click into a
+   form's well, or Enter on that field's content entry, which arms the hold
+   and asks the one field for the DOM focus. The Services setup wells paint
+   at all times, so they arm nothing on mount and entering the section
+   leaves every key below to the screen.
 3. The screen keys run: Up, Down, Page Up, Page Down, Home, and End move
    the cursor in the focused pane; Tab and Shift+Tab switch between the
    sidebar and the content; Enter opens the sidebar entry or activates

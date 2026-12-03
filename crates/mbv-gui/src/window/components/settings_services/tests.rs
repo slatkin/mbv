@@ -17,7 +17,11 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::snapcast::snapcast_card;
+use crate::bridge::frame::settings::services::{GuiSettingsService, GuiSettingsSetup};
 use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSettingsSnapcastSetup};
+use crate::bridge::frame::settings::{
+    GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
+};
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSettingsCommand;
 use crate::window::channel::CoreLink;
@@ -25,6 +29,7 @@ use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
     SettingsWellField, SettingsWellValue,
 };
+use crate::window::sections::SectionRef;
 use crate::window::settings::state::SettingsState;
 
 /// The built card and the store it reads, as the root hands them over.
@@ -48,7 +53,8 @@ fn card_root(props: CardProps) -> Element {
         built,
     } = props;
     let state = use_hook(|| SettingsState::new(CoreLink::new(sender)));
-    let data = snapcast_card(&state, &snapcast);
+    let frame = SectionRef::new(services_frame(snapcast));
+    let data = snapcast_card(&state, &frame, None);
     built.borrow_mut().replace((data, state));
     rsx! {}
 }
@@ -103,6 +109,24 @@ impl Fixture {
                 _ => None,
             })
             .collect()
+    }
+}
+
+/// A Services frame whose Snapcast card is the one the test builds: the card
+/// reads its facts off the shown frame, as the pane hands it over.
+fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
+    GuiSettingsFrame {
+        section: GuiSettingsSection::Services,
+        sections: vec![GuiSettingsSectionSlot {
+            section: GuiSettingsSection::Services,
+            enabled: true,
+        }],
+        content: GuiSettingsContent::Services {
+            services: Vec::<GuiSettingsService>::new(),
+            emby_setup: GuiSettingsSetup::default(),
+            audiobookshelf_setup: GuiSettingsSetup::default(),
+            snapcast: Box::new(snapcast),
+        },
     }
 }
 

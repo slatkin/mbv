@@ -6,13 +6,17 @@
 //! design's: an active capture takes every key (Esc cancels, any other key
 //! is the candidate), the feed form's open kind menu takes its own keys (Up
 //! and Down walk the two kinds, Enter sets the draft's, Esc closes it), a
-//! focused text field takes the key (Esc cancels, Enter submits, the rest
-//! types), an open pick menu takes its own keys (Up and Down walk it, Enter
-//! sets the value, Esc closes it), then the screen keys run — the movements
-//! in the focused pane, Tab and Shift+Tab between the panes, Enter opens or
+//! text field that holds the keyboard takes the key (Esc cancels and gives
+//! the keyboard back, Enter submits, the rest types), an open pick menu takes
+//! its own keys (Up and Down walk it, Enter sets the value, Esc closes it),
+//! then the screen keys run — the movements in the focused pane, Tab and
+//! Shift+Tab between the panes, Enter opens or
 //! activates, Space activates a toggle or a choice mark, and Esc walks the
 //! ladder — and every other key goes to the core, so the playback chords
-//! keep working behind the screen.
+//! keep working behind the screen. A field holds the keyboard only once the
+//! user puts it there — a click into the form, or Enter on the content
+//! cursor's field entry, which asks for that one field and nothing else — so
+//! entering the Services section swallows no screen key.
 
 use dioxus_native::prelude::*;
 
@@ -88,11 +92,14 @@ fn capture_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> boo
     true
 }
 
-/// (4) A focused text field takes the key: Esc cancels the form, Enter
+/// (4) A text field that holds the keyboard takes the key: Esc cancels the
+/// form and gives the keyboard back, Enter
 /// submits it, and every other key types into the field — the `text`
 /// answer lets the input's own default run and sends nothing to the core.
 /// Tab's default walks the form's fields and buttons. `None` while no text
-/// field holds focus.
+/// field holds the keyboard — a setup well is always visible but holds
+/// nothing until a click into it, or Enter on its field's content entry,
+/// arms the hold.
 fn text_field_key(
     key: &DomKey,
     ui: &SettingsUiState,
@@ -207,7 +214,7 @@ fn activation_key(
             return Some(KeyOutcome::Handled);
         }
         if let Some(entry) = focused_settings_entry(&settings.content, ui) {
-            state.activate_settings_entry(&entry);
+            state.activate_settings_entry(&entry, &settings.content);
         }
         return Some(KeyOutcome::Handled);
     }
@@ -219,14 +226,14 @@ fn activation_key(
         && let Some(entry @ SettingsEntry::Stepper { .. }) =
             focused_settings_entry(&settings.content, ui)
     {
-        state.activate_settings_entry_shifted(&entry, true);
+        state.activate_settings_entry_shifted(&entry, &settings.content, true);
         return Some(KeyOutcome::Handled);
     }
     if key.key == " "
         && bare(key)
         && let Some(entry) = space_entry(ui, settings)
     {
-        state.activate_settings_entry(&entry);
+        state.activate_settings_entry(&entry, &settings.content);
         return Some(KeyOutcome::Handled);
     }
     None

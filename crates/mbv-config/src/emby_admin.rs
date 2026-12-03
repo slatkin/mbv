@@ -3,8 +3,8 @@
 
 use super::{
     ConfigError, EmbySetup, ServiceKind, clear_service_secret_result, config_path, load_config,
-    load_service_secret, save_service_secret, save_service_secret_at, service_secret_path,
-    token_cache_path,
+    load_service_secret, save::read_config_doc_if_present, save_service_secret,
+    save_service_secret_at, service_secret_path, token_cache_path,
 };
 
 /// ── Legacy Emby token migration ──────────────────────────────────────
@@ -152,25 +152,18 @@ pub fn save_emby_setup(setup: &EmbySetup) -> Result<(), ConfigError> {
     save_emby_setup_at(setup, &config_path())
 }
 
-fn clear_emby_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(ConfigError::admin(format!(
-                "read {}: {error}",
-                path.display()
-            )));
-        }
-    };
-    // The whole read-modify-write holds the shared config lock, as every
-    // whole-doc writer does (`snapcast_setup`'s module doc), so a concurrent
-    // `[snapcast]` save commits before this removal reads or after it writes
-    // — never in between, where this rename would put the stale table back
-    // over it (PR 1091 review, 2026-12-03).
+pub(super) fn clear_emby_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    // The lock is taken before the read and held across the write, so this
+    // whole read-modify-write is one critical section, as every whole-doc
+    // writer's is (`snapcast_setup`'s module doc): a concurrent `[snapcast]`
+    // save commits before this removal reads or after it writes — never in
+    // between, where this rename would put the document read here back over
+    // that save (PR 1091 review, 2026-12-03).
     let _guard = crate::snapcast_setup::lock_config_at(path)?;
-    let mut doc: toml::Value = toml::from_str(&text)
-        .map_err(|error| ConfigError::admin(format!("parse {}: {error}", path.display())))?;
+    let Some(mut doc) = read_config_doc_if_present(path)? else {
+        // Nothing to remove: a missing file stays a no-op.
+        return Ok(());
+    };
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::admin(format!("update {}: root is not a table", path.display()))
     })?;

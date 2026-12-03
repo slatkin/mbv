@@ -102,13 +102,15 @@ pub use credentials::{
     save_service_secret, service_secret_path,
 };
 mod emby_admin;
+#[cfg(test)]
+pub(crate) use emby_admin::{
+    clear_emby_setup_at, persist_emby_setup_and_secret_at, save_emby_setup_at,
+};
 #[doc(inline)]
 pub use emby_admin::{
     migrate_legacy_emby_token, persist_emby_setup_and_secret, remove_emby_setup_and_secret,
     save_emby_setup,
 };
-#[cfg(test)]
-pub(crate) use emby_admin::{persist_emby_setup_and_secret_at, save_emby_setup_at};
 mod panel;
 #[doc(inline)]
 pub use panel::{
@@ -121,9 +123,11 @@ pub use parse::{load_config, parse_config, parse_feeds};
 mod save;
 pub(crate) use save::write_config_text_at;
 #[doc(inline)]
-pub use save::{ConfigSection, save_config_section, save_config_settings};
+pub use save::{
+    ConfigSection, UiDisplay, save_config_section, save_config_settings, save_display_settings,
+};
 #[cfg(test)]
-pub(crate) use save::{save_config_section_at, save_config_settings_at};
+pub(crate) use save::{save_config_section_at, save_config_settings_at, save_display_settings_at};
 mod audiobookshelf_lifecycle;
 #[cfg(test)]
 pub(crate) use audiobookshelf_lifecycle::{

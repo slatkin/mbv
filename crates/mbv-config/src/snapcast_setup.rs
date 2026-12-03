@@ -5,8 +5,8 @@
 // Two processes write the table — the GUI Client (preferences save) and the
 // Owner daemon (play-here toggle) — so every read-modify-write here runs
 // under an advisory `flock` on a lock file beside the config. Every other
-// whole-doc `config.toml` writer takes the same lock — the settings and
-// section saves (`save`), and the Emby and Audiobookshelf setup saves,
+// whole-doc `config.toml` writer takes the same lock — the settings, section,
+// and display saves (`save`), and the Emby and Audiobookshelf setup saves,
 // removals, and owner-state clear (`emby_admin`, `emby_lifecycle`,
 // `audiobookshelf_lifecycle`) — so a whole-doc save never puts a
 // `[snapcast]` table it read before one of these writes back over it (PR
