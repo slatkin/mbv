@@ -26,7 +26,7 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
@@ -153,9 +153,16 @@ pub(crate) fn SnapcastView(
     // rests on any of its rows.
     let marked = controls.marked.read().clone();
     let selected = state.selected.clone();
-    let built: Vec<ListRow<GuiRowKey, SnapcastCells>> =
-        snapcast_rows(&frame, &controls, selected.as_ref());
-    let cached = ListRows::new(built, heights, None);
+    // The rows are a function of the frame's revision, the pick, and the
+    // marks, so a scroll — which re-renders this view through the list map —
+    // paints the rows that revision already built, and the drag has row boxes
+    // to resolve its drop against.
+    let cached = use_list_rows(
+        (SectionRef::clone(&frame), selected.clone(), marked.clone()),
+        heights,
+        Some(&sink),
+        || snapcast_rows(&frame, &controls, selected.as_ref()),
+    );
     let rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]> = Arc::clone(&cached.rows);
     let source = SnapcastSource::new(
         id.clone(),
@@ -202,8 +209,7 @@ pub(crate) fn SnapcastView(
         .cloned()
         .map(|open| stream_menu(&frame, &controls, picker, &open));
     let row_card = row_menu_open
-        .peek()
-        .clone()
+        .cloned()
         .and_then(|open| row_menu(&frame, &controls, &open));
     // A press inside the section but outside the two cards closes them, as the
     // window root's press closes them anywhere else (`close_open_cards`). A
