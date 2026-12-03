@@ -192,6 +192,11 @@ pub(in crate::app) struct SnapcastRuntime {
     pub(in crate::app) event_rx: mpsc::Receiver<(u64, mbv_snapcast::SnapcastEvent)>,
     pub(in crate::app) snap_state: Option<SnapState>,
     pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
+    /// This machine's Snapclient identity (`mbv-` and the host name), read
+    /// once at construction: the id the local Owner's Snapclient registers
+    /// under, which the Snapcast projection marks its row with. The
+    /// supervisor's spawn reads [`mbv_snapcast::host_id`] fresh instead.
+    pub(in crate::app) this_machine_id: String,
     /// The request-id counter every outbound request takes its id from. It
     /// never resets: the worker's handshake ids are its own and never cross
     /// the pending map, so a monotonic counter keeps every in-flight id
@@ -223,6 +228,7 @@ impl SnapcastRuntime {
             event_rx,
             snap_state: None,
             pending: std::collections::HashMap::new(),
+            this_machine_id: mbv_snapcast::host_id(),
             rpc: RpcRequests::new(),
             sliders: Coalesced::new(),
         }
@@ -318,6 +324,7 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("event_rx", &self.event_rx)
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
+            .field("this_machine_id", &self.this_machine_id)
             .field("worker_generation", &self.worker_generation)
             .field("worker_tag", &self.worker_tag)
             .field("rpc", &self.rpc)

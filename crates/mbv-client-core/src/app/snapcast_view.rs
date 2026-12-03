@@ -78,10 +78,12 @@ impl App {
 
     /// This machine's Snapclient identity (`mbv-` and the host name): the id
     /// the local Owner's Snapclient registers under, so the Snapcast screen
-    /// marks its row and knows when that Snapclient is not connected.
+    /// marks its row and knows when that Snapclient is not connected. The
+    /// runtime read it once at construction; the projection reads the cached
+    /// copy, so a section batch costs no `/proc` read.
     #[must_use]
     pub fn snapcast_this_machine_id(&self) -> String {
-        mbv_snapcast::host_id()
+        self.snapcast_runtime.this_machine_id.clone()
     }
 
     /// The owned Snapcast snapshot for projection (design D3). Before the
