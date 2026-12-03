@@ -83,7 +83,8 @@ fn frame(state: ServiceState) -> GuiSnapcastFrame {
     GuiSnapcastFrame {
         state,
         state_label: if ready { "Ready" } else { "Not configured" },
-        host: Some("snapserver.local".to_owned()),
+        // Only a saved setup carries the address, as the core builds it.
+        host: ready.then(|| "snapserver.local".to_owned()),
         groups: ready.then(group).into_iter().collect(),
         streams: if ready { streams() } else { Vec::new() },
         play_here: false,
@@ -260,6 +261,8 @@ fn answer(effect: &Effect) -> Option<KeyOutcome> {
 #[case::group_mute(Some(GROUP), ServiceState::Ready, "m", Effect::Command(GuiSnapcastCommand::ToggleGroupMute { group_id: "downstairs".to_owned() }))]
 #[case::client_mute(Some(CLIENT), ServiceState::Ready, "m", Effect::Command(GuiSnapcastCommand::ToggleClientMute { id: "kitchen".to_owned() }))]
 #[case::group_stream_pick(Some(GROUP), ServiceState::Ready, "s", Effect::Picker("downstairs"))]
+#[case::play_here_toggle(Some(GROUP), ServiceState::Ready, "p", Effect::Command(GuiSnapcastCommand::PlayHere { on: true }))]
+#[case::play_here_toggle_needs_a_saved_setup(None, ServiceState::NotConfigured, "p", Effect::Core)]
 #[case::down_moves_the_pick(Some(GROUP), ServiceState::Ready, "ArrowDown", Effect::Pick(CLIENT))]
 #[case::up_from_no_pick_takes_the_last_row(
     None,
@@ -310,6 +313,32 @@ fn s_opens_the_stream_pick_on_the_groups_stream() {
 
     assert_eq!(fixture.routed.facts.picker.as_deref(), Some("downstairs"));
     assert_eq!(fixture.routed.facts.picker_selected, Some(1));
+}
+
+/// Contract (add-snapcast-service, key parity): `s` over a lone Snapclient's
+/// row opens the stream pick of the group that row belongs to — the group
+/// paints no head of its own, and its row carries its stream choice.
+#[test]
+fn s_opens_the_stream_pick_on_the_lone_clients_group() {
+    let mut screen = frame(ServiceState::Ready);
+    screen.groups[0].clients.remove(1);
+
+    let fixture = fixture_on(screen, Some(CLIENT), "s", None);
+
+    assert_eq!(fixture.routed.facts.picker.as_deref(), Some("downstairs"));
+    assert_eq!(fixture.routed.facts.picker_selected, Some(0));
+}
+
+/// Contract (add-snapcast-service, key parity): `p` over a frame without a
+/// saved setup sends nothing — the preference it flips does not exist.
+#[test]
+fn play_here_toggle_without_a_saved_setup_sends_nothing() {
+    let screen = frame(ServiceState::NotConfigured);
+
+    let mut fixture = fixture_on(screen, None, "p", None);
+
+    assert_eq!(fixture.routed.answer, None);
+    assert_eq!(fixture.commands(), Vec::new());
 }
 
 /// Contract (spec `gui-snapcast-screen` *A group's mute and stream are changed

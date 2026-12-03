@@ -138,6 +138,12 @@ impl GuiSnapcastFrame {
         self.groups.iter().find(|group| &group.key == key)
     }
 
+    /// The group whose Snapserver id is `id`.
+    #[must_use]
+    pub fn group_by_id(&self, id: &str) -> Option<&GuiSnapcastGroupFrame> {
+        self.groups.iter().find(|group| group.id == id)
+    }
+
     /// The Snapclient row `key` names, and the group it sits in.
     #[must_use]
     pub fn client(

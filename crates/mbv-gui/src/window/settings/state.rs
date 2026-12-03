@@ -493,11 +493,11 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
-    /// Run one Snapcast control (spec `gui-settings-screen`): Set up and Replace
-    /// open the setup form over the saved setup, the play-here toggle flips the
-    /// stored preference, and Remove raises the confirmation. Each command is
-    /// saved and sent by the core at once. Set up opens the form on the default
-    /// control port, so the field carries the value a bare submit would use.
+    /// Run one Snapcast control (spec `gui-settings-screen`): Set up and
+    /// Replace open the setup form over the saved setup, and Remove raises the
+    /// confirmation. Each command is saved and sent by the core at once. Set
+    /// up opens the form on the default control port, so the field carries the
+    /// value a bare submit would use.
     pub fn run_snapcast_action(&self, action: GuiSnapcastAction, snapcast: &GuiSettingsSnapcast) {
         let command = match action {
             GuiSnapcastAction::Setup | GuiSnapcastAction::Replace => {
@@ -510,9 +510,6 @@ impl SettingsState {
                 }
             }
             GuiSnapcastAction::Remove => GuiSettingsCommand::SnapcastRemove,
-            GuiSnapcastAction::PlayHere => GuiSettingsCommand::SnapcastPlayHere {
-                on: !snapcast.play_here,
-            },
         };
         self.link.settings(command);
     }

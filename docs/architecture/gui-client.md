@@ -1807,13 +1807,17 @@ The rows' keys are window-local and not rebindable
 Snapcast section shows, and only while the content pane holds the keyboard —
 the sidebar pane's movements walk the sidebar). One pick covers a group head
 only where it paints, its Snapclients, and the streams: Up and Down move the
-pick, `m` toggles the picked group's or Snapclient's mute, `s` moves the picked
-group to the next stream, `F2` starts an inline rename, Space marks or unmarks
-a Snapclient, and Enter opens the picked row's menu or runs the setup action
-while Snapcast is Not configured. Esc closes the open row menu or cancels the
-rename, and Tab stays the DOM's, so the volume and latency sliders are
-reachable as native range controls. Every one of those presses goes through the
-path the painted controls use, so a key and a pointer send one command.
+pick, `m` toggles the picked group's or Snapclient's mute, `s` opens the
+stream pick of the picked group — or of a lone Snapclient's group, which
+paints no head of its own — the same card the row's stream control opens,
+`p` flips the play-here preference, the command the header's
+Connect-to-Snapserver toggle and the top bar's shortcut send, `F2` starts an
+inline rename, Space marks or unmarks a Snapclient, and Enter opens the picked
+row's menu or runs the setup action while Snapcast is Not configured. Esc
+closes the open row menu or cancels the rename, and Tab stays the DOM's, so
+the volume and latency sliders are reachable as native range controls. Every
+one of those presses goes through the path the painted controls use, so a key
+and a pointer send one command.
 
 ## The Settings screen
 

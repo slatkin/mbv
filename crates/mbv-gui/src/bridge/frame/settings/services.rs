@@ -208,13 +208,13 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
 
 /// One Snapcast control the card's content cursor reaches. The setup form's
 /// Set up and Replace controls share one action: both open the form over the
-/// saved setup.
+/// saved setup. The play-here preference has no card action: the Snapcast
+/// section's header and its `p` key own it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSnapcastAction {
     Setup,
     Replace,
     Remove,
-    PlayHere,
 }
 
 impl GuiSnapcastAction {
@@ -225,7 +225,6 @@ impl GuiSnapcastAction {
             Self::Setup => "setup",
             Self::Replace => "replace",
             Self::Remove => "remove",
-            Self::PlayHere => "playHere",
         }
     }
 }

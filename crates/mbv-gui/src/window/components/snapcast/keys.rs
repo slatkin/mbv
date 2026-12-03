@@ -5,18 +5,19 @@
 //! rebindable — no keybind action carries them — and their open cards' keys
 //! run whatever pane the screen shows.
 //!
-//! One picked row covers the group rows, the Snapclient rows, the stream rows,
-//! the offline Snapclient rows, and the Offline section's header. Up and Down
-//! move the pick; `m` toggles the picked group's or Snapclient's mute; `s`
-//! opens the picked group's stream pick, the same card the row's stream control
-//! opens, so the key path shows each stream's status and radio mark; `F2`
-//! starts an inline rename; the mark key (Space, the row-local multi-select key
-//! the Library list's rows take) marks or unmarks a Snapclient; Enter opens the
-//! picked row's menu, opens or closes the Offline section over its header, or —
-//! while Snapcast is Not configured — runs the screen's setup action. Esc
-//! closes the stream pick or the row menu, or cancels the rename. Volume and
-//! latency have no key of their own: Tab reaches their sliders as a native
-//! range control, so `Tab` is left to the DOM.
+//! One picked row covers the group rows, the Snapclient rows, and the stream
+//! rows. Up and Down move the pick; `m` toggles the picked group's or
+//! Snapclient's mute; `s` opens the stream pick of the picked group — or of a
+//! lone Snapclient's group, which paints no head of its own — the same card
+//! the row's stream control opens, so the key path shows each stream's status
+//! and radio mark; `p` flips the play-here preference, the command the header's
+//! Connect-to-Snapserver toggle sends; `F2` starts an inline rename; the mark
+//! key (Space, the row-local multi-select key the Library list's rows take)
+//! marks or unmarks a Snapclient; Enter opens the picked row's menu or — while
+//! Snapcast is Not configured — runs the screen's setup action. Esc closes the
+//! stream pick or the row menu, or cancels the rename. Volume and latency have
+//! no key of their own: Tab reaches their sliders as a native range control,
+//! so `Tab` is left to the DOM.
 //!
 //! Every press here goes through the one press path the painted controls use
 //! ([`press_snapcast_row`]), so a key and a pointer send the same command, and
@@ -137,6 +138,7 @@ pub(crate) fn route_snapcast_key(
     let acted = match key.key.as_str() {
         "m" => mute_picked(controls, &row),
         "s" => stream_picked(frame, controls, &row),
+        "p" => play_here_toggle(frame, controls),
         "F2" => start_rename(frame, controls, &picked_key),
         // The row-local multi-select key the Library list's rows take.
         " " => mark_picked(controls, &row),
@@ -234,10 +236,16 @@ fn mute_picked(controls: &SnapcastControls, row: &Picked<'_>) -> bool {
 /// `s`: open the picked group's stream pick at the window's origin, with its
 /// cursor on the stream the group plays. The pick is the card the row's stream
 /// control opens, so the key path shows each stream's status and radio mark. A
-/// Snapclient row, a stream row, and the Offline header carry no stream, and a
-/// Snapserver that lists no stream has none to pick.
+/// lone Snapclient's row carries its group's stream choice — the group paints
+/// no head of its own — so the key resolves the row's group. A stream row
+/// carries no stream, and a Snapserver that lists no stream has none to pick.
 fn stream_picked(frame: &GuiSnapcastFrame, controls: &SnapcastControls, row: &Picked<'_>) -> bool {
-    let Picked::Group(group) = row else {
+    let group = match row {
+        Picked::Group(group) => Some(*group),
+        Picked::Client(client) => frame.group_by_id(&client.group_id),
+        Picked::Stream => None,
+    };
+    let Some(group) = group else {
         return false;
     };
     if frame.streams.is_empty() {
@@ -255,6 +263,19 @@ fn stream_picked(frame: &GuiSnapcastFrame, controls: &SnapcastControls, row: &Pi
         y: 0.0,
         selected,
     }));
+    true
+}
+
+/// `p`: flip the play-here preference, the command the header's
+/// Connect-to-Snapserver toggle and the top bar's shortcut send. Only a saved
+/// setup carries the preference to flip.
+fn play_here_toggle(frame: &GuiSnapcastFrame, controls: &SnapcastControls) -> bool {
+    if frame.host.is_none() {
+        return false;
+    }
+    controls.command.call(GuiSnapcastCommand::PlayHere {
+        on: !frame.play_here,
+    });
     true
 }
 
