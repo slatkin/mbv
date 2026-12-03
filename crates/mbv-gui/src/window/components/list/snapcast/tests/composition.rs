@@ -71,16 +71,19 @@ fn the_group_that_holds_the_pick_paints_the_picked_head() {
     ));
 }
 
-/// Contract (Snapcast fidelity pass, checklist 7.2): every connected speaker row
-/// paints its latency.
+/// Contract (Snapcast fidelity pass, checklist 7.2): every connected speaker
+/// row paints its latency, and a Snapclient that reports none paints a dash —
+/// the same shape the volume cell beside it paints — instead of the "+0 ms"
+/// the default would read.
 #[test]
 fn every_connected_speaker_row_paints_its_latency() {
     let mut fixture = frame();
+    fixture.groups[0].clients[0].latency_ms = None;
     fixture.groups[0].clients[1].latency_ms = Some(25);
     let doc = built(fixture);
     assert_eq!(
         marked_texts(&doc, "data-snapcast-latency"),
-        vec!["+0 ms", "+25 ms", "+0 ms"]
+        vec!["\u{2014}", "+25 ms", "+0 ms"]
     );
 }
 

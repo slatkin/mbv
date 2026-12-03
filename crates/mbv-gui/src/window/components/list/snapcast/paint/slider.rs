@@ -85,9 +85,13 @@ pub(super) fn volume_slider(
                 class: "absolute",
                 style: "left: 0; right: 0; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-library-control);",
             }
+            // The fill's right edge rides the thumb's centre, so a full
+            // slider's fill and thumb agree: the thumb clamps inside
+            // `track - THUMB_PX`, and the raw percent would run the fill
+            // past it.
             span {
                 class: "absolute",
-                style: "left: 0; width: {value}%; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-accent);",
+                style: "left: 0; width: {thumb}px; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-accent);",
             }
             span {
                 class: "absolute",

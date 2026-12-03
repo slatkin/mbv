@@ -278,7 +278,13 @@ fn client_row(
     let name_style = format!(
         "flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: {name_weight}; color: {name_tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
     );
-    let latency = client.latency_ms.unwrap_or_default();
+    // A Snapclient that reports no latency reads a dash, as the volume cell
+    // beside it does — `unwrap_or_default` would read "+0 ms", a latency the
+    // Snapserver never reported.
+    let latency = match client.latency_ms {
+        Some(ms) => format!("+{ms} ms"),
+        None => "—".to_owned(),
+    };
     let narrow = *controls.narrow.read();
     rsx! {
         div {
@@ -302,7 +308,7 @@ fn client_row(
                     class: "flex-none font-mono",
                     style: "font-size: 11px; color: var(--canvas-faint);",
                     "data-snapcast-latency": "{latency}",
-                    "+{latency} ms"
+                    "{latency}"
                 }
             }
             {mute_control(controls, &target, client.muted, MuteKind::Speaker)}
