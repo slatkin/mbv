@@ -50,8 +50,12 @@ pub(in crate::app) struct SnapcastSetupForm {
 /// always-visible forms): a Test's answer lands in them, while a Save attempt
 /// still armed leaves them to its own completion.
 pub(in crate::app) trait SetupTestReport {
-    /// Whether a Save attempt is still armed on the form: its validation runs
-    /// off the core thread and its completion owns the report fields.
+    /// Whether a Save attempt is still armed on the form: the submit sets the
+    /// busy flag and every completion — success and failure alike — clears
+    /// it, so the flag alone covers the whole armed window. The generation is
+    /// deliberately not consulted: a failed Save leaves it armed forever,
+    /// which used to make every later Test completion drop its report (PR
+    /// 1091 review finding 3, 2026-12-03).
     fn save_attempt_armed(&self) -> bool;
 
     /// The form's busy flag, success line, and error line, for the Test's
@@ -89,7 +93,7 @@ pub(in crate::app) fn apply_setup_test_report(
 
 impl SetupTestReport for EmbySetupForm {
     fn save_attempt_armed(&self) -> bool {
-        self.busy || self.generation.is_some()
+        self.busy
     }
 
     fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
@@ -99,7 +103,7 @@ impl SetupTestReport for EmbySetupForm {
 
 impl SetupTestReport for AudiobookshelfSetupForm {
     fn save_attempt_armed(&self) -> bool {
-        self.busy || self.generation.is_some()
+        self.busy
     }
 
     fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {
@@ -109,7 +113,7 @@ impl SetupTestReport for AudiobookshelfSetupForm {
 
 impl SetupTestReport for SnapcastSetupForm {
     fn save_attempt_armed(&self) -> bool {
-        self.busy || self.generation.is_some()
+        self.busy
     }
 
     fn test_report_fields(&mut self) -> (&mut bool, &mut String, &mut String) {

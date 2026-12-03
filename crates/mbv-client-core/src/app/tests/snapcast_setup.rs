@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
-    SnapcastSetupCompletion, SnapcastValidatedCandidate,
+    SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_snapcast::{SnapState, SnapcastEvent};
@@ -567,6 +567,43 @@ fn a_setup_test_writes_nothing_but_the_form() {
     let draft = app.snapcast_setup_draft().expect("the form stays");
     assert_eq!(draft.error, "");
     assert_eq!(draft.success, "Snapcast setup checks out");
+}
+
+/// Owns the PR 1091 review finding 3 contract (2026-12-03): a failed Save
+/// does not swallow later Test reports. The failure clears the form's busy
+/// flag while its generation stays armed, and the armed-window guard reads
+/// the busy flag alone — so a Test completion that lands after the failed
+/// Save is applied: the busy flag clears and the success line reports.
+#[test]
+fn failed_save_does_not_swallow_later_test_reports() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let generation = begin_form_setup(&mut app, "new.example");
+    app.apply_snapcast_setup_completion_without_network(failed(
+        generation,
+        ServiceState::NotConfigured,
+    ));
+    let form = app.setup.snapcast_setup_form.as_ref().unwrap();
+    assert!(!form.busy, "the failed Save cleared the busy flag");
+    assert!(
+        form.generation.is_some(),
+        "the failed Save left the generation armed"
+    );
+    assert_ne!(form.error, "", "the failure reported its error");
+
+    app.snapcast_setup_test = Box::new(|_host, _port| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(SnapcastSetupTestCompletion { result: Ok(()) })
+            .expect("the test holds the completion receiver");
+        rx
+    });
+    app.test_snapcast_setup("new.example", "1780");
+    app.drain_startup_workers();
+
+    let draft = app.snapcast_setup_draft().expect("the form stays");
+    assert!(!draft.busy, "the Test completion cleared the busy flag");
+    assert_eq!(draft.success, "Snapcast setup checks out");
+    assert_eq!(draft.error, "", "the success line replaced the error");
 }
 
 /// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a
