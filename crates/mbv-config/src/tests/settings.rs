@@ -443,3 +443,47 @@ fn a_settings_save_leaves_the_snapcast_table_untouched() {
     assert_eq!(setup.port, 1781);
     assert!(setup.play_here);
 }
+
+/// Contract: a settings save serializes against the `[snapcast]` update
+/// path on the shared `config.toml.lock` (add-snapcast-service review), so
+/// a play-here flip racing a settings save lands whatever the interleaving.
+/// Without the shared lock, a settings save that read the file before the
+/// flip committed and wrote after it put the stale `[snapcast]` table back
+/// and reverted the flip.
+#[test]
+fn a_settings_save_racing_a_snapcast_update_keeps_both_changes() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+    let cfg = Config {
+        stay_alive: true,
+        ..Default::default()
+    };
+
+    let flip = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            crate::update_snapcast_setup_at(&path, |committed| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            })
+            .unwrap();
+        })
+    };
+    let save = {
+        let path = path.clone();
+        std::thread::spawn(move || crate::save_config_settings_at(&cfg, &path).unwrap())
+    };
+    flip.join().unwrap();
+    save.join().unwrap();
+
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let setup = saved.snapcast_setup.expect("the saved table survives");
+    assert!(setup.play_here, "the flip lands: {setup:?}");
+    assert!(saved.stay_alive, "the settings write lands");
+}

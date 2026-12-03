@@ -4,10 +4,12 @@
 //
 // Two processes write the table — the GUI Client (preferences save) and the
 // Owner daemon (play-here toggle) — so every read-modify-write here runs
-// under an advisory `flock` on a lock file beside the config. The lock file
-// is a sidecar, not the config itself, because the config write is an
-// atomic rename that replaces the file's inode mid-save; a lock held on
-// that inode would not survive it.
+// under an advisory `flock` on a lock file beside the config. The settings
+// and section saves (`save`) take the same lock, so a whole-doc save never
+// puts a `[snapcast]` table it read before one of these writes back over
+// it. The lock file is a sidecar, not the config itself, because the
+// config write is an atomic rename that replaces the file's inode mid-save;
+// a lock held on that inode would not survive it.
 
 use super::{
     ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, save::read_config_doc,
@@ -21,12 +23,14 @@ fn lock_path(path: &std::path::Path) -> std::path::PathBuf {
     path.with_extension("toml.lock")
 }
 
-/// The advisory exclusive lock around one `[snapcast]` read-modify-write.
-/// Every caller in both processes goes through the `_at` functions here,
-/// so one lock file serializes them all with no caller changes; the lock
+/// The advisory exclusive lock around one whole-doc `config.toml`
+/// read-modify-write. Every writer shares this one lock file — the
+/// `[snapcast]` paths here and the settings and section saves in `save` —
+/// so a whole-doc save that read the file before a `[snapcast]` write
+/// commits waits instead of putting the stale table back; the lock
 /// releases when the guard drops. The lock file's directory is created, as
 /// the save itself would, so a first-ever save works.
-fn lock_config_at(path: &std::path::Path) -> Result<Flock<std::fs::File>, ConfigError> {
+pub(crate) fn lock_config_at(path: &std::path::Path) -> Result<Flock<std::fs::File>, ConfigError> {
     let lock_path = lock_path(path);
     if let Some(parent) = lock_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {

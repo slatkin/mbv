@@ -1,4 +1,5 @@
 use super::{Config, ConfigError, LibraryAggregation, config_path};
+use crate::snapcast_setup::lock_config_at;
 
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     match std::fs::read_to_string(path) {
@@ -15,6 +16,11 @@ pub(super) fn save_config_settings_at(
     cfg: &Config,
     path: &std::path::Path,
 ) -> Result<(), ConfigError> {
+    // The whole read-modify-write holds the shared config lock, so a
+    // concurrent snapcast save or removal commits before this save reads
+    // or after it writes — never in between, where the stale doc read here
+    // would put the old `[snapcast]` table back over it.
+    let _guard = lock_config_at(path)?;
     let mut doc = read_config_doc(path)?;
     let Some(table) = doc.as_table_mut() else {
         return Err(ConfigError::save(format!(
@@ -29,7 +35,8 @@ pub(super) fn save_config_settings_at(
     // its own save (`save_snapcast_setup`) and removal
     // (`remove_snapcast_setup`) paths, so a settings save from a Client whose
     // cached copy is stale never reverts a play-here flip the Tray or another
-    // window made, and never resurrects a removed setup.
+    // window made, and never resurrects a removed setup. The lock taken at
+    // the top serializes this save against those paths instead.
     write_session_section(table, cfg);
     write_library_section(table, cfg);
     write_display_section(table, cfg);
@@ -574,6 +581,10 @@ pub(super) fn save_config_section_at(
     path: &std::path::Path,
     section: ConfigSection,
 ) -> Result<(), ConfigError> {
+    // The same shared lock as the settings save: a section save is a
+    // whole-doc read-modify-write too, and its stale doc must not revert a
+    // concurrent snapcast save or removal.
+    let _guard = lock_config_at(path)?;
     let mut doc = read_config_doc(path)?;
     let Some(table) = doc.as_table_mut() else {
         return Err(ConfigError::save(format!(
