@@ -31,7 +31,6 @@ fn client_view(id: &str, name: &str, connected: bool) -> SnapClientView {
         volume_percent: None,
         muted: false,
         latency_ms: None,
-        last_seen_sec: None,
     }
 }
 

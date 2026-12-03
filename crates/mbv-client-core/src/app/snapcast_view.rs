@@ -10,9 +10,7 @@ use mbv_snapcast::{SnapGroup, Snapclient, StreamControlCommand, StreamProperties
 use crate::app::App;
 
 /// The whole Snapcast projection: the Service state, the groups with their
-/// Snapclients, the streams with their control properties and metadata, and
-/// the offline Snapclients as one flat list (an offline Snapclient is the
-/// only kind the server lets the user delete).
+/// Snapclients, and the streams with their control properties and metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnapcastView {
     /// The Snapcast Service state; the groups and streams are empty until
@@ -20,10 +18,6 @@ pub struct SnapcastView {
     pub state: ServiceState,
     pub groups: Vec<SnapGroupView>,
     pub streams: Vec<SnapStreamView>,
-    /// Every offline Snapclient across all groups, flattened for the
-    /// removal affordance. Each also appears inside its group's client
-    /// list; this list only saves the projection consumer the search.
-    pub offline_clients: Vec<SnapClientView>,
 }
 
 /// One group's projection.
@@ -54,9 +48,6 @@ pub struct SnapClientView {
     pub volume_percent: Option<i64>,
     pub muted: bool,
     pub latency_ms: Option<i64>,
-    /// When the server last saw this Snapclient, in whole seconds since the
-    /// Unix epoch: the Offline section's fact for a disconnected one.
-    pub last_seen_sec: Option<i64>,
 }
 
 /// One stream's projection: its display facts as the server reports them —
@@ -103,7 +94,6 @@ impl App {
             state: self.snapcast_runtime.state,
             groups: Vec::new(),
             streams: Vec::new(),
-            offline_clients: Vec::new(),
         };
         let Some(state) = self.snapcast_runtime.snap_state.as_ref() else {
             return view;
@@ -118,11 +108,6 @@ impl App {
                     .iter()
                     .map(|client| client_view(client, &group.id))
                     .collect();
-                for client in &clients {
-                    if !client.connected {
-                        view.offline_clients.push(client.clone());
-                    }
-                }
                 SnapGroupView {
                     id: group.id.clone(),
                     name: group_label(group, &clients),
@@ -172,14 +157,11 @@ fn client_view(client: &Snapclient, group_id: &str) -> SnapClientView {
         volume_percent: volume.map(|volume| volume.percent),
         muted: volume.is_some_and(|volume| volume.muted),
         latency_ms: config.and_then(|config| config.latency),
-        last_seen_sec: client.last_seen.as_ref().map(|seen| seen.sec),
     }
 }
 
 /// The display label of one group: its configured name, else the display
-/// label of its first connected Snapclient, else its id. A group whose
-/// Snapclients are all disconnected keeps its id here; the screen shows it
-/// only through the Offline section anyway.
+/// label of its first connected Snapclient, else its id.
 fn group_label(group: &SnapGroup, clients: &[SnapClientView]) -> String {
     if let Some(name) = &group.name
         && !name.is_empty()

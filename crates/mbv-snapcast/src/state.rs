@@ -115,9 +115,8 @@ impl SnapState {
 
     /// Apply one successful response. The methods that answer with the full
     /// server object (`Server.GetStatus`, `Group.SetClients`,
-    /// `Server.DeleteClient`) replace the whole state. Each scalar setter
-    /// answers with the same payload its notification carries, so it applies
-    /// the way that notification does. The methods whose result carries no
+    /// Each scalar setter answers with the same payload its notification
+    /// carries, so it applies the way that notification does. The methods whose result carries no
     /// state (`Server.GetRPCVersion`, `Stream.Control`) change nothing.
     ///
     /// # Errors
@@ -130,7 +129,7 @@ impl SnapState {
         result: &Value,
     ) -> Result<(), SnapcastError> {
         match request.method {
-            "Server.GetStatus" | "Group.SetClients" | "Server.DeleteClient" => {
+            "Server.GetStatus" | "Group.SetClients" => {
                 self.server = parse_field(result, "server")?;
                 Ok(())
             }

@@ -32,15 +32,6 @@ pub struct SnapHost {
     pub name: Option<String>,
 }
 
-/// The last-seen timestamp of a Snapclient, in whole and fractional seconds.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct SnapLastSeen {
-    #[serde(default)]
-    pub sec: i64,
-    #[serde(default)]
-    pub usec: i64,
-}
-
 /// One Snapclient as the Snapserver reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Snapclient {
@@ -48,8 +39,6 @@ pub struct Snapclient {
     pub config: Option<SnapclientConfig>,
     pub connected: Option<bool>,
     pub host: Option<SnapHost>,
-    #[serde(rename = "lastSeen")]
-    pub last_seen: Option<SnapLastSeen>,
 }
 
 /// One Snapclient group: its clients and the stream they listen to.

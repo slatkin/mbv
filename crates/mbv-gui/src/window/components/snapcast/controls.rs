@@ -50,7 +50,7 @@ pub(crate) fn track_width(pane: f32) -> f32 {
 pub(crate) enum SnapcastTarget {
     /// One group row.
     Group(String),
-    /// One Snapclient row, under its group or in the Offline section.
+    /// One Snapclient row, under its group.
     Client(String),
     /// One stream row.
     Stream(String),

@@ -1,14 +1,13 @@
 //! The Snapcast screen's frame section (`add-snapcast-service` design D8): the
 //! Service state and the host it tries, then either the Ready content — the
-//! groups with their Snapclient rows, the streams, and the Offline section —
-//! or nothing but the state. The section's value is `None` while the screen is
-//! closed, so the window mounts it only for a `Some` value.
+//! groups with their connected Snapclient rows and the streams — or nothing
+//! but the state. The section's value is `None` while the screen is closed, so
+//! the window mounts it only for a `Some` value.
 //!
 //! Every row carries its stable key: a Snapserver id, never a row position, so
-//! a press, a rename, or a delete addresses the row that paint showed. The
-//! window owns the pick, the row menus, the rename draft, and the Offline
-//! section's open state (design D11 of the GUI client design), so the frame
-//! carries none of them.
+//! a press or a rename addresses the row that paint showed. The window owns
+//! the pick, the row menus, and the rename draft (design D11 of the GUI client
+//! design), so the frame carries none of them.
 
 use mbv_client_core::StreamControlCommand;
 use mbv_core::service_runtime::ServiceState;
@@ -64,8 +63,7 @@ pub struct GuiSnapcastGroupFrame {
     pub clients: Vec<GuiSnapcastClientFrame>,
 }
 
-/// One Snapclient row (design D8): a connected Snapclient under its group, or
-/// a disconnected one in the Offline section.
+/// One Snapclient row (design D8): a connected Snapclient under its group.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GuiSnapcastClientFrame {
     /// The row's stable key, which the frame mints and the resolver reads.
@@ -82,10 +80,6 @@ pub struct GuiSnapcastClientFrame {
     pub latency_ms: Option<i64>,
     /// Whether this is the Snapclient this machine's Owner process runs.
     pub this_machine: bool,
-    /// When the server last saw the Snapclient, in whole seconds since the Unix
-    /// epoch: a screen that lists it paints the time, `None` for a connected
-    /// one.
-    pub last_seen_sec: Option<i64>,
 }
 
 /// One stream row (design D8): its name (the Snapserver's stream id), its

@@ -19,8 +19,8 @@ mod worker;
 pub use coalesce::Coalesced;
 #[doc(inline)]
 pub use dto::{
-    SnapGroup, SnapHost, SnapLastSeen, SnapServer, SnapStream, SnapVolume, Snapclient,
-    SnapclientConfig, StreamProperties,
+    SnapGroup, SnapHost, SnapServer, SnapStream, SnapVolume, Snapclient, SnapclientConfig,
+    StreamProperties,
 };
 pub use error::SnapcastError;
 pub use group::{

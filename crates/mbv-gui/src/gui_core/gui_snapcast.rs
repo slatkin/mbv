@@ -2,8 +2,8 @@
 //! D8): the semantic requests its rows send and the frame section it paints.
 //! The rows paint in the Settings screen's Snapcast section (user decision
 //! 2026-12-02); the window content owns the interaction state (the pick, the
-//! row menus, the rename draft, the Offline section's open state), and the
-//! App owns the Snapcast data and its marks.
+//! row menus, the rename draft), and the App owns the Snapcast data and its
+//! marks.
 //!
 //! The bridge's halves live in the children: `commands` holds the screen's
 //! requests, `neutral` the frame it paints, and `resolve` the neutral row acts

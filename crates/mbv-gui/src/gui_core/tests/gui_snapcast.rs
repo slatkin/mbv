@@ -23,7 +23,6 @@ fn client(id: &str, name: &str, connected: bool) -> SnapClientView {
         volume_percent: Some(40),
         muted: false,
         latency_ms: Some(10),
-        last_seen_sec: (!connected).then_some(1_700_000_000),
     }
 }
 
@@ -52,8 +51,9 @@ fn stream() -> SnapStreamView {
     }
 }
 
-/// The Ready projection: the Kitchen group with one connected and one offline
-/// Snapclient, a second group whose only Snapclient is offline, and one stream.
+/// The Ready projection: the Kitchen group with one connected and one
+/// disconnected Snapclient, a second group whose only Snapclient is
+/// disconnected, and one stream.
 fn ready_view() -> SnapcastView {
     SnapcastView {
         state: ServiceState::Ready,
@@ -66,7 +66,6 @@ fn ready_view() -> SnapcastView {
             group("g2", "Bedroom", vec![client("c2", "Two", false)]),
         ],
         streams: vec![stream()],
-        offline_clients: vec![client("c-off", "Attic", false), client("c2", "Two", false)],
     }
 }
 
@@ -114,7 +113,6 @@ fn the_not_ready_frame_carries_the_state_and_the_host_only() {
         state: ServiceState::Unavailable,
         groups: Vec::new(),
         streams: Vec::new(),
-        offline_clients: Vec::new(),
     };
     let frame = neutral::frame(
         &view,
@@ -137,13 +135,8 @@ fn this_machine_frame(play_here: bool, connected: bool) -> GuiSnapcastFrame {
     let entry = client(THIS_MACHINE, "Crest", connected);
     let view = SnapcastView {
         state: ServiceState::Ready,
-        groups: vec![group(
-            "g1",
-            "Kitchen",
-            connected.then(|| entry.clone()).into_iter().collect(),
-        )],
+        groups: vec![group("g1", "Kitchen", vec![entry])],
         streams: Vec::new(),
-        offline_clients: (!connected).then_some(entry).into_iter().collect(),
     };
     neutral::frame(
         &view,

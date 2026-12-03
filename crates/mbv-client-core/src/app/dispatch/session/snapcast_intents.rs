@@ -12,15 +12,12 @@
 //! the same per-Snapclient ones. When the matching response arrives, the
 //! drain in `snapcast_events.rs` sends the pending value if it differs.
 
+use crate::app::App;
 use mbv_core::service_runtime::ServiceState;
 use mbv_snapcast::{
     GroupVolumeTarget, PendingRequest, RpcRequest, SnapGroup, SnapState, Snapclient,
     StreamControlCommand,
 };
-use mbv_ui_model::confirm::ConfirmAction;
-use mbv_ui_model::confirm::ConfirmModal;
-
-use crate::app::App;
 
 /// Where a Snapclient move goes: into one existing group, or into a group
 /// of each Snapclient's own.
@@ -174,44 +171,6 @@ impl App {
             requests
         };
         self.send_snapcast_batch(&requests);
-    }
-
-    /// Raise the Snapclient-removal confirmation. Only an offline
-    /// Snapclient can leave the server, so a connected or unknown one never
-    /// asks. Confirming sends `Server.DeleteClient` (see
-    /// `input/confirm_keys.rs`).
-    pub fn snapcast_delete_client(&mut self, id: &str) {
-        let Some(client) = self.snapcast_client(id) else {
-            return;
-        };
-        if client.connected != Some(false) {
-            return;
-        }
-        let label = self
-            .snapcast_view()
-            .offline_clients
-            .iter()
-            .find(|view| view.id == id)
-            .map_or_else(|| id.to_owned(), |view| view.name.clone());
-        self.ask_confirm(ConfirmModal::two_button(
-            format!("Remove Snapclient {label} from the server?"),
-            "Confirm",
-            "Cancel",
-            ConfirmAction::DeleteSnapcastClient(id.to_owned()),
-        ));
-    }
-
-    /// The confirmed Snapclient removal: `Server.DeleteClient` for one
-    /// offline Snapclient.
-    pub(in crate::app) fn snapcast_delete_client_confirmed(&mut self, id: &str) {
-        let Some(client) = self.snapcast_client(id) else {
-            return;
-        };
-        if client.connected != Some(false) {
-            return;
-        }
-        let request = self.snapcast_runtime.rpc.server_delete_client(id);
-        self.send_snapcast_request(&request);
     }
 
     /// One playback command for one stream. The command applies only when

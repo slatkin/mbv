@@ -52,10 +52,6 @@ fn group_set_name(rpc: &mut RpcRequests) -> RpcRequest {
     rpc.group_set_name("4dcc4e3b-c699-a04b-7f0c-8260d23c43e1", "GroundFloor")
 }
 
-fn server_delete_client(rpc: &mut RpcRequests) -> RpcRequest {
-    rpc.server_delete_client("00:21:6a:7d:74:fc")
-}
-
 fn stream_control(rpc: &mut RpcRequests) -> RpcRequest {
     rpc.stream_control("Spotify", StreamControlCommand::Next)
 }
@@ -103,11 +99,6 @@ fn stream_control(rpc: &mut RpcRequests) -> RpcRequest {
     group_set_name,
     "Group.SetName",
     Some(json!({"id": "4dcc4e3b-c699-a04b-7f0c-8260d23c43e1", "name": "GroundFloor"})),
-)]
-#[case::server_delete_client(
-    server_delete_client,
-    "Server.DeleteClient",
-    Some(json!({"id": "00:21:6a:7d:74:fc"})),
 )]
 #[case::stream_control(
     stream_control,

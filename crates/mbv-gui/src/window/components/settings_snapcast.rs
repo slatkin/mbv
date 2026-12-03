@@ -7,9 +7,9 @@
 //! header painted them. While Snapcast has no saved setup the sidebar greys
 //! the row out, so the section only shows through the core's other openers.
 //!
-//! The rows' interaction state (the pick, the row menus, the rename draft, the
-//! Offline section's open state) is the window's one `SnapcastControls` store
-//! the root provides, the same store the screen's keys route through.
+//! The rows' interaction state (the pick, the row menus, and the rename draft)
+//! is the window's one `SnapcastControls` store the root provides, the same
+//! store the screen's keys route through.
 
 use dioxus_native::prelude::*;
 

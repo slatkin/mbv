@@ -2,9 +2,8 @@
 //! (`add-snapcast-service` design D8). The window sends a `GuiListAct` keyed by
 //! the row's stable key, and this module maps it to the `GuiSnapcastCommand`
 //! the row runs. The screen's rows are on the LIST base, so the pick, the
-//! row menus, the rename draft's text, the Offline section's open state, and
-//! the rows-in-view report stay the window's own; a slider, a mute control, and
-//! the top bar's toggle send their command directly.
+//! row menus, and the rename draft's text stay the window's own; a slider, a
+//! mute control, and the top bar's toggle send their command directly.
 //!
 //! A row is named by the key the frame minted, so a press, a rename, and a
 //! delete address the row that paint showed. A key the frame no longer holds
@@ -20,7 +19,7 @@ use super::GuiSnapcastCommand;
 ///
 /// `None` while the act runs no core command: the window owns that half of the
 /// act (the pick a press sets, the row menu a menu press opens, the rename
-/// draft's open state, the Offline section's open state), the act names no row
+/// draft's open state), the act names no row
 /// the carried frame holds, the row offers no such control, or the act belongs
 /// to a list header the screen does not paint.
 pub(crate) fn resolve(frame: &GuiSnapcastFrame, act: &GuiListAct) -> Option<GuiSnapcastCommand> {
@@ -28,10 +27,9 @@ pub(crate) fn resolve(frame: &GuiSnapcastFrame, act: &GuiListAct) -> Option<GuiS
         GuiListAct::Rename(key, name) => rename(frame, key, name),
         GuiListAct::RowAction(_, action) => row_action(*action),
         // The press picks the row, the double-click and the Enter open the
-        // row's menu, and the menu press opens that menu at the pointer. The
-        // open control is the Offline section's header, whose open state is the
-        // window's own. Snapcast rows never reorder, the screen paints no list
-        // header dropdown, and the rows-in-view reports belong to LIST BASE.
+        // row's menu, and the menu press opens that menu at the pointer.
+        // Snapcast rows never reorder, the screen paints no list header
+        // dropdown, and the rows-in-view reports belong to LIST BASE.
         GuiListAct::Press(..)
         | GuiListAct::Activate(..)
         | GuiListAct::Menu(..)
@@ -45,9 +43,8 @@ pub(crate) fn resolve(frame: &GuiSnapcastFrame, act: &GuiListAct) -> Option<GuiS
 }
 
 /// The rename draft's commit: a group row renames the group, and a Snapclient
-/// row renames the Snapclient wherever the frame holds it (in a group or in the
-/// Offline section). A stream row cannot be renamed, and a key the frame no
-/// longer holds names no row.
+/// row renames the Snapclient under its group. A stream row cannot be
+/// renamed, and a key the frame no longer holds names no row.
 fn rename(frame: &GuiSnapcastFrame, key: &GuiRowKey, name: &str) -> Option<GuiSnapcastCommand> {
     if let Some(group) = frame.group(key) {
         return Some(GuiSnapcastCommand::RenameGroup {
@@ -63,10 +60,8 @@ fn rename(frame: &GuiSnapcastFrame, key: &GuiRowKey, name: &str) -> Option<GuiSn
         })
 }
 
-/// A row action's press: Delete removes an offline Snapclient through its
-/// confirmation, and only the Offline section's rows hold it (a connected
-/// Snapclient cannot leave the server). The other three actions belong to
-/// destinations whose rows carry queue work the Snapcast screen has none of.
+/// A row action's press: the four actions belong to destinations whose rows
+/// carry queue work the Snapcast screen has none of.
 fn row_action(action: GuiRowActionId) -> Option<GuiSnapcastCommand> {
     match action {
         GuiRowActionId::Delete

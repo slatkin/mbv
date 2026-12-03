@@ -5,8 +5,6 @@
 
 use super::*;
 use mbv_snapcast::{SnapcastEvent, SnapcastSender, StreamControlCommand};
-use mbv_ui_model::overlay::OverlayRequest;
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 use serde_json::{Value, json};
 
@@ -53,13 +51,10 @@ enum Intent {
         stream: &'static str,
         command: StreamControlCommand,
     },
-    DeleteClientConfirmed {
-        id: &'static str,
-    },
 }
 
 /// The fixture server: g1 "Kitchen" holds c1 (20 unmuted, latency 10), c2
-/// (40 muted), and the offline c-off; g2 "Bedroom" holds c3 alone. Two
+/// (40 muted), and the disconnected c-off; g2 "Bedroom" holds c3 alone. Two
 /// streams, s1 with control properties, metadata, and an artwork URL.
 fn fixture_server() -> Value {
     json!({
@@ -128,16 +123,6 @@ fn invoke(app: &mut App, intent: &Intent) {
             app.snapcast_move_clients(ids, &crate::app::SnapcastMoveTarget::OwnGroup);
         }
         Intent::StreamControl { stream, command } => app.snapcast_stream_control(stream, *command),
-        // The removal raises the confirmation; answering Enter is part of
-        // the intent, because the request goes out only on the confirm.
-        Intent::DeleteClientConfirmed { id } => {
-            app.snapcast_delete_client(id);
-            let action = match app.pending_overlay.as_ref() {
-                Some(OverlayRequest::Confirm(modal)) => modal.on_confirm.clone(),
-                _ => panic!("Snapclient removal confirmation missing"),
-            };
-            app.apply_confirm_action(action, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
-        }
     }
 }
 
@@ -212,10 +197,6 @@ fn method_params(frame: &Value) -> (String, Value) {
 #[case::stream_control(
     Intent::StreamControl { stream: "s1", command: StreamControlCommand::Pause },
     vec![("Stream.Control", json!({ "id": "s1", "command": "pause", "params": {} }))]
-)]
-#[case::delete_client(
-    Intent::DeleteClientConfirmed { id: "c-off" },
-    vec![("Server.DeleteClient", json!({ "id": "c-off" }))]
 )]
 fn intent_sends_its_request(#[case] intent: Intent, #[case] expected: Vec<(&str, Value)>) {
     let (mut app, rx) = ready_app();

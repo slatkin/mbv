@@ -2,10 +2,10 @@
 //! tasks 7.5, 7.6, 7.7): the screen's rows paint in the frame's order — each
 //! group, its Snapclients, then the Streams heading and its rows — and each row
 //! paints its mute state, its volume control, this machine's mark, its
-//! metadata, and only the play controls its stream allows. The Offline section
-//! paints its count while closed and each disconnected Snapclient's last-seen
-//! time while open, and a screen that is not Ready paints the state instead of
-//! the rows. The row data and the level's painter are data, so the tests read
+//! metadata, and only the play controls its stream allows. A disconnected
+//! Snapclient paints no row, and a screen that is not Ready paints the state
+//! instead of the rows. The row data and the level's painter are data, so the
+//! tests read
 //! the painted document: the controls' commands are the screen's own tests
 //! (`components/snapcast/tests.rs`). The two gestures the level resolves without
 //! a document are `tests/acts.rs`, and the painted row menus plus the right
@@ -341,7 +341,6 @@ fn client(
         muted,
         latency_ms: Some(0),
         this_machine,
-        last_seen_sec: None,
     }
 }
 

@@ -141,7 +141,7 @@ fn disconnect_notification_replaces_the_client() {
     });
     assert!(
         !client_connected(&snap, "c1"),
-        "the disconnected client stays listed, marked offline"
+        "the disconnected client stays listed"
     );
 }
 

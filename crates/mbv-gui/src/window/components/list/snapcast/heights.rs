@@ -4,8 +4,7 @@
 //! volume slider in the mockup's 10/14 band; a speaker row holds one line of
 //! the same controls; a section label holds its mono line; and a spacer holds
 //! the 14 px gap the mockup puts between two cards and under a section label.
-//! A stream row is its group head plus one art line taller, and the closed
-//! Offline bar is the mockup's 40 px dashed band.
+//! A stream row is its group head plus one art line taller.
 
 use crate::window::components::list::viewport::RowHeights;
 

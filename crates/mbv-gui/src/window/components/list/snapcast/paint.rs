@@ -51,8 +51,8 @@ use super::card::{
 };
 use super::source::{SnapcastCells, SnapcastRowData};
 
-/// One screen row: a group's head, one of its Snapclients, a stream, the
-/// Offline section's header, or one of the base's own rows.
+/// One screen row: a group's head, one of its Snapclients, a stream, or one
+/// of the base's own rows.
 pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
     match &paint.row.extra.data {
         SnapcastRowData::Group {

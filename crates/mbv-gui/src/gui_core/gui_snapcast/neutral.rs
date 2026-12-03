@@ -1,7 +1,7 @@
 //! The Snapcast screen's frame content (`add-snapcast-service` design D8): the
 //! Service state and the host it tries, then either the Ready content — the
-//! groups with their connected Snapclients, the streams, and the Offline
-//! section — or nothing but the state.
+//! groups with their connected Snapclients and the streams — or nothing but
+//! the state.
 //!
 //! The frame is built from the core's owned projection ([`SnapcastView`]), so
 //! it copies and never borrows. Every row's key is minted here and read back by
@@ -92,11 +92,6 @@ fn client_frame(client: &SnapClientView, this_machine: Option<&str>) -> GuiSnapc
         muted: client.muted,
         latency_ms: client.latency_ms,
         this_machine: this_machine.is_some_and(|id| id == client.id),
-        last_seen_sec: if client.connected {
-            None
-        } else {
-            client.last_seen_sec
-        },
     }
 }
 

@@ -68,8 +68,8 @@ fn a_stream_rows_menu_holds_only_its_controls() {
     );
 }
 
-/// Contract (task 7.7): a stream that allows no control, a group row, and the
-/// Offline header open no menu.
+/// Contract (task 7.7): a stream that allows no control and a group row open
+/// no menu.
 #[test]
 fn a_row_without_a_menu_paints_none() {
     let doc = built_with_menu(frame(), "stream:radio", None);

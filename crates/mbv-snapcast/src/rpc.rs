@@ -152,11 +152,6 @@ impl RpcRequests {
         self.request("Group.SetName", Some(json!({ "id": id, "name": name })))
     }
 
-    /// `Server.DeleteClient`: one offline Snapclient leaves the Snapserver.
-    pub fn server_delete_client(&mut self, id: &str) -> RpcRequest {
-        self.request("Server.DeleteClient", Some(json!({ "id": id })))
-    }
-
     /// `Stream.Control`: one playback command for one stream.
     pub fn stream_control(&mut self, stream_id: &str, command: StreamControlCommand) -> RpcRequest {
         self.request(

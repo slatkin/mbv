@@ -32,8 +32,7 @@ use super::card::CardPlace;
 use super::paint::snapcast_row;
 
 /// The frame row one list row paints: a group, one of its Snapclients, a
-/// stream, a section heading, the gap between two cards, or the Offline
-/// section's header.
+/// stream, a section heading, or the gap between two cards.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum SnapcastRowData {
     /// A group's head row, which is its card's first row.

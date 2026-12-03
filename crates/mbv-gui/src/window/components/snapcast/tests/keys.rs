@@ -102,15 +102,14 @@ fn group() -> GuiSnapcastGroupFrame {
         muted: false,
         volume: Some(50),
         clients: vec![
-            client(CLIENT, "kitchen", "Kitchen", None),
-            client(SECOND_CLIENT, "bedroom", "Bedroom", None),
+            client(CLIENT, "kitchen", "Kitchen"),
+            client(SECOND_CLIENT, "bedroom", "Bedroom"),
         ],
     }
 }
 
-/// One Snapclient row: connected under a group, or disconnected with the time
-/// the server last saw it.
-fn client(key: &str, id: &str, name: &str, last_seen_sec: Option<i64>) -> GuiSnapcastClientFrame {
+/// One connected Snapclient row.
+fn client(key: &str, id: &str, name: &str) -> GuiSnapcastClientFrame {
     GuiSnapcastClientFrame {
         key: GuiRowKey::new(key),
         id: id.to_owned(),
@@ -120,7 +119,6 @@ fn client(key: &str, id: &str, name: &str, last_seen_sec: Option<i64>) -> GuiSna
         muted: false,
         latency_ms: Some(25),
         this_machine: false,
-        last_seen_sec,
     }
 }
 
@@ -218,8 +216,7 @@ fn observed(controls: &SnapcastControls, lists: &ListStates) -> Observed {
     }
 }
 
-/// The facts an effect must leave, starting from `picked` and a closed Offline
-/// section.
+/// The facts an effect must leave, starting from `picked`.
 fn expected(picked: Option<&str>, effect: &Effect) -> Observed {
     let mut facts = Observed {
         pick: picked.map(str::to_owned),
