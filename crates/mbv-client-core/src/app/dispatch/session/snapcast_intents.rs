@@ -257,9 +257,8 @@ impl App {
         self.send_snapcast_request(&request);
     }
 
-    /// Send one built request, record it in the pending map, and remember any
-    /// toast-worthy change it asks for, so its own notification flashes no
-    /// toast.
+    /// Send one built request and record it in the pending map, so the
+    /// response can apply to the held state.
     fn send_snapcast_request(&mut self, request: &RpcRequest) {
         if let Some(sender) = &self.snapcast_runtime.sender {
             sender.send(request);
@@ -284,10 +283,8 @@ impl App {
         }
     }
 
-    /// Record one sent request in the pending map, with the change it asks for
-    /// when that change suppresses a toast.
+    /// Record one sent request in the pending map.
     fn record_sent(&mut self, request: &RpcRequest) {
-        self.snapcast_runtime.record_own_change(request);
         self.snapcast_runtime
             .pending
             .insert(request.id(), PendingRequest::of(request));

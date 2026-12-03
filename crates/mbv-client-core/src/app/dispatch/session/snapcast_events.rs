@@ -5,13 +5,18 @@
 //! the runtime's generation still matches the one the worker started at, so
 //! a replaced or removed setup never mutates what came after it.
 //!
-//! Every notification may report a change another control client made — mbv
-//! applies its own responses through the pending-request map — so the two
-//! notifications a user must see flash a toast: a group moving to another
-//! stream, and a Snapclient moving to another group. A change this client
-//! asked for in flight flashes nothing: the runtime holds an `OwnChange`
-//! for each outbound request that asks for one until its answer or the loss of the
-//! connection. Nothing else flashes.
+//! The two notifications a user must see flash a toast: a group moving to
+//! another stream, and a Snapclient moving to another group. Every
+//! notification is a change made elsewhere, so neither carries an
+//! own-change suppression: the Snapserver sends the control session that
+//! made a change its Response and the change's notification to the other
+//! sessions only (`server/server.cpp`'s
+//! `controlServer_->send(notification, controlSession)`, and
+//! `doc/json_rpc_api/control.md`: "The client that sends a Set command will
+//! receive a Response, while the other connected control clients will
+//! receive a Notification"). The session mbv's worker holds therefore never
+//! receives a notification for a request it sent itself. Nothing else
+//! flashes.
 
 use mbv_core::service_runtime::ServiceState;
 use mbv_snapcast::{Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent};
@@ -98,7 +103,6 @@ impl App {
         let Some(pending) = self.snapcast_runtime.pending.remove(&key) else {
             return;
         };
-        self.snapcast_runtime.forget_own_change(key);
         if let Some(state) = self.snapcast_runtime.snap_state.as_mut()
             && let Err(error) = state.apply_response(&pending, result)
         {
@@ -124,9 +128,6 @@ impl App {
     fn apply_snapcast_error(&mut self, id: &RpcId, message: &str) {
         let key = numeric_id(id);
         let pending = key.and_then(|key| self.snapcast_runtime.pending.remove(&key));
-        if let Some(key) = key {
-            self.snapcast_runtime.forget_own_change(key);
-        }
         let text = match pending {
             Some(pending) => {
                 if let Some(key) = snapcast_slider_key(&pending) {
@@ -155,11 +156,7 @@ impl App {
         if let Some(state) = self.snapcast_runtime.snap_state.as_mut() {
             state.apply(notification);
         }
-        if let Some((group_id, stream_id)) = stream_change
-            && !self
-                .snapcast_runtime
-                .owns_stream_change(&group_id, &stream_id)
-        {
+        if let Some((group_id, stream_id)) = stream_change {
             // A Snapserver stream has no display name of its own: its id is
             // the name every surface shows.
             self.flash(
@@ -192,7 +189,6 @@ impl App {
                 });
                 if let Some(old_group) = old_group
                     && old_group.id != group.id
-                    && !self.snapcast_runtime.owns_move(&client.id)
                 {
                     moves.push((client_label(client), snapcast_group_label(group)));
                 }
