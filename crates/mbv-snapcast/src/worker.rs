@@ -19,11 +19,40 @@ use crate::state::SnapState;
 
 mod handshake;
 
-use handshake::{Socket, connect, set_read_timeout};
+use handshake::{Socket, connect, set_read_timeout, set_write_timeout};
 
 /// The RPC major version this build speaks. The Snapserver's JSON-RPC API is
 /// stable within one major version; any other major version is refused.
 pub const SUPPORTED_RPC_MAJOR: i64 = 23;
+
+/// The read poll the steady-state loop reads with: short, so outbound frames
+/// and shutdown are handled between reads.
+const READ_POLL_TIMEOUT: Duration = Duration::from_millis(100);
+
+/// The blocking write timeout on the TCP stream. A peer that stops reading
+/// fills the socket's send buffer and wedges the worker inside its send —
+/// with no timeout the wedge holds the thread and every later request
+/// forever. With it the send fails, the read loop reports the connection
+/// lost, and the existing worker-loss path reconnects. A healthy peer keeps
+/// draining its socket, so its sends never wait the bound out.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a connected link may stay silent before the worker probes it
+/// with a WebSocket ping. The Snapserver sends notifications only on
+/// changes, so silence is normal and never reads as death on its own.
+const LIVENESS_PROBE_AFTER: Duration = Duration::from_secs(30);
+
+/// How long an open probe may go unanswered. A link that answers no frame
+/// within it is half-open — the peer is gone without a close — and is
+/// treated as lost, so the existing worker-loss path reports the loss and
+/// reconnects instead of holding a dead connection ready.
+const LIVENESS_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The outbound queue's bound. The requests it carries are small and
+/// per-slider coalescing keeps the steady-state traffic at one in-flight
+/// request per key, so the bound is generous against any real burst while a
+/// wedged or reconnecting worker can no longer grow it without end.
+const OUTBOUND_QUEUE_BOUND: usize = 64;
 
 /// One event the worker reports to its owner: the ready state after the
 /// handshake, one parsed inbound message, or the loss of the connection.
@@ -54,7 +83,7 @@ pub fn ws_url(host: &str, port: u16) -> String {
 /// treat a closed channel as exit.
 #[derive(Debug)]
 pub struct SnapcastSender {
-    outbound_tx: mpsc::Sender<Outbound>,
+    outbound_tx: mpsc::SyncSender<Outbound>,
 }
 
 impl SnapcastSender {
@@ -79,22 +108,38 @@ impl SnapcastSender {
     /// Queue one ready frame for the worker thread. `name` and `method` are
     /// the log line's, for the one failure a send has: a closed channel.
     fn queue(&self, text: String, name: &str, method: &str) {
-        if self.outbound_tx.send(Outbound::Frame(text)).is_err() {
-            tracing::warn!(
+        match self.outbound_tx.try_send(Outbound::Frame(text)) {
+            Ok(()) => {}
+            Err(mpsc::TrySendError::Full(_)) => tracing::warn!(
+                name: "snapcast.worker.queue_full",
+                target: "snapcast",
+                method,
+                "the worker's outbound queue is full; dropping {name}"
+            ),
+            Err(mpsc::TrySendError::Disconnected(_)) => tracing::warn!(
                 name: "snapcast.worker.send_after_exit",
                 target: "snapcast",
                 method,
                 "worker thread is gone; dropping {name}"
-            );
+            ),
         }
     }
 
     /// Ask the worker thread to exit. The connected read loop ends at its next
     /// poll, within one read timeout, and a disconnected backoff wait ends at
     /// once; a connect or handshake in progress is not covered by that bound
-    /// and ends by its own timeouts instead.
+    /// and ends by its own timeouts instead. A queue already full of frames
+    /// cannot take the shutdown request: the worker still ends, either when
+    /// the queue drains or with the sender's drop, because both leave the
+    /// channel empty and then disconnected.
     pub fn shutdown(&self) {
-        let _ = self.outbound_tx.send(Outbound::Shutdown);
+        if self.outbound_tx.try_send(Outbound::Shutdown).is_err() {
+            tracing::debug!(
+                name: "snapcast.worker.shutdown_not_queued",
+                target: "snapcast",
+                "shutdown request not queued; the worker ends through the queue drain or the sender drop"
+            );
+        }
     }
 
     /// A sender whose outbound messages stay in the channel, for a dependent
@@ -104,7 +149,7 @@ impl SnapcastSender {
     #[doc(hidden)]
     #[must_use]
     pub fn test_channel() -> (Self, mpsc::Receiver<Outbound>) {
-        let (outbound_tx, outbound_rx) = mpsc::channel();
+        let (outbound_tx, outbound_rx) = mpsc::sync_channel(OUTBOUND_QUEUE_BOUND);
         (SnapcastSender { outbound_tx }, outbound_rx)
     }
 }
@@ -121,7 +166,7 @@ pub fn start<T: Clone + Send + 'static>(
     tag: T,
     event_tx: mpsc::Sender<(T, SnapcastEvent)>,
 ) -> SnapcastSender {
-    let (outbound_tx, outbound_rx) = mpsc::channel();
+    let (outbound_tx, outbound_rx) = mpsc::sync_channel(OUTBOUND_QUEUE_BOUND);
     thread::spawn(move || {
         let emit = Emit {
             tag: &tag,
@@ -305,17 +350,80 @@ fn session<T: Clone>(
         return SessionEnd::Exit;
     }
     *backoff_secs = 1;
-    set_read_timeout(&socket, Some(Duration::from_millis(100)));
+    set_read_timeout(&socket, Some(READ_POLL_TIMEOUT));
+    set_write_timeout(&socket, Some(WRITE_TIMEOUT));
     read_loop(&mut socket, emit, outbound_rx)
 }
 
+/// The liveness watch of one connected session. Only a received frame is
+/// proof of life: a read that timed out (`WouldBlock`) proves nothing, so a
+/// half-open link — a peer gone without a close, a dropped route — never
+/// looks alive no matter how long the loop polls it. An idle link is probed
+/// with a WebSocket ping; a probe that goes unanswered for
+/// [`LIVENESS_PROBE_TIMEOUT`] is a dead link, and the read loop ends it
+/// through the existing worker-loss path.
+struct LivenessWatch {
+    /// The last instant a frame arrived.
+    last_inbound: Instant,
+    /// The instant the open probe was sent, `None` while no probe is open.
+    probe_sent: Option<Instant>,
+}
+
+/// One pass's liveness verdict.
+enum LivenessAction {
+    /// Nothing to do.
+    Hold,
+    /// The link has been silent for [`LIVENESS_PROBE_AFTER`]: send a ping.
+    Probe,
+    /// An open probe stayed unanswered for [`LIVENESS_PROBE_TIMEOUT`]: the
+    /// link is dead.
+    Dead,
+}
+
+impl LivenessWatch {
+    /// A watch for a freshly connected session: the link counts as silent
+    /// since now, with no probe open.
+    fn new() -> Self {
+        Self {
+            last_inbound: Instant::now(),
+            probe_sent: None,
+        }
+    }
+
+    /// A frame arrived: proof of life, and any open probe is answered.
+    fn receive(&mut self) {
+        self.last_inbound = Instant::now();
+        self.probe_sent = None;
+    }
+
+    /// One pass's verdict at `now`.
+    fn action(&self, now: Instant) -> LivenessAction {
+        if let Some(sent) = self.probe_sent {
+            return if now.duration_since(sent) >= LIVENESS_PROBE_TIMEOUT {
+                LivenessAction::Dead
+            } else {
+                LivenessAction::Hold
+            };
+        }
+        if now.duration_since(self.last_inbound) >= LIVENESS_PROBE_AFTER {
+            LivenessAction::Probe
+        } else {
+            LivenessAction::Hold
+        }
+    }
+}
+
 /// The steady-state loop: short read timeout so outbound frames and shutdown
-/// are handled between reads.
+/// are handled between reads, a write timeout so a peer that stops reading
+/// surfaces as a send failure instead of wedging the thread, and the
+/// liveness watch so a link that receives nothing is probed and, unanswered,
+/// treated as lost.
 fn read_loop<T: Clone>(
     socket: &mut Socket,
     emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
 ) -> SessionEnd {
+    let mut watch = LivenessWatch::new();
     loop {
         match outbound_rx.try_recv() {
             Ok(Outbound::Frame(text)) => {
@@ -331,22 +439,43 @@ fn read_loop<T: Clone>(
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }
-        match socket.read() {
-            Ok(Message::Text(text)) => {
-                if !handle_text(&text, emit) {
-                    return SessionEnd::Exit;
+        match watch.action(Instant::now()) {
+            LivenessAction::Hold => {}
+            LivenessAction::Probe => {
+                // An empty payload: the probe asks only for any frame back,
+                // and the answer — a pong or anything else — is proof of
+                // life.
+                if socket.send(Message::Ping(Vec::<u8>::new().into())).is_err() {
+                    return SessionEnd::Lost(SnapcastError::ConnectionLost);
                 }
+                watch.probe_sent = Some(Instant::now());
             }
-            Ok(Message::Ping(data)) => {
-                let _ = socket.send(Message::Pong(data));
-            }
+            LivenessAction::Dead => return SessionEnd::Lost(SnapcastError::ConnectionLost),
+        }
+        match socket.read() {
             Err(tungstenite::Error::Io(error))
                 if error.kind() == ErrorKind::WouldBlock || error.kind() == ErrorKind::TimedOut => {
             }
             Ok(Message::Close(_)) | Err(_) => {
                 return SessionEnd::Lost(SnapcastError::ConnectionLost);
             }
-            _ => {}
+            Ok(message) => {
+                // Any received frame is proof of life — the probe's pong, the
+                // peer's own ping, anything — but a timed-out read is not: a
+                // half-open link receives nothing and must not look alive.
+                watch.receive();
+                match message {
+                    Message::Text(text) => {
+                        if !handle_text(&text, emit) {
+                            return SessionEnd::Exit;
+                        }
+                    }
+                    Message::Ping(data) => {
+                        let _ = socket.send(Message::Pong(data));
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 }

@@ -232,6 +232,16 @@ impl<L: Launcher> Supervisor<L> {
                 self.status.running = false;
                 self.status.running_address.clear();
                 self.status.gave_up = true;
+                // The one missing-program record every apply path shares:
+                // the Tray toggle queues its setting fire-and-forget, so the
+                // reply-wait report the daemon used to log reaches no one,
+                // and the supervisor's own log is the one place the fact
+                // survives.
+                tracing::warn!(
+                    name: "snapcast.snapclient.program_missing",
+                    target: "snapcast",
+                    "the snapclient program is missing; play-here stays on until a setting change"
+                );
             }
             Decision::Hold => {}
         }

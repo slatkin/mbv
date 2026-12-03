@@ -535,6 +535,42 @@ fn a_settings_save_racing_a_snapcast_update_keeps_both_changes() {
     assert!(saved.stay_alive, "the settings write lands");
 }
 
+/// Contract: the try-update path refuses instead of waiting when another
+/// save holds the shared config lock (PR 1091 review, 2026-12-03) — the
+/// Owner's event loop calls it for the Tray's play-here toggle, so a lock
+/// held open by a slow process must fail the update at once, and the same
+/// call must succeed once the lock is free, proving the refusal is not a
+/// permanent failure.
+#[test]
+fn try_update_snapcast_setup_refuses_while_the_lock_is_held() {
+    // The Tray toggle's flip, as a plain fn: `None` (no committed record)
+    // stays `None`, and a record comes back with play-here on.
+    fn flip_to_on(committed: Option<crate::SnapcastSetup>) -> Option<crate::SnapcastSetup> {
+        let mut next = committed?;
+        next.play_here = true;
+        Some(next)
+    }
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let held = crate::snapcast_setup::lock_config_at(&path).expect("the lock is taken");
+    assert!(
+        crate::try_update_snapcast_setup_at(&path, flip_to_on).is_err(),
+        "the update refuses while the lock is held"
+    );
+    drop(held);
+
+    let persisted = crate::try_update_snapcast_setup_at(&path, flip_to_on)
+        .expect("the update lands once the lock is free")
+        .expect("the record persists");
+    assert!(persisted.play_here);
+}
+
 /// The `[display]` keys a UI holds in its own state, as a display save writes
 /// them.
 #[cfg(test)]

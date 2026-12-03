@@ -45,9 +45,11 @@ const SETTING_REPLY_BOUND: Duration = Duration::from_secs(1);
 /// handle, child exits from the per-child waiter threads, and the shutdown
 /// request.
 enum Event {
-    /// Apply a changed play-here setting; the reply reports whether the
-    /// program turned out to be missing.
-    Setting(PlayHereSetting, mpsc::Sender<bool>),
+    /// Apply a changed play-here setting. The reply reports whether the
+    /// program turned out to be missing; `None` when the caller queued the
+    /// setting fire-and-forget and reads that fact from the supervisor's
+    /// own log.
+    Setting(PlayHereSetting, Option<mpsc::Sender<bool>>),
     /// The child of one generation exited, reported by its waiter thread.
     ChildExited(u64),
     /// Stop the child (SIGTERM plus wait) and end the supervisor thread.
@@ -261,10 +263,25 @@ impl ProcessHandle {
     #[must_use]
     pub fn apply_setting(&self, setting: PlayHereSetting) -> bool {
         let (reply_tx, reply_rx) = mpsc::channel();
-        if self.events.send(Event::Setting(setting, reply_tx)).is_err() {
+        if self
+            .events
+            .send(Event::Setting(setting, Some(reply_tx)))
+            .is_err()
+        {
             return false;
         }
         reply_rx.recv_timeout(SETTING_REPLY_BOUND).unwrap_or(false)
+    }
+
+    /// Queue a changed play-here setting and return at once, without
+    /// waiting for the supervisor's report. The setting is applied when the
+    /// supervisor next reads its inbox — a caller that must not block its
+    /// own loop on a supervisor inside its reconnect backoff sleep or a
+    /// child stop uses this. The missing-program report needs no receiver
+    /// here: the supervisor records that fact in its own log, so the reply
+    /// channel is dropped unread.
+    pub fn notify_setting(&self, setting: PlayHereSetting) {
+        let _ = self.events.send(Event::Setting(setting, None));
     }
 
     /// Clean stop, bounded: SIGTERM the child with a SIGKILL escalation
@@ -330,7 +347,9 @@ fn handle_event(
             // A fresh setting is fresh user intent: the restart backoff
             // starts over.
             *backoff = 1;
-            let _ = reply.send(supervisor.gave_up());
+            if let Some(reply) = reply {
+                let _ = reply.send(supervisor.gave_up());
+            }
         }
         Event::ChildExited(generation) => {
             // A stale exit — from a child the supervisor itself stopped for a

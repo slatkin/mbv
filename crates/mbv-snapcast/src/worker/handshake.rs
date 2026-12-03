@@ -42,6 +42,15 @@ pub(crate) fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) {
     }
 }
 
+/// Set the socket's write timeout, which is what makes a peer that stops
+/// reading surface as a send failure instead of wedging the worker inside
+/// its send: only a plain TCP stream carries one.
+pub(crate) fn set_write_timeout(socket: &Socket, timeout: Option<Duration>) {
+    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+        let _ = tcp.set_write_timeout(timeout);
+    }
+}
+
 /// Open the WebSocket connection: resolve the URL's host, connect within
 /// [`CONNECT_TIMEOUT`], then run the WebSocket upgrade on that stream. The
 /// stream's read timeout is set before the upgrade, so the HTTP-101 exchange

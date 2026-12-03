@@ -26,6 +26,13 @@ pub struct PendingRequest {
     /// request: its response or error releases no coalescing slot, so a
     /// slider drag that rode along keeps its pending value.
     pub slider: Option<&'static str>,
+    /// The mute flag a `Client.SetVolume` request carries in its params,
+    /// `None` for every other method. A volume follow-up reads it while one
+    /// is still in flight: the held state learns a mute toggle's flag only
+    /// when the toggle's own response lands, so a follow-up sent before
+    /// that would otherwise carry the pre-toggle mute and revert it on the
+    /// server.
+    pub volume_muted: Option<bool>,
 }
 
 impl PendingRequest {
@@ -40,10 +47,15 @@ impl PendingRequest {
         if let Some(Value::Array(clients)) = params.and_then(|params| params.get("clients")) {
             ids.extend(clients.iter().filter_map(Value::as_str).map(str::to_owned));
         }
+        let volume_muted = params
+            .and_then(|params| params.get("volume"))
+            .and_then(|volume| volume.get("muted"))
+            .and_then(Value::as_bool);
         Self {
             method: request.method(),
             ids,
             slider: request.slider(),
+            volume_muted,
         }
     }
 }

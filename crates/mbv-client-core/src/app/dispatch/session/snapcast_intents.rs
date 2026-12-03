@@ -258,19 +258,40 @@ impl App {
             .coalesced("volume")
     }
 
-    /// Send one coalesced volume value for one Snapclient, reading its
-    /// current mute from the held state. A Snapclient that left the state
-    /// mid-drag, or one the server reports no volume for, drops the value:
-    /// sending would build `muted: false` out of nothing and could silently
-    /// unmute the Snapclient. The dropped value's slot abandons too — no
-    /// request went out, so no response will ever release it.
+    /// Send one coalesced volume value for one Snapclient, reading its mute
+    /// when it sends: the held state's flag, or — while a mute toggle for
+    /// this Snapclient is still in flight — the toggle's own flag, which is
+    /// the user's freshest mute intent. The held state learns a toggle's
+    /// flag only when the toggle's response lands, so a value sent before
+    /// that would carry the pre-toggle mute and revert it on the server. A
+    /// Snapclient that left the state mid-drag, or one the server reports
+    /// no volume for, drops the value: sending would build `muted: false`
+    /// out of nothing and could silently unmute the Snapclient. The dropped
+    /// value's slot abandons too — no request went out, so no response will
+    /// ever release it.
     fn send_snapcast_volume(&mut self, id: &str, percent: i64) {
-        let Some((muted, _)) = self.snapcast_client(id).and_then(client_volume) else {
+        let Some((held_muted, _)) = self.snapcast_client(id).and_then(client_volume) else {
             self.snapcast_runtime
                 .sliders
                 .abandon(&(id.to_owned(), "volume"));
             return;
         };
+        // The coalescing machine holds at most one volume request per
+        // Snapclient in flight, and every coalesced one is marked, so an
+        // unmarked `Client.SetVolume` naming this Snapclient can only be
+        // the one-shot mute toggle.
+        let muted = self
+            .snapcast_runtime
+            .pending
+            .values()
+            .find(|pending| {
+                pending.slider.is_none()
+                    && pending.method == "Client.SetVolume"
+                    && pending.volume_muted.is_some()
+                    && pending.ids.iter().any(|named| named == id)
+            })
+            .and_then(|pending| pending.volume_muted)
+            .unwrap_or(held_muted);
         let request = self
             .snapcast_runtime
             .rpc
@@ -316,7 +337,9 @@ impl App {
     /// the response to the in-flight request arrives and a newer value
     /// waited pending, the pending value goes out now. `None` — no slot, no
     /// pending value, or the drag ended on the value already sent — sends
-    /// nothing.
+    /// nothing. A Snapclient that left the held state between the drag and
+    /// the send drops its value, and its slot abandons — no request went
+    /// out, so no response will ever release it.
     pub(in crate::app) fn snapcast_slider_follow_up(&mut self, pending: &PendingRequest) {
         let Some((id, property)) = snapcast_slider_key(pending) else {
             return;
@@ -328,6 +351,10 @@ impl App {
         if property == "volume" {
             self.send_snapcast_volume(&id, value);
         } else {
+            if self.snapcast_client(&id).is_none() {
+                self.snapcast_runtime.sliders.abandon(&key);
+                return;
+            }
             let request = self
                 .snapcast_runtime
                 .rpc

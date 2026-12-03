@@ -15,12 +15,21 @@ use super::control::CtrlContext;
 use super::send_to;
 
 /// The supervisor seam the daemon drives and tests fake: apply one play-here
-/// setting (reporting whether the `snapclient` program is missing), stop the
-/// child and end the supervisor.
+/// setting (reporting whether the `snapclient` program is missing), queue
+/// one without waiting, stop the child and end the supervisor.
 pub(crate) trait SnapclientControl {
-    /// Apply a changed play-here setting. Returns true when the program is
-    /// missing (`io::ErrorKind::NotFound` on spawn).
+    /// Apply a changed play-here setting and wait for the supervisor's
+    /// report. Returns true when the program is missing
+    /// (`io::ErrorKind::NotFound` on spawn). The wait is bounded, but it
+    /// still blocks its caller, so only the ctrl reread — which owes the
+    /// client the `ProgramMissing` answer — uses it.
     fn apply_setting(&self, setting: PlayHereSetting) -> bool;
+    /// Queue a changed play-here setting and return at once: the setting is
+    /// applied when the supervisor next reads its inbox, and a missing
+    /// program is recorded by the supervisor's own log. The Tray toggle
+    /// runs on the Owner's event loop, which must not wait out a supervisor
+    /// inside its reconnect backoff sleep or a child stop.
+    fn notify_setting(&self, setting: PlayHereSetting);
     /// Clean stop, bounded: SIGTERM the child with a SIGKILL escalation,
     /// and end the supervisor without outwaiting its reconnect backoff
     /// sleep.
@@ -50,6 +59,12 @@ impl SnapclientControl for RealSnapclientControl {
         self.handle
             .as_ref()
             .is_some_and(|handle| handle.apply_setting(setting))
+    }
+
+    fn notify_setting(&self, setting: PlayHereSetting) {
+        if let Some(handle) = self.handle.as_ref() {
+            handle.notify_setting(setting);
+        }
     }
 
     fn shutdown(&mut self) {
@@ -101,14 +116,19 @@ pub(crate) fn tray_state(setup: Option<&SnapcastSetup>) -> SnapclientTrayState {
 /// reconcile the supervisor. The flip runs as one serialized update — the
 /// committed record is read and flipped under the Snapcast save lock, so a
 /// concurrent preference save from the GUI lands on top of it instead of
-/// one reverting the other. Returns the state to publish, or `None` when
-/// there is no saved setup or the update fails (the Tray keeps its last
-/// state).
+/// one reverting the other — and the lock is taken without waiting: a lock
+/// held open by a slow or hung process refuses the toggle instead of
+/// blocking the Owner's event loop for as long as it stays. The supervisor
+/// is queued the new setting fire-and-forget, so the event loop never
+/// waits out its reconnect backoff or a child stop either; the missing-
+/// program fact is the supervisor's own log. Returns the state to publish,
+/// or `None` when there is no saved setup or the update fails (the Tray
+/// keeps its last state).
 pub(super) fn toggle_play_here(
     snapclient: Option<&dyn SnapclientControl>,
 ) -> Option<SnapclientTrayState> {
     let snapclient = snapclient?;
-    let persisted = match mbv_config::update_snapcast_setup(|committed| {
+    let persisted = match mbv_config::try_update_snapcast_setup(|committed| {
         committed.map(|mut next| {
             next.play_here = !next.play_here;
             next
@@ -117,24 +137,26 @@ pub(super) fn toggle_play_here(
         Ok(Some(persisted)) => persisted,
         Ok(None) => return None,
         Err(error) => {
-            tracing::warn!(name: "daemon.snapclient_toggle_save.failed", target: "daemon", error = %error, "failed to save the Snapclient toggle");
+            tracing::warn!(name: "daemon.snapclient_toggle_save.refused", target: "daemon", error = %error, "Snapclient toggle refused; the Tray keeps its last state");
             return None;
         }
     };
-    if snapclient.apply_setting(play_here_setting(Some(&persisted))) {
-        tracing::warn!(name: "daemon.snapclient_toggle_program_missing", target: "daemon", "the snapclient program is missing; the saved play-here setting stays on");
-    }
+    snapclient.notify_setting(play_here_setting(Some(&persisted)));
     Some(tray_state(Some(&persisted)))
 }
 
 /// Republish the Tray's Snapclient state from the saved config, after a ctrl
-/// reread or a startup change. A config that cannot be read leaves the last
-/// published state in place.
+/// reread or a startup change. The read is the committed `[snapcast]`
+/// record, the same read the reread reconciles from: a file that cannot be
+/// read or parsed is an error, not "no setup" — an unreadable config must
+/// not read as not configured and take the Tray's only Connect/Disconnect
+/// item away exactly in the failure case, so the last published state
+/// stays in place.
 pub(super) fn publish_saved_state(cell: &SnapclientTrayCell) {
-    let setup = match mbv_config::load_config() {
-        Ok(config) => config.snapcast_setup,
+    let setup = match mbv_config::committed_snapcast_setup() {
+        Ok(setup) => setup,
         Err(error) => {
-            tracing::warn!(name: "daemon.snapclient_tray_config_load.failed", target: "daemon", error = %error, "failed to load owner config for the Snapclient Tray item");
+            tracing::warn!(name: "daemon.snapclient_tray_config_load.failed", target: "daemon", error = %error, "failed to read the committed Snapcast setup for the Snapclient Tray item");
             return;
         }
     };

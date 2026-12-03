@@ -76,6 +76,7 @@ fn lost_drops_pending_requests_and_coalescing_sliders() {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
             slider: Some("volume"),
+            volume_muted: None,
         },
     );
     let key = ("c1".to_string(), "volume");
@@ -109,6 +110,7 @@ fn error_response_keeps_state_and_flashes() {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
             slider: None,
+            volume_muted: None,
         },
     );
 
@@ -294,6 +296,7 @@ fn error_response_releases_the_coalesced_slot() {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
             slider: Some("volume"),
+            volume_muted: None,
         },
     );
     let key = ("c1".to_string(), "volume");

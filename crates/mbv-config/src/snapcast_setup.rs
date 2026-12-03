@@ -37,19 +37,43 @@ fn lock_path(path: &std::path::Path) -> std::path::PathBuf {
 /// first-ever save works.
 pub(crate) fn lock_config_at(path: &std::path::Path) -> Result<Flock<std::fs::File>, ConfigError> {
     let lock_path = lock_path(path);
+    let file = open_lock_file(path)?;
+    Flock::lock(file, FlockArg::LockExclusive)
+        .map_err(|(_, error)| ConfigError::save(format!("lock {}: {error}", lock_path.display())))
+}
+
+/// [`lock_config_at`] without waiting: when another process holds the
+/// shared config lock, the acquire fails at once with a `Save` error that
+/// names the lock and its holder, instead of blocking the caller for as
+/// long as that holder stays. The Owner's event loop uses it — a save held
+/// open by a slow or hung process must never block the loop.
+pub(crate) fn try_lock_config_at(
+    path: &std::path::Path,
+) -> Result<Flock<std::fs::File>, ConfigError> {
+    let file = open_lock_file(path)?;
+    Flock::lock(file, FlockArg::LockExclusiveNonblock).map_err(|(_, error)| {
+        ConfigError::save(format!(
+            "lock {}: {error} — another save holds the shared config lock",
+            lock_path(path).display()
+        ))
+    })
+}
+
+/// Open (or create) the lock file beside `path`, as both lock acquires
+/// share.
+fn open_lock_file(path: &std::path::Path) -> Result<std::fs::File, ConfigError> {
+    let lock_path = lock_path(path);
     if let Some(parent) = lock_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             ConfigError::save(format!("create directory {}: {e}", parent.display()))
         })?;
     }
-    let file = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&lock_path)
-        .map_err(|e| ConfigError::save(format!("open {}: {e}", lock_path.display())))?;
-    Flock::lock(file, FlockArg::LockExclusive)
-        .map_err(|(_, error)| ConfigError::save(format!("lock {}: {error}", lock_path.display())))
+        .map_err(|e| ConfigError::save(format!("open {}: {e}", lock_path.display())))
 }
 
 /// Serialize and write a document one save or removal read and changed.
@@ -194,11 +218,42 @@ pub fn update_snapcast_setup(
     update_snapcast_setup_at(&config_path(), apply)
 }
 
+/// [`update_snapcast_setup`] without waiting for the shared config lock:
+/// when another save holds it, the update fails at once with a `Save`
+/// error naming the lock instead of blocking the caller for as long as
+/// that holder stays. The Owner's event loop uses it for the Tray's
+/// play-here toggle — a save held open by a slow or hung process is a
+/// refusal there, never a wait.
+pub fn try_update_snapcast_setup(
+    apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
+    try_update_snapcast_setup_at(&config_path(), apply)
+}
+
 pub fn update_snapcast_setup_at(
     path: &std::path::Path,
     apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
 ) -> Result<Option<SnapcastSetup>, ConfigError> {
     let _guard = lock_config_at(path)?;
+    update_snapcast_setup_locked(path, apply)
+}
+
+pub fn try_update_snapcast_setup_at(
+    path: &std::path::Path,
+    apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
+    let _guard = try_lock_config_at(path)?;
+    update_snapcast_setup_locked(path, apply)
+}
+
+/// The update body without the lock: the caller holds it. The whole
+/// read-modify-write runs under the caller's lock, so a save or toggle
+/// from the other process lands on top of it instead of being clobbered
+/// by a copy read before the lock.
+fn update_snapcast_setup_locked(
+    path: &std::path::Path,
+    apply: impl FnOnce(Option<SnapcastSetup>) -> Option<SnapcastSetup>,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
     let existing = committed_snapcast_setup_at(path)?;
     let had_record = existing.is_some();
     if let Some(setup) = apply(existing) {

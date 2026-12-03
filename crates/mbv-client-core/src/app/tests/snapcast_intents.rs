@@ -425,13 +425,18 @@ fn ready_app_with_tag() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outboun
     (app, rx, tag)
 }
 
-/// Contract: a mute toggle's response releases no coalescing slot — the
-/// drag's pending value stays put, and it goes out only when the drag's own
-/// in-flight request is answered. Before the pending entries carried their
-/// request kind, the mute response released the slot and resent the pending
-/// value against the state the mute's own response had just applied.
+/// Contract: a follow-up sent while a mute toggle is in flight carries the
+/// toggle's mute, not the held state's stale pre-toggle one (PR 1091 review,
+/// 2026-12-03): the held state learns the toggle's flag only when the
+/// toggle's own response lands, so the follow-up reads the mute when it
+/// sends — the in-flight toggle's flag — instead of reverting the user's
+/// mute on the server. The order is the one the single session produces:
+/// the server answers the drag's request before the toggle's, because it
+/// processed the requests in that order. The mute's own response releases
+/// no coalescing slot either: the pending value already went out behind the
+/// drag's own answer, and the toggle is one-shot, unmarked.
 #[test]
-fn a_mute_response_leaves_the_drags_pending_value_intact() {
+fn a_followup_while_a_mute_toggle_is_inflight_carries_the_toggled_mute() {
     let (mut app, rx, tag) = ready_app_with_tag();
     app.snapcast_set_client_volume("c1", 30);
     app.snapcast_set_client_volume("c1", 70);
@@ -440,6 +445,27 @@ fn a_mute_response_leaves_the_drags_pending_value_intact() {
         panic!("expected the in-flight drag frame and the mute frame");
     };
     assert_eq!(sent_with_id(&rx), Vec::new(), "the pending value waits");
+
+    // The drag's response carries the state after the drag applied, before
+    // the toggle: still unmuted at the drag's value.
+    respond(
+        &mut app,
+        tag,
+        inflight_id,
+        json!({ "volume": { "muted": false, "percent": 30 } }),
+    );
+
+    assert_eq!(
+        sent_with_id(&rx)
+            .into_iter()
+            .map(|(_, method, params)| (method, params))
+            .collect::<Vec<_>>(),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
+        )],
+        "the pending value goes out when the drag's own request is answered, carrying the in-flight toggle's mute"
+    );
 
     respond(
         &mut app,
@@ -453,30 +479,12 @@ fn a_mute_response_leaves_the_drags_pending_value_intact() {
         Vec::new(),
         "the mute response releases no coalesced value"
     );
-
-    respond(
-        &mut app,
-        tag,
-        inflight_id,
-        json!({ "volume": { "muted": true, "percent": 30 } }),
-    );
-
-    assert_eq!(
-        sent_with_id(&rx)
-            .into_iter()
-            .map(|(_, method, params)| (method, params))
-            .collect::<Vec<_>>(),
-        vec![(
-            "Client.SetVolume".to_owned(),
-            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
-        )],
-        "the pending value goes out when the drag's own request is answered"
-    );
 }
 
-/// Contract: a mute toggle's error abandons no coalescing slot either —
-/// the drag's pending value survives and still goes out behind the drag's
-/// in-flight request.
+/// Contract: a mute toggle's error abandons no coalescing slot — the toggle
+/// is one-shot and unmarked, so its error releases nothing, and the drag's
+/// pending value is untouched by it. The order is the one the single
+/// session produces: the drag's response, then the toggle's refusal.
 #[test]
 fn a_mute_error_leaves_the_drags_pending_value_intact() {
     let (mut app, rx, tag) = ready_app_with_tag();
@@ -487,14 +495,6 @@ fn a_mute_error_leaves_the_drags_pending_value_intact() {
         panic!("expected the in-flight drag frame and the mute frame");
     };
     assert_eq!(sent_with_id(&rx), Vec::new(), "the pending value waits");
-
-    fail(&mut app, tag, mute_id, "refused");
-
-    assert_eq!(
-        sent_with_id(&rx),
-        Vec::new(),
-        "the mute error abandons no coalesced value"
-    );
 
     respond(
         &mut app,
@@ -510,8 +510,67 @@ fn a_mute_error_leaves_the_drags_pending_value_intact() {
             .collect::<Vec<_>>(),
         vec![(
             "Client.SetVolume".to_owned(),
-            json!({ "id": "c1", "volume": { "muted": false, "percent": 70 } })
+            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
         )],
-        "the pending value goes out when the drag's own request is answered"
+        "the pending value goes out when the drag's own request is answered, carrying the in-flight toggle's mute"
+    );
+
+    fail(&mut app, tag, mute_id, "refused");
+
+    assert_eq!(
+        sent_with_id(&rx),
+        Vec::new(),
+        "the mute error abandons no coalesced value"
+    );
+}
+
+/// Contract: a latency follow-up for a Snapclient that left the held state
+/// between the drag and the send sends nothing and abandons its coalescing
+/// slot (PR 1091 review, 2026-12-03): no request went out, so no response
+/// will ever release the slot, and the client's next drag must not pend
+/// forever behind the vanished value.
+#[test]
+fn a_latency_followup_for_a_vanished_client_sends_nothing_and_frees_the_slot() {
+    let (mut app, rx, tag) = ready_app_with_tag();
+    app.snapcast_set_client_latency("c1", 250);
+    let [(latency_id, _, _)] = sent_with_id(&rx)[..] else {
+        panic!("expected the drag's latency frame");
+    };
+
+    // The held state loses c1, as a report of the client leaving would.
+    let mut server = fixture_server();
+    for group in server["groups"].as_array_mut().expect("groups").iter_mut() {
+        group["clients"]
+            .as_array_mut()
+            .expect("clients")
+            .retain(|client| client["id"] != "c1");
+    }
+    let state = mbv_snapcast::SnapState {
+        server: serde_json::from_value(server).unwrap(),
+    };
+    app.snapcast_runtime
+        .event_tx
+        .send((tag, SnapcastEvent::Ready(state)))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+
+    respond(&mut app, tag, latency_id, json!({ "latency": 250 }));
+    assert_eq!(
+        sent_frames(&rx),
+        Vec::new(),
+        "nothing is sent for a client that is gone"
+    );
+
+    // The client is back and its next drag goes out at once: the vanished
+    // value's slot was abandoned, not left waiting behind the response that
+    // never came.
+    restate_from_fixture(&mut app);
+    app.snapcast_set_client_latency("c1", 300);
+    assert_eq!(
+        sent_frames(&rx),
+        vec![(
+            "Client.SetLatency".to_owned(),
+            json!({ "id": "c1", "latency": 300 })
+        )]
     );
 }

@@ -6,8 +6,9 @@
 
 use super::*;
 
-/// The recording fake for the supervisor seam: every applied setting lands
-/// in `settings`, and `missing` scripts the program-missing report.
+/// The recording fake for the supervisor seam: every applied or queued
+/// setting lands in `settings`, and `missing` scripts the program-missing
+/// report the reread's reply wait reads.
 struct FakeSnapclient {
     settings: Mutex<Vec<mbv_snapcast::PlayHereSetting>>,
     missing: bool,
@@ -17,6 +18,10 @@ impl crate::snapclient::SnapclientControl for FakeSnapclient {
     fn apply_setting(&self, setting: mbv_snapcast::PlayHereSetting) -> bool {
         self.settings.lock().unwrap().push(setting);
         self.missing
+    }
+
+    fn notify_setting(&self, setting: mbv_snapcast::PlayHereSetting) {
+        self.settings.lock().unwrap().push(setting);
     }
 
     fn shutdown(&mut self) {}

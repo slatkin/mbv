@@ -233,10 +233,26 @@ fn malformed_frame_is_error() {
 }
 
 #[test]
-fn response_without_result_or_error_is_error() {
-    let error =
-        parse_frame(r#"{"id":1,"jsonrpc":"2.0"}"#).expect_err("empty response is malformed");
+fn malformed_frame_without_json_shape_is_error() {
+    let error = parse_frame(r#"{"jsonrpc":"2.0"}"#)
+        .expect_err("a frame with no id and no method is malformed");
     assert!(matches!(error, SnapcastError::MalformedFrame { .. }));
+}
+
+/// Owns the single-frame answer contract (PR 1091 review, 2026-12-03): a
+/// malformed single frame whose `id` is recoverable answers with a synthetic
+/// error, the same way a malformed batch element does, so the request it
+/// carried releases its coalescing slot instead of waiting forever behind
+/// an unread frame.
+#[test]
+fn a_malformed_single_frame_with_an_id_answers_a_synthetic_error() {
+    let messages = parse_frame(r#"{"id":9,"jsonrpc":"2.0"}"#).expect("the frame answers");
+    assert_eq!(messages.len(), 1);
+    let Inbound::Error { id, code, .. } = &messages[0] else {
+        panic!("the malformed frame answers with a synthetic error");
+    };
+    assert_eq!(id, &RpcId::Number(9));
+    assert_eq!(*code, -32600);
 }
 
 /// Owns the batch-isolation contract (PR 1091 review, 2026-12-03): a
