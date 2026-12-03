@@ -8,13 +8,15 @@
 //! tests read
 //! the painted document: the controls' commands are the screen's own tests
 //! (`components/snapcast/tests.rs`). The two gestures the level resolves without
-//! a document are `tests/acts.rs`, and the painted row menus plus the right
-//! press that opens one are `tests/menu.rs`. No test opens a window, types into
-//! a field, or waits.
+//! a document are `tests/acts.rs`, the painted row menus plus the right
+//! press that opens one are `tests/menu.rs`, and the painted key and drag
+//! wiring over the real Settings screen are `tests/wiring.rs`. No test opens a
+//! window, types into a field, or waits.
 
 mod acts;
 mod composition;
 mod menu;
+mod wiring;
 
 use std::cell::RefCell;
 use std::rc::Rc;
