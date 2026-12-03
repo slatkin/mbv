@@ -349,11 +349,17 @@ fn a_keystroke_burst_saves_once_and_signals_once() {
 
 /// Owns the removed-record contract (add-snapcast-service): a committed
 /// record removed elsewhere drops the typed preference and refreshes memory
-/// instead of resurrecting the setup.
+/// instead of resurrecting the setup, and the record's absence is the honest
+/// runtime state too: the worker stops and the Service returns to Not
+/// configured, as a confirmed removal leaves it (PR 1091 review,
+/// 2026-12-03).
 #[test]
 fn a_removed_committed_record_drops_the_pending_preference() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
+    let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    app.snapcast_runtime.state = ServiceState::Ready;
     let signals = record_signals(&mut app, Ok(()));
 
     app.snapcast_set_snapclient_host("hall.local");
@@ -362,6 +368,9 @@ fn a_removed_committed_record_drops_the_pending_preference() {
 
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
+    assert_eq!(app.snapcast_runtime.state, ServiceState::NotConfigured);
+    assert!(app.snapcast_runtime.sender.is_none());
+    assert!(app.snapcast_runtime.snap_state.is_none());
     assert_eq!(
         signals.try_recv(),
         Err(std::sync::mpsc::TryRecvError::Empty)
@@ -406,6 +415,65 @@ fn save_with_a_remote_owner_attached_still_signals_the_local_owner() {
     settle_snapcast_preference(&mut app);
 
     assert_eq!(signals.try_recv(), Ok(2));
+}
+
+/// Owns the re-submit rollback contract (PR 1091 review, 2026-12-03): a
+/// submit captures the Service state as of that submit, so a failed
+/// re-submit of the form a saved setup keeps open restores the state the
+/// runtime was in at the submit — not the state the form opened from, which
+/// would park a saved, connected setup behind a Not-configured state no
+/// intent acts on.
+#[test]
+fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    // The form a saved setup keeps open: opened while the Service was Not
+    // configured, the save succeeded, and the worker's handshake landed.
+    app.fill_snapcast_setup_form(
+        "music.local".into(),
+        mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+    );
+    app.snapcast_runtime.state = ServiceState::Ready;
+    let (states_tx, states_rx) = std::sync::mpsc::channel();
+    app.snapcast_setup_validation = Box::new(move |_host, _port, generation, previous_state| {
+        states_tx
+            .send(previous_state)
+            .expect("the test holds the state receiver");
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(SnapcastSetupCompletion {
+            generation,
+            previous_state,
+            result: Err(mbv_snapcast::SnapcastError::ConnectFailed),
+        })
+        .expect("the test holds the completion receiver");
+        rx
+    });
+
+    app.submit_snapcast_setup();
+
+    // The submit captured the state at the submit, not the form-open Not
+    // configured state.
+    assert_eq!(states_rx.try_recv(), Ok(ServiceState::Ready));
+    app.drain_startup_workers();
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+}
+
+/// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
+/// a port of 0 is rejected with the 1-65535 message — `0` parses as a u16
+/// but is not a valid port.
+#[test]
+fn a_zero_port_is_rejected() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+
+    app.submit_snapcast_setup();
+
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(draft.error, "Port must be a number between 1 and 65535");
+    assert_eq!(draft.focus, 1);
+    assert!(!draft.busy);
+    assert!(app.setup.snapcast_setup_rx.is_none(), "no attempt armed");
 }
 
 /// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a

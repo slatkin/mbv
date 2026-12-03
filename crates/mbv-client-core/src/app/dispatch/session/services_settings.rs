@@ -174,7 +174,7 @@ impl App {
         let port_text = form.fields[1].trim().to_string();
         let port = if port_text.is_empty() {
             mbv_config::DEFAULT_SNAPCAST_PORT
-        } else if let Ok(port) = port_text.parse::<u16>() {
+        } else if let Ok(port @ 1..) = port_text.parse::<u16>() {
             port
         } else {
             form.error = "Port must be a number between 1 and 65535".into();
@@ -186,16 +186,21 @@ impl App {
         // A submit of a form a previous save kept open re-arms the hold: the
         // new attempt decides again whether the Service completes it.
         form.close_on_ready = false;
+        // The rollback target is the Service state as of this submit: the
+        // form a saved setup keeps open survives a successful save while the
+        // Service connects, so a failed re-submit must restore the state the
+        // runtime was in when the user submitted — not the state the form
+        // opened from, which would park a saved, connected setup behind a
+        // Not-configured state no intent acts on (PR 1091 review,
+        // 2026-12-03).
+        form.previous_state = self.snapcast_runtime.state;
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
         form.error = "Validating Snapcast setup…".into();
         let previous = form.previous_state;
-        self.setup.snapcast_setup_rx = Some(
-            crate::app::dispatch::session::service_startup::start_snapcast_validation(
-                host, port, generation, previous,
-            ),
-        );
+        let rx = (self.snapcast_setup_validation)(host, port, generation, previous);
+        self.setup.snapcast_setup_rx = Some(rx);
     }
 
     fn open_audiobookshelf_setup(&mut self) {

@@ -115,8 +115,14 @@ impl App {
             Ok(None) => {
                 // The committed record is gone (the Tray removed it):
                 // drop the typed preference and refresh memory instead of
-                // resurrecting the setup.
+                // resurrecting the setup. The record's absence is the honest
+                // runtime state too: as the confirmed removal does, stop the
+                // worker and drop the held server state, so the Services row
+                // does not show a Ready Service beside a missing setup
+                // (PR 1091 review, 2026-12-03). No signal is due from this
+                // save: it wrote nothing to signal.
                 self.config.lock().unwrap().snapcast_setup = None;
+                self.snapcast_runtime.remove_setup();
             }
             Ok(Some(persisted)) => {
                 let revision = persisted.revision;

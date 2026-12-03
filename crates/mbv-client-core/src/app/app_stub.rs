@@ -126,6 +126,15 @@ fn apply_app_stub_defaults(app: &mut App) {
     // other stubbed path must not reach a real Owner's control socket
     // (add-snapcast-service 5.5).
     app.snapclient_setup_signal = Box::new(|_revision| Ok(()));
+    // The Snapcast setup validation never leaves the process in a stub: a
+    // test that drives a submit installs its own stub, so every other
+    // stubbed submit arms no attempt and never opens a real connection to
+    // the host a form names.
+    app.snapcast_setup_validation = Box::new(|_host, _port, _generation, _previous_state| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(

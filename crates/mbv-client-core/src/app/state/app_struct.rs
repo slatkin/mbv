@@ -679,6 +679,22 @@ pub struct App {
     /// error type is the flashed text, so the seam carries `String`. A test
     /// installs its own recording closure, so no test touches a real socket.
     pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Snapcast setup validation seam (add-snapcast-service): a submit
+    /// calls this with the host, port, attempt generation, and the rollback
+    /// target the submit captured, and it validates the pair off the core
+    /// thread. Production builds it over
+    /// `service_startup::start_snapcast_validation`; a test installs its own
+    /// stub, so no test opens a real connection to the host a form names.
+    pub(in crate::app) snapcast_setup_validation: Box<
+        dyn Fn(
+                String,
+                u16,
+                mbv_core::service_runtime::SetupGeneration,
+                mbv_core::service_runtime::ServiceState,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
+            > + Send,
+    >,
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) _test_state_dir_guard: Option<crate::app::config::TestStateDirGuard>,
     /// How many cast discovery browses this `App` started. Only the Clients'
