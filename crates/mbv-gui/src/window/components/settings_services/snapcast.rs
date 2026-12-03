@@ -1,52 +1,45 @@
 //! The Snapcast Service's card in the Services section (spec
-//! `gui-settings-screen`, `add-snapcast-service`): its state, its saved server,
-//! its Snapclient fields, its setup form, and its footer actions. The card is
-//! SETTINGS ROW data built here, while the parent owns the pane and the other
-//! three Services.
+//! `gui-settings-screen`, `add-snapcast-service`): its state, its Snapclient
+//! fields, its always-visible setup form, and the form's four footer actions.
+//! The card is SETTINGS ROW data built here, while the parent owns the pane
+//! and the other three Services.
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSnapcastAction};
+use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
-    SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk,
+    SettingsNotice, SettingsWellBlock, SettingsWellData, SettingsWellField,
 };
 use crate::window::service_mark::ServiceMark;
-use crate::window::settings::entries::entry_id;
+use crate::window::settings::focus::focus_on_mount;
 use crate::window::settings::state::{SettingsForm, SettingsState};
 
-use super::{service_state, setup_form};
+use super::{button_attrs, service_state};
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
-/// `add-snapcast-service`), painted after the three closed-entry Services: its
-/// state badge, and — while it is configured and its setup form is closed — the
-/// saved server as the mockup's read-only Host and Port pair, and the
-/// Snapclient host and port fields, whose empty fields name the values they
-/// default to. Its setup form paints while it is open, and the card paints ONLY
-/// the form then: the saved server and the preferences would otherwise paint
-/// beside the form that is still editing them (user requirement 2026-12-02).
-/// Its actions are Set up while Not configured, Replace and Remove while
-/// configured.
+/// `add-snapcast-service`), painted after the other Services: its state badge,
+/// and — while it is configured — the Snapclient host and port fields, whose
+/// empty fields name the values they default to, and its always-visible setup
+/// fields, which carry the saved setup (the Sources pane's visible fields, so
+/// no entry button opens a form). Its footer carries the form's four actions.
 pub(super) fn snapcast_card(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
-    onpress: &Callback<String>,
-    cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let mut body = Vec::new();
-    if snapcast.configured() && snapcast.setup.is_none() {
-        body.push(SettingsCardBlock::Well(snapcast_server_well(snapcast)));
+    if snapcast.configured() {
         body.push(SettingsCardBlock::Well(snapcast_preferences_well(
             settings, snapcast,
         )));
     }
-    if let Some(well) = snapcast_setup_well(settings, snapcast) {
-        body.push(SettingsCardBlock::Well(well));
-    }
-    body.push(SettingsCardBlock::Footer(snapcast_actions(
-        snapcast, onpress, cursor_id,
+    body.push(SettingsCardBlock::Well(snapcast_setup_well(
+        settings, snapcast,
+    )));
+    body.push(SettingsCardBlock::Footer(snapcast_form_actions(
+        settings, snapcast,
     )));
     SettingsCardData {
         title: Some("Snapcast".to_owned()),
@@ -64,46 +57,22 @@ pub(super) fn snapcast_card(
     }
 }
 
-/// The saved Snapserver, as the mockup's read-only Host and Port pair. Replace
-/// stays the way to change it: neither value is editable here.
-fn snapcast_server_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
-    let host =
-        SettingsWellValue::new("Host", snapcast.host.clone().unwrap_or_default()).attrs(vec![
-            Attribute::new("data-settings-snapcast-server-host", "", None, false),
-        ]);
-    let port = SettingsWellValue::new(
-        "Port",
-        snapcast
-            .port
-            .map(|port| port.to_string())
-            .unwrap_or_default(),
-    )
-    .mono(true)
-    .attrs(vec![Attribute::new(
-        "data-settings-snapcast-server-port",
-        "",
-        None,
-        false,
-    )]);
-    SettingsWellData {
-        blocks: vec![SettingsWellBlock::Grid(vec![
-            SettingsWellBlock::Value(host),
-            SettingsWellBlock::Value(port),
-        ])],
-        attrs: vec![Attribute::new(
-            "data-settings-snapcast-server",
-            "",
-            None,
-            false,
-        )],
-        ..SettingsWellData::default()
-    }
+/// Whether the Snapcast form's fields differ from the committed setup (the
+/// Sources pane's dirty rule): the draft host or port differs from the saved
+/// one, where no saved setup commits empty values.
+fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
+    let setup = &snapcast.setup;
+    setup.host != snapcast.host.clone().unwrap_or_default()
+        || setup.port
+            != snapcast
+                .port
+                .map_or_else(String::new, |port| port.to_string())
 }
 
 /// The Snapclient host and port fields' well (spec `gui-settings-screen`): each
-/// field shows its saved value, and its empty state names the value it defaults
-/// to — the Snapcast host, and the streaming port 1704. A keystroke saves its
-/// field and sends it to the local Owner process at once.
+/// field shows its saved value, and its empty state names the value it
+/// defaults to — the Snapcast host, and the streaming port 1704. A keystroke
+/// saves its field and sends it to the local Owner process at once.
 fn snapcast_preferences_well(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -186,20 +155,22 @@ fn snapcast_port(text: &str) -> Option<u16> {
     text.trim().parse().ok()
 }
 
-/// The Snapcast setup form's well while it is open (spec
-/// `gui-settings-screen`): the host and the port over the core's draft, the
-/// validation's error, and the form's own Cancel and submit — its label the
-/// validation's progress while it runs.
+/// The Snapcast setup form's well (the Sources pane's visible fields): the
+/// host and the port over the core's draft, and the attempt's error and
+/// success. The first field mounts focused and arms the keyboard hold.
 fn snapcast_setup_well(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
-) -> Option<SettingsWellData> {
-    let setup = snapcast.setup.as_ref()?;
+) -> SettingsWellData {
+    let setup = &snapcast.setup;
     let host_settings = settings.clone();
     let port_settings = settings.clone();
+    let focus_settings = settings.clone();
+    let blur_settings = settings.clone();
+    let arm_settings = settings.clone();
     let host_form = setup.clone();
     let port_form = setup.clone();
-    let fields = vec![
+    let mut fields = vec![
         SettingsWellField {
             label: "Host".to_owned(),
             aria_label: "Snapcast host".to_owned(),
@@ -245,22 +216,86 @@ fn snapcast_setup_well(
             on_mounted: None,
         },
     ];
-    Some(setup_form(
-        settings,
-        SettingsForm::SnapcastSetup,
-        "snapcast",
-        setup.error.clone(),
-        fields,
-        snapcast_form_actions(settings, setup.busy),
-    ))
+    let first_mounted = Callback::new(move |event: Event<MountedData>| {
+        focus_on_mount(event, &arm_settings, SettingsForm::SnapcastSetup);
+    });
+    if let Some(first) = fields.first_mut() {
+        first.on_mounted = Some(first_mounted);
+    }
+    let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
+        fields.into_iter().map(SettingsWellBlock::Field).collect(),
+    )];
+    if !setup.error.is_empty() {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new(setup.error.clone(), SettingsInk::Destructive)
+                .alert()
+                .attrs(vec![Attribute::new(
+                    "data-settings-setup-error",
+                    "",
+                    None,
+                    false,
+                )]),
+        ));
+    }
+    if !setup.success.is_empty() {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new(setup.success.clone(), SettingsInk::Accent).attrs(vec![
+                Attribute::new("data-settings-setup-success", "", None, false),
+            ]),
+        ));
+    }
+    SettingsWellData {
+        blocks,
+        on_focus_in: Some(Callback::new(move |()| {
+            focus_settings.focus_settings_field(SettingsForm::SnapcastSetup);
+        })),
+        on_focus_out: Some(Callback::new(move |()| {
+            blur_settings.blur_settings_field(SettingsForm::SnapcastSetup);
+        })),
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            "snapcast",
+            None,
+            false,
+        )],
+    }
 }
 
-/// The Snapcast setup form's actions: a ghost Cancel and the primary submit,
-/// its label the validation's progress while it runs, and disabled with it.
-fn snapcast_form_actions(settings: &SettingsState, busy: bool) -> Vec<SettingsActionData> {
+/// The setup form's four actions (the Sources pane's footer): Save submits the
+/// form, Cancel reverts it to the committed setup, Test checks the typed host
+/// and port against the Snapserver without saving them, and Clear removes the
+/// saved setup after its confirmation and empties the form. Save and Cancel
+/// grey out while the form matches the committed setup; Test and Clear grey
+/// out while no setup is saved. Save keeps its progress label and disabled
+/// state while the validation runs.
+fn snapcast_form_actions(
+    settings: &SettingsState,
+    snapcast: &GuiSettingsSnapcast,
+) -> Vec<SettingsActionData> {
+    let setup = &snapcast.setup;
+    let dirty = snapcast_dirty(snapcast);
+    let configured = snapcast.configured();
+    let busy = setup.busy;
+    let save_settings = settings.clone();
     let cancel_settings = settings.clone();
-    let submit_settings = settings.clone();
+    let test_settings = settings.clone();
+    let clear_settings = settings.clone();
+    let save_kind = ButtonKind::Primary;
+    let test_kind = ButtonKind::Secondary;
+    let clear_kind = ButtonKind::Destructive;
     vec![
+        SettingsActionData::new(
+            if busy { "Checking…" } else { "Save" },
+            save_kind,
+            Callback::new(move |()| {
+                // The core's submit returns early while the validation runs.
+                save_settings
+                    .link
+                    .settings(GuiSettingsCommand::SnapcastSubmit);
+            }),
+        )
+        .disabled(busy || !dirty)
+        .attrs(button_attrs(save_kind)),
         SettingsActionData::word(
             "Cancel",
             Callback::new(move |()| {
@@ -268,75 +303,47 @@ fn snapcast_form_actions(settings: &SettingsState, busy: bool) -> Vec<SettingsAc
                     .link
                     .settings(GuiSettingsCommand::SnapcastCancelSetup);
             }),
-        ),
+        )
+        .disabled(!dirty)
+        .attrs(button_attrs(ButtonKind::Secondary)),
         SettingsActionData::new(
-            if busy { "Checking…" } else { "Set up" },
-            ButtonKind::Primary,
-            Callback::new(move |()| {
-                submit_settings
-                    .link
-                    .settings(GuiSettingsCommand::SnapcastSubmit);
+            "Test",
+            test_kind,
+            Callback::new({
+                let host = setup.host.clone();
+                let port = setup.port.clone();
+                move |()| {
+                    test_settings
+                        .link
+                        .settings(GuiSettingsCommand::SnapcastTest {
+                            host: host.clone(),
+                            port: port.clone(),
+                        });
+                }
             }),
         )
-        .disabled(busy),
+        .disabled(!configured)
+        .attrs(button_attrs(test_kind)),
+        SettingsActionData::new(
+            "Clear",
+            clear_kind,
+            Callback::new(move |()| {
+                // The form's draft empties through the fill command, and the
+                // removal raises its confirmation, whose answer removes the
+                // committed record. A cancelled confirmation leaves the empty
+                // form, which Cancel can revert.
+                clear_settings
+                    .link
+                    .settings(GuiSettingsCommand::SnapcastSetupForm {
+                        host: String::new(),
+                        port: String::new(),
+                    });
+                clear_settings
+                    .link
+                    .settings(GuiSettingsCommand::SnapcastRemove);
+            }),
+        )
+        .disabled(!configured)
+        .attrs(button_attrs(clear_kind)),
     ]
-}
-
-/// The Snapcast card's actions (spec `gui-settings-screen`): Remove and
-/// Replace while it is configured, and Set up while it is Not configured.
-fn snapcast_actions(
-    snapcast: &GuiSettingsSnapcast,
-    onpress: &Callback<String>,
-    cursor_id: Option<&str>,
-) -> Vec<SettingsActionData> {
-    if snapcast.configured() {
-        vec![
-            snapcast_action(
-                onpress,
-                GuiSnapcastAction::Remove,
-                "Remove",
-                ButtonKind::Destructive,
-                cursor_id,
-            ),
-            snapcast_action(
-                onpress,
-                GuiSnapcastAction::Replace,
-                "Replace",
-                ButtonKind::Primary,
-                cursor_id,
-            ),
-        ]
-    } else {
-        vec![snapcast_action(
-            onpress,
-            GuiSnapcastAction::Setup,
-            "Set up",
-            ButtonKind::Primary,
-            cursor_id,
-        )]
-    }
-}
-
-/// One Snapcast action button: the press reports the action's entry id, which
-/// the screen resolves to the command the action runs.
-fn snapcast_action(
-    onpress: &Callback<String>,
-    action: GuiSnapcastAction,
-    label: &str,
-    kind: ButtonKind,
-    cursor_id: Option<&str>,
-) -> SettingsActionData {
-    let id = entry_id::snapcast(action);
-    let press = *onpress;
-    let press_id = id.clone();
-    SettingsActionData::new(
-        label,
-        kind,
-        Callback::new(move |()| press.call(press_id.clone())),
-    )
-    .cursor(cursor_id == Some(id.as_str()))
-    .attrs(vec![
-        Attribute::new("data-settings-entry", id, None, false),
-        Attribute::new("data-settings-button", kind.name(), None, false),
-    ])
 }

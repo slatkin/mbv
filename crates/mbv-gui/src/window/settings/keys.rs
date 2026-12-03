@@ -101,7 +101,7 @@ fn text_field_key(
 ) -> Option<KeyOutcome> {
     ui.text_field.as_ref()?;
     if key.key == "Escape" && bare(key) {
-        state.cancel_settings_form();
+        state.cancel_settings_form(&settings.content);
         return Some(KeyOutcome::Handled);
     }
     if key.key == "Enter" && bare(key) {

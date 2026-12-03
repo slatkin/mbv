@@ -19,6 +19,11 @@ impl GuiCore {
         self.app.submit_snapcast_setup();
     }
 
+    /// Test the typed Snapcast setup against its Snapserver without saving it.
+    pub(super) fn apply_gui_settings_snapcast_test(&mut self, host: &str, port: &str) {
+        self.app.test_snapcast_setup(host, port);
+    }
+
     /// Abandon the Snapcast setup form, cancelling its validation.
     pub(super) fn apply_gui_settings_snapcast_cancel_setup(&mut self) {
         self.app.cancel_snapcast_setup();

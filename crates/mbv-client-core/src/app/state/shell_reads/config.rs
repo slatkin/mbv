@@ -19,12 +19,16 @@ pub enum SetupFormDraft {
         focus: usize,
         busy: bool,
         error: String,
+        /// The success line a Test left, empty while it reports none.
+        success: String,
     },
     Audiobookshelf {
         fields: [String; 2],
         focus: usize,
         busy: bool,
         error: String,
+        /// The success line a Test left, empty while it reports none.
+        success: String,
     },
 }
 
@@ -66,9 +70,62 @@ pub struct SnapcastSetupDraft {
     pub focus: usize,
     pub busy: bool,
     pub error: String,
+    /// The success line a Test left, empty while it reports none.
+    pub success: String,
+}
+
+/// The committed facts a Service's always-visible setup form reads (the
+/// Sources pane's visible fields, add-snapcast-service): the server URL its
+/// fields revert to and whether a saved setup exists, which gates the Test
+/// and Clear buttons.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceSetupCommitted {
+    pub server_url: String,
+    pub configured: bool,
 }
 
 impl App {
+    /// The committed Emby setup facts: the saved setup's server URL, else the
+    /// legacy server URL the form seeds from, and whether a saved setup
+    /// exists (the same guard the removal request applies).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn emby_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        ServiceSetupCommitted {
+            server_url: config.emby_setup.as_ref().map_or_else(
+                || config.server_url.trim_end_matches('/').to_string(),
+                |setup| setup.server_url.clone(),
+            ),
+            configured: self.emby_runtime.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+        }
+    }
+
+    /// The committed Audiobookshelf setup facts, as
+    /// [`Self::emby_setup_committed`] is for Emby. An unconfigured
+    /// Audiobookshelf carries an empty server URL.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn audiobookshelf_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        ServiceSetupCommitted {
+            server_url: config
+                .audiobookshelf_setup
+                .as_ref()
+                .map_or_else(String::new, |setup| setup.server_url.clone()),
+            configured: self.audiobookshelf_runtime.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+        }
+    }
     /// The Snapcast facts the GUI Settings Services section paints.
     ///
     /// # Panics
@@ -122,6 +179,7 @@ impl App {
                 focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                success: form.success.clone(),
             })
     }
 
@@ -142,6 +200,7 @@ impl App {
                 focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                success: form.success.clone(),
             })
     }
 
@@ -156,6 +215,7 @@ impl App {
                 focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                success: form.success.clone(),
             })
     }
 

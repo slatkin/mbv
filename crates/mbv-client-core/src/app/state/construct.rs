@@ -92,6 +92,15 @@ impl App {
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),
+            emby_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_emby_setup_test,
+            ),
+            audiobookshelf_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_audiobookshelf_setup_test,
+            ),
+            snapcast_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_snapcast_setup_test,
+            ),
             #[cfg(any(test, feature = "test"))]
             _test_state_dir_guard: test_state_dir_guard,
             #[cfg(any(test, feature = "test"))]

@@ -19,9 +19,6 @@ use mbv_ui_model::settings::SettingKey;
 
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::{
-    GuiSettingsSetup, GuiSettingsSnapcast, GuiSnapcastAction,
-};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
@@ -30,7 +27,6 @@ use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
 use crate::window::pin::panel_settings::PanelSettingOutcome;
-use crate::window::sections::Sections;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pick_menu::PickMenuState;
@@ -73,12 +69,35 @@ pub struct EmbySetupDraft {
     pub password: String,
 }
 
+impl EmbySetupDraft {
+    /// The draft an untyped form starts from.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            server_url: String::new(),
+            username: String::new(),
+            password: String::new(),
+        }
+    }
+}
+
 /// The Audiobookshelf setup form's fields (`state.ts`'s
 /// `AudiobookshelfSetupDraft`, design D9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudiobookshelfSetupDraft {
     pub server_url: String,
     pub api_key: String,
+}
+
+impl AudiobookshelfSetupDraft {
+    /// The draft an untyped form starts from.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            server_url: String::new(),
+            api_key: String::new(),
+        }
+    }
 }
 
 /// The feed add or edit form's fields (`state.ts`'s `FeedFormDraft`, design
@@ -251,7 +270,6 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
         | SettingsEntry::ServiceAction { id, .. }
-        | SettingsEntry::SnapcastAction { id, .. }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -388,11 +406,23 @@ impl SettingsState {
             });
             return;
         }
-        if let Some(setup) = frame_setup_content(&settings.content) {
-            self.link.settings(GuiSettingsCommand::CancelSetup {
-                service: setup.service,
-            });
-            return;
+        // A setup form whose draft the user typed into cancels first — the
+        // always-visible forms never close, so the revert is the form's own
+        // Esc — and a clean form hands the keyboard back to the sidebar.
+        if let GuiSettingsContent::Services {
+            emby_setup,
+            audiobookshelf_setup,
+            ..
+        } = &settings.content
+        {
+            if self.emby_setup_dirty(&emby_setup.committed_server_url) {
+                self.cancel_emby_setup_form(&emby_setup.committed_server_url);
+                return;
+            }
+            if self.audiobookshelf_setup_dirty(&audiobookshelf_setup.committed_server_url) {
+                self.cancel_audiobookshelf_setup_form(&audiobookshelf_setup.committed_server_url);
+                return;
+            }
         }
         let mut ui = self.ui;
         ui.with_mut(|state| state.pane = SettingsPane::Sidebar);
@@ -493,26 +523,6 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
-    /// Run one Snapcast control (spec `gui-settings-screen`): Set up and
-    /// Replace open the setup form over the saved setup, and Remove raises the
-    /// confirmation. The play-here preference has no card action: the Snapcast
-    /// section's header and its `p` key send `GuiSnapcastCommand::PlayHere`.
-    pub fn run_snapcast_action(&self, action: GuiSnapcastAction, snapcast: &GuiSettingsSnapcast) {
-        let command = match action {
-            GuiSnapcastAction::Setup | GuiSnapcastAction::Replace => {
-                GuiSettingsCommand::SnapcastSetupForm {
-                    host: snapcast.host.clone().unwrap_or_default(),
-                    port: snapcast
-                        .port
-                        .unwrap_or(mbv_config::DEFAULT_SNAPCAST_PORT)
-                        .to_string(),
-                }
-            }
-            GuiSnapcastAction::Remove => GuiSettingsCommand::SnapcastRemove,
-        };
-        self.link.settings(command);
-    }
-
     /// Select a playback target in the Sessions section (`state.ts`'s
     /// `selectSettingsTarget`): the chooser's own path, so the screen stays
     /// open (the spec's *Sessions* requirement).
@@ -581,9 +591,6 @@ impl SettingsState {
                 }
             }
             SettingsEntry::ServiceAction { intent, .. } => self.run_service_action(*intent),
-            SettingsEntry::SnapcastAction {
-                action, snapcast, ..
-            } => self.run_snapcast_action(*action, snapcast),
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
             SettingsEntry::FeedRemove { feed, .. } => {
@@ -687,17 +694,6 @@ fn is_gui_panel_key(key: &str) -> bool {
     SettingKey::from_name(key).is_some_and(is_gui_panel_row)
 }
 
-/// Submit the form that holds the keyboard against the frame the section
-/// store carries now (`state.ts`'s `submitSettingsForm(content)` at the
-/// press): a form's button reads the shown frame here instead of capturing a
-/// clone of it, so a repaint clones no content for a press.
-pub fn submit_settings_frame(settings: &SettingsState, sections: &Sections) {
-    let Some(frame) = sections.settings.peek().clone() else {
-        return;
-    };
-    settings.submit_settings_form(&frame.content);
-}
-
 /// The marks one choice-list row holds (`state.ts`'s `markedChoices` seed
 /// read, shared by the reader and the toggle): the user's held marks for the
 /// row's setting, else the frame's `selected` flags.
@@ -715,16 +711,6 @@ fn seeded_or_held(
             .filter(|choice| choice.selected)
             .map(|choice| choice.id.clone())
             .collect(),
-    }
-}
-
-/// The setup form a content value carries, or `None` (`state.ts`'s inline
-/// read of `content.kind === 'services' ? content.setup : null`).
-#[must_use]
-fn frame_setup_content(content: &GuiSettingsContent) -> Option<&GuiSettingsSetup> {
-    match content {
-        GuiSettingsContent::Services { setup, .. } => setup.as_ref(),
-        _ => None,
     }
 }
 

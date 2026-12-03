@@ -14,9 +14,7 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::{
-    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSnapcast, GuiSnapcastAction,
-};
+use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiServiceEntry};
 use crate::bridge::settings::GuiChoicesKind;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
@@ -41,7 +39,7 @@ pub fn step_delta(direction: StepDirection, shift: bool) -> i32 {
 /// entries builder and every section component name the same control with
 /// these builders.
 pub mod entry_id {
-    use super::{GuiServiceActionIntent, GuiServiceEntry, GuiSnapcastAction, StepDirection};
+    use super::{GuiServiceActionIntent, GuiServiceEntry, StepDirection};
 
     /// The wire name of one Service entry, as the settings command names it.
     fn service_entry_name(entry: GuiServiceEntry) -> &'static str {
@@ -172,12 +170,6 @@ pub mod entry_id {
     pub fn targets_refresh() -> String {
         "targetsRefresh".to_owned()
     }
-
-    /// One Snapcast control of the Services section.
-    #[must_use]
-    pub fn snapcast(action: GuiSnapcastAction) -> String {
-        format!("snapcast:{}", action.name())
-    }
 }
 
 /// One activatable control of the content pane (`entries.ts`'s
@@ -228,14 +220,6 @@ pub enum SettingsEntry {
         id: String,
         intent: GuiServiceActionIntent,
         label: String,
-    },
-    /// One Snapcast control of the Services section: its Set up or Replace,
-    /// Remove, or play-here toggle, over the Snapcast facts of the frame it was
-    /// built from.
-    SnapcastAction {
-        id: String,
-        action: GuiSnapcastAction,
-        snapcast: GuiSettingsSnapcast,
     },
     /// The feed section's add control.
     FeedAdd { id: String },
@@ -352,25 +336,19 @@ pub fn settings_entries(
             devices.as_deref(),
             marks,
         ),
-        GuiSettingsContent::Services {
-            services, snapcast, ..
-        } => {
-            let mut entries: Vec<SettingsEntry> = services
-                .iter()
-                .flat_map(|service| {
-                    service
-                        .actions
-                        .iter()
-                        .map(move |action| SettingsEntry::ServiceAction {
-                            id: entry_id::service_action(service.entry, action.intent),
-                            intent: action.intent,
-                            label: action.label.clone(),
-                        })
-                })
-                .collect();
-            entries.extend(snapcast_entries(snapcast));
-            entries
-        }
+        GuiSettingsContent::Services { services, .. } => services
+            .iter()
+            .flat_map(|service| {
+                service
+                    .actions
+                    .iter()
+                    .map(move |action| SettingsEntry::ServiceAction {
+                        id: entry_id::service_action(service.entry, action.intent),
+                        intent: action.intent,
+                        label: action.label.clone(),
+                    })
+            })
+            .collect(),
         GuiSettingsContent::Feeds { subscriptions, .. } => {
             let mut entries = vec![SettingsEntry::FeedAdd {
                 id: entry_id::feed_add(),
@@ -403,27 +381,6 @@ pub fn settings_entries(
         // sliders, and menus, which the content cursor does not walk. Their
         // own keys route while the content pane holds the keyboard.
         GuiSettingsContent::Snapcast => Vec::new(),
-    }
-}
-
-/// The Snapcast card's entries, in paint order (`entries.ts`'s Services arm):
-/// Remove and Replace while Snapcast is configured, and Set up while it is Not
-/// configured. The Play here toggle paints on the Snapcast page, so it is no
-/// entry here, and the setup form's own controls are not entries: its fields
-/// hold the keyboard and its buttons run their commands.
-fn snapcast_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
-    let entry = |action: GuiSnapcastAction| SettingsEntry::SnapcastAction {
-        id: entry_id::snapcast(action),
-        action,
-        snapcast: snapcast.clone(),
-    };
-    if snapcast.configured() {
-        vec![
-            entry(GuiSnapcastAction::Remove),
-            entry(GuiSnapcastAction::Replace),
-        ]
-    } else {
-        vec![entry(GuiSnapcastAction::Setup)]
     }
 }
 

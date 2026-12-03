@@ -33,6 +33,27 @@ impl GuiCore {
         self.app.submit_audiobookshelf_setup();
     }
 
+    /// The Sources pane's Emby Test arm: check the typed values against the
+    /// Service without saving them.
+    pub(super) fn apply_gui_settings_emby_setup_test(
+        &mut self,
+        server_url: &str,
+        username: &str,
+        password: &str,
+    ) {
+        self.app.test_emby_setup(server_url, username, password);
+    }
+
+    /// The Sources pane's Audiobookshelf Test arm, as
+    /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby.
+    pub(super) fn apply_gui_settings_audiobookshelf_setup_test(
+        &mut self,
+        server_url: &str,
+        api_key: &str,
+    ) {
+        self.app.test_audiobookshelf_setup(server_url, api_key);
+    }
+
     /// Row 5.2's `serviceAction` arm: run one Service action through the
     /// shared routing. `ManageFeeds` is the exception (design D5): routing it
     /// raises the TUI's `OpenFeedsManage` request, which the GUI presents

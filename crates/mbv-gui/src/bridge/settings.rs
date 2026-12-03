@@ -54,6 +54,16 @@ pub enum GuiSettingsCommand {
     },
     /// Fill the Audiobookshelf setup form and submit it.
     AudiobookshelfSetup { server_url: String, api_key: String },
+    /// Test the typed Emby setup against the Service without saving it: the
+    /// committed record, the worker, and the Owner signal are untouched.
+    EmbySetupTest {
+        server_url: String,
+        username: String,
+        password: String,
+    },
+    /// Test the typed Audiobookshelf setup against the Service without
+    /// saving it.
+    AudiobookshelfSetupTest { server_url: String, api_key: String },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
     /// Cancel the named setup form.
@@ -63,6 +73,9 @@ pub enum GuiSettingsCommand {
     SnapcastSetupForm { host: String, port: String },
     /// Submit the Snapcast setup form.
     SnapcastSubmit,
+    /// Test the typed Snapcast setup against its Snapserver without saving
+    /// it.
+    SnapcastTest { host: String, port: String },
     /// Cancel the Snapcast setup form.
     SnapcastCancelSetup,
     /// Raise the Snapcast remove confirmation.
@@ -182,6 +195,22 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             server_url,
             api_key: crate::gui_core::SetupSecret::new(api_key),
         },
+        GuiSettingsCommand::EmbySetupTest {
+            server_url,
+            username,
+            password,
+        } => Core::EmbySetupTest {
+            server_url,
+            username,
+            password: crate::gui_core::SetupSecret::new(password),
+        },
+        GuiSettingsCommand::AudiobookshelfSetupTest {
+            server_url,
+            api_key,
+        } => Core::AudiobookshelfSetupTest {
+            server_url,
+            api_key: crate::gui_core::SetupSecret::new(api_key),
+        },
         GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
             action: action.into(),
         },
@@ -192,6 +221,7 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             Core::SnapcastSetupForm { host, port }
         }
         GuiSettingsCommand::SnapcastSubmit => Core::SnapcastSubmit,
+        GuiSettingsCommand::SnapcastTest { host, port } => Core::SnapcastTest { host, port },
         GuiSettingsCommand::SnapcastCancelSetup => Core::SnapcastCancelSetup,
         GuiSettingsCommand::SnapcastRemove => Core::SnapcastRemove,
         GuiSettingsCommand::SnapcastSnapclientHost { host } => {

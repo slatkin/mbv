@@ -10,7 +10,9 @@ use dioxus_native::prelude::*;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
-use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
+};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::settings::state::{SettingsPane, SettingsState};
 
@@ -25,7 +27,7 @@ fn snapcast() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
-        setup: None,
+        setup: GuiSettingsSnapcastSetup::default(),
     }
 }
 
@@ -188,13 +190,9 @@ fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
         &[GuiSettingsSection::Services],
         GuiSettingsContent::Services {
             services: Vec::new(),
-            setup: Some(GuiSettingsSetup {
-                service: crate::bridge::frame::settings::services::GuiSetupService::Emby,
-                server_url: String::new(),
-                busy: false,
-                error: String::new(),
-            }),
-            snapcast: snapcast(),
+            emby_setup: GuiSettingsSetup::default(),
+            audiobookshelf_setup: GuiSettingsSetup::default(),
+            snapcast: Box::new(snapcast()),
         },
     );
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {

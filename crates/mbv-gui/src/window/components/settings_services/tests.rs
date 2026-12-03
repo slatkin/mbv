@@ -1,10 +1,12 @@
 //! Headless tests of the Services section's Snapcast card (spec
-//! `gui-settings-screen`, `add-snapcast-service`): the card the Snapcast
-//! content projects while it is Not configured and while it is Ready, and the
-//! command each of its controls sends. The card is data (design D2), so these
-//! tests read the data the card is built from and press the same entry ids its
-//! painted controls report; the screen's own paint of that data is the card
-//! level's work. No test opens a window, types into a field, or waits.
+//! `gui-settings-screen`, `add-snapcast-service`, the Sources pane's visible
+//! fields): the card the Snapcast content projects while it is Not configured
+//! and while it is Ready, the always-visible setup fields over the committed
+//! values, and the command each of the form's four actions sends. The card is
+//! data (design D2), so these tests read the data the card is built from and
+//! press the same buttons its painted controls report; the screen's own paint
+//! of that data is the card level's work. No test opens a window, types into
+//! a field, or waits.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,8 +16,7 @@ use dioxus_native::prelude::dioxus_vdom::AttributeValue;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use super::snapcast_card;
-use crate::bridge::frame::settings::GuiSettingsContent;
+use super::snapcast::snapcast_card;
 use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSettingsSnapcastSetup};
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiSettingsCommand;
@@ -24,11 +25,10 @@ use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
     SettingsWellField, SettingsWellValue,
 };
-use crate::window::settings::entries::settings_entries;
 use crate::window::settings::state::SettingsState;
 
-/// The built card and the press its controls call, as the root hands them over.
-type Built = Rc<RefCell<Option<(SettingsCardData, Callback<String>)>>>;
+/// The built card and the store it reads, as the root hands them over.
+type Built = Rc<RefCell<Option<(SettingsCardData, SettingsState)>>>;
 
 #[derive(Clone)]
 struct CardProps {
@@ -38,9 +38,9 @@ struct CardProps {
 }
 
 /// The root: it builds the store and the card in its own scope, where the
-/// callbacks find their owner, and hands both to the test. A control's press
-/// resolves through the section's full entry list, as the screen's own press
-/// does.
+/// callbacks find their owner, and hands both to the test. The card's buttons
+/// send their commands straight through the store's link, as the pane's own
+/// footer does.
 fn card_root(props: CardProps) -> Element {
     let CardProps {
         sender,
@@ -48,18 +48,8 @@ fn card_root(props: CardProps) -> Element {
         built,
     } = props;
     let state = use_hook(|| SettingsState::new(CoreLink::new(sender)));
-    let content = GuiSettingsContent::Services {
-        services: Vec::new(),
-        setup: None,
-        snapcast: snapcast.clone(),
-    };
-    let press_content = content.clone();
-    let press_state = state.clone();
-    let onpress = Callback::new(move |id: String| {
-        press_state.press_settings_entry(&settings_entries(&press_content, &[]), &id);
-    });
-    let data = snapcast_card(&state, &snapcast, &onpress, None);
-    built.borrow_mut().replace((data, onpress));
+    let data = snapcast_card(&state, &snapcast);
+    built.borrow_mut().replace((data, state));
     rsx! {}
 }
 
@@ -67,8 +57,8 @@ struct Fixture {
     /// The document that owns the runtime the callbacks belong to; it lives as
     /// long as the fixture.
     _doc: DioxusDocument,
-    built: Built,
     receiver: Receiver<CoreInput>,
+    data: SettingsCardData,
 }
 
 impl Fixture {
@@ -87,21 +77,21 @@ impl Fixture {
             DocumentConfig::default(),
         );
         doc.initial_build();
+        let (data, _) = built
+            .borrow()
+            .as_ref()
+            .expect("the root built the card")
+            .clone();
         Self {
             _doc: doc,
-            built,
             receiver,
+            data,
         }
     }
 
     /// The card the root built.
-    fn card(&self) -> SettingsCardData {
-        self.built
-            .borrow()
-            .as_ref()
-            .expect("the root built the card")
-            .0
-            .clone()
+    fn card(&self) -> &SettingsCardData {
+        &self.data
     }
 
     /// The Settings commands the core link received, in send order.
@@ -125,12 +115,13 @@ fn not_configured() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
-        setup: None,
+        setup: GuiSettingsSnapcastSetup::default(),
     }
 }
 
-/// A Snapcast projection with a saved setup whose Snapclient overrides are
-/// unset, so its fields are empty and name their defaults.
+/// A Snapcast projection with a saved setup whose form carries its committed
+/// values and whose Snapclient overrides are unset, so its fields are empty
+/// and name the values they default to.
 fn ready() -> GuiSettingsSnapcast {
     GuiSettingsSnapcast {
         state: "Ready".to_owned(),
@@ -139,7 +130,11 @@ fn ready() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
-        setup: None,
+        setup: GuiSettingsSnapcastSetup {
+            host: "music.local".to_owned(),
+            port: "1780".to_owned(),
+            ..GuiSettingsSnapcastSetup::default()
+        },
     }
 }
 
@@ -151,7 +146,7 @@ fn badge(data: &SettingsCardData) -> String {
     }
 }
 
-/// The play-here switch the card paints, `None` while Snapcast is Not
+/// The read-only values the card paints, `None` while Snapcast is Not
 /// configured.
 fn values(data: &SettingsCardData) -> Vec<&SettingsWellValue> {
     well_blocks(data)
@@ -232,7 +227,7 @@ fn field<'a>(data: &'a SettingsCardData, name: &str) -> &'a SettingsWellField {
         .expect("the card paints the named field")
 }
 
-/// The action the card paints at `label`.
+/// The action the card's footer paints at `label`.
 fn action<'a>(data: &'a SettingsCardData, label: &str) -> &'a SettingsActionData {
     actions(data)
         .into_iter()
@@ -240,82 +235,158 @@ fn action<'a>(data: &'a SettingsCardData, label: &str) -> &'a SettingsActionData
         .expect("the card paints the named action")
 }
 
-/// The action a well of the card paints at `label`: a form's own button.
-fn well_action<'a>(data: &'a SettingsCardData, label: &str) -> &'a SettingsActionData {
-    data.body
-        .iter()
-        .filter_map(|block| match block {
-            SettingsCardBlock::Well(well) => Some(&well.blocks),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|block| match block {
-            SettingsWellBlock::Actions(actions) => Some(actions.iter()),
-            _ => None,
-        })
-        .flatten()
-        .find(|action| action.label == label)
-        .expect("the card's well paints the named action")
+/// The notice the card's wells paint at `name`, or `None`.
+fn notice(data: &SettingsCardData, name: &str) -> Option<String> {
+    well_blocks(data).into_iter().find_map(|block| match block {
+        SettingsWellBlock::Notice(text) => text
+            .attrs
+            .iter()
+            .any(|attr| attr.name == name)
+            .then(|| text.text.clone()),
+        _ => None,
+    })
+}
+
+/// The footer's label-and-disabled pairs, the dirty and saved gates the paint
+/// carries.
+fn footer(data: &SettingsCardData) -> Vec<(&str, bool)> {
+    actions(data)
+        .into_iter()
+        .map(|action| (action.label.as_str(), action.disabled))
+        .collect()
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): Not configured shows the state and the one Set up action,
-/// and no play-here setting or Snapclient field, which need a saved setup.
+/// and its setup*, the Sources pane's visible fields): Not configured shows
+/// the state, the empty setup fields over no saved setup, and no play-here
+/// setting or Snapclient field, which need a saved setup. No value is saved,
+/// so the form's Test and Clear grey out.
 #[test]
-fn the_not_configured_card_shows_its_state_and_set_up() {
+fn the_not_configured_card_shows_its_state_and_empty_setup_fields() {
     let fixture = Fixture::new(not_configured());
     let data = fixture.card();
 
     assert_eq!(data.title.as_deref(), Some("Snapcast"));
-    assert_eq!(badge(&data), "Not configured");
-    assert!(values(&data).is_empty(), "no saved server paints");
-    assert!(fields(&data).is_empty(), "no Snapclient field paints");
+    assert_eq!(badge(data), "Not configured");
+    assert!(values(data).is_empty(), "no Snapclient field paints");
     assert_eq!(
-        actions(&data)
-            .iter()
-            .map(|action| action.label.as_str())
-            .collect::<Vec<_>>(),
-        ["Set up"]
+        field_names(data),
+        ["snapcastHost", "snapcastPort"],
+        "the setup fields always paint"
+    );
+    assert_eq!(field(data, "snapcastHost").value, "");
+    assert_eq!(field(data, "snapcastPort").value, "");
+    assert_eq!(
+        footer(data),
+        [
+            ("Save", true),
+            ("Cancel", true),
+            ("Test", true),
+            ("Clear", true)
+        ],
+        "nothing is saved and the empty form is not dirty"
     );
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): Ready shows the saved server as the mockup's read-only Host
-/// and Port pair and the Snapclient host and port, whose empty fields name the
-/// values they default to; Remove and Replace are its footer actions.
+/// and its setup*, the Sources pane's visible fields): Ready shows the saved
+/// setup's values in the setup fields and the Snapclient host and port, whose
+/// empty fields name the values they default to. The form matches the
+/// committed setup, so Save and Cancel grey out, and a setup is saved, so
+/// Test and Clear act.
 #[test]
-fn the_ready_card_shows_the_saved_setup_and_its_fields() {
+fn the_ready_card_shows_the_saved_values_in_its_fields() {
     let fixture = Fixture::new(ready());
     let data = fixture.card();
 
-    assert_eq!(badge(&data), "Ready");
+    assert_eq!(badge(data), "Ready");
     assert_eq!(
-        values(&data)
-            .iter()
-            .map(|value| (value.label.as_str(), value.value.as_str()))
-            .collect::<Vec<_>>(),
-        [("Host", "music.local"), ("Port", "1780")],
-        "the saved server paints as the read-only pair"
+        field(data, "snapcastHost").value,
+        "music.local",
+        "the setup field shows the saved host"
     );
-    let host_default = "music.local (default)".to_owned();
+    assert_eq!(field(data, "snapcastPort").value, "1780");
     assert_eq!(
-        field(&data, "snapclientHost").placeholder,
-        Some(host_default),
-        "the empty host names the Snapcast host it defaults to"
+        field(data, "snapclientHost").placeholder,
+        Some("music.local (default)".to_owned()),
+        "the empty Snapclient host names the Snapcast host it defaults to"
     );
     assert_eq!(
-        field(&data, "snapclientPort").placeholder.as_deref(),
+        field(data, "snapclientPort").placeholder.as_deref(),
         Some("1704 (default)"),
         "the empty port names the port it defaults to"
     );
-    assert_eq!(field(&data, "snapclientHost").value, "");
-    assert_eq!(field(&data, "snapclientPort").value, "");
+    assert_eq!(field(data, "snapclientHost").value, "");
+    assert_eq!(field(data, "snapclientPort").value, "");
     assert_eq!(
-        actions(&data)
-            .iter()
-            .map(|action| action.label.as_str())
-            .collect::<Vec<_>>(),
-        ["Remove", "Replace"]
+        footer(data),
+        [
+            ("Save", true),
+            ("Cancel", true),
+            ("Test", false),
+            ("Clear", false),
+        ],
+        "the form matches the saved setup and a setup is saved"
+    );
+}
+
+/// Contract (the Sources pane's dirty rule): a form whose fields differ from
+/// the committed setup enables Save and Cancel, and a form's Save submits it.
+#[test]
+fn a_dirty_form_enables_save_and_cancel_and_save_submits() {
+    let mut dirty = ready();
+    dirty.setup.host = "new.local".to_owned();
+    let mut fixture = Fixture::new(dirty);
+    let data = fixture.card();
+
+    assert_eq!(
+        footer(data),
+        [
+            ("Save", false),
+            ("Cancel", false),
+            ("Test", false),
+            ("Clear", false),
+        ]
+    );
+
+    action(data, "Save").onpress.expect("Save acts").call(());
+
+    assert_eq!(
+        fixture.commands(),
+        [GuiSettingsCommand::SnapcastSubmit],
+        "the form's submit starts the validation"
+    );
+}
+
+/// Contract (the Sources pane's form actions): Cancel reverts the form, Test
+/// checks the typed values without a save, and Clear empties the form and
+/// raises the removal confirmation.
+#[test]
+fn cancel_test_and_clear_send_their_commands() {
+    let mut fixture = Fixture::new(ready());
+    let data = fixture.card();
+
+    action(data, "Cancel")
+        .onpress
+        .expect("Cancel acts")
+        .call(());
+    action(data, "Test").onpress.expect("Test acts").call(());
+    action(data, "Clear").onpress.expect("Clear acts").call(());
+
+    assert_eq!(
+        fixture.commands(),
+        [
+            GuiSettingsCommand::SnapcastCancelSetup,
+            GuiSettingsCommand::SnapcastTest {
+                host: "music.local".to_owned(),
+                port: "1780".to_owned(),
+            },
+            GuiSettingsCommand::SnapcastSetupForm {
+                host: String::new(),
+                port: String::new(),
+            },
+            GuiSettingsCommand::SnapcastRemove,
+        ]
     );
 }
 
@@ -325,7 +396,7 @@ fn the_ready_card_shows_the_saved_setup_and_its_fields() {
 #[test]
 fn the_snapclient_fields_send_their_saved_values() {
     let mut fixture = Fixture::new(ready());
-    let data = fixture.card();
+    let data = fixture.card().clone();
     let host = field(&data, "snapclientHost").clone();
     let port = field(&data, "snapclientPort").clone();
 
@@ -343,141 +414,45 @@ fn the_snapclient_fields_send_their_saved_values() {
     );
 }
 
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): Replace opens the setup form over the saved setup, Remove
-/// raises the confirmation, and Set up opens the same form with no setup behind
-/// it, its port carrying the default control port (user requirement
-/// 2026-12-02: the form opens with 1780 prefilled).
+/// Contract (the Sources pane's form notices): the attempt's error lands in
+/// the form's alert line, and the Test answer's success lands in its own line.
 #[test]
-fn the_snapcast_actions_send_their_commands() {
-    let ready_actions = {
-        let mut fixture = Fixture::new(ready());
-        let data = fixture.card();
-        action(&data, "Replace")
-            .onpress
-            .expect("Replace acts")
-            .call(());
-        action(&data, "Remove")
-            .onpress
-            .expect("Remove acts")
-            .call(());
-        fixture.commands()
-    };
+fn the_form_paints_its_error_and_its_success() {
+    let mut failed = ready();
+    failed.setup.error = "Connection refused".to_owned();
+    let fixture = Fixture::new(failed);
     assert_eq!(
-        ready_actions,
-        [
-            GuiSettingsCommand::SnapcastSetupForm {
-                host: "music.local".to_owned(),
-                port: "1780".to_owned(),
-            },
-            GuiSettingsCommand::SnapcastRemove,
-        ]
+        notice(fixture.card(), "data-settings-setup-error").as_deref(),
+        Some("Connection refused"),
     );
 
-    let mut fixture = Fixture::new(not_configured());
-    let data = fixture.card();
-    action(&data, "Set up")
-        .onpress
-        .expect("Set up acts")
-        .call(());
+    let mut checked = ready();
+    checked.setup.success = "Snapcast setup checks out".to_owned();
+    let fixture = Fixture::new(checked);
     assert_eq!(
-        fixture.commands(),
-        [GuiSettingsCommand::SnapcastSetupForm {
-            host: String::new(),
-            port: "1780".to_owned(),
-        }]
+        notice(fixture.card(), "data-settings-setup-success").as_deref(),
+        Some("Snapcast setup checks out"),
     );
 }
 
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*): while its setup form is open the card paints only the form, so
-/// the saved server line and the Snapclient preferences do not paint beside
-/// the form that still edits them (user requirement 2026-12-02).
-#[test]
-fn the_open_setup_form_hides_the_saved_setup_and_its_fields() {
-    let fixture = Fixture::new(GuiSettingsSnapcast {
-        setup: Some(GuiSettingsSnapcastSetup {
-            host: "snapserver.local".to_owned(),
-            port: "1780".to_owned(),
-            busy: false,
-            error: String::new(),
-        }),
-        ..ready()
-    });
-    let data = fixture.card();
-
-    assert_eq!(
-        values(&data).len(),
-        0,
-        "the saved server pair waits for the form to close"
-    );
-    assert_eq!(
-        field_names(&data),
-        ["snapcastHost", "snapcastPort"],
-        "the form's own fields are the only fields that paint"
-    );
-    assert_eq!(field(&data, "snapcastHost").value, "snapserver.local");
-    assert_eq!(field(&data, "snapcastPort").value, "1780");
-}
-
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): the form paints the values it carries while its validation
-/// runs, so the typed host and port stay in the fields until the setup
-/// completes (user requirement 2026-12-02).
+/// and its setup*): the setup form paints the values it carries while its
+/// validation runs, so the typed host and port stay in the fields until the
+/// setup completes (user requirement 2026-12-02).
 #[test]
 fn the_setup_form_paints_the_typed_values_while_it_validates() {
     let fixture = Fixture::new(GuiSettingsSnapcast {
-        setup: Some(GuiSettingsSnapcastSetup {
+        setup: GuiSettingsSnapcastSetup {
             host: "snapserver.local".to_owned(),
             port: "1780".to_owned(),
             busy: true,
             error: "Validating Snapcast setup…".to_owned(),
-        }),
+            ..GuiSettingsSnapcastSetup::default()
+        },
         ..not_configured()
     });
     let data = fixture.card();
 
-    assert_eq!(field(&data, "snapcastHost").value, "snapserver.local");
-    assert_eq!(field(&data, "snapcastPort").value, "1780");
-}
-
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): the setup form's fields fill its draft and its submit
-/// starts the validation, whose progress the form's button shows.
-#[test]
-fn the_setup_form_sends_its_fields_and_its_submit() {
-    let mut fixture = Fixture::new(GuiSettingsSnapcast {
-        setup: Some(GuiSettingsSnapcastSetup {
-            host: "music.local".to_owned(),
-            port: "1780".to_owned(),
-            busy: false,
-            error: String::new(),
-        }),
-        ..not_configured()
-    });
-    let data = fixture.card();
-    let host = field(&data, "snapcastHost").clone();
-    let port = field(&data, "snapcastPort").clone();
-
-    host.on_input.call("snapserver.local".to_owned());
-    port.on_input.call("1780".to_owned());
-    well_action(&data, "Set up")
-        .onpress
-        .expect("the form submits")
-        .call(());
-
-    assert_eq!(
-        fixture.commands(),
-        [
-            GuiSettingsCommand::SnapcastSetupForm {
-                host: "snapserver.local".to_owned(),
-                port: "1780".to_owned(),
-            },
-            GuiSettingsCommand::SnapcastSetupForm {
-                host: "music.local".to_owned(),
-                port: "1780".to_owned(),
-            },
-            GuiSettingsCommand::SnapcastSubmit,
-        ]
-    );
+    assert_eq!(field(data, "snapcastHost").value, "snapserver.local");
+    assert_eq!(field(data, "snapcastPort").value, "1780");
 }

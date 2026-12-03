@@ -1,7 +1,8 @@
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
-    AudiobookshelfSetupCompletion, AudiobookshelfStartupReceiver, SetupCompletion,
-    SnapcastSetupCompletion, Startup, StartupReceiver,
+    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
+    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, SetupCompletion,
+    SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup, StartupReceiver,
 };
 use crate::app::dispatch::session::services_settings::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
@@ -30,6 +31,10 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_mark_rx: Option<AudiobookshelfMarkReceiver>,
     /// Result channel for testing Audiobookshelf credentials.
     pub(in crate::app) audiobookshelf_test_rx: Option<AudiobookshelfStartupReceiver>,
+    /// Result channel for an Audiobookshelf setup Test (the Sources pane's
+    /// Test button), whose typed values are checked without a save.
+    pub(in crate::app) audiobookshelf_test_setup_rx:
+        Option<mpsc::Receiver<AudiobookshelfSetupTestCompletion>>,
     /// Result channel for saving Audiobookshelf setup.
     pub(in crate::app) audiobookshelf_setup_rx:
         Option<mpsc::Receiver<AudiobookshelfSetupCompletion>>,
@@ -39,6 +44,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_setup_form: Option<AudiobookshelfSetupForm>,
     /// Result channel for completing Emby setup.
     pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<SetupCompletion>>,
+    /// Result channel for an Emby setup Test (the Sources pane's Test
+    /// button), whose typed values are checked without a save.
+    pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
     /// Validated Emby setup awaiting replacement confirmation.
     pub(in crate::app) pending_emby_replacement: Option<Startup>,
     /// Validated Audiobookshelf setup awaiting replacement confirmation.
@@ -47,6 +55,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
     /// Result channel for validating Snapcast setup.
     pub(in crate::app) snapcast_setup_rx: Option<mpsc::Receiver<SnapcastSetupCompletion>>,
+    /// Result channel for a Snapcast setup Test (the Sources pane's Test
+    /// button), whose typed values are checked without a save.
+    pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
 }
 
 impl ServiceSetup {
@@ -59,14 +70,17 @@ impl ServiceSetup {
             audiobookshelf_catalog_rx: None,
             audiobookshelf_mark_rx: None,
             audiobookshelf_test_rx: None,
+            audiobookshelf_test_setup_rx: None,
             audiobookshelf_setup_rx: None,
             emby_setup_form: None,
             audiobookshelf_setup_form: None,
             emby_setup_rx: None,
+            emby_test_rx: None,
             pending_emby_replacement: None,
             pending_audiobookshelf_replacement: None,
             snapcast_setup_form: None,
             snapcast_setup_rx: None,
+            snapcast_test_rx: None,
         }
     }
 }

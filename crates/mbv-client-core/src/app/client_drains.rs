@@ -148,6 +148,32 @@ impl App {
                 }
             }
         }
+        if let Some(rx) = self.setup.emby_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_emby_setup_test_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.emby_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.setup.emby_test_rx = None;
+                }
+            }
+        }
+        if let Some(rx) = self.setup.snapcast_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_snapcast_setup_test_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.snapcast_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.setup.snapcast_test_rx = None;
+                }
+            }
+        }
         if let Some(rx) = self.setup.snapcast_setup_rx.take() {
             match rx.try_recv() {
                 Ok(completion) => {

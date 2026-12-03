@@ -32,6 +32,7 @@ mod feeds;
 mod keys;
 mod pin;
 mod rows;
+mod services;
 
 /// The facts one scenario recorded, in its run order.
 type Facts = Arc<Mutex<Vec<String>>>;

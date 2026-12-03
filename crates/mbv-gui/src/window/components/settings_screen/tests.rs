@@ -16,7 +16,9 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
-use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
+};
 use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
@@ -230,8 +232,9 @@ fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
         sections: slots(&[GuiSettingsSection::Services]),
         content: GuiSettingsContent::Services {
             services: Vec::new(),
-            setup: None,
-            snapcast,
+            emby_setup: GuiSettingsSetup::default(),
+            audiobookshelf_setup: GuiSettingsSetup::default(),
+            snapcast: Box::new(snapcast),
         },
     }
 }
@@ -245,14 +248,18 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
-        setup: None,
+        setup: GuiSettingsSnapcastSetup {
+            host: host.map_or_else(String::new, str::to_owned),
+            port: host.map_or_else(String::new, |_| "1780".to_owned()),
+            ..GuiSettingsSnapcastSetup::default()
+        },
     }
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): the Services pane paints the Snapcast card with its state
-/// badge and its Set up control while it is Not configured, and no play-here
-/// setting, which needs a saved setup.
+/// and its setup*, the Sources pane's visible fields): the Services pane
+/// paints the Snapcast card with its state badge and its setup fields while
+/// it is Not configured, and no play-here setting, which needs a saved setup.
 #[test]
 fn the_services_pane_paints_snapcast_while_not_configured() {
     let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
@@ -270,15 +277,15 @@ fn the_services_pane_paints_snapcast_while_not_configured() {
 
     assert_eq!(painted("[data-settings-card]"), 1, "one Snapcast card");
     assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
-    assert_eq!(painted("[data-settings-entry=\"snapcast:setup\"]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
     assert_eq!(painted("[data-settings-play-here]"), 0);
     assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*): the configured card paints the saved server as the
-/// read-only pair, the Snapclient host and port fields, and its Remove and
-/// Replace controls; the Play here toggle lives on the Snapcast page, not here.
+/// and its setup*, the Sources pane's visible fields): the configured card
+/// paints the Snapclient host and port fields over its saved values; the Play
+/// here toggle lives on the Snapcast page, not here.
 #[test]
 fn the_services_pane_paints_snapcast_while_ready() {
     let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
@@ -295,13 +302,9 @@ fn the_services_pane_paints_snapcast_while_ready() {
     };
 
     assert_eq!(painted("[data-settings-state-pill=\"Ready\"]"), 1);
-    assert_eq!(painted("[data-settings-snapcast-server]"), 1);
-    assert_eq!(painted("[data-settings-snapcast-server-host]"), 1);
-    assert_eq!(painted("[data-settings-snapcast-server-port]"), 1);
     assert_eq!(painted("[data-settings-play-here]"), 0);
     assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
-    assert_eq!(painted("[data-settings-entry=\"snapcast:remove\"]"), 1);
-    assert_eq!(painted("[data-settings-entry=\"snapcast:replace\"]"), 1);
-    assert_eq!(painted("[data-settings-entry=\"snapcast:setup\"]"), 0);
+    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapcastPort\"]"), 1);
 }

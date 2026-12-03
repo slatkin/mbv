@@ -107,6 +107,20 @@ pub enum GuiSettingsCommand {
         server_url: String,
         api_key: SetupSecret,
     },
+    /// Test the typed Emby setup against the Service without saving it (the
+    /// Sources pane's Test button): the committed record, the worker, and the
+    /// Owner signal are untouched.
+    EmbySetupTest {
+        server_url: String,
+        username: String,
+        password: SetupSecret,
+    },
+    /// Test the typed Audiobookshelf setup against the Service without
+    /// saving it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
+    AudiobookshelfSetupTest {
+        server_url: String,
+        api_key: SetupSecret,
+    },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
     /// Cancel the named setup form (row 5.2).
@@ -119,6 +133,9 @@ pub enum GuiSettingsCommand {
     /// Submit the Snapcast setup form through the shared validation, which
     /// shows its progress and its error.
     SnapcastSubmit,
+    /// Test the typed Snapcast setup against its Snapserver without saving
+    /// it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
+    SnapcastTest { host: String, port: String },
     /// Abandon the Snapcast setup form.
     SnapcastCancelSetup,
     /// Raise the Snapcast remove confirmation.
@@ -205,9 +222,7 @@ impl GuiCore {
             GuiSettingsCommand::SelectSection { section } => {
                 self.select_gui_settings_section(section);
             }
-            GuiSettingsCommand::Activate { setting } => {
-                self.apply_gui_settings_activate(setting);
-            }
+            GuiSettingsCommand::Activate { setting } => self.apply_gui_settings_activate(setting),
             GuiSettingsCommand::SetValue { setting, value } => {
                 self.apply_gui_settings_set_value(setting, &value);
             }
@@ -234,6 +249,15 @@ impl GuiCore {
                 api_key,
             } => self
                 .apply_gui_settings_audiobookshelf_setup(server_url, api_key.expose().to_string()),
+            GuiSettingsCommand::EmbySetupTest {
+                server_url,
+                username,
+                password,
+            } => self.apply_gui_settings_emby_setup_test(&server_url, &username, password.expose()),
+            GuiSettingsCommand::AudiobookshelfSetupTest {
+                server_url,
+                api_key,
+            } => self.apply_gui_settings_audiobookshelf_setup_test(&server_url, api_key.expose()),
             GuiSettingsCommand::ServiceAction { action } => {
                 self.apply_gui_settings_service_action(action);
             }
@@ -244,6 +268,9 @@ impl GuiCore {
                 self.apply_gui_settings_snapcast_setup_form(host, port);
             }
             GuiSettingsCommand::SnapcastSubmit => self.apply_gui_settings_snapcast_submit(),
+            GuiSettingsCommand::SnapcastTest { host, port } => {
+                self.apply_gui_settings_snapcast_test(&host, &port);
+            }
             GuiSettingsCommand::SnapcastCancelSetup => {
                 self.apply_gui_settings_snapcast_cancel_setup();
             }
@@ -260,18 +287,12 @@ impl GuiCore {
             GuiSettingsCommand::FeedEdit { url, name, kind } => {
                 self.apply_gui_settings_feed_edit(&url, &name, kind);
             }
-            GuiSettingsCommand::FeedRemove { url } => {
-                self.apply_gui_settings_feed_remove(&url);
-            }
+            GuiSettingsCommand::FeedRemove { url } => self.apply_gui_settings_feed_remove(&url),
             GuiSettingsCommand::KeysCapture { target, key } => {
                 self.apply_gui_settings_keys_capture(&target, key);
             }
-            GuiSettingsCommand::KeysReset { action } => {
-                self.apply_gui_settings_keys_reset(&action);
-            }
-            GuiSettingsCommand::KeysClear { target } => {
-                self.apply_gui_settings_keys_clear(&target);
-            }
+            GuiSettingsCommand::KeysReset { action } => self.apply_gui_settings_keys_reset(&action),
+            GuiSettingsCommand::KeysClear { target } => self.apply_gui_settings_keys_clear(&target),
             GuiSettingsCommand::SelectTarget { target } => {
                 self.apply_gui_settings_select_target(&target);
             }

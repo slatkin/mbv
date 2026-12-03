@@ -134,12 +134,12 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
     assert!(!app.snapcast_setup_form_present());
 }
 
-/// Owns the cancel contract of a saved setup's form (live-test requirement
-/// 2026-12-02): the form a completed validation keeps open only closes on
-/// cancel, without rolling the Service back to the state the form opened from
-/// — the saved setup owns the connection by then.
+/// Owns the cancel contract of a saved setup's form (the Sources pane's
+/// always-visible forms, PR 1091 review 2026-12-03): cancel reverts the typed
+/// fields to the committed values, keeps the form mounted, and does not roll
+/// the Service back — the saved setup owns the connection by then.
 #[test]
-fn cancelling_a_saved_setups_form_keeps_the_service() {
+fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
@@ -148,10 +148,19 @@ fn cancelling_a_saved_setups_form_keeps_the_service() {
         ServiceState::NotConfigured,
         "music.local",
     ));
+    // A typed value the user did not save.
+    app.fill_snapcast_setup_form("new.example".into(), "1780".into());
 
     app.cancel_snapcast_setup();
 
-    assert!(!app.snapcast_setup_form_present());
+    let draft = app.snapcast_setup_draft().expect("the form stays mounted");
+    assert_eq!(
+        draft.fields,
+        ["music.local".to_owned(), "1780".to_owned()],
+        "the fields carry the committed setup"
+    );
+    assert!(!draft.busy);
+    assert_eq!(draft.error, "");
     assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
     assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
@@ -497,6 +506,67 @@ fn a_zero_port_is_rejected() {
     assert_eq!(draft.focus, 1);
     assert!(!draft.busy);
     assert!(app.setup.snapcast_setup_rx.is_none(), "no attempt armed");
+}
+
+/// Owns the Test contract (the Sources pane's Test button): a Test checks the
+/// typed host and port against the Snapserver without writing the committed
+/// record in memory or on disk, without moving the runtime, and without
+/// signalling the local Owner; its answer lands in the form's success line.
+#[test]
+fn a_setup_test_writes_nothing_but_the_form() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    app.snapcast_runtime.state = ServiceState::Ready;
+    let signals = record_signals(&mut app, Ok(()));
+    let (typed_tx, typed_rx) = std::sync::mpsc::channel();
+    app.snapcast_setup_test = Box::new(move |host, port| {
+        typed_tx
+            .send((host, port))
+            .expect("the test holds the typed-pair receiver");
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(
+            crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion {
+                result: Ok(()),
+            },
+        )
+        .expect("the test holds the completion receiver");
+        rx
+    });
+    let committed = app.config.lock().unwrap().snapcast_setup.clone();
+    // The Services section shows, so its always-visible forms are mounted.
+    app.ensure_services_setup_forms();
+
+    app.test_snapcast_setup("new.example", "1780");
+    app.drain_startup_workers();
+
+    assert_eq!(
+        app.config.lock().unwrap().snapcast_setup,
+        committed,
+        "the committed record is untouched"
+    );
+    assert_eq!(
+        mbv_config::load_config()
+            .unwrap()
+            .snapcast_setup
+            .as_ref()
+            .map(|s| s.host.as_str()),
+        Some("music.local"),
+        "the record on disk is untouched"
+    );
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty),
+        "the local Owner hears nothing"
+    );
+    assert_eq!(
+        typed_rx.try_recv(),
+        Ok(("new.example".to_owned(), 1780)),
+        "the Test ran with the typed values"
+    );
+    let draft = app.snapcast_setup_draft().expect("the form stays");
+    assert_eq!(draft.error, "");
+    assert_eq!(draft.success, "Snapcast setup checks out");
 }
 
 /// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a

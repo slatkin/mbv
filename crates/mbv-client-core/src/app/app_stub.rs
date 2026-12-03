@@ -135,6 +135,24 @@ fn apply_app_stub_defaults(app: &mut App) {
         drop(tx);
         rx
     });
+    // The setup Tests never leave the process in a stub: a test that drives a
+    // Test press installs its own stub, so every other stubbed press arms no
+    // attempt and never opens a real connection to the values a form names.
+    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.snapcast_setup_test = Box::new(|_host, _port| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(
@@ -558,6 +576,7 @@ pub fn stub_app_with_failed_emby_setup_form() -> App {
         focus: 2,
         busy: false,
         error: "Invalid username or password".to_string(),
+        success: String::new(),
         generation: None,
         previous_state: ServiceState::NotConfigured,
     });

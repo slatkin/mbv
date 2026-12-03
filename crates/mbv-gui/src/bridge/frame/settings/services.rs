@@ -119,24 +119,28 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
     }
 }
 
-/// The open setup form's facts (design D9): the service it belongs to, the
-/// server URL, and its progress and error. The typed password and API key stay
-/// in the core.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One Service's always-visible setup form's facts (the Sources pane's
+/// visible fields): the committed server URL the fields revert to, whether a
+/// saved setup exists (which gates the Test and Clear buttons), and the
+/// attempt's progress, error, and success. The typed password and API key
+/// stay in the window and the core.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSetup {
-    pub service: GuiSetupService,
-    pub server_url: String,
+    pub committed_server_url: String,
+    pub configured: bool,
     pub busy: bool,
     pub error: String,
+    pub success: String,
 }
 
 impl From<&crate::gui_core::GuiSettingsSetupProjection> for GuiSettingsSetup {
     fn from(setup: &crate::gui_core::GuiSettingsSetupProjection) -> Self {
         Self {
-            service: GuiSetupService::from(setup.service),
-            server_url: setup.server_url.clone(),
+            committed_server_url: setup.committed_server_url.clone(),
+            configured: setup.configured,
             busy: setup.busy,
             error: setup.error.clone(),
+            success: setup.success.clone(),
         }
     }
 }
@@ -158,13 +162,13 @@ pub struct GuiSettingsSnapcast {
     pub snapclient_host: Option<String>,
     /// The saved Snapclient port override.
     pub snapclient_port: Option<u16>,
-    /// The open setup form, `None` while it is closed.
-    pub setup: Option<GuiSettingsSnapcastSetup>,
+    /// The setup form's facts, which the always-visible fields paint.
+    pub setup: GuiSettingsSnapcastSetup,
 }
 
 impl GuiSettingsSnapcast {
-    /// Whether Snapcast has a saved setup, which decides between Set up and
-    /// Replace and Remove.
+    /// Whether Snapcast has a saved setup, which gates the Test and Clear
+    /// actions and the Snapclient fields' paint.
     #[must_use]
     pub fn configured(&self) -> bool {
         self.host.is_some()
@@ -180,19 +184,20 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             play_here: snapcast.play_here,
             snapclient_host: snapcast.snapclient_host.clone(),
             snapclient_port: snapcast.snapclient_port,
-            setup: snapcast.setup.as_ref().map(GuiSettingsSnapcastSetup::from),
+            setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
         }
     }
 }
 
-/// The open Snapcast setup form's facts: the typed host and port, and the
-/// validation's progress and error.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The Snapcast setup form's facts: the typed host and port, and the
+/// attempt's progress, error, and success.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
     pub host: String,
     pub port: String,
     pub busy: bool,
     pub error: String,
+    pub success: String,
 }
 
 impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
@@ -202,29 +207,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
             port: setup.port.clone(),
             busy: setup.busy,
             error: setup.error.clone(),
-        }
-    }
-}
-
-/// One Snapcast control the card's content cursor reaches. The setup form's
-/// Set up and Replace controls share one action: both open the form over the
-/// saved setup. The play-here preference has no card action: the Snapcast
-/// section's header and its `p` key own it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuiSnapcastAction {
-    Setup,
-    Replace,
-    Remove,
-}
-
-impl GuiSnapcastAction {
-    /// The action's wire name, which the entry's id carries.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Setup => "setup",
-            Self::Replace => "replace",
-            Self::Remove => "remove",
+            success: setup.success.clone(),
         }
     }
 }

@@ -695,6 +695,41 @@ pub struct App {
                 crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
             > + Send,
     >,
+    /// The Emby setup Test seam (the Sources pane's Test button): a press
+    /// calls this with the typed values and it checks them against the
+    /// Service off the core thread, saving nothing. Production builds it over
+    /// `service_startup::start_emby_setup_test`; a test installs its own
+    /// stub, so no test opens a real connection.
+    pub(in crate::app) emby_setup_test: Box<
+        dyn Fn(
+                crate::app::config::Config,
+                String,
+                String,
+                String,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::EmbySetupTestCompletion,
+            > + Send,
+    >,
+    /// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for
+    /// Emby.
+    pub(in crate::app) audiobookshelf_setup_test: Box<
+        dyn Fn(
+                String,
+                String,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
+            > + Send,
+    >,
+    /// The Snapcast setup Test seam, as [`App::emby_setup_test`] is for
+    /// Emby.
+    pub(in crate::app) snapcast_setup_test: Box<
+        dyn Fn(
+                String,
+                u16,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion,
+            > + Send,
+    >,
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) _test_state_dir_guard: Option<crate::app::config::TestStateDirGuard>,
     /// How many cast discovery browses this `App` started. Only the Clients'
