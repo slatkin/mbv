@@ -281,7 +281,13 @@ impl ProcessHandle {
     /// here: the supervisor records that fact in its own log, so the reply
     /// channel is dropped unread.
     pub fn notify_setting(&self, setting: PlayHereSetting) {
-        let _ = self.events.send(Event::Setting(setting, None));
+        if self.events.send(Event::Setting(setting, None)).is_err() {
+            tracing::warn!(
+                name: "snapcast.supervisor.gone",
+                target: "snapcast",
+                "the Snapclient supervisor thread is gone; dropping the play-here setting"
+            );
+        }
     }
 
     /// Clean stop, bounded: SIGTERM the child with a SIGKILL escalation

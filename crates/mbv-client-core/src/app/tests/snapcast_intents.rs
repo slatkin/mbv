@@ -161,6 +161,23 @@ fn client_json_mut<'a>(server: &'a mut Value, id: &str) -> &'a mut Value {
         .expect("the fixture holds the id")
 }
 
+/// The fixture server without one Snapclient, as a report of the client
+/// leaving would carry.
+fn fixture_server_without_client(id: &str) -> Value {
+    let mut server = fixture_server();
+    server["groups"]
+        .as_array_mut()
+        .expect("groups")
+        .iter_mut()
+        .for_each(|group| {
+            group["clients"]
+                .as_array_mut()
+                .expect("clients")
+                .retain(|client| client["id"] != id);
+        });
+    server
+}
+
 /// A Ready app whose held state reports no volume for one Snapclient: the
 /// server knows the client but omitted its `volume` object.
 fn ready_app_without_volume(
@@ -546,15 +563,8 @@ fn a_latency_followup_for_a_vanished_client_sends_nothing_and_frees_the_slot() {
     };
 
     // The held state loses c1, as a report of the client leaving would.
-    let mut server = fixture_server();
-    for group in server["groups"].as_array_mut().expect("groups").iter_mut() {
-        group["clients"]
-            .as_array_mut()
-            .expect("clients")
-            .retain(|client| client["id"] != "c1");
-    }
     let state = mbv_snapcast::SnapState {
-        server: serde_json::from_value(server).unwrap(),
+        server: serde_json::from_value(fixture_server_without_client("c1")).unwrap(),
     };
     app.snapcast_runtime
         .event_tx

@@ -1,10 +1,28 @@
+// Audiobookshelf setup persistence and the transactional setup+secret
+// writes.
+//
+// The transactional paths hold the shared config lock
+// ([`snapcast_setup::lock_config_at`]) across snapshot, save, and rollback:
+// a rollback restores the whole `config.toml` it snapshotted, so a snapshot
+// taken before the lock could revert a concurrent `[snapcast]` or display
+// save that committed in between (PR 1091 review, 2026-12-03). The saves
+// these transactions call are the unlocked bodies below — a second
+// `lock_config_at` on the same file from this process would deadlock. The
+// shape matches `emby_admin`'s transactions.
+
 use super::{
     AudiobookshelfSetup, ConfigError, ServiceKind, clear_service_secret_result, config_path,
     load_config, save::read_config_doc_if_present, save_service_secret_at, service_secret_path,
     snapcast_setup::lock_config_at, write_config_text_at,
 };
 
-pub(super) fn save_audiobookshelf_setup_at(
+/// The unlocked body of the transactional Audiobookshelf setup save. The
+/// caller holds the shared config lock (the transaction in
+/// [`audiobookshelf_transaction_at`]), so the save below is inside its
+/// critical section — and the transactions call this directly, because a
+/// second `lock_config_at` on the same file from this process would
+/// deadlock.
+pub(super) fn save_audiobookshelf_setup_unlocked_at(
     setup: &AudiobookshelfSetup,
     path: &std::path::Path,
 ) -> Result<(), ConfigError> {
@@ -13,12 +31,6 @@ pub(super) fn save_audiobookshelf_setup_at(
             "Audiobookshelf setup requires a server URL",
         ));
     }
-    // The whole read-modify-write holds the shared config lock, as every
-    // whole-doc writer does (`snapcast_setup`'s module doc): a concurrent
-    // `[snapcast]` save commits before this save reads or after it writes —
-    // never in between, where this save's rename would put the stale table
-    // back over it (PR 1091 review, 2026-12-03).
-    let _guard = lock_config_at(path)?;
     let mut doc: toml::Value = match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str(&text).map_err(|error| {
             ConfigError::lifecycle(format!("parse {}: {error}", path.display()))
@@ -59,14 +71,12 @@ pub(super) fn save_audiobookshelf_setup_at(
     write_config_text_at(path, &text)
 }
 
-pub(super) fn clear_audiobookshelf_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
-    // The lock is taken before the read and held across the write, so this
-    // whole read-modify-write is one critical section, as
-    // [`save_audiobookshelf_setup_at`]'s is: a concurrent `[snapcast]` save
-    // commits before this removal reads or after it writes — never in
-    // between, where this removal's rename would put the document read here
-    // back over that save (PR 1091 review, 2026-12-03).
-    let _guard = lock_config_at(path)?;
+/// The unlocked body of the transactional Audiobookshelf setup removal. The
+/// caller holds the shared config lock, as
+/// [`save_audiobookshelf_setup_unlocked_at`]'s caller does.
+pub(super) fn clear_audiobookshelf_setup_unlocked_at(
+    path: &std::path::Path,
+) -> Result<(), ConfigError> {
     let Some(mut doc) = read_config_doc_if_present(path)? else {
         // Nothing to remove: a missing file stays a no-op.
         return Ok(());
@@ -142,13 +152,37 @@ where
 {
     let config = config_path();
     let secret = service_secret_path(ServiceKind::Audiobookshelf);
-    let old_config = snapshot_file(&config)?;
-    let old_secret = snapshot_file(&secret)?;
-    if let Err(error) = operation(&config, &secret) {
+    audiobookshelf_transaction_at(&config, &secret, operation)
+}
+
+/// The path-injected transaction, the tests' seam: the production entry
+/// points fix the shared config path and the Audiobookshelf secret path; a
+/// test injects its scratch paths. The shared shape of the three
+/// Audiobookshelf lifecycle entry points.
+pub(super) fn audiobookshelf_transaction_at<F>(
+    config: &std::path::Path,
+    secret: &std::path::Path,
+    operation: F,
+) -> Result<(), ConfigError>
+where
+    F: FnOnce(&std::path::Path, &std::path::Path) -> Result<(), ConfigError>,
+{
+    // One lock across snapshot, operation, and rollback (PR 1091 review,
+    // 2026-12-03): a rollback restores the whole `config.toml` it
+    // snapshotted, so a snapshot taken before the lock would revert a
+    // concurrent `[snapcast]` or display save that committed between the
+    // snapshot and the write. The lock is taken once; the operation must
+    // call the unlocked save bodies ([`save_audiobookshelf_setup_unlocked_at`],
+    // [`clear_audiobookshelf_setup_unlocked_at`]), because a second
+    // `lock_config_at` on the same file from this process would deadlock.
+    let _guard = lock_config_at(config)?;
+    let old_config = snapshot_file(config)?;
+    let old_secret = snapshot_file(secret)?;
+    if let Err(error) = operation(config, secret) {
         return rollback(
-            &config,
+            config,
             old_config.as_deref(),
-            &secret,
+            secret,
             old_secret.as_deref(),
             error,
         );
@@ -193,7 +227,7 @@ pub fn persist_audiobookshelf_setup_and_secret(
     let mut setup = setup.clone();
     setup.revision = revision;
     audiobookshelf_transaction(|config, secret| {
-        save_audiobookshelf_setup_at(&setup, config)?;
+        save_audiobookshelf_setup_unlocked_at(&setup, config)?;
         save_service_secret_at(api_key, secret)
     })?;
     Ok(revision)
@@ -217,7 +251,7 @@ where
     R: FnOnce(),
 {
     let result = audiobookshelf_transaction(|config, _secret| {
-        clear_audiobookshelf_setup_at(config)?;
+        clear_audiobookshelf_setup_unlocked_at(config)?;
         clear_service_secret_result(ServiceKind::Audiobookshelf).map_err(|error| {
             ConfigError::lifecycle(format!("remove Audiobookshelf secret: {error}"))
         })?;
@@ -247,12 +281,12 @@ where
     let mut setup = setup.clone();
     setup.revision = revision;
     let result = audiobookshelf_transaction(|config, secret| {
-        clear_audiobookshelf_setup_at(config)?;
+        clear_audiobookshelf_setup_unlocked_at(config)?;
         clear_service_secret_result(ServiceKind::Audiobookshelf).map_err(|error| {
             ConfigError::lifecycle(format!("remove Audiobookshelf secret: {error}"))
         })?;
         clear_owned_state().map_err(|error| ConfigError::lifecycle(error.to_string()))?;
-        save_audiobookshelf_setup_at(&setup, config)?;
+        save_audiobookshelf_setup_unlocked_at(&setup, config)?;
         save_service_secret_at(api_key, secret)
     });
     if result.is_err() {

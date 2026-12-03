@@ -39,13 +39,20 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long a connected link may stay silent before the worker probes it
 /// with a WebSocket ping. The Snapserver sends notifications only on
-/// changes, so silence is normal and never reads as death on its own.
+/// changes, so silence is normal and never reads as death on its own: the
+/// probe asks for proof of life instead, and the watch's premise is that a
+/// WebSocket peer is obliged to answer a ping with a pong (RFC 6455) — so
+/// a compliant peer is never torn down for silence, and only a link that
+/// answers no frame within [`LIVENESS_PROBE_TIMEOUT`] is torn down.
 const LIVENESS_PROBE_AFTER: Duration = Duration::from_secs(30);
 
 /// How long an open probe may go unanswered. A link that answers no frame
 /// within it is half-open — the peer is gone without a close — and is
 /// treated as lost, so the existing worker-loss path reports the loss and
-/// reconnects instead of holding a dead connection ready.
+/// reconnects instead of holding a dead connection ready. The bound rests
+/// on the same premise as [`LIVENESS_PROBE_AFTER`]: a compliant peer
+/// answers the probe (any received frame counts as the answer), so only a
+/// peer that is gone without a close stays silent past it.
 const LIVENESS_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The outbound queue's bound. The requests it carries are small and
@@ -457,7 +464,11 @@ fn read_loop<T: Clone>(
             LivenessAction::Probe => {
                 // An empty payload: the probe asks only for any frame back,
                 // and the answer — a pong or anything else — is proof of
-                // life.
+                // life. A WebSocket peer is obliged to answer a ping with a
+                // pong (RFC 6455), and any received frame counts as the
+                // answer, so a compliant peer is never torn down for
+                // silence; only a half-open link answers nothing and is
+                // torn down after [`LIVENESS_PROBE_TIMEOUT`].
                 if socket.send(Message::Ping(Vec::<u8>::new().into())).is_err() {
                     return SessionEnd::Lost(SnapcastError::ConnectionLost);
                 }

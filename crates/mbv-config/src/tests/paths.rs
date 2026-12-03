@@ -6,7 +6,7 @@ use crate::{
     load_config, load_library_position_state, load_service_secret,
     persist_audiobookshelf_setup_and_secret, persist_emby_setup_and_secret,
     persist_emby_setup_and_secret_at, remove_audiobookshelf_setup_and_secret_with_owned_state,
-    replace_audiobookshelf_setup_and_secret, save_audiobookshelf_setup_at,
+    replace_audiobookshelf_setup_and_secret, save_audiobookshelf_setup_unlocked_at,
     save_emby_setup_unlocked_at, save_library_position_state, save_service_secret,
     service_secret_path,
 };
@@ -320,7 +320,7 @@ fn failed_audiobookshelf_transaction_leaves_working_state() {
     let before = std::fs::read(config_path()).unwrap();
 
     let result = audiobookshelf_transaction(|config, _secret| {
-        save_audiobookshelf_setup_at(
+        save_audiobookshelf_setup_unlocked_at(
             &AudiobookshelfSetup::new("https://candidate.example"),
             config,
         )?;
@@ -334,6 +334,73 @@ fn failed_audiobookshelf_transaction_leaves_working_state() {
         load_service_secret(ServiceKind::Audiobookshelf),
         Some("working-secret".into())
     );
+}
+
+/// Contract (PR 1091 review, 2026-12-03): the Audiobookshelf setup+secret
+/// transaction holds the shared `config.toml.lock` across snapshot, save,
+/// and rollback, so a concurrent whole-doc save — the `[snapcast]` update
+/// here — can commit only before or after the transaction, never inside it,
+/// and the rollback that restores the pre-transaction `config.toml` can
+/// never revert that save. The injected operation probes the concurrent
+/// writer after the Audiobookshelf setup save and then fails:
+/// `try_update_snapcast_setup_at` must be refused while the transaction
+/// runs (the lock is held), the rollback must leave the pre-transaction
+/// `[snapcast]` table and drop only the Audiobookshelf keys, and the same
+/// update must land once the transaction releases the lock — so the
+/// probe's refusal is the lock, not a broken update path.
+#[test]
+fn an_audiobookshelf_transaction_rolls_back_only_its_own_keys_while_a_snapcast_save_waits() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1780\nplay_here = false\n",
+    )
+    .unwrap();
+
+    let result = crate::audiobookshelf_transaction_at(
+        &path,
+        &scratch.join("secrets/audiobookshelf.json"),
+        |config, _secret| {
+            crate::save_audiobookshelf_setup_unlocked_at(
+                &AudiobookshelfSetup::new("https://books.example"),
+                config,
+            )?;
+            let flip = |committed: Option<crate::SnapcastSetup>| {
+                let mut next = committed.expect("a committed record");
+                next.play_here = true;
+                Some(next)
+            };
+            assert!(
+                crate::try_update_snapcast_setup_at(&path, flip).is_err(),
+                "the concurrent update waits for the transaction's lock"
+            );
+            Err(crate::ConfigError::lifecycle("secret write rejected"))
+        },
+    );
+    let error = result.unwrap_err();
+    assert!(error.is_lifecycle());
+    assert_eq!(error.to_string(), "secret write rejected");
+
+    // The rollback restored the pre-transaction document: the Audiobookshelf
+    // keys are gone and the `[snapcast]` table it never snapshotted over is
+    // untouched.
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(
+        saved.audiobookshelf_setup.is_none(),
+        "the Audiobookshelf keys rolled back"
+    );
+    assert!(!saved.snapcast_setup.expect("the table survives").play_here);
+
+    // The waiting writer commits now that the transaction released the lock.
+    crate::update_snapcast_setup_at(&path, |committed| {
+        let mut next = committed.expect("a committed record");
+        next.play_here = true;
+        Some(next)
+    })
+    .unwrap();
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(saved.snapcast_setup.expect("the table survives").play_here);
 }
 
 #[test]

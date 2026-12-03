@@ -132,7 +132,8 @@ pub(crate) use save::{save_config_section_at, save_config_settings_at, save_disp
 mod audiobookshelf_lifecycle;
 #[cfg(test)]
 pub(crate) use audiobookshelf_lifecycle::{
-    audiobookshelf_transaction, save_audiobookshelf_setup_at,
+    audiobookshelf_transaction, audiobookshelf_transaction_at,
+    save_audiobookshelf_setup_unlocked_at,
 };
 #[doc(inline)]
 pub use audiobookshelf_lifecycle::{

@@ -256,17 +256,23 @@ impl SnapcastRuntime {
     /// under the generation the attempt left behind. No-op without a
     /// running worker.
     ///
-    /// A `Ready` or `Lost` that arrived while the attempt ran was dropped
-    /// with the attempt's generation, so the held state can be stale until
-    /// the next `Server.OnUpdate` or reconnect. A fresh `Server.GetStatus`
-    /// queues the catch-up: its answer replaces the held state.
+    /// The attempt moved the generation, so every event that arrived while
+    /// it ran — a `Ready`, a `Lost`, and possibly the answer to a request
+    /// still in flight — was dropped with it. The held state can therefore
+    /// be stale until the next `Server.OnUpdate` or reconnect; a fresh
+    /// `Server.GetStatus` queues the catch-up, and its answer replaces the
+    /// held state.
     ///
-    /// Every request in flight when the attempt began is unanswerable — the
-    /// answers went with the dropped events — so re-adoption forgets them
-    /// exactly as a connection loss does: the pending map clears and the
-    /// coalescing machine resets, or a volume or latency value that waited
-    /// on one of those requests would stay latched and keep that Snapclient's
-    /// slider silent until some later connection loss.
+    /// Re-adoption forgets the requests in flight when the attempt began,
+    /// exactly as a connection loss does. That discard is safe: an answer
+    /// that arrived during the attempt was dropped, so no in-flight request
+    /// is guaranteed an answer, and without the forget a coalescing slot
+    /// waiting on one would latch and keep that Snapclient's slider silent
+    /// until some later connection loss. The worker did keep running, so an
+    /// answer can still arrive after the re-adoption; it finds no pending
+    /// entry, and the response path ignores an id no entry holds. The
+    /// queued `Server.GetStatus` answers on the same socket after whatever
+    /// is in flight, so the held state converges on the server's.
     pub(crate) fn readopt_worker(&mut self) {
         if self.sender.is_none() {
             return;
@@ -339,8 +345,9 @@ impl SnapcastRuntime {
 
     /// Forget the requests no answer can reach: the pending map, and the
     /// coalescing sliders whose in-flight values went with them. Both a
-    /// connection loss and a re-adoption after a dropped `Lost` run this, so
-    /// no unanswered request stays awaited and no slider slot stays latched.
+    /// connection loss and a re-adoption after a failed or cancelled
+    /// re-setup run this, so no unanswered request stays awaited and no
+    /// slider slot stays latched.
     fn forget_unanswered_requests(&mut self) {
         self.pending.clear();
         self.sliders = Coalesced::new();

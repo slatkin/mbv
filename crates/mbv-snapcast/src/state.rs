@@ -26,12 +26,14 @@ pub struct PendingRequest {
     /// request: its response or error releases no coalescing slot, so a
     /// slider drag that rode along keeps its pending value.
     pub slider: Option<&'static str>,
-    /// The mute flag a `Client.SetVolume` request carries in its params,
-    /// `None` for every other method. A volume follow-up reads it while one
-    /// is still in flight: the held state learns a mute toggle's flag only
-    /// when the toggle's own response lands, so a follow-up sent before
-    /// that would otherwise carry the pre-toggle mute and revert it on the
-    /// server.
+    /// The mute flag read from the request params' `volume.muted` shape,
+    /// `None` when the params carry no such shape. The derivation reads any
+    /// method's params; only the volume builder produces that shape today,
+    /// so in practice this is the mute flag a `Client.SetVolume` carries.
+    /// A volume follow-up reads it while one is still in flight: the held
+    /// state learns a mute toggle's flag only when the toggle's own
+    /// response lands, so a follow-up sent before that would otherwise
+    /// carry the pre-toggle mute and revert it on the server.
     pub volume_muted: Option<bool>,
 }
 

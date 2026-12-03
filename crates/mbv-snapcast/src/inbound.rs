@@ -88,6 +88,27 @@ pub enum Notification {
 /// a request object the receiver cannot parse.
 const INVALID_REQUEST: i64 = -32600;
 
+/// The answer a malformed frame element gives the request it carried: a
+/// synthetic [`Inbound::Error`] with the "Invalid Request" code, so the
+/// request releases its coalescing slot instead of waiting forever behind
+/// a frame that cannot be read. `id` is the element's `id` as the caller
+/// recovered it before [`parse_value`] consumed it; an `id` that cannot be
+/// read back as a JSON-RPC id answers nothing, and the caller drops the
+/// element (a batch) or reports the frame malformed (a single frame).
+fn synthetic_invalid_request(
+    id: Option<Value>,
+    error: SnapcastError,
+) -> Result<Inbound, SnapcastError> {
+    match id.and_then(|id| serde_json::from_value(id).ok()) {
+        Some(id) => Ok(Inbound::Error {
+            id,
+            code: INVALID_REQUEST,
+            message: error.to_string(),
+        }),
+        None => Err(error),
+    }
+}
+
 /// Parse one WebSocket text frame. A JSON-RPC batch yields one entry per
 /// element, in order; an element whose notification method is unknown is
 /// logged and dropped, and a malformed element is isolated: its siblings
@@ -123,12 +144,11 @@ pub fn parse_frame(text: &str) -> Result<Vec<Inbound>, SnapcastError> {
                     Ok(None) => {}
                     Err(error) => {
                         malformed += 1;
-                        if let Some(id) = id.and_then(|id| serde_json::from_value(id).ok()) {
-                            inbound.push(Inbound::Error {
-                                id,
-                                code: INVALID_REQUEST,
-                                message: error.to_string(),
-                            });
+                        // An element whose id cannot be recovered answers
+                        // nothing: it is counted, and its siblings still
+                        // parse.
+                        if let Ok(message) = synthetic_invalid_request(id, error) {
+                            inbound.push(message);
                         }
                     }
                 }
@@ -146,19 +166,13 @@ pub fn parse_frame(text: &str) -> Result<Vec<Inbound>, SnapcastError> {
         value => {
             // Recover the frame's `id` before `parse_value` consumes it, so a
             // malformed single frame can answer the request it carried the
-            // same way a malformed batch element does.
+            // same way a malformed batch element does; with no recoverable
+            // `id` the frame itself stays the malformed-frame error.
             let id = value.get("id").cloned();
             match parse_value(value) {
                 Ok(Some(message)) => Ok(vec![message]),
                 Ok(None) => Ok(Vec::new()),
-                Err(error) => match id.and_then(|id| serde_json::from_value(id).ok()) {
-                    Some(id) => Ok(vec![Inbound::Error {
-                        id,
-                        code: INVALID_REQUEST,
-                        message: error.to_string(),
-                    }]),
-                    None => Err(error),
-                },
+                Err(error) => synthetic_invalid_request(id, error).map(|message| vec![message]),
             }
         }
     }
