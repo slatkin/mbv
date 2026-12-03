@@ -30,12 +30,6 @@ impl GuiCore {
         self.app.request_snapcast_removal();
     }
 
-    /// Save the play-here preference, which the local Owner process applies at
-    /// once.
-    pub(super) fn apply_gui_settings_snapcast_play_here(&mut self, on: bool) {
-        self.app.snapcast_set_play_here(on);
-    }
-
     /// Save the Snapclient host override, saved and sent at once.
     pub(super) fn apply_gui_settings_snapcast_snapclient_host(&mut self, host: &str) {
         self.app.snapcast_set_snapclient_host(host);

@@ -67,8 +67,6 @@ pub enum GuiSettingsCommand {
     SnapcastCancelSetup,
     /// Raise the Snapcast remove confirmation.
     SnapcastRemove,
-    /// Set the Snapcast play-here preference.
-    SnapcastPlayHere { on: bool },
     /// Set the Snapclient host override; an empty host clears it.
     SnapcastSnapclientHost { host: String },
     /// Set the Snapclient port override; `None` clears it.
@@ -196,7 +194,6 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::SnapcastSubmit => Core::SnapcastSubmit,
         GuiSettingsCommand::SnapcastCancelSetup => Core::SnapcastCancelSetup,
         GuiSettingsCommand::SnapcastRemove => Core::SnapcastRemove,
-        GuiSettingsCommand::SnapcastPlayHere { on } => Core::SnapcastPlayHere { on },
         GuiSettingsCommand::SnapcastSnapclientHost { host } => {
             Core::SnapcastSnapclientHost { host }
         }

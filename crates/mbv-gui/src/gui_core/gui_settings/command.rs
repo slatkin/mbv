@@ -123,9 +123,6 @@ pub enum GuiSettingsCommand {
     SnapcastCancelSetup,
     /// Raise the Snapcast remove confirmation.
     SnapcastRemove,
-    /// Set the Snapcast play-here preference, saved and sent to the local Owner
-    /// process at once.
-    SnapcastPlayHere { on: bool },
     /// Set the Snapclient host override; an empty host clears it, so the
     /// Snapclient connects to the Snapcast host.
     SnapcastSnapclientHost { host: String },
@@ -251,9 +248,6 @@ impl GuiCore {
                 self.apply_gui_settings_snapcast_cancel_setup();
             }
             GuiSettingsCommand::SnapcastRemove => self.apply_gui_settings_snapcast_remove(),
-            GuiSettingsCommand::SnapcastPlayHere { on } => {
-                self.apply_gui_settings_snapcast_play_here(on);
-            }
             GuiSettingsCommand::SnapcastSnapclientHost { host } => {
                 self.apply_gui_settings_snapcast_snapclient_host(&host);
             }

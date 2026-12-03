@@ -495,9 +495,8 @@ impl SettingsState {
 
     /// Run one Snapcast control (spec `gui-settings-screen`): Set up and
     /// Replace open the setup form over the saved setup, and Remove raises the
-    /// confirmation. Each command is saved and sent by the core at once. Set
-    /// up opens the form on the default control port, so the field carries the
-    /// value a bare submit would use.
+    /// confirmation. The play-here preference has no card action: the Snapcast
+    /// section's header and its `p` key send `GuiSnapcastCommand::PlayHere`.
     pub fn run_snapcast_action(&self, action: GuiSnapcastAction, snapcast: &GuiSettingsSnapcast) {
         let command = match action {
             GuiSnapcastAction::Setup | GuiSnapcastAction::Replace => {
