@@ -19,13 +19,12 @@
 
 use dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
-use tracing::debug;
 
 use crate::bridge::frame::theme::GuiRole;
 use crate::window::components::list::viewport::scroll::{
     ListScroll, clamp_scroll_top_to, set_scroll_top,
 };
-use crate::window::input::f32_from_f64;
+use crate::window::input::{capture_pointer, f32_from_f64, primary_pointer};
 use crate::window::pointer_target::LIST_ATTRIBUTE;
 use crate::window::theme::role_var;
 
@@ -141,31 +140,6 @@ impl ThumbDrag {
     }
 }
 
-/// Whether a pointer event is the primary button's, the only press the
-/// scrollbar acts on.
-fn primary(event: &PointerEvent) -> bool {
-    matches!(
-        event.data.trigger_button(),
-        Some(dioxus_html::input_data::MouseButton::Primary)
-    )
-}
-
-/// Capture the pointer on the track for the drag the press armed (design D4):
-/// the track then receives the drag's motions and its release wherever the
-/// pointer goes. A failed capture is logged at debug; the drag still works
-/// while the pointer stays on the track.
-fn capture_pointer(mounted: Signal<Option<Event<MountedData>>>, pointer_id: i32) {
-    let Some(mounted) = mounted.cloned() else {
-        return;
-    };
-    let pending = mounted.set_pointer_capture(pointer_id);
-    spawn(async move {
-        if let Err(error) = pending.await {
-            debug!(?error, "the list scrollbar could not capture the pointer");
-        }
-    });
-}
-
 /// The list's scrollbar (design D3): the track over the scroller's right edge,
 /// the thumb the store places, the thumb's press and drag, and the track's
 /// jump. A list whose content fits its viewport paints nothing. `list` is the
@@ -191,7 +165,7 @@ pub(super) fn list_scrollbar(
     // captured on the track. The press is the thumb's, as a control's press is
     // its own, so it does not reach the track's jump.
     let on_thumb_down = move |event: PointerEvent| {
-        if !primary(&event) {
+        if !primary_pointer(&event) {
             return;
         }
         event.prevent_default();
@@ -207,7 +181,7 @@ pub(super) fn list_scrollbar(
     // one gesture. A press always starts a drag, so a drag the track lost (a
     // release outside every capture) never swallows the next press.
     let on_track_down = move |event: PointerEvent| {
-        if !primary(&event) {
+        if !primary_pointer(&event) {
             return;
         }
         event.prevent_default();

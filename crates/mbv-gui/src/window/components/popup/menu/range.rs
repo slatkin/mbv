@@ -13,12 +13,11 @@
 //! fill and the thumb read the partial token, and the sizes are part constants
 //! beside the mockup's own.
 
-use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::input::{slider_key_step, slider_value_at};
+use crate::window::input::{capture_pointer, primary_pointer, slider_key_step, slider_value_at};
 
 /// The slider track's width, in logical pixels: the slider maps a pointer's
 /// offset from its left edge over this width, so no layout is read. The canvas
@@ -89,16 +88,8 @@ fn percent(value: i64, min: i64, max: i64) -> i64 {
 /// The row: the label and its editable value, then the slider, then the
 /// range's ends.
 pub(super) fn paint_range(range: &MenuRange) -> Element {
-    let value = range.value;
     let min = range.min;
     let max = range.max;
-    let percent = percent(value, min, max);
-    let slide = range.on_slide;
-    let on_slide = Callback::new(move |event: PointerEvent| {
-        event.stop_propagation();
-        let value = slider_value_at(event.data.element_coordinates().x, TRACK_PX, min, max);
-        slide.call(value);
-    });
     let label = range.label.clone();
     let value_text = range.text.clone();
     let unit = range.unit.clone();
@@ -106,7 +97,6 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
     // hook carries its draft: a test reads the painted value through it.
     let value_attr = Attribute::new("data-menu-range-value", value_text.clone(), None, false);
     let max_label = format!("{max} {unit}");
-    let slider_label = format!("{} slider", range.label);
     let value_label = format!("{} in {unit}", range.label);
     rsx! {
         div {
@@ -134,50 +124,89 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
                     "{unit}"
                 }
             }
-            div {
-                role: "slider",
-                tabindex: 0,
-                "data-menu-range-slider": "",
-                "aria-label": "{slider_label}",
-                "aria-valuemin": "{min}",
-                "aria-valuemax": "{max}",
-                "aria-valuenow": "{value}",
-                style: "position: relative; width: {TRACK_PX}px; height: 16px; cursor: pointer;",
-                // A focused slider takes the arrow keys as a native range
-                // control does (`add-snapcast-service` task 7.8): one step per
-                // press, inside the range.
-                onkeydown: move |event: KeyboardEvent| {
-                    let Some(step) = slider_key_step(&event.key().to_string()) else {
-                        return;
-                    };
-                    event.stop_propagation();
-                    slide.call(value.saturating_add(step).clamp(min, max));
-                },
-                onpointerdown: move |event: PointerEvent| on_slide.call(event),
-                onpointermove: move |event: PointerEvent| {
-                    if !event.data.held_buttons().contains(MouseButton::Primary) {
-                        return;
-                    }
-                    event.stop_propagation();
-                    on_slide.call(event);
-                },
-                span {
-                    style: "position: absolute; left: 0; right: 0; top: 50%; height: {TRACK_HEIGHT_PX}px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-library-control);",
-                }
-                span {
-                    "data-menu-range-fill": "",
-                    style: "position: absolute; left: 0; width: {percent}%; top: 50%; height: {TRACK_HEIGHT_PX}px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-partial);",
-                }
-                span {
-                    "data-menu-range-thumb": "",
-                    style: "position: absolute; left: {percent}%; top: 50%; width: {THUMB_PX}px; height: {THUMB_PX}px; transform: translate(-50%, -50%); border-radius: 9999px; background: var(--canvas-partial);",
-                }
-            }
+            {range_slider(range)}
             div {
                 class: "font-mono",
                 style: "display: flex; justify-content: space-between; font-size: 10px; color: var(--canvas-ordinal);",
                 span { "{min}" }
                 span { "{max_label}" }
+            }
+        }
+    }
+}
+
+/// The row's slider: the track, its fill and thumb, the arrow-key steps, and
+/// the press and the captured drag that report through `on_slide`.
+fn range_slider(range: &MenuRange) -> Element {
+    let value = range.value;
+    let min = range.min;
+    let max = range.max;
+    let percent = percent(value, min, max);
+    let slide = range.on_slide;
+    let slide_at = move |event: PointerEvent| {
+        let value = slider_value_at(event.data.element_coordinates().x, TRACK_PX, min, max);
+        slide.call(value);
+    };
+    // The drag the press arms (design D4), as the volume slider's press does
+    // (`paint/slider.rs`): the press captures the pointer on this slider, so a
+    // drag's moves reach it wherever the pointer goes, and the armed fact
+    // gates the moves, so a capture that failed still moves only the slider
+    // the press landed on (PR 1091 review, 2026-12-03).
+    let mut drag_armed = use_signal(|| false);
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    let slider_label = format!("{} slider", range.label);
+    rsx! {
+        div {
+            role: "slider",
+            tabindex: 0,
+            "data-menu-range-slider": "",
+            "aria-label": "{slider_label}",
+            "aria-valuemin": "{min}",
+            "aria-valuemax": "{max}",
+            "aria-valuenow": "{value}",
+            style: "position: relative; width: {TRACK_PX}px; height: 16px; cursor: pointer;",
+            // A focused slider takes the arrow keys as a native range
+            // control does (`add-snapcast-service` task 7.8): one step per
+            // press, inside the range.
+            onkeydown: move |event: KeyboardEvent| {
+                let Some(step) = slider_key_step(&event.key().to_string()) else {
+                    return;
+                };
+                event.stop_propagation();
+                slide.call(value.saturating_add(step).clamp(min, max));
+            },
+            onmounted: move |event: Event<MountedData>| {
+                let mut mounted = mounted;
+                mounted.set(Some(event));
+            },
+            onpointerdown: move |event: PointerEvent| {
+                if !primary_pointer(&event) {
+                    return;
+                }
+                event.stop_propagation();
+                drag_armed.set(true);
+                capture_pointer(mounted, event.pointer_id());
+                slide_at(event);
+            },
+            onpointermove: move |event: PointerEvent| {
+                if !*drag_armed.peek() {
+                    return;
+                }
+                event.stop_propagation();
+                slide_at(event);
+            },
+            onpointerup: move |_: PointerEvent| drag_armed.set(false),
+            onlostpointercapture: move |_: PointerEvent| drag_armed.set(false),
+            span {
+                style: "position: absolute; left: 0; right: 0; top: 50%; height: {TRACK_HEIGHT_PX}px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-library-control);",
+            }
+            span {
+                "data-menu-range-fill": "",
+                style: "position: absolute; left: 0; width: {percent}%; top: 50%; height: {TRACK_HEIGHT_PX}px; transform: translateY(-50%); border-radius: 2px; background: var(--canvas-partial);",
+            }
+            span {
+                "data-menu-range-thumb": "",
+                style: "position: absolute; left: {percent}%; top: 50%; width: {THUMB_PX}px; height: {THUMB_PX}px; transform: translate(-50%, -50%); border-radius: 9999px; background: var(--canvas-partial);",
             }
         }
     }

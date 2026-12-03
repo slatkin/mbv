@@ -8,13 +8,12 @@
 //! starts no drag of its own beyond the moves the pointer reports over it. No
 //! layout is read, so a test presses the map directly.
 
-use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, press_snapcast_row,
 };
-use crate::window::input::{slider_key_step, slider_value_at};
+use crate::window::input::{capture_pointer, primary_pointer, slider_key_step, slider_value_at};
 
 /// The value cell's width, in logical pixels: the percent beside the track, so
 /// every row's track starts at the same offset.
@@ -27,9 +26,9 @@ const TRACK_RADIUS_PX: f32 = 2.0;
 /// The thumb's diameter, in logical pixels: the mockup's round green thumb.
 const THUMB_PX: f32 = 14.0;
 
-/// A row's volume: the track, its fill, its thumb, and the press and the drag's
-/// moves over it that send the volume they name. A muted speaker paints its
-/// slider at half strength.
+/// A row's volume: the track, its fill, its thumb, and the press and the
+/// captured drag's moves over it that send the volume they name. A muted
+/// speaker paints its slider at half strength.
 pub(super) fn volume_slider(
     controls: &SnapcastControls,
     target: &SnapcastTarget,
@@ -45,6 +44,16 @@ pub(super) fn volume_slider(
     let drag_target = target.clone();
     let key_controls = controls.clone();
     let key_target = target.clone();
+    // The drag the press arms (design D4): the press captures the pointer on
+    // this slider, so a drag's moves reach it wherever the pointer goes — a
+    // move over a neighbouring row used to drive that row's slider instead,
+    // because the move fired on whichever slider sat under the cursor while
+    // the primary button was held (PR 1091 review, 2026-12-03). The armed
+    // fact gates the moves too, so a capture that failed still moves only
+    // the slider the press landed on; the release and a capture the system
+    // takes away clear it.
+    let mut drag_armed = use_signal(|| false);
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let opacity = if muted { "; opacity: 0.5;" } else { "" };
     rsx! {
         div {
@@ -67,19 +76,30 @@ pub(super) fn volume_slider(
                 let percent = value.saturating_add(step).clamp(0, 100);
                 press_snapcast_row(&key_controls, &key_target, SnapcastPress::Volume(percent));
             },
+            onmounted: move |event: Event<MountedData>| {
+                let mut mounted = mounted;
+                mounted.set(Some(event));
+            },
             onpointerdown: move |event: PointerEvent| {
+                if !primary_pointer(&event) {
+                    return;
+                }
                 event.stop_propagation();
+                drag_armed.set(true);
+                capture_pointer(mounted, event.pointer_id());
                 let percent = slider_value_at(event.data.element_coordinates().x, track, 0, 100);
                 press_snapcast_row(&press_controls, &press_target, SnapcastPress::Volume(percent));
             },
             onpointermove: move |event: PointerEvent| {
-                if !event.data.held_buttons().contains(MouseButton::Primary) {
+                if !*drag_armed.peek() {
                     return;
                 }
                 event.stop_propagation();
                 let percent = slider_value_at(event.data.element_coordinates().x, track, 0, 100);
                 press_snapcast_row(&drag_controls, &drag_target, SnapcastPress::Volume(percent));
             },
+            onpointerup: move |_: PointerEvent| drag_armed.set(false),
+            onlostpointercapture: move |_: PointerEvent| drag_armed.set(false),
             span {
                 class: "absolute",
                 style: "left: 0; right: 0; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-library-control);",

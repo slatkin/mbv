@@ -11,6 +11,7 @@
 //! activity, which the core reads as the prefix-mode disarm.
 
 use dioxus_native::prelude::*;
+use tracing::debug;
 
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget, neutral_key};
 use crate::window::channel::CoreLink;
@@ -76,6 +77,34 @@ pub(crate) fn slider_value_at(x: f64, width: f32, min: i64, max: i64) -> i64 {
     let span = u32::try_from(span).unwrap_or(u32::MAX);
     let offset = mbv_emby_model::saturating_i64_from_f64((fraction * f64::from(span)).round());
     min.saturating_add(offset)
+}
+
+/// Whether a pointer event's press is the primary button's, the only press a
+/// slider or scrollbar acts on: every press-driven surface in the window
+/// takes its press from the trigger button, as the controls do.
+pub(crate) fn primary_pointer(event: &PointerEvent) -> bool {
+    matches!(
+        event.data.trigger_button(),
+        Some(dioxus_html::input_data::MouseButton::Primary)
+    )
+}
+
+/// Capture the pointer on the element that saw the press (design D4): the
+/// element then receives the drag's moves and the release wherever the
+/// pointer goes, so a drag that leaves its control keeps reporting to it and
+/// never drives a control under the pointer instead (PR 1091 review,
+/// 2026-12-03). A failed capture is logged at debug; the drag still works
+/// while the pointer stays on the element.
+pub(crate) fn capture_pointer(mounted: Signal<Option<Event<MountedData>>>, pointer_id: i32) {
+    let Some(mounted) = mounted.cloned() else {
+        return;
+    };
+    let pending = mounted.set_pointer_capture(pointer_id);
+    spawn(async move {
+        if let Err(error) = pending.await {
+            debug!(?error, "the element could not capture the pointer");
+        }
+    });
 }
 
 /// The handler the forwarder runs before it sends a keydown (D8). The window
