@@ -255,10 +255,20 @@ impl SnapcastRuntime {
     /// re-setup: the worker never stopped, so its events are current again
     /// under the generation the attempt left behind. No-op without a
     /// running worker.
+    ///
+    /// A `Ready` or `Lost` that arrived while the attempt ran was dropped
+    /// with the attempt's generation, so the held state can be stale until
+    /// the next `Server.OnUpdate` or reconnect. A fresh `Server.GetStatus`
+    /// queues the catch-up: its answer replaces the held state.
     pub(crate) fn readopt_worker(&mut self) {
-        if self.sender.is_some() {
-            self.worker_generation = Some(self.generation);
-        }
+        let Some(sender) = &self.sender else {
+            return;
+        };
+        self.worker_generation = Some(self.generation);
+        let request = self.rpc.server_get_status();
+        sender.send(&request);
+        self.pending
+            .insert(request.id(), PendingRequest::of(&request));
     }
 
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {

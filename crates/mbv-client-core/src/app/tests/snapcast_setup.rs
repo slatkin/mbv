@@ -407,3 +407,32 @@ fn save_with_a_remote_owner_attached_still_signals_the_local_owner() {
 
     assert_eq!(signals.try_recv(), Ok(2));
 }
+
+/// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a
+/// still-running worker after a failed or cancelled setup re-arms its events
+/// and queues one `Server.GetStatus` through the held sender, so a `Ready` or
+/// `Lost` the attempt dropped is replaced by the status answer instead of
+/// leaving the held state stale.
+#[test]
+fn readopting_a_worker_queues_a_status_request() {
+    let mut app = tests::make_app_stub();
+    let (sender, outbound) = mbv_snapcast::SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    let tag = app.snapcast_runtime.record_worker_start();
+    assert!(app.snapcast_runtime.pending.is_empty());
+
+    app.snapcast_runtime.readopt_worker();
+
+    assert!(app.snapcast_runtime.worker_events_current(tag));
+    assert_eq!(app.snapcast_runtime.pending.len(), 1);
+    assert!(
+        app.snapcast_runtime
+            .pending
+            .values()
+            .all(|pending| pending.method == "Server.GetStatus")
+    );
+    let queued = outbound.try_recv().expect("the request went out");
+    let frame: serde_json::Value =
+        serde_json::from_str(queued.frame_text().expect("frame")).unwrap();
+    assert_eq!(frame["method"], "Server.GetStatus");
+}
