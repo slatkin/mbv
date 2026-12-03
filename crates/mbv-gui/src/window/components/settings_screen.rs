@@ -267,7 +267,7 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
         GuiSettingsContent::Feeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
-        GuiSettingsContent::Snapcast { .. } => rsx! { SettingsSnapcast { mini } },
+        GuiSettingsContent::Snapcast => rsx! { SettingsSnapcast { mini } },
     }
 }
 

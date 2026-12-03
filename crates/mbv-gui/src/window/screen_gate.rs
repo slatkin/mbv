@@ -68,9 +68,13 @@ pub(crate) fn route_screen_key(
         return Some(match settings {
             Some(settings) => {
                 if frame.section == GuiSettingsSection::Snapcast
-                    && let Some(snapcast_frame) = frame.snapcast_frame()
                     && let Some(snapcast) = snapcast
                 {
+                    // The rows route against the Snapcast section store, the
+                    // same fresh frame the card paints: the settings frame
+                    // carries no rows of its own, so a server-driven change
+                    // reaches the router without a Settings mark.
+                    let snapcast_frame = &*sections.snapcast.peek();
                     let ui = settings.ui.peek();
                     let rows_take_keys = ui.pane == SettingsPane::Content || !ui.keyboard;
                     if let Some(outcome) = route_snapcast_key(

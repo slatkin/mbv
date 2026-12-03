@@ -14,7 +14,6 @@ pub mod rows;
 pub mod services;
 pub mod sessions;
 
-use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::gui_core::{GuiCore, GuiSettingsSection as CoreSettingsSection};
 use mbv_client_core::QueuePlaybackProjection;
 
@@ -71,18 +70,6 @@ pub struct GuiSettingsSectionSlot {
     /// Whether the section's content exists: `false` for the Snapcast
     /// section while Snapcast has no saved setup.
     pub enabled: bool,
-}
-
-impl GuiSettingsFrame {
-    /// The Snapcast rows' frame while the shown section is the Snapcast one,
-    /// `None` otherwise: the key router's own read.
-    #[must_use]
-    pub fn snapcast_frame(&self) -> Option<&GuiSnapcastFrame> {
-        match &self.content {
-            GuiSettingsContent::Snapcast { frame } => Some(frame),
-            _ => None,
-        }
-    }
 }
 
 /// One Settings section (design D3), in sidebar order. The wire names are the
@@ -183,9 +170,11 @@ pub enum GuiSettingsContent {
         refreshing: bool,
     },
     /// The Snapcast Service's screen, moved out of the Library panel's slot
-    /// (user decision 2026-12-02): the rows, the Service state, and the local
-    /// Snapclient's Connect to Snapserver toggle.
-    Snapcast { frame: GuiSnapcastFrame },
+    /// (user decision 2026-12-02). The section carries no Snapcast rows of
+    /// its own: the window's Snapcast section store carries them, compared
+    /// every tick, so a server-driven change reaches the card and the key
+    /// router without a Settings mark.
+    Snapcast,
 }
 
 impl GuiSettingsContent {
@@ -206,9 +195,7 @@ impl GuiSettingsContent {
                 targets: sessions::targets(&playback.target_choices),
                 refreshing: core.gui_playback_target_refresh_busy(),
             },
-            CoreSettingsSection::Snapcast => Self::Snapcast {
-                frame: core.gui_snapcast_frame(),
-            },
+            CoreSettingsSection::Snapcast => Self::Snapcast,
             CoreSettingsSection::Playback
             | CoreSettingsSection::Display
             | CoreSettingsSection::Panel

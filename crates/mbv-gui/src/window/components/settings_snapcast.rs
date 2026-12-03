@@ -1,11 +1,13 @@
 //! The Settings screen's Snapcast section (user decision 2026-12-02): the
 //! Service's rows moved out of the Library panel's slot, into the sidebar
 //! section the screen's Snapcast row opens. The section paints SNAPCAST LIST
-//! over the frame the content carries, in one bounded card the content page
-//! scrolls around: the rows scroll inside it. Its header strip keeps the
-//! Service state's pill and the Connect-to-Snapserver toggle, as the screen's
-//! header painted them. While Snapcast has no saved setup the sidebar greys
-//! the row out, so the section only shows through the core's other openers.
+//! over the Snapcast section store's frame, in one bounded card the content
+//! page scrolls around: the rows scroll inside it. The store is compared
+//! every tick, so a server-driven change reaches the card without a Settings
+//! mark. Its header strip keeps the Service state's pill and the
+//! Connect-to-Snapserver toggle, as the screen's header painted them. While
+//! Snapcast has no saved setup the sidebar greys the row out, so the section
+//! only shows through the core's other openers.
 //!
 //! The rows' interaction state (the pick, the row menus, and the rename draft)
 //! is the window's one `SnapcastControls` store the root provides, the same
@@ -20,7 +22,6 @@ use crate::window::components::list::SnapcastView;
 use crate::window::components::settings_screen::settings_pane;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::layout::ViewportSize;
-use crate::window::sections::SectionRef;
 
 /// The content pane's own padding, which the section's measure subtracts from
 /// the window width (`SettingsScreen`'s content style).
@@ -52,16 +53,15 @@ fn pane_width(window: LayoutSize, mini: bool) -> f32 {
 /// The Settings screen's Snapcast section.
 #[component]
 pub fn SettingsSnapcast(#[props(default)] mini: bool) -> Element {
-    let Some(frame) = settings_pane().map(|scaffold| scaffold.frame) else {
+    let Some(scaffold) = settings_pane() else {
         return rsx! {};
     };
-    let GuiSettingsContent::Snapcast {
-        frame: snapcast_frame,
-    } = &frame.content
-    else {
+    let GuiSettingsContent::Snapcast = &scaffold.frame.content else {
         return rsx! {};
     };
-    let snapcast_frame = SectionRef::new(snapcast_frame.clone());
+    // The rows ride the Snapcast section store, the fresh frame the ledger
+    // compares every tick, not a settings frame's copy of it.
+    let snapcast_frame = scaffold.sections.snapcast.cloned();
     let controls = consume_context::<SnapcastControls>();
     // The window size the root's own signal carries, so the section's measure
     // tracks the resizes (design D9). A harness without a root measure paints
