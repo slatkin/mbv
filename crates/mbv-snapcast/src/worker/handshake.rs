@@ -20,12 +20,14 @@ use crate::worker::SUPPORTED_RPC_MAJOR;
 /// The bound on one connect attempt's TCP connect: the connect to every
 /// address the Snapserver's name resolves to is timed, so a dead host or
 /// route fails the attempt instead of hanging the validate thread or the
-/// worker's session for minutes. The handshake that follows is bounded by
-/// [`HANDSHAKE_READ_TIMEOUT`], its blocking reads.
+/// worker's session for minutes. The WebSocket upgrade and the handshake that
+/// follow are bounded by [`HANDSHAKE_READ_TIMEOUT`], their blocking reads.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The blocking read timeout during the handshake: a Snapserver that does not
-/// answer a handshake request within it fails the handshake.
+/// The blocking read timeout on the TCP stream from the moment it connects:
+/// it bounds the WebSocket upgrade's HTTP-101 exchange as well as the
+/// handshake requests that follow, so a Snapserver that accepts TCP but never
+/// answers fails the attempt instead of blocking the worker thread forever.
 const HANDSHAKE_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The one socket type the worker reads and writes; the read timeout lives on
@@ -41,8 +43,10 @@ pub(crate) fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) {
 }
 
 /// Open the WebSocket connection: resolve the URL's host, connect within
-/// [`CONNECT_TIMEOUT`], then run the WebSocket handshake on that stream. A
-/// TCP-level failure — resolution, connect, or its timeout — is
+/// [`CONNECT_TIMEOUT`], then run the WebSocket upgrade on that stream. The
+/// stream's read timeout is set before the upgrade, so the HTTP-101 exchange
+/// is bounded by [`HANDSHAKE_READ_TIMEOUT`] like the handshake requests that
+/// follow. A TCP-level failure — resolution, connect, or its timeout — is
 /// [`SnapcastError::ConnectFailed`]; a failure of the WebSocket handshake
 /// itself is [`SnapcastError::HandshakeFailed`].
 pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
@@ -62,6 +66,10 @@ pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
             .port_u16()
             .ok_or(SnapcastError::ConnectFailed)?,
     )?;
+    // Bound the upgrade itself, not only the requests after it: the timeout
+    // lives on the plain TCP stream, so a server that accepts TCP but never
+    // answers the HTTP-101 fails the attempt instead of blocking forever.
+    let _ = tcp.set_read_timeout(Some(HANDSHAKE_READ_TIMEOUT));
     let (socket, _) = match tungstenite::client(request, MaybeTlsStream::Plain(tcp)) {
         Ok(completed) => completed,
         Err(tungstenite::HandshakeError::Failure(error)) => {
@@ -71,7 +79,6 @@ pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
         // completes or fails outright.
         Err(_) => return Err(SnapcastError::HandshakeFailed),
     };
-    set_read_timeout(&socket, Some(HANDSHAKE_READ_TIMEOUT));
     tracing::info!(
         name: "snapcast.worker.connected",
         target: "snapcast",

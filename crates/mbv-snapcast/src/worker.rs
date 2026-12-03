@@ -89,8 +89,10 @@ impl SnapcastSender {
         }
     }
 
-    /// Ask the worker thread to exit. The thread ends at its next poll, within
-    /// one read timeout.
+    /// Ask the worker thread to exit. The connected read loop ends at its next
+    /// poll, within one read timeout, and a disconnected backoff wait ends at
+    /// once; a connect or handshake in progress is not covered by that bound
+    /// and ends by its own timeouts instead.
     pub fn shutdown(&self) {
         let _ = self.outbound_tx.send(Outbound::Shutdown);
     }
@@ -268,8 +270,8 @@ fn drain_queued_frames(outbound_rx: &mpsc::Receiver<Outbound>) -> Option<Session
 }
 
 /// One connected session: drop the frames queued while disconnected, then
-/// connect, handshake, and run the read/write loop until the connection
-/// drops or shutdown arrives.
+/// connect, handshake, drop the frames queued during that attempt, and run
+/// the read/write loop until the connection drops or shutdown arrives.
 fn session<T: Clone>(
     url: &str,
     emit: &Emit<'_, T>,
@@ -291,6 +293,14 @@ fn session<T: Clone>(
         Ok(state) => state,
         Err(error) => return SessionEnd::Lost(error),
     };
+    // Drain once more after the handshake: a frame queued during the connect
+    // attempt carries a request that belongs to the state this `Ready`
+    // replaces, so it drops instead of being sent on the fresh connection.
+    // This runs before `Ready` is emitted, so a request queued in reaction to
+    // `Ready` is sent, not drained.
+    if let Some(end) = drain_queued_frames(outbound_rx) {
+        return end;
+    }
     if !emit.send(SnapcastEvent::Ready(state)) {
         return SessionEnd::Exit;
     }
