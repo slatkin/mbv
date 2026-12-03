@@ -7,6 +7,7 @@
 
 use crate::window::channel::CoreLink;
 use crate::window::components::gesture::DragGesture;
+use crate::window::components::snapcast::SnapcastControls;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -18,6 +19,7 @@ pub(super) fn press(
     library: &LibraryState,
     lists: &ListStates,
     anchor: MenuAnchor,
+    snapcast: &SnapcastControls,
     link: &CoreLink,
 ) {
     // A press begins a new gesture: the release the last drag took can no
@@ -38,6 +40,11 @@ pub(super) fn press(
     // A press anywhere closes the pointer-anchored menu: the press that opens
     // one is its row's own context press, which runs after this handler.
     anchor.close();
+    // The Snapcast screen's row menu and stream pick close on the same press
+    // wherever in the window it lands — the sidebar and the other Settings
+    // cards included (user request 2026-12-03). The cards' own surface stops
+    // this handler, so a press inside one keeps it open.
+    snapcast.close_open_cards();
     // A press no control claimed lands outside every painted target: the core
     // disarms prefix mode and closes an open overlay, as the point path's
     // outside press did. A control's own press stops the root's handler, so a

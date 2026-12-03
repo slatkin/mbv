@@ -201,13 +201,15 @@ pub(crate) fn SnapcastView(
     let menu = picker
         .cloned()
         .map(|open| stream_menu(&frame, &controls, picker, &open));
-    let mut close_picker = picker;
-    let mut close_row_menu = row_menu_open;
-    let mut close_draft = controls.latency_draft;
     let row_card = row_menu_open
         .peek()
         .clone()
         .and_then(|open| row_menu(&frame, &controls, &open));
+    // A press inside the section but outside the two cards closes them, as the
+    // window root's press closes them anywhere else (`close_open_cards`). A
+    // press inside a card stops this handler, so it keeps its card open.
+    let section = controls.clone();
+    let close_cards = move |_: PointerEvent| section.close_open_cards();
     // The screen's two out-of-list facts (task 7.6): the state the Service is
     // in, which replaces the rows, and this machine's Snapclient while
     // play-here is on and the server does not list it.
@@ -239,15 +241,7 @@ pub(crate) fn SnapcastView(
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
             style: "{TOKENS}",
             "data-snapcast-list": "",
-            onpointerdown: move |_| {
-                if close_picker.peek().is_some() {
-                    close_picker.set(None);
-                }
-                if close_row_menu.peek().is_some() {
-                    close_row_menu.set(None);
-                    close_draft.set(None);
-                }
-            },
+            onpointerdown: close_cards,
             if let Some(state_panel) = state_panel {
                 {state_panel}
             } else {

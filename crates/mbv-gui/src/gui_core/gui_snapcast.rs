@@ -11,13 +11,11 @@
 
 mod commands;
 pub(super) mod neutral;
-pub(super) mod resolve;
 
 use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
-use crate::bridge::intent::GuiListAct;
 use crate::gui_core::{GuiCore, GuiSettingsSection};
 
 /// The Snapcast screen's requests (window content → core). Identities are
@@ -73,14 +71,6 @@ impl GuiCore {
             read.play_here,
             &self.app.snapcast_this_machine_id(),
         )
-    }
-
-    /// The command one Snapcast row act runs: the rows' own command set,
-    /// resolved from the neutral act.
-    #[must_use]
-    pub fn resolve_gui_snapcast_list(&self, act: &GuiListAct) -> Option<GuiSnapcastCommand> {
-        let frame = self.gui_snapcast_frame();
-        resolve::resolve(&frame, act)
     }
 
     /// Queue the stream rows' artwork (design D8 of `add-snapcast-service`):

@@ -102,6 +102,9 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
     let label = range.label.clone();
     let value_text = range.text.clone();
     let unit = range.unit.clone();
+    // The value field's hook, the value text itself, as the rename field's
+    // hook carries its draft: a test reads the painted value through it.
+    let value_attr = Attribute::new("data-menu-range-value", value_text.clone(), None, false);
     let max_label = format!("{max} {unit}");
     let slider_label = format!("{} slider", range.label);
     let value_label = format!("{} in {unit}", range.label);
@@ -121,7 +124,7 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
                         on_input: range.on_input,
                         on_commit: range.on_commit,
                         on_cancel: range.on_cancel,
-                        input_attrs: vec![Attribute::new("data-menu-range-value", "", None, false)],
+                        input_attrs: vec![value_attr],
                     }
                 }
                 span {

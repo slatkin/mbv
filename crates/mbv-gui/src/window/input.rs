@@ -67,7 +67,9 @@ pub(crate) fn slider_key_step(key: &str) -> Option<i64> {
 /// The value a pointer at `x` names on a slider track `width` logical pixels
 /// wide: the fraction of the track mapped over `min..=max`, rounded, and held
 /// inside the range. Every slider maps a press and a drag's moves through it,
-/// so a pointer never leaves the range and no slider needs a layout.
+/// so a pointer never leaves the range and no slider needs a layout. A
+/// slider's thumb paints at the same fraction of the track, so what the thumb
+/// shows is what a press there reports.
 pub(crate) fn slider_value_at(x: f64, width: f32, min: i64, max: i64) -> i64 {
     let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
     let span = max.saturating_sub(min);

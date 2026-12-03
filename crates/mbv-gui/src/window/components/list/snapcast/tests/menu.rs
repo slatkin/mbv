@@ -53,6 +53,20 @@ fn a_latency_past_the_end_paints_the_slider_at_its_end() {
     );
 }
 
+/// Contract (task 7.7; the row paint's dash): a Snapclient whose latency the
+/// Snapserver never reported paints the dash in the menu's value field — not
+/// "0 ms", a value the server never sent.
+#[test]
+fn an_unreported_latency_paints_the_dash() {
+    let mut fixture = frame();
+    fixture.groups[0].clients[0].latency_ms = None;
+    let doc = built_with_menu(fixture, "client:kitchen", None);
+    assert_eq!(
+        attribute_values(&doc, "data-menu-range-value"),
+        vec!["\u{2014}"]
+    );
+}
+
 /// Contract (task 7.7): a stream row's menu paints only the play controls its
 /// properties allow, and no latency row.
 #[test]

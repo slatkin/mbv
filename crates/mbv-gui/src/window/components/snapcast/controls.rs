@@ -151,6 +151,26 @@ impl SnapcastControls {
             narrow: Signal::new(false),
         }
     }
+
+    /// Close the open stream pick and the open row menu, and clear the open
+    /// latency draft with the menu. A press outside the two cards runs this —
+    /// the section's own press handler closes them inside the section, and the
+    /// window root's press handler closes them anywhere else in the window
+    /// (the sidebar, another Settings card), so the cards never outlive the
+    /// press that lands outside them. A press inside a card stops the root's
+    /// handler, so it keeps its card open.
+    pub(crate) fn close_open_cards(&self) {
+        let mut picker = self.picker;
+        if picker.peek().is_some() {
+            picker.set(None);
+        }
+        let mut row_menu = self.row_menu;
+        if row_menu.peek().is_some() {
+            row_menu.set(None);
+            let mut latency_draft = self.latency_draft;
+            latency_draft.set(None);
+        }
+    }
 }
 
 /// Run one control press on one row: the command the press sends.

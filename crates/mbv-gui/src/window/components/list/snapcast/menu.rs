@@ -163,12 +163,14 @@ fn client_menu(
 }
 
 /// The latency row: the Snapserver's value, or the value the window holds
-/// while the user drags or types it.
+/// while the user drags or types it. A latency the Snapserver never reported
+/// reads the dash the row paints — `unwrap_or_default` would read "0 ms", a
+/// value the server never sent.
 fn latency_range(controls: &SnapcastControls, client: &GuiSnapcastClientFrame) -> MenuRange {
-    let server = client.latency_ms.unwrap_or_default();
+    let server = client.latency_ms;
     let draft = controls.latency_draft.peek().clone();
     let held = draft.as_deref().and_then(latency_ms);
-    let value = held.unwrap_or(server);
+    let value = held.unwrap_or(server.unwrap_or_default());
     let target = SnapcastTarget::Client(client.id.clone());
     let slide_controls = controls.clone();
     let slide_target = target.clone();
@@ -197,7 +199,10 @@ fn latency_range(controls: &SnapcastControls, client: &GuiSnapcastClientFrame) -
         value: latency_slider_ms(value),
         min: LATENCY_MIN_MS,
         max: LATENCY_MAX_MS,
-        text: held.map_or_else(|| server.to_string(), |ms| ms.to_string()),
+        text: held.map_or_else(
+            || server.map_or_else(|| "—".to_owned(), |ms| ms.to_string()),
+            |ms| ms.to_string(),
+        ),
         unit: "ms".to_owned(),
         on_slide,
         on_input,

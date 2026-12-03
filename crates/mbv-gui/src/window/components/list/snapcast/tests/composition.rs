@@ -4,8 +4,11 @@
 //! row's latency, mute control, and slider thumb. The parent module holds the
 //! document harness these tests build through.
 
+use rstest::rstest;
+
 use super::{
-    attribute_values, built, built_picked, frame, marked_texts, not_ready_frame, presents,
+    attribute_values, built, built_picked, frame, marked_attribute, marked_texts, not_ready_frame,
+    presents,
 };
 
 /// Contract (Snapcast fidelity pass, checklist 7.2; user requirement
@@ -96,6 +99,24 @@ fn every_volume_slider_paints_its_thumb() {
         attribute_values(&doc, "data-snapcast-slider-thumb"),
         vec!["58", "46", "70", "0"]
     );
+}
+
+/// Contract (`add-snapcast-service` design D6; the press map is
+/// `slider_value_at`): the slider's thumb paints at the volume's percent of
+/// the track — the same fraction the press map reads a pointer at, so the
+/// thumb sits exactly where a press reports the value it shows.
+#[rstest]
+#[case::rest(0, "left: 0%")]
+#[case::full(100, "left: 100%")]
+fn the_thumb_paints_at_the_volumes_percent_of_the_track(#[case] volume: i64, #[case] left: &str) {
+    let mut fixture = frame();
+    // The first painted slider is the multi-client group's head.
+    fixture.groups[0].volume = Some(volume);
+    fixture.groups[0].clients[0].volume_percent = Some(volume);
+    let doc = built(fixture);
+    let thumb = marked_attribute(&doc, "data-snapcast-slider-thumb", "style")
+        .expect("the slider paints its thumb");
+    assert!(thumb.contains(left), "{thumb}");
 }
 
 /// Contract (Snapcast fidelity pass, checklist 7.2): a muted speaker's mute

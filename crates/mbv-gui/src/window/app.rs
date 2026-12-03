@@ -428,6 +428,9 @@ pub fn App() -> Element {
     // fact in `ListStates`, so the same press closes them (design D6).
     let press_lists = list_states.clone();
     let press_anchor = menu_anchor;
+    // The press path's Snapcast cards: the row menu and the stream pick close
+    // on a press anywhere outside them (user request 2026-12-03).
+    let press_snapcast = snapcast.clone();
     let release_link = CoreLink::clone(&link);
     let move_link = CoreLink::clone(&link);
     let wheel_link = CoreLink::clone(&link);
@@ -479,6 +482,7 @@ pub fn App() -> Element {
                     &press_library,
                     &press_lists,
                     press_anchor,
+                    &press_snapcast,
                     &press_link,
                 );
             },

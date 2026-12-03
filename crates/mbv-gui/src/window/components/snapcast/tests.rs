@@ -241,6 +241,32 @@ fn the_slider_maps_a_pointer_offset_to_a_percent(#[case] x: f64, #[case] percent
     assert_eq!(slider_value_at(x, 140.0, 0, 100), percent);
 }
 
+/// Contract (user request 2026-12-03: the Snapcast screen's row menu and stream
+/// pick close on a press outside them): `close_open_cards` clears the open
+/// stream pick, the open row menu, and the latency draft the menu held.
+#[test]
+fn closing_the_cards_clears_the_pick_the_menu_and_the_draft() {
+    let mut fixture = Fixture::new();
+    fixture.controls.picker.set(Some(StreamPicker {
+        group_id: "downstairs".to_owned(),
+        x: 10.0,
+        y: 12.0,
+        selected: 0,
+    }));
+    fixture.controls.row_menu.set(Some(RowMenu {
+        key: GuiRowKey::new("client:kitchen"),
+        x: 10.0,
+        y: 12.0,
+    }));
+    fixture.controls.latency_draft.set(Some("25".to_owned()));
+
+    fixture.controls.close_open_cards();
+
+    assert!(fixture.controls.picker.peek().is_none());
+    assert!(fixture.controls.row_menu.peek().is_none());
+    assert!(fixture.controls.latency_draft.peek().is_none());
+}
+
 /// Contract (spec `gui-snapcast-screen` *Snapclients move between groups*): a
 /// move from a marked row's menu takes every marked Snapclient.
 #[test]

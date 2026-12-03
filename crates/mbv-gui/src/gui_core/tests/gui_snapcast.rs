@@ -1,13 +1,10 @@
 //! The Snapcast screen's core state (`add-snapcast-service` design D8): the
-//! frame it paints, this machine's mark, the screen exclusivity, its setup
-//! action, and the row acts its rows resolve.
+//! frame it paints, this machine's mark, the screen exclusivity, and its setup
+//! action.
 
 use super::*;
-use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
-use crate::bridge::intent::GuiListAct;
 use crate::gui_core::gui_snapcast::neutral;
-use crate::gui_core::gui_snapcast::resolve;
 use mbv_core::service_runtime::ServiceState;
 
 /// The machine id a case marks, standing in for `mbv_snapcast::host_id`.
@@ -192,53 +189,4 @@ fn the_setup_action_opens_settings_at_services() {
         core.gui_settings().map(|state| state.section),
         Some(GuiSettingsSection::Services)
     );
-}
-
-/// One kind of row the Ready frame paints.
-#[derive(Clone, Copy)]
-enum Row {
-    Group,
-    Client,
-    Stream,
-}
-
-/// The key the Ready frame paints for `row`.
-fn key_of(frame: &GuiSnapcastFrame, row: Row) -> GuiRowKey {
-    match row {
-        Row::Group => frame.groups[0].key.clone(),
-        Row::Client => frame.groups[0].clients[0].key.clone(),
-        Row::Stream => frame.streams[0].key.clone(),
-    }
-}
-
-/// Contract: a rename act renames the group or the Snapclient its row names,
-/// and a stream row takes no rename (spec `gui-snapcast-screen`, "Groups and
-/// Snapclients are renamed in place").
-#[rstest::rstest]
-#[case::a_group_row(Row::Group, Some(rename_group("Kitchen Shelf")))]
-#[case::a_connected_snapclient_row(Row::Client, Some(rename_client("c1", "Kitchen Shelf")))]
-#[case::a_stream_row(Row::Stream, None)]
-fn a_rename_act_renames_the_row_it_names(
-    #[case] row: Row,
-    #[case] expected: Option<GuiSnapcastCommand>,
-) {
-    let frame = ready_frame();
-    let act = GuiListAct::Rename(key_of(&frame, row), "Kitchen Shelf".to_owned());
-    assert_eq!(resolve::resolve(&frame, &act), expected);
-}
-
-/// The command a group rename names.
-fn rename_group(name: &str) -> GuiSnapcastCommand {
-    GuiSnapcastCommand::RenameGroup {
-        group_id: "g1".to_owned(),
-        name: name.to_owned(),
-    }
-}
-
-/// The command a Snapclient rename names.
-fn rename_client(id: &str, name: &str) -> GuiSnapcastCommand {
-    GuiSnapcastCommand::RenameClient {
-        id: id.to_owned(),
-        name: name.to_owned(),
-    }
 }

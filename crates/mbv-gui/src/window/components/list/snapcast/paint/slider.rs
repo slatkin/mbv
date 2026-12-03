@@ -46,7 +46,6 @@ pub(super) fn volume_slider(
     let key_controls = controls.clone();
     let key_target = target.clone();
     let opacity = if muted { "; opacity: 0.5;" } else { "" };
-    let thumb = thumb_centre_px(value, track);
     rsx! {
         div {
             role: "slider",
@@ -85,30 +84,21 @@ pub(super) fn volume_slider(
                 class: "absolute",
                 style: "left: 0; right: 0; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-library-control);",
             }
-            // The fill's right edge rides the thumb's centre, so a full
-            // slider's fill and thumb agree: the thumb clamps inside
-            // `track - THUMB_PX`, and the raw percent would run the fill
-            // past it.
+            // The fill's right edge and the thumb's centre sit at the value's
+            // percent of the track — the same fraction `slider_value_at` reads
+            // a pointer at, so the thumb paints exactly where a press reports
+            // the value it shows.
             span {
                 class: "absolute",
-                style: "left: 0; width: {thumb}px; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-accent);",
+                style: "left: 0; width: {value}%; top: 50%; height: {TRACK_PX}px; transform: translateY(-50%); border-radius: {TRACK_RADIUS_PX}px; background: var(--canvas-accent);",
             }
             span {
                 class: "absolute",
-                style: "left: {thumb}px; top: 50%; width: {THUMB_PX}px; height: {THUMB_PX}px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--canvas-accent);",
+                style: "left: {value}%; top: 50%; width: {THUMB_PX}px; height: {THUMB_PX}px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--canvas-accent);",
                 "data-snapcast-slider-thumb": "{value}",
             }
         }
     }
-}
-
-/// The thumb's centre along a `track`-wide track, in logical pixels: the
-/// percent of the travel the thumb may cover, held inside the track's two
-/// ends.
-fn thumb_centre_px(percent: i64, track: f32) -> f32 {
-    let percent = f32::from(i16::try_from(percent).unwrap_or_default());
-    let travel = (track - THUMB_PX).max(0.0);
-    THUMB_PX / 2.0 + travel * percent / 100.0
 }
 
 /// A row's volume value: the percent beside its track, or a dash while no
