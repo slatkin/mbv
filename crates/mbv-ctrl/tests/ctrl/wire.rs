@@ -163,6 +163,7 @@ fn snapclient_setup_applied_round_trips() {
 #[case::revision_mismatch(SnapclientSetupRejection::RevisionMismatch, "RevisionMismatch")]
 #[case::program_missing(SnapclientSetupRejection::ProgramMissing, "ProgramMissing")]
 #[case::unsupported(SnapclientSetupRejection::Unsupported, "Unsupported")]
+#[case::storage_unavailable(SnapclientSetupRejection::StorageUnavailable, "StorageUnavailable")]
 fn snapclient_setup_rejected_round_trips(
     #[case] reason: SnapclientSetupRejection,
     #[case] tag: &str,

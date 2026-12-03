@@ -454,6 +454,7 @@ enum SnapRejection {
     RevisionMismatch,
     ProgramMissing,
     Unsupported,
+    StorageUnavailable,
 }
 
 impl SnapRejection {
@@ -464,6 +465,7 @@ impl SnapRejection {
             SnapRejection::RevisionMismatch => "RevisionMismatch",
             SnapRejection::ProgramMissing => "ProgramMissing",
             SnapRejection::Unsupported => "Unsupported",
+            SnapRejection::StorageUnavailable => "StorageUnavailable",
         }
     }
 
@@ -472,6 +474,7 @@ impl SnapRejection {
             SnapRejection::RevisionMismatch => SnapclientSetupRejection::RevisionMismatch,
             SnapRejection::ProgramMissing => SnapclientSetupRejection::ProgramMissing,
             SnapRejection::Unsupported => SnapclientSetupRejection::Unsupported,
+            SnapRejection::StorageUnavailable => SnapclientSetupRejection::StorageUnavailable,
         }
     }
 }
@@ -483,6 +486,7 @@ fn snap_rejection_of(reason: SnapclientSetupRejection) -> SnapRejection {
         SnapclientSetupRejection::RevisionMismatch => SnapRejection::RevisionMismatch,
         SnapclientSetupRejection::ProgramMissing => SnapRejection::ProgramMissing,
         SnapclientSetupRejection::Unsupported => SnapRejection::Unsupported,
+        SnapclientSetupRejection::StorageUnavailable => SnapRejection::StorageUnavailable,
     }
 }
 

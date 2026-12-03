@@ -151,8 +151,11 @@ pub(super) fn publish_saved_state(cell: &SnapclientTrayCell) {
 /// - Otherwise the committed play-here setting applies through the
 ///   supervisor; a missing `snapclient` program is rejected `ProgramMissing`.
 ///
-/// A config that fails to load reads as an absent table: an unreadable setup
-/// cannot justify a running Snapclient.
+/// A config that cannot be read or parsed rejects `StorageUnavailable`: the
+/// reread cannot run, and the hosted Snapclient keeps its current setting.
+/// An unreadable file is not evidence that the setup was removed — a corrupt
+/// unrelated section must not stop a Snapclient whose `[snapcast]` table is
+/// still valid.
 pub(super) fn handle_apply_snapclient_setup(ctx: &CtrlContext<'_>, revision: u64) {
     let Some(snapclient) = ctx.snapclient else {
         send_to(
@@ -164,12 +167,20 @@ pub(super) fn handle_apply_snapclient_setup(ctx: &CtrlContext<'_>, revision: u64
         );
         return;
     };
-    let setup = mbv_config::load_config()
-        .inspect_err(|error| {
-            tracing::warn!(name: "daemon.snapclient_config_load.failed", target: "daemon", error = %error, "failed to load owner config during the Snapclient setup reread");
-        })
-        .ok()
-        .and_then(|config| config.snapcast_setup);
+    let setup = match mbv_config::committed_snapcast_setup() {
+        Ok(setup) => setup,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_config_load.failed", target: "daemon", error = %error, "failed to read the committed Snapcast setup during the reread");
+            send_to(
+                ctx.reply_tx,
+                &CtrlEvent::SnapclientSetupRejected {
+                    revision,
+                    reason: SnapclientSetupRejection::StorageUnavailable,
+                },
+            );
+            return;
+        }
+    };
     let Some(setup) = setup else {
         snapclient.apply_setting(play_here_setting(None));
         send_to(

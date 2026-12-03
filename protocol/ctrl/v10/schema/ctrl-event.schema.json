@@ -1964,6 +1964,11 @@
           "const": "Unsupported",
           "description": "The owner does not host a Snapclient output.",
           "type": "string"
+        },
+        {
+          "const": "StorageUnavailable",
+          "description": "The committed Snapcast setup cannot be read: the config file exists\nbut its read or parse failed, so the reread cannot run and the hosted\nSnapclient keeps its current setting.",
+          "type": "string"
         }
       ]
     },

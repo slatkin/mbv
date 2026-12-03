@@ -168,6 +168,38 @@ fn a_missing_program_is_rejected() {
     }
 }
 
+/// Contract: PR 1091 review — a config that cannot be read or parsed rejects
+/// the reread `StorageUnavailable` and leaves the hosted Snapclient on its
+/// current setting: a corrupt file (even a corrupt unrelated section) must
+/// not read as a removed setup and stop a Snapclient whose `[snapcast]`
+/// table is still valid.
+#[test]
+fn an_unreadable_config_rejects_without_touching_the_supervisor() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    save_setup("snap.example", true);
+    std::fs::write(mbv_config::config_path(), "invalid toml !!!")
+        .expect("the config file corrupts");
+    let snapclient = fake_snapclient(false);
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    apply_snapclient_setup(7, &snapclient, &reply_tx);
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::SnapclientSetupRejected { revision, reason } => {
+            assert_eq!(revision, 7);
+            assert_eq!(
+                reason,
+                mbv_ctrl::SnapclientSetupRejection::StorageUnavailable
+            );
+        }
+        other => panic!("expected a storage-unavailable rejection, got {other:?}"),
+    }
+    assert!(
+        snapclient.settings.lock().unwrap().is_empty(),
+        "an unreadable config never reaches the supervisor"
+    );
+}
+
 /// Contract: change `add-snapcast-service` (the Owner's Connect and Disconnect
 /// Snapclient tray items) — the toggle flips the saved play-here setting,
 /// persists it with a raised revision, and reconciles the supervisor with the

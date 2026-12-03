@@ -216,6 +216,11 @@ pub enum SnapclientSetupRejection {
     /// The owner does not host a Snapclient output.
     #[serde(rename = "Unsupported")]
     Unsupported,
+    /// The committed Snapcast setup cannot be read: the config file exists
+    /// but its read or parse failed, so the reread cannot run and the hosted
+    /// Snapclient keeps its current setting.
+    #[serde(rename = "StorageUnavailable")]
+    StorageUnavailable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
