@@ -4,6 +4,7 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
+use crate::app::dispatch::session::snapcast_service::{SnapclientHostDraft, SnapclientPortDraft};
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
@@ -96,11 +97,15 @@ impl App {
             if let Some(play_here) = pending.play_here {
                 read.play_here = play_here;
             }
-            if let Some(host) = &pending.snapclient_host {
-                read.snapclient_host.clone_from(host);
+            match &pending.snapclient_host {
+                Some(SnapclientHostDraft::Clear) => read.snapclient_host = None,
+                Some(SnapclientHostDraft::Host(host)) => read.snapclient_host = Some(host.clone()),
+                None => {}
             }
-            if let Some(port) = pending.snapclient_port {
-                read.snapclient_port = port;
+            match pending.snapclient_port {
+                Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
+                Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
+                None => {}
             }
         }
         read

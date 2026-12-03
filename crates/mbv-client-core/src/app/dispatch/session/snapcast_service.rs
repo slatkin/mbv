@@ -32,13 +32,28 @@ const PREFERENCE_SETTLE: Duration = Duration::from_millis(500);
 pub(in crate::app) struct PendingSnapcastPreference {
     /// The typed play-here flip.
     pub(in crate::app) play_here: Option<bool>,
-    /// The typed Snapclient host override: the outer `Option` says the field
-    /// was touched, the inner one the override the text names (empty clears
-    /// it, so the Snapclient connects to the server's own host).
-    pub(in crate::app) snapclient_host: Option<Option<String>>,
-    /// The typed Snapclient port override, the same two levels (`None` inside
-    /// clears it, so the streaming port 1704 applies).
-    pub(in crate::app) snapclient_port: Option<Option<u16>>,
+    /// The typed Snapclient host override, when the user touched the field.
+    pub(in crate::app) snapclient_host: Option<SnapclientHostDraft>,
+    /// The typed Snapclient port override, when the user touched the field.
+    pub(in crate::app) snapclient_port: Option<SnapclientPortDraft>,
+}
+
+/// The Snapclient host override one touched field names: the host the local
+/// Snapclient connects to, or clearing it so the Snapclient connects to the
+/// server's own host (the default the form shows).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) enum SnapclientHostDraft {
+    Clear,
+    Host(String),
+}
+
+/// The Snapclient port override one touched field names: the port the local
+/// Snapclient connects to, or clearing it so the default streaming port 1704
+/// applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) enum SnapclientPortDraft {
+    Clear,
+    Port(u16),
 }
 
 impl PendingSnapcastPreference {
@@ -48,11 +63,15 @@ impl PendingSnapcastPreference {
         if let Some(play_here) = self.play_here {
             setup.play_here = play_here;
         }
-        if let Some(host) = &self.snapclient_host {
-            setup.snapclient_host.clone_from(host);
+        match &self.snapclient_host {
+            Some(SnapclientHostDraft::Clear) => setup.snapclient_host = None,
+            Some(SnapclientHostDraft::Host(host)) => setup.snapclient_host = Some(host.clone()),
+            None => {}
         }
-        if let Some(port) = self.snapclient_port {
-            setup.snapclient_port = port;
+        match self.snapclient_port {
+            Some(SnapclientPortDraft::Clear) => setup.snapclient_port = None,
+            Some(SnapclientPortDraft::Port(port)) => setup.snapclient_port = Some(port),
+            None => {}
         }
     }
 }
@@ -81,7 +100,7 @@ impl App {
     /// The preferences are per-machine and meaningless without a saved
     /// setup, so a missing setup is a no-op. A durable save failure changes
     /// nothing in memory and flashes the error.
-    fn save_snapcast_preferences(&mut self, pending: PendingSnapcastPreference) {
+    fn save_snapcast_preferences(&mut self, pending: &PendingSnapcastPreference) {
         match mbv_config::committed_snapcast_setup() {
             Err(error) => {
                 self.flash(
@@ -141,7 +160,7 @@ impl App {
         }
         self.pending_snapcast_preference_at = None;
         if let Some(pending) = self.pending_snapcast_preference.take() {
-            self.save_snapcast_preferences(pending);
+            self.save_snapcast_preferences(&pending);
         }
     }
 
@@ -158,9 +177,13 @@ impl App {
     /// shows).
     pub fn snapcast_set_snapclient_host(&mut self, host: &str) {
         let host = host.trim().to_string();
-        let override_host = (!host.is_empty()).then_some(host);
+        let draft = if host.is_empty() {
+            SnapclientHostDraft::Clear
+        } else {
+            SnapclientHostDraft::Host(host)
+        };
         self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_host = Some(override_host)
+            pending.snapclient_host = Some(draft);
         });
     }
 
@@ -168,7 +191,10 @@ impl App {
     /// connects to the default streaming port 1704 (the default the form
     /// shows).
     pub fn snapcast_set_snapclient_port(&mut self, port: Option<u16>) {
-        self.stage_snapcast_preference(move |pending| pending.snapclient_port = Some(port));
+        let draft = port.map_or(SnapclientPortDraft::Clear, SnapclientPortDraft::Port);
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_port = Some(draft);
+        });
     }
 
     pub(in crate::app) fn apply_snapcast_setup_completion(
