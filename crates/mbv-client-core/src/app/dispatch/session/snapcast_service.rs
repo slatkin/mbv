@@ -113,14 +113,16 @@ impl App {
             }
         }) {
             Ok(None) => {
-                // The committed record is gone (the Tray removed it):
-                // drop the typed preference and refresh memory instead of
-                // resurrecting the setup. The record's absence is the honest
-                // runtime state too: as the confirmed removal does, stop the
-                // worker and drop the held server state, so the Services row
-                // does not show a Ready Service beside a missing setup
-                // (PR 1091 review, 2026-12-03). No signal is due from this
-                // save: it wrote nothing to signal.
+                // The committed record is gone — the setup was removed
+                // elsewhere in this Client while the typed preference
+                // waited to settle (the Tray daemon only toggles play-here;
+                // it never removes the record): drop the typed preference
+                // and refresh memory instead of resurrecting the setup. The
+                // record's absence is the honest runtime state too: as the
+                // confirmed removal does, stop the worker and drop the held
+                // server state, so the Services row does not show a Ready
+                // Service beside a missing setup. No signal is due from
+                // this save: it wrote nothing to signal.
                 self.config.lock().unwrap().snapcast_setup = None;
                 self.snapcast_runtime.remove_setup();
             }
@@ -174,6 +176,33 @@ impl App {
         self.pending_snapcast_preference_at = None;
         if let Some(pending) = self.pending_snapcast_preference.take() {
             self.save_snapcast_preferences(&pending);
+        }
+    }
+
+    /// Refresh the cached Snapcast setup's play-here preference from the
+    /// committed on-disk record. The Tray daemon flips play-here in its own
+    /// process through `mbv_config::update_snapcast_setup`, and no channel
+    /// carries that change to a running Client, so the Snapcast surface's
+    /// reads would answer the startup cache until the Client restarted and
+    /// the `p` key would send the stale value back. The Snapcast section's
+    /// load calls this once per open or section switch — a disk read per
+    /// paint is not acceptable, so a flip made while the section is already
+    /// open lands at its next open.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    pub fn snapcast_refresh_play_here(&mut self) {
+        let Ok(Some(committed)) = mbv_config::committed_snapcast_setup() else {
+            // No record on disk, or the file did not read: the cache keeps
+            // its values. The tray never removes a record, and a parse
+            // failure must not tear down the saved setup — the removal
+            // path clears this Client's cache itself.
+            return;
+        };
+        if let Some(setup) = self.config.lock().unwrap().snapcast_setup.as_mut() {
+            setup.play_here = committed.play_here;
         }
     }
 
@@ -241,16 +270,31 @@ impl App {
                 // A replacement keeps the local Snapclient preferences
                 // (play-here, the Snapclient endpoint overrides): they are
                 // per-machine settings, not facts of the server being
-                // replaced.
-                let existing = self.config.lock().unwrap().snapcast_setup.clone();
-                let mut setup = mbv_config::SnapcastSetup::new(&candidate.host);
-                setup.port = candidate.port;
-                if let Some(existing) = existing {
-                    setup.play_here = existing.play_here;
-                    setup.snapclient_host = existing.snapclient_host;
-                    setup.snapclient_port = existing.snapclient_port;
-                }
-                let persisted = match mbv_config::save_snapcast_setup(&setup) {
+                // replaced. The carry-over reads the committed on-disk
+                // record under the save lock, not the Client's cache and
+                // not a copy read before the lock: a play-here flip the
+                // Tray daemon writes to disk between this Client's last
+                // read and this save lands on top of it instead of being
+                // reverted (the same serialized shape the preference save
+                // uses).
+                let saved = match mbv_config::update_snapcast_setup(|committed| {
+                    let mut setup = mbv_config::SnapcastSetup::new(&candidate.host);
+                    setup.port = candidate.port;
+                    if let Some(existing) = committed {
+                        setup.play_here = existing.play_here;
+                        setup.snapclient_host = existing.snapclient_host;
+                        setup.snapclient_port = existing.snapclient_port;
+                    }
+                    Some(setup)
+                }) {
+                    Ok(Some(persisted)) => Ok(persisted),
+                    // The closure always answers a record, so this arm
+                    // cannot happen; the form reports the save as failed,
+                    // as a durable failure does.
+                    Ok(None) => Err("could not save the Snapcast setup".to_owned()),
+                    Err(error) => Err(error.to_string()),
+                };
+                let persisted = match saved {
                     Ok(persisted) => persisted,
                     Err(error) => {
                         self.snapcast_runtime.state = completion.previous_state;
@@ -260,7 +304,7 @@ impl App {
                         self.snapcast_runtime.readopt_worker();
                         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                             form.busy = false;
-                            form.error = error.to_string();
+                            form.error = error;
                         }
                         return;
                     }

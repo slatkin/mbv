@@ -267,3 +267,47 @@ fn racing_updates_land_on_top_of_each_other() {
     assert!(persisted.play_here);
     assert_eq!(persisted.revision, saved.revision + 2);
 }
+
+/// Contract: the setup replacement's Snapclient-preference carry-over reads
+/// the committed record under the save lock, so a play-here flip another
+/// process (the Tray daemon) writes between the GUI's last cache read and
+/// the replacement save survives instead of being reverted by a stale
+/// `play_here = false` carried out of memory.
+#[test]
+fn a_play_here_flip_between_read_and_replacement_save_survives() {
+    let scratch = ScratchDir::new("replacement-flip");
+    let path = scratch.config();
+    save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
+
+    // The Tray daemon flips play-here on disk in its own process.
+    update_snapcast_setup_at(&path, |committed| {
+        let mut next = committed.expect("a committed record");
+        next.play_here = true;
+        Some(next)
+    })
+    .unwrap();
+
+    // The GUI replaces the setup as one locked update that carries the
+    // committed record's preferences over — the shape the completion path
+    // saves with.
+    let persisted = update_snapcast_setup_at(&path, |committed| {
+        let mut setup = SnapcastSetup::new("new.example");
+        setup.port = 1781;
+        if let Some(existing) = committed {
+            setup.play_here = existing.play_here;
+            setup.snapclient_host = existing.snapclient_host;
+            setup.snapclient_port = existing.snapclient_port;
+        }
+        Some(setup)
+    })
+    .unwrap()
+    .expect("a persisted record");
+
+    assert!(
+        persisted.play_here,
+        "the Tray's flip survives the replacement"
+    );
+    assert_eq!(persisted.host, "new.example");
+    assert_eq!(persisted.port, 1781);
+    assert_eq!(committed_snapcast_setup_at(&path).unwrap(), Some(persisted));
+}

@@ -47,7 +47,9 @@ impl App {
     /// is in flight the held state's percent is stale (the server applies
     /// the toggle after the drag), so the toggle carries the machine's
     /// effective value for the volume key when one is held, and the held
-    /// state's percent otherwise.
+    /// state's percent otherwise. The request is unmarked
+    /// ([`RpcRequest::coalesced`]), so its response or error releases no
+    /// coalescing slot and never disturbs the drag's pending value.
     pub fn snapcast_toggle_client_mute(&mut self, id: &str) {
         let Some((muted, held_percent)) = self.snapcast_client(id).and_then(client_volume) else {
             return;
@@ -139,7 +141,11 @@ impl App {
         }
         let key = (id.to_owned(), "latency");
         if let Some(value) = self.snapcast_runtime.sliders.submit(key, ms) {
-            let request = self.snapcast_runtime.rpc.client_set_latency(id, value);
+            let request = self
+                .snapcast_runtime
+                .rpc
+                .client_set_latency(id, value)
+                .coalesced("latency");
             self.send_snapcast_request(&request);
         }
     }
@@ -243,11 +249,13 @@ impl App {
 
     /// Build one `Client.SetVolume` for a coalesced slider value: the
     /// percent is the machine's value, the mute is the Snapclient's
-    /// current one carried unchanged.
+    /// current one carried unchanged, and the request is marked as the one
+    /// the machine's volume slot waits on.
     fn snapcast_volume_request(&mut self, target: &GroupVolumeTarget, percent: i64) -> RpcRequest {
         self.snapcast_runtime
             .rpc
             .client_set_volume(&target.client_id, target.muted, percent)
+            .coalesced("volume")
     }
 
     /// Send one coalesced volume value for one Snapclient, reading its
@@ -266,7 +274,8 @@ impl App {
         let request = self
             .snapcast_runtime
             .rpc
-            .client_set_volume(id, muted, percent);
+            .client_set_volume(id, muted, percent)
+            .coalesced("volume");
         self.send_snapcast_request(&request);
     }
 
@@ -319,24 +328,25 @@ impl App {
         if property == "volume" {
             self.send_snapcast_volume(&id, value);
         } else {
-            let request = self.snapcast_runtime.rpc.client_set_latency(&id, value);
+            let request = self
+                .snapcast_runtime
+                .rpc
+                .client_set_latency(&id, value)
+                .coalesced("latency");
             self.send_snapcast_request(&request);
         }
     }
 }
 
 /// The coalescing key one slider request answers for: its first target and
-/// the property its method sets. `None` for every other request, which holds
-/// no coalescing slot.
+/// the property the request was marked with
+/// ([`RpcRequest::coalesced`]). `None` for every unmarked request — a
+/// one-shot mute toggle, rename, or move — whose response or error must
+/// release no coalescing slot.
 pub(in crate::app) fn snapcast_slider_key(
     pending: &PendingRequest,
 ) -> Option<(String, &'static str)> {
-    let property = match pending.method {
-        "Client.SetVolume" => "volume",
-        "Client.SetLatency" => "latency",
-        _ => return None,
-    };
-    Some((pending.ids.first()?.clone(), property))
+    Some((pending.ids.first()?.clone(), pending.slider?))
 }
 
 /// The Snapclient the state knows under `id`, wherever its group holds it.

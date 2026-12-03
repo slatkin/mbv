@@ -324,6 +324,29 @@ fn a_preference_save_keeps_the_committed_fields_the_user_did_not_touch() {
     assert_eq!(saved.snapclient_host.as_deref(), Some("hall.local"));
 }
 
+/// Owns the play-here refresh contract: a play-here flip the Tray daemon
+/// wrote to disk in its own process — no channel carries it — is reflected
+/// in the Snapcast read once the cache refreshes, so the surface's `p` key
+/// sends the flip's complement instead of the stale value's.
+#[test]
+fn a_play_here_flip_on_disk_is_reflected_after_refresh() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    assert!(!app.snapcast_service_read().play_here);
+
+    // The Tray flips play-here on disk in its own process.
+    mbv_config::update_snapcast_setup(|committed| {
+        let mut next = committed.expect("a committed record");
+        next.play_here = true;
+        Some(next)
+    })
+    .unwrap();
+
+    app.snapcast_refresh_play_here();
+
+    assert!(app.snapcast_service_read().play_here);
+}
+
 /// Owns the settle contract (add-snapcast-service): a burst of keystrokes
 /// saves once and signals the local Owner once, after the typing settles.
 #[test]

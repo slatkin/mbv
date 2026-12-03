@@ -4,7 +4,7 @@
 //! thread — and its receiver observes every queued frame.
 
 use super::*;
-use mbv_snapcast::{SnapcastEvent, SnapcastSender, StreamControlCommand};
+use mbv_snapcast::{Inbound, RpcId, SnapcastEvent, SnapcastSender, StreamControlCommand};
 use rstest::rstest;
 use serde_json::{Value, json};
 
@@ -349,5 +349,169 @@ fn mute_toggle_carries_the_inflight_value_when_nothing_waits_pending() {
             "Client.SetVolume".to_owned(),
             json!({ "id": "c1", "volume": { "muted": true, "percent": 30 } })
         )]
+    );
+}
+
+/// Every sent frame with its JSON-RPC id, batch frames flattened, so a test
+/// can answer one request's response to the sender.
+fn sent_with_id(
+    rx: &std::sync::mpsc::Receiver<mbv_snapcast::Outbound>,
+) -> Vec<(u64, String, Value)> {
+    let mut frames = Vec::new();
+    while let Ok(outbound) = rx.try_recv() {
+        let frame: Value = serde_json::from_str(outbound.frame_text().expect("frame")).unwrap();
+        match frame {
+            Value::Array(batch) => frames.extend(batch.iter().map(frame_with_id)),
+            frame => frames.push(frame_with_id(&frame)),
+        }
+    }
+    frames
+}
+
+fn frame_with_id(frame: &Value) -> (u64, String, Value) {
+    (
+        frame["id"].as_u64().expect("numeric request id"),
+        frame["method"].as_str().expect("method").to_owned(),
+        frame.get("params").cloned().unwrap_or(Value::Null),
+    )
+}
+
+/// Apply one response the worker reports for request `id`.
+fn respond(app: &mut App, tag: u64, id: u64, result: Value) {
+    app.snapcast_runtime
+        .event_tx
+        .send((
+            tag,
+            SnapcastEvent::Inbound(Inbound::Response {
+                id: RpcId::Number(i64::try_from(id).unwrap()),
+                result,
+            }),
+        ))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+}
+
+/// Apply one error response the worker reports for request `id`.
+fn fail(app: &mut App, tag: u64, id: u64, message: &str) {
+    app.snapcast_runtime
+        .event_tx
+        .send((
+            tag,
+            SnapcastEvent::Inbound(Inbound::Error {
+                id: RpcId::Number(i64::try_from(id).unwrap()),
+                code: -32000,
+                message: message.to_owned(),
+            }),
+        ))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+}
+
+/// A ready app whose Snapcast sender is the test channel, plus the worker
+/// tag its injected events must carry.
+fn ready_app_with_tag() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outbound>, u64) {
+    let mut app = tests::make_app_stub();
+    let tag = app.snapcast_runtime.record_worker_start();
+    let (sender, rx) = SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    let state = mbv_snapcast::SnapState {
+        server: serde_json::from_value(fixture_server()).unwrap(),
+    };
+    app.snapcast_runtime
+        .event_tx
+        .send((tag, SnapcastEvent::Ready(state)))
+        .unwrap();
+    assert!(app.drain_snapcast_events());
+    (app, rx, tag)
+}
+
+/// Contract: a mute toggle's response releases no coalescing slot — the
+/// drag's pending value stays put, and it goes out only when the drag's own
+/// in-flight request is answered. Before the pending entries carried their
+/// request kind, the mute response released the slot and resent the pending
+/// value against the state the mute's own response had just applied.
+#[test]
+fn a_mute_response_leaves_the_drags_pending_value_intact() {
+    let (mut app, rx, tag) = ready_app_with_tag();
+    app.snapcast_set_client_volume("c1", 30);
+    app.snapcast_set_client_volume("c1", 70);
+    app.snapcast_toggle_client_mute("c1");
+    let [(inflight_id, _, _), (mute_id, _, _)] = sent_with_id(&rx)[..] else {
+        panic!("expected the in-flight drag frame and the mute frame");
+    };
+    assert_eq!(sent_with_id(&rx), Vec::new(), "the pending value waits");
+
+    respond(
+        &mut app,
+        tag,
+        mute_id,
+        json!({ "volume": { "muted": true, "percent": 70 } }),
+    );
+
+    assert_eq!(
+        sent_with_id(&rx),
+        Vec::new(),
+        "the mute response releases no coalesced value"
+    );
+
+    respond(
+        &mut app,
+        tag,
+        inflight_id,
+        json!({ "volume": { "muted": true, "percent": 30 } }),
+    );
+
+    assert_eq!(
+        sent_with_id(&rx)
+            .into_iter()
+            .map(|(_, method, params)| (method, params))
+            .collect::<Vec<_>>(),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": true, "percent": 70 } })
+        )],
+        "the pending value goes out when the drag's own request is answered"
+    );
+}
+
+/// Contract: a mute toggle's error abandons no coalescing slot either —
+/// the drag's pending value survives and still goes out behind the drag's
+/// in-flight request.
+#[test]
+fn a_mute_error_leaves_the_drags_pending_value_intact() {
+    let (mut app, rx, tag) = ready_app_with_tag();
+    app.snapcast_set_client_volume("c1", 30);
+    app.snapcast_set_client_volume("c1", 70);
+    app.snapcast_toggle_client_mute("c1");
+    let [(inflight_id, _, _), (mute_id, _, _)] = sent_with_id(&rx)[..] else {
+        panic!("expected the in-flight drag frame and the mute frame");
+    };
+    assert_eq!(sent_with_id(&rx), Vec::new(), "the pending value waits");
+
+    fail(&mut app, tag, mute_id, "refused");
+
+    assert_eq!(
+        sent_with_id(&rx),
+        Vec::new(),
+        "the mute error abandons no coalesced value"
+    );
+
+    respond(
+        &mut app,
+        tag,
+        inflight_id,
+        json!({ "volume": { "muted": false, "percent": 30 } }),
+    );
+
+    assert_eq!(
+        sent_with_id(&rx)
+            .into_iter()
+            .map(|(_, method, params)| (method, params))
+            .collect::<Vec<_>>(),
+        vec![(
+            "Client.SetVolume".to_owned(),
+            json!({ "id": "c1", "volume": { "muted": false, "percent": 70 } })
+        )],
+        "the pending value goes out when the drag's own request is answered"
     );
 }

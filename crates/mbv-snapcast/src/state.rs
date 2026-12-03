@@ -22,6 +22,10 @@ pub struct PendingRequest {
     /// The ids the request targeted, empty for `Server.GetRPCVersion` and
     /// `Server.GetStatus`.
     pub ids: Vec<String>,
+    /// The slider property this request coalesces for, `None` for a one-shot
+    /// request: its response or error releases no coalescing slot, so a
+    /// slider drag that rode along keeps its pending value.
+    pub slider: Option<&'static str>,
 }
 
 impl PendingRequest {
@@ -39,6 +43,7 @@ impl PendingRequest {
         Self {
             method: request.method(),
             ids,
+            slider: request.slider(),
         }
     }
 }

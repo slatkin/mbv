@@ -25,12 +25,14 @@ impl StreamControlCommand {
     }
 }
 
-/// One built request: its `id`, its method name, and its params.
+/// One built request: its `id`, its method name, its params, and the slider
+/// property it coalesces for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RpcRequest {
     id: u64,
     method: &'static str,
     params: Option<Value>,
+    slider: Option<&'static str>,
 }
 
 impl RpcRequest {
@@ -44,6 +46,23 @@ impl RpcRequest {
     #[must_use]
     pub fn method(&self) -> &'static str {
         self.method
+    }
+
+    /// The slider property this request coalesces for, `None` for every
+    /// one-shot request (a mute toggle, a rename, a move): its response or
+    /// error releases no coalescing slot, so a slider drag that rides along
+    /// keeps its pending value.
+    #[must_use]
+    pub fn slider(&self) -> Option<&'static str> {
+        self.slider
+    }
+
+    /// Mark this request as the one a slider's coalescing machine waits on.
+    /// Only the send paths a slider value drives mark it.
+    #[must_use]
+    pub fn coalesced(mut self, property: &'static str) -> Self {
+        self.slider = Some(property);
+        self
     }
 
     /// The request params, `None` when the method takes none.
@@ -167,7 +186,12 @@ impl RpcRequests {
     fn request(&mut self, method: &'static str, params: Option<Value>) -> RpcRequest {
         let id = self.next_id;
         self.next_id += 1;
-        RpcRequest { id, method, params }
+        RpcRequest {
+            id,
+            method,
+            params,
+            slider: None,
+        }
     }
 }
 

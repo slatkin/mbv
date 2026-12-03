@@ -18,6 +18,7 @@ workspace = true
 
 [dependencies]
 mbv-keybinds = { path = "../mbv-keybinds" }
+mbv-net = { path = "../mbv-net" }
 mbv-queue = { path = "../mbv-queue" }
 nix = { workspace = true, features = ["fs", "user"] }
 serde = { workspace = true, features = ["derive"] }

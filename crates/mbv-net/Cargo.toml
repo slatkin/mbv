@@ -24,4 +24,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 mbv-core = { path = "../mbv-core", features = ["test"] }
+rstest.workspace = true
 tracing-subscriber.workspace = true

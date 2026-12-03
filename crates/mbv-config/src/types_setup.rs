@@ -106,7 +106,7 @@ impl SnapcastSetup {
             .filter(|host| !host.is_empty())
             .unwrap_or(&self.host);
         let port = self.snapclient_port.unwrap_or(DEFAULT_SNAPCLIENT_PORT);
-        format!("{host}:{port}")
+        mbv_net::host_endpoint(host, port)
     }
 
     /// True when both records name the same setup, ignoring `revision`.

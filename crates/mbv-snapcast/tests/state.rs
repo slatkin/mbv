@@ -174,6 +174,7 @@ fn group_set_clients_response_replaces_the_whole_state() {
     let request = PendingRequest {
         method: "Group.SetClients",
         ids: vec!["g1".to_owned()],
+        slider: None,
     };
     let result =
         json!({ "server": serde_json::from_str::<Value>(OTHER_SERVER).expect("fixture parses") });
@@ -188,6 +189,7 @@ fn volume_response_applies_like_its_notification() {
     let request = PendingRequest {
         method: "Client.SetVolume",
         ids: vec!["c1".to_owned()],
+        slider: None,
     };
     let result = json!({ "volume": {"muted": false, "percent": 74} });
     snap.apply_response(&request, &result)

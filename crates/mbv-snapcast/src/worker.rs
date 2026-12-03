@@ -41,15 +41,17 @@ pub enum SnapcastEvent {
 }
 
 /// The WebSocket URL of a Snapserver's JSON-RPC endpoint, on its HTTP control
-/// port.
+/// port. An IPv6 literal host goes in brackets, as [`host_endpoint`] brackets
+/// it, so the URL's authority stays parseable.
 #[must_use]
 pub fn ws_url(host: &str, port: u16) -> String {
-    format!("ws://{host}:{port}/jsonrpc")
+    format!("ws://{}/jsonrpc", mbv_net::host_endpoint(host, port))
 }
 
 /// The sending half of one worker: outbound requests and shutdown cross the
 /// channel to the worker thread. Dropping it ends the thread at its next
-/// poll.
+/// poll — the connected session's read loop and every disconnected wait
+/// treat a closed channel as exit.
 #[derive(Debug)]
 pub struct SnapcastSender {
     outbound_tx: mpsc::Sender<Outbound>,
@@ -243,14 +245,40 @@ fn wait_before_reconnect(backoff_secs: &mut u64, outbound_rx: &mpsc::Receiver<Ou
     }
 }
 
-/// One connected session: connect, handshake, then the read/write loop until
-/// the connection drops or shutdown arrives.
+/// Drop the outbound frames queued while no connection is open: each one
+/// carries a request that belongs to a state the next `Ready` replaces, so
+/// a frame queued during the backoff wait or during a connect attempt is
+/// never sent against that state. `Some` when the thread must exit —
+/// shutdown arrived, or the sender dropped, which closes the channel —
+/// and `None` when the channel is empty and the attempt may connect.
+fn drain_queued_frames(outbound_rx: &mpsc::Receiver<Outbound>) -> Option<SessionEnd> {
+    loop {
+        match outbound_rx.try_recv() {
+            Ok(Outbound::Frame(_)) => tracing::debug!(
+                name: "snapcast.worker.frame_while_disconnected",
+                target: "snapcast",
+                "dropping outbound frame while no connection is open"
+            ),
+            Ok(Outbound::Shutdown) | Err(mpsc::TryRecvError::Disconnected) => {
+                return Some(SessionEnd::Exit);
+            }
+            Err(mpsc::TryRecvError::Empty) => return None,
+        }
+    }
+}
+
+/// One connected session: drop the frames queued while disconnected, then
+/// connect, handshake, and run the read/write loop until the connection
+/// drops or shutdown arrives.
 fn session<T: Clone>(
     url: &str,
     emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
     backoff_secs: &mut u64,
 ) -> SessionEnd {
+    if let Some(end) = drain_queued_frames(outbound_rx) {
+        return end;
+    }
     let mut socket = match connect(url) {
         Ok(socket) => socket,
         Err(error) => return SessionEnd::Lost(error),
@@ -279,15 +307,19 @@ fn read_loop<T: Clone>(
     outbound_rx: &mpsc::Receiver<Outbound>,
 ) -> SessionEnd {
     loop {
-        while let Ok(outbound) = outbound_rx.try_recv() {
-            match outbound {
-                Outbound::Shutdown => return SessionEnd::Exit,
-                Outbound::Frame(text) => {
-                    if socket.send(Message::Text(text.into())).is_err() {
-                        return SessionEnd::Lost(SnapcastError::ConnectionLost);
-                    }
+        match outbound_rx.try_recv() {
+            Ok(Outbound::Frame(text)) => {
+                if socket.send(Message::Text(text.into())).is_err() {
+                    return SessionEnd::Lost(SnapcastError::ConnectionLost);
                 }
             }
+            // Shutdown, or the sender dropped — nothing will ever arrive
+            // again — ends the thread here, as the `SnapcastSender` doc
+            // says.
+            Ok(Outbound::Shutdown) | Err(mpsc::TryRecvError::Disconnected) => {
+                return SessionEnd::Exit;
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
         }
         match socket.read() {
             Ok(Message::Text(text)) => {

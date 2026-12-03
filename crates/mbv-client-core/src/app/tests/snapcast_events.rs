@@ -75,6 +75,7 @@ fn lost_drops_pending_requests_and_coalescing_sliders() {
         PendingRequest {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
+            slider: Some("volume"),
         },
     );
     let key = ("c1".to_string(), "volume");
@@ -107,6 +108,7 @@ fn error_response_keeps_state_and_flashes() {
         PendingRequest {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
+            slider: None,
         },
     );
 
@@ -291,6 +293,7 @@ fn error_response_releases_the_coalesced_slot() {
         PendingRequest {
             method: "Client.SetVolume",
             ids: vec!["c1".into()],
+            slider: Some("volume"),
         },
     );
     let key = ("c1".to_string(), "volume");

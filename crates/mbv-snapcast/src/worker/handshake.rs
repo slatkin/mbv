@@ -3,11 +3,12 @@
 //! `Server.GetStatus` and build the first [`SnapState`]. `validate` runs only
 //! the version half; the worker runs both.
 
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use serde_json::Value;
 use tungstenite::Message;
+use tungstenite::client::IntoClientRequest;
 use tungstenite::stream::MaybeTlsStream;
 
 use crate::error::SnapcastError;
@@ -15,6 +16,13 @@ use crate::inbound::{Inbound, RpcId, parse_frame};
 use crate::rpc::{RpcRequest, RpcRequests};
 use crate::state::SnapState;
 use crate::worker::SUPPORTED_RPC_MAJOR;
+
+/// The bound on one connect attempt's TCP connect: the connect to every
+/// address the Snapserver's name resolves to is timed, so a dead host or
+/// route fails the attempt instead of hanging the validate thread or the
+/// worker's session for minutes. The handshake that follows is bounded by
+/// [`HANDSHAKE_READ_TIMEOUT`], its blocking reads.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The blocking read timeout during the handshake: a Snapserver that does not
 /// answer a handshake request within it fails the handshake.
@@ -32,11 +40,37 @@ pub(crate) fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) {
     }
 }
 
-/// Open the WebSocket connection. A TCP-level failure is
+/// Open the WebSocket connection: resolve the URL's host, connect within
+/// [`CONNECT_TIMEOUT`], then run the WebSocket handshake on that stream. A
+/// TCP-level failure — resolution, connect, or its timeout — is
 /// [`SnapcastError::ConnectFailed`]; a failure of the WebSocket handshake
 /// itself is [`SnapcastError::HandshakeFailed`].
 pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
-    let (socket, _) = tungstenite::connect(url).map_err(|error| map_connect_error(&error))?;
+    let request = url.into_client_request().map_err(|error| {
+        tracing::debug!(
+            name: "snapcast.worker.url_invalid",
+            target: "snapcast",
+            error = %error,
+            "not a WebSocket URL"
+        );
+        SnapcastError::ConnectFailed
+    })?;
+    let tcp = connect_tcp(
+        request.uri().host().ok_or(SnapcastError::ConnectFailed)?,
+        request
+            .uri()
+            .port_u16()
+            .ok_or(SnapcastError::ConnectFailed)?,
+    )?;
+    let (socket, _) = match tungstenite::client(request, MaybeTlsStream::Plain(tcp)) {
+        Ok(completed) => completed,
+        Err(tungstenite::HandshakeError::Failure(error)) => {
+            return Err(map_handshake_error(&error));
+        }
+        // A blocking stream never yields `Interrupted`: the handshake either
+        // completes or fails outright.
+        Err(_) => return Err(SnapcastError::HandshakeFailed),
+    };
     set_read_timeout(&socket, Some(HANDSHAKE_READ_TIMEOUT));
     tracing::info!(
         name: "snapcast.worker.connected",
@@ -46,7 +80,45 @@ pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
     Ok(socket)
 }
 
-fn map_connect_error(error: &tungstenite::Error) -> SnapcastError {
+/// Resolve `host` — the request URI's host, which carries an IPv6 literal in
+/// brackets — and open one TCP stream to it within [`CONNECT_TIMEOUT`]. Every
+/// address the name resolves to is tried; a resolution failure, an empty
+/// result, or a refused or timed-out connect on all of them is
+/// [`SnapcastError::ConnectFailed`].
+fn connect_tcp(host: &str, port: u16) -> Result<TcpStream, SnapcastError> {
+    let literal = host.trim_start_matches('[').trim_end_matches(']');
+    let addrs: Vec<_> = (literal, port)
+        .to_socket_addrs()
+        .map_err(|error| {
+            tracing::debug!(
+                name: "snapcast.worker.resolve_failed",
+                target: "snapcast",
+                host,
+                error = %error,
+                "Snapserver name does not resolve"
+            );
+            SnapcastError::ConnectFailed
+        })?
+        .collect();
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => tracing::debug!(
+                name: "snapcast.worker.connect_addr_failed",
+                target: "snapcast",
+                addr = %addr,
+                error = %error,
+                "connect to address failed"
+            ),
+        }
+    }
+    Err(SnapcastError::ConnectFailed)
+}
+
+/// The handshake failure's error, under the same mapping the TCP steps use:
+/// an I/O or URL error is [`SnapcastError::ConnectFailed`], anything else
+/// [`SnapcastError::HandshakeFailed`].
+fn map_handshake_error(error: &tungstenite::Error) -> SnapcastError {
     match error {
         tungstenite::Error::Io(_) | tungstenite::Error::Url(_) => SnapcastError::ConnectFailed,
         _ => SnapcastError::HandshakeFailed,
