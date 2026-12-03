@@ -415,3 +415,31 @@ fn panel_keys_from_earlier_versions_are_ignored() {
         .collect();
     assert_eq!(kept, EARLIER_PANEL_KEY_NAMES);
 }
+
+/// Contract: the full settings save leaves the `[snapcast]` table untouched
+/// (add-snapcast-service). The record has its own save
+/// (`save_snapcast_setup`) and removal (`remove_snapcast_setup`) paths, so a
+/// settings save from a Client whose cached copy is stale never reverts a
+/// play-here flip the Tray or another window made, and never resurrects a
+/// removed setup.
+#[test]
+fn a_settings_save_leaves_the_snapcast_table_untouched() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(
+        &path,
+        "[snapcast]\nhost = \"snap.example\"\nport = 1781\nplay_here = true\n",
+    )
+    .unwrap();
+    // A Client whose cache holds no Snapcast setup: the stale-cache case the
+    // full save used to clobber.
+    let cfg = Config::default();
+
+    crate::save_config_settings_at(&cfg, &path).unwrap();
+
+    let saved = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let setup = saved.snapcast_setup.expect("the saved table survives");
+    assert_eq!(setup.host, "snap.example");
+    assert_eq!(setup.port, 1781);
+    assert!(setup.play_here);
+}

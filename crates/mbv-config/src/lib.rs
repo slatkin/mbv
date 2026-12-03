@@ -138,7 +138,8 @@ pub use audiobookshelf_lifecycle::{
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{
-    remove_snapcast_setup, remove_snapcast_setup_at, save_snapcast_setup, save_snapcast_setup_at,
+    committed_snapcast_setup, committed_snapcast_setup_at, remove_snapcast_setup,
+    remove_snapcast_setup_at, save_snapcast_setup, save_snapcast_setup_at,
 };
 mod emby_lifecycle;
 #[doc(inline)]

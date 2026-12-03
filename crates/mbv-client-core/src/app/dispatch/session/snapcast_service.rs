@@ -6,10 +6,56 @@
 //! runtime untouched and reports the error in the form. Removal clears only
 //! Snapcast, as the `snapcast-service` spec requires.
 
+use std::time::{Duration, Instant};
+
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SnapcastSetupCompletion;
 use mbv_core::service_runtime::ServiceState;
+
+/// How long a typed Snapcast preference waits for the typing to settle
+/// before its one durable save and Owner signal. Each later keystroke pushes
+/// the deadline forward, so a burst of keystrokes settles once — the same
+/// settle window the other settings saves use.
+const PREFERENCE_SETTLE: Duration = Duration::from_millis(500);
+
+/// The Snapcast preferences typed in the Settings fields but not yet durable.
+/// Each field holds its typed value while the user touched it, `None` while
+/// they touched nothing, so one burst across several fields settles into one
+/// save that changes only the touched fields.
+///
+/// The painted surface reads the typed values at once
+/// (`snapcast_service_read`); the durable save and the Owner signal wait for
+/// the typing to settle, so typing `music.local` restarts the local Snapclient
+/// once, not per keystroke.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(in crate::app) struct PendingSnapcastPreference {
+    /// The typed play-here flip.
+    pub(in crate::app) play_here: Option<bool>,
+    /// The typed Snapclient host override: the outer `Option` says the field
+    /// was touched, the inner one the override the text names (empty clears
+    /// it, so the Snapclient connects to the server's own host).
+    pub(in crate::app) snapclient_host: Option<Option<String>>,
+    /// The typed Snapclient port override, the same two levels (`None` inside
+    /// clears it, so the streaming port 1704 applies).
+    pub(in crate::app) snapclient_port: Option<Option<u16>>,
+}
+
+impl PendingSnapcastPreference {
+    /// Change `setup`'s touched fields, and only them: every untouched field
+    /// keeps the committed record's value.
+    fn apply_to(&self, setup: &mut mbv_config::SnapcastSetup) {
+        if let Some(play_here) = self.play_here {
+            setup.play_here = play_here;
+        }
+        if let Some(host) = &self.snapclient_host {
+            setup.snapclient_host.clone_from(host);
+        }
+        if let Some(port) = self.snapclient_port {
+            setup.snapclient_port = port;
+        }
+    }
+}
 
 impl App {
     /// Signal the local Owner to reread its committed Snapclient setup, as
@@ -26,29 +72,76 @@ impl App {
         }
     }
 
-    /// Save one Snapcast preference mutation through the durable boundary
-    /// and signal the local Owner with the persisted revision. The
-    /// preferences are per-machine and meaningless without a saved setup, so
-    /// a missing setup is a no-op. A durable save failure changes nothing in
-    /// memory and flashes the error.
-    fn save_snapcast_preferences(&mut self, mutate: impl FnOnce(&mut mbv_config::SnapcastSetup)) {
-        let current = self.config.lock().unwrap().snapcast_setup.clone();
-        let Some(mut setup) = current else {
-            return;
-        };
-        mutate(&mut setup);
-        match mbv_config::save_snapcast_setup(&setup) {
-            Ok(persisted) => {
-                let revision = persisted.revision;
-                self.config.lock().unwrap().snapcast_setup = Some(persisted);
-                self.signal_snapclient_setup(revision);
-            }
+    /// Save the settled pending Snapcast preferences through the durable
+    /// boundary and signal the local Owner with the persisted revision. The
+    /// save starts from the committed record on disk, not the Client's
+    /// cached copy, so a preference the user did not touch keeps the file's
+    /// value and a play-here flip the Tray made is never reverted.
+    ///
+    /// The preferences are per-machine and meaningless without a saved
+    /// setup, so a missing setup is a no-op. A durable save failure changes
+    /// nothing in memory and flashes the error.
+    fn save_snapcast_preferences(&mut self, pending: PendingSnapcastPreference) {
+        match mbv_config::committed_snapcast_setup() {
             Err(error) => {
                 self.flash(
                     format!("Could not save Snapcast settings: {error}"),
                     ToastSeverity::Error,
                 );
             }
+            Ok(None) => {
+                // The committed record is gone (the Tray removed it):
+                // drop the typed preference and refresh memory instead of
+                // resurrecting the setup.
+                self.config.lock().unwrap().snapcast_setup = None;
+            }
+            Ok(Some(mut setup)) => {
+                pending.apply_to(&mut setup);
+                match mbv_config::save_snapcast_setup(&setup) {
+                    Ok(persisted) => {
+                        let revision = persisted.revision;
+                        self.config.lock().unwrap().snapcast_setup = Some(persisted);
+                        self.signal_snapclient_setup(revision);
+                    }
+                    Err(error) => {
+                        self.flash(
+                            format!("Could not save Snapcast settings: {error}"),
+                            ToastSeverity::Error,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stage one Snapcast preference the user typed: the painted surface
+    /// reads it at once and the durable save waits for the typing to settle
+    /// (`run_periodic_maintenance`). A burst across several fields stages
+    /// all of them and settles once. Preferences are meaningless without a
+    /// saved setup, so a missing setup stages nothing.
+    fn stage_snapcast_preference(&mut self, stage: impl FnOnce(&mut PendingSnapcastPreference)) {
+        if self.config.lock().unwrap().snapcast_setup.is_none() {
+            return;
+        }
+        let pending = self
+            .pending_snapcast_preference
+            .get_or_insert_with(PendingSnapcastPreference::default);
+        stage(pending);
+        self.pending_snapcast_preference_at = Some(Instant::now() + PREFERENCE_SETTLE);
+    }
+
+    /// Apply the pending Snapcast preference once the typing settled: the
+    /// periodic maintenance runs this each tick.
+    pub(in crate::app) fn apply_pending_snapcast_preference(&mut self) {
+        let Some(at) = self.pending_snapcast_preference_at else {
+            return;
+        };
+        if Instant::now() < at {
+            return;
+        }
+        self.pending_snapcast_preference_at = None;
+        if let Some(pending) = self.pending_snapcast_preference.take() {
+            self.save_snapcast_preferences(pending);
         }
     }
 
@@ -56,7 +149,7 @@ impl App {
     /// its Snapclient into the saved server. Saving it raises the setup's
     /// revision and signals the local Owner.
     pub fn snapcast_set_play_here(&mut self, play_here: bool) {
-        self.save_snapcast_preferences(|setup| setup.play_here = play_here);
+        self.stage_snapcast_preference(|pending| pending.play_here = Some(play_here));
     }
 
     /// The Snapclient host override: the host the local Snapclient connects
@@ -65,12 +158,9 @@ impl App {
     /// shows).
     pub fn snapcast_set_snapclient_host(&mut self, host: &str) {
         let host = host.trim().to_string();
-        self.save_snapcast_preferences(|setup| {
-            setup.snapclient_host = if host.is_empty() {
-                None
-            } else {
-                Some(host.clone())
-            };
+        let override_host = (!host.is_empty()).then_some(host);
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_host = Some(override_host)
         });
     }
 
@@ -78,7 +168,7 @@ impl App {
     /// connects to the default streaming port 1704 (the default the form
     /// shows).
     pub fn snapcast_set_snapclient_port(&mut self, port: Option<u16>) {
-        self.save_snapcast_preferences(|setup| setup.snapclient_port = port);
+        self.stage_snapcast_preference(move |pending| pending.snapclient_port = Some(port));
     }
 
     pub(in crate::app) fn apply_snapcast_setup_completion(

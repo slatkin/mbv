@@ -72,6 +72,24 @@ pub(crate) fn write_snapcast_table(
     );
 }
 
+/// The committed `[snapcast]` record on disk, as the durable boundary holds
+/// it. `Ok(None)` while the file or its table is absent — the setup is
+/// removed. A parse failure is an error, not `None`: a malformed file must
+/// not read as a removed setup.
+pub fn committed_snapcast_setup() -> Result<Option<SnapcastSetup>, ConfigError> {
+    committed_snapcast_setup_at(&config_path())
+}
+
+pub fn committed_snapcast_setup_at(
+    path: &std::path::Path,
+) -> Result<Option<SnapcastSetup>, ConfigError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let doc = read_config_doc(path)?;
+    Ok(parse_snapcast_section(doc.get("snapcast")))
+}
+
 /// Persist the singleton Snapcast setup in the `[snapcast]` table while
 /// preserving unrelated TOML sections and keys. Every save that changes the
 /// record raises `revision` over the persisted one; a save whose content

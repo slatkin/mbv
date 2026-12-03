@@ -378,6 +378,9 @@ impl App {
             crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
             self.settings_save_at = None;
         }
+        // The settled Snapcast preference save (`add-snapcast-service`): one
+        // durable save and one Owner signal after the typing settles.
+        self.apply_pending_snapcast_preference();
 
         // Keep this session visible to other Emby clients
         if let Some(ref tx) = self.ws_send_tx

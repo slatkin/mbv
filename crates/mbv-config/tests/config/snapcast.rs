@@ -5,7 +5,10 @@
 
 use std::path::PathBuf;
 
-use mbv_config::{SnapcastSetup, parse_config, remove_snapcast_setup_at, save_snapcast_setup_at};
+use mbv_config::{
+    SnapcastSetup, committed_snapcast_setup_at, parse_config, remove_snapcast_setup_at,
+    save_snapcast_setup_at,
+};
 
 /// A unique scratch directory that removes itself on drop. No test here
 /// reads a real config directory.
@@ -162,4 +165,20 @@ fn snapclient_address_prefers_the_explicit_snapclient_fields() {
     setup.snapclient_host = Some("client.example".to_string());
     setup.snapclient_port = Some(1705);
     assert_eq!(setup.snapclient_address(), "client.example:1705");
+}
+
+/// Contract: the committed-record read is the durable boundary a preference
+/// save starts from — `Some` for a saved table, `None` for a missing file or
+/// table, so a save can tell "removed" from a malformed file.
+#[test]
+fn the_committed_record_read_serves_the_saved_table() {
+    let scratch = ScratchDir::new("committed");
+    let path = scratch.config();
+
+    assert_eq!(committed_snapcast_setup_at(&path).unwrap(), None);
+
+    let setup = SnapcastSetup::new("snap.example");
+    save_snapcast_setup_at(&setup, &path).unwrap();
+
+    assert_eq!(committed_snapcast_setup_at(&path).unwrap(), Some(setup));
 }

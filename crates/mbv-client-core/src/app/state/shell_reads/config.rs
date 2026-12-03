@@ -77,7 +77,7 @@ impl App {
     #[must_use]
     pub fn snapcast_service_read(&self) -> SnapcastServiceRead {
         let setup = self.config.lock().unwrap().snapcast_setup.clone();
-        SnapcastServiceRead {
+        let mut read = SnapcastServiceRead {
             state: self.snapcast_runtime.state,
             host: setup.as_ref().map(|setup| setup.host.clone()),
             port: setup.as_ref().map(|setup| setup.port),
@@ -86,7 +86,24 @@ impl App {
                 .as_ref()
                 .and_then(|setup| setup.snapclient_host.clone()),
             snapclient_port: setup.as_ref().and_then(|setup| setup.snapclient_port),
+        };
+        // A typed-but-not-yet-durable preference paints at once
+        // (add-snapcast-service): the toggle and the fields answer the
+        // keystroke, the save and the Owner signal wait for the typing to
+        // settle. Once the save lands the record carries the same values, so
+        // the overlay dropping is invisible.
+        if let Some(pending) = &self.pending_snapcast_preference {
+            if let Some(play_here) = pending.play_here {
+                read.play_here = play_here;
+            }
+            if let Some(host) = &pending.snapclient_host {
+                read.snapclient_host.clone_from(host);
+            }
+            if let Some(port) = pending.snapclient_port {
+                read.snapclient_port = port;
+            }
         }
+        read
     }
 
     /// The Snapcast setup form's draft, while Settings shows one.

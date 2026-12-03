@@ -1,4 +1,4 @@
-use super::{Config, ConfigError, LibraryAggregation, config_path, snapcast_setup};
+use super::{Config, ConfigError, LibraryAggregation, config_path};
 
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     match std::fs::read_to_string(path) {
@@ -25,7 +25,11 @@ pub(super) fn save_config_settings_at(
 
     write_server_section(table, cfg);
     write_audiobookshelf_section(table, cfg);
-    snapcast_setup::write_snapcast_table(table, cfg.snapcast_setup.as_ref());
+    // `[snapcast]` is NOT written here (add-snapcast-service): the record has
+    // its own save (`save_snapcast_setup`) and removal
+    // (`remove_snapcast_setup`) paths, so a settings save from a Client whose
+    // cached copy is stale never reverts a play-here flip the Tray or another
+    // window made, and never resurrects a removed setup.
     write_session_section(table, cfg);
     write_library_section(table, cfg);
     write_display_section(table, cfg);

@@ -269,10 +269,17 @@ fn confirmed_removal_clears_only_snapcast() {
     assert_eq!(signals.try_recv(), Ok(1));
 }
 
+/// Settle a staged Snapcast preference: inject the deadline the typing left
+/// behind and run the periodic maintenance tick that applies it. No sleep.
+fn settle_snapcast_preference(app: &mut App) {
+    app.pending_snapcast_preference_at = Some(std::time::Instant::now());
+    app.run_periodic_maintenance();
+}
+
 /// Owns the preference-save contract (design D12): a preference change
-/// saves through the durable boundary, raises the setup's revision, and
-/// signals the local Owner with the persisted revision so it rereads the
-/// setup.
+/// saves through the durable boundary once the typing settles, raises the
+/// setup's revision, and signals the local Owner with the persisted revision
+/// so it rereads the setup.
 #[test]
 fn preference_save_signals_the_raised_revision() {
     let _guard = TestStateDirGuard::new();
@@ -280,11 +287,85 @@ fn preference_save_signals_the_raised_revision() {
     let signals = record_signals(&mut app, Ok(()));
 
     app.snapcast_set_play_here(true);
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty),
+    );
+    settle_snapcast_preference(&mut app);
 
     assert_eq!(signals.try_recv(), Ok(2));
     let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert!(saved.play_here);
     assert_eq!(saved.revision, 2);
+}
+
+/// Owns the save's committed-record start (add-snapcast-service): the save
+/// starts from the record on disk, not the Client's cached copy, so a
+/// preference the user did not touch keeps the file's value and a play-here
+/// flip the Tray made is never reverted.
+#[test]
+fn a_preference_save_keeps_the_committed_fields_the_user_did_not_touch() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+    // The Tray flipped play-here after this Client loaded its copy: the file
+    // is current, the cache is stale.
+    let mut committed = app.config.lock().unwrap().snapcast_setup.clone().unwrap();
+    committed.play_here = true;
+    mbv_config::save_snapcast_setup(&committed).unwrap();
+    let stale = app.config.lock().unwrap().snapcast_setup.clone().unwrap();
+    app.config.lock().unwrap().snapcast_setup = Some(stale);
+
+    app.snapcast_set_snapclient_host("  hall.local  ");
+    settle_snapcast_preference(&mut app);
+
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert!(saved.play_here, "the Tray's flip survives");
+    assert_eq!(saved.snapclient_host.as_deref(), Some("hall.local"));
+}
+
+/// Owns the settle contract (add-snapcast-service): a burst of keystrokes
+/// saves once and signals the local Owner once, after the typing settles.
+#[test]
+fn a_keystroke_burst_saves_once_and_signals_once() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_snapclient_host("m");
+    app.snapcast_set_snapclient_host("mu");
+    app.snapcast_set_snapclient_host("music.local");
+    settle_snapcast_preference(&mut app);
+
+    assert_eq!(signals.try_recv(), Ok(2));
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.snapclient_host.as_deref(), Some("music.local"));
+    assert_eq!(saved.revision, 2, "one save raised the revision once");
+}
+
+/// Owns the removed-record contract (add-snapcast-service): a committed
+/// record removed elsewhere drops the typed preference and refreshes memory
+/// instead of resurrecting the setup.
+#[test]
+fn a_removed_committed_record_drops_the_pending_preference() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_snapclient_host("hall.local");
+    mbv_config::remove_snapcast_setup().unwrap();
+    settle_snapcast_preference(&mut app);
+
+    assert!(app.config.lock().unwrap().snapcast_setup.is_none());
+    assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
 }
 
 /// Owns the rejected-signal contract (design D12): a local Owner that cannot
@@ -300,6 +381,7 @@ fn rejected_signal_flashes_the_reason_as_a_warning() {
     );
 
     app.snapcast_set_snapclient_host("  hall.local  ");
+    settle_snapcast_preference(&mut app);
 
     assert_eq!(
         app.newest_toast_text(),
@@ -321,6 +403,7 @@ fn save_with_a_remote_owner_attached_still_signals_the_local_owner() {
     let signals = record_signals(&mut app, Ok(()));
 
     app.snapcast_set_snapclient_port(Some(1705));
+    settle_snapcast_preference(&mut app);
 
     assert_eq!(signals.try_recv(), Ok(2));
 }

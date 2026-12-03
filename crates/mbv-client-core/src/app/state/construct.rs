@@ -223,6 +223,8 @@ impl App {
             dim_backdrop_active: false,
             settings_destination: mbv_ui_model::settings::SettingsDestination::Main,
             settings_save_at: None,
+            pending_snapcast_preference: None,
+            pending_snapcast_preference_at: None,
             feeds_manage: None,
             mouse_capture_pending: None,
             confirm_logout: false,
