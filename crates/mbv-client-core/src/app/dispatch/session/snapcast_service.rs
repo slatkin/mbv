@@ -103,8 +103,9 @@ impl App {
     fn save_snapcast_preferences(&mut self, pending: &PendingSnapcastPreference) {
         match mbv_config::committed_snapcast_setup() {
             Err(error) => {
+                // A malformed config: the read failed, before any save ran.
                 self.flash(
-                    format!("Could not save Snapcast settings: {error}"),
+                    format!("Could not read Snapcast settings: {error}"),
                     ToastSeverity::Error,
                 );
             }
