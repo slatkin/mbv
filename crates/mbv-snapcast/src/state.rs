@@ -114,10 +114,11 @@ impl SnapState {
     }
 
     /// Apply one successful response. The methods that answer with the full
-    /// server object (`Server.GetStatus`, `Group.SetClients`,
-    /// Each scalar setter answers with the same payload its notification
-    /// carries, so it applies the way that notification does. The methods whose result carries no
-    /// state (`Server.GetRPCVersion`, `Stream.Control`) change nothing.
+    /// server object (`Server.GetStatus`, `Group.SetClients`) replace the
+    /// whole state. Each scalar setter answers with the same payload its
+    /// notification carries, so it applies the way that notification does.
+    /// The methods whose result carries no state (`Server.GetRPCVersion`,
+    /// `Stream.Control`) change nothing.
     ///
     /// # Errors
     ///
