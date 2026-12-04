@@ -1,6 +1,6 @@
 //! The control level's icon button (`gui-component-architecture` design D1,
 //! D10): a glyph alone in a box, in the looks the window paints. The header
-//! look is the list headers' 28 px gold pill; the field look is the
+//! look is the list headers' 28 px bordered control; the field look is the
 //! small clear control a text field carries while it holds text; the player's
 //! looks are the transport row's 30 px squares, the play circle, the collapsed
 //! rail's two controls, and the fold controls' chevrons.
@@ -26,8 +26,7 @@ use crate::window::components::control::style::{ControlFace, control_style, pres
 /// The button's look: its box, its border, and its glyph's numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IconButtonLook {
-    /// The list header's 28 px gold pill (the Refresh, Expand all, and
-    /// Collapse all buttons).
+    /// The list header's 28 px bordered control.
     #[default]
     Header,
     /// A text field's small clear control.
