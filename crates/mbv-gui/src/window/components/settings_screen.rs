@@ -301,8 +301,8 @@ fn screen_press(settings: &SettingsState) {
     {
         settings.close_feed_kind_menu();
     }
-    if settings.ui.peek().snapclient_mixer_menu.is_some() {
-        settings.close_snapclient_mixer_menu();
+    if settings.ui.peek().snapclient_choice_menu.is_some() {
+        settings.close_snapclient_choice_menu();
     }
     settings.hide_settings_cursor();
 }

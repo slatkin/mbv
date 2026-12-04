@@ -121,15 +121,57 @@ pub struct FeedFormDraft {
 pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
     [mbv_queue::FeedKind::Audio, mbv_queue::FeedKind::Video];
 
-/// The mixers the Snapclient mixer field offers, in the `--mixer` argument's
-/// order (change `snapclient-local-options`, design D1): the four values the
+/// The mixers the Snapclient mixer pick offers, in menu order (change
+/// `snapclient-local-options`, design D1): the default first — no `--mixer`
+/// argument, so snapclient's own mixer applies — then the four values the
 /// closed set carries, so no menu names a value `snapclient` refuses.
-pub const SNAPCLIENT_MIXERS: [mbv_config::Mixer; 4] = [
-    mbv_config::Mixer::Software,
-    mbv_config::Mixer::Hardware,
-    mbv_config::Mixer::Script,
-    mbv_config::Mixer::None,
+pub const SNAPCLIENT_MIXERS: [Option<mbv_config::Mixer>; 5] = [
+    None,
+    Some(mbv_config::Mixer::Software),
+    Some(mbv_config::Mixer::Hardware),
+    Some(mbv_config::Mixer::Script),
+    Some(mbv_config::Mixer::None),
 ];
+
+/// The players the Snapclient player pick offers, in menu order: the two
+/// backends the closed set carries. Pulse is the default, so it is a row of
+/// its own rather than a separate default entry.
+pub const SNAPCLIENT_PLAYERS: [mbv_config::Player; 2] =
+    [mbv_config::Player::Pulse, mbv_config::Player::Alsa];
+
+/// One open Snapclient pick menu: the pick's `data-settings-field` name, the
+/// row its cursor rests on, and how many rows it offers. The mixer and the
+/// player picks share the one state, because only one menu is open at a time;
+/// the entries count lets the cursor stay inside the list it opened on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChoiceMenu {
+    pub field: &'static str,
+    pub cursor: usize,
+    pub entries: usize,
+}
+
+impl ChoiceMenu {
+    /// The menu a pick opens: its name, its rows' count, and the cursor on the
+    /// row it shows now — the first row while it shows no saved choice.
+    #[must_use]
+    pub fn new<T: PartialEq>(field: &'static str, choices: &[T], current: Option<T>) -> Self {
+        Self {
+            field,
+            cursor: snapclient_choice_index(choices, current),
+            entries: choices.len(),
+        }
+    }
+}
+
+/// The row one choice list shows now: the saved choice's row, or the first row
+/// while it shows none. A pick's menu opens there and paints its chosen entry
+/// there.
+#[must_use]
+pub fn snapclient_choice_index<T: PartialEq>(choices: &[T], current: Option<T>) -> usize {
+    current
+        .and_then(|current| choices.iter().position(|choice| *choice == current))
+        .unwrap_or(0)
+}
 
 /// The kind `index` names, while it is one of [`FEED_KINDS`].
 #[must_use]
@@ -189,11 +231,10 @@ pub struct SettingsUiState {
     pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
-    /// The Snapclient mixer field's open menu: the cursor, an index into
-    /// [`SNAPCLIENT_MIXERS`], or `None` while the menu is closed (change
-    /// `snapclient-local-options`). The field's value is the frame's; only the
-    /// open fact lives here.
-    pub snapclient_mixer_menu: Option<usize>,
+    /// The open Snapclient pick menu, or `None` while both are closed (change
+    /// `snapclient-local-options`): the mixer and the player picks. A pick's
+    /// value is the frame's; only the open fact and its cursor live here.
+    pub snapclient_choice_menu: Option<ChoiceMenu>,
 }
 
 impl SettingsUiState {
@@ -214,7 +255,7 @@ impl SettingsUiState {
             emby_setup: None,
             audiobookshelf_setup: None,
             feed_form: None,
-            snapclient_mixer_menu: None,
+            snapclient_choice_menu: None,
         }
     }
 }

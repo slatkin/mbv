@@ -261,6 +261,7 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_player: mbv_config::Player::Pulse,
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
@@ -300,13 +301,17 @@ fn the_services_pane_paints_snapcast_while_not_configured() {
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
 /// and its setup*, the Sources pane's visible fields): the configured card
-/// paints the Snapclient preference fields — host, port, soundcard, and local
-/// latency — over its saved values; the Play here toggle lives on the Snapcast
-/// page, not here.
+/// paints the Snapclient preference fields — host, port, the player and mixer
+/// picks, and, under the ALSA player that applies them, the soundcard and the
+/// local latency — over its saved values; the Play here toggle lives on the
+/// Snapcast page, not here.
 #[test]
 fn the_services_pane_paints_snapcast_while_ready() {
     let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_frame(snapcast("Ready", Some("music.local")));
+    let carried = services_frame(GuiSettingsSnapcast {
+        snapclient_player: mbv_config::Player::Alsa,
+        ..snapcast("Ready", Some("music.local"))
+    });
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let painted = |selector: &str| {
@@ -322,6 +327,8 @@ fn the_services_pane_paints_snapcast_while_ready() {
     assert_eq!(painted("[data-settings-play-here]"), 0);
     assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapclientPlayer\"]"), 1);
+    assert_eq!(painted("[data-settings-field=\"snapclientMixer\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapclientSoundcard\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapclientLatency\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
@@ -659,9 +666,10 @@ fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
     );
     assert_eq!(
         painted.len(),
-        19,
+        18,
         "Emby's three fields and four buttons, Feeds' one action, and Snapcast's \
-         four Snapclient fields, its mixer pick, two setup fields, and four buttons"
+         two Snapclient fields under the Pulse player, its player and mixer picks, \
+         two setup fields, and four buttons"
     );
 }
 
@@ -677,9 +685,10 @@ fn the_mixer_pick_paints_the_cursor_face(fixture: &Fixture) -> bool {
 }
 
 /// Walk the content cursor from the well's first Snapclient field to the
-/// mixer pick, its fifth stop.
+/// mixer pick: the host, the port, and the player pick come before it under the
+/// Pulse player this frame carries.
 fn walk_to_the_mixer_pick(fixture: &mut Fixture, frame: &GuiSettingsFrame) {
-    for _ in 0..4 {
+    for _ in 0..3 {
         assert_eq!(
             press(fixture, frame, "ArrowDown"),
             KeyOutcome::Handled,

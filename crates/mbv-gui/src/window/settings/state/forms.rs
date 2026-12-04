@@ -6,12 +6,11 @@
 //! [`super::SettingsUiState`]; these methods move them.
 
 use dioxus_native::prelude::*;
-use mbv_config::Mixer;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
-use crate::bridge::frame::settings::services::GuiSetupService;
+use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupService};
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
@@ -187,64 +186,58 @@ impl SettingsState {
         });
     }
 
-    /// Open the Snapclient mixer field's menu on the mixer it shows now, or
-    /// close it when it is open (change `snapclient-local-options`: the field
-    /// is a choice, not free text). `current` is the frame's saved mixer, and
-    /// the menu's cursor starts on it; `None` opens on the first value, because
-    /// no value is saved and the field shows the default.
-    pub fn toggle_snapclient_mixer_menu(&self, current: Option<Mixer>) {
+    /// Open the Snapclient pick `field` names on the choice it shows now, or
+    /// close it when it is open (change `snapclient-local-options`: the mixer
+    /// and the player are choices, not free text). `snapcast` is the frame's
+    /// card, so the cursor starts on the saved choice; a pick that saves none
+    /// opens on its first row, which is the default the field shows.
+    pub fn toggle_snapclient_choice_menu(
+        &self,
+        snapcast: &GuiSettingsSnapcast,
+        field: &'static str,
+    ) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_mixer_menu = match ui.snapclient_mixer_menu {
+            ui.snapclient_choice_menu = match ui.snapclient_choice_menu {
                 Some(_) => None,
-                None => Some(
-                    current
-                        .and_then(|mixer| {
-                            super::SNAPCLIENT_MIXERS
-                                .iter()
-                                .position(|candidate| *candidate == mixer)
-                        })
-                        .unwrap_or(0),
-                ),
+                None => service_setup::snapclient_choice_menu(field, snapcast),
             };
         });
     }
 
-    /// Close the Snapclient mixer menu with no change (Esc, a press outside
-    /// it).
-    pub fn close_snapclient_mixer_menu(&self) {
+    /// Close the open Snapclient pick menu with no change (Esc, a press
+    /// outside it).
+    pub fn close_snapclient_choice_menu(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_mixer_menu = None;
+            ui.snapclient_choice_menu = None;
         });
     }
 
-    /// Move the Snapclient mixer menu's cursor one mixer, inside the list's
+    /// Move the open Snapclient pick menu's cursor one row, inside the list's
     /// ends (Up and Down while the menu holds the keyboard).
-    pub fn move_snapclient_mixer_menu_cursor(&self, step: isize) {
+    pub fn move_snapclient_choice_menu_cursor(&self, step: isize) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            if let Some(cursor) = ui.snapclient_mixer_menu {
-                let last = super::SNAPCLIENT_MIXERS.len().saturating_sub(1);
-                ui.snapclient_mixer_menu = Some(cursor.saturating_add_signed(step).min(last));
+            if let Some(menu) = &mut ui.snapclient_choice_menu {
+                let last = menu.entries.saturating_sub(1);
+                menu.cursor = menu.cursor.saturating_add_signed(step).min(last);
             }
         });
     }
 
-    /// Choose the mixer at `index`: the command carries it to the core, which
-    /// saves it and signals the local Owner, and the menu closes. An index
-    /// outside [`super::SNAPCLIENT_MIXERS`] sends nothing.
-    pub fn choose_snapclient_mixer(&self, index: usize) {
-        let Some(mixer) = super::SNAPCLIENT_MIXERS.get(index).copied() else {
-            return;
-        };
-        self.link.settings(GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::SnapclientMixer { mixer: Some(mixer) },
-        ));
+    /// Choose the row `cursor` names in the pick `field` names: the command
+    /// carries the choice to the core, which saves it and signals the local
+    /// Owner, and the menu closes. A cursor past the pick's rows sends nothing.
+    pub fn choose_snapclient_choice(&self, field: &'static str, cursor: usize) {
+        let command = service_setup::snapclient_choice_command(field, cursor);
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_mixer_menu = None;
+            ui.snapclient_choice_menu = None;
         });
+        if let Some(command) = command {
+            self.link.settings(GuiSettingsCommand::Snapcast(command));
+        }
     }
 
     /// Change one Emby setup field (the input's own event, `state.ts`'s

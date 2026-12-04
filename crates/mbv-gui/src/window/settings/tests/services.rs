@@ -102,6 +102,7 @@ fn services_content(host: Option<&str>) -> GuiSettingsContent {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_player: mbv_config::Player::Alsa,
             snapclient_mixer: None,
             snapclient_soundcard: None,
             snapclient_latency_ms: None,

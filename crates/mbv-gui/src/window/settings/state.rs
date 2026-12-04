@@ -34,8 +34,9 @@ use super::pin::PinnedSettings;
 use super::service_setup;
 
 pub use ui::{
-    AudiobookshelfSetupDraft, Capture, EmbySetupDraft, FEED_KINDS, FeedFormDraft, FieldAsk,
-    SNAPCLIENT_MIXERS, SettingsForm, SettingsPane, SettingsState, SettingsUiState, feed_kind_at,
+    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FeedFormDraft,
+    FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState,
+    SettingsUiState, feed_kind_at, snapclient_choice_index,
 };
 
 mod ui;
@@ -472,21 +473,25 @@ impl SettingsState {
     }
 
     /// Activate one control of a setup card's well (`state.ts`'s field entry):
-    /// a text field takes the keyboard, while the Snapclient mixer pick — the
-    /// one control that is a choice, not a text field — opens its menu on the
-    /// saved mixer, as a press on the pick does (change
-    /// `snapclient-local-options`).
+    /// a text field takes the keyboard, while a Snapclient pick — the controls
+    /// that are choices, not text fields — opens its menu on the saved choice,
+    /// as a press on the pick does (change `snapclient-local-options`).
     fn activate_service_field(
         &self,
         form: SettingsForm,
         field: &str,
         content: &GuiSettingsContent,
     ) {
-        if form == SettingsForm::SnapcastPreferences
-            && field == service_setup::SNAPCLIENT_MIXER_FIELD
-        {
-            self.toggle_snapclient_mixer_menu(content.snapcast().snapclient_mixer);
-            return;
+        if form == SettingsForm::SnapcastPreferences {
+            for pick in [
+                service_setup::SNAPCLIENT_PLAYER_FIELD,
+                service_setup::SNAPCLIENT_MIXER_FIELD,
+            ] {
+                if pick == field {
+                    self.toggle_snapclient_choice_menu(content.snapcast(), pick);
+                    return;
+                }
+            }
         }
         self.ask_settings_field(form, field);
     }

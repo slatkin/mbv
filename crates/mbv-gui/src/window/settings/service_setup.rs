@@ -16,12 +16,14 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
+use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
 
 use super::entries::entry_id;
 use super::state::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState, SettingsUiState,
+    AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
+    SettingsForm, SettingsState, SettingsUiState,
 };
 
 /// The Emby setup well's fields, in paint order: the `data-settings-field`
@@ -32,25 +34,112 @@ pub const EMBY_SETUP_FIELDS: [&str; 3] = ["serverUrl", "username", "password"];
 /// The Audiobookshelf setup well's fields, in paint order.
 pub const AUDIOBOOKSHELF_SETUP_FIELDS: [&str; 2] = ["serverUrl", "apiKey"];
 
+/// The Snapclient player control's name, as the well's pick and the content
+/// cursor name it (change `snapclient-local-options`): a choice control, which
+/// Enter opens instead of typing into.
+pub const SNAPCLIENT_PLAYER_FIELD: &str = "snapclientPlayer";
+
 /// The Snapclient mixer control's name, as the well's pick and the content
-/// cursor's fifth stop name it (change `snapclient-local-options`): the
-/// preference well's one choice control, which Enter opens instead of typing
-/// into.
+/// cursor name it (change `snapclient-local-options`): a choice control, which
+/// Enter opens instead of typing into.
 pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";
 
-/// The Snapcast card's Snapclient preference well's controls, in paint order:
-/// the host and port overrides, then the soundcard and the local latency (the
-/// per-machine options, `snapclient-local-options`), then the mixer pick. The
-/// well paints only while Snapcast has a saved setup. Every control here is a
-/// content entry, so the cursor visits exactly the controls the well paints;
-/// the four before the mixer are text fields, which [`mark_fields`] marks.
-pub const SNAPCAST_PREFERENCE_FIELDS: [&str; 5] = [
-    "snapclientHost",
-    "snapclientPort",
-    "snapclientSoundcard",
-    "snapclientLatency",
-    SNAPCLIENT_MIXER_FIELD,
-];
+/// One control of the Snapcast card's Snapclient preference well, in paint
+/// order (change `snapclient-local-options`): the text fields, and the two
+/// picks. The well paints these controls and the content cursor walks the same
+/// list, so the cursor visits exactly the controls the well paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapclientControl {
+    Host,
+    Port,
+    Player,
+    Soundcard,
+    Latency,
+    Mixer,
+}
+
+impl SnapclientControl {
+    /// The `data-settings-field` name the well paints and the cursor walks.
+    #[must_use]
+    pub fn wire(self) -> &'static str {
+        match self {
+            Self::Host => "snapclientHost",
+            Self::Port => "snapclientPort",
+            Self::Player => SNAPCLIENT_PLAYER_FIELD,
+            Self::Soundcard => "snapclientSoundcard",
+            Self::Latency => "snapclientLatency",
+            Self::Mixer => SNAPCLIENT_MIXER_FIELD,
+        }
+    }
+
+    /// Whether the control is a pick rather than a text field: a pick is
+    /// painted and marked by its own choice, never by [`mark_fields`].
+    #[must_use]
+    pub fn is_pick(self) -> bool {
+        matches!(self, Self::Player | Self::Mixer)
+    }
+}
+
+/// The Snapcast card's Snapclient preference well's controls for `player`, in
+/// paint order: the host and port overrides, the player pick, the soundcard
+/// and the local latency, then the mixer pick. The soundcard and the latency
+/// apply only under the ALSA player, so under the Pulse player they are absent
+/// from this list — not painted, and not a cursor stop. The well paints only
+/// while Snapcast has a saved setup.
+#[must_use]
+pub fn snapclient_controls(player: mbv_config::Player) -> Vec<SnapclientControl> {
+    let mut controls = vec![
+        SnapclientControl::Host,
+        SnapclientControl::Port,
+        SnapclientControl::Player,
+    ];
+    if player == mbv_config::Player::Alsa {
+        controls.push(SnapclientControl::Soundcard);
+        controls.push(SnapclientControl::Latency);
+    }
+    controls.push(SnapclientControl::Mixer);
+    controls
+}
+
+/// The pick menu one Snapclient pick control opens: its control, the rows it
+/// offers, and the cursor on the choice it shows now.
+///
+/// `None` for a text control. The paint and the content cursor's activation
+/// both read this, so a press on the pick and Enter on its entry open the same
+/// menu.
+#[must_use]
+pub fn snapclient_choice_menu(field: &str, snapcast: &GuiSettingsSnapcast) -> Option<ChoiceMenu> {
+    match field {
+        SNAPCLIENT_MIXER_FIELD => Some(ChoiceMenu::new(
+            SNAPCLIENT_MIXER_FIELD,
+            &SNAPCLIENT_MIXERS,
+            Some(snapcast.snapclient_mixer),
+        )),
+        SNAPCLIENT_PLAYER_FIELD => Some(ChoiceMenu::new(
+            SNAPCLIENT_PLAYER_FIELD,
+            &SNAPCLIENT_PLAYERS,
+            Some(snapcast.snapclient_player),
+        )),
+        _ => None,
+    }
+}
+
+/// The command the pick `field` sends for the row `cursor` names, or `None`
+/// for a text control or a cursor past the pick's rows.
+#[must_use]
+pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastSettingsCommand> {
+    match field {
+        SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS
+            .get(cursor)
+            .copied()
+            .map(|mixer| SnapcastSettingsCommand::SnapclientMixer { mixer }),
+        SNAPCLIENT_PLAYER_FIELD => SNAPCLIENT_PLAYERS
+            .get(cursor)
+            .copied()
+            .map(|player| SnapcastSettingsCommand::SnapclientPlayer { player }),
+        _ => None,
+    }
+}
 
 /// The Snapcast setup well's fields, in paint order.
 pub const SNAPCAST_SETUP_FIELDS: [&str; 2] = ["snapcastHost", "snapcastPort"];
@@ -233,9 +322,8 @@ pub fn footer_acts(
 /// it is the field the keyboard was asked for. `fields` and `names` are one
 /// well's controls in paint order, and the well builds its fields from the
 /// names it passes here, so a painted field cannot miss its cursor stop. A
-/// control that is not a text field — the Snapclient mixer pick, which closes
-/// [`SNAPCAST_PREFERENCE_FIELDS`] — marks itself, and the pair walk stops at
-/// the well's last field.
+/// control that is not a text field — the Snapclient player and mixer picks —
+/// marks itself, and the pair walk skips it.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
 /// passes its own form and the ask never derives it from the card (the

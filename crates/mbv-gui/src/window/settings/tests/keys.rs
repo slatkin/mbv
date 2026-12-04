@@ -17,7 +17,9 @@ use crate::bridge::frame::settings::services::{
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{SNAPCLIENT_MIXER_FIELD, SetupCard};
+use crate::window::settings::service_setup::{
+    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
+};
 use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
 
 use super::{Facts, frame, press, run, settings_commands, toggle_row};
@@ -31,6 +33,7 @@ fn snapcast() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_player: mbv_config::Player::Pulse,
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
@@ -188,13 +191,14 @@ fn enter_on_a_pick_row_opens_its_menu_and_sends_nothing() {
 }
 
 /// A Services frame over a configured Snapcast card whose saved mixer is
-/// `mixer`.
-fn snapcast_mixer_settings(mixer: Mixer) -> GuiSettingsFrame {
+/// `mixer` and saved player is `player`.
+fn snapcast_pick_settings(mixer: Option<Mixer>, player: mbv_config::Player) -> GuiSettingsFrame {
     let card = GuiSettingsSnapcast {
         state: "Ready".to_owned(),
         host: Some("music.local".to_owned()),
         port: Some(1780),
-        snapclient_mixer: Some(mixer),
+        snapclient_player: player,
+        snapclient_mixer: mixer,
         ..snapcast()
     };
     frame(
@@ -209,60 +213,79 @@ fn snapcast_mixer_settings(mixer: Mixer) -> GuiSettingsFrame {
     )
 }
 
+/// Put the content cursor on the pick `field` names, open it, walk it down one
+/// row, choose that row, then reopen and close it with Esc, recording the open
+/// menu after each step. The frame and the field are the caller's.
+fn walk_snapclient_pick(
+    carried: &GuiSettingsFrame,
+    field: &'static str,
+    facts: &Facts,
+    state: &SettingsState,
+) {
+    let entries = settings_entries(&carried.content, &[]);
+    let id = entry_id::service_field(SetupCard::Snapcast, field);
+    let index = entries
+        .iter()
+        .position(|entry| entry_id_string(entry) == id)
+        .expect("the pick is a content entry");
+    let mut ui = state.ui;
+    ui.with_mut(|ui| {
+        ui.pane = SettingsPane::Content;
+        ui.content_cursor = index;
+    });
+    press(state, facts, "open", "Enter", carried);
+    let menu = state
+        .ui
+        .peek()
+        .snapclient_choice_menu
+        .map(|menu| (menu.field, menu.cursor));
+    facts
+        .lock()
+        .expect("facts")
+        .push(format!("opened={menu:?}"));
+    press(state, facts, "down", "ArrowDown", carried);
+    press(state, facts, "choose", "Enter", carried);
+    let open = state.ui.peek().snapclient_choice_menu;
+    facts
+        .lock()
+        .expect("facts")
+        .push(format!("chosen={open:?}"));
+    press(state, facts, "reopen", "Enter", carried);
+    press(state, facts, "escape", "Escape", carried);
+    let open = state.ui.peek().snapclient_choice_menu;
+    facts
+        .lock()
+        .expect("facts")
+        .push(format!("closed={open:?}"));
+}
+
+/// The open pick after each step, as [`walk_snapclient_pick`] records it: the
+/// pick's field and the row it opens on.
+fn pick_walk_facts(field: &str, opened: usize) -> Vec<String> {
+    vec![
+        "open=Handled".to_owned(),
+        format!("opened=Some((\"{field}\", {opened}))"),
+        "down=Handled".to_owned(),
+        "choose=Handled".to_owned(),
+        "chosen=None".to_owned(),
+        "reopen=Handled".to_owned(),
+        "escape=Handled".to_owned(),
+        "closed=None".to_owned(),
+    ]
+}
+
 /// Contract (change `snapclient-local-options`, the mixer's keyboard path):
 /// Enter on the mixer entry opens its menu on the saved mixer, Up and Down walk
 /// the values, Enter chooses the cursor's value and sends the mixer command,
 /// and Esc closes the menu with no send.
 #[test]
 fn the_keyboard_opens_walks_and_chooses_the_snapclient_mixer() {
-    let carried = snapcast_mixer_settings(Mixer::Software);
+    let carried = snapcast_pick_settings(Some(Mixer::Software), mbv_config::Player::Pulse);
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
-        let entries = settings_entries(&carried.content, &[]);
-        let id = entry_id::service_field(SetupCard::Snapcast, SNAPCLIENT_MIXER_FIELD);
-        let index = entries
-            .iter()
-            .position(|entry| entry_id_string(entry) == id)
-            .expect("the mixer is a content entry");
-        let mut ui = state.ui;
-        ui.with_mut(|ui| {
-            ui.pane = SettingsPane::Content;
-            ui.content_cursor = index;
-        });
-        press(state, facts, "open", "Enter", &carried);
-        let menu = state.ui.peek().snapclient_mixer_menu;
-        facts
-            .lock()
-            .expect("facts")
-            .push(format!("opened={menu:?}"));
-        press(state, facts, "down", "ArrowDown", &carried);
-        press(state, facts, "choose", "Enter", &carried);
-        let open = state.ui.peek().snapclient_mixer_menu;
-        facts
-            .lock()
-            .expect("facts")
-            .push(format!("chosen={open:?}"));
-        press(state, facts, "reopen", "Enter", &carried);
-        press(state, facts, "escape", "Escape", &carried);
-        let open = state.ui.peek().snapclient_mixer_menu;
-        facts
-            .lock()
-            .expect("facts")
-            .push(format!("closed={open:?}"));
+        walk_snapclient_pick(&carried, SNAPCLIENT_MIXER_FIELD, facts, state);
     });
 
-    assert_eq!(
-        facts,
-        vec![
-            "open=Handled".to_owned(),
-            "opened=Some(0)".to_owned(),
-            "down=Handled".to_owned(),
-            "choose=Handled".to_owned(),
-            "chosen=None".to_owned(),
-            "reopen=Handled".to_owned(),
-            "escape=Handled".to_owned(),
-            "closed=None".to_owned(),
-        ]
-    );
+    assert_eq!(facts, pick_walk_facts(SNAPCLIENT_MIXER_FIELD, 1));
     assert_eq!(
         settings_commands(&rx),
         vec![GuiSettingsCommand::Snapcast(
@@ -271,6 +294,28 @@ fn the_keyboard_opens_walks_and_chooses_the_snapclient_mixer() {
             }
         )],
         "the chosen mixer is the cursor's, and Esc sends nothing"
+    );
+}
+
+/// Contract (change `snapclient-local-options`, the player's keyboard path): the
+/// player pick rides the same keyboard ladder as the mixer pick, opening on the
+/// saved player and sending the player command.
+#[test]
+fn the_keyboard_opens_walks_and_chooses_the_snapclient_player() {
+    let carried = snapcast_pick_settings(None, mbv_config::Player::Pulse);
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        walk_snapclient_pick(&carried, SNAPCLIENT_PLAYER_FIELD, facts, state);
+    });
+
+    assert_eq!(facts, pick_walk_facts(SNAPCLIENT_PLAYER_FIELD, 0));
+    assert_eq!(
+        settings_commands(&rx),
+        vec![GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::SnapclientPlayer {
+                player: mbv_config::Player::Alsa,
+            }
+        )],
+        "the chosen player is the cursor's, and Esc sends nothing"
     );
 }
 

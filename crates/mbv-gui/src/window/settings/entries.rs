@@ -17,12 +17,14 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiServiceEntry};
+use crate::bridge::frame::settings::services::{
+    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSnapcast,
+};
 use crate::bridge::settings::GuiChoicesKind;
 
 use super::service_setup::{
     AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, FooterAction,
-    SNAPCAST_PREFERENCE_FIELDS, SNAPCAST_SETUP_FIELDS, SetupCard,
+    SNAPCAST_SETUP_FIELDS, SetupCard, snapclient_controls,
 };
 use super::state::SettingsForm;
 
@@ -413,11 +415,7 @@ pub fn settings_entries(
             // Snapclient preference well while it has a saved setup, then its
             // setup well, then its footer.
             if snapcast.configured() {
-                entries.extend(field_entries(
-                    SetupCard::Snapcast,
-                    SettingsForm::SnapcastPreferences,
-                    &SNAPCAST_PREFERENCE_FIELDS,
-                ));
+                entries.extend(snapclient_entries(snapcast));
             }
             entries.extend(field_entries(
                 SetupCard::Snapcast,
@@ -471,6 +469,21 @@ fn field_entries(card: SetupCard, form: SettingsForm, fields: &[&str]) -> Vec<Se
             id: entry_id::service_field(card, field),
             form,
             field: (*field).to_owned(),
+        })
+        .collect()
+}
+
+/// The Snapclient preference well's controls as entries, in the well's paint
+/// order (change `snapclient-local-options`): the list the well paints is the
+/// list the cursor walks, so the soundcard and the latency are stops only
+/// while the ALSA player paints them.
+fn snapclient_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
+    snapclient_controls(snapcast.snapclient_player)
+        .into_iter()
+        .map(|control| SettingsEntry::ServiceField {
+            id: entry_id::service_field(SetupCard::Snapcast, control.wire()),
+            form: SettingsForm::SnapcastPreferences,
+            field: control.wire().to_owned(),
         })
         .collect()
 }
