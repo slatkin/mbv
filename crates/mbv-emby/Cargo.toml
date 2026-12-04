@@ -11,7 +11,7 @@ description = "Emby provider client for mbv."
 readme = "../../README.md"
 
 [features]
-test = ["mbv-net/test", "mbv-config/test"]
+test = ["mbv-net/test", "mbv-config/test", "mbv-emby-model/test"]
 
 [lints]
 workspace = true
@@ -21,6 +21,7 @@ mbv-cast = { path = "../mbv-cast" }
 mbv-config = { path = "../mbv-config" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-emby-model = { path = "../mbv-emby-model" }
+mbv-music-model = { path = "../mbv-music-model" }
 mbv-text = { path = "../mbv-text" }
 mbv-net = { path = "../mbv-net" }
 mbv-ws = { path = "../mbv-ws" }
@@ -37,3 +38,4 @@ rstest.workspace = true
 mbv-net = { path = "../mbv-net", features = ["test"] }
 mbv-queue = { path = "../mbv-queue" }
 mbv-config = { path = "../mbv-config", features = ["test"] }
+mbv-emby-model = { path = "../mbv-emby-model", features = ["test"] }

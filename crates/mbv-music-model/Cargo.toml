@@ -1,0 +1,18 @@
+[package]
+name = "mbv-music-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Service-neutral Music rows shared by every music provider in mbv."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+mbv-queue = { path = "../mbv-queue" }
+serde = { workspace = true, features = ["derive"] }

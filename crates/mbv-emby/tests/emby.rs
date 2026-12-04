@@ -3,5 +3,6 @@ mod emby {
 
     mod client;
     mod failure;
+    mod music;
     mod parsing;
 }

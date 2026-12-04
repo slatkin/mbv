@@ -3438,6 +3438,7 @@ dependencies = [
  "mbv-ctrl",
  "mbv-emby-model",
  "mbv-ids",
+ "mbv-music-model",
  "mbv-net",
  "mbv-queue",
  "mbv-text",
@@ -3556,6 +3557,14 @@ name = "mbv-keybinds"
 version = "0.31.0"
 dependencies = [
  "tracing",
+]
+
+[[package]]
+name = "mbv-music-model"
+version = "0.31.0"
+dependencies = [
+ "mbv-queue",
+ "serde",
 ]
 
 [[package]]
