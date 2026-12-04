@@ -32,8 +32,8 @@ pub enum PillKind {
     /// The Queue header's switcher: a leading list mark, the shown queue's name,
     /// its slot count, and a trailing chevron.
     Switcher,
-    /// The Library list header's dropdown trigger: the gold fill behind the
-    /// active choice's label and a trailing chevron.
+    /// The Library list header's dropdown trigger: the active choice's label
+    /// with no border and a trailing chevron.
     Trigger,
     /// A state badge with a leading dot.
     Badge,

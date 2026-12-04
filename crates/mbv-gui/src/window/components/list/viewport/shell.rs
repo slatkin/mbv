@@ -124,9 +124,13 @@ where
     let above = layout.top(scrolled.start);
     let below = total - layout.top(scrolled.end);
 
-    let (measured_resize, content_resize) =
-        use_reveal_on_resize(wiring, mounted, viewport, rows, layout, total, pressed);
-    use_scroll_mirror(mounted, view.scroll_top);
+    // The layout trigger: the scroller's and the scroll content's `onresize`
+    // bump it (design D5). The cursor reveal and the scroll mirror follow it.
+    let laid_out: Signal<u64> = use_signal(|| 0);
+    let (measured_resize, content_resize) = use_reveal_on_resize(
+        wiring, mounted, viewport, rows, layout, total, pressed, laid_out,
+    );
+    use_scroll_mirror(mounted, view.scroll_top, laid_out());
     use_measure_unmeasured(mounted, sink.list().to_string(), view, wiring.on_measure);
 
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
@@ -354,11 +358,11 @@ fn use_reveal_on_resize<S: ListSource>(
     layout: &RowLayout,
     total: f32,
     pressed: Signal<Option<S::Key>>,
+    trigger: Signal<u64>,
 ) -> (
     impl FnMut(Event<ResizeData>) + 'static,
     impl FnMut(Event<ResizeData>) + 'static,
 ) {
-    let trigger: Signal<u64> = use_signal(|| 0);
     let measured = measured_height_resize(mounted, viewport, wiring.on_measure, trigger);
     let content = content_height_resize(trigger);
     use_cursor_reveal(
@@ -502,27 +506,39 @@ fn use_cursor_reveal<Key: Clone + PartialEq + 'static>(
 /// Mirror the list's scroll store onto the element (design D3): a key that moved
 /// the offset set it, and the element follows it. A user scroll already wrote
 /// the offset back, so this write is a no-op for it.
-fn use_scroll_mirror(mounted: Signal<Option<Event<MountedData>>>, scroll_top: f32) {
-    use_effect(use_reactive(&(scroll_top,), move |(scroll_top,)| {
-        let Some(event) = mounted.cloned() else {
-            return;
-        };
-        spawn(async move {
-            // The offset's round trip through the store's `f32` keeps sub-pixel
-            // noise from re-scrolling an element the user just scrolled; a real
-            // difference is at least a fraction of a row.
-            if let Ok(offset) = event.get_scroll_offset().await
-                && (offset.y - f64::from(scroll_top)).abs() > 0.001
-            {
-                let _ = event
-                    .scroll(
-                        PixelsVector2D::new(0.0, f64::from(scroll_top)),
-                        ScrollBehavior::Instant,
-                    )
-                    .await;
-            }
-        });
-    }));
+///
+/// The mirror writes again on each layout trigger (`laid_out`, which the
+/// scroller's and the scroll content's `onresize` bump). A list that mounts
+/// again (Settings, then Back) holds its old offset in its store, but the
+/// mount's write lands before the scroller's first layout, and Blitz clamps a
+/// scroll to the laid-out range, so the element stays at 0. The window then
+/// paints the rows at the held offset while the element shows the top spacer,
+/// and the list is blank until a wheel tick. The first `onresize` comes after
+/// that first layout, so its write lands.
+fn use_scroll_mirror(mounted: Signal<Option<Event<MountedData>>>, scroll_top: f32, laid_out: u64) {
+    use_effect(use_reactive(
+        &(scroll_top, laid_out),
+        move |(scroll_top, _laid_out)| {
+            let Some(event) = mounted.cloned() else {
+                return;
+            };
+            spawn(async move {
+                // The offset's round trip through the store's `f32` keeps sub-pixel
+                // noise from re-scrolling an element the user just scrolled; a real
+                // difference is at least a fraction of a row.
+                if let Ok(offset) = event.get_scroll_offset().await
+                    && (offset.y - f64::from(scroll_top)).abs() > 0.001
+                {
+                    let _ = event
+                        .scroll(
+                            PixelsVector2D::new(0.0, f64::from(scroll_top)),
+                            ScrollBehavior::Instant,
+                        )
+                        .await;
+                }
+            });
+        },
+    ));
 }
 
 /// The rows-in-view report's parts (design D7, widened by
@@ -590,3 +606,6 @@ fn use_rows_in_view_report<Key: 'static>(
         },
     ));
 }
+
+#[cfg(test)]
+mod tests;
