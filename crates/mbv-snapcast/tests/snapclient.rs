@@ -8,8 +8,8 @@ use std::rc::Rc;
 use rstest::rstest;
 
 use mbv_snapcast::{
-    ChildStatus, CommandLine, Decision, Launcher, PlayHereSetting, Supervisor, Trigger,
-    command_line, decide, host_id_from,
+    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, SnapclientOptions,
+    Supervisor, Trigger, command_line, decide, host_id, host_id_from,
 };
 
 #[rstest]
@@ -22,37 +22,83 @@ fn host_id_trims_the_hostname() {
     assert_eq!(host_id_from("streambox\n"), "mbv-streambox");
 }
 
-#[rstest]
-fn command_line_is_the_exact_snapclient_invocation() {
-    let command = command_line("mbv-streambox", "192.168.1.5:1704");
-    assert_eq!(
-        command,
-        CommandLine {
-            program: "snapclient".to_string(),
-            args: vec![
-                "--hostID".to_string(),
-                "mbv-streambox".to_string(),
-                "--player".to_string(),
-                "pulse".to_string(),
-                "--logsink".to_string(),
-                "stderr".to_string(),
-                "tcp://192.168.1.5:1704".to_string(),
-            ],
-        }
-    );
-}
-
-fn setting(on: bool, address: &str) -> PlayHereSetting {
-    PlayHereSetting {
-        on,
-        address: address.to_string(),
+fn no_options() -> SnapclientOptions {
+    SnapclientOptions {
+        mixer: None,
+        soundcard: None,
+        latency_ms: None,
     }
 }
 
-fn status(running: bool, running_address: &str, gave_up: bool) -> ChildStatus {
+/// The exact argument list the base invocation produces, with `extra` — one
+/// launch option's arguments — before the trailing stream URL.
+fn expected_args(extra: &[&str]) -> Vec<String> {
+    let mut args = vec![
+        "--hostID".to_string(),
+        "mbv-streambox".to_string(),
+        "--player".to_string(),
+        "pulse".to_string(),
+        "--logsink".to_string(),
+        "stderr".to_string(),
+    ];
+    args.extend(extra.iter().map(|arg| (*arg).to_string()));
+    args.push("tcp://192.168.1.5:1704".to_string());
+    args
+}
+
+#[rstest]
+// No option set: the command line carries no launch option at all.
+#[case::no_options(no_options(), &[])]
+#[case::mixer(
+    SnapclientOptions { mixer: Some(Mixer::Hardware), ..no_options() },
+    &["--mixer", "hardware"]
+)]
+#[case::soundcard(
+    SnapclientOptions {
+        soundcard: Some("alsa_output.pci-0000_00_1f.3".to_string()),
+        ..no_options()
+    },
+    &["--soundcard", "alsa_output.pci-0000_00_1f.3"]
+)]
+#[case::latency(
+    SnapclientOptions { latency_ms: Some(200), ..no_options() },
+    &["--latency", "200"]
+)]
+#[case::every_option(
+    SnapclientOptions {
+        mixer: Some(Mixer::Software),
+        soundcard: Some("dmix".to_string()),
+        latency_ms: Some(150),
+    },
+    &["--mixer", "software", "--soundcard", "dmix", "--latency", "150"]
+)]
+// An empty sound card names no device, so it passes no `--soundcard`.
+#[case::empty_soundcard(
+    SnapclientOptions { soundcard: Some(String::new()), ..no_options() },
+    &[]
+)]
+fn command_line_is_the_exact_snapclient_invocation(
+    #[case] options: SnapclientOptions,
+    #[case] extra: &[&str],
+) {
+    let command = command_line("mbv-streambox", "192.168.1.5:1704", &options);
+    assert_eq!(command.program, "snapclient");
+    assert_eq!(command.args, expected_args(extra));
+}
+
+fn play_here(on: bool, address: &str) -> PlayHereSetting {
+    PlayHereSetting {
+        on,
+        address: address.to_string(),
+        mixer: None,
+        soundcard: None,
+        latency_ms: None,
+    }
+}
+
+fn status(running_setting: Option<PlayHereSetting>, gave_up: bool) -> ChildStatus {
     ChildStatus {
-        running,
-        running_address: running_address.to_string(),
+        running_setting,
         gave_up,
     }
 }
@@ -60,71 +106,94 @@ fn status(running: bool, running_address: &str, gave_up: bool) -> ChildStatus {
 #[rstest]
 // Play-here turns on with no child running: start one.
 #[case::setting_on_starts(
-    setting(true, "host:1704"),
-    status(false, "", false),
+    play_here(true, "host:1704"),
+    status(None, false),
     Trigger::SettingChanged,
     Decision::Start
 )]
 // Play-here turns off while a child runs: stop it.
 #[case::setting_off_stops(
-    setting(false, "host:1704"),
-    status(true, "host:1704", false),
+    play_here(false, "host:1704"),
+    status(Some(play_here(true, "host:1704")), false),
     Trigger::SettingChanged,
     Decision::Stop
 )]
 // Play-here off with no child running holds.
 #[case::setting_off_holds(
-    setting(false, "host:1704"),
-    status(false, "", false),
+    play_here(false, "host:1704"),
+    status(None, false),
     Trigger::SettingChanged,
     Decision::Hold
 )]
 // The endpoint changes while a child runs: restart it.
 #[case::address_change_restarts(
-    setting(true, "other:1704"),
-    status(true, "host:1704", false),
+    play_here(true, "other:1704"),
+    status(Some(play_here(true, "host:1704")), false),
     Trigger::SettingChanged,
     Decision::Restart
 )]
 // The same setting re-applied to a running child holds.
 #[case::same_address_holds(
-    setting(true, "host:1704"),
-    status(true, "host:1704", false),
+    play_here(true, "host:1704"),
+    status(Some(play_here(true, "host:1704")), false),
     Trigger::SettingChanged,
     Decision::Hold
 )]
+// The comparison covers the whole setting: an option-only change restarts
+// the running child, not just an endpoint change.
+#[case::mixer_change_restarts(
+    PlayHereSetting { mixer: Some(Mixer::Hardware), ..play_here(true, "host:1704") },
+    status(Some(play_here(true, "host:1704")), false),
+    Trigger::SettingChanged,
+    Decision::Restart
+)]
+#[case::soundcard_change_restarts(
+    PlayHereSetting {
+        soundcard: Some("alsa_output.speakers".to_string()),
+        ..play_here(true, "host:1704")
+    },
+    status(Some(play_here(true, "host:1704")), false),
+    Trigger::SettingChanged,
+    Decision::Restart
+)]
+#[case::latency_change_restarts(
+    PlayHereSetting { latency_ms: Some(100), ..play_here(true, "host:1704") },
+    status(Some(play_here(true, "host:1704")), false),
+    Trigger::SettingChanged,
+    Decision::Restart
+)]
 // The child exits while play-here is on: start it again.
 #[case::exit_while_on_restarts(
-    setting(true, "host:1704"),
-    status(false, "", false),
+    play_here(true, "host:1704"),
+    status(None, false),
     Trigger::ChildExited,
     Decision::Start
 )]
 // The child exits while play-here is off: nothing left to do.
 #[case::exit_while_off_holds(
-    setting(false, "host:1704"),
-    status(false, "", false),
+    play_here(false, "host:1704"),
+    status(None, false),
     Trigger::ChildExited,
     Decision::Hold
 )]
 // A missing program is never retried.
 #[case::not_found_gives_up(
-    setting(true, "host:1704"),
-    status(false, "", false),
+    play_here(true, "host:1704"),
+    status(None, false),
     Trigger::SpawnNotFound,
     Decision::GiveUp
 )]
 // After a give-up, child events hold until the setting changes.
 #[case::gave_up_holds_on_exit(
-    setting(true, "host:1704"),
-    status(false, "", true),
+    play_here(true, "host:1704"),
+    status(None, true),
     Trigger::ChildExited,
     Decision::Hold
 )]
 // A setting change after a give-up starts again.
 #[case::setting_change_clears_give_up(
-    setting(true, "host:1704"),
-    status(false, "", true),
+    play_here(true, "host:1704"),
+    status(None, true),
     Trigger::SettingChanged,
     Decision::Start
 )]
@@ -142,10 +211,12 @@ struct FakeRecord {
     stops: usize,
     missing: bool,
     denied: bool,
+    last_command: Option<CommandLine>,
 }
 
-/// A launcher fake shared with the supervisor: it records spawns and stops
-/// and can be scripted to report the program as missing or not runnable.
+/// A launcher fake shared with the supervisor: it records spawns, stops, and
+/// the last command line it was handed, and can be scripted to report the
+/// program as missing or not runnable.
 #[derive(Clone)]
 struct FakeLauncher {
     record: Rc<RefCell<FakeRecord>>,
@@ -159,6 +230,7 @@ impl FakeLauncher {
                 stops: 0,
                 missing: false,
                 denied: false,
+                last_command: None,
             })),
         }
     }
@@ -178,15 +250,21 @@ impl FakeLauncher {
     fn stops(&self) -> usize {
         self.record.borrow().stops
     }
+
+    fn last_command(&self) -> Option<CommandLine> {
+        self.record.borrow().last_command.clone()
+    }
 }
 
 impl Launcher for FakeLauncher {
-    fn spawn(&mut self, _command: &CommandLine) -> io::Result<()> {
-        self.record.borrow_mut().spawns += 1;
-        if self.record.borrow().missing {
+    fn spawn(&mut self, command: &CommandLine) -> io::Result<()> {
+        let mut record = self.record.borrow_mut();
+        record.spawns += 1;
+        record.last_command = Some(command.clone());
+        if record.missing {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no snapclient"));
         }
-        if self.record.borrow().denied {
+        if record.denied {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "snapclient is not executable",
@@ -204,7 +282,7 @@ impl Launcher for FakeLauncher {
 fn missing_program_gives_up_until_the_setting_is_reapplied() {
     let launcher = FakeLauncher::new();
     launcher.script_missing();
-    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    let mut supervisor = Supervisor::new(launcher.clone(), play_here(true, "host:1704"));
 
     assert!(supervisor.gave_up());
     assert_eq!(launcher.spawns(), 1);
@@ -212,7 +290,7 @@ fn missing_program_gives_up_until_the_setting_is_reapplied() {
     supervisor.child_exited();
     assert_eq!(launcher.spawns(), 1);
 
-    supervisor.apply_setting(setting(true, "host:1704"));
+    supervisor.apply_setting(play_here(true, "host:1704"));
     assert_eq!(launcher.spawns(), 2);
     assert!(supervisor.gave_up());
 }
@@ -220,15 +298,43 @@ fn missing_program_gives_up_until_the_setting_is_reapplied() {
 #[rstest]
 fn running_child_stops_once_when_play_here_turns_off() {
     let launcher = FakeLauncher::new();
-    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    let mut supervisor = Supervisor::new(launcher.clone(), play_here(true, "host:1704"));
     assert_eq!(launcher.spawns(), 1);
 
-    supervisor.apply_setting(setting(false, "host:1704"));
+    supervisor.apply_setting(play_here(false, "host:1704"));
     assert_eq!(launcher.stops(), 1);
 
     supervisor.child_exited();
     assert_eq!(launcher.spawns(), 1);
     assert_eq!(launcher.stops(), 1);
+}
+
+/// Contract: an option-only change reaches the running child — the supervisor
+/// stops the child and starts a new one with the updated command line, the
+/// same decision path an address change takes (design D3, spec "Option changes
+/// restart the running child").
+#[rstest]
+fn option_change_restarts_the_running_child() {
+    let launcher = FakeLauncher::new();
+    let mut supervisor = Supervisor::new(launcher.clone(), play_here(true, "host:1704"));
+    assert_eq!(launcher.spawns(), 1);
+
+    supervisor.apply_setting(PlayHereSetting {
+        mixer: Some(Mixer::Software),
+        ..play_here(true, "host:1704")
+    });
+
+    assert_eq!(launcher.stops(), 1);
+    assert_eq!(launcher.spawns(), 2);
+    let expected = command_line(
+        &host_id(),
+        "host:1704",
+        &SnapclientOptions {
+            mixer: Some(Mixer::Software),
+            ..no_options()
+        },
+    );
+    assert_eq!(launcher.last_command(), Some(expected));
 }
 
 /// Contract: a non-NotFound first spawn failure does not latch the give-up
@@ -241,7 +347,7 @@ fn running_child_stops_once_when_play_here_turns_off() {
 fn non_not_found_first_spawn_failure_still_retries() {
     let launcher = FakeLauncher::new();
     launcher.script_denied();
-    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    let mut supervisor = Supervisor::new(launcher.clone(), play_here(true, "host:1704"));
     assert_eq!(launcher.spawns(), 1);
     assert!(!supervisor.gave_up());
 
@@ -259,13 +365,13 @@ fn non_not_found_first_spawn_failure_still_retries() {
 fn gave_up_clears_when_play_here_turns_off() {
     let launcher = FakeLauncher::new();
     launcher.script_missing();
-    let mut supervisor = Supervisor::new(launcher.clone(), setting(true, "host:1704"));
+    let mut supervisor = Supervisor::new(launcher.clone(), play_here(true, "host:1704"));
     assert!(supervisor.gave_up());
 
-    supervisor.apply_setting(setting(false, "host:1704"));
+    supervisor.apply_setting(play_here(false, "host:1704"));
     assert!(!supervisor.gave_up());
 
-    supervisor.apply_setting(setting(true, "host:1704"));
+    supervisor.apply_setting(play_here(true, "host:1704"));
     assert_eq!(launcher.spawns(), 2);
     assert!(supervisor.gave_up());
 }

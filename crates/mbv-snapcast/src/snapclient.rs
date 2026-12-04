@@ -33,32 +33,96 @@ pub struct CommandLine {
     pub args: Vec<String>,
 }
 
+/// The `snapclient --mixer` value. A closed set: the argument accepts exactly
+/// these four values, so an invalid mixer cannot exist at this layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mixer {
+    Software,
+    Hardware,
+    Script,
+    None,
+}
+
+impl Mixer {
+    /// The `--mixer` argument value for this mixer.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Software => "software",
+            Self::Hardware => "hardware",
+            Self::Script => "script",
+            Self::None => "none",
+        }
+    }
+}
+
+/// The optional local launch options beyond the Snapserver endpoint: the audio
+/// mixer, the output sound card, and the local device latency. An absent
+/// option adds no argument, so the launched command line keeps snapclient's
+/// own default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapclientOptions {
+    pub mixer: Option<Mixer>,
+    pub soundcard: Option<String>,
+    pub latency_ms: Option<u32>,
+}
+
 /// The command line a local snapclient launches with for one Snapserver
-/// streaming endpoint (`host:port`): pulse output, logs on stderr, and the
-/// `tcp://` stream URL.
+/// streaming endpoint (`host:port`): pulse output, logs on stderr, the launch
+/// options that are set, and the `tcp://` stream URL.
 #[must_use]
-pub fn command_line(host_id: &str, address: &str) -> CommandLine {
+pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -> CommandLine {
+    let mut args = vec![
+        "--hostID".to_string(),
+        host_id.to_string(),
+        "--player".to_string(),
+        "pulse".to_string(),
+        "--logsink".to_string(),
+        "stderr".to_string(),
+    ];
+    if let Some(mixer) = options.mixer {
+        args.push("--mixer".to_string());
+        args.push(mixer.as_str().to_string());
+    }
+    // An empty sound card names no device: snapclient would fail to open it,
+    // so an empty value means the same as an absent one.
+    if let Some(soundcard) = options.soundcard.as_ref().filter(|card| !card.is_empty()) {
+        args.push("--soundcard".to_string());
+        args.push(soundcard.clone());
+    }
+    if let Some(latency_ms) = options.latency_ms {
+        args.push("--latency".to_string());
+        args.push(latency_ms.to_string());
+    }
+    args.push(format!("tcp://{address}"));
     CommandLine {
         program: "snapclient".to_string(),
-        args: vec![
-            "--hostID".to_string(),
-            host_id.to_string(),
-            "--player".to_string(),
-            "pulse".to_string(),
-            "--logsink".to_string(),
-            "stderr".to_string(),
-            format!("tcp://{address}"),
-        ],
+        args,
     }
 }
 
 /// The play-here setting the supervisor decides from: whether the user wants
-/// local playback, and the `host:port` streaming endpoint a started child
-/// connects to.
+/// local playback, the `host:port` streaming endpoint a started child
+/// connects to, and the launch options that child runs with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayHereSetting {
     pub on: bool,
     pub address: String,
+    pub mixer: Option<Mixer>,
+    pub soundcard: Option<String>,
+    pub latency_ms: Option<u32>,
+}
+
+impl PlayHereSetting {
+    /// The launch options this setting carries.
+    #[must_use]
+    pub fn options(&self) -> SnapclientOptions {
+        SnapclientOptions {
+            mixer: self.mixer,
+            soundcard: self.soundcard.clone(),
+            latency_ms: self.latency_ms,
+        }
+    }
 }
 
 /// What the supervisor last observed, feeding the next decision.
@@ -76,11 +140,9 @@ pub enum Trigger {
 /// The supervisor's running-child bookkeeping the decision function reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildStatus {
-    /// A child is currently running.
-    pub running: bool,
-    /// The address the running child was started with; empty when no child
-    /// runs.
-    pub running_address: String,
+    /// The full setting the running child was started with; `None` when no
+    /// child runs.
+    pub running_setting: Option<PlayHereSetting>,
     /// Spawn gave up on a missing program; holds until the setting changes.
     pub gave_up: bool,
 }
@@ -92,7 +154,7 @@ pub enum Decision {
     Start,
     /// Stop the running child.
     Stop,
-    /// Stop the running child and start a new one (the endpoint changed).
+    /// Stop the running child and start a new one (the setting changed).
     Restart,
     /// The program is missing: do not retry until the setting changes.
     GiveUp,
@@ -104,14 +166,16 @@ pub enum Decision {
 /// setting, the child bookkeeping, and the last observation. A missing
 /// program is never retried: `SpawnNotFound` yields [`Decision::GiveUp`],
 /// and a give-up holds across child events until the setting itself
-/// changes. A child exit restarts only while play-here is on.
+/// changes. A child exit restarts only while play-here is on. The restart
+/// comparison covers the whole setting, not just the endpoint: an option-only
+/// change restarts the child too.
 #[must_use]
 pub fn decide(setting: &PlayHereSetting, status: &ChildStatus, trigger: Trigger) -> Decision {
     if trigger == Trigger::SpawnNotFound {
         return Decision::GiveUp;
     }
     if !setting.on {
-        return if status.running {
+        return if status.running_setting.is_some() {
             Decision::Stop
         } else {
             Decision::Hold
@@ -120,10 +184,10 @@ pub fn decide(setting: &PlayHereSetting, status: &ChildStatus, trigger: Trigger)
     if status.gave_up && trigger != Trigger::SettingChanged {
         return Decision::Hold;
     }
-    if !status.running {
+    if status.running_setting.is_none() {
         return Decision::Start;
     }
-    if trigger == Trigger::SettingChanged && status.running_address != setting.address {
+    if trigger == Trigger::SettingChanged && status.running_setting.as_ref() != Some(setting) {
         return Decision::Restart;
     }
     Decision::Hold
@@ -162,8 +226,7 @@ impl<L: Launcher> Supervisor<L> {
             launcher,
             setting,
             status: ChildStatus {
-                running: false,
-                running_address: String::new(),
+                running_setting: None,
                 gave_up: false,
             },
         };
@@ -179,8 +242,7 @@ impl<L: Launcher> Supervisor<L> {
 
     /// The running child exited.
     pub fn child_exited(&mut self) {
-        self.status.running = false;
-        self.status.running_address.clear();
+        self.status.running_setting = None;
         self.act(Trigger::ChildExited);
     }
 
@@ -225,12 +287,10 @@ impl<L: Launcher> Supervisor<L> {
             }
             Decision::Stop => {
                 self.launcher.stop();
-                self.status.running = false;
-                self.status.running_address.clear();
+                self.status.running_setting = None;
             }
             Decision::GiveUp => {
-                self.status.running = false;
-                self.status.running_address.clear();
+                self.status.running_setting = None;
                 self.status.gave_up = true;
                 // The one missing-program record every apply path shares:
                 // the Tray toggle queues its setting fire-and-forget, so the
@@ -248,13 +308,10 @@ impl<L: Launcher> Supervisor<L> {
     }
 
     fn spawn(&mut self) {
-        let command = command_line(&host_id(), &self.setting.address);
+        let command = command_line(&host_id(), &self.setting.address, &self.setting.options());
         match self.launcher.spawn(&command) {
             Ok(()) => {
-                self.status.running = true;
-                self.status
-                    .running_address
-                    .clone_from(&self.setting.address);
+                self.status.running_setting = Some(self.setting.clone());
                 self.status.gave_up = false;
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -271,8 +328,7 @@ impl<L: Launcher> Supervisor<L> {
                     error = %error,
                     "snapclient spawn failed; retrying after the backoff"
                 );
-                self.status.running = false;
-                self.status.running_address.clear();
+                self.status.running_setting = None;
             }
         }
     }
