@@ -31,7 +31,7 @@ pub use group::{
 pub use inbound::{Inbound, Notification, RpcId, parse_frame};
 pub use rpc::{RpcRequest, RpcRequests, StreamControlCommand, batch};
 pub use snapclient::{
-    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, ProcessHandle,
+    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, Player, ProcessHandle,
     SnapclientOptions, Supervisor, Trigger, command_line, decide, host_id, host_id_from,
 };
 pub use state::{PendingRequest, SnapState};

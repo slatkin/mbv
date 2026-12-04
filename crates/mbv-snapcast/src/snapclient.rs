@@ -56,27 +56,54 @@ impl Mixer {
     }
 }
 
+/// The `snapclient --player` value: which audio backend the child drives. A
+/// closed set: the argument accepts exactly these two values, so an invalid
+/// player cannot exist at this layer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Player {
+    /// The PulseAudio/PipeWire player, snapclient's default backend.
+    #[default]
+    Pulse,
+    /// The ALSA player, the one backend that applies `--soundcard` and
+    /// `--latency`.
+    Alsa,
+}
+
+impl Player {
+    /// The `--player` argument value for this player.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pulse => "pulse",
+            Self::Alsa => "alsa",
+        }
+    }
+}
+
 /// The optional local launch options beyond the Snapserver endpoint: the audio
-/// mixer, the output sound card, and the local device latency. An absent
-/// option adds no argument, so the launched command line keeps snapclient's
-/// own default.
+/// player, the audio mixer, the output sound card, and the local device
+/// latency. The player is always named on the command line; the sound card and
+/// the latency apply only under [`Player::Alsa`], because snapclient's pulse
+/// player ignores both. An absent option adds no argument, so the launched
+/// command line keeps snapclient's own default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapclientOptions {
+    pub player: Player,
     pub mixer: Option<Mixer>,
     pub soundcard: Option<String>,
     pub latency_ms: Option<u32>,
 }
 
 /// The command line a local snapclient launches with for one Snapserver
-/// streaming endpoint (`host:port`): pulse output, logs on stderr, the launch
-/// options that are set, and the `tcp://` stream URL.
+/// streaming endpoint (`host:port`): the host id, the chosen player, logs on
+/// stderr, the launch options that apply, and the `tcp://` stream URL.
 #[must_use]
 pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -> CommandLine {
     let mut args = vec![
         "--hostID".to_string(),
         host_id.to_string(),
         "--player".to_string(),
-        "pulse".to_string(),
+        options.player.as_str().to_string(),
         "--logsink".to_string(),
         "stderr".to_string(),
     ];
@@ -84,15 +111,20 @@ pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -
         args.push("--mixer".to_string());
         args.push(mixer.as_str().to_string());
     }
-    // An empty sound card names no device: snapclient would fail to open it,
-    // so an empty value means the same as an absent one.
-    if let Some(soundcard) = options.soundcard.as_ref().filter(|card| !card.is_empty()) {
-        args.push("--soundcard".to_string());
-        args.push(soundcard.clone());
-    }
-    if let Some(latency_ms) = options.latency_ms {
-        args.push("--latency".to_string());
-        args.push(latency_ms.to_string());
+    // The sound card and the latency configure the ALSA player only: the pulse
+    // player ignores both arguments, so a Pulse child is launched without them
+    // whatever the record still holds.
+    if options.player == Player::Alsa {
+        // An empty sound card names no device: snapclient would fail to open
+        // it, so an empty value means the same as an absent one.
+        if let Some(soundcard) = options.soundcard.as_ref().filter(|card| !card.is_empty()) {
+            args.push("--soundcard".to_string());
+            args.push(soundcard.clone());
+        }
+        if let Some(latency_ms) = options.latency_ms {
+            args.push("--latency".to_string());
+            args.push(latency_ms.to_string());
+        }
     }
     args.push(format!("tcp://{address}"));
     CommandLine {
@@ -108,6 +140,7 @@ pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -
 pub struct PlayHereSetting {
     pub on: bool,
     pub address: String,
+    pub player: Player,
     pub mixer: Option<Mixer>,
     pub soundcard: Option<String>,
     pub latency_ms: Option<u32>,
@@ -118,6 +151,7 @@ impl PlayHereSetting {
     #[must_use]
     pub fn options(&self) -> SnapclientOptions {
         SnapclientOptions {
+            player: self.player,
             mixer: self.mixer,
             soundcard: self.soundcard.clone(),
             latency_ms: self.latency_ms,

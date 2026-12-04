@@ -8,8 +8,8 @@ use std::rc::Rc;
 use rstest::rstest;
 
 use mbv_snapcast::{
-    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, SnapclientOptions,
-    Supervisor, Trigger, command_line, decide, host_id, host_id_from,
+    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, Player,
+    SnapclientOptions, Supervisor, Trigger, command_line, decide, host_id, host_id_from,
 };
 
 #[rstest]
@@ -22,22 +22,23 @@ fn host_id_trims_the_hostname() {
     assert_eq!(host_id_from("streambox\n"), "mbv-streambox");
 }
 
-fn no_options() -> SnapclientOptions {
+fn options(player: Player) -> SnapclientOptions {
     SnapclientOptions {
+        player,
         mixer: None,
         soundcard: None,
         latency_ms: None,
     }
 }
 
-/// The exact argument list the base invocation produces, with `extra` — one
-/// launch option's arguments — before the trailing stream URL.
-fn expected_args(extra: &[&str]) -> Vec<String> {
+/// The exact argument list the base invocation produces for `player`, with
+/// `extra` — one launch option's arguments — before the trailing stream URL.
+fn expected_args(player: Player, extra: &[&str]) -> Vec<String> {
     let mut args = vec![
         "--hostID".to_string(),
         "mbv-streambox".to_string(),
         "--player".to_string(),
-        "pulse".to_string(),
+        player.as_str().to_string(),
         "--logsink".to_string(),
         "stderr".to_string(),
     ];
@@ -47,49 +48,68 @@ fn expected_args(extra: &[&str]) -> Vec<String> {
 }
 
 #[rstest]
-// No option set: the command line carries no launch option at all.
-#[case::no_options(no_options(), &[])]
-#[case::mixer(
-    SnapclientOptions { mixer: Some(Mixer::Hardware), ..no_options() },
+// No option set: the command line names the default player and carries no
+// launch option beyond it.
+#[case::pulse_defaults(options(Player::Pulse), &[])]
+// The chosen player always reaches the command line, so a Pulse setup and an
+// ALSA setup differ in `--player` alone while no ALSA option is set.
+#[case::alsa_player_only(options(Player::Alsa), &[])]
+// The mixer applies to both players: it configures how snapclient sets the
+// volume, not which backend opens the device.
+#[case::mixer_under_pulse(
+    SnapclientOptions { mixer: Some(Mixer::Hardware), ..options(Player::Pulse) },
     &["--mixer", "hardware"]
 )]
-#[case::soundcard(
+#[case::soundcard_under_alsa(
     SnapclientOptions {
         soundcard: Some("alsa_output.pci-0000_00_1f.3".to_string()),
-        ..no_options()
+        ..options(Player::Alsa)
     },
     &["--soundcard", "alsa_output.pci-0000_00_1f.3"]
 )]
-#[case::latency(
-    SnapclientOptions { latency_ms: Some(200), ..no_options() },
+#[case::latency_under_alsa(
+    SnapclientOptions { latency_ms: Some(200), ..options(Player::Alsa) },
     &["--latency", "200"]
 )]
-#[case::every_option(
+#[case::every_option_under_alsa(
     SnapclientOptions {
+        player: Player::Alsa,
         mixer: Some(Mixer::Software),
         soundcard: Some("dmix".to_string()),
         latency_ms: Some(150),
     },
     &["--mixer", "software", "--soundcard", "dmix", "--latency", "150"]
 )]
-// An empty sound card names no device, so it passes no `--soundcard`.
-#[case::empty_soundcard(
-    SnapclientOptions { soundcard: Some(String::new()), ..no_options() },
+// The pulse player ignores both ALSA options, so a saved soundcard and latency
+// pass no argument while the player is pulse.
+#[case::pulse_ignores_the_alsa_options(
+    SnapclientOptions {
+        soundcard: Some("alsa_output.speakers".to_string()),
+        latency_ms: Some(200),
+        ..options(Player::Pulse)
+    },
     &[]
 )]
-fn command_line_is_the_exact_snapclient_invocation(
+// An empty sound card names no device, so it passes no `--soundcard` even
+// under the player that applies one.
+#[case::empty_soundcard_under_alsa(
+    SnapclientOptions { soundcard: Some(String::new()), ..options(Player::Alsa) },
+    &[]
+)]
+fn command_line_names_the_player_and_only_the_options_its_player_applies(
     #[case] options: SnapclientOptions,
     #[case] extra: &[&str],
 ) {
     let command = command_line("mbv-streambox", "192.168.1.5:1704", &options);
     assert_eq!(command.program, "snapclient");
-    assert_eq!(command.args, expected_args(extra));
+    assert_eq!(command.args, expected_args(options.player, extra));
 }
 
 fn play_here(on: bool, address: &str) -> PlayHereSetting {
     PlayHereSetting {
         on,
         address: address.to_string(),
+        player: Player::Pulse,
         mixer: None,
         soundcard: None,
         latency_ms: None,
@@ -158,6 +178,14 @@ fn status(running_setting: Option<PlayHereSetting>, gave_up: bool) -> ChildStatu
 )]
 #[case::latency_change_restarts(
     PlayHereSetting { latency_ms: Some(100), ..play_here(true, "host:1704") },
+    status(Some(play_here(true, "host:1704")), false),
+    Trigger::SettingChanged,
+    Decision::Restart
+)]
+// The whole setting includes the player: changing it alone restarts the child,
+// because the running one was launched with the other backend.
+#[case::player_change_restarts(
+    PlayHereSetting { player: Player::Alsa, ..play_here(true, "host:1704") },
     status(Some(play_here(true, "host:1704")), false),
     Trigger::SettingChanged,
     Decision::Restart
@@ -331,7 +359,7 @@ fn option_change_restarts_the_running_child() {
         "host:1704",
         &SnapclientOptions {
             mixer: Some(Mixer::Software),
-            ..no_options()
+            ..options(Player::Pulse)
         },
     );
     assert_eq!(launcher.last_command(), Some(expected));
