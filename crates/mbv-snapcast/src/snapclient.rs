@@ -11,6 +11,8 @@ use std::io;
 
 pub use process::ProcessHandle;
 
+use crate::endpoint::TlsOptions;
+
 /// The host id mbv's snapclient reports to the Snapserver: `mbv-<hostname>`,
 /// with the hostname read from `/proc/sys/kernel/hostname`.
 #[must_use]
@@ -81,22 +83,27 @@ impl Player {
 }
 
 /// The optional local launch options beyond the Snapserver endpoint: the audio
-/// player, the audio mixer, the output sound card, and the local device
-/// latency. The player is always named on the command line; the sound card and
-/// the latency apply only under [`Player::Alsa`], because snapclient's pulse
-/// player ignores both. An absent option adds no argument, so the launched
-/// command line keeps snapclient's own default.
+/// player, the audio mixer, the output sound card, the local device latency,
+/// and the stream's TLS. The player is always named on the command line; the
+/// sound card and the latency apply only under [`Player::Alsa`], because
+/// snapclient's pulse player ignores both. An absent option adds no argument,
+/// so the launched command line keeps snapclient's own default; an absent
+/// `tls` streams over plain TCP.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapclientOptions {
     pub player: Player,
     pub mixer: Option<Mixer>,
     pub soundcard: Option<String>,
     pub latency_ms: Option<u32>,
+    pub tls: Option<TlsOptions>,
 }
 
 /// The command line a local snapclient launches with for one Snapserver
 /// streaming endpoint (`host:port`): the host id, the chosen player, logs on
-/// stderr, the launch options that apply, and the `tcp://` stream URL.
+/// stderr, the launch options that apply, and the stream URL — `tcp://`, or
+/// `wss://` with the certificate flags when the options carry TLS (change
+/// `add-snapcast-wss`, design D8). `--key-password` and `--daemon` are never
+/// emitted.
 #[must_use]
 pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -> CommandLine {
     let mut args = vec![
@@ -126,10 +133,34 @@ pub fn command_line(host_id: &str, address: &str, options: &SnapclientOptions) -
             args.push(latency_ms.to_string());
         }
     }
-    args.push(format!("tcp://{address}"));
+    match &options.tls {
+        Some(tls) => {
+            push_tls_args(&mut args, tls);
+            args.push(format!("wss://{address}"));
+        }
+        None => args.push(format!("tcp://{address}")),
+    }
     CommandLine {
         program: "snapclient".to_string(),
         args,
+    }
+}
+
+/// The certificate flags of a TLS stream. `--server-cert` is always passed —
+/// without it snapclient does not verify the server at all — bare to verify
+/// against snapclient's default certificates, or `=<ca>` for the CA file
+/// (the `=` form, because the flag's value is optional). The client pair adds
+/// `--cert` and `--cert-key`.
+fn push_tls_args(args: &mut Vec<String>, tls: &TlsOptions) {
+    args.push(match &tls.ca_file {
+        Some(ca_file) => format!("--server-cert={}", ca_file.display()),
+        None => "--server-cert".to_string(),
+    });
+    if let Some(client) = &tls.client_cert {
+        args.push("--cert".to_string());
+        args.push(client.cert_file.display().to_string());
+        args.push("--cert-key".to_string());
+        args.push(client.key_file.display().to_string());
     }
 }
 
@@ -144,6 +175,8 @@ pub struct PlayHereSetting {
     pub mixer: Option<Mixer>,
     pub soundcard: Option<String>,
     pub latency_ms: Option<u32>,
+    /// The stream's TLS; `None` streams over plain TCP.
+    pub tls: Option<TlsOptions>,
 }
 
 impl PlayHereSetting {
@@ -155,6 +188,7 @@ impl PlayHereSetting {
             mixer: self.mixer,
             soundcard: self.soundcard.clone(),
             latency_ms: self.latency_ms,
+            tls: self.tls.clone(),
         }
     }
 }

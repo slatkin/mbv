@@ -3,13 +3,15 @@
 
 use std::cell::RefCell;
 use std::io;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use rstest::rstest;
 
 use mbv_snapcast::{
-    ChildStatus, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, Player,
-    SnapclientOptions, Supervisor, Trigger, command_line, decide, host_id, host_id_from,
+    ChildStatus, ClientCert, CommandLine, Decision, Launcher, Mixer, PlayHereSetting, Player,
+    SnapclientOptions, Supervisor, TlsOptions, Trigger, command_line, decide, host_id,
+    host_id_from,
 };
 
 #[rstest]
@@ -28,6 +30,7 @@ fn options(player: Player) -> SnapclientOptions {
         mixer: None,
         soundcard: None,
         latency_ms: None,
+        tls: None,
     }
 }
 
@@ -77,6 +80,7 @@ fn expected_args(player: Player, extra: &[&str]) -> Vec<String> {
         mixer: Some(Mixer::Software),
         soundcard: Some("dmix".to_string()),
         latency_ms: Some(150),
+        tls: None,
     },
     &["--mixer", "software", "--soundcard", "dmix", "--latency", "150"]
 )]
@@ -105,6 +109,57 @@ fn command_line_names_the_player_and_only_the_options_its_player_applies(
     assert_eq!(command.args, expected_args(options.player, extra));
 }
 
+/// TLS options with the CA file `ca_file` and no client pair.
+fn tls_with_ca(ca_file: Option<&str>) -> TlsOptions {
+    TlsOptions {
+        ca_file: ca_file.map(PathBuf::from),
+        client_cert: None,
+    }
+}
+
+/// TLS options with no CA file and a client pair.
+fn tls_with_client_pair() -> TlsOptions {
+    TlsOptions {
+        ca_file: None,
+        client_cert: Some(ClientCert {
+            cert_file: PathBuf::from("/etc/snapcast/client.crt"),
+            key_file: PathBuf::from("/etc/snapcast/client.key"),
+        }),
+    }
+}
+
+/// Contract (change `add-snapcast-wss`, design D8): a TLS stream is
+/// `wss://`, always with `--server-cert` — snapclient verifies nothing
+/// without it — in its `=<ca>` form for a CA file, plus the client pair's
+/// flags; `--key-password` never appears.
+#[rstest]
+#[case::default_certificates(tls_with_ca(None), &["--server-cert"])]
+#[case::ca_file(
+    tls_with_ca(Some("/etc/snapcast/ca.pem")),
+    &["--server-cert=/etc/snapcast/ca.pem"]
+)]
+#[case::client_pair(
+    tls_with_client_pair(),
+    &[
+        "--server-cert",
+        "--cert",
+        "/etc/snapcast/client.crt",
+        "--cert-key",
+        "/etc/snapcast/client.key",
+    ]
+)]
+fn a_tls_stream_is_wss_with_the_certificate_flags(#[case] tls: TlsOptions, #[case] extra: &[&str]) {
+    let options = SnapclientOptions {
+        tls: Some(tls),
+        ..no_options()
+    };
+    let command = command_line("mbv-streambox", "192.168.1.5:1788", &options);
+    let mut expected = expected_args(extra);
+    expected.pop();
+    expected.push("wss://192.168.1.5:1788".to_string());
+    assert_eq!(command.args, expected);
+}
+
 fn play_here(on: bool, address: &str) -> PlayHereSetting {
     PlayHereSetting {
         on,
@@ -113,6 +168,7 @@ fn play_here(on: bool, address: &str) -> PlayHereSetting {
         mixer: None,
         soundcard: None,
         latency_ms: None,
+        tls: None,
     }
 }
 
@@ -187,6 +243,12 @@ fn status(running_setting: Option<PlayHereSetting>, gave_up: bool) -> ChildStatu
 #[case::player_change_restarts(
     PlayHereSetting { player: Player::Alsa, ..play_here(true, "host:1704") },
     status(Some(play_here(true, "host:1704")), false),
+    Trigger::SettingChanged,
+    Decision::Restart
+)]
+#[case::tls_change_restarts(
+    PlayHereSetting { tls: Some(tls_with_ca(Some("/ca.pem"))), ..play_here(true, "host:1788") },
+    status(Some(PlayHereSetting { tls: Some(tls_with_ca(None)), ..play_here(true, "host:1788") }), false),
     Trigger::SettingChanged,
     Decision::Restart
 )]
