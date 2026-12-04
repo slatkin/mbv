@@ -12,8 +12,7 @@ use mbv_ui_msg::{Key, KeyModifiers};
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
 use crate::bridge::frame::settings::services::{
-    GuiServiceEntry, GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast,
-    GuiSettingsSnapcastSetup,
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
@@ -328,14 +327,6 @@ fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
         GuiSettingsSection::ServiceEmby,
         &[GuiSettingsSection::ServiceEmby],
         GuiSettingsContent::ServiceEmby {
-            service: GuiSettingsService {
-                entry: GuiServiceEntry::Emby,
-                name: "Emby".to_owned(),
-                state: "Not configured".to_owned(),
-                context: String::new(),
-                enabled: true,
-                actions: Vec::new(),
-            },
             setup: GuiSettingsSetup::default(),
         },
     );

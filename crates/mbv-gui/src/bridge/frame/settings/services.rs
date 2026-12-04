@@ -2,10 +2,20 @@
 //! each Service's state and the actions it offers, and the open setup form's
 //! progress and error. No field carries a password, an API key, or any other
 //! Service credential — the setup form carries the server URL only.
+//!
+//! One row per Service rides the Sources overview (change
+//! `per-source-settings-pages`, design D5): the three `SERVICE_ENTRIES` rows and
+//! the Snapcast row, each with its state and its `[services]` enabled flag, and
+//! none with a setup form. The setup forms belong to the Service pages.
 
-use crate::gui_core::GuiSettingsServiceProjection;
+use crate::gui_core::{GuiSettingsServiceProjection, GuiSettingsSnapcastProjection};
 
-/// The Services section's content (design D9).
+/// The Snapcast row's name, as the Sources overview lists it (change
+/// `per-source-settings-pages`, design D5). Snapcast is outside the closed
+/// `SERVICE_ENTRIES` row set, so no projection supplies the name.
+pub const SNAPCAST_NAME: &str = "Snapcast";
+
+/// One Service's row in the Sources overview (design D9).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GuiSettingsService {
     pub entry: GuiServiceEntry,
@@ -21,6 +31,35 @@ pub struct GuiSettingsService {
     /// The actions the TUI offers for the Service's current state, each with
     /// the intent the `serviceAction` command sends.
     pub actions: Vec<GuiServiceAction>,
+}
+
+impl GuiSettingsService {
+    /// The one action the Sources overview paints for this row, `None` where it
+    /// paints none (change `per-source-settings-pages`, design D6): the action
+    /// that leads to the Service's page — Feeds' Manage feeds. A Service's state
+    /// actions belong to its page, never to the overview, which carries no form.
+    #[must_use]
+    pub fn overview_action(&self) -> Option<&GuiServiceAction> {
+        self.actions
+            .iter()
+            .find(|action| action.intent == GuiServiceActionIntent::ManageFeeds)
+    }
+
+    /// The Snapcast row the Sources overview lists after the three
+    /// `SERVICE_ENTRIES` rows (change `per-source-settings-pages`, design D5,
+    /// D6): Snapcast's state and enabled flag come from its own projection, and
+    /// the row offers no action — its settings live on its page.
+    #[must_use]
+    pub fn snapcast(snapcast: &GuiSettingsSnapcastProjection) -> Self {
+        Self {
+            entry: GuiServiceEntry::Snapcast,
+            name: SNAPCAST_NAME.to_owned(),
+            state: snapcast.state.to_string(),
+            context: String::new(),
+            enabled: snapcast.enabled,
+            actions: Vec::new(),
+        }
+    }
 }
 
 impl From<&GuiSettingsServiceProjection> for GuiSettingsService {
@@ -43,12 +82,31 @@ impl From<&GuiSettingsServiceProjection> for GuiSettingsService {
     }
 }
 
-/// The three Services (design D9).
+/// One Service entry a row names (design D9): the three `SERVICE_ENTRIES`
+/// rows and Snapcast, which has its own settings path but shares the overview
+/// and the enabled toggle's grammar (change `per-source-settings-pages`,
+/// design D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceEntry {
     Emby,
     Audiobookshelf,
     Feeds,
+    Snapcast,
+}
+
+impl GuiServiceEntry {
+    /// The `mbv-config` Service this row names (change
+    /// `per-source-settings-pages`, design D2): the enabled flag lives in the
+    /// `[services]` table, keyed by the four Service kinds.
+    #[must_use]
+    pub const fn service(self) -> mbv_config::Service {
+        match self {
+            Self::Emby => mbv_config::Service::Emby,
+            Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
+            Self::Feeds => mbv_config::Service::Feeds,
+            Self::Snapcast => mbv_config::Service::Snapcast,
+        }
+    }
 }
 
 impl From<mbv_ui_model::settings::ServiceEntry> for GuiServiceEntry {
@@ -124,13 +182,15 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
     }
 }
 
-/// One Service's always-visible setup form's facts (the Sources pane's
-/// visible fields): the committed server URL the fields revert to, whether a
-/// saved setup exists (which gates the Test and Clear buttons), and the
-/// attempt's progress, error, and success. The typed password and API key
-/// stay in the window and the core.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// One Service page's connection form's facts: whether the Service is enabled
+/// (change `per-source-settings-pages`, design D8: a disabled Service's
+/// connection settings paint inactive and accept no edit), the committed
+/// server URL the fields revert to, whether a saved setup exists (which gates
+/// the Test and Clear buttons), and the attempt's progress, error, and
+/// success. The typed password and API key stay in the window and the core.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
+    pub enabled: bool,
     pub committed_server_url: String,
     pub configured: bool,
     pub busy: bool,
@@ -138,14 +198,33 @@ pub struct GuiSettingsSetup {
     pub success: String,
 }
 
-impl From<&crate::gui_core::GuiSettingsSetupProjection> for GuiSettingsSetup {
-    fn from(setup: &crate::gui_core::GuiSettingsSetupProjection) -> Self {
+impl Default for GuiSettingsSetup {
+    /// The empty form of an enabled Service: the state a section with no form
+    /// of its own paints. A disabled page names `enabled: false` itself.
+    fn default() -> Self {
         Self {
-            committed_server_url: setup.committed_server_url.clone(),
-            configured: setup.configured,
-            busy: setup.busy,
-            error: setup.error.clone(),
-            success: setup.success.clone(),
+            enabled: true,
+            committed_server_url: String::new(),
+            configured: false,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        }
+    }
+}
+
+impl GuiSettingsSetup {
+    /// The form's facts over `projection`, with `enabled` — the Service row's
+    /// `[services]` flag, which the page's paint and its footer's refusal read.
+    #[must_use]
+    pub fn page(projection: &crate::gui_core::GuiSettingsSetupProjection, enabled: bool) -> Self {
+        Self {
+            enabled,
+            committed_server_url: projection.committed_server_url.clone(),
+            configured: projection.configured,
+            busy: projection.busy,
+            error: projection.error.clone(),
+            success: projection.success.clone(),
         }
     }
 }

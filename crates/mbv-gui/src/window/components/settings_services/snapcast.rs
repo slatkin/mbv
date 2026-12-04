@@ -19,6 +19,7 @@ use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsRowPick,
     SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
+use crate::window::components::settings_service_pages::form_actions;
 use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
@@ -30,7 +31,7 @@ use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
 };
 
-use super::{form_actions, service_state};
+use super::service_state;
 
 mod setup;
 

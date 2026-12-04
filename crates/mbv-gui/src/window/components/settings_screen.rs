@@ -34,6 +34,7 @@ use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_rows::SettingsRows;
+use crate::window::components::settings_service_pages::SettingsServicePage;
 use crate::window::components::settings_services::SettingsServices;
 use crate::window::components::settings_sessions::SettingsSessions;
 use crate::window::components::settings_sidebar::SettingsSidebar;
@@ -278,9 +279,9 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
-        GuiSettingsContent::Services { .. }
-        | GuiSettingsContent::ServiceEmby { .. }
-        | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServices {} },
+        GuiSettingsContent::Services { .. } => rsx! { SettingsServices {} },
+        GuiSettingsContent::ServiceEmby { .. }
+        | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },

@@ -6,6 +6,7 @@
 use mbv_gui::bridge::frame::settings::GuiSettingsContent;
 use mbv_gui::bridge::frame::settings::GuiSettingsSection as Wire;
 use mbv_gui::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
+use mbv_gui::bridge::frame::settings::services::GuiServiceEntry;
 use mbv_ui_model::settings::SettingKey;
 
 use super::frame_after_tick;
@@ -208,9 +209,9 @@ fn the_snapcast_page_carries_the_snapcast_content() {
     );
 }
 
-/// The Sources overview carries one row per Service with its enabled flag and
-/// no setup form (change `per-source-settings-pages`, design D5): the setup
-/// forms live on the Service pages.
+/// The Sources overview carries one row per Service, Snapcast included, with
+/// its enabled flag and no setup form (change `per-source-settings-pages`,
+/// design D5): the setup forms live on the Service pages.
 #[test]
 fn the_sources_overview_carries_one_enabled_row_per_service() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
@@ -224,18 +225,30 @@ fn the_sources_overview_carries_one_enabled_row_per_service() {
     let GuiSettingsContent::Services { services } = &settings.content else {
         panic!("the Sources overview carries the Service rows")
     };
-    assert_eq!(services.len(), 3);
+    assert_eq!(
+        services
+            .iter()
+            .map(|service| service.entry)
+            .collect::<Vec<_>>(),
+        [
+            GuiServiceEntry::Emby,
+            GuiServiceEntry::Audiobookshelf,
+            GuiServiceEntry::Feeds,
+            GuiServiceEntry::Snapcast,
+        ]
+    );
     assert!(
         services.iter().all(|service| service.enabled),
         "a fresh config leaves every Service enabled"
     );
 }
 
-/// The Emby and Audiobookshelf pages carry their own Service's row and setup
-/// form's facts (change `per-source-settings-pages`, design D5), so neither
-/// page carries the other Service's form.
+/// The Emby and Audiobookshelf pages each carry their own connection form's
+/// facts (change `per-source-settings-pages`, design D5), so neither page
+/// carries the other Service's form, and each form is active while its Service
+/// is enabled.
 #[test]
-fn the_connection_pages_carry_their_own_service_and_form() {
+fn the_connection_pages_carry_their_own_form() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
     open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
 
@@ -243,14 +256,11 @@ fn the_connection_pages_carry_their_own_service_and_form() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let GuiSettingsContent::ServiceEmby { service, setup } = &settings.content else {
+    let GuiSettingsContent::ServiceEmby { setup } = &settings.content else {
         panic!("the Emby page carries its own content")
     };
-    assert_eq!(
-        service.entry,
-        mbv_gui::bridge::frame::settings::services::GuiServiceEntry::Emby
-    );
     assert!(!setup.configured, "a fresh config saves no Emby setup");
+    assert!(setup.enabled, "a fresh config leaves Emby enabled");
 
     open_settings_at(
         &mut app,
@@ -260,13 +270,10 @@ fn the_connection_pages_carry_their_own_service_and_form() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let GuiSettingsContent::ServiceAudiobookshelf { service, .. } = &settings.content else {
+    let GuiSettingsContent::ServiceAudiobookshelf { setup } = &settings.content else {
         panic!("the Audiobookshelf page carries its own content")
     };
-    assert_eq!(
-        service.entry,
-        mbv_gui::bridge::frame::settings::services::GuiServiceEntry::Audiobookshelf
-    );
+    assert!(!setup.configured);
 }
 
 /// The Emby page after a failed setup carries the error and the busy flag

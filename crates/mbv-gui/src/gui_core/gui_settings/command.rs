@@ -125,6 +125,14 @@ pub enum GuiSettingsCommand {
     },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
+    /// Turn a Service on or off from the Sources overview (change
+    /// `per-source-settings-pages`, design D4; row 5.1's toggle). The core
+    /// persists the `[services]` flag and then starts or stops the Service's
+    /// worker.
+    SetServiceEnabled {
+        service: mbv_config::Service,
+        enabled: bool,
+    },
     /// Cancel the named setup form (row 5.2).
     CancelSetup { service: GuiSetupService },
     /// Run one Snapcast Service command (spec `gui-settings-screen`,
@@ -246,6 +254,9 @@ impl GuiCore {
             } => self.apply_gui_settings_audiobookshelf_setup_test(&server_url, api_key.expose()),
             GuiSettingsCommand::ServiceAction { action } => {
                 self.apply_gui_settings_service_action(action);
+            }
+            GuiSettingsCommand::SetServiceEnabled { service, enabled } => {
+                self.app.set_service_enabled(service, enabled);
             }
             GuiSettingsCommand::CancelSetup { service } => {
                 self.apply_gui_settings_cancel_setup(service);

@@ -18,7 +18,7 @@ use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::{
-    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSnapcast,
+    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast,
 };
 use crate::bridge::settings::GuiChoicesKind;
 
@@ -58,6 +58,7 @@ pub mod entry_id {
             GuiServiceEntry::Emby => "emby",
             GuiServiceEntry::Audiobookshelf => "audiobookshelf",
             GuiServiceEntry::Feeds => "feeds",
+            GuiServiceEntry::Snapcast => "snapcast",
         }
     }
 
@@ -131,6 +132,13 @@ pub mod entry_id {
             service_entry_name(entry),
             service_intent_name(intent)
         )
+    }
+
+    /// One Service row's Enable toggle on the Sources overview (change
+    /// `per-source-settings-pages`, design D6).
+    #[must_use]
+    pub fn service_toggle(entry: GuiServiceEntry) -> String {
+        format!("service:{}:enabled", service_entry_name(entry))
     }
 
     /// One of a setup card's four footer buttons.
@@ -244,6 +252,14 @@ pub enum SettingsEntry {
         id: String,
         intent: GuiServiceActionIntent,
         label: String,
+    },
+    /// One Service row's Enable toggle: activating it sends the Service's
+    /// `[services]` flag with the value the row does not show now (change
+    /// `per-source-settings-pages`, design D4, D6).
+    ServiceToggle {
+        id: String,
+        service: mbv_config::Service,
+        enabled: bool,
     },
     /// One of a setup card's four footer buttons: Enter sends exactly the
     /// command the button's press sends, and a button the card paints
@@ -378,30 +394,35 @@ pub fn settings_entries(
         ),
         GuiSettingsContent::Services { services } => {
             // The Sources overview paints one card per Service and no setup
-            // form, so a Service's only content entry is the action its head
-            // paints — Feeds' Manage feeds (change
-            // `per-source-settings-pages`, design D6).
-            services
-                .iter()
-                .filter(|service| SetupCard::of(service.entry).is_none())
-                .filter_map(|service| {
-                    service
-                        .actions
-                        .first()
-                        .map(|action| SettingsEntry::ServiceAction {
-                            id: entry_id::service_action(service.entry, action.intent),
-                            intent: action.intent,
-                            label: action.label.clone(),
-                        })
-                })
-                .collect()
+            // form (change `per-source-settings-pages`, design D6): each row's
+            // Enable toggle, after the one action a Service's head paints —
+            // Feeds' Manage feeds. The order is the paint's: a head's action
+            // comes before the row under it.
+            let mut entries = Vec::new();
+            for service in services {
+                if let Some(action) = service.overview_action() {
+                    entries.push(SettingsEntry::ServiceAction {
+                        id: entry_id::service_action(service.entry, action.intent),
+                        intent: action.intent,
+                        label: action.label.clone(),
+                    });
+                }
+                entries.push(SettingsEntry::ServiceToggle {
+                    id: entry_id::service_toggle(service.entry),
+                    service: service.entry.service(),
+                    enabled: service.enabled,
+                });
+            }
+            entries
         }
-        GuiSettingsContent::ServiceEmby { .. } => {
-            setup_card_entries(SetupCard::Emby, &EMBY_SETUP_FIELDS)
+        GuiSettingsContent::ServiceEmby { setup } => {
+            connection_page_entries(SetupCard::Emby, &EMBY_SETUP_FIELDS, setup)
         }
-        GuiSettingsContent::ServiceAudiobookshelf { .. } => {
-            setup_card_entries(SetupCard::Audiobookshelf, &AUDIOBOOKSHELF_SETUP_FIELDS)
-        }
+        GuiSettingsContent::ServiceAudiobookshelf { setup } => connection_page_entries(
+            SetupCard::Audiobookshelf,
+            &AUDIOBOOKSHELF_SETUP_FIELDS,
+            setup,
+        ),
         // The Snapcast card paints its Snapclient preference well while it
         // has a saved setup, then its setup well, then its footer.
         GuiSettingsContent::ServiceSnapcast { snapcast } => snapcast_card_entries(snapcast),
@@ -440,6 +461,24 @@ pub fn settings_entries(
 /// then its footer's four buttons.
 fn setup_card_entries(card: SetupCard, fields: &[&str]) -> Vec<SettingsEntry> {
     let mut entries = field_entries(card, card.form(), fields);
+    entries.extend(footer_entries(card));
+    entries
+}
+
+/// One connection page's entries (change `per-source-settings-pages`, design
+/// D6, D8): its form's fields while the Service is enabled, then its footer's
+/// four buttons. A disabled Service's page paints its values read-only, so it
+/// offers no field stop, and its footer buttons are stops that refuse — the
+/// same facts its paint greys them by.
+fn connection_page_entries(
+    card: SetupCard,
+    fields: &[&str],
+    setup: &GuiSettingsSetup,
+) -> Vec<SettingsEntry> {
+    let mut entries = Vec::new();
+    if setup.enabled {
+        entries.extend(field_entries(card, card.form(), fields));
+    }
     entries.extend(footer_entries(card));
     entries
 }

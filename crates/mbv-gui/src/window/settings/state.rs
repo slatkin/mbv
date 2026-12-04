@@ -92,6 +92,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
         | SettingsEntry::ServiceAction { id, .. }
+        | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
         | SettingsEntry::FeedAdd { id }
@@ -353,6 +354,15 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
+    /// Turn a Service on or off (`setServiceEnabled`, change
+    /// `per-source-settings-pages`, design D4): the overview row's Enable
+    /// toggle. The command carries the flag the user asked for, so the core
+    /// persists it and the Service's worker follows.
+    pub fn set_service_enabled(&self, service: mbv_config::Service, enabled: bool) {
+        self.link
+            .settings(GuiSettingsCommand::SetServiceEnabled { service, enabled });
+    }
+
     /// Select a playback target in the Sessions section (`state.ts`'s
     /// `selectSettingsTarget`): the chooser's own path, so the screen stays
     /// open (the spec's *Sessions* requirement).
@@ -433,6 +443,13 @@ impl SettingsState {
                 // text-field hold, because a hold is what a well's own field
                 // entry asks for.
                 self.run_service_action(*intent);
+            }
+            SettingsEntry::ServiceToggle {
+                service, enabled, ..
+            } => {
+                // The toggle shows the flag its row was painted with, so
+                // activating it asks for the other value.
+                self.set_service_enabled(*service, !*enabled);
             }
             SettingsEntry::ServiceFooter { card, action, .. } => {
                 // A button the card paints unavailable refuses its activation,

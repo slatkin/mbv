@@ -161,19 +161,15 @@ pub enum GuiSettingsContent {
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
     /// The Sources overview: one row per Service with its state and enabled
-    /// flag, and no setup form (design D5).
+    /// flag, and no setup form (design D5). The rows are the three
+    /// `SERVICE_ENTRIES` rows and then Snapcast, whose own projection supplies
+    /// its state and flag.
     Services { services: Vec<GuiSettingsService> },
-    /// The Emby page (design D5): the Service's overview row and its setup
-    /// form's facts. The form carries the server URL only — never a password.
-    ServiceEmby {
-        service: GuiSettingsService,
-        setup: GuiSettingsSetup,
-    },
+    /// The Emby page (design D5): the Service's connection form's facts. The
+    /// form carries the server URL only — never a password.
+    ServiceEmby { setup: GuiSettingsSetup },
     /// The Audiobookshelf page, as [`Self::ServiceEmby`] is for Emby.
-    ServiceAudiobookshelf {
-        service: GuiSettingsService,
-        setup: GuiSettingsSetup,
-    },
+    ServiceAudiobookshelf { setup: GuiSettingsSetup },
     /// The Feeds page (design D5): the feed subscriptions and whether an add
     /// is in flight.
     ServiceFeeds {
@@ -199,12 +195,13 @@ pub enum GuiSettingsContent {
 }
 
 impl GuiSettingsContent {
-    /// The Emby page's setup form's facts, or an empty stand-in for a section
-    /// that carries none: its committed values are empty and its form is not
-    /// busy.
+    /// The Emby page's connection form's facts, or an empty stand-in for a
+    /// section that carries none: it is not enabled, its committed values are
+    /// empty, and its form is not busy.
     #[must_use]
     pub fn emby_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
+            enabled: false,
             committed_server_url: String::new(),
             configured: false,
             busy: false,
@@ -217,11 +214,12 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Audiobookshelf page's setup form's facts, as [`Self::emby_setup`]
-    /// is for Emby.
+    /// The Audiobookshelf page's connection form's facts, as
+    /// [`Self::emby_setup`] is for Emby.
     #[must_use]
     pub fn audiobookshelf_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
+            enabled: false,
             committed_server_url: String::new(),
             configured: false,
             busy: false,
@@ -269,17 +267,13 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Service rows a Service page paints, and whether it paints their
-    /// setup forms: the Sources overview lists every Service and no form, and
-    /// the Emby and Audiobookshelf pages list their one Service with its
-    /// form. `None` for a section that is no Service page.
+    /// The Service rows the Sources overview paints: one row per Service, with
+    /// no setup form (change `per-source-settings-pages`, design D5). `None`
+    /// for a section that is not the overview.
     #[must_use]
-    pub fn service_page(&self) -> Option<(&[GuiSettingsService], bool)> {
+    pub fn service_rows(&self) -> Option<&[GuiSettingsService]> {
         match self {
-            Self::Services { services } => Some((services, false)),
-            Self::ServiceEmby { service, .. } | Self::ServiceAudiobookshelf { service, .. } => {
-                Some((std::slice::from_ref(service), true))
-            }
+            Self::Services { services } => Some(services),
             _ => None,
         }
     }
@@ -339,35 +333,36 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Sources overview's content (design D9): one row per Service.
+    /// The Sources overview's content (design D9): one row per Service, the
+    /// three `SERVICE_ENTRIES` rows and then Snapcast (change
+    /// `per-source-settings-pages`, design D5).
     fn services(core: &GuiCore) -> Self {
         let projection = core.gui_settings_services();
-        Self::Services {
-            services: projection
-                .services
-                .iter()
-                .map(GuiSettingsService::from)
-                .collect(),
-        }
+        let snapcast = core.gui_settings_snapcast();
+        let mut services: Vec<GuiSettingsService> = projection
+            .services
+            .iter()
+            .map(GuiSettingsService::from)
+            .collect();
+        services.push(GuiSettingsService::snapcast(&snapcast));
+        Self::Services { services }
     }
 
-    /// The Emby page's content (design D5): the Service's overview row and its
-    /// setup form's facts.
+    /// The Emby page's content (design D5): its connection form's facts, with
+    /// the Service's enabled flag the form's paint and refusal read.
     fn service_emby(core: &GuiCore) -> Self {
+        let row = core.gui_settings_service(ServiceEntry::Emby);
         Self::ServiceEmby {
-            service: GuiSettingsService::from(&core.gui_settings_service(ServiceEntry::Emby)),
-            setup: GuiSettingsSetup::from(&core.gui_settings_emby_setup()),
+            setup: GuiSettingsSetup::page(&core.gui_settings_emby_setup(), row.enabled),
         }
     }
 
     /// The Audiobookshelf page's content, as [`Self::service_emby`] is for
     /// Emby.
     fn service_audiobookshelf(core: &GuiCore) -> Self {
+        let row = core.gui_settings_service(ServiceEntry::Audiobookshelf);
         Self::ServiceAudiobookshelf {
-            service: GuiSettingsService::from(
-                &core.gui_settings_service(ServiceEntry::Audiobookshelf),
-            ),
-            setup: GuiSettingsSetup::from(&core.gui_settings_audiobookshelf_setup()),
+            setup: GuiSettingsSetup::page(&core.gui_settings_audiobookshelf_setup(), row.enabled),
         }
     }
 
