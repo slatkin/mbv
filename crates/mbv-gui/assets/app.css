@@ -427,9 +427,8 @@ button[data-control] {
 	--control-flex: 0 1 auto;
 }
 
-/* The icon button: a glyph alone in a square box. The header look is the list
-   headers' bordered control; the field look is the small clear control a text
-   field carries while it holds text. */
+/* The icon button: a glyph alone in a square box. The field look is the small
+   clear control a text field carries while it holds text. */
 [data-control="icon"] {
 	--control-width: 28px;
 	--control-height: 28px;
@@ -439,6 +438,15 @@ button[data-control] {
 	--control-border: 1px solid var(--canvas-border);
 	--control-ink: var(--canvas-muted);
 	--control-flex: none;
+}
+
+/* The list header's icon control (the Refresh, Expand all, and Collapse all
+   buttons): the same solid gold pill as the header's dropdown triggers, with no
+   border and the dark ink that reads on the gold. */
+[data-control="icon"][data-control-kind="header"] {
+	--control-fill: #dabc7f;
+	--control-border: 0;
+	--control-ink: #1e2326;
 }
 
 [data-control="icon"][data-control-kind="field"] {
