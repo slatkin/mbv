@@ -55,7 +55,8 @@ impl SetupFormDraft {
 /// `port` are `None` while no setup is saved; the Snapclient fields are the
 /// saved preferences, `None` when they default (the host, the streaming
 /// port 1704, the Snapclient's built-in mixer, its default output device,
-/// and its default latency).
+/// and its default latency). The player is always known: an unset record is
+/// the Pulse player, the default the launched command line names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastServiceRead {
     pub state: mbv_core::service_runtime::ServiceState,
@@ -64,6 +65,7 @@ pub struct SnapcastServiceRead {
     pub play_here: bool,
     pub snapclient_host: Option<String>,
     pub snapclient_port: Option<u16>,
+    pub snapclient_player: mbv_config::Player,
     pub snapclient_mixer: Option<mbv_config::Mixer>,
     pub snapclient_soundcard: Option<String>,
     pub snapclient_latency_ms: Option<u32>,
@@ -151,6 +153,9 @@ impl App {
                 .as_ref()
                 .and_then(|setup| setup.snapclient_host.clone()),
             snapclient_port: setup.as_ref().and_then(|setup| setup.snapclient_port),
+            snapclient_player: setup
+                .as_ref()
+                .map_or(mbv_config::Player::Pulse, |setup| setup.snapclient_player),
             snapclient_mixer: setup.as_ref().and_then(|setup| setup.snapclient_mixer),
             snapclient_soundcard: setup
                 .as_ref()
@@ -175,6 +180,9 @@ impl App {
                 Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
                 Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
                 None => {}
+            }
+            if let Some(player) = pending.snapclient_player {
+                read.snapclient_player = player;
             }
             match pending.snapclient_mixer {
                 Some(SnapclientMixerDraft::Clear) => read.snapclient_mixer = None,

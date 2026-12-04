@@ -36,6 +36,9 @@ pub(in crate::app) struct PendingSnapcastPreference {
     pub(in crate::app) snapclient_host: Option<SnapclientHostDraft>,
     /// The typed Snapclient port override, when the user touched the field.
     pub(in crate::app) snapclient_port: Option<SnapclientPortDraft>,
+    /// The typed Snapclient player, when the user touched the pick. The player
+    /// is always known, so the draft is the value itself.
+    pub(in crate::app) snapclient_player: Option<mbv_config::Player>,
     /// The typed Snapclient mixer, when the user touched the field.
     pub(in crate::app) snapclient_mixer: Option<SnapclientMixerDraft>,
     /// The typed Snapclient soundcard, when the user touched the field.
@@ -105,6 +108,9 @@ impl PendingSnapcastPreference {
             Some(SnapclientPortDraft::Clear) => setup.snapclient_port = None,
             Some(SnapclientPortDraft::Port(port)) => setup.snapclient_port = Some(port),
             None => {}
+        }
+        if let Some(player) = self.snapclient_player {
+            setup.snapclient_player = player;
         }
         match self.snapclient_mixer {
             Some(SnapclientMixerDraft::Clear) => setup.snapclient_mixer = None,
@@ -291,6 +297,15 @@ impl App {
         });
     }
 
+    /// The Snapclient player: the audio backend the local Snapclient drives.
+    /// The soundcard and the latency apply only under `Player::Alsa`; their
+    /// saved values stay in the record, so switching back re-applies them.
+    pub fn snapcast_set_snapclient_player(&mut self, player: mbv_config::Player) {
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_player = Some(player);
+        });
+    }
+
     /// The Snapclient mixer. `None` clears it, so the local Snapclient uses
     /// its built-in default mixer.
     pub fn snapcast_set_snapclient_mixer(&mut self, mixer: Option<mbv_config::Mixer>) {
@@ -357,7 +372,7 @@ impl App {
             Ok(candidate) => {
                 // A replacement keeps the local Snapclient preferences
                 // (play-here, the Snapclient endpoint overrides, and the
-                // Snapclient mixer, soundcard and latency): they are
+                // Snapclient player, mixer, soundcard and latency): they are
                 // per-machine settings, not facts of the server being
                 // replaced. The carry-over reads the committed on-disk
                 // record under the save lock, not the Client's cache and
@@ -373,6 +388,7 @@ impl App {
                         setup.play_here = existing.play_here;
                         setup.snapclient_host = existing.snapclient_host;
                         setup.snapclient_port = existing.snapclient_port;
+                        setup.snapclient_player = existing.snapclient_player;
                         setup.snapclient_mixer = existing.snapclient_mixer;
                         setup.snapclient_soundcard = existing.snapclient_soundcard;
                         setup.snapclient_latency_ms = existing.snapclient_latency_ms;

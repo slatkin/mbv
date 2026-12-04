@@ -127,6 +127,48 @@ fn the_service_read_projects_the_local_options() {
     );
 }
 
+/// Owns the player preference contract (change `snapclient-local-options`,
+/// spec `snapcast-snapclient`): the player is a definite choice, so a saved
+/// Pulse record paints as Pulse, a typed ALSA pick paints at once, and the
+/// settled save persists it while the saved soundcard and latency stay in the
+/// record — the Pulse player only stops applying them.
+#[test]
+fn the_player_preference_saves_and_keeps_the_alsa_options() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+    mbv_config::update_snapcast_setup(|committed| {
+        let mut next = committed.expect("a committed record");
+        next.snapclient_soundcard = Some("alsa_output.built_in".into());
+        next.snapclient_latency_ms = Some(100);
+        Some(next)
+    })
+    .unwrap();
+
+    assert_eq!(
+        app.snapcast_service_read().snapclient_player,
+        mbv_config::Player::Pulse,
+        "an unset record reads as the Pulse player"
+    );
+
+    app.snapcast_set_snapclient_player(mbv_config::Player::Alsa);
+    assert_eq!(
+        app.snapcast_service_read().snapclient_player,
+        mbv_config::Player::Alsa,
+        "the typed pick paints before the save lands"
+    );
+    settle_snapcast_preference(&mut app);
+
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.snapclient_player, mbv_config::Player::Alsa);
+    assert_eq!(
+        saved.snapclient_soundcard.as_deref(),
+        Some("alsa_output.built_in"),
+        "the ALSA options the user did not touch stay saved"
+    );
+    assert_eq!(saved.snapclient_latency_ms, Some(100));
+}
+
 /// Owns the read's clearing projection (change `snapclient-local-options`
 /// task 4.3): a typed clear paints all three options as absent at once,
 /// without waiting for the durable save.

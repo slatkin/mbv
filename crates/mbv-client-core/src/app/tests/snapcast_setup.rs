@@ -225,14 +225,15 @@ fn failed_setup_save_keeps_the_running_worker() {
 /// Owns the local-option carry-over contract (change `snapclient-local-options`,
 /// design D8, review finding F1): replacing the server rebuilds the record but
 /// keeps the per-machine snapclient options, so a new host/port never resets
-/// them. Without the carry-over a server replacement silently drops the three
-/// options the user set.
+/// them. Without the carry-over a server replacement silently drops the player
+/// and the three options the user set.
 #[test]
 fn a_replacement_save_preserves_the_local_snapclient_options() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
     mbv_config::update_snapcast_setup(|committed| {
         let mut next = committed.expect("a committed record");
+        next.snapclient_player = mbv_config::Player::Alsa;
         next.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
         next.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".into());
         next.snapclient_latency_ms = Some(200);
@@ -249,6 +250,7 @@ fn a_replacement_save_preserves_the_local_snapclient_options() {
 
     let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(persisted.host, "new.example");
+    assert_eq!(persisted.snapclient_player, mbv_config::Player::Alsa);
     assert_eq!(
         persisted.snapclient_mixer,
         Some(mbv_config::Mixer::Hardware)
