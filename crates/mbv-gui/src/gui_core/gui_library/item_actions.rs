@@ -407,10 +407,19 @@ pub(crate) fn library_item(
                 .flat_map(GuiSectionRequest::items)
                 .find(|item| item.id == item_id)
         };
+        // A feed-view (homevideos) row paints from the feed state's cached
+        // selections, which no other store holds.
+        let feed_video = || {
+            app.emby_library_feed_home_video(lib_idx)
+                .into_iter()
+                .flat_map(|state| state.items.values().flatten())
+                .find(|item| item.id == item_id)
+        };
         if let Some(item) = stored
             .or_else(emby_root)
             .or_else(browsed)
             .or_else(shows_new)
+            .or_else(feed_video)
         {
             return Some((lib_idx, item.clone()));
         }

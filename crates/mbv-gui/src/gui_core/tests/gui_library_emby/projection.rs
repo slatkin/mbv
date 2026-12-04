@@ -542,3 +542,37 @@ fn the_cast_carries_the_non_directors_and_their_photo_rules(
     let hero = projection.hero.expect("the Hero paints");
     assert_eq!(cast_facts(&hero.cast), expected, "{why}");
 }
+
+/// Every row an Emby list paints resolves through the right-click menu's row
+/// lookup, in the plain mode and the feed-group mode alike: a list whose rows
+/// the lookup misses has no right-click menu (the homevideos list had none
+/// because its feed-state store was not searched).
+#[rstest]
+#[case::plain_mode(plain_movies_app(vec![
+    movie_item("m-1", "One", 2001, 0),
+    movie_item("m-2", "Two", 2002, 0),
+]))]
+#[case::feed_group_mode(feed_state_app(vec![
+    movie_item("v-1", "Clip One", 2001, 0),
+    movie_item("v-2", "Clip Two", 2002, 0),
+]))]
+fn every_painted_emby_row_resolves_for_the_row_menu(#[case] mut app: App) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+
+    let ids: Vec<String> = gui_emby_projection(&mut app, 0)
+        .rows
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+
+    assert!(!ids.is_empty(), "the list paints rows");
+    let unresolved: Vec<&String> = crate::gui_core::test_support::stub_gui_state(|gui| {
+        ids.iter()
+            .filter(|id| crate::gui_core::gui_library::library_item(&app, gui, id).is_none())
+            .collect()
+    });
+    assert!(
+        unresolved.is_empty(),
+        "rows with no menu target: {unresolved:?}"
+    );
+}
