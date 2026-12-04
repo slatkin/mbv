@@ -21,6 +21,13 @@ fn save_emby_credential() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
 }
 
+/// Make the next settings save fail: the save path reads `config.toml` back
+/// before it writes, so a file it cannot parse fails the save after the
+/// in-memory flag was already written.
+fn break_the_config_save() {
+    std::fs::write(mbv_config::config_path(), "[services").unwrap();
+}
+
 /// Contract (spec `service-enablement`, "Disabled Remote Service at start"):
 /// the startup step starts no worker for a disabled Service and seeds its
 /// state Disabled, whatever the saved setup says.
@@ -94,6 +101,25 @@ fn a_disabled_feeds_manual_refresh_starts_no_fetch() {
     assert_eq!(app.feed_tab.pending_results, 0);
 }
 
+/// Contract (spec `service-enablement`, "A disabled Service is not started or
+/// connected": a disabled Service SHALL NOT load its content; PR 1095 review):
+/// the startup step creates no idle feed and spawns no fetch for it while Feeds
+/// is disabled, though an RSS URL is configured.
+#[test]
+fn a_disabled_feeds_starts_no_idle_feed() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().idle_feed_rss_url = "https://example.test/rss".into();
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Feeds, false);
+
+    app.start_client_services();
+
+    assert!(app.idle_feed.is_none());
+}
+
 /// Contract (spec `service-enablement`, "A flag is written"): turning a Service
 /// off writes the flag to the config file and stops its worker, keeping the
 /// saved setup the Service would start from again.
@@ -138,6 +164,44 @@ fn enabling_a_service_starts_its_worker_from_the_saved_setup() {
             .unwrap()
             .service_enabled(Service::Emby)
     );
+}
+
+/// Contract (spec `service-enablement`, "A flag is written"; PR 1095 review):
+/// the runtime state changes only after a save that succeeded, so a failed
+/// save leaves the previous flag in memory and the running worker in place.
+#[test]
+fn a_failed_save_keeps_the_previous_flag_and_leaves_the_runtime() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = emby_config();
+    save_emby_credential();
+    app.emby_runtime.state = ServiceState::Ready;
+    break_the_config_save();
+
+    app.set_service_enabled(Service::Emby, false);
+
+    assert!(app.config.lock().unwrap().service_enabled(Service::Emby));
+    assert_eq!(app.emby_runtime.state, ServiceState::Ready);
+}
+
+/// Contract (spec `service-enablement`, "A flag is written"; PR 1095 review):
+/// writing the value the flag already holds saves nothing and starts nothing.
+/// The broken save path proves it — a write would have restored the flag's
+/// negation and started the worker.
+#[test]
+fn setting_the_flag_it_already_holds_starts_nothing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = emby_config();
+    save_emby_credential();
+    app.emby_runtime.state = ServiceState::Disabled;
+    break_the_config_save();
+
+    app.set_service_enabled(Service::Emby, true);
+
+    assert!(app.config.lock().unwrap().service_enabled(Service::Emby));
+    assert_eq!(app.emby_runtime.state, ServiceState::Disabled);
+    assert!(app.setup.emby_startup_rx.is_none());
 }
 
 /// Contract (design D4, the toggle's stale-completion rule): a setup
@@ -199,7 +263,9 @@ fn disabling_snapcast_stops_the_worker_and_signals_its_revision() {
 /// Contract (design D4, the toggle's Snapcast half): enabling a Service whose
 /// worker already runs leaves that worker's generation and state alone. A
 /// generation bump would reject every event the running worker reports while
-/// no new worker starts, so the Service would stay stuck at Connecting.
+/// no new worker starts, so the Service would stay stuck at Connecting. The
+/// flag is off here because a toggle only reaches the worker start when it
+/// changes the flag.
 #[test]
 fn enabling_a_running_snapcast_worker_keeps_its_generation_and_state() {
     let _guard = TestStateDirGuard::new();
@@ -210,6 +276,10 @@ fn enabling_a_running_snapcast_worker_keeps_its_generation_and_state() {
         snapcast_setup: Some(saved),
         ..Default::default()
     };
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Snapcast, false);
     let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
     app.snapcast_runtime.sender = Some(sender);
     let tag = app.snapcast_runtime.record_worker_start();
@@ -221,5 +291,11 @@ fn enabling_a_running_snapcast_worker_keeps_its_generation_and_state() {
     assert!(
         app.snapcast_runtime.worker_events_current(tag),
         "the running worker's generation stands, so its events still apply"
+    );
+    assert!(
+        mbv_config::load_config()
+            .unwrap()
+            .service_enabled(Service::Snapcast),
+        "the flag the toggle wrote stands"
     );
 }

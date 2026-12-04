@@ -27,23 +27,34 @@ impl App {
     /// Turn `service` on or off (spec `service-enablement`, "A flag is
     /// written": the value SHALL be persisted before the runtime state
     /// changes). The durable write runs first, then the worker starts or
-    /// stops. A failed save reverts the in-memory flag and leaves the runtime
-    /// untouched, so memory never contradicts the disk.
+    /// stops. Writing the value the flag already holds saves and starts
+    /// nothing. A failed save restores the flag's previous value and leaves
+    /// the runtime untouched, so memory never contradicts the disk.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn set_service_enabled(&mut self, service: Service, enabled: bool) {
+        // A write of the value the flag already holds changes nothing: the
+        // runtime already matches the flag, so there is nothing to save, start,
+        // or stop (PR 1095 review).
+        let previous = self.service_enabled(service);
+        if previous == enabled {
+            return;
+        }
         let snapshot = {
             let mut config = self.config.lock().unwrap();
             config.set_service_enabled(service, enabled);
             config.clone()
         };
         if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            // Restore the value the flag held before the write, not its
+            // negation: a same-value call would otherwise flip the flag it
+            // never meant to change.
             self.config
                 .lock()
                 .unwrap()
-                .set_service_enabled(service, !enabled);
+                .set_service_enabled(service, previous);
             self.flash(
                 format!(
                     "Could not save the {} enabled flag: {error}",
@@ -122,7 +133,14 @@ impl App {
                 self.snapcast_runtime.begin_setup();
                 self.start_configured_snapcast_worker();
             }
-            Service::Feeds => self.start_feed_fetch(),
+            Service::Feeds => {
+                self.start_feed_fetch();
+                // The idle feed is Feeds content the startup step builds, so
+                // enabling the Service at runtime builds the one a startup with
+                // the flag on would have built. `init_idle_feed` keeps an idle
+                // feed it already holds, so this never discards loaded items.
+                self.init_idle_feed();
+            }
         }
     }
 
@@ -149,7 +167,12 @@ impl App {
                 self.snapcast_runtime.stop_worker();
                 self.snapcast_runtime.state = ServiceState::Disabled;
             }
-            Service::Feeds => self.stop_feed_fetches(),
+            Service::Feeds => {
+                self.stop_feed_fetches();
+                // A disabled Service loads no content, so its idle feed goes
+                // with the fetches. Enabling builds a fresh one.
+                self.idle_feed = None;
+            }
         }
     }
 

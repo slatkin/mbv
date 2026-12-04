@@ -28,9 +28,10 @@ impl App {
             client.lock().unwrap().register_capabilities();
         }
 
-        // Create the idle-feed channel pair and start its first fetch when an
-        // RSS URL is configured (row 6.1): the feed is Client-neutral data the
-        // drains read, so the shared step initializes it for both Clients.
+        // Create the idle-feed channel pair and start its first fetch when the
+        // Feeds Service is enabled and an RSS URL is configured (row 6.1): the
+        // feed is Client-neutral data the drains read, so the shared step
+        // initializes it for both Clients.
         self.init_idle_feed();
     }
 
@@ -88,22 +89,35 @@ impl App {
         }
     }
 
-    fn init_idle_feed(&mut self) {
-        // Initialize idle feed if configured
-        if self.config.lock().unwrap().idle_feed_rss_url.is_empty() {
-            // No RSS URL configured, skip idle feed
-        } else {
-            let (items_tx, items_rx) = std::sync::mpsc::channel();
-            self.idle_feed = Some(IdleFeed {
-                items: Vec::new(),
-                current_index: 0,
-                last_rotation: Instant::now(),
-                last_fetch: Instant::now(),
-                items_tx,
-                items_rx,
-            });
-            self.spawn_idle_feed_fetch();
+    /// Create the idle-feed channel pair and start its first fetch, when the
+    /// Feeds Service is enabled and an RSS URL is configured. It keeps an idle
+    /// feed it already holds, so the startup step and a runtime enable can both
+    /// call it without discarding loaded items.
+    ///
+    /// A disabled Feeds Service loads no content (spec `service-enablement`),
+    /// so it gets no idle feed: the toggle drops the one it had
+    /// (`stop_service_worker`) and calls this again when it is enabled.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub(in crate::app) fn init_idle_feed(&mut self) {
+        if self.idle_feed.is_some() || !self.service_enabled(Service::Feeds) {
+            return;
         }
+        if self.config.lock().unwrap().idle_feed_rss_url.is_empty() {
+            return;
+        }
+        let (items_tx, items_rx) = std::sync::mpsc::channel();
+        self.idle_feed = Some(IdleFeed {
+            items: Vec::new(),
+            current_index: 0,
+            last_rotation: Instant::now(),
+            last_fetch: Instant::now(),
+            items_tx,
+            items_rx,
+        });
+        self.spawn_idle_feed_fetch();
     }
 
     /// The `App` half of the launch Home load (design D11): fetch Home, and on
