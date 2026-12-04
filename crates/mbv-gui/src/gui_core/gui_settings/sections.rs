@@ -57,22 +57,24 @@ impl GuiCore {
                     state.set_choices(MultiSelectKind::MyLanguages, rows);
                 }
             }
-            // The Snapcast section's rows carry the play-here toggle the
-            // Tray daemon can flip in its own process: refresh the cached
-            // preference from the committed record, so the section's first
-            // paint and its `p` key answer the disk value instead of the
-            // startup cache. The load runs once per open or section switch,
-            // not per paint.
-            GuiSettingsSection::Snapcast => {
+            // The Snapcast page's rows carry the play-here toggle the Tray
+            // daemon can flip in its own process: refresh the cached
+            // preference from the committed record, so the page's first paint
+            // and its `p` key answer the disk value instead of the startup
+            // cache. The load runs once per open or section switch, not per
+            // paint.
+            GuiSettingsSection::ServiceSnapcast => {
                 self.app.snapcast_refresh_play_here();
             }
             GuiSettingsSection::Services
+            | GuiSettingsSection::ServiceEmby
+            | GuiSettingsSection::ServiceAudiobookshelf
+            | GuiSettingsSection::ServiceFeeds
             | GuiSettingsSection::Display
             | GuiSettingsSection::Panel
             | GuiSettingsSection::Session
             | GuiSettingsSection::Queue
             | GuiSettingsSection::Mpv
-            | GuiSettingsSection::Feeds
             | GuiSettingsSection::Actions
             | GuiSettingsSection::Keys
             | GuiSettingsSection::Sessions => {}

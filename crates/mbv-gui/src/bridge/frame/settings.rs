@@ -31,8 +31,8 @@ pub struct GuiSettingsFrame {
     /// The section the window shows.
     pub section: GuiSettingsSection,
     /// The sections the sidebar lists, in order (design D3): a section whose
-    /// every row the GUI hides is absent, and the Snapcast section always
-    /// listed, disabled while Snapcast has no saved setup.
+    /// every row the GUI hides is absent, and the four Service pages follow
+    /// the Sources overview they nest under.
     pub sections: Vec<GuiSettingsSectionSlot>,
     /// The shown section's content.
     pub content: GuiSettingsContent,
@@ -52,7 +52,8 @@ impl GuiSettingsFrame {
                 .into_iter()
                 .map(|section| GuiSettingsSectionSlot {
                     section: section.into(),
-                    enabled: section.enabled(core),
+                    enabled: section.enabled(),
+                    parent: section.parent_section().map(GuiSettingsSection::from),
                 })
                 .collect(),
             content: GuiSettingsContent::for_section(core, playback, state.section),
@@ -60,24 +61,30 @@ impl GuiSettingsFrame {
     }
 }
 
-/// One Settings section slot the sidebar paints (design D3): the section, and
-/// whether its content exists yet — a section the app has not set up paints
-/// greyed and takes no selection.
+/// One Settings section slot the sidebar paints (design D3): the section,
+/// whether it is selectable, and the section it nests under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiSettingsSectionSlot {
     /// The section.
     pub section: GuiSettingsSection,
-    /// Whether the section's content exists: `false` for the Snapcast
-    /// section while Snapcast has no saved setup.
+    /// Whether the section is selectable: every section is (design D8), so a
+    /// row paints greyed only if a future section says otherwise.
     pub enabled: bool,
+    /// The section this row nests under in the sidebar, `None` for a
+    /// top-level row: the four Service pages paint indented under the Sources
+    /// overview (design D3).
+    pub parent: Option<GuiSettingsSection>,
 }
 
-/// One Settings section (design D3), in sidebar order. The wire names are the
-/// section names the window content sends back in `selectSection`.
+/// One Settings section (design D1, D3), in sidebar order. The wire names are
+/// the section names the window content sends back in `selectSection`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     Services,
-    Snapcast,
+    ServiceEmby,
+    ServiceAudiobookshelf,
+    ServiceFeeds,
+    ServiceSnapcast,
     Playback,
     Display,
     Panel,
@@ -85,7 +92,6 @@ pub enum GuiSettingsSection {
     Library,
     Queue,
     Mpv,
-    Feeds,
     Actions,
     Keys,
     Sessions,
@@ -95,7 +101,10 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
     fn from(section: CoreSettingsSection) -> Self {
         match section {
             CoreSettingsSection::Services => Self::Services,
-            CoreSettingsSection::Snapcast => Self::Snapcast,
+            CoreSettingsSection::ServiceEmby => Self::ServiceEmby,
+            CoreSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
+            CoreSettingsSection::ServiceFeeds => Self::ServiceFeeds,
+            CoreSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             CoreSettingsSection::Playback => Self::Playback,
             CoreSettingsSection::Display => Self::Display,
             CoreSettingsSection::Panel => Self::Panel,
@@ -103,7 +112,6 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::Library => Self::Library,
             CoreSettingsSection::Queue => Self::Queue,
             CoreSettingsSection::Mpv => Self::Mpv,
-            CoreSettingsSection::Feeds => Self::Feeds,
             CoreSettingsSection::Actions => Self::Actions,
             CoreSettingsSection::Keys => Self::Keys,
             CoreSettingsSection::Sessions => Self::Sessions,
@@ -115,7 +123,10 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
     fn from(section: GuiSettingsSection) -> Self {
         match section {
             GuiSettingsSection::Services => Self::Services,
-            GuiSettingsSection::Snapcast => Self::Snapcast,
+            GuiSettingsSection::ServiceEmby => Self::ServiceEmby,
+            GuiSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
+            GuiSettingsSection::ServiceFeeds => Self::ServiceFeeds,
+            GuiSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             GuiSettingsSection::Playback => Self::Playback,
             GuiSettingsSection::Display => Self::Display,
             GuiSettingsSection::Panel => Self::Panel,
@@ -123,7 +134,6 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::Library => Self::Library,
             GuiSettingsSection::Queue => Self::Queue,
             GuiSettingsSection::Mpv => Self::Mpv,
-            GuiSettingsSection::Feeds => Self::Feeds,
             GuiSettingsSection::Actions => Self::Actions,
             GuiSettingsSection::Keys => Self::Keys,
             GuiSettingsSection::Sessions => Self::Sessions,
@@ -254,23 +264,28 @@ impl GuiSettingsContent {
     }
 
     /// The content the section shows (design D9). The F2 pages carry their
-    /// rows; the five sections with their own data carry theirs, and Sessions
-    /// reads the tick's one playback projection.
+    /// rows; the sections with their own data carry theirs, and Sessions
+    /// reads the tick's one playback projection. The Emby and Audiobookshelf
+    /// pages carry the Services content until their own page projection lands
+    /// (design D5), and the Feeds and Snapcast pages carry the payloads the
+    /// top-level sections used to.
     fn for_section(
         core: &GuiCore,
         playback: &QueuePlaybackProjection,
         section: CoreSettingsSection,
     ) -> Self {
         match section {
-            CoreSettingsSection::Services => Self::services(core),
+            CoreSettingsSection::Services
+            | CoreSettingsSection::ServiceEmby
+            | CoreSettingsSection::ServiceAudiobookshelf => Self::services(core),
+            CoreSettingsSection::ServiceFeeds => Self::feeds(core),
+            CoreSettingsSection::ServiceSnapcast => Self::Snapcast,
             CoreSettingsSection::Library => Self::library(core),
-            CoreSettingsSection::Feeds => Self::feeds(core),
             CoreSettingsSection::Keys => Self::keys(core),
             CoreSettingsSection::Sessions => Self::Sessions {
                 targets: sessions::targets(&playback.target_choices),
                 refreshing: core.gui_playback_target_refresh_busy(),
             },
-            CoreSettingsSection::Snapcast => Self::Snapcast,
             CoreSettingsSection::Playback
             | CoreSettingsSection::Display
             | CoreSettingsSection::Panel

@@ -92,7 +92,8 @@ impl Fixture {
 }
 
 /// A settings frame over the Services section, with three sections listed.
-/// The enabled slots the frame's sidebar lists.
+/// The enabled slots the frame's sidebar lists, each with the section it
+/// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
         .iter()
@@ -100,6 +101,9 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .map(|section| GuiSettingsSectionSlot {
             section,
             enabled: true,
+            parent: crate::gui_core::GuiSettingsSection::from(section)
+                .parent_section()
+                .map(GuiSettingsSection::from),
         })
         .collect()
 }
@@ -110,7 +114,7 @@ fn frame() -> GuiSettingsFrame {
         section: GuiSettingsSection::Services,
         sections: slots(&[
             GuiSettingsSection::Services,
-            GuiSettingsSection::Feeds,
+            GuiSettingsSection::ServiceFeeds,
             GuiSettingsSection::Keys,
         ]),
         content: GuiSettingsContent::Rows { rows: Vec::new() },
@@ -152,7 +156,7 @@ fn built() -> Fixture {
 /// rides the handler the entry's `onclick` calls.
 #[rstest]
 #[case(GuiSettingsSection::Services, 0)]
-#[case(GuiSettingsSection::Feeds, 1)]
+#[case(GuiSettingsSection::ServiceFeeds, 1)]
 #[case(GuiSettingsSection::Keys, 2)]
 fn a_press_on_a_section_entry_selects_it(
     #[case] section: GuiSettingsSection,

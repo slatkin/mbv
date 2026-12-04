@@ -136,6 +136,7 @@ fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
         sections: vec![GuiSettingsSectionSlot {
             section: GuiSettingsSection::Services,
             enabled: true,
+            parent: None,
         }],
         content: GuiSettingsContent::Services {
             services: Vec::<GuiSettingsService>::new(),

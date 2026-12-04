@@ -231,7 +231,12 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
     let GlyphPaint { size, stroke } = paint;
     match section {
         GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
-        GuiSettingsSection::Snapcast => rsx! { SnapcastGlyph { size } },
+        GuiSettingsSection::ServiceEmby => rsx! { Server { size, stroke_width: stroke, class } },
+        GuiSettingsSection::ServiceAudiobookshelf => {
+            rsx! { Server { size, stroke_width: stroke, class } }
+        }
+        GuiSettingsSection::ServiceFeeds => rsx! { Rss { size, stroke_width: stroke, class } },
+        GuiSettingsSection::ServiceSnapcast => rsx! { SnapcastGlyph { size } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
         GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
         GuiSettingsSection::Panel => rsx! { Pin { size, stroke_width: stroke, class } },
@@ -239,7 +244,6 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::Library => rsx! { Library { size, stroke_width: stroke, class } },
         GuiSettingsSection::Queue => rsx! { ListOrdered { size, stroke_width: stroke, class } },
         GuiSettingsSection::Mpv => rsx! { SquarePlay { size, stroke_width: stroke, class } },
-        GuiSettingsSection::Feeds => rsx! { Rss { size, stroke_width: stroke, class } },
         GuiSettingsSection::Actions => rsx! { Zap { size, stroke_width: stroke, class } },
         GuiSettingsSection::Keys => rsx! { Keyboard { size, stroke_width: stroke, class } },
         GuiSettingsSection::Sessions => rsx! { Cast { size, stroke_width: stroke, class } },

@@ -143,3 +143,37 @@ fn the_sidebar_lists_panel_immediately_after_display() {
         Some(&GuiSettingsSection::Panel)
     );
 }
+
+/// The sidebar groups the four Service pages under the Sources overview (the
+/// spec's *The sidebar groups the Service pages under Sources*): Sources comes
+/// first, its four pages follow it in order, and no Service page is listed
+/// apart from that group.
+#[test]
+fn the_sidebar_lists_the_four_service_pages_under_sources() {
+    let sections = GuiSettingsSection::shown_sections();
+
+    assert_eq!(
+        &sections[..5],
+        &[
+            GuiSettingsSection::Services,
+            GuiSettingsSection::ServiceEmby,
+            GuiSettingsSection::ServiceAudiobookshelf,
+            GuiSettingsSection::ServiceFeeds,
+            GuiSettingsSection::ServiceSnapcast,
+        ]
+    );
+    assert!(
+        sections[1..5]
+            .iter()
+            .all(|page| page.parent_section() == Some(GuiSettingsSection::Services)),
+        "each Service page nests under Sources"
+    );
+    assert_eq!(
+        sections
+            .iter()
+            .filter(|section| section.parent_section().is_some())
+            .count(),
+        4,
+        "the four Service pages are listed once, under Sources"
+    );
+}

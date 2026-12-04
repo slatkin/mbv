@@ -71,14 +71,15 @@ fn key_down(name: NamedKey) -> UiEvent {
     })
 }
 
-/// The Settings frame the section card paints under: the Snapcast section
-/// shown, its one sidebar slot, and the Snapcast content.
+/// The Settings frame the section card paints under: the Snapcast page shown,
+/// its one sidebar slot, and the Snapcast content.
 fn settings_frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
-        section: GuiSettingsSection::Snapcast,
+        section: GuiSettingsSection::ServiceSnapcast,
         sections: vec![GuiSettingsSectionSlot {
-            section: GuiSettingsSection::Snapcast,
+            section: GuiSettingsSection::ServiceSnapcast,
             enabled: true,
+            parent: Some(GuiSettingsSection::Services),
         }],
         content: GuiSettingsContent::Snapcast,
     }

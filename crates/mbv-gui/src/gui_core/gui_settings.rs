@@ -40,17 +40,26 @@ use mbv_ui_model::settings::{
 
 use crate::gui_core::GuiCore;
 
-/// The one Settings screen's sections (design D3): the closed list in the
-/// spec's sidebar order. `Sessions` is the GUI's own sidebar
-/// section; the rest map one-to-one onto the F2 sections of
-/// `SETTING_SECTIONS` by name, with the TUI's `Panel` page absent.
+/// The one Settings screen's sections (design D1, D3): the Sources overview,
+/// the four Service pages nested under it, and the closed list in the spec's
+/// sidebar order. `Sessions` is the GUI's own sidebar section; the rest map
+/// one-to-one onto the F2 sections of `SETTING_SECTIONS` by name, with the
+/// TUI's `Panel` page absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
+    /// The Sources overview (design D1): one row per Service with its state
+    /// and Enable toggle, and no connection form.
     Services,
-    /// The Snapcast Service's section: the screen the top bar's route used to
-    /// take, shown as the rows it paints. The GUI's own sidebar section, like
-    /// `Sessions` (design D3).
-    Snapcast,
+    /// The Emby Service's own page, nested under the Sources overview.
+    ServiceEmby,
+    /// The Audiobookshelf Service's own page, as `ServiceEmby` is for Emby.
+    ServiceAudiobookshelf,
+    /// The Feeds Service's own page: the subscription management the Feeds
+    /// section used to paint top-level.
+    ServiceFeeds,
+    /// The Snapcast Service's own page: the snapcast section the top bar's
+    /// route used to take, nested under the Sources overview.
+    ServiceSnapcast,
     Playback,
     Display,
     Panel,
@@ -58,17 +67,17 @@ pub enum GuiSettingsSection {
     Library,
     Queue,
     Mpv,
-    Feeds,
     Actions,
     Keys,
     Sessions,
 }
 
 impl GuiSettingsSection {
-    /// The closed sidebar order (the spec's sidebar-list requirement).
-    pub const ALL: [GuiSettingsSection; 13] = [
+    /// The closed sidebar order (the spec's sidebar-list requirement), with
+    /// the four Service pages absent: they nest under the Sources overview
+    /// (design D3) and [`Self::shown_sections`] places them there.
+    pub const ALL: [GuiSettingsSection; 11] = [
         Self::Services,
-        Self::Snapcast,
         Self::Playback,
         Self::Display,
         Self::Panel,
@@ -76,17 +85,27 @@ impl GuiSettingsSection {
         Self::Library,
         Self::Queue,
         Self::Mpv,
-        Self::Feeds,
         Self::Actions,
         Self::Keys,
         Self::Sessions,
+    ];
+
+    /// The four Service pages in sidebar order (design D3, the spec's *The
+    /// sidebar groups the Service pages under Sources*): the children the
+    /// Sources overview row groups.
+    pub const SERVICE_PAGES: [GuiSettingsSection; 4] = [
+        Self::ServiceEmby,
+        Self::ServiceAudiobookshelf,
+        Self::ServiceFeeds,
+        Self::ServiceSnapcast,
     ];
 
     /// The `SETTING_SECTIONS` entry the section draws its F2 rows from.
     /// `Sessions` carries no F2 rows: its content is the playback-target
     /// chooser (design D3). `Panel` carries none either: its `SETTING_SECTIONS`
     /// entry is the TUI navigation key, so its rows come from
-    /// `PANEL_SETTING_KEYS` in `shown_rows`.
+    /// `PANEL_SETTING_KEYS` in `shown_rows`. The four Service pages carry none
+    /// either: each one's content is its Service's own, never a row list.
     fn setting_section(self) -> Option<&'static str> {
         match self {
             Self::Services => Some("Services"),
@@ -96,10 +115,14 @@ impl GuiSettingsSection {
             Self::Library => Some("Library"),
             Self::Queue => Some("Queue"),
             Self::Mpv => Some("Mpv"),
-            Self::Feeds => Some("Feeds"),
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
-            Self::Panel | Self::Sessions | Self::Snapcast => None,
+            Self::Panel
+            | Self::Sessions
+            | Self::ServiceEmby
+            | Self::ServiceAudiobookshelf
+            | Self::ServiceFeeds
+            | Self::ServiceSnapcast => None,
         }
     }
 
@@ -130,29 +153,47 @@ impl GuiSettingsSection {
             .unwrap_or_default()
     }
 
-    /// The sections the sidebar lists (design D3): the closed order, without
-    /// a section whose every F2 row the GUI hides. `Snapcast` stays listed
-    /// even while it is disabled — the sidebar paints it greyed, not absent
-    /// (the user decision 2026-12-02).
+    /// The sections the sidebar lists (design D3): the closed top-level order,
+    /// without a section whose every F2 row the GUI hides, and with the four
+    /// Service pages placed directly after the Sources overview they nest
+    /// under.
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
-        Self::ALL
-            .into_iter()
-            .filter(|section| {
-                matches!(section, Self::Sessions | Self::Snapcast)
-                    || !section.shown_rows().is_empty()
-            })
-            .collect()
+        let mut shown = Vec::new();
+        for section in Self::ALL {
+            if !matches!(section, Self::Sessions) && section.shown_rows().is_empty() {
+                continue;
+            }
+            shown.push(section);
+            if section == Self::Services {
+                shown.extend(Self::SERVICE_PAGES);
+            }
+        }
+        shown
     }
 
-    /// Whether the section's content exists yet (design D3): the Snapcast
-    /// section has none while Snapcast has no saved setup, and the sidebar
-    /// paints it greyed; every other section always has one.
+    /// The section this one nests under in the sidebar (design D3), or `None`
+    /// for a top-level section: the four Service pages sit under the Sources
+    /// overview. [`Self::SERVICE_PAGES`] is the one list of them.
     #[must_use]
-    pub fn enabled(self, core: &GuiCore) -> bool {
+    pub fn parent_section(self) -> Option<Self> {
+        Self::SERVICE_PAGES
+            .contains(&self)
+            .then_some(Self::Services)
+    }
+
+    /// Whether the section is selectable (design D8): every section is. The
+    /// Snapcast page no longer waits for a saved setup — its connection fields
+    /// paint inactive instead — so no section greys itself in the sidebar. The
+    /// match is exhaustive so a new section states its answer.
+    #[must_use]
+    pub fn enabled(self) -> bool {
         match self {
-            Self::Snapcast => core.app.snapcast_service_read().host.is_some(),
             Self::Services
+            | Self::ServiceEmby
+            | Self::ServiceAudiobookshelf
+            | Self::ServiceFeeds
+            | Self::ServiceSnapcast
             | Self::Playback
             | Self::Display
             | Self::Panel
@@ -160,7 +201,6 @@ impl GuiSettingsSection {
             | Self::Library
             | Self::Queue
             | Self::Mpv
-            | Self::Feeds
             | Self::Actions
             | Self::Keys
             | Self::Sessions => true,
@@ -262,13 +302,19 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
-    /// Mount the three setup forms the Services section's always-visible
-    /// fields read (the Sources pane's visible fields): the form facts load
-    /// from the committed setup when the section is shown, so the fields show
-    /// the saved values and a Service's draft starts from them. Every other
+    /// Mount the three setup forms the Sources overview's and the two setup
+    /// pages' fields read: the form facts load from the committed setup when
+    /// the section is shown, so the fields show the saved values and a
+    /// Service's draft starts from them. The Emby and Audiobookshelf pages
+    /// share the Services content, so they mount the forms too. Every other
     /// section leaves the forms alone.
     fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
-        if section == GuiSettingsSection::Services {
+        if matches!(
+            section,
+            GuiSettingsSection::Services
+                | GuiSettingsSection::ServiceEmby
+                | GuiSettingsSection::ServiceAudiobookshelf
+        ) {
             self.app.ensure_services_setup_forms();
         }
     }

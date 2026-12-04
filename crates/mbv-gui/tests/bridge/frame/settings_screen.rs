@@ -4,6 +4,7 @@
 //! `frame.rs` to keep that file under the line limit.
 
 use mbv_gui::bridge::frame::settings::GuiSettingsContent;
+use mbv_gui::bridge::frame::settings::GuiSettingsSection as Wire;
 use mbv_gui::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use mbv_ui_model::settings::SettingKey;
 
@@ -112,6 +113,93 @@ fn an_open_f2_section_carries_its_rows_with_values() {
     );
     assert_eq!(owner.kind, GuiSettingRowKind::Info);
     assert_eq!(owner.value, app.version_row_value(SettingKey::OwnerVersion));
+}
+
+/// The sidebar projection groups the Service pages under Sources (the spec's
+/// *The sidebar groups the Service pages under Sources*): the Sources slot
+/// carries no parent, the four Service pages follow it, each names Sources as
+/// its parent, and no Service page is listed outside that group.
+#[test]
+fn the_sidebar_projects_the_service_pages_under_sources() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let grouped: Vec<(Wire, Option<Wire>)> = settings
+        .sections
+        .iter()
+        .map(|slot| (slot.section, slot.parent))
+        .collect();
+
+    assert_eq!(
+        &grouped[..5],
+        &[
+            (Wire::Services, None),
+            (Wire::ServiceEmby, Some(Wire::Services)),
+            (Wire::ServiceAudiobookshelf, Some(Wire::Services)),
+            (Wire::ServiceFeeds, Some(Wire::Services)),
+            (Wire::ServiceSnapcast, Some(Wire::Services)),
+        ]
+    );
+    assert_eq!(
+        grouped
+            .iter()
+            .filter(|(_, parent)| parent.is_some())
+            .count(),
+        4,
+        "the four Service pages are listed once, under Sources"
+    );
+}
+
+/// The Feeds page carries the feed subscriptions the top-level Feeds section
+/// painted (design D1): the section switch reaches the same content.
+#[test]
+fn the_feeds_page_carries_the_feed_subscriptions() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds,
+    );
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+
+    assert_eq!(settings.section, Wire::ServiceFeeds);
+    assert!(matches!(settings.content, GuiSettingsContent::Feeds { .. }));
+}
+
+/// The Snapcast page carries the Snapcast rows the top-level Snapcast section
+/// painted (design D1, D8): the section switch reaches the same content, and
+/// the page is selectable whatever the saved setup says.
+#[test]
+fn the_snapcast_page_carries_the_snapcast_content() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
+    );
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+
+    assert_eq!(settings.section, Wire::ServiceSnapcast);
+    assert!(matches!(settings.content, GuiSettingsContent::Snapcast));
+    assert_eq!(
+        settings
+            .sections
+            .iter()
+            .find(|slot| slot.section == Wire::ServiceSnapcast)
+            .map(|slot| slot.enabled),
+        Some(true),
+        "the Snapcast page is selectable without a saved setup"
+    );
 }
 
 /// A Services frame after a failed Emby setup carries the error and the busy

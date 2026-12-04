@@ -165,11 +165,11 @@ fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
     );
 }
 
-/// A `serviceAction` of `ManageFeeds` shows the Feeds section and raises no
+/// A `serviceAction` of `ManageFeeds` shows the Feeds page and raises no
 /// TUI overlay request (design D5's exception): routing it would raise
 /// `OpenFeedsManage`, which the GUI presents nothing for.
 #[test]
-fn a_service_action_of_manage_feeds_shows_the_feeds_section() {
+fn a_service_action_of_manage_feeds_shows_the_feeds_page() {
     use mbv_ui_model::settings::ServiceActionIntent;
 
     let _guard = mbv_config::TestStateDirGuard::new();
@@ -185,8 +185,8 @@ fn a_service_action_of_manage_feeds_shows_the_feeds_section() {
 
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Feeds),
-        "the screen shows the Feeds section"
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds),
+        "the screen shows the Feeds page"
     );
     assert!(
         test.core.app_mut().pending_overlay_is_none_for_test(),
@@ -232,7 +232,10 @@ fn a_feed_edit_for_an_unknown_url_changes_nothing() {
     let mut app = stub_app_with_queue(2);
     app.seed_gui_feed_subscriptions_for_test(&[("A", "https://a")]);
     let mut test = test_core_with(app);
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Feeds);
+    open_settings_at(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds,
+    );
 
     send_settings(
         &mut test,
@@ -258,7 +261,10 @@ fn an_injected_feed_add_result_appends_the_subscription() {
     let mut app = stub_app_with_queue(2);
     app.inject_gui_feed_add_result_for_test("Added", "https://added", mbv_queue::FeedKind::Video);
     let mut test = test_core_with(app);
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Feeds);
+    open_settings_at(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds,
+    );
 
     test.tx.send(CoreInput::Wake).unwrap();
     assert!(test.core.step());
