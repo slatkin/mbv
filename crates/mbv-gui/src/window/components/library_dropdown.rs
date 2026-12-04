@@ -1,5 +1,5 @@
 //! The Library dropdown's shared presentation (gui-collection-dropdown design
-//! D6, D8): the accent-outlined trigger in CONTROL BASE's trigger pill and the
+//! D6, D8): the gold-filled trigger in CONTROL BASE's trigger pill and the
 //! MENU popover under it. The collection dropdown, the view dropdown, the Mini
 //! arrangement's destination dropdown, and the Shows Hero's season dropdown
 //! supply the label, the entries, the hooks, and the callbacks; this component

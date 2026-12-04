@@ -807,18 +807,19 @@ button[data-control] {
 	--control-border: 1px solid var(--ef-grey0);
 }
 
-/* The Library list header's dropdown trigger: the active choice's label in the
-   accent outline with a trailing chevron. The label clips where the box ends, so
-   the trigger never moves its own edge. */
+/* The Library list header's dropdown trigger: the active choice's label on a
+   solid gold pill with a trailing chevron. The pill has no border: Blitz paints
+   a bordered pill poorly on HiDPI. The label clips where the box ends, so the
+   trigger never moves its own edge. */
 [data-control="pill"][data-control-kind="trigger"] {
 	--control-height: 28px;
 	--control-padding: 0 12px;
 	--control-gap: 6px;
 	--control-radius: 6px;
-	--control-fill: none;
-	--control-border: 1px solid var(--canvas-accent);
-	--control-ink: var(--canvas-heading);
-	--control-glyph-ink: var(--canvas-accent);
+	--control-fill: #dabc7f;
+	--control-border: 0;
+	--control-ink: #1e2326;
+	--control-glyph-ink: #1e2326;
 	--control-font-size: 14px;
 	--control-flex: none;
 	max-width: 18rem;
