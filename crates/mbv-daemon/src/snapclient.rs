@@ -88,17 +88,38 @@ pub(crate) fn start_for_role(
 }
 
 /// The play-here setting a saved Snapcast setup implies: play-here off with
-/// no endpoint when the `[snapcast]` table is absent.
+/// no endpoint and no launch options when the `[snapcast]` table is absent.
+/// The saved local options ride on the setting (change
+/// `snapclient-local-options`, design D3), so the supervisor's whole-setting
+/// comparison restarts the child when only an option changes.
 pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSetting {
     match setup {
         Some(setup) => PlayHereSetting {
             on: setup.play_here,
             address: setup.snapclient_address(),
+            mixer: setup.snapclient_mixer.map(mixer),
+            soundcard: setup.snapclient_soundcard.clone(),
+            latency_ms: setup.snapclient_latency_ms,
         },
         None => PlayHereSetting {
             on: false,
             address: String::new(),
+            mixer: None,
+            soundcard: None,
+            latency_ms: None,
         },
+    }
+}
+
+/// The supervisor-layer `Mixer` a saved `snapclient_mixer` value names. The
+/// two layers each own a closed set, so the conversion is explicit rather
+/// than a cross-crate dependency.
+fn mixer(mixer: mbv_config::Mixer) -> mbv_snapcast::Mixer {
+    match mixer {
+        mbv_config::Mixer::Software => mbv_snapcast::Mixer::Software,
+        mbv_config::Mixer::Hardware => mbv_snapcast::Mixer::Hardware,
+        mbv_config::Mixer::Script => mbv_snapcast::Mixer::Script,
+        mbv_config::Mixer::None => mbv_snapcast::Mixer::None,
     }
 }
 

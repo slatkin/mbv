@@ -76,6 +76,17 @@ fn save_setup(host: &str, play_here: bool) -> mbv_config::SnapcastSetup {
     mbv_config::save_snapcast_setup(&setup).expect("the setup saves")
 }
 
+/// Persists one Snapcast setup carrying every local launch option in the
+/// scratch config and returns the committed record.
+fn save_setup_with_local_options() -> mbv_config::SnapcastSetup {
+    let mut setup = mbv_config::SnapcastSetup::new("snap.example");
+    setup.play_here = true;
+    setup.snapclient_mixer = Some(mbv_config::Mixer::Software);
+    setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
+    setup.snapclient_latency_ms = Some(200);
+    mbv_config::save_snapcast_setup(&setup).expect("the setup saves")
+}
+
 /// Contract: design D12 — a command whose revision is not the committed
 /// setup's revision is a stale reread: rejected `RevisionMismatch`, and the
 /// supervisor is never touched.
@@ -120,6 +131,9 @@ fn an_absent_snapcast_table_stops_the_snapclient_and_applies() {
         vec![mbv_snapcast::PlayHereSetting {
             on: false,
             address: String::new(),
+            mixer: None,
+            soundcard: None,
+            latency_ms: None,
         }],
         "the absent table applies play-here off"
     );
@@ -148,8 +162,36 @@ fn a_current_revision_applies_the_committed_setting() {
         vec![mbv_snapcast::PlayHereSetting {
             on: true,
             address: "snap.example:1704".to_string(),
+            mixer: None,
+            soundcard: None,
+            latency_ms: None,
         }],
         "the committed play-here setting reaches the supervisor"
+    );
+}
+
+/// Contract: change `snapclient-local-options` (design D3) — a saved setup
+/// carrying all three local options rides them on the play-here setting the
+/// reread applies through the supervisor.
+#[test]
+fn the_saved_local_options_ride_on_the_applied_setting() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let persisted = save_setup_with_local_options();
+    let snapclient = fake_snapclient(false);
+    let (reply_tx, _reply_rx) = mpsc::channel();
+
+    apply_snapclient_setup(persisted.revision, &snapclient, &reply_tx);
+
+    assert_eq!(
+        *snapclient.settings.lock().unwrap(),
+        vec![mbv_snapcast::PlayHereSetting {
+            on: true,
+            address: "snap.example:1704".to_string(),
+            mixer: Some(mbv_snapcast::Mixer::Software),
+            soundcard: Some("alsa_output.pci-0000_00_1f.3".to_string()),
+            latency_ms: Some(200),
+        }],
+        "the saved local options reach the supervisor"
     );
 }
 
