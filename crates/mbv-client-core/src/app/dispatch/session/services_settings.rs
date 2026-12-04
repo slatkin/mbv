@@ -578,7 +578,16 @@ impl App {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),
             ServiceEntry::Audiobookshelf => service_state_label(self.audiobookshelf_runtime.state),
-            ServiceEntry::Feeds => "Always present",
+            // Feeds holds no runtime state of its own, so the enabled flag is
+            // the one fact that can disable it: a disabled Feeds Service
+            // reports the same state a disabled worker would.
+            ServiceEntry::Feeds => {
+                if self.service_enabled(entry.service()) {
+                    "Always present"
+                } else {
+                    service_state_label(ServiceState::Disabled)
+                }
+            }
         }
     }
 

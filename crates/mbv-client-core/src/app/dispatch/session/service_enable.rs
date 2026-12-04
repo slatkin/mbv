@@ -1,0 +1,181 @@
+//! The enabled flag's runtime half (change `per-source-settings-pages`, design
+//! D3/D4): persist a Service's flag first, then start or stop its worker. The
+//! startup step gates on the same flag (`client_startup`), so a disabled
+//! Service holds no worker at either moment and keeps its saved setup,
+//! credential, and subscriptions.
+
+use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::service_startup::{
+    AudiobookshelfCompletionKind, audiobookshelf_initial_state, initial_state,
+};
+use mbv_config::Service;
+use mbv_core::service_runtime::ServiceState;
+use mbv_queue::ServiceKind;
+
+impl App {
+    /// Whether `service` is enabled in the `[services]` flags.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    #[must_use]
+    pub fn service_enabled(&self, service: Service) -> bool {
+        self.config.lock().unwrap().service_enabled(service)
+    }
+
+    /// Turn `service` on or off (spec `service-enablement`, "A flag is
+    /// written": the value SHALL be persisted before the runtime state
+    /// changes). The durable write runs first, then the worker starts or
+    /// stops. A failed save reverts the in-memory flag and leaves the runtime
+    /// untouched, so memory never contradicts the disk.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub fn set_service_enabled(&mut self, service: Service, enabled: bool) {
+        let snapshot = {
+            let mut config = self.config.lock().unwrap();
+            config.set_service_enabled(service, enabled);
+            config.clone()
+        };
+        if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            self.config
+                .lock()
+                .unwrap()
+                .set_service_enabled(service, !enabled);
+            self.flash(
+                format!(
+                    "Could not save the {} enabled flag: {error}",
+                    service_name(service)
+                ),
+                ToastSeverity::Error,
+            );
+            return;
+        }
+        if enabled {
+            self.start_service_worker(service);
+        } else {
+            self.stop_service_worker(service);
+        }
+        // The local Snapclient is owner-side (design D9), so the flag reaches
+        // it the way a setup save does: the Owner rereads its committed config
+        // on the same signal, and no ctrl protocol change is needed.
+        if service == Service::Snapcast {
+            self.signal_snapclient_reread();
+        }
+    }
+
+    /// Start `service`'s worker from its saved setup, as the startup step
+    /// does. A Service with no saved setup starts nothing and reports the
+    /// state the startup gate seeds.
+    pub(in crate::app) fn start_service_worker(&mut self, service: Service) {
+        let config = self.config.lock().unwrap().clone();
+        match service {
+            Service::Emby => {
+                let state = initial_state(
+                    config.emby_setup.is_some(),
+                    mbv_config::load_service_secret(ServiceKind::Emby).is_some(),
+                );
+                if state != ServiceState::Connecting {
+                    self.emby_runtime.state = state;
+                    return;
+                }
+                let generation = self.emby_runtime.begin_retry();
+                self.setup.emby_startup_rx = Some(
+                    crate::app::dispatch::session::service_startup::start(config, generation),
+                );
+            }
+            Service::Audiobookshelf => {
+                let state = audiobookshelf_initial_state(
+                    config.audiobookshelf_setup.is_some(),
+                    mbv_config::load_service_secret(ServiceKind::Audiobookshelf).is_some(),
+                );
+                if state != ServiceState::Connecting {
+                    self.audiobookshelf_runtime.state = state;
+                    return;
+                }
+                let generation = self.audiobookshelf_runtime.begin_setup();
+                self.setup.audiobookshelf_startup_rx = Some(
+                    crate::app::dispatch::session::service_startup::start_audiobookshelf(
+                        config,
+                        generation,
+                        AudiobookshelfCompletionKind::Startup,
+                    ),
+                );
+            }
+            Service::Snapcast => {
+                if config.snapcast_setup.is_none() {
+                    self.snapcast_runtime.state = ServiceState::NotConfigured;
+                    return;
+                }
+                // Raising the setup generation discards what a setup attempt
+                // or an earlier worker left in flight, as a replacement does.
+                self.snapcast_runtime.begin_setup();
+                self.start_configured_snapcast_worker();
+            }
+            Service::Feeds => self.start_feed_fetch(),
+        }
+    }
+
+    /// Stop `service`'s worker, as removal does but keeping every saved setup,
+    /// credential, and subscription (design D3). The generation bump discards
+    /// a setup completion still in flight, so a validation that returns after
+    /// the toggle changes nothing.
+    pub(in crate::app) fn stop_service_worker(&mut self, service: Service) {
+        match service {
+            Service::Emby => {
+                // The client and its websocket are the connection: dropping
+                // both closes it.
+                self.ws_send_tx = None;
+                self.emby_runtime.remove_setup();
+                self.emby_runtime.state = ServiceState::Disabled;
+            }
+            Service::Audiobookshelf => {
+                self.stop_audiobookshelf_socket();
+                self.audiobookshelf_runtime.remove_setup();
+                self.audiobookshelf_runtime.state = ServiceState::Disabled;
+            }
+            Service::Snapcast => {
+                self.snapcast_runtime.begin_setup();
+                self.snapcast_runtime.stop_worker();
+                self.snapcast_runtime.state = ServiceState::Disabled;
+            }
+            Service::Feeds => self.stop_feed_fetches(),
+        }
+    }
+
+    /// Drop the Feeds Service's fetches: a fresh channel pair strands the
+    /// results of fetches already running, and the counters go back to idle so
+    /// the tab stops reporting a refresh.
+    fn stop_feed_fetches(&mut self) {
+        let (refresh_tx, refresh_rx) = std::sync::mpsc::channel();
+        self.feed_tab.refresh_tx = refresh_tx;
+        self.feed_tab.refresh_rx = Some(refresh_rx);
+        self.feed_tab.loading = false;
+        self.feed_tab.pending_results = 0;
+    }
+
+    /// Signal the local Owner to reread its committed Snapcast setup and flags,
+    /// carrying the committed record's own revision so the reread is accepted.
+    /// No record means the Owner has nothing to stop.
+    fn signal_snapclient_reread(&mut self) {
+        let revision = mbv_config::committed_snapcast_setup()
+            .ok()
+            .flatten()
+            .map(|setup| setup.revision);
+        if let Some(revision) = revision {
+            self.signal_snapclient_setup(revision);
+        }
+    }
+}
+
+/// The Service's name in a message the user reads.
+const fn service_name(service: Service) -> &'static str {
+    match service {
+        Service::Emby => "Emby",
+        Service::Audiobookshelf => "Audiobookshelf",
+        Service::Feeds => "Feeds",
+        Service::Snapcast => "Snapcast",
+    }
+}

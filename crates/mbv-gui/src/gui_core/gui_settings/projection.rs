@@ -174,6 +174,10 @@ pub struct GuiSettingsServicesProjection {
 pub struct GuiSettingsSnapcastProjection {
     /// The Service's state label, as the TUI paints it.
     pub state: &'static str,
+    /// Whether the Service is enabled in `[services]` (change
+    /// `per-source-settings-pages`, design D5/D8): a disabled Service paints
+    /// its connection settings inactive and reports `Disabled`.
+    pub enabled: bool,
     /// The saved Snapserver host; `None` while Snapcast is Not configured.
     pub host: Option<String>,
     /// The saved control port; `None` while Snapcast is Not configured.
@@ -237,6 +241,11 @@ pub struct GuiSettingsServiceProjection {
     pub name: &'static str,
     pub state: &'static str,
     pub context: String,
+    /// Whether the Service is enabled in `[services]` (change
+    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
+    /// paints this flag, and a disabled Service carries the `Disabled` state
+    /// label.
+    pub enabled: bool,
     pub actions: Vec<(ServiceActionIntent, &'static str)>,
 }
 
@@ -352,6 +361,7 @@ impl GuiCore {
                 name: mbv_client_core::App::service_entry_name(entry),
                 state: self.app.service_state_label(entry),
                 context: self.app.service_context(entry),
+                enabled: self.app.service_enabled(entry.service()),
                 actions: self
                     .app
                     .service_action_intents(entry)
@@ -398,6 +408,7 @@ impl GuiCore {
         };
         GuiSettingsSnapcastProjection {
             state: snapcast_state_label(read.state),
+            enabled: self.app.service_enabled(mbv_config::Service::Snapcast),
             host: read.host,
             port: read.port,
             play_here: read.play_here,

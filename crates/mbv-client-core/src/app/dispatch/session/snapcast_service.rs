@@ -142,7 +142,7 @@ impl App {
     /// restart requirement flashes its text as a warning toast. A missing
     /// local Owner is the seam's own `Ok(())`, so this never flashes for a
     /// bare-mode commit.
-    fn signal_snapclient_setup(&mut self, revision: u64) {
+    pub(in crate::app) fn signal_snapclient_setup(&mut self, revision: u64) {
         let result = (self.snapclient_setup_signal)(revision);
         if let Err(error) = result {
             self.flash(error, ToastSeverity::Warning);

@@ -1,0 +1,172 @@
+//! The enabled flag's runtime contract (change `per-source-settings-pages`,
+//! design D3/D4): a disabled Service starts no worker at startup, the toggle
+//! persists the flag before it acts, and it starts or stops the worker it
+//! names while every saved setup stays.
+
+use super::*;
+use crate::app::config::TestStateDirGuard;
+use mbv_config::{EmbySetup, Service};
+use mbv_core::service_runtime::ServiceState;
+
+/// The configured Emby setup the tests below start from.
+fn emby_config() -> crate::app::config::Config {
+    crate::app::config::Config {
+        emby_setup: Some(EmbySetup::new("http://127.0.0.1:1", "user-id")),
+        ..Default::default()
+    }
+}
+
+/// A saved Emby credential, so the Service counts as configured.
+fn save_emby_credential() {
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
+}
+
+/// Contract (spec `service-enablement`, "Disabled Remote Service at start"):
+/// the startup step starts no worker for a disabled Service and seeds its
+/// state Disabled, whatever the saved setup says.
+#[test]
+fn a_disabled_emby_starts_no_worker() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let config = emby_config();
+    *app.config.lock().unwrap() = config.clone();
+    save_emby_credential();
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Emby, false);
+    app.setup.emby_startup_request = Some(crate::app::state::service_setup::StartupRequest {
+        config,
+        generation: app.emby_runtime.generation(),
+    });
+
+    app.start_enabled_service_workers();
+
+    assert_eq!(app.emby_runtime.state, ServiceState::Disabled);
+    assert!(app.setup.emby_startup_request.is_none());
+    assert!(app.setup.emby_startup_rx.is_none());
+}
+
+/// Contract (spec `service-enablement`, "Disabled Feeds at start"): no feed
+/// fetch starts while the Feeds Service is disabled, even with subscriptions
+/// configured.
+#[test]
+fn a_disabled_feeds_starts_no_fetch() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.feed_tab.subscriptions = vec![mbv_config::FeedSubscription {
+        name: "News".into(),
+        url: "https://example.test/feed".into(),
+        kind: mbv_queue::FeedKind::Audio,
+    }];
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Feeds, false);
+
+    app.start_enabled_service_workers();
+
+    assert!(!app.feed_tab.loading);
+}
+
+/// Contract (spec `service-enablement`, "A flag is written"): turning a Service
+/// off writes the flag to the config file and stops its worker, keeping the
+/// saved setup the Service would start from again.
+#[test]
+fn disabling_a_service_persists_the_flag_and_stops_the_worker() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = emby_config();
+    save_emby_credential();
+    app.emby_runtime.state = ServiceState::Ready;
+
+    app.set_service_enabled(Service::Emby, false);
+
+    assert_eq!(app.emby_runtime.state, ServiceState::Disabled);
+    assert!(app.emby_runtime.client.is_none());
+    let committed = mbv_config::load_config().unwrap();
+    assert!(!committed.service_enabled(Service::Emby));
+    assert!(committed.emby_setup.is_some());
+}
+
+/// Contract (spec `service-enablement`, "Re-enabling a disabled Service"):
+/// turning a Service back on writes the flag and starts its worker from the
+/// saved setup, so the Service leaves Disabled.
+#[test]
+fn enabling_a_service_starts_its_worker_from_the_saved_setup() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = emby_config();
+    save_emby_credential();
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Emby, false);
+    app.emby_runtime.state = ServiceState::Disabled;
+
+    app.set_service_enabled(Service::Emby, true);
+
+    assert_eq!(app.emby_runtime.state, ServiceState::Connecting);
+    assert!(app.setup.emby_startup_rx.is_some());
+    assert!(
+        mbv_config::load_config()
+            .unwrap()
+            .service_enabled(Service::Emby)
+    );
+}
+
+/// Contract (design D4, the toggle's stale-completion rule): a setup
+/// completion issued before the toggle is discarded exactly as a setup
+/// replacement discards one, so enabling a Service cannot land a validation
+/// that already finished.
+#[test]
+fn a_setup_completion_from_before_the_toggle_is_discarded() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let config = emby_config();
+    *app.config.lock().unwrap() = config.clone();
+    let generation = app.emby_runtime.begin_setup();
+
+    app.set_service_enabled(Service::Emby, false);
+    let content = app.apply_emby_setup_completion_without_network(
+        crate::app::dispatch::session::service_startup::SetupCompletion {
+            generation,
+            previous_state: ServiceState::Ready,
+            result: Ok(crate::app::dispatch::session::service_startup::Startup {
+                client: mbv_emby::EmbyClient::new(config),
+                bootstrap: mbv_emby::EmbyBootstrap::default(),
+                setup: EmbySetup::new("http://127.0.0.1:1", "user-id"),
+            }),
+        },
+    );
+
+    assert!(content.is_none());
+    assert_eq!(app.emby_runtime.state, ServiceState::Disabled);
+}
+
+/// Contract (design D9's Client half): disabling Snapcast stops its worker and
+/// signals the local Owner on the committed record's own revision, so the
+/// Owner rereads the flag — and the saved setup stays for re-enabling.
+#[test]
+fn disabling_snapcast_stops_the_worker_and_signals_its_revision() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let saved =
+        mbv_config::save_snapcast_setup(&mbv_config::SnapcastSetup::new("music.local")).unwrap();
+    *app.config.lock().unwrap() = crate::app::config::Config {
+        snapcast_setup: Some(saved.clone()),
+        ..Default::default()
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.snapclient_setup_signal = Box::new(move |revision| {
+        let _ = tx.send(revision);
+        Ok(())
+    });
+    app.snapcast_runtime.state = ServiceState::Ready;
+
+    app.set_service_enabled(Service::Snapcast, false);
+
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Disabled);
+    assert_eq!(rx.try_recv(), Ok(saved.revision));
+    assert!(app.config.lock().unwrap().snapcast_setup.is_some());
+}

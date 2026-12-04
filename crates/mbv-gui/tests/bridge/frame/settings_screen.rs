@@ -149,6 +149,7 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
 fn the_snapcast_card_carries_the_local_snapclient_options() {
     let projection = mbv_gui::gui_core::GuiSettingsSnapcastProjection {
         state: "Ready",
+        enabled: true,
         host: Some("music.local".to_owned()),
         port: Some(1780),
         play_here: true,

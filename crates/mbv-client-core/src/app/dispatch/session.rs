@@ -8,6 +8,7 @@ pub(in crate::app) mod emby_service_completion;
 pub(in crate::app) mod output_handoff;
 pub mod owner_restart;
 pub(in crate::app) mod player_event;
+pub(in crate::app) mod service_enable;
 pub mod service_startup;
 pub(in crate::app) mod services_forms;
 pub(in crate::app) mod services_settings;

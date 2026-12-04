@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup;
 use crate::app::state::playback::HomeContent;
+use mbv_config::Service;
 use mbv_ui_model::feed::IdleFeed;
 use std::time::Instant;
 
@@ -21,37 +22,70 @@ impl App {
     ///
     /// Panics if the installed Emby client's mutex is poisoned.
     pub fn start_client_services(&mut self) {
-        if let Some(request) = self.setup.emby_startup_request.take() {
-            self.setup.emby_startup_rx =
-                Some(service_startup::start(request.config, request.generation));
+        self.start_enabled_service_workers();
+
+        if let Some(client) = self.emby_client() {
+            client.lock().unwrap().register_capabilities();
         }
-        if let Some(request) = self.setup.audiobookshelf_startup_request.take() {
-            self.setup.audiobookshelf_startup_rx = Some(service_startup::start_audiobookshelf(
-                request.config,
-                request.generation,
-                service_startup::AudiobookshelfCompletionKind::Startup,
-            ));
+
+        // Create the idle-feed channel pair and start its first fetch when an
+        // RSS URL is configured (row 6.1): the feed is Client-neutral data the
+        // drains read, so the shared step initializes it for both Clients.
+        self.init_idle_feed();
+    }
+
+    /// Start the workers of the enabled Services only (change
+    /// `per-source-settings-pages`, design D3): each one starts when its
+    /// `[services]` flag is on and its saved setup is present. A disabled
+    /// Service is seeded `Disabled` and starts nothing — no Emby or
+    /// Audiobookshelf connection attempt, no Snapcast worker, and no feed
+    /// fetch — whatever its stored setup says.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub(in crate::app) fn start_enabled_service_workers(&mut self) {
+        let config = self.config.lock().unwrap().clone();
+        if config.service_enabled(Service::Emby) {
+            if let Some(request) = self.setup.emby_startup_request.take() {
+                self.setup.emby_startup_rx =
+                    Some(service_startup::start(request.config, request.generation));
+            }
+        } else {
+            self.setup.emby_startup_request = None;
+            self.stop_service_worker(Service::Emby);
+        }
+        if config.service_enabled(Service::Audiobookshelf) {
+            if let Some(request) = self.setup.audiobookshelf_startup_request.take() {
+                self.setup.audiobookshelf_startup_rx = Some(service_startup::start_audiobookshelf(
+                    request.config,
+                    request.generation,
+                    service_startup::AudiobookshelfCompletionKind::Startup,
+                ));
+            }
+        } else {
+            self.setup.audiobookshelf_startup_request = None;
+            self.stop_service_worker(Service::Audiobookshelf);
         }
 
         // Auto-fetch configured feeds asynchronously so the Feeds tab and the
         // Home "Feeds" pill are populated shortly after startup instead of
         // staying empty until the user presses the manual refresh key.
-        self.start_feed_fetch();
-
-        if let Some(client) = self.emby_client() {
-            client.lock().unwrap().register_capabilities();
+        if config.service_enabled(Service::Feeds) {
+            self.start_feed_fetch();
+        } else {
+            self.stop_service_worker(Service::Feeds);
         }
 
         // A saved Snapcast setup starts its worker here, as the other
         // Services start theirs: the runtime began Connecting at
         // construction, and the worker's own `Ready` or `Lost` moves it
         // from there (add-snapcast-service design D3).
-        self.start_configured_snapcast_worker();
-
-        // Create the idle-feed channel pair and start its first fetch when an
-        // RSS URL is configured (row 6.1): the feed is Client-neutral data the
-        // drains read, so the shared step initializes it for both Clients.
-        self.init_idle_feed();
+        if config.service_enabled(Service::Snapcast) {
+            self.start_configured_snapcast_worker();
+        } else {
+            self.stop_service_worker(Service::Snapcast);
+        }
     }
 
     fn init_idle_feed(&mut self) {
@@ -82,7 +116,17 @@ impl App {
     /// eligible libraries already known, so it arms the fetch here (spec
     /// `home-latest-sections`, "Recently added loads at launch independent of
     /// destinations": "when that Service becomes ready").
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
     pub fn load_home_at_startup(&mut self) -> Option<HomeContent> {
+        // A disabled Emby loads no content (spec `service-enablement`), so the
+        // launch load answers nothing rather than reporting a failure it never
+        // attempted.
+        if !self.service_enabled(Service::Emby) {
+            return None;
+        }
         match self.fetch_home() {
             Ok(content) => {
                 // The App stores the snapshot (row 6.1): the presenting
