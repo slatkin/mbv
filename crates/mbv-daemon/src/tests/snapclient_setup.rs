@@ -81,6 +81,7 @@ fn save_setup(host: &str, play_here: bool) -> mbv_config::SnapcastSetup {
 fn save_setup_with_local_options() -> mbv_config::SnapcastSetup {
     let mut setup = mbv_config::SnapcastSetup::new("snap.example");
     setup.play_here = true;
+    setup.snapclient_player = mbv_config::Player::Alsa;
     setup.snapclient_mixer = Some(mbv_config::Mixer::Software);
     setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
     setup.snapclient_latency_ms = Some(200);
@@ -131,6 +132,7 @@ fn an_absent_snapcast_table_stops_the_snapclient_and_applies() {
         vec![mbv_snapcast::PlayHereSetting {
             on: false,
             address: String::new(),
+            player: mbv_snapcast::Player::Pulse,
             mixer: None,
             soundcard: None,
             latency_ms: None,
@@ -162,6 +164,7 @@ fn a_current_revision_applies_the_committed_setting() {
         vec![mbv_snapcast::PlayHereSetting {
             on: true,
             address: "snap.example:1704".to_string(),
+            player: mbv_snapcast::Player::Pulse,
             mixer: None,
             soundcard: None,
             latency_ms: None,
@@ -171,8 +174,8 @@ fn a_current_revision_applies_the_committed_setting() {
 }
 
 /// Contract: change `snapclient-local-options` (design D3) — a saved setup
-/// carrying all three local options rides them on the play-here setting the
-/// reread applies through the supervisor.
+/// carrying the player and the three ALSA-applied options rides them on the
+/// play-here setting the reread applies through the supervisor.
 #[test]
 fn the_saved_local_options_ride_on_the_applied_setting() {
     let _guard = mbv_config::TestStateDirGuard::new();
@@ -187,6 +190,7 @@ fn the_saved_local_options_ride_on_the_applied_setting() {
         vec![mbv_snapcast::PlayHereSetting {
             on: true,
             address: "snap.example:1704".to_string(),
+            player: mbv_snapcast::Player::Alsa,
             mixer: Some(mbv_snapcast::Mixer::Software),
             soundcard: Some("alsa_output.pci-0000_00_1f.3".to_string()),
             latency_ms: Some(200),

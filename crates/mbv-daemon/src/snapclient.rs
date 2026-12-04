@@ -97,6 +97,7 @@ pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSettin
         Some(setup) => PlayHereSetting {
             on: setup.play_here,
             address: setup.snapclient_address(),
+            player: player(setup.snapclient_player),
             mixer: setup.snapclient_mixer.map(mixer),
             soundcard: setup.snapclient_soundcard.clone(),
             latency_ms: setup.snapclient_latency_ms,
@@ -104,10 +105,21 @@ pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSettin
         None => PlayHereSetting {
             on: false,
             address: String::new(),
+            player: mbv_snapcast::Player::Pulse,
             mixer: None,
             soundcard: None,
             latency_ms: None,
         },
+    }
+}
+
+/// The supervisor-layer `Player` a saved `snapclient_player` value names. The
+/// two layers each own a closed set, so the conversion is explicit rather
+/// than a cross-crate dependency.
+fn player(player: mbv_config::Player) -> mbv_snapcast::Player {
+    match player {
+        mbv_config::Player::Pulse => mbv_snapcast::Player::Pulse,
+        mbv_config::Player::Alsa => mbv_snapcast::Player::Alsa,
     }
 }
 
