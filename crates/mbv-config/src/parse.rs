@@ -11,7 +11,7 @@ mod sections;
 mod service_sections;
 
 pub use feeds::parse_feeds;
-pub(crate) use service_sections::parse_snapcast_section;
+pub(crate) use service_sections::{parse_services_section, parse_snapcast_section};
 
 use keybinds::parse_raw_keybinds;
 use library::{
@@ -24,9 +24,7 @@ use sections::{
     parse_display_section, parse_idle_feed_section, parse_mbvd_section, parse_playback_section,
     parse_queue_section, parse_session_section,
 };
-use service_sections::{
-    parse_audiobookshelf_section, parse_server_section, parse_services_section,
-};
+use service_sections::{parse_audiobookshelf_section, parse_server_section};
 
 pub fn load_config() -> Result<Config, ConfigError> {
     let path = config_path();

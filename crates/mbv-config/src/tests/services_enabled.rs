@@ -43,3 +43,28 @@ fn a_settings_save_round_trips_the_services_enabled_flags() {
         "no table remains:\n{reenabled}"
     );
 }
+
+/// Contract: design D9 — the daemon's committed read of one `[services]`
+/// flag answers enabled when the file or the table is absent, so a
+/// `config.toml` written before the table existed keeps every Service on.
+#[test]
+fn the_committed_flag_read_is_enabled_without_a_file() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+
+    assert!(crate::committed_service_enabled_at(Service::Snapcast, &path).unwrap());
+}
+
+/// Contract: design D9 — the committed flag read serves the flag the file
+/// holds, for each Service separately.
+#[test]
+fn the_committed_flag_read_serves_the_saved_flag() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    let mut cfg = Config::default();
+    cfg.set_service_enabled(Service::Snapcast, false);
+    crate::save_config_settings_at(&cfg, &path).unwrap();
+
+    assert!(!crate::committed_service_enabled_at(Service::Snapcast, &path).unwrap());
+    assert!(crate::committed_service_enabled_at(Service::Emby, &path).unwrap());
+}

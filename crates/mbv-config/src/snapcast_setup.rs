@@ -20,8 +20,8 @@
 // file's inode mid-save; a lock held on that inode would not survive it.
 
 use super::{
-    ConfigError, SnapcastSetup, config_path, parse::parse_snapcast_section, save::read_config_doc,
-    write_config_text_at,
+    ConfigError, Service, SnapcastSetup, config_path, parse::parse_services_section,
+    parse::parse_snapcast_section, save::read_config_doc, write_config_text_at,
 };
 use nix::fcntl::{Flock, FlockArg};
 
@@ -204,6 +204,32 @@ pub fn committed_snapcast_setup_at(
     }
     let doc = read_config_doc(path)?;
     Ok(parse_snapcast_section(doc.get("snapcast")))
+}
+
+/// The committed `[services]` enabled flag for `service` on disk (change
+/// `per-source-settings-pages`, design D9). It sits beside the committed
+/// `[snapcast]` read because the Owner's Snapclient decisions consult both:
+/// the enabled flag has no ctrl message of its own, so the daemon reads it
+/// from the same committed config the setup reread reads, and a flag the
+/// user writes reaches the Owner exactly as a setup save does.
+///
+/// An absent file, table, or key is enabled, so a `config.toml` written
+/// before the table existed keeps every Service on. A parse failure is an
+/// error, not "enabled": the caller decides what an unreadable config means,
+/// and an unreadable file must not silently decide a Service's state.
+pub fn committed_service_enabled(service: Service) -> Result<bool, ConfigError> {
+    committed_service_enabled_at(service, &config_path())
+}
+
+pub fn committed_service_enabled_at(
+    service: Service,
+    path: &std::path::Path,
+) -> Result<bool, ConfigError> {
+    if !path.exists() {
+        return Ok(true);
+    }
+    let doc = read_config_doc(path)?;
+    Ok(parse_services_section(doc.get("services")).enabled(service))
 }
 
 /// Persist the singleton Snapcast setup in the `[snapcast]` table while

@@ -8,7 +8,7 @@ use crate::{
 /// enabled flag per Service. An absent table, an absent key, or a value that
 /// is not a boolean leaves that Service enabled, so a `config.toml` written
 /// before the table existed keeps every Service on.
-pub(super) fn parse_services_section(services: Option<&toml::Value>) -> ServicesEnabled {
+pub(crate) fn parse_services_section(services: Option<&toml::Value>) -> ServicesEnabled {
     let mut enabled = ServicesEnabled::default();
     for service in Service::ALL {
         let flag = services

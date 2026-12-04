@@ -138,6 +138,19 @@ fn prewarm_player(player: &Player, config: &mbv_config::Config) {
     );
 }
 
+/// The Tray's Snapclient item cell, published from the committed config: the
+/// saved setup decides whether a Snapclient is configured and plays here, and
+/// the Service's enabled flag reads off while the Service is disabled (change
+/// `per-source-settings-pages`, design D9).
+fn snapclient_tray_cell(config: &mbv_config::Config) -> Arc<mbv_ctrl::SnapclientTrayCell> {
+    Arc::new(mbv_ctrl::SnapclientTrayCell::new(
+        crate::snapclient::tray_state(
+            config.snapcast_setup.as_ref(),
+            crate::snapclient::committed_enabled(),
+        ),
+    ))
+}
+
 fn start_daemon(
     startup: DaemonStartupContext,
     hooks: DaemonRuntimeHooks,
@@ -216,10 +229,9 @@ fn start_daemon(
     let attached_clients = Arc::new(AttachedClientsCell::default());
     // The Tray's Snapclient item reads the saved play-here setting; the loop
     // republishes it whenever a setup is applied, and the Tray's own toggle
-    // updates it in place (add-snapcast-service D11/D12).
-    let snapclient_tray = Arc::new(mbv_ctrl::SnapclientTrayCell::new(
-        crate::snapclient::tray_state(config.snapcast_setup.as_ref()),
-    ));
+    // updates it in place (add-snapcast-service D11/D12). A disabled Snapcast
+    // reads off (per-source-settings-pages D9).
+    let snapclient_tray = snapclient_tray_cell(&config);
     (hooks.on_player_ready)(DaemonPlayerHandle {
         status: player_status,
         transport_tx,

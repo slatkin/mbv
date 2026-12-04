@@ -6,6 +6,11 @@
 //! role gate in `handle_ctrl_for_role` rejects every non-Local role before
 //! this handler runs. Setup values never cross ctrl: the command carries
 //! only a revision, and the reread happens from the on-disk config here.
+//!
+//! The Snapcast Service's enabled flag reaches the Supervisor the same way
+//! (change `per-source-settings-pages`, design D9): every path here reads it
+//! from the committed config, so a disable needs no ctrl message and the
+//! saved `[snapcast]` record stays untouched for the next re-enable.
 
 use mbv_config::SnapcastSetup;
 use mbv_ctrl::{CtrlEvent, SnapclientSetupRejection, SnapclientTrayCell, SnapclientTrayState};
@@ -76,15 +81,57 @@ impl SnapclientControl for RealSnapclientControl {
 
 /// The Snapclient supervisor the role hosts (add-snapcast-service design
 /// D11/D12): the Local role starts one from the saved play-here setting, and
-/// the packaged `mbvd` role never starts one.
+/// the packaged `mbvd` role never starts one. A disabled Snapcast still gets
+/// a supervisor, started play-here off, so no Snapclient child launches and
+/// the reread that follows a re-enable has a handle to apply the saved
+/// setting through.
 pub(crate) fn start_for_role(
     role: crate::DaemonRole,
     setup: Option<&SnapcastSetup>,
 ) -> Option<Box<dyn SnapclientControl>> {
-    (role == crate::DaemonRole::Local).then(|| {
-        Box::new(RealSnapclientControl::start(play_here_setting(setup)))
-            as Box<dyn SnapclientControl>
-    })
+    let setting = startup_setting(role, setup, committed_enabled())?;
+    Some(Box::new(RealSnapclientControl::start(setting)) as Box<dyn SnapclientControl>)
+}
+
+/// The play-here setting the Local role starts its supervisor with, or
+/// `None` for a role that hosts none. This is the startup half of design D9:
+/// a disabled Snapcast starts play-here off whatever the saved setup says,
+/// so nothing launches.
+pub(crate) fn startup_setting(
+    role: crate::DaemonRole,
+    setup: Option<&SnapcastSetup>,
+    enabled: bool,
+) -> Option<PlayHereSetting> {
+    (role == crate::DaemonRole::Local).then(|| effective_setting(setup, enabled))
+}
+
+/// The play-here setting a committed setup and the committed Snapcast flag
+/// imply (change `per-source-settings-pages`, design D9): a disabled
+/// Snapcast is play-here off, whatever the saved setup says. The saved
+/// record is only read, never changed, so re-enabling restores the saved
+/// setting on the next reread.
+fn effective_setting(setup: Option<&SnapcastSetup>, enabled: bool) -> PlayHereSetting {
+    if enabled {
+        play_here_setting(setup)
+    } else {
+        play_here_setting(None)
+    }
+}
+
+/// The committed `[services]` Snapcast flag (change
+/// `per-source-settings-pages`, design D9): every Snapclient decision here
+/// starts from this one read. An unreadable config answers enabled: a file
+/// that cannot be parsed is not evidence that the user disabled the Service,
+/// and the reread's own setup read already answers that case
+/// `StorageUnavailable`.
+pub(crate) fn committed_enabled() -> bool {
+    match mbv_config::committed_service_enabled(mbv_config::Service::Snapcast) {
+        Ok(enabled) => enabled,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_enabled_load.failed", target: "daemon", error = %error, "failed to read the committed Snapcast enabled flag; the Snapclient stays enabled");
+            true
+        }
+    }
 }
 
 /// The play-here setting a saved Snapcast setup implies: play-here off with
@@ -152,12 +199,14 @@ fn tls_options(tls: &mbv_config::SnapcastTls) -> mbv_snapcast::TlsOptions {
     }
 }
 
-/// What the Tray's Snapclient item reads from a saved setup: whether one
-/// exists and whether its play-here setting is on.
-pub(crate) fn tray_state(setup: Option<&SnapcastSetup>) -> SnapclientTrayState {
+/// What the Tray's Snapclient item reads from a saved setup and the
+/// committed flag: whether one exists and whether it is playing here. A
+/// disabled Snapcast reads off, so the item never claims a Snapclient plays
+/// while the flag holds it stopped.
+pub(crate) fn tray_state(setup: Option<&SnapcastSetup>, enabled: bool) -> SnapclientTrayState {
     SnapclientTrayState {
         configured: setup.is_some(),
-        enabled: setup.is_some_and(|setup| setup.play_here),
+        enabled: enabled && setup.is_some_and(|setup| setup.play_here),
     }
 }
 
@@ -171,13 +220,20 @@ pub(crate) fn tray_state(setup: Option<&SnapcastSetup>) -> SnapclientTrayState {
 /// blocking the Owner's event loop for as long as it stays. The supervisor
 /// is queued the new setting fire-and-forget, so the event loop never
 /// waits out its reconnect backoff or a child stop either; the missing-
-/// program fact is the supervisor's own log. Returns the state to publish,
-/// or `None` when there is no saved setup or the update fails (the Tray
-/// keeps its last state).
+/// program fact is the supervisor's own log. A disabled Snapcast connects
+/// nothing (design D9): the toggle answers without saving or queueing, so
+/// the saved record stays as it was for the next re-enable. Returns the
+/// state to publish, or `None` when the Service is disabled, there is no
+/// saved setup, or the update fails (the Tray keeps its last state).
 pub(super) fn toggle_play_here(
     snapclient: Option<&dyn SnapclientControl>,
 ) -> Option<SnapclientTrayState> {
     let snapclient = snapclient?;
+    let enabled = committed_enabled();
+    if !enabled {
+        tracing::debug!(name: "daemon.snapclient_toggle.disabled", target: "daemon", "the Snapcast Service is disabled; the tray toggle starts nothing");
+        return None;
+    }
     let persisted = match mbv_config::try_update_snapcast_setup(|committed| {
         committed.map(|mut next| {
             next.play_here = !next.play_here;
@@ -191,8 +247,8 @@ pub(super) fn toggle_play_here(
             return None;
         }
     };
-    snapclient.notify_setting(play_here_setting(Some(&persisted)));
-    Some(tray_state(Some(&persisted)))
+    snapclient.notify_setting(effective_setting(Some(&persisted), enabled));
+    Some(tray_state(Some(&persisted), enabled))
 }
 
 /// Republish the Tray's Snapclient state from the saved config, after a ctrl
@@ -210,7 +266,7 @@ pub(super) fn publish_saved_state(cell: &SnapclientTrayCell) {
             return;
         }
     };
-    cell.publish(tray_state(setup.as_ref()));
+    cell.publish(tray_state(setup.as_ref(), committed_enabled()));
 }
 
 /// `CtrlCmd::ApplySnapclientSetup` (design D12): reread the committed setup
@@ -222,6 +278,9 @@ pub(super) fn publish_saved_state(cell: &SnapclientTrayCell) {
 ///   rejected `RevisionMismatch`; the supervisor is not touched.
 /// - Otherwise the committed play-here setting applies through the
 ///   supervisor; a missing `snapclient` program is rejected `ProgramMissing`.
+/// - A disabled Snapcast applies play-here off whatever the committed setup
+///   says (design D9): disabling stops the Snapclient, and the saved record
+///   is untouched, so re-enabling restores it on the next reread.
 ///
 /// A config that cannot be read or parsed rejects `StorageUnavailable`: the
 /// reread cannot run, and the hosted Snapclient keeps its current setting.
@@ -271,7 +330,7 @@ pub(super) fn handle_apply_snapclient_setup(ctx: &CtrlContext<'_>, revision: u64
         );
         return;
     }
-    if snapclient.apply_setting(play_here_setting(Some(&setup))) {
+    if snapclient.apply_setting(effective_setting(Some(&setup), committed_enabled())) {
         send_to(
             ctx.reply_tx,
             &CtrlEvent::SnapclientSetupRejected {
