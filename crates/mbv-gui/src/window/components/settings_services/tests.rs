@@ -353,6 +353,18 @@ fn the_ready_card_shows_the_saved_values_in_its_fields() {
     assert_eq!(field(data, "snapclientHost").value, "");
     assert_eq!(field(data, "snapclientPort").value, "");
     assert_eq!(
+        field(data, "snapclientSoundcard").placeholder.as_deref(),
+        Some("Default device"),
+        "the empty soundcard names the device it defaults to"
+    );
+    assert_eq!(
+        field(data, "snapclientLatency").placeholder.as_deref(),
+        Some("Default latency (ms)"),
+        "the empty latency names the latency it defaults to"
+    );
+    assert_eq!(field(data, "snapclientSoundcard").value, "");
+    assert_eq!(field(data, "snapclientLatency").value, "");
+    assert_eq!(
         footer(data),
         [
             ("Save", true),
@@ -427,17 +439,23 @@ fn cancel_test_and_clear_send_their_commands() {
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*): each Snapclient field saves its own value at once, and an empty
-/// port clears the override so the default applies.
+/// settings*, change `snapclient-local-options`): each Snapclient field saves
+/// its own value at once, and an empty port or latency clears the override so
+/// the default applies.
 #[test]
 fn the_snapclient_fields_send_their_saved_values() {
     let mut fixture = Fixture::new(ready());
     let data = fixture.card().clone();
     let host = field(&data, "snapclientHost").clone();
     let port = field(&data, "snapclientPort").clone();
+    let soundcard = field(&data, "snapclientSoundcard").clone();
+    let latency = field(&data, "snapclientLatency").clone();
 
     host.on_input.call("pc.local".to_owned());
     port.on_input.call(String::new());
+    soundcard.on_input.call("alsa_output.hdmi".to_owned());
+    latency.on_input.call("150".to_owned());
+    latency.on_input.call(String::new());
 
     assert_eq!(
         fixture.commands(),
@@ -446,6 +464,15 @@ fn the_snapclient_fields_send_their_saved_values() {
                 host: "pc.local".to_owned(),
             }),
             GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientPort { port: None }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientSoundcard {
+                soundcard: "alsa_output.hdmi".to_owned(),
+            }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientLatency {
+                latency_ms: Some(150),
+            }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientLatency {
+                latency_ms: None,
+            }),
         ]
     );
 }

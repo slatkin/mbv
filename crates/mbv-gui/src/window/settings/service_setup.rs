@@ -32,9 +32,16 @@ pub const EMBY_SETUP_FIELDS: [&str; 3] = ["serverUrl", "username", "password"];
 /// The Audiobookshelf setup well's fields, in paint order.
 pub const AUDIOBOOKSHELF_SETUP_FIELDS: [&str; 2] = ["serverUrl", "apiKey"];
 
-/// The Snapcast card's Snapclient preference well's fields, in paint order.
-/// The well paints only while Snapcast has a saved setup.
-pub const SNAPCAST_PREFERENCE_FIELDS: [&str; 2] = ["snapclientHost", "snapclientPort"];
+/// The Snapcast card's Snapclient preference well's fields, in paint order:
+/// the host and port overrides, then the soundcard and the local latency (the
+/// per-machine options, `snapclient-local-options`). The well paints only while
+/// Snapcast has a saved setup.
+pub const SNAPCAST_PREFERENCE_FIELDS: [&str; 4] = [
+    "snapclientHost",
+    "snapclientPort",
+    "snapclientSoundcard",
+    "snapclientLatency",
+];
 
 /// The Snapcast setup well's fields, in paint order.
 pub const SNAPCAST_SETUP_FIELDS: [&str; 2] = ["snapcastHost", "snapcastPort"];

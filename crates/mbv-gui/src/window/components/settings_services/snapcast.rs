@@ -28,8 +28,9 @@ use super::{form_actions, service_state};
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`), painted after the other Services: its state badge,
-/// and — while it is configured — the Snapclient host and port fields, whose
-/// empty fields name the values they default to, and its always-visible setup
+/// and — while it is configured — the Snapclient preference fields (the host
+/// and port overrides, the soundcard, and the local latency), whose empty
+/// fields name the values they default to, and its always-visible setup
 /// fields, which carry the saved setup (the Sources pane's visible fields, so
 /// no entry button opens a form). Its footer carries the form's four actions.
 pub(super) fn snapcast_card(
@@ -69,9 +70,10 @@ pub(super) fn snapcast_card(
     }
 }
 
-/// The Snapclient host and port fields' well (spec `gui-settings-screen`): each
-/// field shows its saved value, and its empty state names the value it
-/// defaults to — the Snapcast host, and the streaming port 1704. A keystroke
+/// The Snapclient preference fields' well (spec `gui-settings-screen`, change
+/// `snapclient-local-options`): each field shows its saved value, and its empty
+/// state names the value it defaults to — the Snapcast host, the streaming port
+/// 1704, the default output device, and the default local latency. A keystroke
 /// saves its field and sends it to the local Owner process at once. A click
 /// into a field arms the hold and the ask together through the field's own
 /// focus, as every setup field does (`mark_fields`).
@@ -84,48 +86,32 @@ fn snapcast_preferences_well(
     let blur_settings = settings.clone();
     let host_settings = settings.clone();
     let port_settings = settings.clone();
+    let soundcard_settings = settings.clone();
+    let latency_settings = settings.clone();
     let host_default = snapcast
         .host
         .clone()
         .unwrap_or_else(|| "Snapcast host".to_owned());
-    let mut fields = vec![
-        SettingsWellField {
-            label: "Snapclient host".to_owned(),
-            aria_label: "Snapclient host".to_owned(),
-            placeholder: Some(format!("{host_default} (default)")),
-            secret: false,
+    let mut fields: Vec<SettingsWellField> = vec![
+        PreferenceField {
+            label: "Snapclient host",
+            name: "snapclientHost",
+            placeholder: format!("{host_default} (default)"),
             value: snapcast.snapclient_host.clone().unwrap_or_default(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "snapclientHost",
-                None,
-                false,
-            )],
             on_input: Callback::new(move |host: String| {
                 host_settings.link.settings(GuiSettingsCommand::Snapcast(
                     SnapcastSettingsCommand::SnapclientHost { host },
                 ));
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
         },
-        SettingsWellField {
-            label: "Snapclient port".to_owned(),
-            aria_label: "Snapclient port".to_owned(),
-            placeholder: Some("1704 (default)".to_owned()),
-            secret: false,
+        PreferenceField {
+            label: "Snapclient port",
+            name: "snapclientPort",
+            placeholder: "1704 (default)".to_owned(),
             value: snapcast
                 .snapclient_port
                 .map(|port| port.to_string())
                 .unwrap_or_default(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "snapclientPort",
-                None,
-                false,
-            )],
             on_input: Callback::new(move |port: String| {
                 port_settings.link.settings(GuiSettingsCommand::Snapcast(
                     SnapcastSettingsCommand::SnapclientPort {
@@ -133,12 +119,40 @@ fn snapcast_preferences_well(
                     },
                 ));
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
         },
-    ];
+        PreferenceField {
+            label: "Snapclient soundcard",
+            name: "snapclientSoundcard",
+            placeholder: "Default device".to_owned(),
+            value: snapcast.snapclient_soundcard.clone().unwrap_or_default(),
+            on_input: Callback::new(move |soundcard: String| {
+                soundcard_settings
+                    .link
+                    .settings(GuiSettingsCommand::Snapcast(
+                        SnapcastSettingsCommand::SnapclientSoundcard { soundcard },
+                    ));
+            }),
+        },
+        PreferenceField {
+            label: "Snapclient latency",
+            name: "snapclientLatency",
+            placeholder: "Default latency (ms)".to_owned(),
+            value: snapcast
+                .snapclient_latency_ms
+                .map(|latency| latency.to_string())
+                .unwrap_or_default(),
+            on_input: Callback::new(move |latency: String| {
+                latency_settings.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SnapclientLatency {
+                        latency_ms: snapcast_latency(&latency),
+                    },
+                ));
+            }),
+        },
+    ]
+    .into_iter()
+    .map(PreferenceField::paint)
+    .collect();
     mark_fields(
         settings,
         &mut fields,
@@ -166,9 +180,53 @@ fn snapcast_preferences_well(
     }
 }
 
+/// One field of the Snapclient preference well: its caption, the
+/// `data-settings-field` name (`SNAPCAST_PREFERENCE_FIELDS` names the same one,
+/// so the cursor walks it), the text an empty field shows, the saved value it
+/// paints, and the command its keystroke sends.
+struct PreferenceField {
+    label: &'static str,
+    name: &'static str,
+    placeholder: String,
+    value: String,
+    on_input: Callback<String>,
+}
+
+impl PreferenceField {
+    /// The field the well paints. `mark_fields` adds the cursor, the ask, and
+    /// the entry id once the well lists all of its fields.
+    fn paint(self) -> SettingsWellField {
+        SettingsWellField {
+            label: self.label.to_owned(),
+            aria_label: self.label.to_owned(),
+            placeholder: Some(self.placeholder),
+            secret: false,
+            value: self.value,
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                self.name,
+                None,
+                false,
+            )],
+            on_input: self.on_input,
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        }
+    }
+}
+
 /// A typed Snapclient port: the number it names, and `None` for an empty or
 /// unparsable field, which clears the override so the default 1704 applies.
 fn snapcast_port(text: &str) -> Option<u16> {
+    text.trim().parse().ok()
+}
+
+/// A typed Snapclient latency in milliseconds, read as [`snapcast_port`] reads
+/// the port: `None` for an empty or unparsable field clears the override so the
+/// default latency applies.
+fn snapcast_latency(text: &str) -> Option<u32> {
     text.trim().parse().ok()
 }
 
