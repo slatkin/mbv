@@ -81,7 +81,9 @@ fn settings_frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
         section: GuiSettingsSection::ServiceSnapcast,
         sections: Vec::new(),
-        content: GuiSettingsContent::Snapcast,
+        content: GuiSettingsContent::ServiceSnapcast {
+            snapcast: Box::default(),
+        },
     }
 }
 

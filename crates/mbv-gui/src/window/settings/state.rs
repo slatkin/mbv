@@ -244,21 +244,18 @@ impl SettingsState {
         }
         // A setup form whose draft the user typed into cancels first — the
         // always-visible forms never close, so the revert is the form's own
-        // Esc — and a clean form hands the keyboard back to the sidebar.
-        if let GuiSettingsContent::Services {
-            emby_setup,
-            audiobookshelf_setup,
-            ..
-        } = &settings.content
-        {
-            if self.emby_setup_dirty(&emby_setup.committed_server_url) {
-                self.cancel_emby_setup_form(&emby_setup.committed_server_url);
-                return;
-            }
-            if self.audiobookshelf_setup_dirty(&audiobookshelf_setup.committed_server_url) {
-                self.cancel_audiobookshelf_setup_form(&audiobookshelf_setup.committed_server_url);
-                return;
-            }
+        // Esc — and a clean form hands the keyboard back to the sidebar. The
+        // Emby and Audiobookshelf pages carry their own form's facts (change
+        // `per-source-settings-pages`, design D5).
+        let emby = settings.content.emby_setup();
+        if self.emby_setup_dirty(&emby.committed_server_url) {
+            self.cancel_emby_setup_form(&emby.committed_server_url);
+            return;
+        }
+        let audiobookshelf = settings.content.audiobookshelf_setup();
+        if self.audiobookshelf_setup_dirty(&audiobookshelf.committed_server_url) {
+            self.cancel_audiobookshelf_setup_form(&audiobookshelf.committed_server_url);
+            return;
         }
         let mut ui = self.ui;
         ui.with_mut(|state| state.pane = SettingsPane::Sidebar);

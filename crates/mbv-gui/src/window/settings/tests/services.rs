@@ -8,10 +8,7 @@
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
 
-use crate::bridge::frame::settings::services::{
-    GuiServiceEntry, GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast,
-    GuiSettingsSnapcastSetup,
-};
+use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSettingsSnapcastSetup};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
@@ -82,21 +79,13 @@ fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
     );
 }
 
-/// The Services content over one Snapcast card, configured or not: the Emby
-/// card carries a setup well and a footer, so the content lists both.
-fn services_content(host: Option<&str>) -> GuiSettingsContent {
-    GuiSettingsContent::Services {
-        services: vec![GuiSettingsService {
-            entry: GuiServiceEntry::Emby,
-            name: "Emby".to_owned(),
-            state: "Not configured".to_owned(),
-            context: String::new(),
-            actions: Vec::new(),
-        }],
-        emby_setup: GuiSettingsSetup::default(),
-        audiobookshelf_setup: GuiSettingsSetup::default(),
+/// The Snapcast page's content over one card, configured or not: the card
+/// carries a setup well and a footer, so the content lists both.
+fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceSnapcast {
         snapcast: Box::new(GuiSettingsSnapcast {
             state: host.map_or_else(|| "Not configured".to_owned(), |_| "Ready".to_owned()),
+            enabled: true,
             host: host.map(str::to_owned),
             port: host.map(|_| 1780),
             play_here: false,
@@ -123,11 +112,11 @@ fn services_content(host: Option<&str>) -> GuiSettingsContent {
     }
 }
 
-/// The Services frame over `content`.
-fn services_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
+/// The Snapcast page's frame over `content`.
+fn snapcast_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
     frame(
-        GuiSettingsSection::Services,
-        &[GuiSettingsSection::Services],
+        GuiSettingsSection::ServiceSnapcast,
+        &[GuiSettingsSection::ServiceSnapcast],
         content,
     )
 }
@@ -153,13 +142,13 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     let test_id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
     let press_id = test_id.clone();
     let (_, pressed) = run(move |state: &SettingsState, _facts: &Facts| {
-        let content = services_content(Some("music.local"));
+        let content = snapcast_content(Some("music.local"));
         let entries = settings_entries(&content, &[]);
         state.press_settings_entry(&entries, &press_id, &content);
     });
     let (facts, entered) = run(move |state: &SettingsState, facts: &Facts| {
-        let content = services_content(Some("music.local"));
-        let carried = services_frame(content.clone());
+        let content = snapcast_content(Some("music.local"));
+        let carried = snapcast_frame(content.clone());
         cursor_on(state, &content, &test_id);
         press(state, facts, "enter", "Enter", &carried);
     });
@@ -189,8 +178,8 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
 #[test]
 fn a_disabled_footer_button_refuses_activation() {
     let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
-        let content = services_content(None);
-        let carried = services_frame(content.clone());
+        let content = snapcast_content(None);
+        let carried = snapcast_frame(content.clone());
         let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
         cursor_on(state, &content, &id);
         press(state, facts, "enter", "Enter", &carried);

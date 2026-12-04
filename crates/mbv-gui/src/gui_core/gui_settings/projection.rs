@@ -155,16 +155,13 @@ pub struct GuiSettingsLibraryProjection {
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
 }
 
-/// The Services section's content (design D9, the Sources pane's
-/// always-visible forms): each Service's state, plus each setup form's facts
-/// and the Snapcast Service (`add-snapcast-service`), which paints its own
-/// card after the other Services.
+/// The Sources overview's content (design D9; change
+/// `per-source-settings-pages`, design D5): each Service's state, with its
+/// enabled flag. The setup forms live on their Service pages, so no form's
+/// facts ride the overview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsServicesProjection {
     pub services: Vec<GuiSettingsServiceProjection>,
-    pub emby_setup: GuiSettingsSetupProjection,
-    pub audiobookshelf_setup: GuiSettingsSetupProjection,
-    pub snapcast: GuiSettingsSnapcastProjection,
 }
 
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
@@ -348,33 +345,35 @@ impl GuiCore {
         })
     }
 
-    /// The Services section's content (design D9): each Service's state, the
-    /// actions the TUI offers for it, and the open setup form's progress and
-    /// error. The form carries the server URL only — never a password or an
-    /// API key.
+    /// One Service's overview row (design D9): its name, state, context line,
+    /// enabled flag, and the actions the TUI offers for it. No setup form's
+    /// facts ride it (change `per-source-settings-pages`, design D5).
+    #[must_use]
+    pub fn gui_settings_service(&self, entry: ServiceEntry) -> GuiSettingsServiceProjection {
+        GuiSettingsServiceProjection {
+            entry,
+            name: mbv_client_core::App::service_entry_name(entry),
+            state: self.app.service_state_label(entry),
+            context: self.app.service_context(entry),
+            enabled: self.app.service_enabled(entry.service()),
+            actions: self
+                .app
+                .service_action_intents(entry)
+                .into_iter()
+                .map(|intent| (intent, intent.label()))
+                .collect(),
+        }
+    }
+
+    /// The Sources overview's content (design D9): one row per Service. The
+    /// setup forms live on their Service pages.
     #[must_use]
     pub fn gui_settings_services(&self) -> GuiSettingsServicesProjection {
-        let services = SERVICE_ENTRIES
-            .iter()
-            .map(|&entry| GuiSettingsServiceProjection {
-                entry,
-                name: mbv_client_core::App::service_entry_name(entry),
-                state: self.app.service_state_label(entry),
-                context: self.app.service_context(entry),
-                enabled: self.app.service_enabled(entry.service()),
-                actions: self
-                    .app
-                    .service_action_intents(entry)
-                    .into_iter()
-                    .map(|intent| (intent, intent.label()))
-                    .collect(),
-            })
-            .collect();
         GuiSettingsServicesProjection {
-            services,
-            emby_setup: self.gui_settings_emby_setup(),
-            audiobookshelf_setup: self.gui_settings_audiobookshelf_setup(),
-            snapcast: self.gui_settings_snapcast(),
+            services: SERVICE_ENTRIES
+                .iter()
+                .map(|&entry| self.gui_settings_service(entry))
+                .collect(),
         }
     }
 
@@ -423,10 +422,12 @@ impl GuiCore {
         }
     }
 
-    /// The Emby setup form's facts (the Sources pane's visible fields): while
-    /// no form is mounted the facts are the committed setup's, so the
-    /// always-visible fields show the saved values.
-    fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
+    /// The Emby page's content (design D5): its setup form's facts. While no
+    /// form is mounted the facts are the committed setup's, so the
+    /// always-visible fields show the saved values. The form carries the
+    /// server URL only — never a password or an API key.
+    #[must_use]
+    pub fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.emby_setup_committed();
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
@@ -451,9 +452,10 @@ impl GuiCore {
         }
     }
 
-    /// The Audiobookshelf setup form's facts, as
-    /// [`GuiCore::gui_settings_emby_setup`] is for Emby.
-    fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
+    /// The Audiobookshelf page's content (design D5): its setup form's facts,
+    /// as [`GuiCore::gui_settings_emby_setup`] is for Emby.
+    #[must_use]
+    pub fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.audiobookshelf_setup_committed();
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {

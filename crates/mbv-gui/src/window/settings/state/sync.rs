@@ -86,12 +86,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     if next.capture.as_ref().is_some_and(|capture| capture.sent) {
         next.capture = None;
     }
-    let GuiSettingsContent::Services {
-        emby_setup,
-        audiobookshelf_setup,
-        ..
-    } = &settings.content
-    else {
+    if !carries_setup_form(&settings.content) {
         // Another section shows: no setup field holds the keyboard, and no
         // setup draft rides the screen.
         if matches!(
@@ -109,14 +104,27 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         next.emby_setup = None;
         next.audiobookshelf_setup = None;
         return next;
-    };
+    }
     if next.emby_setup.is_none() {
-        next.emby_setup = Some(emby_draft(&emby_setup.committed_server_url));
+        next.emby_setup = Some(emby_draft(
+            &settings.content.emby_setup().committed_server_url,
+        ));
     }
     if next.audiobookshelf_setup.is_none() {
         next.audiobookshelf_setup = Some(audiobookshelf_draft(
-            &audiobookshelf_setup.committed_server_url,
+            &settings.content.audiobookshelf_setup().committed_server_url,
         ));
     }
     next
+}
+
+/// Whether `content` is a Service page that carries a setup form (change
+/// `per-source-settings-pages`, design D5): a setup draft rides the screen
+/// only while its page shows.
+#[must_use]
+fn carries_setup_form(content: &GuiSettingsContent) -> bool {
+    matches!(
+        content,
+        GuiSettingsContent::ServiceEmby { .. } | GuiSettingsContent::ServiceAudiobookshelf { .. }
+    )
 }

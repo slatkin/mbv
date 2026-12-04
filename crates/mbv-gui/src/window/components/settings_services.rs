@@ -35,9 +35,11 @@
 //! focus goes with them.
 //!
 //! The card, the action run, the well, and the fields are SETTINGS ROW data;
-//! this component keeps the stores and the acts. The Snapcast Service paints
-//! its own card after the other Services (spec `gui-settings-screen`,
-//! `add-snapcast-service`).
+//! this component keeps the stores and the acts. The Sources overview paints
+//! one card per Service and no form; the Emby and Audiobookshelf pages paint
+//! their one Service's card with its form (change
+//! `per-source-settings-pages`, design D6). The Snapcast Service paints its
+//! own card on its page (`settings_services::snapcast`).
 
 use dioxus_native::prelude::*;
 
@@ -60,9 +62,7 @@ use crate::window::settings::service_setup::{
 };
 use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
 
-mod snapcast;
-
-use snapcast::snapcast_card;
+pub(crate) mod snapcast;
 
 /// The one Services stack: the mockup's one column of cards, 18 px apart (the
 /// Sources mockup, 2026-12-02).
@@ -81,14 +81,22 @@ pub fn SettingsServices() -> Element {
     else {
         return rsx! {};
     };
-    let GuiSettingsContent::Services { services, .. } = &frame.content else {
+    let Some((services, forms)) = frame.content.service_page() else {
         return rsx! {};
     };
     let cards: Vec<SettingsCardData> = services
         .iter()
-        .map(|service| service_card(&settings, &frame, service, &onpress, cursor_id.as_deref()))
+        .map(|service| {
+            service_card(
+                &settings,
+                &frame,
+                service,
+                &onpress,
+                cursor_id.as_deref(),
+                forms,
+            )
+        })
         .collect();
-    let snapcast = snapcast_card(&settings, &frame, cursor_id.as_deref());
 
     rsx! {
         div {
@@ -98,20 +106,22 @@ pub fn SettingsServices() -> Element {
             for data in cards {
                 SettingsCard { key: "{data.label:?}", data }
             }
-            SettingsCard { data: snapcast }
         }
     }
 }
 
 /// One Service's card, in the head-band and body the mockup draws: Feeds' one
-/// action and its count at the head's end, or the Service's state badge over
-/// its always-visible form and the form's four actions.
+/// action and its count at the head's end, or the Service's state badge — and,
+/// where `forms` says the page paints it, the Service's always-visible form
+/// with its four actions. The Sources overview paints no form (change
+/// `per-source-settings-pages`, design D6).
 fn service_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     service: &GuiSettingsService,
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
+    forms: bool,
 ) -> SettingsCardData {
     // Each setup card names its own `SetupCard`, not one derived through
     // `SetupCard::of`'s `None` arm: that arm is Feeds' — impossible inside
@@ -121,7 +131,7 @@ fn service_card(
     let (trail, body) = match service.entry {
         GuiServiceEntry::Feeds => (feeds_trail(service, onpress), Vec::new()),
         GuiServiceEntry::Emby => {
-            service_setup_card(settings, frame, service, SetupCard::Emby, cursor_id)
+            service_setup_card(settings, frame, service, SetupCard::Emby, cursor_id, forms)
         }
         GuiServiceEntry::Audiobookshelf => service_setup_card(
             settings,
@@ -129,6 +139,7 @@ fn service_card(
             service,
             SetupCard::Audiobookshelf,
             cursor_id,
+            forms,
         ),
     };
     SettingsCardData {
@@ -148,16 +159,22 @@ fn service_card(
 }
 
 /// One Service's setup card, as the Emby and Audiobookshelf arms build it:
-/// the state badge over its always-visible form and the form's four actions.
+/// the state badge over its always-visible form and the form's four actions,
+/// or the badge alone on the Sources overview, which paints no form.
 fn service_setup_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     service: &GuiSettingsService,
     card: SetupCard,
     cursor_id: Option<&str>,
+    forms: bool,
 ) -> (SettingsCardTrail, Vec<SettingsCardBlock>) {
+    let trail = SettingsCardTrail::State(service_state(&service.state));
+    if !forms {
+        return (trail, Vec::new());
+    }
     (
-        SettingsCardTrail::State(service_state(&service.state)),
+        trail,
         vec![
             SettingsCardBlock::Well(setup_well(
                 settings,

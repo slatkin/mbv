@@ -66,7 +66,7 @@ pub fn SettingsFeeds() -> Element {
     else {
         return rsx! {};
     };
-    let GuiSettingsContent::Feeds {
+    let GuiSettingsContent::ServiceFeeds {
         subscriptions,
         adding,
     } = &frame.content
@@ -193,7 +193,10 @@ fn feed_form(
     let arm_settings = settings.clone();
     let submit_settings = settings.clone();
     let cancel_settings = settings.clone();
-    let adding = matches!(content, GuiSettingsContent::Feeds { adding: true, .. });
+    let adding = matches!(
+        content,
+        GuiSettingsContent::ServiceFeeds { adding: true, .. }
+    );
     let editing = form.identity.is_some();
     let mut blocks = Vec::new();
     if let Some(identity) = form.identity.as_ref() {

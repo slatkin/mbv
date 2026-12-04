@@ -44,7 +44,7 @@ use setup::snapcast_setup_well;
 /// name the values they default to, and its always-visible setup fields, which
 /// carry the saved setup (the Sources pane's visible fields, so no entry button
 /// opens a form). Its footer carries the form's four actions.
-pub(super) fn snapcast_card(
+pub(crate) fn snapcast_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     cursor_id: Option<&str>,

@@ -170,12 +170,15 @@ fn the_feeds_page_carries_the_feed_subscriptions() {
         .expect("the open screen carries its section");
 
     assert_eq!(settings.section, Wire::ServiceFeeds);
-    assert!(matches!(settings.content, GuiSettingsContent::Feeds { .. }));
+    assert!(matches!(
+        settings.content,
+        GuiSettingsContent::ServiceFeeds { .. }
+    ));
 }
 
-/// The Snapcast page carries the Snapcast rows the top-level Snapcast section
-/// painted (design D1, D8): the section switch reaches the same content, and
-/// the page is selectable whatever the saved setup says.
+/// The Snapcast page carries the Snapcast Service's card facts (design D1,
+/// D5, D8): the section switch reaches the same payload, with the Service's
+/// enabled flag, and the page is selectable whatever the saved setup says.
 #[test]
 fn the_snapcast_page_carries_the_snapcast_content() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
@@ -190,7 +193,10 @@ fn the_snapcast_page_carries_the_snapcast_content() {
         .expect("the open screen carries its section");
 
     assert_eq!(settings.section, Wire::ServiceSnapcast);
-    assert!(matches!(settings.content, GuiSettingsContent::Snapcast));
+    let GuiSettingsContent::ServiceSnapcast { snapcast } = &settings.content else {
+        panic!("the Snapcast page carries the Snapcast card's facts")
+    };
+    assert!(snapcast.enabled, "a fresh config leaves Snapcast enabled");
     assert_eq!(
         settings
             .sections
@@ -202,30 +208,86 @@ fn the_snapcast_page_carries_the_snapcast_content() {
     );
 }
 
-/// A Services frame after a failed Emby setup carries the error and the busy
-/// flag (`add-gui-settings-screen` design D9, the spec's *A failed setup does
-/// not echo the password*). That the frame carries no password is the type's
-/// own guarantee now: the setup content has no field that could hold one, and
-/// the window reads the Rust value directly (`replace-tauri-with-blitz` D18).
+/// The Sources overview carries one row per Service with its enabled flag and
+/// no setup form (change `per-source-settings-pages`, design D5): the setup
+/// forms live on the Service pages.
 #[test]
-fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
-    let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
+fn the_sources_overview_carries_one_enabled_row_per_service() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
 
     let frame = frame_after_tick(&mut app);
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services {
-        services,
-        emby_setup,
-        ..
-    } = &settings.content
-    else {
-        panic!("the Services section carries the Services content")
+
+    let GuiSettingsContent::Services { services } = &settings.content else {
+        panic!("the Sources overview carries the Service rows")
     };
     assert_eq!(services.len(), 3);
-    assert_eq!(emby_setup.error, "Invalid username or password");
-    assert!(!emby_setup.busy);
+    assert!(
+        services.iter().all(|service| service.enabled),
+        "a fresh config leaves every Service enabled"
+    );
+}
+
+/// The Emby and Audiobookshelf pages carry their own Service's row and setup
+/// form's facts (change `per-source-settings-pages`, design D5), so neither
+/// page carries the other Service's form.
+#[test]
+fn the_connection_pages_carry_their_own_service_and_form() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceEmby { service, setup } = &settings.content else {
+        panic!("the Emby page carries its own content")
+    };
+    assert_eq!(
+        service.entry,
+        mbv_gui::bridge::frame::settings::services::GuiServiceEntry::Emby
+    );
+    assert!(!setup.configured, "a fresh config saves no Emby setup");
+
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceAudiobookshelf,
+    );
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceAudiobookshelf { service, .. } = &settings.content else {
+        panic!("the Audiobookshelf page carries its own content")
+    };
+    assert_eq!(
+        service.entry,
+        mbv_gui::bridge::frame::settings::services::GuiServiceEntry::Audiobookshelf
+    );
+}
+
+/// The Emby page after a failed setup carries the error and the busy flag
+/// (`add-gui-settings-screen` design D9, the spec's *A failed setup does not
+/// echo the password*). That the frame carries no password is the type's own
+/// guarantee now: the setup content has no field that could hold one, and the
+/// window reads the Rust value directly (`replace-tauri-with-blitz` D18).
+#[test]
+fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
+    let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceEmby { setup, .. } = &settings.content else {
+        panic!("the Emby page carries its setup form's facts")
+    };
+    assert_eq!(setup.error, "Invalid username or password");
+    assert!(!setup.busy);
 }
 
 /// Contract (change `snapclient-local-options` row 5.3): the Services

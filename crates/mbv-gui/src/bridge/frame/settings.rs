@@ -4,8 +4,9 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, Services, Feeds, Keys, Sessions, and the Snapcast rows. No
-//! variant carries a password, an API key, or any other Service credential.
+//! rows, Library, the Sources overview, the four Service pages, Keys, and
+//! Sessions. No variant carries a password, an API key, or any other Service
+//! credential.
 
 pub mod feeds;
 pub mod keys;
@@ -16,6 +17,7 @@ pub mod sessions;
 
 use crate::gui_core::{GuiCore, GuiSettingsSection as CoreSettingsSection};
 use mbv_client_core::QueuePlaybackProjection;
+use mbv_ui_model::settings::ServiceEntry;
 
 use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
@@ -142,6 +144,9 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
 }
 
 /// The shown section's content (design D9): one variant per kind of section.
+/// The Sources overview carries one row per Service and no setup form; each
+/// Service has a page of its own, which carries that Service's setup facts
+/// (change `per-source-settings-pages`, design D5).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GuiSettingsContent {
     /// The F2 rows of a settings page (Playback, Display, Session, Queue,
@@ -155,21 +160,30 @@ pub enum GuiSettingsContent {
         selected: Option<String>,
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
-    /// The three Services and each Service's always-visible setup form's
-    /// facts, and the Snapcast Service's own card.
-    Services {
-        services: Vec<GuiSettingsService>,
-        emby_setup: GuiSettingsSetup,
-        audiobookshelf_setup: GuiSettingsSetup,
-        /// Boxed: the card's facts are the section's largest payload, and the
-        /// enum rides every Settings frame.
-        snapcast: Box<GuiSettingsSnapcast>,
+    /// The Sources overview: one row per Service with its state and enabled
+    /// flag, and no setup form (design D5).
+    Services { services: Vec<GuiSettingsService> },
+    /// The Emby page (design D5): the Service's overview row and its setup
+    /// form's facts. The form carries the server URL only — never a password.
+    ServiceEmby {
+        service: GuiSettingsService,
+        setup: GuiSettingsSetup,
     },
-    /// The feed subscriptions and whether an add is in flight.
-    Feeds {
+    /// The Audiobookshelf page, as [`Self::ServiceEmby`] is for Emby.
+    ServiceAudiobookshelf {
+        service: GuiSettingsService,
+        setup: GuiSettingsSetup,
+    },
+    /// The Feeds page (design D5): the feed subscriptions and whether an add
+    /// is in flight.
+    ServiceFeeds {
         subscriptions: Vec<GuiSettingsFeed>,
         adding: bool,
     },
+    /// The Snapcast page (design D5): the Snapcast Service's card's facts.
+    /// Boxed: the card's facts are the section's largest payload, and the
+    /// enum rides every Settings frame.
+    ServiceSnapcast { snapcast: Box<GuiSettingsSnapcast> },
     /// The prefix chord, the `AllClients` actions, and the last refusal.
     Keys {
         prefix: Option<String>,
@@ -182,18 +196,12 @@ pub enum GuiSettingsContent {
         targets: Vec<GuiTargetChoice>,
         refreshing: bool,
     },
-    /// The Snapcast Service's screen, moved out of the Library panel's slot
-    /// (user decision 2026-12-02). The section carries no Snapcast rows of
-    /// its own: the window's Snapcast section store carries them, compared
-    /// every tick, so a server-driven change reaches the card and the key
-    /// router without a Settings mark.
-    Snapcast,
 }
 
 impl GuiSettingsContent {
-    /// The Emby setup form's facts, or an empty stand-in for a section that
-    /// carries no Services content: its committed values are empty and its
-    /// form is not busy.
+    /// The Emby page's setup form's facts, or an empty stand-in for a section
+    /// that carries none: its committed values are empty and its form is not
+    /// busy.
     #[must_use]
     pub fn emby_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
@@ -204,13 +212,13 @@ impl GuiSettingsContent {
             success: String::new(),
         };
         match self {
-            Self::Services { emby_setup, .. } => emby_setup,
+            Self::ServiceEmby { setup, .. } => setup,
             _ => &EMPTY,
         }
     }
 
-    /// The Audiobookshelf setup form's facts, as [`Self::emby_setup`] is for
-    /// Emby.
+    /// The Audiobookshelf page's setup form's facts, as [`Self::emby_setup`]
+    /// is for Emby.
     #[must_use]
     pub fn audiobookshelf_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
@@ -221,20 +229,18 @@ impl GuiSettingsContent {
             success: String::new(),
         };
         match self {
-            Self::Services {
-                audiobookshelf_setup,
-                ..
-            } => audiobookshelf_setup,
+            Self::ServiceAudiobookshelf { setup, .. } => setup,
             _ => &EMPTY,
         }
     }
 
-    /// The Snapcast card's facts, or an empty stand-in for a section that
-    /// carries no Services content: no saved setup, no typed values.
+    /// The Snapcast page's card's facts, or an empty stand-in for a section
+    /// that carries none: no saved setup, no typed values.
     #[must_use]
     pub fn snapcast(&self) -> &GuiSettingsSnapcast {
         static EMPTY: GuiSettingsSnapcast = GuiSettingsSnapcast {
             state: String::new(),
+            enabled: false,
             host: None,
             port: None,
             play_here: false,
@@ -258,28 +264,41 @@ impl GuiSettingsContent {
             },
         };
         match self {
-            Self::Services { snapcast, .. } => snapcast,
+            Self::ServiceSnapcast { snapcast } => snapcast,
             _ => &EMPTY,
+        }
+    }
+
+    /// The Service rows a Service page paints, and whether it paints their
+    /// setup forms: the Sources overview lists every Service and no form, and
+    /// the Emby and Audiobookshelf pages list their one Service with its
+    /// form. `None` for a section that is no Service page.
+    #[must_use]
+    pub fn service_page(&self) -> Option<(&[GuiSettingsService], bool)> {
+        match self {
+            Self::Services { services } => Some((services, false)),
+            Self::ServiceEmby { service, .. } | Self::ServiceAudiobookshelf { service, .. } => {
+                Some((std::slice::from_ref(service), true))
+            }
+            _ => None,
         }
     }
 
     /// The content the section shows (design D9). The F2 pages carry their
     /// rows; the sections with their own data carry theirs, and Sessions
-    /// reads the tick's one playback projection. The Emby and Audiobookshelf
-    /// pages carry the Services content until their own page projection lands
-    /// (design D5), and the Feeds and Snapcast pages carry the payloads the
-    /// top-level sections used to.
+    /// reads the tick's one playback projection. Each Service page carries
+    /// its own Service's facts (design D5).
     fn for_section(
         core: &GuiCore,
         playback: &QueuePlaybackProjection,
         section: CoreSettingsSection,
     ) -> Self {
         match section {
-            CoreSettingsSection::Services
-            | CoreSettingsSection::ServiceEmby
-            | CoreSettingsSection::ServiceAudiobookshelf => Self::services(core),
-            CoreSettingsSection::ServiceFeeds => Self::feeds(core),
-            CoreSettingsSection::ServiceSnapcast => Self::Snapcast,
+            CoreSettingsSection::Services => Self::services(core),
+            CoreSettingsSection::ServiceEmby => Self::service_emby(core),
+            CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
+            CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
+            CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
             CoreSettingsSection::Library => Self::library(core),
             CoreSettingsSection::Keys => Self::keys(core),
             CoreSettingsSection::Sessions => Self::Sessions {
@@ -320,8 +339,7 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Services section's content (design D9, the Sources pane's
-    /// always-visible forms).
+    /// The Sources overview's content (design D9): one row per Service.
     fn services(core: &GuiCore) -> Self {
         let projection = core.gui_settings_services();
         Self::Services {
@@ -330,22 +348,47 @@ impl GuiSettingsContent {
                 .iter()
                 .map(GuiSettingsService::from)
                 .collect(),
-            emby_setup: GuiSettingsSetup::from(&projection.emby_setup),
-            audiobookshelf_setup: GuiSettingsSetup::from(&projection.audiobookshelf_setup),
-            snapcast: Box::new(GuiSettingsSnapcast::from(&projection.snapcast)),
         }
     }
 
-    /// The Feeds section's content (design D9).
-    fn feeds(core: &GuiCore) -> Self {
+    /// The Emby page's content (design D5): the Service's overview row and its
+    /// setup form's facts.
+    fn service_emby(core: &GuiCore) -> Self {
+        Self::ServiceEmby {
+            service: GuiSettingsService::from(&core.gui_settings_service(ServiceEntry::Emby)),
+            setup: GuiSettingsSetup::from(&core.gui_settings_emby_setup()),
+        }
+    }
+
+    /// The Audiobookshelf page's content, as [`Self::service_emby`] is for
+    /// Emby.
+    fn service_audiobookshelf(core: &GuiCore) -> Self {
+        Self::ServiceAudiobookshelf {
+            service: GuiSettingsService::from(
+                &core.gui_settings_service(ServiceEntry::Audiobookshelf),
+            ),
+            setup: GuiSettingsSetup::from(&core.gui_settings_audiobookshelf_setup()),
+        }
+    }
+
+    /// The Feeds page's content (design D5).
+    fn service_feeds(core: &GuiCore) -> Self {
         let projection = core.gui_settings_feeds();
-        Self::Feeds {
+        Self::ServiceFeeds {
             subscriptions: projection
                 .subscriptions
                 .iter()
                 .map(GuiSettingsFeed::from)
                 .collect(),
             adding: projection.adding,
+        }
+    }
+
+    /// The Snapcast page's content (design D5): the card's facts the page
+    /// paints.
+    fn service_snapcast(core: &GuiCore) -> Self {
+        Self::ServiceSnapcast {
+            snapcast: Box::new(GuiSettingsSnapcast::from(&core.gui_settings_snapcast())),
         }
     }
 

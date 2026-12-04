@@ -278,11 +278,13 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
-        GuiSettingsContent::Services { .. } => rsx! { SettingsServices {} },
-        GuiSettingsContent::Feeds { .. } => rsx! { SettingsFeeds {} },
+        GuiSettingsContent::Services { .. }
+        | GuiSettingsContent::ServiceEmby { .. }
+        | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServices {} },
+        GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
-        GuiSettingsContent::Snapcast => rsx! { SettingsSnapcast { mini } },
+        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast { mini } },
     }
 }
 

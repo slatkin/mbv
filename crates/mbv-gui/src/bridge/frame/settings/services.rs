@@ -14,6 +14,10 @@ pub struct GuiSettingsService {
     pub state: String,
     /// The Service's context line (the feed subscription count, or empty).
     pub context: String,
+    /// Whether the Service is enabled in `[services]` (change
+    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
+    /// paints this flag.
+    pub enabled: bool,
     /// The actions the TUI offers for the Service's current state, each with
     /// the intent the `serviceAction` command sends.
     pub actions: Vec<GuiServiceAction>,
@@ -26,6 +30,7 @@ impl From<&GuiSettingsServiceProjection> for GuiSettingsService {
             name: service.name.to_string(),
             state: service.state.to_string(),
             context: service.context.clone(),
+            enabled: service.enabled,
             actions: service
                 .actions
                 .iter()
@@ -148,10 +153,13 @@ impl From<&crate::gui_core::GuiSettingsSetupProjection> for GuiSettingsSetup {
 /// The Snapcast Service's content (spec `gui-settings-screen`): its state, the
 /// saved setup, the play-here preference with its Snapclient overrides, and the
 /// open setup form. The form carries no secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcast {
     /// The Service's state label.
     pub state: String,
+    /// Whether the Service is enabled in `[services]` (change
+    /// `per-source-settings-pages`, design D5).
+    pub enabled: bool,
     /// The saved Snapserver host, `None` while Not configured.
     pub host: Option<String>,
     /// The saved control port, `None` while Not configured.
@@ -193,6 +201,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
     fn from(snapcast: &crate::gui_core::GuiSettingsSnapcastProjection) -> Self {
         Self {
             state: snapcast.state.to_string(),
+            enabled: snapcast.enabled,
             host: snapcast.host.clone(),
             port: snapcast.port,
             play_here: snapcast.play_here,

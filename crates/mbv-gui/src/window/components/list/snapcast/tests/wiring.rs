@@ -81,7 +81,9 @@ fn settings_frame() -> GuiSettingsFrame {
             enabled: true,
             parent: Some(GuiSettingsSection::Services),
         }],
-        content: GuiSettingsContent::Snapcast,
+        content: GuiSettingsContent::ServiceSnapcast {
+            snapcast: Box::default(),
+        },
     }
 }
 

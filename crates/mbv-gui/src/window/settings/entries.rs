@@ -376,56 +376,36 @@ pub fn settings_entries(
             devices.as_deref(),
             marks,
         ),
-        GuiSettingsContent::Services {
-            services, snapcast, ..
-        } => {
-            let mut entries: Vec<SettingsEntry> = Vec::new();
-            for service in services {
-                // A card's entries are the controls it paints, in paint
-                // order: its well's fields under its head, then its footer's
-                // four buttons. Feeds paints no well and no footer — its one
-                // action sits at the head's end.
-                match SetupCard::of(service.entry) {
-                    Some(card) => {
-                        entries.extend(field_entries(
-                            card,
-                            card.form(),
-                            match card {
-                                SetupCard::Emby => &EMBY_SETUP_FIELDS,
-                                SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_FIELDS,
-                                // The Snapcast card's wells are painted and
-                                // walked below, after the other Services.
-                                SetupCard::Snapcast => &SNAPCAST_SETUP_FIELDS,
-                            },
-                        ));
-                        entries.extend(footer_entries(card));
-                    }
-                    None => {
-                        if let Some(action) = service.actions.first() {
-                            entries.push(SettingsEntry::ServiceAction {
-                                id: entry_id::service_action(service.entry, action.intent),
-                                intent: action.intent,
-                                label: action.label.clone(),
-                            });
-                        }
-                    }
-                }
-            }
-            // The Snapcast card paints after the other Services: its
-            // Snapclient preference well while it has a saved setup, then its
-            // setup well, then its footer.
-            if snapcast.configured() {
-                entries.extend(snapclient_entries(snapcast));
-            }
-            entries.extend(field_entries(
-                SetupCard::Snapcast,
-                SetupCard::Snapcast.form(),
-                &SNAPCAST_SETUP_FIELDS,
-            ));
-            entries.extend(footer_entries(SetupCard::Snapcast));
-            entries
+        GuiSettingsContent::Services { services } => {
+            // The Sources overview paints one card per Service and no setup
+            // form, so a Service's only content entry is the action its head
+            // paints — Feeds' Manage feeds (change
+            // `per-source-settings-pages`, design D6).
+            services
+                .iter()
+                .filter(|service| SetupCard::of(service.entry).is_none())
+                .filter_map(|service| {
+                    service
+                        .actions
+                        .first()
+                        .map(|action| SettingsEntry::ServiceAction {
+                            id: entry_id::service_action(service.entry, action.intent),
+                            intent: action.intent,
+                            label: action.label.clone(),
+                        })
+                })
+                .collect()
         }
-        GuiSettingsContent::Feeds { subscriptions, .. } => {
+        GuiSettingsContent::ServiceEmby { .. } => {
+            setup_card_entries(SetupCard::Emby, &EMBY_SETUP_FIELDS)
+        }
+        GuiSettingsContent::ServiceAudiobookshelf { .. } => {
+            setup_card_entries(SetupCard::Audiobookshelf, &AUDIOBOOKSHELF_SETUP_FIELDS)
+        }
+        // The Snapcast card paints its Snapclient preference well while it
+        // has a saved setup, then its setup well, then its footer.
+        GuiSettingsContent::ServiceSnapcast { snapcast } => snapcast_card_entries(snapcast),
+        GuiSettingsContent::ServiceFeeds { subscriptions, .. } => {
             let mut entries = vec![SettingsEntry::FeedAdd {
                 id: entry_id::feed_add(),
             }];
@@ -453,11 +433,30 @@ pub fn settings_entries(
                 id: entry_id::targets_refresh(),
             }))
             .collect(),
-        // The Snapcast rows paint no entries: their controls are list rows,
-        // sliders, and menus, which the content cursor does not walk. Their
-        // own keys route while the content pane holds the keyboard.
-        GuiSettingsContent::Snapcast => Vec::new(),
     }
+}
+
+/// One setup card's entries, in the card's paint order: its well's fields,
+/// then its footer's four buttons.
+fn setup_card_entries(card: SetupCard, fields: &[&str]) -> Vec<SettingsEntry> {
+    let mut entries = field_entries(card, card.form(), fields);
+    entries.extend(footer_entries(card));
+    entries
+}
+
+/// The Snapcast card's entries, in the card's paint order: its Snapclient
+/// preference controls while it has a saved setup, then its setup well's
+/// fields, then its footer's four buttons.
+fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
+    let mut entries = Vec::new();
+    if snapcast.configured() {
+        entries.extend(snapclient_entries(snapcast));
+    }
+    entries.extend(setup_card_entries(
+        SetupCard::Snapcast,
+        &SNAPCAST_SETUP_FIELDS,
+    ));
+    entries
 }
 
 /// One setup well's fields as entries, in the well's paint order: the field
