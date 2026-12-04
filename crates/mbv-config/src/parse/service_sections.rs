@@ -1,0 +1,114 @@
+//! The per-Service setup sections: `[server]`, `[audiobookshelf]`, and
+//! `[snapcast]`.
+use crate::{AudiobookshelfSetup, EmbySetup, Mixer, SnapcastSetup};
+
+pub(super) fn parse_server_section(server: Option<&toml::Value>) -> (String, Option<EmbySetup>) {
+    let server_url = server
+        .map(|s| get_str(s, "url"))
+        .unwrap_or_default()
+        .trim_end_matches('/')
+        .to_string();
+    let user_id = server.map(|s| get_str(s, "user_id")).unwrap_or_default();
+    let emby_setup = (!server_url.is_empty() && !user_id.is_empty()).then(|| {
+        let mut setup = EmbySetup::new(&server_url, user_id);
+        setup.revision = server
+            .and_then(|s| s.get("revision"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u64::try_from(v).ok())
+            .filter(|revision| *revision > 0)
+            .unwrap_or(setup.revision);
+        setup
+    });
+    (server_url, emby_setup)
+}
+
+pub(super) fn parse_audiobookshelf_section(
+    audiobookshelf: Option<&toml::Value>,
+) -> Option<AudiobookshelfSetup> {
+    let audiobookshelf_url = audiobookshelf
+        .map(|section| get_str(section, "url"))
+        .unwrap_or_default();
+    (!audiobookshelf_url.trim().is_empty()).then(|| {
+        let mut setup = AudiobookshelfSetup::new(audiobookshelf_url);
+        setup.revision = audiobookshelf
+            .and_then(|s| s.get("revision"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u64::try_from(v).ok())
+            .filter(|revision| *revision > 0)
+            .unwrap_or(setup.revision);
+        setup
+    })
+}
+
+/// Parse `[snapcast]` (change `add-snapcast-service`, design D7): an
+/// absent or empty `host` means no setup. An absent `port` resolves to
+/// 1780, an absent `play_here` to false; `snapclient_host` and
+/// `snapclient_port` stay optional here and resolve only in
+/// `SnapcastSetup::snapclient_address`.
+///
+/// The local `snapclient` options (change `snapclient-local-options`) stay
+/// optional: an absent or unrecognized `snapclient_mixer` and an absent,
+/// empty, or non-`u32` `snapclient_latency_ms` answer `None`, leaving
+/// `snapclient` on its built-in defaults.
+pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<SnapcastSetup> {
+    let host = snapcast
+        .map(|s| get_str(s, "host"))
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if host.is_empty() {
+        return None;
+    }
+    let port = snapcast
+        .and_then(|s| s.get("port"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u16::try_from(v).ok())
+        .filter(|port| *port > 0);
+    let snapclient_port = snapcast
+        .and_then(|s| s.get("snapclient_port"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u16::try_from(v).ok())
+        .filter(|port| *port > 0);
+    let mut setup = SnapcastSetup::new(host);
+    setup.port = port.unwrap_or(setup.port);
+    setup.play_here = snapcast
+        .and_then(|s| s.get("play_here"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(false);
+    setup.snapclient_host = snapcast
+        .and_then(|s| s.get("snapclient_host"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(String::from);
+    setup.snapclient_port = snapclient_port;
+    setup.snapclient_mixer = snapcast
+        .and_then(|s| s.get("snapclient_mixer"))
+        .and_then(toml::Value::as_str)
+        .and_then(Mixer::parse);
+    setup.snapclient_soundcard = snapcast
+        .and_then(|s| s.get("snapclient_soundcard"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|soundcard| !soundcard.is_empty())
+        .map(String::from);
+    setup.snapclient_latency_ms = snapcast
+        .and_then(|s| s.get("snapclient_latency_ms"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u32::try_from(v).ok());
+    setup.revision = snapcast
+        .and_then(|s| s.get("revision"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u64::try_from(v).ok())
+        .filter(|revision| *revision > 0)
+        .unwrap_or(setup.revision);
+    Some(setup)
+}
+
+fn get_str(section: &toml::Value, key: &str) -> String {
+    section
+        .get(key)
+        .and_then(toml::Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
