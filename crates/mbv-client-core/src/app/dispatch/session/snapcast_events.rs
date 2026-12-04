@@ -31,10 +31,14 @@ impl App {
     /// token that names this start. The worker performs the handshake off
     /// the core thread and reports `Ready` or `Lost` over the event channel,
     /// every event carrying that token.
-    pub(in crate::app) fn start_snapcast_worker(&mut self, host: &str, port: u16) {
+    pub(in crate::app) fn start_snapcast_worker(&mut self, setup: &mbv_config::SnapcastSetup) {
         let tag = self.snapcast_runtime.record_worker_start();
         self.snapcast_runtime.sender = Some(mbv_snapcast::start(
-            mbv_snapcast::ws_url(host, port),
+            crate::app::dispatch::session::snapcast_setup_input::endpoint(
+                &setup.host,
+                setup.port,
+                setup.tls.as_ref(),
+            ),
             tag,
             self.snapcast_runtime.event_tx.clone(),
         ));
@@ -52,7 +56,7 @@ impl App {
         let Some(setup) = setup else {
             return;
         };
-        self.start_snapcast_worker(&setup.host, setup.port);
+        self.start_snapcast_worker(&setup);
     }
 
     /// Apply one worker event, which carries the token of the worker start

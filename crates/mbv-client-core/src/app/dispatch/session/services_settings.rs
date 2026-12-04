@@ -1,5 +1,6 @@
 use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
+use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::{ConfirmAction, ConfirmModal};
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::{ServiceActionIntent, ServiceEntry, SettingsDestination};
@@ -64,23 +65,14 @@ impl App {
 
     /// The Snapcast setup form a fresh Services view starts from: its fields
     /// carry the committed setup (empty while Snapcast is Not configured, so
-    /// the empty port names the default control port), and the form holds no
-    /// attempt.
+    /// the empty port names the default control port; a TLS host carries its
+    /// `wss://` prefix), and the form holds no attempt.
     fn snapcast_form(
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> SnapcastSetupForm {
         SnapcastSetupForm::fresh(
-            [
-                config
-                    .snapcast_setup
-                    .as_ref()
-                    .map_or_else(String::new, |s| s.host.clone()),
-                config
-                    .snapcast_setup
-                    .as_ref()
-                    .map_or_else(String::new, |s| s.port.to_string()),
-            ],
+            snapcast_setup_input::setup_form_fields(config.snapcast_setup.as_ref()),
             0,
             previous_state,
         )
@@ -132,12 +124,8 @@ impl App {
     /// [`Self::fill_emby_setup_form`] does for Emby: the window content sends
     /// a form's values as one command, and the shared submit validates them.
     pub fn fill_snapcast_setup_form(&mut self, host: String, port: String) {
-        if self.setup.snapcast_setup_form.is_none() {
-            self.open_snapcast_setup();
-        }
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields = [host, port];
-        }
+        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
+        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
     }
 
     /// Change the Snapcast setup form's host field with one field's keystroke:
@@ -146,22 +134,40 @@ impl App {
     /// review, 2026-12-03). The whole-form fill stays for a command that sets
     /// both fields.
     pub fn fill_snapcast_setup_host(&mut self, host: String) {
-        if self.setup.snapcast_setup_form.is_none() {
-            self.open_snapcast_setup();
-        }
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields[0] = host;
-        }
+        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
     }
 
     /// Change the Snapcast setup form's port field with one field's keystroke,
     /// as [`Self::fill_snapcast_setup_host`] changes the host.
     pub fn fill_snapcast_setup_port(&mut self, port: String) {
+        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
+    }
+
+    /// Change the Snapcast setup form's CA file field (change
+    /// `add-snapcast-wss`), as [`Self::fill_snapcast_setup_host`] changes the
+    /// host.
+    pub fn fill_snapcast_setup_ca_file(&mut self, path: String) {
+        self.fill_snapcast_setup_field(snapcast_setup_input::CA_FILE_FIELD, path);
+    }
+
+    /// Change the Snapcast setup form's client certificate field.
+    pub fn fill_snapcast_setup_cert_file(&mut self, path: String) {
+        self.fill_snapcast_setup_field(snapcast_setup_input::CERT_FILE_FIELD, path);
+    }
+
+    /// Change the Snapcast setup form's client key field.
+    pub fn fill_snapcast_setup_key_file(&mut self, path: String) {
+        self.fill_snapcast_setup_field(snapcast_setup_input::KEY_FILE_FIELD, path);
+    }
+
+    /// Change one Snapcast setup form field, opening the form while it is
+    /// closed: only that field changes.
+    fn fill_snapcast_setup_field(&mut self, field: usize, value: String) {
         if self.setup.snapcast_setup_form.is_none() {
             self.open_snapcast_setup();
         }
         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields[1] = port;
+            form.fields[field] = value;
         }
     }
 
@@ -192,8 +198,10 @@ impl App {
         }
     }
 
-    /// Submit the Snapcast setup form (spec `snapcast-service`): the host is
-    /// required, an empty port means the default Snapserver control port, and
+    /// Submit the Snapcast setup form (spec `snapcast-service`, change
+    /// `add-snapcast-wss`): the form's one parse
+    /// ([`snapcast_setup_input::parse_setup_form`]) refuses a bad value with
+    /// its message and field, and
     /// validation runs off the core thread with a generation-guarded
     /// completion. A resubmit while one validation runs is refused. The form
     /// keeps the typed values through validation and connecting: only a Ready
@@ -205,24 +213,17 @@ impl App {
         if form.busy {
             return;
         }
-        let host = form.fields[0].trim().to_string();
-        if host.is_empty() {
-            form.error = "Host is required".into();
-            form.focus = 0;
-            return;
-        }
-        let port_text = form.fields[1].trim().to_string();
-        let port = if port_text.is_empty() {
-            mbv_config::DEFAULT_SNAPCAST_PORT
-        } else if let Ok(port @ 1..) = port_text.parse::<u16>() {
-            port
-        } else {
-            form.error = "Port must be a number between 1 and 65535".into();
-            form.focus = 1;
-            return;
+        let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
+            Ok(input) => input,
+            Err(refusal) => {
+                form.error = refusal.message.into();
+                form.focus = refusal.field;
+                return;
+            }
         };
-        form.fields[0].clone_from(&host);
-        form.fields[1].clone_from(&port_text);
+        for field in &mut form.fields {
+            *field = field.trim().to_owned();
+        }
         // A submit of a form a previous save kept open re-arms the hold: the
         // new attempt decides again whether the Service completes it.
         form.close_on_ready = false;
@@ -242,7 +243,7 @@ impl App {
         form.success.clear();
         form.error = "Validating Snapcast setup…".into();
         let previous = form.previous_state;
-        let rx = (self.snapcast_setup_validation)(host, port, generation, previous);
+        let rx = (self.snapcast_setup_validation)(input, generation, previous);
         self.setup.snapcast_setup_rx = Some(rx);
     }
 
@@ -395,31 +396,27 @@ impl App {
     }
 
     /// Test the typed Snapcast setup against its Snapserver, as
-    /// [`Self::test_emby_setup`] does for Emby: an empty port names the
-    /// default Snapserver control port.
+    /// [`Self::test_emby_setup`] does for Emby: `host` and `port` are the
+    /// typed pair, and the certificate fields come from the form, so the Test
+    /// runs the same TLS connection a Save would (change `add-snapcast-wss`).
+    /// The values go through the same parse as Save.
     pub fn test_snapcast_setup(&mut self, host: &str, port: &str) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
         };
-        let host = host.trim().to_string();
-        if host.is_empty() {
-            form.success.clear();
-            form.error = "Host is required".into();
-            return;
-        }
-        let port_text = port.trim().to_string();
-        let port = if port_text.is_empty() {
-            mbv_config::DEFAULT_SNAPCAST_PORT
-        } else if let Ok(port @ 1..) = port_text.parse::<u16>() {
-            port
-        } else {
-            form.success.clear();
-            form.error = "Port must be a number between 1 and 65535".into();
-            return;
-        };
+        let mut fields = form.fields.clone();
+        host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
+        port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
         form.success.clear();
+        let input = match snapcast_setup_input::parse_setup_form(&fields) {
+            Ok(input) => input,
+            Err(refusal) => {
+                form.error = refusal.message.into();
+                return;
+            }
+        };
         form.error = "Testing Snapcast connection…".into();
-        self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(host, port));
+        self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
     }
 
     pub(in crate::app) fn handle_emby_setup_worker_disconnect(&mut self) {

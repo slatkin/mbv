@@ -384,6 +384,10 @@ impl App {
                 let saved = match mbv_config::update_snapcast_setup(|committed| {
                     let mut setup = mbv_config::SnapcastSetup::new(&candidate.host);
                     setup.port = candidate.port;
+                    // TLS is a fact of the server being saved, so it comes
+                    // from the validated form, never from the replaced
+                    // record (change `add-snapcast-wss`, design D3).
+                    setup.tls = candidate.tls;
                     if let Some(existing) = committed {
                         setup.play_here = existing.play_here;
                         setup.snapclient_host = existing.snapclient_host;
@@ -419,7 +423,7 @@ impl App {
                 };
                 self.snapcast_runtime.stop_worker();
                 if start_network {
-                    self.start_snapcast_worker(&persisted.host, persisted.port);
+                    self.start_snapcast_worker(&persisted);
                 }
                 // The worker reports Ready or Unavailable from its own
                 // connection; the validation succeeded, but the held state

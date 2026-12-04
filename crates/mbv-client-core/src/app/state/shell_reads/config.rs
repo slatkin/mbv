@@ -69,13 +69,18 @@ pub struct SnapcastServiceRead {
     pub snapclient_mixer: Option<mbv_config::Mixer>,
     pub snapclient_soundcard: Option<String>,
     pub snapclient_latency_ms: Option<u32>,
+    /// Whether the saved setup connects over TLS (change `add-snapcast-wss`):
+    /// the Snapclient's default stream port is then the setup port.
+    pub tls: bool,
 }
 
 /// The mounted Snapcast setup form's draft, as the Settings screen reads it:
-/// field 0 is the host, field 1 the port (empty means the default 1780).
+/// field 0 is the host (a `wss://` prefix selects TLS), field 1 the port
+/// (empty means 1780, or 1788 with TLS), and fields 2–4 the CA file, the
+/// client certificate, and the client key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastSetupDraft {
-    pub fields: [String; 2],
+    pub fields: [String; 5],
     pub focus: usize,
     pub busy: bool,
     pub error: String,
@@ -161,6 +166,7 @@ impl App {
                 .as_ref()
                 .and_then(|setup| setup.snapclient_soundcard.clone()),
             snapclient_latency_ms: setup.as_ref().and_then(|setup| setup.snapclient_latency_ms),
+            tls: setup.as_ref().is_some_and(|setup| setup.tls.is_some()),
         };
         // A typed-but-not-yet-durable preference paints at once
         // (add-snapcast-service): the toggle and the fields answer the

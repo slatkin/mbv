@@ -7,7 +7,7 @@
 use mbv_core::service_runtime::ServiceState;
 
 /// One Services setup form machine, one for Emby, Audiobookshelf, and
-/// Snapcast alike: `N` is the Service's field count (3 / 2 / 2), and the
+/// Snapcast alike: `N` is the Service's field count (3 / 2 / 5), and the
 /// per-service values live only in the fields and in how each Service's
 /// submit validates them.
 pub(in crate::app) struct SetupForm<const N: usize> {
@@ -35,10 +35,12 @@ pub(in crate::app) type EmbySetupForm = SetupForm<3>;
 /// key.
 pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 
-/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
-/// the host, field 1 the port. An empty port means the Snapserver HTTP
-/// control port (1780).
-pub(in crate::app) type SnapcastSetupForm = SetupForm<2>;
+/// The Snapcast setup form (`add-snapcast-service`, design D7; change
+/// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
+/// field 1 the port (empty means 1780, or 1788 with TLS), and fields 2–4 the
+/// CA file, the client certificate, and the client key
+/// (`snapcast_setup_input` names the indexes).
+pub(in crate::app) type SnapcastSetupForm = SetupForm<5>;
 
 impl<const N: usize> SetupForm<N> {
     /// A fresh form seeded with `fields` and `focus`, no attempt armed and

@@ -9,6 +9,7 @@ use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 mod preferences;
+mod tls;
 
 fn begin_form_setup(app: &mut App, host: &str) -> SetupGeneration {
     app.fill_snapcast_setup_form(host.into(), mbv_config::DEFAULT_SNAPCAST_PORT.to_string());
@@ -39,6 +40,7 @@ fn validated(
         result: Ok(SnapcastValidatedCandidate {
             host: host.into(),
             port: mbv_config::DEFAULT_SNAPCAST_PORT,
+            tls: None,
         }),
     }
 }
@@ -94,7 +96,7 @@ fn successful_setup_saves_and_keeps_the_submitted_values() {
     assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(
-        draft.fields,
+        draft.fields[..2],
         [
             "music.local".to_owned(),
             mbv_config::DEFAULT_SNAPCAST_PORT.to_string()
@@ -157,7 +159,7 @@ fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
 
     let draft = app.snapcast_setup_draft().expect("the form stays mounted");
     assert_eq!(
-        draft.fields,
+        draft.fields[..2],
         ["music.local".to_owned(), "1780".to_owned()],
         "the fields carry the committed setup"
     );
@@ -338,7 +340,7 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     );
     app.snapcast_runtime.state = ServiceState::Ready;
     let (states_tx, states_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_validation = Box::new(move |_host, _port, generation, previous_state| {
+    app.snapcast_setup_validation = Box::new(move |_input, generation, previous_state| {
         states_tx
             .send(previous_state)
             .expect("the test holds the state receiver");
@@ -390,9 +392,9 @@ fn a_setup_test_writes_nothing_but_the_form() {
     app.snapcast_runtime.state = ServiceState::Ready;
     let signals = record_signals(&mut app, Ok(()));
     let (typed_tx, typed_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_test = Box::new(move |host, port| {
+    app.snapcast_setup_test = Box::new(move |input| {
         typed_tx
-            .send((host, port))
+            .send((input.host, input.port))
             .expect("the test holds the typed-pair receiver");
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(
@@ -462,7 +464,7 @@ fn failed_save_does_not_swallow_later_test_reports() {
     );
     assert_ne!(form.error, "", "the failure reported its error");
 
-    app.snapcast_setup_test = Box::new(|_host, _port| {
+    app.snapcast_setup_test = Box::new(|_input| {
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(SnapcastSetupTestCompletion { result: Ok(()) })
             .expect("the test holds the completion receiver");

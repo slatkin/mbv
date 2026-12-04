@@ -1,4 +1,5 @@
 use crate::app::AudiobookshelfEvent;
+use crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput;
 use mbv_audiobookshelf::{AudiobookshelfClient, ProgressFinishedUpdate};
 use mbv_config::{EmbySetup, load_service_secret};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -372,12 +373,13 @@ pub(in crate::app) fn start_audiobookshelf_setup(
 
 /// The validated Snapserver endpoint of a successful Snapcast setup
 /// validation (`add-snapcast-service`, design D3/D7): the worker validated
-/// exactly this host and port, so the completion carries them for the save
-/// and the worker start.
+/// exactly this host, port, and TLS, so the completion carries them for the
+/// save and the worker start.
 #[derive(Debug)]
 pub struct SnapcastValidatedCandidate {
     pub(in crate::app) host: String,
     pub(in crate::app) port: u16,
+    pub(in crate::app) tls: Option<mbv_config::SnapcastTls>,
 }
 
 #[derive(Debug)]
@@ -400,27 +402,29 @@ pub struct SnapcastSetupTestCompletion {
 }
 
 pub(in crate::app) fn start_snapcast_setup_test(
-    host: String,
-    port: u16,
+    input: SnapcastSetupInput,
 ) -> mpsc::Receiver<SnapcastSetupTestCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = mbv_snapcast::validate(&host, port);
+        let result = mbv_snapcast::validate(&input.endpoint());
         let _ = tx.send(SnapcastSetupTestCompletion { result });
     });
     rx
 }
 
 pub(in crate::app) fn start_snapcast_validation(
-    host: String,
-    port: u16,
+    input: SnapcastSetupInput,
     generation: SetupGeneration,
     previous_state: ServiceState,
 ) -> mpsc::Receiver<SnapcastSetupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result =
-            mbv_snapcast::validate(&host, port).map(|()| SnapcastValidatedCandidate { host, port });
+            mbv_snapcast::validate(&input.endpoint()).map(|()| SnapcastValidatedCandidate {
+                host: input.host,
+                port: input.port,
+                tls: input.tls,
+            });
         let _ = tx.send(SnapcastSetupCompletion {
             generation,
             previous_state,

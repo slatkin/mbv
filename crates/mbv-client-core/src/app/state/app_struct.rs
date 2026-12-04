@@ -680,15 +680,15 @@ pub struct App {
     /// installs its own recording closure, so no test touches a real socket.
     pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
-    /// calls this with the host, port, attempt generation, and the rollback
-    /// target the submit captured, and it validates the pair off the core
+    /// calls this with the parsed form (host, port, and TLS), the attempt
+    /// generation, and the rollback target the submit captured, and it
+    /// validates the connection off the core
     /// thread. Production builds it over
     /// `service_startup::start_snapcast_validation`; a test installs its own
     /// stub, so no test opens a real connection to the host a form names.
     pub(in crate::app) snapcast_setup_validation: Box<
         dyn Fn(
-                String,
-                u16,
+                crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
                 mbv_core::service_runtime::SetupGeneration,
                 mbv_core::service_runtime::ServiceState,
             ) -> std::sync::mpsc::Receiver<
@@ -724,8 +724,7 @@ pub struct App {
     /// Emby.
     pub(in crate::app) snapcast_setup_test: Box<
         dyn Fn(
-                String,
-                u16,
+                crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
             ) -> std::sync::mpsc::Receiver<
                 crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion,
             > + Send,
