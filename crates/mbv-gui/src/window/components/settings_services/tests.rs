@@ -8,7 +8,6 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::Mixer;
 
 use super::snapcast::snapcast_card;
-use crate::bridge::frame::settings::services::{GuiSettingsService, GuiSettingsSetup};
 use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSettingsSnapcastSetup};
 use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
@@ -128,19 +127,17 @@ impl Fixture {
     }
 }
 
-/// A Services frame whose Snapcast card is the one the test builds: the card
-/// reads its facts off the shown frame, as the pane hands it over.
+/// A Snapcast page frame whose card is the one the test builds: the card
+/// reads its facts off the shown frame, as the page hands it over.
 fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
     GuiSettingsFrame {
-        section: GuiSettingsSection::Services,
+        section: GuiSettingsSection::ServiceSnapcast,
         sections: vec![GuiSettingsSectionSlot {
-            section: GuiSettingsSection::Services,
+            section: GuiSettingsSection::ServiceSnapcast,
             enabled: true,
+            parent: Some(GuiSettingsSection::Services),
         }],
-        content: GuiSettingsContent::Services {
-            services: Vec::<GuiSettingsService>::new(),
-            emby_setup: GuiSettingsSetup::default(),
-            audiobookshelf_setup: GuiSettingsSetup::default(),
+        content: GuiSettingsContent::ServiceSnapcast {
             snapcast: Box::new(snapcast),
         },
     }
@@ -150,6 +147,7 @@ fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
 fn not_configured() -> GuiSettingsSnapcast {
     GuiSettingsSnapcast {
         state: "Not configured".to_owned(),
+        enabled: true,
         host: None,
         port: None,
         play_here: false,
@@ -170,6 +168,7 @@ fn not_configured() -> GuiSettingsSnapcast {
 fn ready() -> GuiSettingsSnapcast {
     GuiSettingsSnapcast {
         state: "Ready".to_owned(),
+        enabled: true,
         host: Some("music.local".to_owned()),
         port: Some(1780),
         play_here: false,

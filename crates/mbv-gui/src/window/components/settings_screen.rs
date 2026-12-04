@@ -34,6 +34,7 @@ use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_rows::SettingsRows;
+use crate::window::components::settings_service_pages::SettingsServicePage;
 use crate::window::components::settings_services::SettingsServices;
 use crate::window::components::settings_sessions::SettingsSessions;
 use crate::window::components::settings_sidebar::SettingsSidebar;
@@ -52,7 +53,10 @@ use crate::window::settings::state::{
 pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
     match section {
         GuiSettingsSection::Services => "Sources",
-        GuiSettingsSection::Snapcast => "Snapcast",
+        GuiSettingsSection::ServiceEmby => "Emby",
+        GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
+        GuiSettingsSection::ServiceFeeds => "Feeds",
+        GuiSettingsSection::ServiceSnapcast => "Snapcast",
         GuiSettingsSection::Playback => "Playback",
         GuiSettingsSection::Display => "Display",
         GuiSettingsSection::Panel => "Panel",
@@ -60,7 +64,6 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Library => "Library",
         GuiSettingsSection::Queue => "Queue",
         GuiSettingsSection::Mpv => "mpv",
-        GuiSettingsSection::Feeds => "Feeds",
         GuiSettingsSection::Actions => "Actions",
         GuiSettingsSection::Keys => "Keys",
         GuiSettingsSection::Sessions => "Sessions",
@@ -73,7 +76,10 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
 pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
     match section {
         GuiSettingsSection::Services => "services",
-        GuiSettingsSection::Snapcast => "snapcast",
+        GuiSettingsSection::ServiceEmby => "service-emby",
+        GuiSettingsSection::ServiceAudiobookshelf => "service-audiobookshelf",
+        GuiSettingsSection::ServiceFeeds => "service-feeds",
+        GuiSettingsSection::ServiceSnapcast => "service-snapcast",
         GuiSettingsSection::Playback => "playback",
         GuiSettingsSection::Display => "display",
         GuiSettingsSection::Panel => "panel",
@@ -81,7 +87,6 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Library => "library",
         GuiSettingsSection::Queue => "queue",
         GuiSettingsSection::Mpv => "mpv",
-        GuiSettingsSection::Feeds => "feeds",
         GuiSettingsSection::Actions => "actions",
         GuiSettingsSection::Keys => "keys",
         GuiSettingsSection::Sessions => "sessions",
@@ -275,10 +280,12 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
         GuiSettingsContent::Services { .. } => rsx! { SettingsServices {} },
-        GuiSettingsContent::Feeds { .. } => rsx! { SettingsFeeds {} },
+        GuiSettingsContent::ServiceEmby { .. }
+        | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
+        GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
-        GuiSettingsContent::Snapcast => rsx! { SettingsSnapcast { mini } },
+        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast { mini } },
     }
 }
 

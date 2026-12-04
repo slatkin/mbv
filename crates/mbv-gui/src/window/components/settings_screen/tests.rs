@@ -27,11 +27,12 @@ use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
+use crate::window::components::snapcast::SnapcastControls;
 use crate::window::input::KeyOutcome;
+use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::settings::entries::settings_entries;
 use crate::window::settings::keys::route_settings_key;
-use crate::window::settings::state::{SettingsForm, SettingsState, entry_id_string};
+use crate::window::settings::state::{SettingsForm, SettingsState};
 
 /// What the root hands the test: the section stores and the Settings store.
 type FixtureHandles = (Sections, SettingsState);
@@ -49,6 +50,11 @@ fn settings_app(props: FixtureProps) -> Element {
     provide_context(sections.clone());
     let state = use_hook(|| SettingsState::new(CoreLink::new(props.sender)));
     provide_context(state.clone());
+    // The Snapcast page paints the Snapcast rows, whose controls ride the
+    // window's one store (change `per-source-settings-pages`, design D6).
+    let command = use_callback(|_: crate::gui_core::GuiSnapcastCommand| {});
+    provide_context(SnapcastControls::new(command));
+    provide_context(use_hook(ListStates::new));
     props.handle.borrow_mut().replace((sections, state));
     rsx! {
         SettingsScreen { arrangement: props.arrangement }
@@ -106,7 +112,8 @@ impl Fixture {
 }
 
 /// A settings frame over `section`, with that section's name painted.
-/// The enabled slots the frame's sidebar lists.
+/// The enabled slots the frame's sidebar lists, each with the section it
+/// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
         .iter()
@@ -114,6 +121,9 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .map(|section| GuiSettingsSectionSlot {
             section,
             enabled: true,
+            parent: crate::gui_core::GuiSettingsSection::from(section)
+                .parent_section()
+                .map(GuiSettingsSection::from),
         })
         .collect()
 }
@@ -230,32 +240,39 @@ fn the_status_line_paints_the_keys_its_width_fits(
     assert_eq!(hints.len(), keys, "the status line paints {keys} keys");
 }
 
-/// A Services frame whose only Service content is the Snapcast card.
-fn services_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
-    services_card_frame(Vec::new(), snapcast)
+/// A frame over `section` whose content is `content`, with the section and
+/// the next one in the sidebar — entering the page puts the cursor on it.
+fn page_frame(section: GuiSettingsSection, content: GuiSettingsContent) -> GuiSettingsFrame {
+    GuiSettingsFrame {
+        section,
+        sections: slots(&[section, GuiSettingsSection::Playback]),
+        content,
+    }
 }
 
-/// A Services frame over the carried Service cards and Snapcast card.
-fn services_card_frame(
-    services: Vec<GuiSettingsService>,
-    snapcast: GuiSettingsSnapcast,
-) -> GuiSettingsFrame {
-    GuiSettingsFrame {
-        section: GuiSettingsSection::Services,
-        sections: slots(&[GuiSettingsSection::Services]),
-        content: GuiSettingsContent::Services {
-            services,
-            emby_setup: GuiSettingsSetup::default(),
-            audiobookshelf_setup: GuiSettingsSetup::default(),
+/// A frame over the Emby page carrying its connection form's facts.
+fn emby_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
+    page_frame(
+        GuiSettingsSection::ServiceEmby,
+        GuiSettingsContent::ServiceEmby { setup },
+    )
+}
+
+/// A frame over the Snapcast page carrying the Service's card facts.
+fn snapcast_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
+    page_frame(
+        GuiSettingsSection::ServiceSnapcast,
+        GuiSettingsContent::ServiceSnapcast {
             snapcast: Box::new(snapcast),
         },
-    }
+    )
 }
 
 /// A Snapcast projection in `state`, with a saved setup when `host` names one.
 fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
     GuiSettingsSnapcast {
         state: state.to_owned(),
+        enabled: true,
         host: host.map(str::to_owned),
         port: host.map(|_| 1780),
         play_here: false,
@@ -279,68 +296,6 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
             ..GuiSettingsSnapcastSetup::default()
         },
     }
-}
-
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*, the Sources pane's visible fields): the Services pane
-/// paints the Snapcast card with its state badge and its setup fields while
-/// it is Not configured, and no play-here setting, which needs a saved setup.
-#[test]
-fn the_services_pane_paints_snapcast_while_not_configured() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_frame(snapcast("Not configured", None));
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-card]"), 1, "one Snapcast card");
-    assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
-    assert_eq!(painted("[data-settings-play-here]"), 0);
-    assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
-}
-
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*, the Sources pane's visible fields): the configured card
-/// paints the Snapclient preference fields — host, port, the player and mixer
-/// picks, and, under the ALSA player that applies them, the soundcard and the
-/// local latency — over its saved values; the Play here toggle lives on the
-/// Snapcast page, not here.
-#[test]
-fn the_services_pane_paints_snapcast_while_ready() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_frame(GuiSettingsSnapcast {
-        snapclient_player: mbv_config::Player::Alsa,
-        ..snapcast("Ready", Some("music.local"))
-    });
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-state-pill=\"Ready\"]"), 1);
-    assert_eq!(painted("[data-settings-play-here]"), 0);
-    assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientPlayer\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientMixer\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientSoundcard\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientLatency\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastPort\"]"), 1);
 }
 
 /// One keydown as the DOM names it.
@@ -374,6 +329,7 @@ fn emby_not_configured() -> GuiSettingsService {
         name: "Emby".to_owned(),
         state: "Not configured".to_owned(),
         context: String::new(),
+        enabled: true,
         actions: vec![GuiServiceAction {
             intent: GuiServiceActionIntent::SetupEmby,
             label: "Set up Emby".to_owned(),
@@ -402,18 +358,14 @@ fn press(fixture: &mut Fixture, frame: &GuiSettingsFrame, name: &str) -> KeyOutc
     outcome
 }
 
-/// Contract (spec `gui-settings-screen`, the Services setup wells): the wells
-/// paint at all times, so they must not take the keyboard when the section
-/// opens — entering Services leaves every screen key with the router, and a
+/// Contract (spec `gui-settings-screen`, the setup wells): the wells paint at
+/// all times, so they must not take the keyboard when the section opens —
+/// entering the Emby page leaves every screen key with the router, and a
 /// movement key walks the sidebar (PR 1091 review, 2026-12-03).
 #[test]
-fn entering_services_with_no_form_opened_leaves_the_screens_keys_with_the_router() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let mut carried = services_card_frame(
-        vec![emby_not_configured()],
-        snapcast("Not configured", None),
-    );
-    carried.sections = slots(&[GuiSettingsSection::Services, GuiSettingsSection::Playback]);
+fn entering_a_service_page_with_no_form_opened_leaves_the_screens_keys_with_the_router() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup::default());
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     assert_eq!(
@@ -423,8 +375,8 @@ fn entering_services_with_no_form_opened_leaves_the_screens_keys_with_the_router
             .query_selector_all("[data-settings-setup]")
             .expect("the selector is valid")
             .len(),
-        2,
-        "the Emby and Snapcast setup wells paint"
+        1,
+        "the Emby setup well paints"
     );
 
     assert!(
@@ -460,9 +412,8 @@ fn entering_services_with_no_form_opened_leaves_the_screens_keys_with_the_router
 /// handler needs the live window.
 #[test]
 fn esc_in_a_setup_field_gives_the_keyboard_back() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let mut carried = services_frame(snapcast("Not configured", None));
-    carried.sections = slots(&[GuiSettingsSection::Services, GuiSettingsSection::Playback]);
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(snapcast("Not configured", None));
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
@@ -521,12 +472,9 @@ fn esc_in_a_setup_field_gives_the_keyboard_back() {
 /// way into an always-visible well, which mounts with no hold (PR 1091 review,
 /// 2026-12-03).
 #[test]
-fn enter_on_a_services_field_entry_focuses_that_field() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_card_frame(
-        vec![emby_not_configured()],
-        snapcast("Not configured", None),
-    );
+fn enter_on_a_service_field_entry_focuses_that_field() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup::default());
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
@@ -568,8 +516,8 @@ fn enter_on_a_services_field_entry_focuses_that_field() {
 /// review, 2026-12-03).
 #[test]
 fn the_keyboard_reaches_the_snapcast_host_field() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_frame(snapcast("Not configured", None));
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(snapcast("Not configured", None));
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
@@ -617,71 +565,6 @@ fn the_keyboard_reaches_the_snapcast_host_field() {
     );
 }
 
-/// The `data-settings-entry` ids on every painted control, in paint order.
-fn painted_entry_ids(fixture: &Fixture) -> Vec<String> {
-    let dom = fixture.doc.inner();
-    let Ok(nodes) = dom.query_selector_all("[data-settings-entry]") else {
-        return Vec::new();
-    };
-    nodes
-        .into_iter()
-        .filter_map(|id| {
-            dom.get_node(id)
-                .and_then(|node| node.attr("data-settings-entry".into()))
-                .map(str::to_owned)
-        })
-        .collect()
-}
-
-/// A Feeds card: the Manage feeds action at its head's end and no well.
-fn feeds_card() -> GuiSettingsService {
-    GuiSettingsService {
-        entry: GuiServiceEntry::Feeds,
-        name: "Feeds".to_owned(),
-        state: "Ready".to_owned(),
-        context: "3 subscriptions".to_owned(),
-        actions: vec![GuiServiceAction {
-            intent: GuiServiceActionIntent::ManageFeeds,
-            label: "Manage feeds".to_owned(),
-        }],
-    }
-}
-
-/// Contract (PR 1091 review, the Services keyboard path): the content cursor
-/// visits exactly the controls the card paints — each well's fields, then its
-/// footer's four buttons, and Feeds' one head action — in paint order, so no
-/// invisible Service action stays a cursor stop and no painted control is
-/// unreachable.
-#[test]
-fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_card_frame(
-        vec![emby_not_configured(), feeds_card()],
-        snapcast("Ready", Some("music.local")),
-    );
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-
-    let painted = painted_entry_ids(&fixture);
-    let entries: Vec<String> = settings_entries(&carried.content, &[])
-        .iter()
-        .map(entry_id_string)
-        .collect();
-
-    assert_eq!(
-        painted, entries,
-        "the cursor's stops are the painted controls, in paint order"
-    );
-    assert_eq!(
-        painted.len(),
-        21,
-        "Emby's three fields and four buttons, Feeds' one action, and Snapcast's \
-         two Snapclient fields under the Pulse player, its player and mixer picks, \
-         five setup fields (host, port, and the three TLS paths, add-snapcast-wss), \
-         and four buttons"
-    );
-}
-
 /// Whether the painted mixer pick carries the control cursor face.
 fn the_mixer_pick_paints_the_cursor_face(fixture: &Fixture) -> bool {
     fixture
@@ -711,8 +594,8 @@ fn walk_to_the_mixer_pick(fixture: &mut Fixture, frame: &GuiSettingsFrame) {
 /// while the content cursor rests on it, and none while it rests elsewhere.
 #[test]
 fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = services_frame(snapcast("Ready", Some("music.local")));
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(snapcast("Ready", Some("music.local")));
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
@@ -734,3 +617,5 @@ fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
         "the mixer pick paints the cursor face"
     );
 }
+
+mod services;

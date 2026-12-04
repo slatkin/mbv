@@ -15,7 +15,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
+use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
@@ -163,14 +163,13 @@ pub enum SetupCard {
 }
 
 impl SetupCard {
-    /// The setup card a Services entry names, or `None` for a Service that
-    /// paints no setup footer (Feeds).
+    /// The Service's name, as its page titles the card it paints.
     #[must_use]
-    pub fn of(entry: GuiServiceEntry) -> Option<Self> {
-        match entry {
-            GuiServiceEntry::Emby => Some(Self::Emby),
-            GuiServiceEntry::Audiobookshelf => Some(Self::Audiobookshelf),
-            GuiServiceEntry::Feeds => None,
+    pub fn service_name(self) -> &'static str {
+        match self {
+            Self::Emby => "Emby",
+            Self::Audiobookshelf => "Audiobookshelf",
+            Self::Snapcast => "Snapcast",
         }
     }
 
@@ -313,8 +312,22 @@ pub fn setup_facts(
     }
 }
 
+/// Whether the Service one card belongs to is enabled (change
+/// `per-source-settings-pages`, design D8): a disabled Service's connection
+/// settings paint inactive and accept no edit or submission, whatever its form
+/// holds. Read off the shown frame's own facts.
+#[must_use]
+pub fn service_enabled(card: SetupCard, content: &GuiSettingsContent) -> bool {
+    match card {
+        SetupCard::Emby => content.emby_setup().enabled,
+        SetupCard::Audiobookshelf => content.audiobookshelf_setup().enabled,
+        SetupCard::Snapcast => content.snapcast().enabled,
+    }
+}
+
 /// Whether one card's footer action acts: the fact the paint reads for its
-/// disabled state and the cursor's activation reads before it sends.
+/// disabled state and the cursor's activation reads before it sends. A disabled
+/// Service's actions do not act, whatever its form holds.
 #[must_use]
 pub fn footer_acts(
     card: SetupCard,
@@ -322,7 +335,7 @@ pub fn footer_acts(
     content: &GuiSettingsContent,
     ui: &SettingsUiState,
 ) -> bool {
-    setup_facts(card, content, ui).enables(action)
+    service_enabled(card, content) && setup_facts(card, content, ui).enables(action)
 }
 
 /// Mark each of a well's fields with the facts both sides read: the entry id

@@ -19,6 +19,9 @@ use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsRowPick,
     SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
+use crate::window::components::settings_service_pages::{
+    disabled_line, disabled_value, form_actions,
+};
 use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
@@ -30,7 +33,7 @@ use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
 };
 
-use super::{form_actions, service_state};
+use super::service_state;
 
 mod setup;
 
@@ -44,21 +47,30 @@ use setup::snapcast_setup_well;
 /// name the values they default to, and its always-visible setup fields, which
 /// carry the saved setup (the Sources pane's visible fields, so no entry button
 /// opens a form). Its footer carries the form's four actions.
-pub(super) fn snapcast_card(
+///
+/// A disabled Service's card paints its saved connection read-only over the
+/// line that names where the Service turns back on, and no Snapclient preference
+/// field: a keystroke in one of those writes the configuration at once, so a
+/// disabled Service paints none (change `per-source-settings-pages`, design D8).
+pub(crate) fn snapcast_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let snapcast = frame.content.snapcast();
     let mut body = Vec::new();
-    if snapcast.configured() {
-        body.push(SettingsCardBlock::Well(snapcast_preferences_well(
+    if snapcast.enabled {
+        if snapcast.configured() {
+            body.push(SettingsCardBlock::Well(snapcast_preferences_well(
+                settings, snapcast, cursor_id,
+            )));
+        }
+        body.push(SettingsCardBlock::Well(snapcast_setup_well(
             settings, snapcast, cursor_id,
         )));
+    } else {
+        body.push(SettingsCardBlock::Well(disabled_setup_well(snapcast)));
     }
-    body.push(SettingsCardBlock::Well(snapcast_setup_well(
-        settings, snapcast, cursor_id,
-    )));
     body.push(SettingsCardBlock::Footer(form_actions(
         settings,
         frame,
@@ -78,6 +90,39 @@ pub(super) fn snapcast_card(
             false,
         )],
         ..SettingsCardData::default()
+    }
+}
+
+/// A disabled Service's connection well (change `per-source-settings-pages`,
+/// design D8): the saved host and port as read-only boxes under the line that
+/// names where Snapcast turns back on. The same treatment the Emby and
+/// Audiobookshelf pages give their disabled Service, so no connection form
+/// accepts an edit here either.
+fn disabled_setup_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
+    SettingsWellData {
+        blocks: vec![
+            disabled_line(),
+            disabled_value(
+                "Host",
+                snapcast.host.clone().unwrap_or_default(),
+                "snapcastHost",
+            ),
+            disabled_value(
+                "Port",
+                snapcast
+                    .port
+                    .map(|port| port.to_string())
+                    .unwrap_or_default(),
+                "snapcastPort",
+            ),
+        ],
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            "snapcast",
+            None,
+            false,
+        )],
+        ..SettingsWellData::default()
     }
 }
 

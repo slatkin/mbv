@@ -314,6 +314,7 @@ fn screen_element(screen: Screen) -> Element {
                     current_tab: None,
                     home_active: false,
                     snapcast: SnapcastToggleFacts {
+                        enabled: true,
                         configured: false,
                         play_here: false,
                     },

@@ -1077,6 +1077,14 @@ button[data-control] {
 	--control-glyph-ink: var(--canvas-muted);
 }
 
+/* A Service page's row indents under the Sources group's row (change
+   `per-source-settings-pages`, design D3, D6): the row's indent token moves its
+   label past the group row's own inset, so the four Service pages read as the
+   Sources row's children. */
+[data-control="row"][data-control-kind="nav"][data-settings-section-parent] {
+	--control-indent: 26px;
+}
+
 /* The cursor's rule differs from the open section's fill, so both read when the
    cursor rests on the open row (the Sources mockup draws neither state). */
 [data-control="row"][data-control-kind="nav"][data-control-cursor] {

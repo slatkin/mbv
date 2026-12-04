@@ -2,6 +2,8 @@ mod keybinds;
 mod library;
 mod paths;
 mod paths_env;
+#[cfg(test)]
+mod services_enabled;
 mod settings;
 pub use paths_env::SYS_ENV_LOCK;
 mod credentials;

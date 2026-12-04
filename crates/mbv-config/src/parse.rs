@@ -11,7 +11,7 @@ mod sections;
 mod service_sections;
 
 pub use feeds::parse_feeds;
-pub(crate) use service_sections::parse_snapcast_section;
+pub(crate) use service_sections::{parse_services_section, parse_snapcast_section};
 
 use keybinds::parse_raw_keybinds;
 use library::{
@@ -64,6 +64,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
     let audiobookshelf_setup = parse_audiobookshelf_section(doc.get("audiobookshelf"));
     let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
+    let services = parse_services_section(doc.get("services"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
 
     // `[keys]`: parsed into the raw
@@ -83,6 +84,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         emby_setup,
         audiobookshelf_setup,
         snapcast_setup,
+        services,
         server_url,
         username: String::new(),
         password: String::new(),

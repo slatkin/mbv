@@ -1,0 +1,412 @@
+//! The Emby and Audiobookshelf Service pages (change
+//! `per-source-settings-pages`, design D6): each Services page under Sources
+//! carries only that Service's connection settings. The page paints one card
+//! with the Service's setup well — the server URL and the credential fields it
+//! edits — and the form's four actions, Save, Cancel, Test, and Clear. The card
+//! heading is the page's own title, so the card paints no head band.
+//!
+//! A disabled Service's page paints its settings inactive (design D8): the
+//! saved values read as read-only boxes over a line that names where the Service
+//! turns back on, and the four actions are painted unavailable and refuse their
+//! activation. A disabled Service accepts no edit and no submission, and its
+//! saved setup is untouched.
+//!
+//! Every control the enabled page paints is a content entry, in paint order:
+//! each well field carries `entry_id::service_field` and each footer button
+//! `entry_id::service_footer`, and the content cursor walks exactly that list
+//! (`settings::entries`). Enter on a button sends the command its press sends —
+//! both run `SettingsState::run_service_footer`. The password and API-key fields
+//! are password inputs the draft clears on submit, so a secret the user typed
+//! leaves the window in the command and never in a frame or a draft (the spec's
+//! *Secrets never return*).
+//!
+//! The form host owns the keyboard hold's focus facts: its `focusin` arms the
+//! hold (`focusSettingsField`) and its `focusout` drops it
+//! (`blurSettingsField`) — moving between the form's own fields blurs one field
+//! and focuses the next, so the hold survives the move and a focus-out of the
+//! form ends it.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::settings::GuiSettingsContent;
+use crate::bridge::frame::settings::GuiSettingsFrame;
+use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::window::components::settings_row::{
+    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsInk,
+    SettingsNotice, SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
+};
+use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
+use crate::window::sections::SectionRef;
+use crate::window::settings::entries::entry_id;
+use crate::window::settings::service_setup::{
+    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, SetupCard, footer_acts,
+    mark_fields, setup_facts,
+};
+use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
+
+/// The one column a connection page stacks its card in (the Sources mockup).
+const CONNECTION_STACK_STYLE: &str = "display: flex; flex-direction: column; gap: 18px;";
+
+/// The line a disabled Service paints over its read-only values (design D8).
+const DISABLED_NOTICE: &str =
+    "This Service is disabled. Turn it on from the Sources overview to change its settings.";
+
+/// The notice block a disabled Service's page paints over its read-only values
+/// (design D8): the line that names where the Service turns back on, marked so a
+/// painted-structure test can find it. The pages for the Services without a
+/// connection form paint the same block.
+pub(in crate::window::components) fn disabled_line() -> SettingsWellBlock {
+    SettingsWellBlock::Notice(
+        SettingsNotice::new(DISABLED_NOTICE, SettingsInk::Muted).attrs(vec![Attribute::new(
+            "data-settings-setup-inactive",
+            "",
+            None,
+            false,
+        )]),
+    )
+}
+
+/// One read-only value of a disabled Service's page (design D8): the saved
+/// value under its caption, marked with `name` so the paint names the setting
+/// it shows and accepts no edit.
+pub(in crate::window::components) fn disabled_value(
+    label: impl Into<String>,
+    value: impl Into<String>,
+    name: impl Into<String>,
+) -> SettingsWellBlock {
+    let name: String = name.into();
+    SettingsWellBlock::Value(
+        SettingsWellValue::new(label, value).attrs(vec![Attribute::new(
+            "data-settings-setup-inactive-value",
+            name,
+            None,
+            false,
+        )]),
+    )
+}
+
+/// The one Emby or Audiobookshelf page: that Service's connection settings.
+#[component]
+pub fn SettingsServicePage() -> Element {
+    let Some(SettingsPaneScaffold {
+        settings,
+        frame,
+        cursor_id,
+        ..
+    }) = settings_pane()
+    else {
+        return rsx! {};
+    };
+    let Some((card, setup)) = connection_form(&frame.content) else {
+        return rsx! {};
+    };
+    let data = connection_card(&settings, &frame, card, setup, cursor_id.as_deref());
+
+    rsx! {
+        div {
+            class: "flex flex-col",
+            style: CONNECTION_STACK_STYLE,
+            "data-settings-service-page": card.wire(),
+            SettingsCard { data }
+        }
+    }
+}
+
+/// The setup card and the form's facts one connection page shows, `None` for a
+/// section that carries no connection form.
+fn connection_form(content: &GuiSettingsContent) -> Option<(SetupCard, &GuiSettingsSetup)> {
+    match content {
+        GuiSettingsContent::ServiceEmby { setup } => Some((SetupCard::Emby, setup)),
+        GuiSettingsContent::ServiceAudiobookshelf { setup } => {
+            Some((SetupCard::Audiobookshelf, setup))
+        }
+        _ => None,
+    }
+}
+
+/// One connection page's card: its well — the form's fields, or the read-only
+/// values a disabled Service paints — and the form's four actions.
+fn connection_card(
+    settings: &SettingsState,
+    frame: &SectionRef<GuiSettingsFrame>,
+    card: SetupCard,
+    setup: &GuiSettingsSetup,
+    cursor_id: Option<&str>,
+) -> SettingsCardData {
+    let well = if setup.enabled {
+        setup_well(settings, &frame.content, card, cursor_id)
+    } else {
+        disabled_well(card, setup)
+    };
+    SettingsCardData {
+        label: Some(card.service_name().to_owned()),
+        body: vec![
+            SettingsCardBlock::Well(well),
+            SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
+        ],
+        ..SettingsCardData::default()
+    }
+}
+
+/// One Service's connection form: the field list over the Service's draft, the
+/// attempt's error and success, and the focus facts the keyboard hold reads. The
+/// well mounts with the page, so it takes no keyboard on mount: the asked field
+/// takes the DOM focus while the content cursor's field entry has asked for it
+/// (`focus_request`), and the field's own focus — a click into it or a Tab onto
+/// it — asks for the keyboard with the hold (`mark_fields`).
+fn setup_well(
+    settings: &SettingsState,
+    content: &GuiSettingsContent,
+    card: SetupCard,
+    cursor_id: Option<&str>,
+) -> SettingsWellData {
+    let (setup, names, mut fields) = match card {
+        SetupCard::Emby => (
+            content.emby_setup(),
+            &EMBY_SETUP_FIELDS[..],
+            emby_setup_fields(settings),
+        ),
+        SetupCard::Audiobookshelf => (
+            content.audiobookshelf_setup(),
+            &AUDIOBOOKSHELF_SETUP_FIELDS[..],
+            audiobookshelf_setup_fields(settings),
+        ),
+        // The Snapcast Service paints its own card on its page
+        // (`settings_services::snapcast`), never this one.
+        SetupCard::Snapcast => return SettingsWellData::default(),
+    };
+    let form = card.form();
+    mark_fields(settings, &mut fields, names, card, form, cursor_id);
+    let focus_settings = settings.clone();
+    let blur_settings = settings.clone();
+    let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
+        fields.into_iter().map(SettingsWellBlock::Field).collect(),
+    )];
+    if !setup.error.is_empty() {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new(setup.error.clone(), SettingsInk::Destructive)
+                .alert()
+                .attrs(vec![Attribute::new(
+                    "data-settings-setup-error",
+                    "",
+                    None,
+                    false,
+                )]),
+        ));
+    }
+    if !setup.success.is_empty() {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new(setup.success.clone(), SettingsInk::Accent).attrs(vec![
+                Attribute::new("data-settings-setup-success", "", None, false),
+            ]),
+        ));
+    }
+    SettingsWellData {
+        blocks,
+        on_focus_in: Some(Callback::new(move |()| {
+            focus_settings.focus_settings_field(form);
+        })),
+        on_focus_out: Some(Callback::new(move |()| {
+            blur_settings.blur_settings_field(form);
+        })),
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            card.wire(),
+            None,
+            false,
+        )],
+    }
+}
+
+/// A disabled Service's settings well (design D8): the saved values as
+/// read-only boxes over the line that names where the Service turns back on.
+/// Nothing here accepts an edit, so the page offers no field entry.
+fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData {
+    SettingsWellData {
+        blocks: vec![
+            disabled_line(),
+            disabled_value(
+                "Server URL",
+                setup.committed_server_url.clone(),
+                "serverUrl",
+            ),
+        ],
+        attrs: vec![Attribute::new(
+            "data-settings-setup",
+            card.wire(),
+            None,
+            false,
+        )],
+        ..SettingsWellData::default()
+    }
+}
+
+/// The Emby setup form's fields, over its draft.
+fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
+    let url_settings = settings.clone();
+    let username_settings = settings.clone();
+    let password_settings = settings.clone();
+    let draft = settings
+        .ui
+        .peek()
+        .emby_setup
+        .clone()
+        .unwrap_or_else(EmbySetupDraft::empty);
+    vec![
+        SettingsWellField {
+            label: "Server URL".to_owned(),
+            aria_label: "Emby server URL".to_owned(),
+            placeholder: Some("http://emby:8096".to_owned()),
+            secret: false,
+            value: draft.server_url.clone(),
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "serverUrl",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |server_url: String| {
+                url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
+            }),
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        },
+        SettingsWellField {
+            label: "Username".to_owned(),
+            aria_label: "Emby username".to_owned(),
+            placeholder: None,
+            secret: false,
+            value: draft.username.clone(),
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "username",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |username: String| {
+                username_settings.update_emby_setup(move |draft| draft.username = username);
+            }),
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        },
+        SettingsWellField {
+            label: "Password".to_owned(),
+            aria_label: "Emby password".to_owned(),
+            placeholder: None,
+            secret: true,
+            value: draft.password.clone(),
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "password",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |password: String| {
+                password_settings.update_emby_setup(move |draft| draft.password = password);
+            }),
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        },
+    ]
+}
+
+/// The Audiobookshelf setup form's fields, over its draft.
+fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
+    let url_settings = settings.clone();
+    let key_settings = settings.clone();
+    let draft = settings
+        .ui
+        .peek()
+        .audiobookshelf_setup
+        .clone()
+        .unwrap_or_else(AudiobookshelfSetupDraft::empty);
+    vec![
+        SettingsWellField {
+            label: "Server URL".to_owned(),
+            aria_label: "Audiobookshelf server URL".to_owned(),
+            placeholder: Some("http://audiobookshelf:13378".to_owned()),
+            secret: false,
+            value: draft.server_url.clone(),
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                "serverUrl",
+                None,
+                false,
+            )],
+            on_input: Callback::new(move |server_url: String| {
+                url_settings
+                    .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
+            }),
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        },
+        SettingsWellField {
+            label: "API key".to_owned(),
+            aria_label: "Audiobookshelf API key".to_owned(),
+            placeholder: None,
+            secret: true,
+            value: draft.api_key.clone(),
+            input_attrs: vec![Attribute::new("data-settings-field", "apiKey", None, false)],
+            on_input: Callback::new(move |api_key: String| {
+                key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
+            }),
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        },
+    ]
+}
+
+/// The setup form's four actions: Save submits the draft, Cancel reverts it to
+/// the committed values, Test checks the typed values against the Service
+/// without saving them, and Clear removes the saved setup after its
+/// confirmation and empties the draft. Save and Cancel grey out while the draft
+/// matches the committed values; Test and Clear grey out while no setup is
+/// saved, and every action greys out while the Service is disabled. Save keeps
+/// its progress label and disabled state while the validation runs.
+///
+/// The button set and its enabled facts are `service_setup`'s, the same ones
+/// the content cursor's entries read, and each button's press runs the act
+/// Enter on its entry runs (`SettingsState::run_service_footer`), so the
+/// pointer and the keyboard cannot send different commands.
+pub(in crate::window::components) fn form_actions(
+    settings: &SettingsState,
+    frame: &SectionRef<GuiSettingsFrame>,
+    card: SetupCard,
+    cursor_id: Option<&str>,
+) -> Vec<SettingsActionData> {
+    let ui = settings.ui.peek();
+    let facts = setup_facts(card, &frame.content, &ui);
+    FOOTER_ACTIONS
+        .iter()
+        .map(|action| {
+            let action = *action;
+            let id = entry_id::service_footer(card, action);
+            let kind = action.kind();
+            let press_settings = settings.clone();
+            let press_frame = frame.clone();
+            SettingsActionData::new(
+                action.label(facts.busy),
+                kind,
+                Callback::new(move |()| {
+                    press_settings.run_service_footer(card, action, &press_frame.content);
+                }),
+            )
+            .disabled(!footer_acts(card, action, &frame.content, &ui))
+            .cursor(cursor_id == Some(id.as_str()))
+            .attrs(vec![
+                Attribute::new("data-settings-entry", id, None, false),
+                Attribute::new("data-settings-button", kind.name(), None, false),
+            ])
+        })
+        .collect()
+}

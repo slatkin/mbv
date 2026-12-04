@@ -88,6 +88,15 @@ fn save_setup_with_local_options() -> mbv_config::SnapcastSetup {
     mbv_config::save_snapcast_setup(&setup).expect("the setup saves")
 }
 
+/// Turns the Snapcast Service off in the scratch config: the committed
+/// `[services]` flag the daemon's Snapclient paths consult (design D9). The
+/// saved `[snapcast]` record is left as it was.
+fn disable_snapcast() {
+    let mut config = mbv_config::load_config().expect("the config loads");
+    config.set_service_enabled(mbv_config::Service::Snapcast, false);
+    mbv_config::save_config_settings(&config).expect("the enabled flag saves");
+}
+
 /// Contract: design D12 — a command whose revision is not the committed
 /// setup's revision is a stale reread: rejected `RevisionMismatch`, and the
 /// supervisor is never touched.
@@ -350,4 +359,79 @@ fn the_tray_state_follows_the_saved_setup() {
     mbv_config::remove_snapcast_setup().expect("the setup removes");
     crate::snapclient::publish_saved_state(&cell);
     assert_eq!(cell.snapshot(), mbv_ctrl::SnapclientTrayState::default());
+}
+
+/// Contract: design D9 — the startup launch follows the Snapcast enabled
+/// flag: a disabled Snapcast starts the supervisor play-here off, so no local
+/// Snapclient launches, and an enabled one starts the saved setting.
+#[rstest::rstest]
+#[case(true, true, "snap.example:1704")]
+#[case(false, false, "")]
+fn the_startup_setting_follows_the_snapcast_enabled_flag(
+    #[case] enabled: bool,
+    #[case] expected_on: bool,
+    #[case] expected_address: &str,
+) {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let persisted = save_setup("snap.example", true);
+    disable_snapcast();
+
+    let setting =
+        crate::snapclient::startup_setting(crate::DaemonRole::Local, Some(&persisted), enabled)
+            .expect("the Local role hosts a supervisor");
+
+    assert_eq!(setting.on, expected_on);
+    assert_eq!(setting.address, expected_address);
+}
+
+/// Contract: design D9 — a disabled Snapcast applies as play-here off through
+/// the reread whatever the committed setup says, and the saved record keeps
+/// its play-here setting for the next re-enable.
+#[test]
+fn a_disabled_snapcast_reread_applies_play_here_off() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let persisted = save_setup("snap.example", true);
+    disable_snapcast();
+    let snapclient = fake_snapclient(false);
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    apply_snapclient_setup(persisted.revision, &snapclient, &reply_tx);
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::SnapclientSetupApplied { revision } => assert_eq!(revision, persisted.revision),
+        other => panic!("expected the setup applied answer, got {other:?}"),
+    }
+    assert_eq!(
+        *snapclient.settings.lock().unwrap(),
+        vec![crate::snapclient::play_here_setting(None)],
+        "a disabled Snapcast applies play-here off"
+    );
+    let saved = mbv_config::committed_snapcast_setup()
+        .expect("the config reads")
+        .expect("the setup stays saved");
+    assert!(
+        saved.play_here,
+        "the saved record keeps its play-here setting"
+    );
+}
+
+/// Contract: design D9 — a tray Connect while the Snapcast Service is
+/// disabled starts nothing: no setting reaches the supervisor, no state
+/// publishes, and the saved record keeps its play-here setting.
+#[test]
+fn a_disabled_snapcast_tray_toggle_starts_nothing() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    save_setup("snap.example", false);
+    disable_snapcast();
+    let snapclient = fake_snapclient(false);
+
+    assert_eq!(crate::snapclient::toggle_play_here(Some(&snapclient)), None);
+    assert!(
+        snapclient.settings.lock().unwrap().is_empty(),
+        "a disabled Snapcast connects nothing"
+    );
+    let saved = mbv_config::committed_snapcast_setup()
+        .expect("the config reads")
+        .expect("the setup stays saved");
+    assert!(!saved.play_here, "the toggle saves nothing while disabled");
 }

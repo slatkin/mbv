@@ -489,7 +489,9 @@ impl App {
                 ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
                     ServiceActionIntent::SetupEmby
                 }
-                ServiceState::Connecting => return,
+                // A disabled Service offers no setup action: turning it on
+                // is its own command (change `per-source-settings-pages`).
+                ServiceState::Connecting | ServiceState::Disabled => return,
                 ServiceState::Ready => ServiceActionIntent::RepairEmby,
                 ServiceState::Unavailable => ServiceActionIntent::RetryEmby,
             },
@@ -497,7 +499,7 @@ impl App {
                 ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
                     ServiceActionIntent::SetupAudiobookshelf
                 }
-                ServiceState::Connecting => return,
+                ServiceState::Connecting | ServiceState::Disabled => return,
                 ServiceState::Ready => ServiceActionIntent::SetupAudiobookshelf,
                 ServiceState::Unavailable => ServiceActionIntent::TestAudiobookshelf,
             },
@@ -576,7 +578,16 @@ impl App {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),
             ServiceEntry::Audiobookshelf => service_state_label(self.audiobookshelf_runtime.state),
-            ServiceEntry::Feeds => "Always present",
+            // Feeds holds no runtime state of its own, so the enabled flag is
+            // the one fact that can disable it: a disabled Feeds Service
+            // reports the same state a disabled worker would.
+            ServiceEntry::Feeds => {
+                if self.service_enabled(entry.service()) {
+                    "Always present"
+                } else {
+                    service_state_label(ServiceState::Disabled)
+                }
+            }
         }
     }
 
@@ -590,7 +601,9 @@ impl App {
         use ServiceActionIntent as Intent;
         match entry {
             ServiceEntry::Emby => match self.emby_runtime.state {
-                ServiceState::Connecting => Vec::new(),
+                // A disabled Service offers only its Enable toggle, never a
+                // setup action (design D4).
+                ServiceState::Connecting | ServiceState::Disabled => Vec::new(),
                 ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
                     vec![Intent::SetupEmby]
                 }
@@ -598,7 +611,7 @@ impl App {
                 ServiceState::Unavailable => vec![Intent::RetryEmby],
             },
             ServiceEntry::Audiobookshelf => match self.audiobookshelf_runtime.state {
-                ServiceState::Connecting => Vec::new(),
+                ServiceState::Connecting | ServiceState::Disabled => Vec::new(),
                 ServiceState::NotConfigured => vec![Intent::SetupAudiobookshelf],
                 ServiceState::NeedsAuthentication => vec![
                     Intent::SetupAudiobookshelf,
@@ -620,13 +633,15 @@ impl App {
         match entry {
             ServiceEntry::Emby => match self.emby_runtime.state {
                 ServiceState::NotConfigured | ServiceState::NeedsAuthentication => "Set up Emby",
-                ServiceState::Connecting => "",
+                // Disabled paints its own state label and offers the toggle,
+                // so it carries no action sentence (design D4).
+                ServiceState::Connecting | ServiceState::Disabled => "",
                 ServiceState::Ready => "Repair / replace (d removes)",
                 ServiceState::Unavailable => "Retry connection",
             },
             ServiceEntry::Audiobookshelf => match self.audiobookshelf_runtime.state {
                 ServiceState::NotConfigured => "Set up Audiobookshelf",
-                ServiceState::Connecting => "",
+                ServiceState::Connecting | ServiceState::Disabled => "",
                 ServiceState::Ready | ServiceState::Unavailable => {
                     "Test (t) · Repair · Replace (r) · Remove (d)"
                 }
@@ -673,12 +688,9 @@ impl App {
     }
 }
 
+/// The state's label for a Service row. The wording lives in
+/// [`ServiceState::label`], so this crate and the GUI's Snapcast twin paint
+/// the same word for the same state.
 fn service_state_label(state: ServiceState) -> &'static str {
-    match state {
-        ServiceState::NotConfigured => "Not configured",
-        ServiceState::Connecting => "Connecting",
-        ServiceState::Ready => "Ready",
-        ServiceState::NeedsAuthentication => "Needs authentication",
-        ServiceState::Unavailable => "Unavailable",
-    }
+    state.label()
 }

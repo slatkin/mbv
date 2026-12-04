@@ -55,6 +55,8 @@ pub mod route_state;
 #[cfg(test)]
 mod series_refetch;
 #[cfg(test)]
+mod service_enable;
+#[cfg(test)]
 mod services_settings_lifecycle;
 #[cfg(test)]
 mod session_connect;

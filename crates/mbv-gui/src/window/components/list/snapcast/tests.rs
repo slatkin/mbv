@@ -40,7 +40,7 @@ use crate::window::input::f32_from_f64;
 use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::sections::SectionRef;
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{attribute_values, poll_until_idle};
 use blitz_dom::Document as _;
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
@@ -214,23 +214,6 @@ fn built_with_pane(
     }
     poll_until_idle(&mut doc);
     doc
-}
-
-/// The values of `attribute` on every node that carries it, in paint order.
-fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
-    let dom = doc.inner();
-    let selector = format!("[{attribute}]");
-    let Ok(nodes) = dom.query_selector_all(&selector) else {
-        return Vec::new();
-    };
-    nodes
-        .into_iter()
-        .filter_map(|id| {
-            dom.get_node(id)
-                .and_then(|node| node.attr(attribute.into()))
-                .map(str::to_owned)
-        })
-        .collect()
 }
 
 /// Whether the selector names a node in the painted screen.
@@ -599,6 +582,21 @@ fn the_not_configured_screen_paints_its_setup_action() {
         attribute_values(&doc, "data-snapcast-id"),
         Vec::<String>::new()
     );
+}
+
+/// Contract (change `per-source-settings-pages` design D8): a disabled Service's
+/// screen paints its state and one plain statement — no host it would try, no
+/// retry line, and no action, because a disabled Service connects to nothing.
+#[test]
+fn the_disabled_screen_paints_its_statement_and_no_host_or_action() {
+    let doc = built(not_ready_frame(ServiceState::Disabled, "Disabled"));
+    assert!(presents(&doc, "[data-snapcast-state=\"disabled\"]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        Vec::<String>::new(),
+        "a disabled Service names no host"
+    );
+    assert!(!presents(&doc, "[data-snapcast-open-setup]"));
 }
 
 /// Contract (spec `gui-snapcast-screen` *The screen shows the Service state when

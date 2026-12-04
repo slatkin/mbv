@@ -140,6 +140,7 @@ fn built_over(
         panel_host,
         screen,
         SnapcastToggleFacts {
+            enabled: true,
             configured: false,
             play_here: false,
         },
@@ -219,27 +220,32 @@ fn the_snapcast_route_sits_immediately_left_of_settings() {
 
 /// Build the header with the Connect-to-Snapserver shortcut's facts only: the
 /// default screen, no panel host.
-fn built_with_snapcast(configured: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+fn built_with_snapcast(facts: (bool, bool)) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    let (enabled, configured) = facts;
     built_with_snapcast_facts(
         false,
         None,
         SnapcastToggleFacts {
+            enabled,
             configured,
             play_here: false,
         },
     )
 }
 
-/// Contract (the user decision 2026-12-02): the Connect-to-Snapserver shortcut
-/// paints disabled while Snapcast has no saved setup, and enabled otherwise.
+/// Contract (the user decision 2026-12-02; change `per-source-settings-pages`
+/// design D8): the Connect-to-Snapserver shortcut paints disabled while
+/// Snapcast has no saved setup or its Service is disabled, and enabled only
+/// with an enabled Service that has a saved setup.
 #[rstest]
-#[case::not_configured(false, true)]
-#[case::configured(true, false)]
-fn the_snapcast_shortcut_is_disabled_only_without_a_saved_setup(
-    #[case] configured: bool,
+#[case::not_configured((true, false), true)]
+#[case::disabled_with_a_setup((false, true), true)]
+#[case::enabled_with_a_setup((true, true), false)]
+fn the_snapcast_shortcut_paints_disabled_without_an_enabled_configured_service(
+    #[case] facts: (bool, bool),
     #[case] disabled: bool,
 ) {
-    let (doc, _receiver) = built_with_snapcast(configured);
+    let (doc, _receiver) = built_with_snapcast(facts);
     assert_eq!(presents(&doc, "[data-library-snapcast]:disabled"), disabled);
 }
 

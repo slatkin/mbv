@@ -4,7 +4,9 @@
 //! `frame.rs` to keep that file under the line limit.
 
 use mbv_gui::bridge::frame::settings::GuiSettingsContent;
+use mbv_gui::bridge::frame::settings::GuiSettingsSection as Wire;
 use mbv_gui::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
+use mbv_gui::bridge::frame::settings::services::GuiServiceEntry;
 use mbv_ui_model::settings::SettingKey;
 
 use super::frame_after_tick;
@@ -114,30 +116,185 @@ fn an_open_f2_section_carries_its_rows_with_values() {
     assert_eq!(owner.value, app.version_row_value(SettingKey::OwnerVersion));
 }
 
-/// A Services frame after a failed Emby setup carries the error and the busy
-/// flag (`add-gui-settings-screen` design D9, the spec's *A failed setup does
-/// not echo the password*). That the frame carries no password is the type's
-/// own guarantee now: the setup content has no field that could hold one, and
-/// the window reads the Rust value directly (`replace-tauri-with-blitz` D18).
+/// The sidebar projection groups the Service pages under Sources (the spec's
+/// *The sidebar groups the Service pages under Sources*): the Sources slot
+/// carries no parent, the four Service pages follow it, each names Sources as
+/// its parent, and no Service page is listed outside that group.
 #[test]
-fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
-    let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
+fn the_sidebar_projects_the_service_pages_under_sources() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
 
     let frame = frame_after_tick(&mut app);
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services {
-        services,
-        emby_setup,
-        ..
-    } = &settings.content
-    else {
-        panic!("the Services section carries the Services content")
+    let grouped: Vec<(Wire, Option<Wire>)> = settings
+        .sections
+        .iter()
+        .map(|slot| (slot.section, slot.parent))
+        .collect();
+
+    assert_eq!(
+        &grouped[..5],
+        &[
+            (Wire::Services, None),
+            (Wire::ServiceEmby, Some(Wire::Services)),
+            (Wire::ServiceAudiobookshelf, Some(Wire::Services)),
+            (Wire::ServiceFeeds, Some(Wire::Services)),
+            (Wire::ServiceSnapcast, Some(Wire::Services)),
+        ]
+    );
+    assert_eq!(
+        grouped
+            .iter()
+            .filter(|(_, parent)| parent.is_some())
+            .count(),
+        4,
+        "the four Service pages are listed once, under Sources"
+    );
+}
+
+/// The Feeds page carries the feed subscriptions the top-level Feeds section
+/// painted (design D1): the section switch reaches the same content.
+#[test]
+fn the_feeds_page_carries_the_feed_subscriptions() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds,
+    );
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+
+    assert_eq!(settings.section, Wire::ServiceFeeds);
+    assert!(matches!(
+        settings.content,
+        GuiSettingsContent::ServiceFeeds { .. }
+    ));
+}
+
+/// The Snapcast page carries the Snapcast Service's card facts (design D1,
+/// D5, D8): the section switch reaches the same payload, with the Service's
+/// enabled flag, and the page is selectable whatever the saved setup says.
+#[test]
+fn the_snapcast_page_carries_the_snapcast_content() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
+    );
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+
+    assert_eq!(settings.section, Wire::ServiceSnapcast);
+    let GuiSettingsContent::ServiceSnapcast { snapcast } = &settings.content else {
+        panic!("the Snapcast page carries the Snapcast card's facts")
     };
-    assert_eq!(services.len(), 3);
-    assert_eq!(emby_setup.error, "Invalid username or password");
-    assert!(!emby_setup.busy);
+    assert!(snapcast.enabled, "a fresh config leaves Snapcast enabled");
+    assert_eq!(
+        settings
+            .sections
+            .iter()
+            .find(|slot| slot.section == Wire::ServiceSnapcast)
+            .map(|slot| slot.enabled),
+        Some(true),
+        "the Snapcast page is selectable without a saved setup"
+    );
+}
+
+/// The Sources overview carries one row per Service, Snapcast included, with
+/// its enabled flag and no setup form (change `per-source-settings-pages`,
+/// design D5): the setup forms live on the Service pages.
+#[test]
+fn the_sources_overview_carries_one_enabled_row_per_service() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+
+    let GuiSettingsContent::Services { services } = &settings.content else {
+        panic!("the Sources overview carries the Service rows")
+    };
+    assert_eq!(
+        services
+            .iter()
+            .map(|service| service.entry)
+            .collect::<Vec<_>>(),
+        [
+            GuiServiceEntry::Emby,
+            GuiServiceEntry::Audiobookshelf,
+            GuiServiceEntry::Feeds,
+            GuiServiceEntry::Snapcast,
+        ]
+    );
+    assert!(
+        services.iter().all(|service| service.enabled),
+        "a fresh config leaves every Service enabled"
+    );
+}
+
+/// The Emby and Audiobookshelf pages each carry their own connection form's
+/// facts (change `per-source-settings-pages`, design D5), so neither page
+/// carries the other Service's form, and each form is active while its Service
+/// is enabled.
+#[test]
+fn the_connection_pages_carry_their_own_form() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceEmby { setup } = &settings.content else {
+        panic!("the Emby page carries its own content")
+    };
+    assert!(!setup.configured, "a fresh config saves no Emby setup");
+    assert!(setup.enabled, "a fresh config leaves Emby enabled");
+
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceAudiobookshelf,
+    );
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceAudiobookshelf { setup } = &settings.content else {
+        panic!("the Audiobookshelf page carries its own content")
+    };
+    assert!(!setup.configured);
+}
+
+/// The Emby page after a failed setup carries the error and the busy flag
+/// (`add-gui-settings-screen` design D9, the spec's *A failed setup does not
+/// echo the password*). That the frame carries no password is the type's own
+/// guarantee now: the setup content has no field that could hold one, and the
+/// window reads the Rust value directly (`replace-tauri-with-blitz` D18).
+#[test]
+fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
+    let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceEmby { setup, .. } = &settings.content else {
+        panic!("the Emby page carries its setup form's facts")
+    };
+    assert_eq!(setup.error, "Invalid username or password");
+    assert!(!setup.busy);
 }
 
 /// Contract (change `snapclient-local-options` row 5.3): the Services
@@ -149,6 +306,7 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
 fn the_snapcast_card_carries_the_local_snapclient_options() {
     let projection = mbv_gui::gui_core::GuiSettingsSnapcastProjection {
         state: "Ready",
+        enabled: true,
         host: Some("music.local".to_owned()),
         port: Some(1780),
         play_here: true,

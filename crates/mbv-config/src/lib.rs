@@ -15,7 +15,7 @@ pub(crate) use types_paths::config_dir;
 #[doc(inline)]
 pub use types_paths::{
     Config, DEFAULT_SYSTEM_DAEMON_TCP_LISTEN, DEFAULT_VIDEO_CACHE_BACK_MB,
-    DEFAULT_VIDEO_CACHE_FORWARD_MB, LibraryAggregation, cache_dir,
+    DEFAULT_VIDEO_CACHE_FORWARD_MB, LibraryAggregation, Service, ServicesEnabled, cache_dir,
     default_daemon_server_tcp_listen, is_system_instance, is_valid_audio_device, state_dir,
 };
 mod types_setup;
@@ -148,10 +148,10 @@ pub use audiobookshelf_lifecycle::{
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{
-    committed_snapcast_setup, committed_snapcast_setup_at, remove_snapcast_setup,
-    remove_snapcast_setup_at, save_snapcast_setup, save_snapcast_setup_at,
-    try_update_snapcast_setup, try_update_snapcast_setup_at, update_snapcast_setup,
-    update_snapcast_setup_at,
+    committed_service_enabled, committed_service_enabled_at, committed_snapcast_setup,
+    committed_snapcast_setup_at, remove_snapcast_setup, remove_snapcast_setup_at,
+    save_snapcast_setup, save_snapcast_setup_at, try_update_snapcast_setup,
+    try_update_snapcast_setup_at, update_snapcast_setup, update_snapcast_setup_at,
 };
 mod emby_lifecycle;
 #[doc(inline)]

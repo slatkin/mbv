@@ -14,6 +14,13 @@
 //! reveal, which CONTROL BASE's row control runs: Blitz exposes no descendant
 //! query, so the row that paints the cursor keeps itself in view (D15).
 //!
+//! The Sources row is a group (change `per-source-settings-pages`, design D3,
+//! D6): the four Service pages follow it in the frame's slot list and paint
+//! indented under it (`data-settings-section-parent` names the group row), so
+//! selection and the cursor walk one flat list whose child rows read as the
+//! Sources row's children. The Feeds and Snapcast pages are children only: no
+//! top-level row names either.
+//!
 //! The two pressable rows — Back and a section — are CONTROL BASE's row control
 //! (`gui-component-architecture` task 4.13): one press, one hover, and one
 //! cursor look serve them, and the section's icon is the row's leading glyph.
@@ -64,6 +71,7 @@ pub fn SettingsSidebar() -> Element {
                         let row_settings = press_settings.clone();
                         let pressed_section = slot.section;
                         let enabled = slot.enabled;
+                        let parent = slot.parent;
                         rsx! {
                             SidebarRow {
                                 key: "{section_wire(pressed_section)}",
@@ -71,6 +79,7 @@ pub fn SettingsSidebar() -> Element {
                                 current,
                                 cursor,
                                 enabled,
+                                parent,
                                 onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section, enabled)),
                             }
                         }
@@ -93,6 +102,10 @@ fn SidebarRow(
     /// Whether the section's content exists: a section the app has not set
     /// up paints greyed and takes no press (design D3).
     enabled: bool,
+    /// The section this row nests under, `None` for a top-level row: a child
+    /// row paints indented under its group's row (change
+    /// `per-source-settings-pages`, design D3, D6).
+    parent: Option<GuiSettingsSection>,
     onpress: Callback<()>,
 ) -> Element {
     let mut attrs = vec![Attribute::new(
@@ -107,12 +120,21 @@ fn SidebarRow(
     if cursor {
         attrs.push(Attribute::new("data-settings-cursor", "", None, false));
     }
+    if let Some(parent) = parent {
+        attrs.push(Attribute::new(
+            "data-settings-section-parent",
+            section_wire(parent),
+            None,
+            false,
+        ));
+    }
     rsx! {
         Row {
             label: section_label(section),
             look: RowLook::Nav,
             state: RowState { current, cursor },
             disabled: !enabled,
+            indent: parent.is_some(),
             onpress: enabled.then_some(onpress),
             attrs,
         }

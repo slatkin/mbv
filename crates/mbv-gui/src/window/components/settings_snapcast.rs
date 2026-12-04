@@ -1,13 +1,13 @@
-//! The Settings screen's Snapcast section (user decision 2026-12-02): the
-//! Service's rows moved out of the Library panel's slot, into the sidebar
-//! section the screen's Snapcast row opens. The section paints SNAPCAST LIST
-//! over the Snapcast section store's frame, in one bounded card the content
-//! page scrolls around: the rows scroll inside it. The store is compared
-//! every tick, so a server-driven change reaches the card without a Settings
-//! mark. Its header strip keeps the Service state's pill and the
-//! Connect-to-Snapserver toggle, as the screen's header painted them. While
-//! Snapcast has no saved setup the sidebar greys the row out, so the section
-//! only shows through the core's other openers.
+//! The Settings screen's Snapcast page (user decision 2026-12-02; change
+//! `per-source-settings-pages`, design D5): the Service's rows moved out of
+//! the Library panel's slot, into the sidebar section the Sources group's
+//! Snapcast row opens. The page paints the Service's card — state, Snapclient
+//! preferences, setup form, and actions — and then SNAPCAST LIST over the
+//! Snapcast section store's frame, in one bounded card the content page
+//! scrolls around: the rows scroll inside it. The store is compared every
+//! tick, so a server-driven change reaches the card without a Settings mark.
+//! Its header strip keeps the Service state's pill and the
+//! Connect-to-Snapserver toggle, as the screen's header painted them.
 //!
 //! The rows' interaction state (the pick, the row menus, and the rename draft)
 //! is the window's one `SnapcastControls` store the root provides, the same
@@ -19,7 +19,9 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::SETTINGS_SIDEBAR_WIDTH_PX;
 use crate::window::components::list::SnapcastView;
+use crate::window::components::settings_row::SettingsCard;
 use crate::window::components::settings_screen::settings_pane;
+use crate::window::components::settings_services::snapcast::snapcast_card;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::layout::ViewportSize;
 
@@ -50,15 +52,23 @@ fn pane_width(window: LayoutSize, mini: bool) -> f32 {
     width.clamp(CONTENT_MIN_WIDTH_PX, CONTENT_MAX_WIDTH_PX)
 }
 
-/// The Settings screen's Snapcast section.
+/// The Settings screen's Snapcast page (change `per-source-settings-pages`,
+/// design D5/D6): the Service's card — its state, its Snapclient
+/// preferences, its setup form, and the form's actions — above the SNAPCAST
+/// LIST card.
 #[component]
 pub fn SettingsSnapcast(#[props(default)] mini: bool) -> Element {
     let Some(scaffold) = settings_pane() else {
         return rsx! {};
     };
-    let GuiSettingsContent::Snapcast = &scaffold.frame.content else {
+    let GuiSettingsContent::ServiceSnapcast { .. } = &scaffold.frame.content else {
         return rsx! {};
     };
+    let card = snapcast_card(
+        &scaffold.settings,
+        &scaffold.frame,
+        scaffold.cursor_id.as_deref(),
+    );
     // The rows ride the Snapcast section store, the fresh frame the ledger
     // compares every tick, not a settings frame's copy of it.
     let snapcast_frame = scaffold.sections.snapcast.cloned();
@@ -72,10 +82,16 @@ pub fn SettingsSnapcast(#[props(default)] mini: bool) -> Element {
     let width = pane_width(size, mini);
     rsx! {
         div {
-            class: "relative flex flex-none flex-col overflow-hidden",
-            style: "height: {SECTION_HEIGHT_PX}px; width: {width}px; border-radius: 12px; border: 1px solid var(--canvas-border); background: var(--canvas-library-column);",
-            "data-settings-snapcast": "",
-            SnapcastView { frame: snapcast_frame, controls, library_column: width }
+            class: "flex flex-col",
+            style: "gap: 18px;",
+            "data-settings-snapcast-page": "",
+            SettingsCard { data: card }
+            div {
+                class: "relative flex flex-none flex-col overflow-hidden",
+                style: "height: {SECTION_HEIGHT_PX}px; width: {width}px; border-radius: 12px; border: 1px solid var(--canvas-border); background: var(--canvas-library-column);",
+                "data-settings-snapcast": "",
+                SnapcastView { frame: snapcast_frame, controls, library_column: width }
+            }
         }
     }
 }

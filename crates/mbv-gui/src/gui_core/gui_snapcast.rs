@@ -49,8 +49,8 @@ pub enum GuiSnapcastCommand {
         stream_id: String,
         command: StreamControlCommand,
     },
-    /// Open the Settings screen at Services: the Not-configured screen's setup
-    /// action.
+    /// Open the Settings screen at the Snapcast Service's page under Sources:
+    /// the Not-configured screen's setup action.
     OpenSetup,
     /// Save the play-here preference: the header's Play here toggle, which the
     /// local Owner process applies at once.
@@ -78,15 +78,15 @@ impl GuiCore {
     /// `snapcast:` cache key the row's image URL names. The section shows all
     /// its streams at once, so no rows-in-view report gates these fetches, and
     /// a key the cache already holds or is fetching is skipped. The fetches
-    /// run while the Settings screen shows the Snapcast section — the place
-    /// the rows paint now — and read the frame the caller adopts.
+    /// run while the Settings screen shows the Snapcast page — the place the
+    /// rows paint now — and read the frame the caller adopts.
     pub(crate) fn gui_snapcast_request_stream_art(&mut self, frame: &GuiSnapcastFrame) {
         if !self.gui_settings_is_open()
             || self
                 .gui
                 .settings_screen
                 .as_ref()
-                .is_none_or(|state| state.section != GuiSettingsSection::Snapcast)
+                .is_none_or(|state| state.section != GuiSettingsSection::ServiceSnapcast)
         {
             return;
         }

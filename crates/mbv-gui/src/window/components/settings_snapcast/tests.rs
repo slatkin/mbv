@@ -76,12 +76,14 @@ fn app(props: Props) -> Element {
     }
 }
 
-/// A settings frame whose shown section is the Snapcast one.
+/// A settings frame whose shown section is the Snapcast page.
 fn settings_frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
-        section: GuiSettingsSection::Snapcast,
+        section: GuiSettingsSection::ServiceSnapcast,
         sections: Vec::new(),
-        content: GuiSettingsContent::Snapcast,
+        content: GuiSettingsContent::ServiceSnapcast {
+            snapcast: Box::default(),
+        },
     }
 }
 

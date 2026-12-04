@@ -28,6 +28,7 @@ use super::{Facts, frame, press, run, settings_commands, toggle_row};
 fn snapcast() -> GuiSettingsSnapcast {
     GuiSettingsSnapcast {
         state: "Not configured".to_owned(),
+        enabled: true,
         host: None,
         port: None,
         play_here: false,
@@ -191,7 +192,7 @@ fn enter_on_a_pick_row_opens_its_menu_and_sends_nothing() {
     );
 }
 
-/// A Services frame over a configured Snapcast card whose saved mixer is
+/// A Snapcast page frame over a configured Snapcast card whose saved mixer is
 /// `mixer` and saved player is `player`.
 fn snapcast_pick_settings(mixer: Option<Mixer>, player: mbv_config::Player) -> GuiSettingsFrame {
     let card = GuiSettingsSnapcast {
@@ -203,12 +204,9 @@ fn snapcast_pick_settings(mixer: Option<Mixer>, player: mbv_config::Player) -> G
         ..snapcast()
     };
     frame(
-        GuiSettingsSection::Services,
-        &[GuiSettingsSection::Services],
-        GuiSettingsContent::Services {
-            services: Vec::new(),
-            emby_setup: GuiSettingsSetup::default(),
-            audiobookshelf_setup: GuiSettingsSetup::default(),
+        GuiSettingsSection::ServiceSnapcast,
+        &[GuiSettingsSection::ServiceSnapcast],
+        GuiSettingsContent::ServiceSnapcast {
             snapcast: Box::new(card),
         },
     )
@@ -326,13 +324,10 @@ fn the_keyboard_opens_walks_and_chooses_the_snapclient_player() {
 #[test]
 fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
     let setup_frame = frame(
-        GuiSettingsSection::Services,
-        &[GuiSettingsSection::Services],
-        GuiSettingsContent::Services {
-            services: Vec::new(),
-            emby_setup: GuiSettingsSetup::default(),
-            audiobookshelf_setup: GuiSettingsSetup::default(),
-            snapcast: Box::new(snapcast()),
+        GuiSettingsSection::ServiceEmby,
+        &[GuiSettingsSection::ServiceEmby],
+        GuiSettingsContent::ServiceEmby {
+            setup: GuiSettingsSetup::default(),
         },
     );
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {

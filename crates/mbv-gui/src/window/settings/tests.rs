@@ -208,6 +208,9 @@ fn frame(
             .map(|section| GuiSettingsSectionSlot {
                 section,
                 enabled: true,
+                parent: crate::gui_core::GuiSettingsSection::from(section)
+                    .parent_section()
+                    .map(GuiSettingsSection::from),
             })
             .collect(),
         content,

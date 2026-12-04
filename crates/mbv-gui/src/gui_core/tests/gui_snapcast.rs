@@ -178,15 +178,16 @@ fn the_frame_marks_this_machines_row(
 }
 
 /// Contract: the Not-configured state's setup action opens the Settings screen
-/// at Services (spec `gui-snapcast-screen`, "Snapcast is not set up").
+/// at the Snapcast Service's page under Sources (spec `gui-snapcast-screen`,
+/// "Snapcast is not set up"; change `per-source-settings-pages`, design D6).
 #[test]
-fn the_setup_action_opens_settings_at_services() {
+fn the_setup_action_opens_settings_at_the_snapcast_page() {
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
 
     core.apply_gui_snapcast_command(GuiSnapcastCommand::OpenSetup);
 
     assert_eq!(
         core.gui_settings().map(|state| state.section),
-        Some(GuiSettingsSection::Services)
+        Some(GuiSettingsSection::ServiceSnapcast)
     );
 }

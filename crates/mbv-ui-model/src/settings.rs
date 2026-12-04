@@ -276,6 +276,23 @@ pub const SERVICE_ENTRIES: [ServiceEntry; 3] = [
     ServiceEntry::Feeds,
 ];
 
+impl ServiceEntry {
+    /// The `mbv-config` Service this row names (change
+    /// `per-source-settings-pages`, design D2): the enabled flag lives in the
+    /// `[services]` table, keyed by the four Service kinds, so a row reads
+    /// its flag through this mapping instead of a second row-shaped table.
+    /// The row set stays closed at three — Snapcast has its own settings path
+    /// and names its flag by kind.
+    #[must_use]
+    pub const fn service(self) -> mbv_config::Service {
+        match self {
+            Self::Emby => mbv_config::Service::Emby,
+            Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
+            Self::Feeds => mbv_config::Service::Feeds,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceActionIntent {
     SetupEmby,

@@ -68,6 +68,13 @@ pub enum GuiSettingsCommand {
     AudiobookshelfSetupTest { server_url: String, api_key: String },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
+    /// Turn a Service on or off (change `per-source-settings-pages`, design
+    /// D4): the Sources overview's Enable toggle sends the flag the user asked
+    /// for.
+    SetServiceEnabled {
+        service: mbv_config::Service,
+        enabled: bool,
+    },
     /// Cancel the named setup form.
     CancelSetup { service: GuiSetupService },
     /// Run one Snapcast Service command: the setup form, the remove
@@ -253,6 +260,9 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
             action: action.into(),
         },
+        GuiSettingsCommand::SetServiceEnabled { service, enabled } => {
+            Core::SetServiceEnabled { service, enabled }
+        }
         GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
             service: service.into(),
         },

@@ -1,7 +1,7 @@
 use crate::app::AudiobookshelfEvent;
 use crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput;
 use mbv_audiobookshelf::{AudiobookshelfClient, ProgressFinishedUpdate};
-use mbv_config::{EmbySetup, load_service_secret};
+use mbv_config::{EmbySetup, Service, load_service_secret};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
 use mbv_emby::{EmbyFailure, EmbyFailureClass};
@@ -590,10 +590,18 @@ pub(in crate::app) fn initial_state(configured: bool, credential_present: bool) 
     }
 }
 
-/// Initial routing uses only validated setup and local feed subscriptions.
-/// Legacy `[server]` data is intentionally not consulted.
+/// Initial routing uses only validated setup, the `[services]` flags, and local
+/// feed subscriptions (change `per-source-settings-pages`, design D4; spec
+/// `gui-settings-screen` *The screen opens at Services when nothing is set
+/// up*). A configured Remote Service the user turned off asks for nothing, and
+/// a disabled Feeds Service asks for nothing whatever subscriptions it still
+/// holds, so the screen opens at Sources. Legacy `[server]` data is
+/// intentionally not consulted.
 pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) -> bool {
-    config.emby_setup.is_none() && config.audiobookshelf_setup.is_none() && config.feeds.is_empty()
+    let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
+        || (config.audiobookshelf_setup.is_some()
+            && config.service_enabled(Service::Audiobookshelf));
+    !remote_enabled && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
 }
 
 pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {
@@ -604,6 +612,9 @@ pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {
         ServiceState::Connecting => {
             "Emby is initializing; local and feed playback remain available"
         }
+        // A disabled Service starts nothing, so it reports the choice rather
+        // than a failure (change `per-source-settings-pages`, design D3).
+        ServiceState::Disabled => "Emby is disabled; local and feed playback remain available",
         ServiceState::Ready => "Emby is ready",
         ServiceState::NeedsAuthentication => {
             "Emby needs authentication; local and feed playback remain available"
@@ -643,6 +654,7 @@ pub(in crate::app) fn classify_failure(error: &EmbyFailure) -> ServiceState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn classifies_typed_auth_and_connectivity_failures() {
@@ -686,5 +698,63 @@ mod tests {
         config.feeds.clear();
         config.emby_setup = Some(EmbySetup::new("https://emby.example.test", "user-id"));
         assert!(!should_open_services(&config));
+    }
+
+    /// A configuration with `service`'s Remote setup present and its flag set
+    /// to `enabled`: the state the Sources overview's toggle leaves behind.
+    fn configured_remote(service: Service, enabled: bool) -> crate::app::config::Config {
+        let mut config = crate::app::config::Config::default();
+        match service {
+            Service::Emby => {
+                config.emby_setup = Some(EmbySetup::new("https://emby.example.test", "user-id"));
+            }
+            Service::Audiobookshelf => {
+                config.audiobookshelf_setup = Some(mbv_config::AudiobookshelfSetup::new(
+                    "https://abs.example.test",
+                ));
+            }
+            Service::Feeds | Service::Snapcast => {}
+        }
+        config.set_service_enabled(service, enabled);
+        config
+    }
+
+    /// Contract (spec `gui-settings-screen` *The screen opens at Services when
+    /// nothing is set up*, change `per-source-settings-pages` row 7.1): the rule
+    /// keys on enabled Services, so a configured Remote Service the user turned
+    /// off still opens the screen at Sources, and one left on keeps it closed.
+    /// One `#[case]` per Service and flag.
+    #[rstest]
+    #[case::emby_disabled(Service::Emby, false, true)]
+    #[case::emby_enabled(Service::Emby, true, false)]
+    #[case::audiobookshelf_disabled(Service::Audiobookshelf, false, true)]
+    #[case::audiobookshelf_enabled(Service::Audiobookshelf, true, false)]
+    fn a_remote_service_counts_once_it_is_enabled(
+        #[case] service: Service,
+        #[case] enabled: bool,
+        #[case] opens: bool,
+    ) {
+        assert_eq!(
+            should_open_services(&configured_remote(service, enabled)),
+            opens
+        );
+    }
+
+    /// Contract (spec `gui-settings-screen` *The screen opens at Services when
+    /// nothing is set up*, change `per-source-settings-pages` row 7.1): an
+    /// enabled Feeds Service with subscriptions keeps the closed screen, and a
+    /// disabled one opens it at Sources whatever subscriptions remain.
+    #[test]
+    fn feeds_counts_only_while_it_is_enabled_and_has_subscriptions() {
+        let mut config = crate::app::config::Config::default();
+        config.feeds.push(mbv_config::FeedSubscription {
+            name: "News".into(),
+            url: "https://example.test/feed".into(),
+            kind: mbv_queue::FeedKind::Audio,
+        });
+        assert!(!should_open_services(&config));
+
+        config.set_service_enabled(Service::Feeds, false);
+        assert!(should_open_services(&config));
     }
 }

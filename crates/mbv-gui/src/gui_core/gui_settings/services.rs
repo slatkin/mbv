@@ -57,10 +57,10 @@ impl GuiCore {
     /// Row 5.2's `serviceAction` arm: run one Service action through the
     /// shared routing. `ManageFeeds` is the exception (design D5): routing it
     /// raises the TUI's `OpenFeedsManage` request, which the GUI presents
-    /// nothing for, so it shows the Feeds section instead.
+    /// nothing for, so it shows the Feeds page instead.
     pub(super) fn apply_gui_settings_service_action(&mut self, action: ServiceActionIntent) {
         if action == ServiceActionIntent::ManageFeeds {
-            self.select_gui_settings_section(GuiSettingsSection::Feeds);
+            self.select_gui_settings_section(GuiSettingsSection::ServiceFeeds);
             return;
         }
         self.app.route_service_action(action);

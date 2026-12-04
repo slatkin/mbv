@@ -67,7 +67,7 @@ pub(crate) fn route_screen_key(
     if let Some(frame) = sections.settings.peek().as_ref() {
         return Some(match settings {
             Some(settings) => {
-                if frame.section == GuiSettingsSection::Snapcast
+                if frame.section == GuiSettingsSection::ServiceSnapcast
                     && let Some(snapcast) = snapcast
                 {
                     // The rows route against the Snapcast section store, the

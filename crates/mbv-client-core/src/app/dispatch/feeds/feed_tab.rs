@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use mbv_config::Service;
 use mbv_feed::FeedEntryState;
 use mbv_feed::fetch_and_parse_entries;
 use mbv_queue::{FeedEntry, QueueItem};
@@ -93,8 +94,18 @@ impl App {
     }
 
     /// Start a manual refresh of all configured feed subscriptions.
-    /// Does nothing if already loading.
+    /// Does nothing while the Feeds Service is disabled (spec
+    /// `service-enablement`: a disabled Service SHALL NOT load its content) or
+    /// if already loading.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
     pub fn refresh_feeds(&mut self) {
+        if !self.service_enabled(Service::Feeds) {
+            self.flash("Feeds is disabled".into(), ToastSeverity::Neutral);
+            return;
+        }
         if self.feed_tab.loading {
             self.flash(
                 "Feeds refresh already in progress".into(),
@@ -116,9 +127,20 @@ impl App {
     /// Spawn one background fetch per configured feed subscription, marking the
     /// Feeds tab loading until every result drains. Shared by the manual
     /// `refresh_feeds` (which adds a user-facing flash) and the async startup
-    /// auto-fetch (which stays silent). Does nothing if already loading or if
-    /// no subscriptions are configured.
+    /// auto-fetch (which stays silent). Does nothing while the Feeds Service is
+    /// disabled, if already loading, or if no subscriptions are configured.
+    /// The enabled check sits here, not only at the manual site, because a feed
+    /// fetch needs nothing but the subscription list: unlike Emby and
+    /// Audiobookshelf it survives the Service being disabled, so every caller
+    /// must be gated.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
     pub(in crate::app) fn start_feed_fetch(&mut self) {
+        if !self.service_enabled(Service::Feeds) {
+            return;
+        }
         if self.feed_tab.loading || self.feed_tab.subscriptions.is_empty() {
             return;
         }
