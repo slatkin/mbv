@@ -86,9 +86,8 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     if next.capture.as_ref().is_some_and(|capture| capture.sent) {
         next.capture = None;
     }
-    if !carries_setup_form(&settings.content) {
-        // Another section shows: no setup field holds the keyboard, and no
-        // setup draft rides the screen.
+    if !hosts_setup_well(&settings.content) {
+        // Another page shows: no setup field holds the keyboard.
         if matches!(
             next.text_field,
             Some(
@@ -101,6 +100,9 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
             next.text_field = None;
         }
         next.focus_request = None;
+    }
+    if !carries_setup_draft(&settings.content) {
+        // Another page shows: no setup draft rides the screen.
         next.emby_setup = None;
         next.audiobookshelf_setup = None;
         return next;
@@ -118,11 +120,28 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     next
 }
 
-/// Whether `content` is a Service page that carries a setup form (change
-/// `per-source-settings-pages`, design D5): a setup draft rides the screen
-/// only while its page shows.
+/// Whether `content` paints a setup well, whose text field the keyboard can
+/// hold (change `per-source-settings-pages`, design D5): the Emby and
+/// Audiobookshelf setup forms and the Snapcast card's two wells — its setup
+/// form and its Snapclient preferences. A page keeps the hold across an
+/// arriving frame, because its painter echoes the typed values back into the
+/// frame and a dropped hold would take the keyboard out of the field
+/// mid-edit.
 #[must_use]
-fn carries_setup_form(content: &GuiSettingsContent) -> bool {
+fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
+    matches!(
+        content,
+        GuiSettingsContent::ServiceEmby { .. }
+            | GuiSettingsContent::ServiceAudiobookshelf { .. }
+            | GuiSettingsContent::ServiceSnapcast { .. }
+    )
+}
+
+/// Whether `content` seeds a setup draft (change `per-source-settings-pages`,
+/// design D5): only the Emby and Audiobookshelf pages carry the committed
+/// values a draft starts from, so no other page keeps one.
+#[must_use]
+fn carries_setup_draft(content: &GuiSettingsContent) -> bool {
     matches!(
         content,
         GuiSettingsContent::ServiceEmby { .. } | GuiSettingsContent::ServiceAudiobookshelf { .. }

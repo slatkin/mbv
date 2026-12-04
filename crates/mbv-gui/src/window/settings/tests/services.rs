@@ -13,7 +13,7 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{FooterAction, SetupCard};
-use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
+use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
 
 use super::{Facts, frame, press, run, settings_commands};
 
@@ -119,6 +119,31 @@ fn snapcast_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
         &[GuiSettingsSection::ServiceSnapcast],
         content,
     )
+}
+
+/// Contract (change `per-source-settings-pages`, the Snapcast page's holds): a
+/// frame that arrives while the Snapcast page shows keeps the text field the
+/// keyboard holds and the ask that put it there — the page's Snapclient fields
+/// save each keystroke and echo back into the frame, so a fold that dropped
+/// the hold would take the keyboard out of the field mid-edit.
+#[test]
+fn a_snapcast_frame_keeps_the_snapcast_hold() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        let carried = snapcast_frame(snapcast_content(Some("music.local")));
+        state.sync_settings_frame(Some(&carried));
+        state.ask_settings_field(SettingsForm::SnapcastPreferences, "snapclientHost");
+        state.sync_settings_frame(Some(&carried));
+        let ui = state.ui.peek();
+        facts.lock().expect("facts").push(format!(
+            "holds={} asked={}",
+            ui.text_field == Some(SettingsForm::SnapcastPreferences),
+            ui.focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.form == SettingsForm::SnapcastPreferences)
+        ));
+    });
+
+    assert_eq!(facts, vec!["holds=true asked=true".to_owned()]);
 }
 
 /// Put the keyboard on the content entry `id`, as a movement key would.
