@@ -11,6 +11,7 @@
 //! activity, which the core reads as the prefix-mode disarm.
 
 use dioxus_native::prelude::*;
+use tracing::debug;
 
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget, neutral_key};
 use crate::window::channel::CoreLink;
@@ -51,6 +52,59 @@ pub(crate) fn list_move(key: &str) -> Option<ListMove> {
         "End" => Some(ListMove::End),
         _ => None,
     }
+}
+
+/// The step a slider's arrow key names, `None` for every other key: a native
+/// range control moves one step per arrow press, so a focused volume or latency
+/// slider moves by one unit and needs no key of the screen's own.
+pub(crate) fn slider_key_step(key: &str) -> Option<i64> {
+    match key {
+        "ArrowRight" | "ArrowUp" => Some(1),
+        "ArrowLeft" | "ArrowDown" => Some(-1),
+        _ => None,
+    }
+}
+
+/// The value a pointer at `x` names on a slider track `width` logical pixels
+/// wide: the fraction of the track mapped over `min..=max`, rounded, and held
+/// inside the range. Every slider maps a press and a drag's moves through it,
+/// so a pointer never leaves the range and no slider needs a layout. A
+/// slider's thumb paints at the same fraction of the track, so what the thumb
+/// shows is what a press there reports.
+pub(crate) fn slider_value_at(x: f64, width: f32, min: i64, max: i64) -> i64 {
+    let fraction = (x / f64::from(width)).clamp(0.0, 1.0);
+    let span = max.saturating_sub(min);
+    let span = u32::try_from(span).unwrap_or(u32::MAX);
+    let offset = mbv_emby_model::saturating_i64_from_f64((fraction * f64::from(span)).round());
+    min.saturating_add(offset)
+}
+
+/// Whether a pointer event's press is the primary button's, the only press a
+/// slider or scrollbar acts on: every press-driven surface in the window
+/// takes its press from the trigger button, as the controls do.
+pub(crate) fn primary_pointer(event: &PointerEvent) -> bool {
+    matches!(
+        event.data.trigger_button(),
+        Some(dioxus_html::input_data::MouseButton::Primary)
+    )
+}
+
+/// Capture the pointer on the element that saw the press (design D4): the
+/// element then receives the drag's moves and the release wherever the
+/// pointer goes, so a drag that leaves its control keeps reporting to it and
+/// never drives a control under the pointer instead (PR 1091 review,
+/// 2026-12-03). A failed capture is logged at debug; the drag still works
+/// while the pointer stays on the element.
+pub(crate) fn capture_pointer(mounted: Signal<Option<Event<MountedData>>>, pointer_id: i32) {
+    let Some(mounted) = mounted.cloned() else {
+        return;
+    };
+    let pending = mounted.set_pointer_capture(pointer_id);
+    spawn(async move {
+        if let Err(error) = pending.await {
+            debug!(?error, "the element could not capture the pointer");
+        }
+    });
 }
 
 /// The handler the forwarder runs before it sends a keydown (D8). The window

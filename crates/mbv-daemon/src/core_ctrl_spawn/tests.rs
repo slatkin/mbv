@@ -84,6 +84,50 @@ fn only_the_local_owner_advertises_named_queues() {
     assert!(local.supports_named_queues());
 }
 
+/// Contract: add-snapcast-service design D12 — only the local Owner
+/// advertises `snapclient-host`. A Client that connects to a packaged
+/// `mbvd` never sends it `ApplySnapclientSetup`.
+#[test]
+fn only_the_local_owner_advertises_snapclient_host() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports_snapclient_host());
+    assert!(local.supports_snapclient_host());
+}
+
+/// Contract: add-snapcast-service design D12 — a service-setup admin
+/// connection carries both setup rereads, `ApplyServiceSetup` and
+/// `ApplySnapclientSetup`; every other command stays rejected on the
+/// restricted role.
+#[test]
+fn the_service_setup_admin_role_admits_both_setup_rereads() {
+    let service = CtrlCmd::ApplyServiceSetup {
+        kind: mbv_queue::ServiceKind::Audiobookshelf,
+        revision: 1,
+    };
+    let snapclient = CtrlCmd::ApplySnapclientSetup { revision: 1 };
+    let other = CtrlCmd::Stop;
+
+    assert_eq!(
+        restricted_command_rejection(CtrlConnectionRole::ServiceSetupAdmin, &service),
+        None
+    );
+    assert_eq!(
+        restricted_command_rejection(CtrlConnectionRole::ServiceSetupAdmin, &snapclient),
+        None
+    );
+    assert!(restricted_command_rejection(CtrlConnectionRole::ServiceSetupAdmin, &other).is_some());
+}
+
 /// A registry with one local Client attached, so `has_driver` is true and
 /// the `ExclusiveOwner` refusal fires under Stay-alive off.
 fn registry_with_driver() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {

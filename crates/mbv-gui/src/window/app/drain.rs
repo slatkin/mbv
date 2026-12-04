@@ -1,0 +1,245 @@
+//! The window channel's drain (D4): the root's one long-lived future, the
+//! contexts it dispatches into, and the batch write and pin facts it applies.
+//! The root builds the [`Drain`] and hands it to [`use_window_drain`]; every
+//! event from outside the tree dispatches here.
+
+use std::rc::Rc;
+
+use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
+use dioxus_native::prelude::*;
+use futures_channel::mpsc::TryRecvError;
+use futures_util::StreamExt;
+
+use crate::bridge::sections::GuiSectionBatch;
+use crate::gui_core::GuiPinCommand;
+use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
+use crate::window::clock::FiredTimers;
+use crate::window::components::art_image::ArtEvents;
+use crate::window::launch::ShellCommand;
+use crate::window::library::state::LibraryState;
+use crate::window::pin::host::PinAvailability;
+use crate::window::pin::request::{redock_event, set_pin_changes};
+use crate::window::pin::state::{
+    PinState, PinnedView, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view,
+    toggle_pinned_window,
+};
+use crate::window::playhead::Playhead;
+use crate::window::resize::PanelWidthsStore;
+use crate::window::sections::Sections;
+
+/// Apply one batch the drain task received (D6): the sections write in one
+/// pass and the playhead stamps the batch's anchor. The batch's rows and panel
+/// states reach the document in this poll's render, and the boxes they resize
+/// report through their own `onresize` handlers (D5).
+fn apply_batch(sections: &mut Sections, playhead: &mut Playhead, batch: &GuiSectionBatch) {
+    sections.apply_batch(batch);
+    if let Some(anchor) = &batch.playhead {
+        playhead.stamp_if_new(anchor);
+    }
+}
+
+/// The warning a Pin request shows on a window with no panel host (X11, or a
+/// compositor without layer-shell).
+const NO_PIN_HOST_REASON: &str = "Pinning needs a Wayland session with layer-shell support";
+
+/// The drain task's state (D4): the contexts the event dispatch reads and
+/// writes. The root builds one and hands it to [`use_window_drain`].
+#[derive(Clone)]
+pub(super) struct Drain {
+    pub(super) proxy: BlitzShellProxy,
+    pub(super) art_events: ArtEvents,
+    pub(super) fired: FiredTimers,
+    pub(super) sections: Sections,
+    pub(super) playhead: Playhead,
+    pub(super) library: LibraryState,
+    /// The window-scope pin state. The drain is its only writer: a commit lands
+    /// here after the re-create succeeds (`gui-pin-window` design D5).
+    pub(super) pin_state: Signal<PinState>,
+    /// The core link an accepted pin reports through (design D10).
+    pub(super) link: CoreLink,
+    /// The panel host the toggle reaches (design D12): the root's own context
+    /// value, the one the pin paths read. `None` when no host started.
+    pub(super) pin_host: Option<Rc<PinAvailability>>,
+    /// The dragged widths a Pin or Unpin request reads for its re-dock options,
+    /// as a header press reads them (design D13).
+    pub(super) widths: PanelWidthsStore,
+}
+
+impl Drain {
+    /// Re-dock for an Owner pin request (`gui-pin-window` design D13), as a header
+    /// press does. Without a panel host a Pin shows a warning toast instead.
+    fn request_pin(&mut self, pinned: bool) {
+        let available = matches!(
+            self.pin_host.as_deref(),
+            Some(PinAvailability::Available(_))
+        );
+        if pinned && !available {
+            self.link.pin(GuiPinCommand::Refused {
+                reason: NO_PIN_HOST_REASON.to_owned(),
+            });
+            return;
+        }
+        let toggles = self.sections.panel.cloned();
+        let event = redock_event(pinned, &toggles, &self.widths.dragged());
+        self.proxy
+            .send_event(BlitzShellEvent::embedder_event(event));
+    }
+
+    /// Toggle the panel for the Owner (`gui-pin-window` design D12). A pinned
+    /// window hides or shows its panel; an unpinned one ignores it. A refusal
+    /// logs one warning and shows no toast, because the window that would show
+    /// it is the one that is hidden.
+    fn toggle_panel(&mut self) {
+        let state = *self.pin_state.peek();
+        tracing::info!(target: "gui_pin", ?state, "the pinned window toggle arrives");
+        match toggle_pinned_window(state, self.pin_host.as_deref()) {
+            // The shell stops or restarts the frames with the panel.
+            Some(Ok(())) => {
+                tracing::info!(target: "gui_pin", "the panel host accepted the toggle");
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::PanelToggled));
+            }
+            Some(Err(error)) => tracing::warn!(
+                target: "gui_pin",
+                reason = error.reason(),
+                "the pinned window toggle was refused"
+            ),
+            None => {}
+        }
+    }
+
+    /// Dispatch one drained event (D4).
+    fn dispatch(&mut self, event: WindowEvent) {
+        match event {
+            // The quit names no window: the shell closes the window the
+            // application holds current (`gui-pin-window` design D5).
+            WindowEvent::Quit => {
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
+            }
+            // A viewport change needs no drain work. The layout size does not
+            // arrive here: the launch copy writes it into the tree before the
+            // frame that resolves at the new size (D9), so this event would be
+            // a turn late for it.
+            WindowEvent::Viewport => {}
+            // A focus loss the re-dock guard did not cause sets the Queue view
+            // when the window is pinned in the Full view (`gui-pin-window`
+            // design D7 *Drawer*).
+            WindowEvent::FocusLost { guarded } => {
+                let state = *self.pin_state.peek();
+                if let Some(view) = pinned_focus_loss_view(state, guarded) {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
+            }
+            // A re-dock the host accepted and the shell re-created commits the
+            // pin state (design D5, step 4), then tells the core.
+            WindowEvent::PinCommitted { pinned } => {
+                let state = if pinned {
+                    PinState::Pinned {
+                        view: PinnedView::Queue,
+                    }
+                } else {
+                    PinState::Unpinned
+                };
+                self.pin_state.set(state);
+                self.link.pin(GuiPinCommand::Pinned(pinned));
+            }
+            // The panel's hidden state after the window's show or hide: the core holds
+            // it and reports it to the Owner with the pinned fact.
+            WindowEvent::PanelVisibility { hidden } => {
+                self.link.pin(GuiPinCommand::PanelHidden(hidden));
+            }
+            // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
+            WindowEvent::TogglePinnedWindow => self.toggle_panel(),
+            // The Owner's pin request (`gui-pin-window` design D13): the same re-dock
+            // a header press sends, with the options computed from the state now. A
+            // request the window already satisfies sends nothing.
+            WindowEvent::SetPinnedWindow { pinned } => {
+                let state = *self.pin_state.peek();
+                if set_pin_changes(state, pinned) {
+                    self.request_pin(pinned);
+                }
+            }
+            // An art answer reaches its `ArtImage` through the store (D7).
+            WindowEvent::Art(event) => self.art_events.push(event),
+            // A passed timer reaches the surface that armed it (D10); the
+            // playhead's minute clock re-arms through the same route, and the
+            // Search query's debounce sends its settled query over its own.
+            WindowEvent::Timer(timer) => {
+                self.playhead.on_timer(timer);
+                self.library.on_search_timer(timer);
+                self.fired.push(timer);
+            }
+            // A section batch writes the stores (D6). A user play the batch
+            // carries moves a pinned Full view to the Queue view (`gui-pin-window`
+            // design D7 *Play*): the epoch compares before and after the write.
+            // A collapse the batch turns on does the same (design D7 *Rail*), so
+            // every collapse route, and the render that follows it, meets the
+            // Queue view.
+            WindowEvent::Batch(batch) => {
+                let epoch_before = self.sections.panel.peek().user_play_epoch;
+                let collapsed_before = self.sections.panel.peek().collapsed;
+                apply_batch(&mut self.sections, &mut self.playhead, &batch);
+                let played = self.sections.panel.peek().user_play_epoch != epoch_before;
+                let collapsed = self.sections.panel.peek().collapsed;
+                let state = *self.pin_state.peek();
+                let view = pinned_play_view(state, played)
+                    .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
+                if let Some(view) = view {
+                    self.pin_state.set(PinState::Pinned { view });
+                }
+            }
+        }
+    }
+}
+
+/// The window channel's drain (D4): the root's one long-lived future. The
+/// receiver is taken once; the drain lives for the window's life.
+///
+/// One drain cycle dispatches the awaited event and every event already
+/// queued behind it in one task poll, so Dioxus renders the cycle's writes
+/// once. A landing batch that queues while the previous batch's render is
+/// still running applies in the same poll as that batch's successors, so
+/// closely-spaced landings (the progressive per-album track landings, the
+/// clustered restore fetches) produce one projection update, not one per
+/// landing. The painted end state is unchanged — a batch carries the full
+/// present value of every section it names — only the number of
+/// intermediate re-renders shrinks.
+pub(super) fn use_window_drain(drain: Drain, slot: EventSlot) {
+    use_future(move || {
+        let mut drain = drain.clone();
+        let slot = slot.clone();
+        async move {
+            let Some(mut events) = slot.take() else {
+                return;
+            };
+            loop {
+                let Some(event) = events.next().await else {
+                    return;
+                };
+                drain.dispatch(event);
+                if drain_queued(&mut events, &mut |event| drain.dispatch(event)) {
+                    return;
+                }
+            }
+        }
+    });
+}
+
+/// Dispatch the events already queued behind the one the caller dispatched,
+/// in the caller's poll. Returns whether the channel ended, which ends the
+/// drain: a closed-and-empty receiver yields no further event.
+pub(super) fn drain_queued(
+    events: &mut UnboundedReceiver<WindowEvent>,
+    dispatch: &mut impl FnMut(WindowEvent),
+) -> bool {
+    loop {
+        match events.try_recv() {
+            Ok(event) => dispatch(event),
+            // Open and empty: back to the awaited receive.
+            Err(TryRecvError::Empty) => return false,
+            // Closed and drained: the stream is over.
+            Err(TryRecvError::Closed) => return true,
+        }
+    }
+}

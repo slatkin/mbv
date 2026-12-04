@@ -1,7 +1,8 @@
 use super::{
     ConfigError, EmbySetup, QueueState, ServiceKind, cache_dir, config_path,
-    library_position_state_path, persist_emby_setup_and_secret, queue_state_path, save_queue_state,
-    service_secret_path, token_cache_path, write_config_text_at,
+    library_position_state_path, persist_emby_setup_and_secret, queue_state_path,
+    save::read_config_doc_if_present, save_queue_state, service_secret_path, token_cache_path,
+    write_config_text_at,
 };
 
 /// A restorable snapshot of the files owned by Emby setup administration.
@@ -101,15 +102,19 @@ pub fn clear_emby_owned_state() -> Result<(), ConfigError> {
     }
 
     let config = config_path();
-    if let Ok(text) = std::fs::read_to_string(&config) {
-        let mut document: toml::Value = toml::from_str(&text).map_err(|error| {
-            ConfigError::lifecycle(format!("parse owner configuration: {error}"))
-        })?;
-        if let Some(table) = document.as_table_mut() {
-            table.remove("library_routes");
-        } else {
+    // The lock is taken before the read and held across the write, so this
+    // whole read-modify-write is one critical section, as every whole-doc
+    // writer's is (`snapcast_setup`'s module doc): a concurrent `[snapcast]`
+    // save commits before this removal reads or after it writes — never in
+    // between, where this rename would put the document read here back over
+    // that save (PR 1091 review, 2026-12-03).
+    let _guard = crate::snapcast_setup::lock_config_at(&config)?;
+    // A missing file stays a no-op: there is no `[library_routes]` to remove.
+    if let Some(mut document) = read_config_doc_if_present(&config)? {
+        let Some(table) = document.as_table_mut() else {
             return Err(ConfigError::lifecycle("owner configuration is not a table"));
-        }
+        };
+        table.remove("library_routes");
         let text = toml::to_string(&document).map_err(|error| {
             ConfigError::lifecycle(format!("serialize owner configuration: {error}"))
         })?;

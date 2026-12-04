@@ -119,24 +119,95 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
     }
 }
 
-/// The open setup form's facts (design D9): the service it belongs to, the
-/// server URL, and its progress and error. The typed password and API key stay
-/// in the core.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One Service's always-visible setup form's facts (the Sources pane's
+/// visible fields): the committed server URL the fields revert to, whether a
+/// saved setup exists (which gates the Test and Clear buttons), and the
+/// attempt's progress, error, and success. The typed password and API key
+/// stay in the window and the core.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSetup {
-    pub service: GuiSetupService,
-    pub server_url: String,
+    pub committed_server_url: String,
+    pub configured: bool,
     pub busy: bool,
     pub error: String,
+    pub success: String,
 }
 
 impl From<&crate::gui_core::GuiSettingsSetupProjection> for GuiSettingsSetup {
     fn from(setup: &crate::gui_core::GuiSettingsSetupProjection) -> Self {
         Self {
-            service: GuiSetupService::from(setup.service),
-            server_url: setup.server_url.clone(),
+            committed_server_url: setup.committed_server_url.clone(),
+            configured: setup.configured,
             busy: setup.busy,
             error: setup.error.clone(),
+            success: setup.success.clone(),
+        }
+    }
+}
+
+/// The Snapcast Service's content (spec `gui-settings-screen`): its state, the
+/// saved setup, the play-here preference with its Snapclient overrides, and the
+/// open setup form. The form carries no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSettingsSnapcast {
+    /// The Service's state label.
+    pub state: String,
+    /// The saved Snapserver host, `None` while Not configured.
+    pub host: Option<String>,
+    /// The saved control port, `None` while Not configured.
+    pub port: Option<u16>,
+    /// Whether the local Owner process runs a Snapclient.
+    pub play_here: bool,
+    /// The saved Snapclient host override.
+    pub snapclient_host: Option<String>,
+    /// The saved Snapclient port override.
+    pub snapclient_port: Option<u16>,
+    /// The setup form's facts, which the always-visible fields paint.
+    pub setup: GuiSettingsSnapcastSetup,
+}
+
+impl GuiSettingsSnapcast {
+    /// Whether Snapcast has a saved setup, which gates the Test and Clear
+    /// actions and the Snapclient fields' paint.
+    #[must_use]
+    pub fn configured(&self) -> bool {
+        self.host.is_some()
+    }
+}
+
+impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapcast {
+    fn from(snapcast: &crate::gui_core::GuiSettingsSnapcastProjection) -> Self {
+        Self {
+            state: snapcast.state.to_string(),
+            host: snapcast.host.clone(),
+            port: snapcast.port,
+            play_here: snapcast.play_here,
+            snapclient_host: snapcast.snapclient_host.clone(),
+            snapclient_port: snapcast.snapclient_port,
+            setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
+        }
+    }
+}
+
+/// The Snapcast setup form's facts: the typed host and port, and the
+/// attempt's progress, error, and success.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GuiSettingsSnapcastSetup {
+    pub host: String,
+    pub port: String,
+    pub busy: bool,
+    pub error: String,
+    pub success: String,
+}
+
+impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
+    fn from(setup: &crate::gui_core::GuiSettingsSnapcastSetupProjection) -> Self {
+        Self {
+            host: setup.host.clone(),
+            port: setup.port.clone(),
+            busy: setup.busy,
+            error: setup.error.clone(),
+            success: setup.success.clone(),
         }
     }
 }

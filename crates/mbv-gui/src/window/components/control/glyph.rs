@@ -22,9 +22,10 @@ use crate::window::icons::{
     ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
     Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
-    Plus, RefreshCcw, RefreshCcwDot, RotateCcw, Rss, SaveCheck, SaveOff, Search, Server, Settings,
-    Shuffle, SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
+    Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
+    SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
 };
+use crate::window::service_mark::SnapcastGlyph;
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,6 +47,9 @@ pub enum ControlGlyph {
     Home,
     /// The Library top bar's Playlists route.
     Playlists,
+    /// The Library top bar's Snapcast route: the Snapcast mark in the
+    /// control's ink, so the bar's current tone tints it.
+    Snapcast,
     /// The Library top bar's Settings route, and a Service mark's fallback.
     Settings,
     /// The header's Pin control, while the window is unpinned.
@@ -66,8 +70,6 @@ pub enum ControlGlyph {
     SaveOn,
     /// A saved playlist's unsaved-changes mark.
     SaveOff,
-    /// The attach screen's Restart control.
-    Restart,
     /// The tree's Expand all.
     ExpandAll,
     /// The tree's Collapse all.
@@ -128,7 +130,6 @@ impl ControlGlyph {
             Self::RefreshTargets => {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
-            Self::Restart => rsx! { RotateCcw { size, stroke_width: stroke, class } },
             Self::ExpandAll => rsx! { ChevronsUpDown { size, stroke_width: stroke, class } },
             Self::CollapseAll => rsx! { ChevronsDownUp { size, stroke_width: stroke, class } },
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },
@@ -166,6 +167,7 @@ impl ControlGlyph {
             Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
             Self::Back => rsx! { ArrowLeft { size, stroke_width: stroke, class } },
             Self::SettingsSection(section) => section_glyph(section, paint, class),
+            Self::Snapcast => rsx! { SnapcastGlyph { size } },
             // The bars' routes, marks, and indicators paint their own family.
             Self::Home
             | Self::Playlists
@@ -229,6 +231,7 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
     let GlyphPaint { size, stroke } = paint;
     match section {
         GuiSettingsSection::Services => rsx! { Server { size, stroke_width: stroke, class } },
+        GuiSettingsSection::Snapcast => rsx! { SnapcastGlyph { size } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },
         GuiSettingsSection::Display => rsx! { Monitor { size, stroke_width: stroke, class } },
         GuiSettingsSection::Panel => rsx! { Pin { size, stroke_width: stroke, class } },

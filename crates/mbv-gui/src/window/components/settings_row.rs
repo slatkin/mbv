@@ -46,5 +46,5 @@ pub use row::{
 };
 pub use well::{
     SettingsWell, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,
-    SettingsWellText,
+    SettingsWellText, SettingsWellValue,
 };

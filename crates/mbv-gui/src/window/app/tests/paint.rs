@@ -41,6 +41,7 @@ use crate::bridge::frame::queue::{
 };
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
+use crate::window::app::SnapcastToggleFacts;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -85,9 +86,8 @@ const RAIL: LayoutSize = LayoutSize {
 /// One screen the window paints: the shape of the tree the root composes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
-    /// The pre-attach screen, on the build mismatch that paints the Restart
-    /// and Quit buttons.
-    AttachMismatch,
+    /// The pre-attach screen, on an attach that failed with no recovery path.
+    AttachFailed,
     /// The Queue panel between its transport band and its footer, with the
     /// queue's rows, a hovered and an active slot, and card artwork.
     Queue,
@@ -271,7 +271,7 @@ fn root(props: RootProps) -> Element {
 /// The screen's own markup, as the root composes it.
 fn screen_element(screen: Screen) -> Element {
     match screen {
-        Screen::AttachMismatch => rsx! {
+        Screen::AttachFailed => rsx! {
             AttachScreen {}
         },
         Screen::Queue => rsx! {
@@ -313,6 +313,10 @@ fn screen_element(screen: Screen) -> Element {
                     tabs: Vec::new(),
                     current_tab: None,
                     home_active: false,
+                    snapcast: SnapcastToggleFacts {
+                        configured: false,
+                        play_here: false,
+                    },
                 }
                 div { class: "flex min-h-0 flex-1 flex-col",
                     LibraryPanel {
@@ -393,9 +397,9 @@ impl Fixture {
         let mut playhead = self.playhead.clone();
         self.doc.vdom.in_runtime(move || {
             match screen {
-                Screen::AttachMismatch => sections
+                Screen::AttachFailed => sections
                     .attach
-                    .set(Some(GuiAttachState::Mismatch("mbv 0.26.10".to_owned()))),
+                    .set(Some(GuiAttachState::Failed("mbv 0.26.10".to_owned()))),
                 Screen::Queue | Screen::PanelArtboard | Screen::PanelFolded => {
                     sections.queue.set(SectionRef::new(queue()));
                     sections.summary.set(summary());
@@ -571,7 +575,7 @@ fn finite_point(point: kurbo::Point) -> bool {
 /// from the frame on every frame that paints it; and this test names the op
 /// that carries it instead of leaving it to a renderer's log line.
 #[rstest]
-#[case::attach_mismatch(Screen::AttachMismatch)]
+#[case::attach_failed(Screen::AttachFailed)]
 #[case::queue(Screen::Queue)]
 #[case::queue_placeholder(Screen::QueuePlaceholder)]
 #[case::panel_artboard(Screen::PanelArtboard)]

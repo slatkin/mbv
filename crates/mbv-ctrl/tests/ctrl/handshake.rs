@@ -1,5 +1,3 @@
-use rstest::rstest;
-
 use super::*;
 
 // emby-session-output-followups task 4.1: `build_id` and `wire_id` are
@@ -19,35 +17,6 @@ fn hello_identity_fields_round_trip_and_missing_fields_decode_empty() {
             .unwrap();
     assert_eq!(stale.build_id, "");
     assert_eq!(stale.wire_id, "");
-}
-
-fn identity(app_version: &str, build_id: &str, wire_id: &str) -> BuildInfo {
-    BuildInfo {
-        app_version: app_version.to_owned(),
-        build_id: build_id.to_owned(),
-        wire_id: wire_id.to_owned(),
-    }
-}
-
-// `ctrl-protocol` and `local-daemon-single-instance` deltas: the local gate
-// compares the application version and the wire identity, never the build
-// identity alone; an empty wire identity always differs.
-#[rstest]
-#[case::identical(identity("1.0", "abc", "w1"), identity("1.0", "abc", "w1"), false)]
-#[case::a_different_build_id_alone(
-    identity("1.0", "abc", "w1"),
-    identity("1.0", "xyz", "w1"),
-    false
-)]
-#[case::a_different_app_version(identity("1.0", "abc", "w1"), identity("1.1", "abc", "w1"), true)]
-#[case::a_different_wire_id(identity("1.0", "abc", "w1"), identity("1.0", "abc", "w2"), true)]
-#[case::an_empty_wire_id(identity("1.0", "abc", "w1"), identity("1.0", "abc", ""), true)]
-fn gate_compares_version_and_wire_identity_only(
-    #[case] local: BuildInfo,
-    #[case] owner: BuildInfo,
-    #[case] expected: bool,
-) {
-    assert_eq!(local.differs_for_gate(&owner), expected);
 }
 
 #[test]
@@ -384,4 +353,18 @@ fn audiobookshelf_queue_item_wire_fields_exact() {
         "AudiobookshelfQueueItem must contain exactly these wire fields — \
          adding any credential, session id, or resolved url will break this guard"
     );
+}
+
+// add-snapcast-service task 4.1: the snapclient-host capability is additive,
+// so a hello that lists it reads true and one that does not reads false —
+// the Client must not send `ApplySnapclientSetup` to that peer. Only the
+// Stay-alive owner advertises it, through `with_snapclient_host`.
+#[test]
+fn supports_snapclient_host_follows_the_capability() {
+    let advertised = CtrlHello::current().with_snapclient_host();
+    assert!(advertised.supports_snapclient_host());
+
+    let absent = CtrlHello::current();
+    assert!(!absent.supports_snapclient_host());
+    absent.validate_peer().unwrap();
 }

@@ -164,6 +164,12 @@
 	--canvas-library-panel: #2d353b; /* the list column's and the Search dropdown's raised fill */
 	--canvas-library-raise: #343f44; /* the Hero's raised fill: the hovered and cursor track row, the album art box, and the secondary controls */
 	--canvas-library-control: #475258; /* the Hero's control border */
+	/* The Snapcast screen's card values (Snapcast mockups, `Main.dc.html`):
+	   the hairline between the rows of one card, and the dimmest text tier a
+	   latency, an idle stream's status, and a closed section's name list
+	   paint. */
+	--canvas-list-hairline: #24292c; /* the 1 px line between the rows of one card */
+	--canvas-faint: #7f897d; /* the dimmest text: a latency, an idle status, a name list */
 	/* The playing Workspace row's fill (gui-hero-design-polish design D6): a
 	   blue-grey lifted above the striped rows, so the playing row reads at a
 	   glance. Estimated from the album artboard; confirm live. */
@@ -641,8 +647,8 @@ button[data-control] {
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
 	--control-font-size: 14px;
-	--control-font-weight: 600;
-	--control-tracking: 0.08em;
+	--control-font-weight: 400;
+	--control-tracking: 0.14em;
 	--control-transform: uppercase;
 }
 
@@ -1056,25 +1062,33 @@ button[data-control] {
 	text-align: start;
 }
 
+[data-control="row"][data-control-kind="word"] {
+	--control-height: 36px;
+}
+
 [data-control="row"][data-control-kind="nav"] {
 	--control-width: 100%;
 	--control-flex: 0 1 auto;
-	--control-height: 38px;
-	--control-gap: 12px;
-	--control-ink: var(--canvas-text);
+	--control-height: 36px;
+	--control-gap: 0;
+	--control-radius: 6px;
+	--control-ink: var(--canvas-muted);
+	--control-font-weight: 400;
 	--control-glyph-ink: var(--canvas-muted);
 }
 
+/* The cursor's rule differs from the open section's fill, so both read when the
+   cursor rests on the open row (the Sources mockup draws neither state). */
 [data-control="row"][data-control-kind="nav"][data-control-cursor] {
 	--control-fill: var(--canvas-selected);
-	outline: none;
+	box-shadow: inset 0 0 0 1px var(--canvas-accent);
 }
 
 [data-control="row"][data-control-kind="nav"][data-control-current] {
-	--control-fill: var(--canvas-accent);
-	--control-ink: var(--canvas-ink);
-	--control-glyph-ink: var(--canvas-ink);
-	--control-font-weight: 600;
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-heading);
+	--control-font-weight: 400;
 }
 
 [data-control="row"][data-control-kind="entry"] {
@@ -1487,6 +1501,23 @@ button[data-control] {
 	--settings-well-caption-size: 12px; /* the caption's size */
 	--settings-well-caption-ink: var(--canvas-muted); /* the caption's colour */
 	--settings-well-note-size: 12px; /* the identity note's size */
+	--settings-card-footer-padding: 0; /* a card footer's inner space */
+	--settings-card-footer-rule: 0; /* the rule over a card footer */
+	--settings-well-grid-gap: 12px; /* the space between a field grid's two columns */
+	--settings-well-value-height: 36px; /* a read-only value box's height */
+	--settings-well-value-padding: 0 10px; /* a read-only value box's inner space */
+	--settings-well-value-border: 1px solid var(--canvas-border); /* a read-only value box's edge */
+	--settings-well-value-radius: 6px; /* a read-only value box's corner */
+	--settings-well-value-fill: var(--canvas-well); /* a read-only value box's fill */
+	--settings-alert-padding: 12px 14px; /* an error row's inner space */
+	--settings-alert-gap: 12px; /* the tag-to-message space */
+	--settings-alert-radius: 8px; /* an error row's corner */
+	--settings-alert-fill: var(--canvas-library-raise); /* an error row's raised fill */
+	--settings-alert-border: 1px solid var(--canvas-destructive-border); /* an error row's edge */
+	--settings-alert-ink: var(--canvas-text); /* an error row's message ink */
+	--settings-alert-size: 14px; /* an error row's message size */
+	--settings-alert-tag-size: 11px; /* the `ERROR` tag's size */
+	--settings-alert-tag-ink: var(--canvas-destructive); /* the `ERROR` tag's ink */
 }
 
 /* The Settings panes' card grid: two columns at a wide window. A Mini screen (a
@@ -1541,6 +1572,91 @@ button[data-control] {
 
 [data-settings-card][data-settings-card-rows]:not([data-settings-card-headed]) {
 	--settings-card-padding: 8px 20px;
+}
+
+/* The Services pane's cards (the Sources mockup, 2026-12-02): one column of
+   flat cards, each a 56 px head band over its body and a ruled footer. The
+   look is scoped to the pane so the other sections keep their raised cards. */
+[data-settings-services] {
+	--settings-card-fill: var(--canvas-library-panel);
+	--settings-card-border: 0;
+	--settings-card-radius: 8px;
+	--settings-card-padding: 0;
+	--settings-card-gap: 0;
+	--settings-card-heading-gap: 14px;
+	--settings-card-heading-foot: 0;
+	--settings-card-heading-size: 14px;
+	--settings-card-heading-weight: 400;
+	--settings-card-count-size: 12px;
+	--settings-card-footer-padding: 14px 18px;
+	--settings-card-footer-rule: 1px solid var(--canvas-list-hairline);
+	--settings-actions-gap: 10px;
+	--settings-well-padding: 18px;
+	--settings-well-gap: 16px;
+	--settings-well-fill: none;
+	--settings-well-radius: 0;
+	--settings-well-grid-gap: 16px;
+	--settings-well-value-border: 1px solid var(--canvas-library-control);
+	--settings-card-count-ink: var(--canvas-muted);
+}
+
+[data-settings-services] [data-settings-service-context] {
+	font-family: var(--font-mono);
+}
+
+[data-settings-services] [data-settings-card-head] {
+	height: 56px;
+	padding: 0 18px;
+}
+
+[data-settings-services] [data-settings-card-heading] {
+	flex: 1;
+}
+
+/* The Snapcast card is the outlined one, and its head band carries the raised
+   fill that names it as the screen's one special Service. */
+[data-settings-services] [data-settings-card][data-settings-service="snapcast"] {
+	--settings-card-border: 1px solid var(--canvas-library-control);
+	overflow: hidden;
+}
+
+[data-settings-services] [data-settings-card][data-settings-service="snapcast"] [data-settings-card-head] {
+	background: var(--canvas-library-raise);
+}
+
+/* The Service state pill (the mockup's mono capsule): no dot, a hairline, and
+   the success edge while the Service is Ready. */
+[data-settings-services] [data-control-kind="badge"] {
+	--control-height: auto;
+	--control-padding: 2px 8px;
+	--control-radius: 10px;
+	--control-border: 1px solid var(--canvas-border);
+	--control-font-family: var(--font-mono);
+	--control-font-size: 11px;
+	--control-font-weight: 400;
+}
+
+[data-settings-services] [data-control-kind="badge"][data-control-tone="success"] {
+	--control-border: 1px solid var(--canvas-success-border);
+}
+
+/* The Services' buttons: the footer's 34 px pair, and the Feeds head's 30 px
+   secondary. */
+[data-settings-services] [data-settings-card-footer] [data-control="button"] {
+	--control-height: 34px;
+	--control-padding: 0 14px;
+}
+
+[data-settings-services] [data-settings-well] [data-control="button"] {
+	--control-height: 34px;
+	--control-padding: 0 14px;
+}
+
+[data-settings-services] [data-settings-card-head] [data-control="button"] {
+	--control-height: 30px;
+	--control-padding: 0 12px;
+	--control-fill: var(--canvas-library-raise);
+	--control-border: 1px solid var(--canvas-library-control);
 }
 
 @theme inline {
@@ -2356,16 +2472,6 @@ button[data-control] {
 
 [data-dialog-button][data-dialog-tone='cancel'] {
 	--dialog-button-ink: var(--canvas-destructive);
-}
-
-[data-dialog-button][data-dialog-tone='restart'] {
-	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-icon-ink: var(--mbv-accent);
-}
-
-[data-dialog-button][data-dialog-tone='quit'] {
-	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-icon-ink: var(--mbv-statusError);
 }
 
 [data-dialog-icon] {

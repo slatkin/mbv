@@ -210,8 +210,15 @@ fn restricted_command_rejection(role: CtrlConnectionRole, cmd: &CtrlCmd) -> Opti
     match role {
         CtrlConnectionRole::Client => None,
         CtrlConnectionRole::ServiceSetupAdmin
-            if matches!(cmd, CtrlCmd::ApplyServiceSetup { .. }) =>
+            if matches!(
+                cmd,
+                CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ApplySnapclientSetup { .. }
+            ) =>
         {
+            // The Snapclient setup reread is a setup-admin command
+            // (add-snapcast-service design D12): the same restricted
+            // connection carries it, and the client-side capability gate
+            // (`snapclient-host`) keeps it off daemons that cannot answer.
             None
         }
         CtrlConnectionRole::ServiceSetupAdmin => {
@@ -501,11 +508,14 @@ fn daemon_hello(
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH.to_string());
     }
-    // Only the Local Owner holds Named queues.
+    // Only the Local Owner holds Named queues, and only it hosts a
+    // Snapclient output (add-snapcast-service design D12): the packaged
+    // `mbvd` role advertises neither.
     if role == DaemonRole::Local {
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
+        daemon_hello = daemon_hello.with_snapclient_host();
     }
     daemon_hello
 }

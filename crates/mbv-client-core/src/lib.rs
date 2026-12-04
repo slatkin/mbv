@@ -19,8 +19,10 @@ pub use self::app::{
     PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
     QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
     RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,
-    RouterSnapshot, ShellCommand, StartupWorkerDrain, StatusBarProjection, TickOutcome, TrackChip,
-    TrackChips, TrackChoice, VisualIntent, WorkspaceRelayout,
+    RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
+    SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
+    StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
+    WorkspaceRelayout,
 };
 
 /// The rest of the core's own names a Client uses: the events both Clients

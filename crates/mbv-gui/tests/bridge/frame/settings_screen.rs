@@ -114,12 +114,11 @@ fn an_open_f2_section_carries_its_rows_with_values() {
     assert_eq!(owner.value, app.version_row_value(SettingKey::OwnerVersion));
 }
 
-/// A Services frame after a failed Emby setup carries the error, the server
-/// URL, and the busy flag (`add-gui-settings-screen` design D9, the spec's
-/// *A failed setup does not echo the password*). That the frame carries no
-/// password is the type's own guarantee now: the setup content has no field
-/// that could hold one, and the window reads the Rust value directly
-/// (`replace-tauri-with-blitz` D18).
+/// A Services frame after a failed Emby setup carries the error and the busy
+/// flag (`add-gui-settings-screen` design D9, the spec's *A failed setup does
+/// not echo the password*). That the frame carries no password is the type's
+/// own guarantee now: the setup content has no field that could hold one, and
+/// the window reads the Rust value directly (`replace-tauri-with-blitz` D18).
 #[test]
 fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
@@ -128,14 +127,15 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services { services, setup } =
-        &settings.content
+    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Services {
+        services,
+        emby_setup,
+        ..
+    } = &settings.content
     else {
         panic!("the Services section carries the Services content")
     };
     assert_eq!(services.len(), 3);
-    let setup = setup.as_ref().expect("the failed form rides the frame");
-    assert_eq!(setup.server_url, "https://emby.example.test");
-    assert_eq!(setup.error, "Invalid username or password");
-    assert!(!setup.busy);
+    assert_eq!(emby_setup.error, "Invalid username or password");
+    assert!(!emby_setup.busy);
 }

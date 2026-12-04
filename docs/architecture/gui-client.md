@@ -299,9 +299,10 @@ hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 and Hero frames, the destination tabs, and the Status bar's location; *The
 Library section* names it), the open item menu (`rowMenu`), the Search field's
 section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
-(`playlists`, `Option<GuiListFrame>`), and the Settings screen's
-content (`settings`, `Option<GuiSettingsFrame>`; *The Settings screen* names
-it). The window picks the panel state from the `panel` section's toggles and
+(`playlists`, `Option<GuiListFrame>`), the Snapcast rows' frame
+(`snapcast`, `GuiSnapcastFrame`; *The Snapcast section* names it), and
+the Settings screen's content (`settings`, `Option<GuiSettingsFrame>`; *The
+Settings screen* names it). The window picks the panel state from the `panel` section's toggles and
 its own measurement of the panel container; no section carries a breakpoint
 class (design D10).
 
@@ -381,6 +382,10 @@ The window reaches the core through the commands on `CoreLink`
   names the variants).
 - `playlists(GuiPlaylistsCommand)`: the Playlists screen's semantic request,
   pushed into the core channel as `CoreInput::Playlists`.
+- `snapcast(GuiSnapcastCommand)`: the Snapcast rows' semantic request,
+  pushed into the core channel as `CoreInput::Snapcast`. The rows, the
+  Connect-to-Snapserver shortcut, and the pick menu send it, and *The Snapcast
+  section* names the variants.
 - `list(GuiListIntent)` and `hero(GuiHeroIntent)`: one neutral list or Hero
   act (design D7). The window sends the act and the row or control identity,
   never a destination, and each projection module's `resolve` maps it to the
@@ -1224,7 +1229,8 @@ pointer zone, so a key pressed over it routes as over the Library column.
 A destination press closes the Settings screen if it shows
 (`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
 of a window the user cannot see.
-The Search control sits at its right end, before the Settings control
+The Search control sits at its right end, before the Connect-to-Snapserver
+shortcut and the Settings control
 (`src/window/components/library_search_control.rs`, user request
 2026-11-19): the bar's measure decides the form — wide enough it paints the
 field inline; too narrow it paints the Search icon
@@ -1584,9 +1590,15 @@ and Queue-filter steps, and the Library steps do not run
 1. An active capture takes every key: Esc cancels it, and any other key
    sends `keysCapture` with the capture's target and the raw `DomKey`. A
    sent capture keeps swallowing keys until the next frame answers it.
-2. A focused text field takes the key: Esc cancels the form, Enter submits
+2. A text field that holds the keyboard takes the key: Esc cancels the form
+   and gives the keyboard back, Enter submits
    it, and every other key is the field's typing — the `text` answer lets
-   the browser's own default run, so Tab walks the form's fields.
+   the browser's own default run, so Tab walks the form's fields. A field
+   holds the keyboard only once the user puts it there: a click into a
+   form's well, or Enter on that field's content entry, which arms the hold
+   and asks the one field for the DOM focus. The Services setup wells paint
+   at all times, so they arm nothing on mount and entering the section
+   leaves every key below to the screen.
 3. The screen keys run: Up, Down, Page Up, Page Down, Home, and End move
    the cursor in the focused pane; Tab and Shift+Tab switch between the
    sidebar and the content; Enter opens the sidebar entry or activates
@@ -1609,7 +1621,9 @@ With no Settings frame, the Library chain runs. The order is:
    filter does not consume still reach the Queue leaf.
 2. The `Ctrl+K` chord arms the Search field: the top bar's Search
    control paints in every screen but Settings — above the Queue, the
-   Library panel, and the Playlists screen — so the chord arms the field
+   Library panel, the Playlists screen, and the Settings screen's Snapcast
+   section — so the
+   chord arms the field
    wherever a mounted element paints it; a collapsed-and-closed control
    holds no field, so the chord opens its panel there instead, and on the
    Settings screen, where no control mounts, it keeps its core effect
@@ -1757,6 +1771,67 @@ library drains call it whenever their content can complete a phase. The saved
 picks restore with the group list, and a group with no pick heroes its first
 album (design D13).
 
+## The Snapcast section
+
+The Snapcast rows paint in the Settings screen's Snapcast section (the user
+decision 2026-12-02 moved them out of the Library panel's slot): a sidebar row
+that reads "Snapcast", greyed out while Snapcast has no saved setup, and a
+bounded card the content page scrolls around — the rows scroll inside it. The
+section paints the Snapcast Service's state and — while the Service is Ready —
+the Snapclient rows, the streams with their metadata and play controls, and a
+group head only over a group of more than one client (a lone Snapclient is just
+its own row). A disconnected Snapclient paints no row and no section: the rows
+list what plays. Its rows address Snapserver ids — a group id, a Snapclient id,
+a stream id — never a row position, so a press, rename, or move built from a
+stale frame names the row that frame painted or nothing. The section narrows
+with its pane: the volume track takes the room the row leaves, the header drops
+its address and the toggle's label, and each row drops its latency.
+
+The top bar's Snapcast control is no longer a route: it is the
+Connect-to-Snapserver shortcut, a toggle/status indicator for the play-here
+preference. Its press flips the toggle, its tone marks the toggle's state, and
+Snapcast without a saved setup leaves it disabled.
+
+The Client core owns the rows' frame (`GuiCore::gui_snapcast_frame`,
+`src/gui_core/gui_snapcast.rs`) and sends the `snapcast` section
+(`GuiSnapcastFrame`): the state and its label, the host the Connecting and
+Unavailable states show, the groups with their connected Snapclients, the
+streams, and this machine's Snapclient. Each group row carries its key, its id,
+its name, its stream, its mute state, and its volume; each Snapclient row its
+key, its id, its group, its name, its volume, its mute, its latency, and its
+this-machine flag; each stream row its key, its id, its status, the metadata's
+title, artist, album, and art URL, and the play controls it allows. The window
+owns the pick, the row menus, and the rename draft.
+
+Its `snapcast` command carries `playHere` (`on`),
+`setClientVolume` (`id`, `percent`), `toggleClientMute` (`id`),
+`setGroupVolume` (`group_id`, `percent`), `toggleGroupMute` (`group_id`),
+`setGroupStream` (`group_id`, `stream_id`), `renameClient` (`id`, `name`),
+`renameGroup` (`group_id`, `name`), `setLatency` (`id`, `ms`), `moveClients`
+(`ids`, and the target group or each client's own group), `streamControl`
+(`stream_id` and the control), and `openSetup`. `playHere` saves the local
+Snapclient's setting through the one App intent, so the rows' Connect to
+Snapserver toggle, the Services card, and the top bar's shortcut agree;
+`openSetup` opens the Settings screen at Services for the Not-configured state.
+
+The rows' keys are window-local and not rebindable
+(`src/window/components/snapcast/keys.rs`, routed by
+`src/window/screen_gate.rs` ahead of the Settings screen's steps while the
+Snapcast section shows, and only while the content pane holds the keyboard —
+the sidebar pane's movements walk the sidebar). One pick covers a group head
+only where it paints, its Snapclients, and the streams: Up and Down move the
+pick, `m` toggles the picked group's or Snapclient's mute, `s` opens the
+stream pick of the picked group — or of a lone Snapclient's group, which
+paints no head of its own — the same card the row's stream control opens,
+`p` flips the play-here preference, the command the header's
+Connect-to-Snapserver toggle and the top bar's shortcut send, `F2` starts an
+inline rename, Space marks or unmarks a Snapclient, and Enter opens the picked
+row's menu or runs the setup action while Snapcast is Not configured. Esc
+closes the open row menu or cancels the rename, and Tab stays the DOM's, so
+the volume and latency sliders are reachable as native range controls. Every
+one of those presses goes through the path the painted controls use, so a key
+and a pointer send one command.
+
 ## The Settings screen
 
 `settings(GuiSettingsCommand)` is the fifth `CoreLink` method (`src/window/channel.rs`). It
@@ -1867,9 +1942,15 @@ itself current in between, as the Home and Playlists icons do on their
 screens. The sidebar's
 `ArrowLeft` Back button sends `close`. The sidebar is a fixed 260 px
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
-measures the window width minus it. The sidebar's rows carry one Lucide icon
-each, and the Services section is labelled Sources (a UI label only; the
-code and the domain keep Service). Every section paints only through the
+measures the window width minus it. The sidebar's rows are text only — no
+icons, and no `Settings` title — and the Services section is labelled Sources
+(a UI label only; the code and the domain keep Service). The content column is
+the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
+width over a 18 px gap, a mono caps section title shared by every section, and
+the Services stack in one column. The Snapcast card paints its saved server as
+a read-only Host and Port pair and its Snapclient host and port fields in a
+two-column grid; the Connect to Snapserver toggle paints on the Snapcast section's header,
+not in Settings, and the page sends `GuiSnapcastCommand::PlayHere`. Every section paints only through the
 shared parts in `src/window/components/`: `SettingsCard`,
 `SettingsRow`, `SettingsSwitch` (every toggle), `SettingsButton` (secondary,
 primary, destructive, ghost), `SettingsCheckboxGrid` (the choice lists, with
@@ -1893,18 +1974,12 @@ so no command registry and no grant exist.
 Before the attach there is no `App`, so `src/attach.rs` (`AttachCampaign`)
 owns the pre-attach phase on the core thread. It emits `GuiAttachState`
 states — the two refusal texts, the waiting state while an Owner shuts
-down, the version-or-wire mismatch, and the attach-failed text — the same
-texts `startup::run_local_instance` gives the TUI Client. The attach gate
-compares the application version and the wire identity from the Owner's
-hello with this Client's; a different build identity alone no longer
-refuses, and the build identity is display only (the Settings rows show
-it). The refusal is `RemotePlayerErrorKind::OwnerMismatch`, code
-`remote-player.owner_mismatch`. The mismatch state
-answers key R (Restart) and key Q (Quit), and a press on a Restart or Quit
-button reaches the campaign as a `GuiPointerAct` naming the button's own
-target (`AttachTargetId`), which the campaign resolves itself. Dead-end states
-park the window: they serve only `report_layout` (re-showing the state with
-its theme) and `Close`.
+down, and the attach-failed text — the same
+texts `startup::run_local_instance` gives the TUI Client. The Owner's
+application version, build identity, and wire identity arrive in the hello
+and are display only (the Settings rows show them). Dead-end states park
+the window: they serve only `report_layout` (re-showing the state with its
+theme) and `Close`.
 
 After the attach both Clients run the same Service startup (design D11).
 `App::start_client_services` is the shared step: the Emby startup worker, the

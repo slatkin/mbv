@@ -54,10 +54,6 @@ pub enum RegionTarget {
     Queue(QueueTargetId),
     /// A Queue playback region.
     QueuePlayback(QueuePlaybackTargetId),
-    /// A pre-attach screen's button (design D9). The mismatch state's window
-    /// paints Restart and Quit; before attach the core thread resolves them
-    /// itself, so the press routes to the campaign, not to a surface leaf.
-    Attach(AttachTargetId),
     /// The confirm overlay's button: the press answers the modal through the
     /// same execution the button's key hint applies.
     Confirm(ConfirmTargetId),
@@ -109,8 +105,7 @@ impl RegionTarget {
                 | QueueTargetId::CloseQueue
                 | QueueTargetId::RenameQueue,
             )
-            | Self::QueuePlayback(_)
-            | Self::Attach(_) => false,
+            | Self::QueuePlayback(_) => false,
         }
     }
 }
@@ -127,16 +122,6 @@ pub enum ConfirmTargetId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DaemonLostTargetId {
     Button(usize),
-}
-
-/// The pre-attach screen's button targets (design D9), as the mismatch
-/// state's window paints them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttachTargetId {
-    /// The Restart button: the same choice key R makes.
-    Restart,
-    /// The Quit button: the same choice key Q makes.
-    Quit,
 }
 
 /// The Queue target ids, mirroring `QueueHitTarget` variant for variant, plus

@@ -313,6 +313,33 @@ pub(in crate::app) fn start_audiobookshelf(
     AudiobookshelfStartupReceiver { generation, rx }
 }
 
+/// The answer of an Audiobookshelf setup Test (the Sources pane's Test
+/// button): the typed values checked against the Service with nothing saved.
+/// The worker always sends one completion before exiting.
+#[derive(Debug)]
+pub struct AudiobookshelfSetupTestCompletion {
+    pub(in crate::app) result: Result<(), mbv_audiobookshelf::AudiobookshelfError>,
+}
+
+pub(in crate::app) fn start_audiobookshelf_setup_test(
+    server_url: String,
+    api_key: String,
+) -> mpsc::Receiver<AudiobookshelfSetupTestCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
+            &server_url,
+            &api_key,
+            mbv_audiobookshelf::AudiobookshelfClient::REQUEST_HARD_BOUND,
+        )
+        .map(|candidate| {
+            drop(candidate);
+        });
+        let _ = tx.send(AudiobookshelfSetupTestCompletion { result });
+    });
+    rx
+}
+
 pub(in crate::app) fn start_audiobookshelf_setup(
     server_url: String,
     api_key: String,
@@ -335,6 +362,66 @@ pub(in crate::app) fn start_audiobookshelf_setup(
             }
         });
         let _ = tx.send(AudiobookshelfSetupCompletion {
+            generation,
+            previous_state,
+            result,
+        });
+    });
+    rx
+}
+
+/// The validated Snapserver endpoint of a successful Snapcast setup
+/// validation (`add-snapcast-service`, design D3/D7): the worker validated
+/// exactly this host and port, so the completion carries them for the save
+/// and the worker start.
+#[derive(Debug)]
+pub struct SnapcastValidatedCandidate {
+    pub(in crate::app) host: String,
+    pub(in crate::app) port: u16,
+}
+
+#[derive(Debug)]
+pub struct SnapcastSetupCompletion {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) previous_state: ServiceState,
+    pub(in crate::app) result: Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
+}
+
+/// Snapcast setup validation off the core thread (spec `snapcast-service`):
+/// one-shot connect and RPC-version check through `mbv_snapcast::validate`,
+/// no reconnect. The worker always sends one completion before exiting; the
+/// drain generation-gates it.
+/// The answer of a Snapcast setup Test (the Sources pane's Test button): the
+/// typed values checked against the Snapserver with nothing saved. The
+/// worker always sends one completion before exiting.
+#[derive(Debug)]
+pub struct SnapcastSetupTestCompletion {
+    pub(in crate::app) result: Result<(), mbv_snapcast::SnapcastError>,
+}
+
+pub(in crate::app) fn start_snapcast_setup_test(
+    host: String,
+    port: u16,
+) -> mpsc::Receiver<SnapcastSetupTestCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = mbv_snapcast::validate(&host, port);
+        let _ = tx.send(SnapcastSetupTestCompletion { result });
+    });
+    rx
+}
+
+pub(in crate::app) fn start_snapcast_validation(
+    host: String,
+    port: u16,
+    generation: SetupGeneration,
+    previous_state: ServiceState,
+) -> mpsc::Receiver<SnapcastSetupCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result =
+            mbv_snapcast::validate(&host, port).map(|()| SnapcastValidatedCandidate { host, port });
+        let _ = tx.send(SnapcastSetupCompletion {
             generation,
             previous_state,
             result,
@@ -388,6 +475,37 @@ pub struct SetupCompletion {
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) previous_state: ServiceState,
     pub(in crate::app) result: Result<Startup, mbv_emby::EmbyError>,
+}
+
+/// The answer of an Emby setup Test (the Sources pane's Test button): the
+/// typed values checked against the Service with nothing saved. The worker
+/// always sends one completion before exiting.
+#[derive(Debug)]
+pub struct EmbySetupTestCompletion {
+    pub(in crate::app) result: Result<(), mbv_emby::EmbyError>,
+}
+
+pub(in crate::app) fn start_emby_setup_test(
+    config: crate::app::config::Config,
+    server_url: String,
+    username: String,
+    password: String,
+) -> mpsc::Receiver<EmbySetupTestCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = EmbyClient::new(config)
+            .exchange_credentials_bounded(
+                &server_url,
+                &username,
+                &password,
+                EmbyClient::AUTHENTICATE_HARD_BOUND,
+            )
+            .map(|exchange| {
+                drop(exchange);
+            });
+        let _ = tx.send(EmbySetupTestCompletion { result });
+    });
+    rx
 }
 
 pub(in crate::app) fn start_setup(

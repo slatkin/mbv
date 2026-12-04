@@ -39,19 +39,15 @@ pub(crate) enum MiniView {
 }
 
 /// The view the Mini arrangement paints (design D8): the mounted pick, except
-/// while the Playlists screen shows. That screen takes the Library panel's
+/// while the Playlists screen shows. The screen takes the Library panel's
 /// slot, and Mini paints that slot on the Library pick only, so the screen
 /// would open invisibly in the Queue view otherwise — its control and the
 /// `playlists_open` action reach it in every arrangement, and the mounted pick
 /// changes only on a destination press. The pick stays untouched, so closing
 /// the screen returns to it.
 #[must_use]
-pub(crate) fn painted_view(view: MiniView, playlists_open: bool) -> MiniView {
-    if playlists_open {
-        MiniView::Library
-    } else {
-        view
-    }
+pub(crate) fn painted_view(view: MiniView, screen_open: bool) -> MiniView {
+    if screen_open { MiniView::Library } else { view }
 }
 
 /// Whether the Queue column shows (design D8): every arrangement but Mini
@@ -121,9 +117,9 @@ pub(crate) fn destination_pressed(
 }
 
 /// The global header's facts (design D7): the presented destination tabs, the
-/// active one, and whether the Home content is present. The header paints the
-/// same sections the Library panel narrows for its lists, so the two cannot
-/// name different destinations.
+/// active one, whether the Home content is present, and the Snapcast toggle's
+/// facts. The header paints the same sections the Library panel narrows for
+/// its lists, so the two cannot name different destinations.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct HeaderFacts {
     /// The presented destination tabs in catalog order.
@@ -132,12 +128,27 @@ pub(crate) struct HeaderFacts {
     pub current_tab: Option<usize>,
     /// Whether the Home content is present, which the Home icon marks.
     pub home_active: bool,
+    /// The Snapcast facts the top bar's Connect-to-Snapserver toggle paints.
+    pub snapcast: SnapcastToggleFacts,
+}
+
+/// The top bar's Connect-to-Snapserver toggle's facts (user decision
+/// 2026-12-02): the shortcut paints the play-here preference and is disabled
+/// while Snapcast has no saved setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SnapcastToggleFacts {
+    /// Whether Snapcast has a saved setup, which enables the toggle.
+    pub configured: bool,
+    /// Whether the local Owner process runs this machine's Snapclient: the
+    /// toggle's state, which the status tone marks.
+    pub play_here: bool,
 }
 
 /// Read the header's facts from the sections the frame carries.
 #[must_use]
 pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
     let section = sections.library.cloned();
+    let snapcast = sections.snapcast.cloned();
     HeaderFacts {
         tabs: section
             .as_ref()
@@ -145,5 +156,9 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
             .unwrap_or_default(),
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
+        snapcast: SnapcastToggleFacts {
+            configured: snapcast.host.is_some(),
+            play_here: snapcast.play_here,
+        },
     }
 }

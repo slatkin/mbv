@@ -208,7 +208,7 @@
         },
         "build_id": {
           "default": "",
-          "description": "Build identity of the sending binary (design D3): the git short SHA\nplus `-dirty` when the tree was dirty at build time. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty\nvalue and is ignored by `PeerBuild::Any` handshakes.",
+          "description": "Build identity of the sending binary (design D3): the git short SHA\nplus `-dirty` when the tree was dirty at build time. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty\nvalue, which no handshake refuses.",
           "type": "string"
         },
         "capabilities": {
@@ -240,7 +240,7 @@
         },
         "wire_id": {
           "default": "",
-          "description": "Wire identity of the sending binary (`ctrl-protocol` delta, design D1):\na digest of the command, event, and hello wire shapes. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty value,\nwhich the local Owner gate refuses.",
+          "description": "Wire identity of the sending binary (`ctrl-protocol` delta, design D1):\na digest of the command, event, and hello wire shapes. `#[serde(default)]`\nkeeps the field additive: a peer that predates it decodes an empty value.",
           "type": "string"
         }
       },
@@ -1947,6 +1947,31 @@
       ],
       "type": "object"
     },
+    "SnapclientSetupRejection": {
+      "description": "Why the owner refused or failed a Snapclient setup reread. Every wire tag\nis pinned with `serde(rename)` so a Rust-side rename cannot move the wire.",
+      "oneOf": [
+        {
+          "const": "RevisionMismatch",
+          "description": "The carried revision is not the committed setup's revision.",
+          "type": "string"
+        },
+        {
+          "const": "ProgramMissing",
+          "description": "The `snapclient` program is not installed on the owner host.",
+          "type": "string"
+        },
+        {
+          "const": "Unsupported",
+          "description": "The owner does not host a Snapclient output.",
+          "type": "string"
+        },
+        {
+          "const": "StorageUnavailable",
+          "description": "The committed Snapcast setup cannot be read: the config file exists\nbut its read or parse failed, so the reread cannot run and the hosted\nSnapclient keeps its current setting.",
+          "type": "string"
+        }
+      ]
+    },
     "TransitionSummary": {
       "description": "Summary of a pending playback transition carried in the owner snapshot.\nKept independent of internal queue types — the target slot is a raw u64,\nmatching `UnifiedQueueSlot::slot_id`.",
       "properties": {
@@ -2276,6 +2301,56 @@
       },
       "required": [
         "ServiceSetupRejected"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Stay-alive owner reread the committed Snapclient setup. Requires\nthe `snapclient-host` capability; additive — no protocol-version bump.",
+      "properties": {
+        "SnapclientSetupApplied": {
+          "properties": {
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupApplied"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Stay-alive owner refused or failed the Snapclient setup reread.",
+      "properties": {
+        "SnapclientSetupRejected": {
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SnapclientSetupRejection"
+            },
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "revision",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "SnapclientSetupRejected"
       ],
       "type": "object"
     },

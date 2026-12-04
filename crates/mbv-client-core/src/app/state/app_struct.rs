@@ -1,5 +1,6 @@
 use super::panel_targets::PanelTarget;
 use crate::app::QueueDeferrals;
+use crate::app::dispatch::session::snapcast_service::PendingSnapcastPreference;
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
 use crate::app::state::playback::{
@@ -7,7 +8,7 @@ use crate::app::state::playback::{
 };
 use crate::app::state::queue_owner::QueueEpoch;
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
+use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime};
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -45,6 +46,7 @@ pub struct App {
     pub(in crate::app) config: std::sync::Arc<std::sync::Mutex<crate::app::config::Config>>,
     pub(in crate::app) emby_runtime: EmbyRuntime,
     pub(in crate::app) audiobookshelf_runtime: AudiobookshelfRuntime,
+    pub(in crate::app) snapcast_runtime: SnapcastRuntime,
     pub(in crate::app) setup: crate::app::state::service_setup::ServiceSetup,
     pub(in crate::app) audiobookshelf_libraries: Vec<mbv_audiobookshelf::AudiobookshelfLibrary>,
     /// Most-recent `Newest Episodes` shelf per podcast library (async shelf
@@ -367,6 +369,13 @@ pub struct App {
     pub(in crate::app) active_image_font_size: (u16, u16),
     pub(in crate::app) settings_destination: SettingsDestination,
     pub(in crate::app) settings_save_at: Option<Instant>,
+    /// The Snapcast preferences typed in the Settings fields but not yet
+    /// durable (`add-snapcast-service`): the painted surface reads them at
+    /// once, the save and the Owner signal wait for the typing to settle.
+    pub(in crate::app) pending_snapcast_preference: Option<PendingSnapcastPreference>,
+    /// The instant the pending Snapcast preference saves. A later keystroke
+    /// pushes it forward, so a burst settles once.
+    pub(in crate::app) pending_snapcast_preference_at: Option<Instant>,
     /// The Settings feeds-management popup's background add-feed channel,
     /// its in-flight add marker, and its attempt-id counter
     /// (add-gui-settings-screen design D7): the piece of the Feeds-manage
@@ -662,6 +671,65 @@ pub struct App {
     /// palette, held while Settings is open so cycling can return to it
     /// (issue #875). Cleared each time Settings mounts; never persisted.
     pub(in crate::app) accent_custom: Option<mbv_config::PanelAccentColor>,
+    /// The Snapclient-setup signal seam (add-snapcast-service 5.5): after a
+    /// Snapcast setup save, removal, or replacement the core calls this with
+    /// the persisted revision, and the closure signals the local Owner over
+    /// its own control socket — never the attached Player owner. Production
+    /// builds it over `mbv_remote_player::signal_local_snapclient_setup`; the
+    /// error type is the flashed text, so the seam carries `String`. A test
+    /// installs its own recording closure, so no test touches a real socket.
+    pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Snapcast setup validation seam (add-snapcast-service): a submit
+    /// calls this with the host, port, attempt generation, and the rollback
+    /// target the submit captured, and it validates the pair off the core
+    /// thread. Production builds it over
+    /// `service_startup::start_snapcast_validation`; a test installs its own
+    /// stub, so no test opens a real connection to the host a form names.
+    pub(in crate::app) snapcast_setup_validation: Box<
+        dyn Fn(
+                String,
+                u16,
+                mbv_core::service_runtime::SetupGeneration,
+                mbv_core::service_runtime::ServiceState,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
+            > + Send,
+    >,
+    /// The Emby setup Test seam (the Sources pane's Test button): a press
+    /// calls this with the typed values and it checks them against the
+    /// Service off the core thread, saving nothing. Production builds it over
+    /// `service_startup::start_emby_setup_test`; a test installs its own
+    /// stub, so no test opens a real connection.
+    pub(in crate::app) emby_setup_test: Box<
+        dyn Fn(
+                crate::app::config::Config,
+                String,
+                String,
+                String,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::EmbySetupTestCompletion,
+            > + Send,
+    >,
+    /// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for
+    /// Emby.
+    pub(in crate::app) audiobookshelf_setup_test: Box<
+        dyn Fn(
+                String,
+                String,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
+            > + Send,
+    >,
+    /// The Snapcast setup Test seam, as [`App::emby_setup_test`] is for
+    /// Emby.
+    pub(in crate::app) snapcast_setup_test: Box<
+        dyn Fn(
+                String,
+                u16,
+            ) -> std::sync::mpsc::Receiver<
+                crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion,
+            > + Send,
+    >,
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) _test_state_dir_guard: Option<crate::app::config::TestStateDirGuard>,
     /// How many cast discovery browses this `App` started. Only the Clients'

@@ -181,6 +181,7 @@ impl SourceUpdateFixture {
                 shared_queue: &self.shared_queue,
                 ctrl_clients: &self.registry,
                 audiobookshelf: None,
+                snapclient: None,
                 merged_tx: &self.merged_tx,
                 owner_settings: crate::owner_settings::fixed_reader(true),
                 role,

@@ -26,19 +26,19 @@ use crate::window::components::hero::frame::own;
 use crate::window::components::hero::pills::LibraryHeroPills;
 use crate::window::components::typed_text::TypedText;
 
-/// The Hero's heading look (user request 2026-11-24, revised 2026-11-25): the
-/// queue now-playing block's bold mono face, so a Hero's title and the name
-/// line under it read as one heading. Both keep their own case: the capitals
-/// read too loud, so no `text-transform` applies.
-const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.06em; color: var(--canvas-heading);";
+/// The Hero's heading look (user request 2026-12-02): the app's heading
+/// face — mono, weight 400, 0.14em tracking, upper case — shared with the
+/// top bar's tabs and the Settings section title.
+const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);";
 
 /// The name line's size, in CSS pixels, while it names the series-level item:
-/// a season, an album, a book (user request 2026-11-24).
-const HERO_NAME_PX: f32 = 18.0;
+/// a season, an album, a book (user request 2026-12-02): the app heading
+/// size, shared with the top bar's tabs and the Settings title.
+const HERO_NAME_PX: f32 = 14.0;
 
 /// The name line's size, in CSS pixels, while it names an episode
-/// (user request 2026-11-24).
-const HERO_EPISODE_NAME_PX: f32 = 16.0;
+/// (user request 2026-12-02): one step under the app heading size.
+const HERO_EPISODE_NAME_PX: f32 = 13.0;
 
 /// The props of the detail block.
 #[derive(Props, Clone, PartialEq)]

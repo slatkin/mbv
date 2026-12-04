@@ -4,8 +4,8 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, Services, Feeds, Keys, and Sessions. No variant
-//! carries a password, an API key, or any other Service credential.
+//! rows, Library, Services, Feeds, Keys, Sessions, and the Snapcast rows. No
+//! variant carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
 pub mod keys;
@@ -21,7 +21,7 @@ use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
-use self::services::{GuiSettingsService, GuiSettingsSetup};
+use self::services::{GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::frame::playback::GuiTargetChoice;
 
 /// The Settings screen's section value (design D9). `None` while the screen is
@@ -31,8 +31,9 @@ pub struct GuiSettingsFrame {
     /// The section the window shows.
     pub section: GuiSettingsSection,
     /// The sections the sidebar lists, in order (design D3): a section whose
-    /// every row the GUI hides is absent.
-    pub sections: Vec<GuiSettingsSection>,
+    /// every row the GUI hides is absent, and the Snapcast section always
+    /// listed, disabled while Snapcast has no saved setup.
+    pub sections: Vec<GuiSettingsSectionSlot>,
     /// The shown section's content.
     pub content: GuiSettingsContent,
 }
@@ -49,11 +50,26 @@ impl GuiSettingsFrame {
             section: state.section.into(),
             sections: CoreSettingsSection::shown_sections()
                 .into_iter()
-                .map(GuiSettingsSection::from)
+                .map(|section| GuiSettingsSectionSlot {
+                    section: section.into(),
+                    enabled: section.enabled(core),
+                })
                 .collect(),
             content: GuiSettingsContent::for_section(core, playback, state.section),
         })
     }
+}
+
+/// One Settings section slot the sidebar paints (design D3): the section, and
+/// whether its content exists yet — a section the app has not set up paints
+/// greyed and takes no selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiSettingsSectionSlot {
+    /// The section.
+    pub section: GuiSettingsSection,
+    /// Whether the section's content exists: `false` for the Snapcast
+    /// section while Snapcast has no saved setup.
+    pub enabled: bool,
 }
 
 /// One Settings section (design D3), in sidebar order. The wire names are the
@@ -61,6 +77,7 @@ impl GuiSettingsFrame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     Services,
+    Snapcast,
     Playback,
     Display,
     Panel,
@@ -78,6 +95,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
     fn from(section: CoreSettingsSection) -> Self {
         match section {
             CoreSettingsSection::Services => Self::Services,
+            CoreSettingsSection::Snapcast => Self::Snapcast,
             CoreSettingsSection::Playback => Self::Playback,
             CoreSettingsSection::Display => Self::Display,
             CoreSettingsSection::Panel => Self::Panel,
@@ -97,6 +115,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
     fn from(section: GuiSettingsSection) -> Self {
         match section {
             GuiSettingsSection::Services => Self::Services,
+            GuiSettingsSection::Snapcast => Self::Snapcast,
             GuiSettingsSection::Playback => Self::Playback,
             GuiSettingsSection::Display => Self::Display,
             GuiSettingsSection::Panel => Self::Panel,
@@ -126,10 +145,15 @@ pub enum GuiSettingsContent {
         selected: Option<String>,
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
-    /// The three Services, their actions, and the open setup form.
+    /// The three Services and each Service's always-visible setup form's
+    /// facts, and the Snapcast Service's own card.
     Services {
         services: Vec<GuiSettingsService>,
-        setup: Option<GuiSettingsSetup>,
+        emby_setup: GuiSettingsSetup,
+        audiobookshelf_setup: GuiSettingsSetup,
+        /// Boxed: the card's facts are the section's largest payload, and the
+        /// enum rides every Settings frame.
+        snapcast: Box<GuiSettingsSnapcast>,
     },
     /// The feed subscriptions and whether an add is in flight.
     Feeds {
@@ -148,9 +172,78 @@ pub enum GuiSettingsContent {
         targets: Vec<GuiTargetChoice>,
         refreshing: bool,
     },
+    /// The Snapcast Service's screen, moved out of the Library panel's slot
+    /// (user decision 2026-12-02). The section carries no Snapcast rows of
+    /// its own: the window's Snapcast section store carries them, compared
+    /// every tick, so a server-driven change reaches the card and the key
+    /// router without a Settings mark.
+    Snapcast,
 }
 
 impl GuiSettingsContent {
+    /// The Emby setup form's facts, or an empty stand-in for a section that
+    /// carries no Services content: its committed values are empty and its
+    /// form is not busy.
+    #[must_use]
+    pub fn emby_setup(&self) -> &GuiSettingsSetup {
+        static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
+            committed_server_url: String::new(),
+            configured: false,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        };
+        match self {
+            Self::Services { emby_setup, .. } => emby_setup,
+            _ => &EMPTY,
+        }
+    }
+
+    /// The Audiobookshelf setup form's facts, as [`Self::emby_setup`] is for
+    /// Emby.
+    #[must_use]
+    pub fn audiobookshelf_setup(&self) -> &GuiSettingsSetup {
+        static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
+            committed_server_url: String::new(),
+            configured: false,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        };
+        match self {
+            Self::Services {
+                audiobookshelf_setup,
+                ..
+            } => audiobookshelf_setup,
+            _ => &EMPTY,
+        }
+    }
+
+    /// The Snapcast card's facts, or an empty stand-in for a section that
+    /// carries no Services content: no saved setup, no typed values.
+    #[must_use]
+    pub fn snapcast(&self) -> &GuiSettingsSnapcast {
+        static EMPTY: GuiSettingsSnapcast = GuiSettingsSnapcast {
+            state: String::new(),
+            host: None,
+            port: None,
+            play_here: false,
+            snapclient_host: None,
+            snapclient_port: None,
+            setup: self::services::GuiSettingsSnapcastSetup {
+                host: String::new(),
+                port: String::new(),
+                busy: false,
+                error: String::new(),
+                success: String::new(),
+            },
+        };
+        match self {
+            Self::Services { snapcast, .. } => snapcast,
+            _ => &EMPTY,
+        }
+    }
+
     /// The content the section shows (design D9). The F2 pages carry their
     /// rows; the five sections with their own data carry theirs, and Sessions
     /// reads the tick's one playback projection.
@@ -168,6 +261,7 @@ impl GuiSettingsContent {
                 targets: sessions::targets(&playback.target_choices),
                 refreshing: core.gui_playback_target_refresh_busy(),
             },
+            CoreSettingsSection::Snapcast => Self::Snapcast,
             CoreSettingsSection::Playback
             | CoreSettingsSection::Display
             | CoreSettingsSection::Panel
@@ -202,7 +296,8 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Services section's content (design D9).
+    /// The Services section's content (design D9, the Sources pane's
+    /// always-visible forms).
     fn services(core: &GuiCore) -> Self {
         let projection = core.gui_settings_services();
         Self::Services {
@@ -211,7 +306,9 @@ impl GuiSettingsContent {
                 .iter()
                 .map(GuiSettingsService::from)
                 .collect(),
-            setup: projection.setup.as_ref().map(GuiSettingsSetup::from),
+            emby_setup: GuiSettingsSetup::from(&projection.emby_setup),
+            audiobookshelf_setup: GuiSettingsSetup::from(&projection.audiobookshelf_setup),
+            snapcast: Box::new(GuiSettingsSnapcast::from(&projection.snapcast)),
         }
     }
 

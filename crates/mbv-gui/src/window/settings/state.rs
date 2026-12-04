@@ -19,7 +19,7 @@ use mbv_ui_model::settings::SettingKey;
 
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
@@ -28,174 +28,21 @@ use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
 use crate::window::pin::panel_settings::PanelSettingOutcome;
-use crate::window::sections::Sections;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
-use super::pick_menu::PickMenuState;
 use super::pin::PinnedSettings;
+use super::service_setup;
+
+pub use ui::{
+    AudiobookshelfSetupDraft, Capture, EmbySetupDraft, FEED_KINDS, FeedFormDraft, FieldAsk,
+    SettingsForm, SettingsPane, SettingsState, SettingsUiState, feed_kind_at,
+};
+
+mod ui;
 
 /// The rows a Page Up or Page Down step spans in a Settings pane (`state.ts`'s
 /// `SETTINGS_PAGE`).
 const SETTINGS_PAGE: usize = 10;
-
-/// The pane the keyboard is on — and the one Mini paints (`state.ts`'s
-/// `SettingsPane`, design D11).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsPane {
-    Sidebar,
-    Content,
-}
-
-/// The form a focused text field belongs to (`state.ts`'s `SettingsForm`,
-/// design D11, step 3): the fact the key router reads before it types into
-/// the field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsForm {
-    EmbySetup,
-    AudiobookshelfSetup,
-    Feed,
-}
-
-/// The Emby setup form's fields, as the user typed them (`state.ts`'s
-/// `EmbySetupDraft`, design D9). The password lives here until the submit
-/// carries it to the core; no frame brings it back.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmbySetupDraft {
-    pub server_url: String,
-    pub username: String,
-    pub password: String,
-}
-
-/// The Audiobookshelf setup form's fields (`state.ts`'s
-/// `AudiobookshelfSetupDraft`, design D9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AudiobookshelfSetupDraft {
-    pub server_url: String,
-    pub api_key: String,
-}
-
-/// The feed add or edit form's fields (`state.ts`'s `FeedFormDraft`, design
-/// D9). `identity` is the subscription URL an edit addresses; `None` on an
-/// add.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeedFormDraft {
-    pub identity: Option<String>,
-    pub name: String,
-    pub url: String,
-    pub kind: mbv_queue::FeedKind,
-    /// The open kind menu's cursor, an index into [`FEED_KINDS`]; `None`
-    /// while the menu is closed. the former client `<select>` drew its own options,
-    /// so the port keeps the menu's one UI fact beside the draft it edits
-    /// and lets it die with the form.
-    pub kind_menu: Option<usize>,
-}
-
-/// The kinds the feed form offers, in the former client `<select>`'s option order.
-pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
-    [mbv_queue::FeedKind::Audio, mbv_queue::FeedKind::Video];
-
-/// The kind `index` names, while it is one of [`FEED_KINDS`].
-#[must_use]
-pub fn feed_kind_at(index: usize) -> Option<mbv_queue::FeedKind> {
-    FEED_KINDS.get(index).copied()
-}
-
-/// The binding target a capture waits on (`state.ts`'s `capture`, design D6):
-/// the frame's own target grammar — an action id, `prefix:<action id>`, or
-/// `prefix`. `sent` marks the capture that sent its `keysCapture` and waits
-/// for the next frame's answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Capture {
-    pub target: String,
-    pub sent: bool,
-}
-
-/// The Settings screen's interaction state (`state.ts`'s `SettingsUiState`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct SettingsUiState {
-    /// The pane the keyboard is on (design D11): the sidebar or the content.
-    /// In Mini it is also the pane that paints.
-    pub pane: SettingsPane,
-    /// The sidebar's cursor, an index into the frame's `sections`.
-    pub sidebar_cursor: usize,
-    /// The content pane's cursor, an index into the section's entries.
-    pub content_cursor: usize,
-    /// Whether the cursor paints: a screen key shows it and a pointer press
-    /// hides it, like `:focus-visible`. A pointer user sees no row that looks
-    /// picked.
-    pub keyboard: bool,
-    /// The section the last frame showed: a change re-anchors the sidebar
-    /// cursor and drops the content cursor and every draft. `None` before the
-    /// first open frame.
-    pub section: Option<crate::bridge::frame::settings::GuiSettingsSection>,
-    /// The binding target a capture waits on, or `None`.
-    pub capture: Option<Capture>,
-    /// The marked ids of each touched choice list, by the row's setting name,
-    /// in mark order; a row the user has not marked yet falls back to the
-    /// frame's `selected` flags. The pair list keeps the TypeScript record's
-    /// insertion order, which the apply command's `selected` preserves.
-    pub choice_marks: Vec<(String, Vec<String>)>,
-    /// The form whose text field holds the keyboard (design D11, step 3), or
-    /// `None`. A field's DOM focus events set and clear it.
-    pub text_field: Option<SettingsForm>,
-    /// The Emby setup draft; `None` while the frame opens no Emby form.
-    pub emby_setup: Option<EmbySetupDraft>,
-    /// The Audiobookshelf setup draft; `None` while the frame opens no
-    /// Audiobookshelf form.
-    pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
-    /// The feed add or edit draft; `None` while no feed form is open.
-    pub feed_form: Option<FeedFormDraft>,
-}
-
-impl SettingsUiState {
-    /// The state a freshly opened screen starts with (`state.ts`'s
-    /// `initialSettingsUi`).
-    #[must_use]
-    pub fn initial() -> Self {
-        Self {
-            pane: SettingsPane::Sidebar,
-            sidebar_cursor: 0,
-            content_cursor: 0,
-            keyboard: false,
-            section: None,
-            capture: None,
-            choice_marks: Vec::new(),
-            text_field: None,
-            emby_setup: None,
-            audiobookshelf_setup: None,
-            feed_form: None,
-        }
-    }
-}
-
-/// The Settings screen's interaction store (D15): the port of `state.ts`'s
-/// module-level stores as one context-provided struct. The root creates it
-/// once and provides it as context; the key router and the painters read and
-/// write it. A clone shares every field's storage, so the key router's
-/// closure and the painters see one state.
-#[derive(Clone)]
-pub struct SettingsState {
-    /// The screen's interaction state (`state.ts`'s `settingsUi`).
-    pub ui: Signal<SettingsUiState>,
-    /// The open pick menu (`pick-menu.ts`'s `pickMenu`), or `None` while
-    /// every menu is closed.
-    pub pick_menu: Signal<Option<PickMenuState>>,
-    /// The core link the Settings commands go through
-    /// (`lib/bridge/settings.ts`'s `sendSettingsCommand`).
-    pub link: CoreLink,
-    /// The pinned Panel-step context (design D9). `None` leaves every Panel step
-    /// on the ordinary `PanelStep` path.
-    pinned: Option<PinnedSettings>,
-}
-
-impl std::fmt::Debug for SettingsState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SettingsState")
-            .field("ui", &self.ui.peek().clone())
-            .field("pick_menu", &self.pick_menu.peek().clone())
-            .finish_non_exhaustive()
-    }
-}
 
 /// The entries the section's content pane walks (`state.ts`'s
 /// `currentSettingsEntries`, design D11): the flat list the cursor indexes
@@ -244,6 +91,8 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
         | SettingsEntry::ServiceAction { id, .. }
+        | SettingsEntry::ServiceFooter { id, .. }
+        | SettingsEntry::ServiceField { id, .. }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -279,15 +128,27 @@ impl SettingsState {
     /// A pointer press on an entry's row (`state.ts`'s `pressSettingsEntry`,
     /// design D11): the cursor moves onto it and the keyboard takes the
     /// content pane, then the row's activation runs — the one gesture a click
-    /// always means.
-    pub fn press_settings_entry(&self, entries: &[SettingsEntry], id: &str) {
-        self.press_settings_entry_shifted(entries, id, false);
+    /// always means. `content` is the shown section's content, which the
+    /// Services footer's acts read the frame's facts from.
+    pub fn press_settings_entry(
+        &self,
+        entries: &[SettingsEntry],
+        id: &str,
+        content: &GuiSettingsContent,
+    ) {
+        self.press_settings_entry_shifted(entries, id, content, false);
     }
 
     /// A pointer press on an entry with the Shift state of the press (design
     /// D9): the same cursor move and activation as [`Self::press_settings_entry`],
     /// where Shift steps a stepper by ten.
-    pub fn press_settings_entry_shifted(&self, entries: &[SettingsEntry], id: &str, shift: bool) {
+    pub fn press_settings_entry_shifted(
+        &self,
+        entries: &[SettingsEntry],
+        id: &str,
+        content: &GuiSettingsContent,
+        shift: bool,
+    ) {
         let Some(index) = entries
             .iter()
             .position(|candidate| entry_id_string(candidate) == id)
@@ -299,7 +160,7 @@ impl SettingsState {
             ui.pane = SettingsPane::Content;
             ui.content_cursor = index;
         });
-        self.activate_settings_entry_shifted(&entries[index], shift);
+        self.activate_settings_entry_shifted(&entries[index], content, shift);
     }
 
     /// Open a section (`state.ts`'s `selectSettingsSection`, design D11): the
@@ -380,11 +241,23 @@ impl SettingsState {
             });
             return;
         }
-        if let Some(setup) = frame_setup_content(&settings.content) {
-            self.link.settings(GuiSettingsCommand::CancelSetup {
-                service: setup.service,
-            });
-            return;
+        // A setup form whose draft the user typed into cancels first — the
+        // always-visible forms never close, so the revert is the form's own
+        // Esc — and a clean form hands the keyboard back to the sidebar.
+        if let GuiSettingsContent::Services {
+            emby_setup,
+            audiobookshelf_setup,
+            ..
+        } = &settings.content
+        {
+            if self.emby_setup_dirty(&emby_setup.committed_server_url) {
+                self.cancel_emby_setup_form(&emby_setup.committed_server_url);
+                return;
+            }
+            if self.audiobookshelf_setup_dirty(&audiobookshelf_setup.committed_server_url) {
+                self.cancel_audiobookshelf_setup_form(&audiobookshelf_setup.committed_server_url);
+                return;
+            }
         }
         let mut ui = self.ui;
         ui.with_mut(|state| state.pane = SettingsPane::Sidebar);
@@ -477,10 +350,7 @@ impl SettingsState {
 
     /// Run one Service action (`state.ts`'s `runServiceAction`): a button's
     /// press or the cursor's activation.
-    pub fn run_service_action(
-        &self,
-        intent: crate::bridge::frame::settings::services::GuiServiceActionIntent,
-    ) {
+    pub fn run_service_action(&self, intent: GuiServiceActionIntent) {
         self.link
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
@@ -503,15 +373,22 @@ impl SettingsState {
 
     /// Activate one content entry (`state.ts`'s `activateSettingsEntry`,
     /// design D11's Enter, and Space on a toggle or a choice mark): the
-    /// cursor row's own command, or the edit the row opens.
-    pub fn activate_settings_entry(&self, entry: &SettingsEntry) {
-        self.activate_settings_entry_shifted(entry, false);
+    /// cursor row's own command, or the edit the row opens. `content` is the
+    /// shown section's content: the Services footer's facts live in the frame
+    /// it carries.
+    pub fn activate_settings_entry(&self, entry: &SettingsEntry, content: &GuiSettingsContent) {
+        self.activate_settings_entry_shifted(entry, content, false);
     }
 
     /// Activate one content entry with the Shift state of the key that did it.
     /// Shift changes only a stepper's step (ten, not one); every other entry
     /// activates as [`Self::activate_settings_entry`] does.
-    pub fn activate_settings_entry_shifted(&self, entry: &SettingsEntry, shift: bool) {
+    pub fn activate_settings_entry_shifted(
+        &self,
+        entry: &SettingsEntry,
+        content: &GuiSettingsContent,
+        shift: bool,
+    ) {
         match entry {
             SettingsEntry::Setting { row, .. } => self.activate_setting_row(row),
             SettingsEntry::Stepper { row, direction, .. } => {
@@ -552,7 +429,25 @@ impl SettingsState {
                     });
                 }
             }
-            SettingsEntry::ServiceAction { intent, .. } => self.run_service_action(*intent),
+            SettingsEntry::ServiceAction { intent, .. } => {
+                // The one Service action the card paints is Feeds' Manage
+                // feeds, which opens no setup form: no action arms a
+                // text-field hold, because a hold is what a well's own field
+                // entry asks for.
+                self.run_service_action(*intent);
+            }
+            SettingsEntry::ServiceFooter { card, action, .. } => {
+                // A button the card paints unavailable refuses its activation,
+                // as the sidebar's disabled section slot does: the same facts
+                // the paint's disabled state reads decide here.
+                let ui = self.ui.peek().clone();
+                if service_setup::footer_acts(*card, *action, content, &ui) {
+                    self.run_service_footer(*card, *action, content);
+                }
+            }
+            SettingsEntry::ServiceField { form, field, .. } => {
+                self.ask_settings_field(*form, field);
+            }
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
             SettingsEntry::FeedRemove { feed, .. } => {
@@ -656,17 +551,6 @@ fn is_gui_panel_key(key: &str) -> bool {
     SettingKey::from_name(key).is_some_and(is_gui_panel_row)
 }
 
-/// Submit the form that holds the keyboard against the frame the section
-/// store carries now (`state.ts`'s `submitSettingsForm(content)` at the
-/// press): a form's button reads the shown frame here instead of capturing a
-/// clone of it, so a repaint clones no content for a press.
-pub fn submit_settings_frame(settings: &SettingsState, sections: &Sections) {
-    let Some(frame) = sections.settings.peek().clone() else {
-        return;
-    };
-    settings.submit_settings_form(&frame.content);
-}
-
 /// The marks one choice-list row holds (`state.ts`'s `markedChoices` seed
 /// read, shared by the reader and the toggle): the user's held marks for the
 /// row's setting, else the frame's `selected` flags.
@@ -684,16 +568,6 @@ fn seeded_or_held(
             .filter(|choice| choice.selected)
             .map(|choice| choice.id.clone())
             .collect(),
-    }
-}
-
-/// The setup form a content value carries, or `None` (`state.ts`'s inline
-/// read of `content.kind === 'services' ? content.setup : null`).
-#[must_use]
-fn frame_setup_content(content: &GuiSettingsContent) -> Option<&GuiSettingsSetup> {
-    match content {
-        GuiSettingsContent::Services { setup, .. } => setup.as_ref(),
-        _ => None,
     }
 }
 

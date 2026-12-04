@@ -17,6 +17,7 @@ use super::frame::overlay::GuiOverlayFrame;
 use super::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use super::frame::queue::{GuiQueue, GuiQueueSummary};
 use super::frame::settings::GuiSettingsFrame;
+use super::frame::snapcast::GuiSnapcastFrame;
 use super::frame::theme::GuiTheme;
 
 /// One section's content and the revision it carries (design D1). The window
@@ -74,6 +75,9 @@ pub struct GuiSectionBatch {
     pub settings: Option<GuiSection<Option<GuiSettingsFrame>>>,
     /// The Playlists screen's list frame, `null` while the screen is closed.
     pub playlists: Option<GuiSection<Option<GuiListFrame>>>,
+    /// The Snapcast rows' frame: the Settings screen's Snapcast section and
+    /// the top bar's toggle both read it.
+    pub snapcast: Option<GuiSection<GuiSnapcastFrame>>,
     /// The playhead anchor (design D5): the position, runtime, paused state,
     /// and active slot at the send, from which the window predicts the
     /// position until the next anchor. The core sends one only on the anchor

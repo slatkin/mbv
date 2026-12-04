@@ -16,7 +16,9 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{SettingsSidebar, back, press_section};
-use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
+use crate::bridge::frame::settings::{
+    GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
+};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::sections::{SectionRef, Sections};
@@ -90,14 +92,27 @@ impl Fixture {
 }
 
 /// A settings frame over the Services section, with three sections listed.
+/// The enabled slots the frame's sidebar lists.
+fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
+    sections
+        .iter()
+        .copied()
+        .map(|section| GuiSettingsSectionSlot {
+            section,
+            enabled: true,
+        })
+        .collect()
+}
+
+/// A settings frame over the Services section, with three sections listed.
 fn frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
         section: GuiSettingsSection::Services,
-        sections: vec![
+        sections: slots(&[
             GuiSettingsSection::Services,
             GuiSettingsSection::Feeds,
             GuiSettingsSection::Keys,
-        ],
+        ]),
         content: GuiSettingsContent::Rows { rows: Vec::new() },
     }
 }
@@ -149,7 +164,7 @@ fn a_press_on_a_section_entry_selects_it(
     fixture
         .doc
         .vdom
-        .in_runtime(move || press_section(&state, index, section));
+        .in_runtime(move || press_section(&state, index, section, true));
     fixture.poll_until_idle();
 
     assert_eq!(

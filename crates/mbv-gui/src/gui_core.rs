@@ -15,6 +15,7 @@ mod gui_library;
 mod gui_pin;
 mod gui_playlists;
 mod gui_settings;
+mod gui_snapcast;
 mod input;
 
 #[cfg(any(test, feature = "test"))]
@@ -68,15 +69,17 @@ pub use self::gui_playlists::{
     GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,
 };
 pub(crate) use self::gui_settings::is_gui_panel_row;
+pub(crate) use self::gui_settings::snapcast_state_label;
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,
     GuiSettingsFeedsProjection, GuiSettingsGroup, GuiSettingsKeyRefusalProjection,
     GuiSettingsKeyRowProjection, GuiSettingsKeysProjection, GuiSettingsLibraryProjection,
     GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
     GuiSettingsRowProjection, GuiSettingsSection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsState, GuiSetupService,
-    SetupSecret,
+    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
+    GuiSettingsSnapcastSetupProjection, GuiSettingsState, GuiSetupService, SetupSecret,
 };
+pub use self::gui_snapcast::GuiSnapcastCommand;
 pub use self::input::GuiSurfaceLeaf;
 
 use mbv_client_core::App;

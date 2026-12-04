@@ -1,0 +1,129 @@
+//! The Snapcast screen's non-Ready panels and its this-machine notice
+//! (`add-snapcast-service` task 7.6): the screen's stand-ins for the rows while
+//! the Service cannot show them, and the banner the screen paints while
+//! play-here is on but this machine's Snapclient is not connected.
+//!
+//! Every panel reads the frame's own state and host. The Not-configured panel
+//! offers the one action that opens the Settings screen at Services; the
+//! Connecting and Unavailable panel names the host the screen tries.
+
+use dioxus_native::prelude::*;
+
+use mbv_core::service_runtime::ServiceState;
+
+use crate::gui_core::GuiSnapcastCommand;
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+
+/// The state panel's card: centred in the screen's body, as the mockup's state
+/// sections read.
+const PANEL: &str =
+    "flex h-full min-h-0 flex-col items-center justify-center gap-3 px-8 text-center";
+
+/// The state's kind, as the panel's own hook spells it.
+fn state_marker(state: ServiceState) -> &'static str {
+    match state {
+        ServiceState::NotConfigured => "not-configured",
+        ServiceState::Connecting => "connecting",
+        ServiceState::Ready => "ready",
+        ServiceState::NeedsAuthentication => "needs-authentication",
+        ServiceState::Unavailable => "unavailable",
+    }
+}
+
+/// The screen's stand-in while the Service is not Ready: the state's word, the
+/// state's own explanation, the host it tries, and, while Snapcast is Not
+/// configured, the action that opens Settings at Services.
+#[component]
+pub(crate) fn SnapcastStatePanel(
+    /// The Service state the panel names.
+    state: ServiceState,
+    /// The state's label, as the Settings screen paints it.
+    label: &'static str,
+    /// The Snapserver host the panel shows, `None` while Snapcast is Not
+    /// configured.
+    host: Option<String>,
+    command: Callback<GuiSnapcastCommand>,
+) -> Element {
+    let marker = state_marker(state);
+    let setup = state == ServiceState::NotConfigured;
+    let heading = if setup {
+        "SNAPCAST IS NOT SET UP"
+    } else {
+        "CANNOT REACH THE SNAPSERVER"
+    };
+    let explain = if setup {
+        "Connect mbv to your Snapserver to manage speakers and streams."
+    } else {
+        "mbv tries again on its own. While it connects, this shows Connecting with the same host."
+    };
+    rsx! {
+        div {
+            class: "{PANEL}",
+            style: "background: var(--canvas-library-column);",
+            "data-snapcast-state": "{marker}",
+            span {
+                class: "font-mono",
+                style: "font-size: 11px; letter-spacing: 0.14em; color: var(--canvas-muted);",
+                "data-snapcast-state-label": "{label}",
+                "{label}"
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 16px; letter-spacing: 0.12em; color: var(--canvas-heading);",
+                "{heading}"
+            }
+            if let Some(host) = host {
+                span {
+                    class: "font-mono",
+                    style: "font-size: 13px; color: var(--canvas-source);",
+                    "data-snapcast-host": "{host}",
+                    "{host}"
+                }
+            }
+            p {
+                style: "max-width: 340px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--canvas-muted);",
+                "{explain}"
+            }
+            if setup {
+                button {
+                    "type": "button",
+                    style: "height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--canvas-accent); color: var(--canvas-ink); font-weight: 600; cursor: pointer;",
+                    "data-snapcast-open-setup": "",
+                    onclick: move |_| command.call(GuiSnapcastCommand::OpenSetup),
+                    "Set up in Sources"
+                }
+            }
+        }
+    }
+}
+
+/// The banner the screen paints while play-here is on and this machine's
+/// Snapclient is not connected: the fact and the identity the server holds
+/// mbv under.
+#[component]
+pub(crate) fn ThisMachineNotice(id: String) -> Element {
+    rsx! {
+        div {
+            role: "status",
+            class: "flex flex-none items-center",
+            style: "gap: 12px; margin: 8px; padding: 12px 14px; border-radius: 8px; background: var(--canvas-library-raise); border: 1px solid var(--canvas-library-control);",
+            "data-snapcast-this-machine-not-connected": "",
+            span {
+                class: "flex-none",
+                style: "color: var(--canvas-partial);",
+                {ControlGlyph::Monitor.paint(GlyphPaint { size: 18, stroke: 2.0 }, "")}
+            }
+            span {
+                class: "flex-1",
+                style: "font-size: 13px; color: var(--canvas-text);",
+                "This machine's speaker is not connected to the Snapserver."
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 12px; color: var(--canvas-source);",
+                "data-snapcast-this-machine-id": "{id}",
+                "{id}"
+            }
+        }
+    }
+}

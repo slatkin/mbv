@@ -40,6 +40,7 @@ use crate::bridge::frame::playback::{
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
+use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 
@@ -63,6 +64,7 @@ pub enum Section {
     Search,
     Settings,
     Playlists,
+    Snapcast,
 }
 
 /// The gated sections (design D2). A mark on each one rebuilds them all; the
@@ -206,6 +208,10 @@ pub struct SectionLedger {
     settings: Slot<Option<GuiSettingsFrame>>,
     /// The Playlists screen's list frame, `None` while the screen is closed.
     playlists: Slot<Option<GuiListFrame>>,
+    /// The Snapcast rows' frame. The Snapcast runtime drains in the Client
+    /// core's run loop, outside the GUI's drain hooks, so this section is
+    /// compared like the toast cards: it rebuilds every tick.
+    snapcast: Slot<GuiSnapcastFrame>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
     /// carries, and whether the window holds it. A trigger adopts a new
     /// anchor; the window predicts the position between anchors.
@@ -245,6 +251,7 @@ impl Default for SectionLedger {
             search: Slot::default(),
             settings: Slot::default(),
             playlists: Slot::default(),
+            snapcast: Slot::default(),
             playhead: Slot::default(),
             marked: HashSet::new(),
             deadlines: DeadlineMarks::new(Instant::now()),
@@ -336,6 +343,7 @@ impl SectionLedger {
         self.search.release();
         self.settings.release();
         self.playlists.release();
+        self.snapcast.release();
         self.playhead.forget();
         self.playhead_anchor.reset();
     }
@@ -380,6 +388,13 @@ impl SectionLedger {
                 .map(GuiOverlayFrame::from),
         );
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
+        // The Snapcast screen's frame, read once: the art request and the
+        // adopted section read the same value, so they cannot disagree inside
+        // one tick. The screen's rows name the Snapserver's art URLs, and the
+        // cache fetches them while the Settings screen shows the section
+        // (design D8 of `add-snapcast-service`).
+        let snapcast = core.gui_snapcast_frame();
+        core.gui_snapcast_request_stream_art(&snapcast);
         let app = core.app();
         // The GUI-only facts (gui-art-player-overlay design D5, D7): the
         // auto-hide preference the core owns, and whether the shown local
@@ -406,6 +421,7 @@ impl SectionLedger {
         // them (design D5).
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
+        self.snapcast.adopt(snapcast);
         self.adopt_marked_gated(core, &marked, &playback);
         if self.audit {
             self.audit_clean_gated(core, &marked, &playback);
@@ -498,6 +514,7 @@ impl SectionLedger {
             search: self.search.take(),
             settings: self.settings.take(),
             playlists: self.playlists.take(),
+            snapcast: self.snapcast.take(),
             playhead: self.playhead.take(),
         };
         (!batch.is_empty()).then_some(batch)

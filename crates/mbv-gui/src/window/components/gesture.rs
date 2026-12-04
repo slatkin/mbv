@@ -56,6 +56,14 @@ impl DragPoint {
         }
     }
 
+    /// The point a DOM pointer event carries, in the window's logical pixels:
+    /// every drag handler reads its motion and its release through it.
+    #[must_use]
+    pub fn from_event(event: &PointerEvent) -> Self {
+        let point = event.data.client_coordinates();
+        Self::from_client(point.x, point.y)
+    }
+
     /// Whether the point lies at least [`DRAG_START_PX`] from `origin`.
     fn starts_drag(self, origin: Self) -> bool {
         let dx = self.x - origin.x;

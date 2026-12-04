@@ -4,6 +4,7 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
+use crate::app::dispatch::session::snapcast_service::{SnapclientHostDraft, SnapclientPortDraft};
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
@@ -18,12 +19,16 @@ pub enum SetupFormDraft {
         focus: usize,
         busy: bool,
         error: String,
+        /// The success line a Test left, empty while it reports none.
+        success: String,
     },
     Audiobookshelf {
         fields: [String; 2],
         focus: usize,
         busy: bool,
         error: String,
+        /// The success line a Test left, empty while it reports none.
+        success: String,
     },
 }
 
@@ -39,7 +44,151 @@ impl SetupFormDraft {
     }
 }
 
+/// The Snapcast facts the GUI Settings Services section reads
+/// (`add-snapcast-service`): the Service state and the saved setup's host,
+/// port, play-here flag, and Snapclient endpoint overrides. The upstream
+/// `ServiceEntry` in `mbv-ui-model` is closed, so the section reads this
+/// Snapcast-specific struct instead of a `ServiceEntry` row. `host` and
+/// `port` are `None` while no setup is saved; the Snapclient fields are the
+/// saved overrides, `None` when they default (the host, and the streaming
+/// port 1704).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapcastServiceRead {
+    pub state: mbv_core::service_runtime::ServiceState,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub play_here: bool,
+    pub snapclient_host: Option<String>,
+    pub snapclient_port: Option<u16>,
+}
+
+/// The mounted Snapcast setup form's draft, as the Settings screen reads it:
+/// field 0 is the host, field 1 the port (empty means the default 1780).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapcastSetupDraft {
+    pub fields: [String; 2],
+    pub focus: usize,
+    pub busy: bool,
+    pub error: String,
+    /// The success line a Test left, empty while it reports none.
+    pub success: String,
+}
+
+/// The committed facts a Service's always-visible setup form reads (the
+/// Sources pane's visible fields, add-snapcast-service): the server URL its
+/// fields revert to and whether a saved setup exists, which gates the Test
+/// and Clear buttons.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceSetupCommitted {
+    pub server_url: String,
+    pub configured: bool,
+}
+
 impl App {
+    /// The committed Emby setup facts: the saved setup's server URL, else the
+    /// legacy server URL the form seeds from, and whether a saved setup
+    /// exists (the same guard the removal request applies).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn emby_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        ServiceSetupCommitted {
+            server_url: config.emby_setup.as_ref().map_or_else(
+                || config.server_url.trim_end_matches('/').to_string(),
+                |setup| setup.server_url.clone(),
+            ),
+            configured: self.emby_runtime.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+        }
+    }
+
+    /// The committed Audiobookshelf setup facts, as
+    /// [`Self::emby_setup_committed`] is for Emby. An unconfigured
+    /// Audiobookshelf carries an empty server URL.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn audiobookshelf_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        ServiceSetupCommitted {
+            server_url: config
+                .audiobookshelf_setup
+                .as_ref()
+                .map_or_else(String::new, |setup| setup.server_url.clone()),
+            configured: self.audiobookshelf_runtime.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+        }
+    }
+    /// The Snapcast facts the GUI Settings Services section paints.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn snapcast_service_read(&self) -> SnapcastServiceRead {
+        let setup = self.config.lock().unwrap().snapcast_setup.clone();
+        let mut read = SnapcastServiceRead {
+            state: self.snapcast_runtime.state,
+            host: setup.as_ref().map(|setup| setup.host.clone()),
+            port: setup.as_ref().map(|setup| setup.port),
+            play_here: setup.as_ref().is_some_and(|setup| setup.play_here),
+            snapclient_host: setup
+                .as_ref()
+                .and_then(|setup| setup.snapclient_host.clone()),
+            snapclient_port: setup.as_ref().and_then(|setup| setup.snapclient_port),
+        };
+        // A typed-but-not-yet-durable preference paints at once
+        // (add-snapcast-service): the toggle and the fields answer the
+        // keystroke, the save and the Owner signal wait for the typing to
+        // settle. Once the save lands the record carries the same values, so
+        // the overlay dropping is invisible.
+        if let Some(pending) = &self.pending_snapcast_preference {
+            if let Some(play_here) = pending.play_here {
+                read.play_here = play_here;
+            }
+            match &pending.snapclient_host {
+                Some(SnapclientHostDraft::Clear) => read.snapclient_host = None,
+                Some(SnapclientHostDraft::Host(host)) => read.snapclient_host = Some(host.clone()),
+                None => {}
+            }
+            match pending.snapclient_port {
+                Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
+                Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
+                None => {}
+            }
+        }
+        read
+    }
+
+    /// The Snapcast setup form's draft, while Settings shows one.
+    #[must_use]
+    pub fn snapcast_setup_draft(&self) -> Option<SnapcastSetupDraft> {
+        self.setup
+            .snapcast_setup_form
+            .as_ref()
+            .map(|form| SnapcastSetupDraft {
+                fields: form.fields.clone(),
+                focus: form.focus,
+                busy: form.busy,
+                error: form.error.clone(),
+                success: form.success.clone(),
+            })
+    }
+
+    /// The mounted Snapcast setup form, while Settings shows it.
+    #[must_use]
+    pub fn snapcast_setup_form_present(&self) -> bool {
+        self.setup.snapcast_setup_form.is_some()
+    }
+
     /// The Emby setup form's draft, while Settings shows one.
     #[must_use]
     pub fn emby_setup_draft(&self) -> Option<SetupFormDraft> {
@@ -51,6 +200,7 @@ impl App {
                 focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                success: form.success.clone(),
             })
     }
 
@@ -65,6 +215,7 @@ impl App {
                 focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                success: form.success.clone(),
             })
     }
 

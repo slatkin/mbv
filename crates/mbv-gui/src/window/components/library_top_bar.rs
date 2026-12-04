@@ -28,14 +28,19 @@
 //! a press or `Ctrl+K` expands it (user request 2026-11-30). It paints on every
 //! screen but the Settings screen: the screen's key router takes every key, so
 //! a field mounted there could not be walked, and `Ctrl+K` keeps its core
-//! effect. The Pin control sits at the bar's trailing edge while it shows,
+//! effect. The Connect-to-Snapserver shortcut sits just left of the Settings
+//! control in every arrangement (user decision 2026-12-02): its press flips
+//! the Connect-to-Snapserver toggle, its tone marks the toggle's state, and
+//! Snapcast without a saved setup leaves it disabled. The Pin control sits at
+//! the bar's trailing edge while it shows,
 //! with the Settings control just inside it (user request 2026-11-30); the
 //! Pin press sends the re-dock request, and a Settings press opens the
 //! Settings screen at Services while it is closed, so the pointer has its own
 //! way into the screen and the same control back out of it.
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
-//! routes are icon controls, the tab strip is the bar's tab slot with its
+//! routes and the Snapcast shortcut are icon controls, the tab strip is the
+//! bar's tab slot with its
 //! overflow window, the Mini dropdown is a menu slot, and the Search control is
 //! the bar's one stateful content slot.
 //!
@@ -56,6 +61,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
+use crate::gui_core::GuiSnapcastCommand;
+use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
     Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
 };
@@ -63,6 +70,7 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
+use crate::window::components::snapcast::CONNECT_TO_SNAPSERVER_LABEL;
 use crate::window::launch::ShellCommand;
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
@@ -115,6 +123,10 @@ pub struct LibraryTopBarProps {
     /// the bar's own trail is the pointer's way back out.
     #[props(default)]
     pub screen: Option<HeaderScreen>,
+    /// The Connect-to-Snapserver shortcut's facts: the toggle's state and
+    /// whether Snapcast has a saved setup. No default: a mount that leaves
+    /// the facts out would paint a permanently disabled shortcut.
+    pub snapcast: SnapcastToggleFacts,
     /// A header press reported to the root (design D8): a destination press
     /// carries its position, and the Playlists icon's press carries its
     /// screen's state. The root shows the Library in place of the Queue while
@@ -301,6 +313,28 @@ fn route_icon(
         spin: false,
         onpress: Some(onpress),
         attrs,
+    })
+}
+
+/// The top bar's Connect-to-Snapserver toggle icon (user decision
+/// 2026-12-02): the same glyph the route icons paint, marked selected while
+/// this machine's Snapclient runs (the toggle's on state), and disabled while
+/// Snapcast has no saved setup.
+fn snapcast_toggle_icon(facts: SnapcastToggleFacts, onpress: Callback<()>) -> BarSlot {
+    BarSlot::Icon(BarIcon {
+        glyph: ControlGlyph::Snapcast,
+        label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
+        title: Some(CONNECT_TO_SNAPSERVER_LABEL.to_owned()),
+        look: IconButtonLook::TopBar,
+        tone: if facts.play_here {
+            IconButtonTone::Selected
+        } else {
+            IconButtonTone::Look
+        },
+        disabled: !facts.configured,
+        spin: false,
+        onpress: facts.configured.then_some(onpress),
+        attrs: vec![Attribute::new("data-library-snapcast", "", None, false)],
     })
 }
 
@@ -491,6 +525,21 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         })
     });
     let pin_trail = pin_controls(pin_host.as_deref(), pin_state, shell, pin_inputs);
+    // The Connect-to-Snapserver shortcut (user decision 2026-12-02): the
+    // toggle the Snapcast rows' header also paints, as an icon at the bar's
+    // right end. Its tone marks the toggle's state, and Snapcast without a
+    // saved setup leaves it disabled — there is nothing to connect to yet.
+    let snapcast_library = library.clone();
+    let snapcast = snapcast_toggle_icon(
+        props.snapcast,
+        Callback::new(move |()| {
+            snapcast_library
+                .link
+                .snapcast(GuiSnapcastCommand::PlayHere {
+                    on: !props.snapcast.play_here,
+                });
+        }),
+    );
     let settings_library = library.clone();
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
@@ -510,9 +559,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         attrs: settings_attrs(settings_active),
     });
 
-    // The trail runs Search, then Settings, then the Pin control, then the
-    // Close control while pinned, at the bar's trailing edge (user request
-    // 2026-11-30: the pin is the outermost control, and Close sits outside it).
+    // The trail runs Search, then the Connect-to-Snapserver shortcut, then
+    // Settings, then the Pin control, then the Close control while pinned, at
+    // the bar's trailing edge (user request 2026-11-30: the pin is the
+    // outermost control, and Close sits outside it).
+    trail.push(snapcast);
     trail.push(settings);
     trail.extend(pin_trail);
 

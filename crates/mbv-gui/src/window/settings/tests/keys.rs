@@ -10,11 +10,26 @@ use dioxus_native::prelude::*;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
-use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
+};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::settings::state::{SettingsPane, SettingsState};
 
 use super::{Facts, frame, press, run, settings_commands, toggle_row};
+
+/// A Services-section Snapcast card with no saved setup.
+fn snapcast() -> GuiSettingsSnapcast {
+    GuiSettingsSnapcast {
+        state: "Not configured".to_owned(),
+        host: None,
+        port: None,
+        play_here: false,
+        snapclient_host: None,
+        snapclient_port: None,
+        setup: GuiSettingsSnapcastSetup::default(),
+    }
+}
 
 /// A settings frame over the Queue section: the sidebar's full section list
 /// and a two-row content.
@@ -175,12 +190,9 @@ fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
         &[GuiSettingsSection::Services],
         GuiSettingsContent::Services {
             services: Vec::new(),
-            setup: Some(GuiSettingsSetup {
-                service: crate::bridge::frame::settings::services::GuiSetupService::Emby,
-                server_url: String::new(),
-                busy: false,
-                error: String::new(),
-            }),
+            emby_setup: GuiSettingsSetup::default(),
+            audiobookshelf_setup: GuiSettingsSetup::default(),
+            snapcast: Box::new(snapcast()),
         },
     );
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {

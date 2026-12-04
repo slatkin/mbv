@@ -130,6 +130,7 @@ fn replace_queue_succeeds_unconditionally() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,

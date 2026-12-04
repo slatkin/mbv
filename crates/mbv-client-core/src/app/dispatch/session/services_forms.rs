@@ -1,0 +1,127 @@
+//! The Services section's one setup form machine and its Test reporting (the
+//! Sources pane's always-visible forms, `add-snapcast-service`): the fields
+//! the forms carry, the Save attempt they arm, and the one helper a Test's
+//! completion reports through. The submit,
+//! cancel, and fill intents live in [`super::services_settings`].
+
+use mbv_core::service_runtime::ServiceState;
+
+/// One Services setup form machine, one for Emby, Audiobookshelf, and
+/// Snapcast alike: `N` is the Service's field count (3 / 2 / 2), and the
+/// per-service values live only in the fields and in how each Service's
+/// submit validates them.
+pub(in crate::app) struct SetupForm<const N: usize> {
+    pub(in crate::app) fields: [String; N],
+    pub(in crate::app) focus: usize,
+    pub(in crate::app) busy: bool,
+    pub(in crate::app) error: String,
+    /// The success line a Test left, empty while it reports none.
+    pub(in crate::app) success: String,
+    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
+    pub(in crate::app) previous_state: ServiceState,
+    /// The form's validation saved the setup, so the form carries its values
+    /// until the Service reports Ready and closes with it. A cancel no longer
+    /// rolls the runtime back: the saved setup owns the connection. Only the
+    /// Snapcast submit arms it; Emby and Audiobookshelf close their form at
+    /// the completion, so the flag stays false there.
+    pub(in crate::app) close_on_ready: bool,
+}
+
+/// The Emby setup form: field 0 the server URL, field 1 the username, field 2
+/// the password.
+pub(in crate::app) type EmbySetupForm = SetupForm<3>;
+
+/// The Audiobookshelf setup form: field 0 the server URL, field 1 the API
+/// key.
+pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
+
+/// The Snapcast setup form (`add-snapcast-service`, design D7): field 0 is
+/// the host, field 1 the port. An empty port means the Snapserver HTTP
+/// control port (1780).
+pub(in crate::app) type SnapcastSetupForm = SetupForm<2>;
+
+impl<const N: usize> SetupForm<N> {
+    /// A fresh form seeded with `fields` and `focus`, no attempt armed and
+    /// nothing reported.
+    pub(in crate::app) fn fresh(
+        fields: [String; N],
+        focus: usize,
+        previous_state: ServiceState,
+    ) -> Self {
+        Self {
+            fields,
+            focus,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+            generation: None,
+            previous_state,
+            close_on_ready: false,
+        }
+    }
+
+    /// Whether a mounted form keeps its fields against a re-seed: a running
+    /// validation, an armed attempt, a saved setup it keeps open, or a
+    /// failure or success line it still reports.
+    pub(in crate::app) fn holds(&self) -> bool {
+        self.busy
+            || self.close_on_ready
+            || self.generation.is_some()
+            || !self.error.is_empty()
+            || !self.success.is_empty()
+    }
+}
+
+impl EmbySetupForm {
+    /// The Emby form the Settings screen opens with: the committed server
+    /// URL (else the configured one), and the credential fields empty with
+    /// the focus on the username.
+    pub(in crate::app) fn new(
+        config: &crate::app::config::Config,
+        previous_state: ServiceState,
+    ) -> Self {
+        Self::fresh(
+            [
+                config.emby_setup.as_ref().map_or_else(
+                    || config.server_url.trim_end_matches('/').to_string(),
+                    |setup| setup.server_url.clone(),
+                ),
+                String::new(),
+                String::new(),
+            ],
+            1,
+            previous_state,
+        )
+    }
+}
+
+/// Apply a setup Test's answer to one form, one helper for the three Services
+/// (PR 1091 review, 2026-12-03): the busy flag clears and the success or the
+/// error line reports the outcome, clearing the other line.
+///
+/// A form whose Save attempt is still armed is left alone — a completion that
+/// landed beside a running Save used to clear its busy flag and overwrite the
+/// report the Save's "Validating…" line holds. The armed window is the busy flag
+/// itself: the submit sets it and every completion, success and failure alike,
+/// clears it. The generation is deliberately not consulted, because a failed
+/// Save leaves it armed forever, which used to make every later Test completion
+/// drop its report (PR 1091 review finding 3, 2026-12-03).
+pub(in crate::app) fn apply_setup_test_report<const N: usize>(
+    form: &mut SetupForm<N>,
+    success_line: &str,
+    result: Result<(), String>,
+) {
+    if form.busy {
+        return;
+    }
+    match result {
+        Ok(()) => {
+            form.error.clear();
+            success_line.clone_into(&mut form.success);
+        }
+        Err(message) => {
+            form.success.clear();
+            form.error = message;
+        }
+    }
+}

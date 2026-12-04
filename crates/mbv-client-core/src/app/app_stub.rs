@@ -121,6 +121,38 @@ fn apply_app_stub_defaults(app: &mut App) {
     );
     // Ignore any on-disk feed entry state; a stub starts empty.
     app.feed_entry_state = mbv_feed::FeedEntryStore::default();
+    // The Snapclient-setup signal never leaves the process in a stub: a test
+    // that asserts it installs its own recording closure instead, and every
+    // other stubbed path must not reach a real Owner's control socket
+    // (add-snapcast-service 5.5).
+    app.snapclient_setup_signal = Box::new(|_revision| Ok(()));
+    // The Snapcast setup validation never leaves the process in a stub: a
+    // test that drives a submit installs its own stub, so every other
+    // stubbed submit arms no attempt and never opens a real connection to
+    // the host a form names.
+    app.snapcast_setup_validation = Box::new(|_host, _port, _generation, _previous_state| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    // The setup Tests never leave the process in a stub: a test that drives a
+    // Test press installs its own stub, so every other stubbed press arms no
+    // attempt and never opens a real connection to the values a form names.
+    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.snapcast_setup_test = Box::new(|_host, _port| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(
@@ -531,22 +563,21 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_failed_emby_setup_form() -> App {
-    use crate::app::dispatch::session::services_settings::EmbySetupForm;
+    use crate::app::dispatch::session::services_forms::EmbySetupForm;
     use mbv_core::service_runtime::ServiceState;
 
     let mut app = make_app_stub();
-    app.setup.emby_setup_form = Some(EmbySetupForm {
-        fields: [
+    let mut form = EmbySetupForm::fresh(
+        [
             "https://emby.example.test".to_string(),
             "viewer".to_string(),
             "hunter2".to_string(),
         ],
-        focus: 2,
-        busy: false,
-        error: "Invalid username or password".to_string(),
-        generation: None,
-        previous_state: ServiceState::NotConfigured,
-    });
+        2,
+        ServiceState::NotConfigured,
+    );
+    form.error = "Invalid username or password".to_string();
+    app.setup.emby_setup_form = Some(form);
     app
 }
 

@@ -93,6 +93,7 @@ pub(in crate::app) fn built_app(
         audiobookshelf_runtime: crate::app::state::service_runtime::AudiobookshelfRuntime::new(
             false,
         ),
+        snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(false),
         player,
         player_rx,
         ws_rx,

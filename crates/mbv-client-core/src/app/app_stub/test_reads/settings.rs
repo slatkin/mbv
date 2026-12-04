@@ -24,6 +24,17 @@ impl App {
         self.remove_emby_confirmed();
     }
 
+    /// Apply `completion`'s Snapcast setup outcome through the production
+    /// transition without its worker start, as a setup answer the test
+    /// delivers itself does.
+    #[cfg(any(test, feature = "test"))]
+    pub fn apply_snapcast_setup_completion_without_network_for_test(
+        &mut self,
+        completion: crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
+    ) {
+        self.apply_snapcast_setup_completion_without_network(completion);
+    }
+
     /// The configuration the Settings screen's edits land in (row 5.1): an
     /// accepted `activate` changes it, a refused one leaves it alone.
     #[cfg(any(test, feature = "test"))]

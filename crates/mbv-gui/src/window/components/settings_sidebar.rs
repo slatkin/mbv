@@ -2,12 +2,13 @@
 //! port of `SettingsSidebar`; add-gui-settings-screen design D11,
 //! D13's canvas `nav`): the fixed section list at the left window edge.
 //! It paints the frame's `sections` in order — a section whose every row the
-//! GUI hides never arrives — each with its Lucide icon and its name, the
-//! cursor the window content owns, and the open section's row in the accent
-//! fill with ink text. A press selects the section, as Enter on the cursor
-//! row does; in Mini the sidebar is the pane it replaces. The Back control
-//! above the title closes the screen (design D11 *Mouse-centric*), so a user
-//! can leave without a key, as Esc from the sidebar does.
+//! GUI hides never arrives — each with its name, the cursor the window content
+//! owns, and the open section's row in the selected fill with the heading ink.
+//! The names are text only (the Sources mockup, 2026-12-02): a section paints no
+//! icon. A press selects the section, as Enter on the cursor row does; in Mini
+//! the sidebar is the pane it replaces. The Back control above the list closes
+//! the screen (design D11 *Mouse-centric*), so a user can leave without a key,
+//! as Esc from the sidebar does.
 //!
 //! the former client sidebar's `scrollIntoView` effect ports as the cursor row's own
 //! reveal, which CONTROL BASE's row control runs: Blitz exposes no descendant
@@ -21,8 +22,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
+use crate::window::components::control::row::{Row, RowLook, RowState};
 use crate::window::components::settings_screen::{
     section_label, section_wire, settings_section_view,
 };
@@ -47,38 +47,31 @@ pub fn SettingsSidebar() -> Element {
             "aria-label": "Settings sections",
             "data-settings-sidebar": "",
             Row {
-                label: "Back".to_owned(),
+                label: "‹ Back".to_owned(),
                 look: RowLook::Word,
-                lead: Some(RowLead::Glyph {
-                    glyph: ControlGlyph::Back,
-                    spin: false,
-                }),
                 onpress: Some(Callback::new(move |()| back(&back_settings))),
                 attrs: vec![Attribute::new("data-settings-back", "", None, false)],
             }
-            div {
-                class: "flex flex-none items-baseline",
-                style: "padding: 0 12px 14px; font-size: 20px; font-weight: 600; color: var(--canvas-heading);",
-                "data-settings-sidebar-title": "",
-                "Settings"
-            }
+            div { style: "height: 12px;" }
             div {
                 class: "min-h-0 flex-1 overflow-y-auto",
-                for (index, section) in view.frame.sections.iter().enumerate() {
+                for (index, slot) in view.frame.sections.iter().enumerate() {
                     {
-                        let current = *section == view.frame.section;
+                        let current = slot.section == view.frame.section;
                         let cursor = index == ui.sidebar_cursor
                             && ui.pane == SettingsPane::Sidebar
                             && ui.keyboard;
                         let row_settings = press_settings.clone();
-                        let pressed_section = *section;
+                        let pressed_section = slot.section;
+                        let enabled = slot.enabled;
                         rsx! {
                             SidebarRow {
                                 key: "{section_wire(pressed_section)}",
                                 section: pressed_section,
                                 current,
                                 cursor,
-                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section)),
+                                enabled,
+                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section, enabled)),
                             }
                         }
                     }
@@ -97,6 +90,9 @@ fn SidebarRow(
     section: GuiSettingsSection,
     current: bool,
     cursor: bool,
+    /// Whether the section's content exists: a section the app has not set
+    /// up paints greyed and takes no press (design D3).
+    enabled: bool,
     onpress: Callback<()>,
 ) -> Element {
     let mut attrs = vec![Attribute::new(
@@ -115,12 +111,9 @@ fn SidebarRow(
         Row {
             label: section_label(section),
             look: RowLook::Nav,
-            lead: Some(RowLead::Glyph {
-                glyph: ControlGlyph::SettingsSection(section),
-                spin: false,
-            }),
             state: RowState { current, cursor },
-            onpress: Some(onpress),
+            disabled: !enabled,
+            onpress: enabled.then_some(onpress),
             attrs,
         }
     }
@@ -129,8 +122,17 @@ fn SidebarRow(
 /// A press on a section row: the cursor
 /// takes the row and the keyboard takes the sidebar, then the open command
 /// the Enter key sends moves the keyboard to the content — in Mini the
-/// content is what then shows (the spec's *Narrow window* requirement).
-fn press_section(settings: &SettingsState, index: usize, section: GuiSettingsSection) {
+/// content is what then shows (the spec's *Narrow window* requirement). A
+/// disabled section takes no press: its content does not exist yet.
+fn press_section(
+    settings: &SettingsState,
+    index: usize,
+    section: GuiSettingsSection,
+    enabled: bool,
+) {
+    if !enabled {
+        return;
+    }
     let mut ui = settings.ui;
     ui.with_mut(|ui| {
         ui.pane = SettingsPane::Sidebar;

@@ -43,6 +43,7 @@ pub(super) fn top_bar(
             current_tab: if screen.is_some() { None } else { header.current_tab },
             home_active: header.home_active && screen.is_none(),
             screen,
+            snapcast: header.snapcast,
             on_destination_opened: Some(on_destination_opened),
             mini,
         }

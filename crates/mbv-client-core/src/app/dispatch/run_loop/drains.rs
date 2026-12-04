@@ -2,6 +2,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::playback::PendingQueueAction;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
+use std::sync::mpsc::TryRecvError;
 
 /// Resolve one target's local apply against the cached progress (design D6).
 /// Mark Played applies every target at its cached position (0 when there is
@@ -52,9 +53,51 @@ impl App {
     pub(in crate::app) fn drain_audiobookshelf_events(&mut self) -> bool {
         let mut produced = self.drain_audiobookshelf_worker_events();
         produced |= self.drain_audiobookshelf_setup_event();
+        produced |= self.drain_audiobookshelf_test_setup_event();
         produced |= self.drain_audiobookshelf_catalog_event();
         produced |= self.drain_audiobookshelf_mark_event();
         produced
+    }
+
+    /// Drain the setup Test worker's completion (the Sources pane's Test
+    /// button): the typed values checked, with the result landing in the
+    /// form's success or error line and nothing saved.
+    fn drain_audiobookshelf_test_setup_event(&mut self) -> bool {
+        let Some(receiver) = self.setup.audiobookshelf_test_setup_rx.take() else {
+            return false;
+        };
+        match receiver.try_recv() {
+            Ok(completion) => {
+                self.apply_audiobookshelf_setup_test_completion(completion);
+                true
+            }
+            Err(TryRecvError::Empty) => {
+                self.setup.audiobookshelf_test_setup_rx = Some(receiver);
+                false
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.setup.audiobookshelf_test_setup_rx = None;
+                true
+            }
+        }
+    }
+
+    /// Apply the setup Test's answer: the form reports the outcome through
+    /// the shared helper
+    /// ([`apply_setup_test_report`]), and the committed record, the worker,
+    /// and the Owner signal are untouched.
+    fn apply_audiobookshelf_setup_test_completion(
+        &mut self,
+        completion: crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
+    ) {
+        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
+            return;
+        };
+        crate::app::dispatch::session::services_forms::apply_setup_test_report(
+            form,
+            "Audiobookshelf setup checks out",
+            completion.result.map_err(|error| error.to_string()),
+        );
     }
 
     /// Drain the finished-state mark worker's completion (design D5). A

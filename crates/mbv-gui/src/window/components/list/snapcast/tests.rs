@@ -1,0 +1,689 @@
+//! Headless tests of SNAPCAST LIST's painted structure (`add-snapcast-service`
+//! tasks 7.5, 7.6, 7.7): the screen's rows paint in the frame's order — each
+//! group, its Snapclients, then the Streams heading and its rows — and each row
+//! paints its mute state, its volume control, this machine's mark, its
+//! metadata, and only the play controls its stream allows. A disconnected
+//! Snapclient paints no row, and a screen that is not Ready paints the state
+//! instead of the rows. The row data and the level's painter are data, so the
+//! tests read
+//! the painted document: the controls' commands are the screen's own tests
+//! (`components/snapcast/tests.rs`). The two gestures the level resolves without
+//! a document are `tests/acts.rs`, the painted row menus plus the right
+//! press that opens one are `tests/menu.rs`, and the painted key and drag
+//! wiring over the real Settings screen are `tests/wiring.rs`. No test opens a
+//! window, types into a field, or waits.
+
+mod acts;
+mod composition;
+mod menu;
+mod wiring;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc;
+
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::frame::snapcast::{
+    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastThisMachineFrame,
+};
+use crate::core_thread::CoreInput;
+use crate::gui_core::GuiSnapcastCommand;
+use crate::window::channel::CoreLink;
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::components::art_image::ArtEvents;
+use crate::window::components::list::viewport::RowLayout;
+use crate::window::components::list::{ListRow, SnapcastView};
+use crate::window::components::snapcast::{RowMenu, SnapcastControls, StreamPicker};
+use crate::window::input::f32_from_f64;
+use crate::window::list_states::{ListStates, RenameDraft};
+use crate::window::menu_anchor::MenuAnchor;
+use crate::window::sections::SectionRef;
+use crate::window::test_fixture::poll_until_idle;
+use blitz_dom::Document as _;
+use blitz_traits::events::{
+    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
+    PointerDetails, UiEvent,
+};
+use blitz_traits::shell::{ColorScheme, Viewport};
+use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_client_core::StreamControlCommand;
+use mbv_core::service_runtime::ServiceState;
+
+use super::view::snapcast_list_id;
+
+/// The list state the root built, which the test measures the viewport through.
+type BuiltStates = Rc<RefCell<Option<ListStates>>>;
+
+/// The properties the root is built with: the frame, the state hook, the open
+/// row menu, its latency draft, the marked Snapclients, the open rename draft,
+/// and the pane's width.
+type Props = (
+    GuiSnapcastFrame,
+    BuiltStates,
+    Option<RowMenu>,
+    Option<String>,
+    Vec<String>,
+    Option<RenameDraft>,
+    f32,
+);
+
+/// The root: the contexts the level reads, and the level over the fixture
+/// frame.
+fn screen(props: Props) -> Element {
+    let (frame, built, row_menu, draft, marked_ids, rename_draft, pane) = props;
+    let states = use_hook(ListStates::new);
+    built.borrow_mut().replace(states.clone());
+    provide_context(states);
+    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    provide_context(CoreLink::new(sender));
+    // A right press keeps the pointer point its menu paints at here, as the
+    // app's root scope does.
+    provide_context(use_hook(MenuAnchor::new));
+    // A stream row paints its reported art, so the document needs the three
+    // contexts `ArtImage` reads: the answers, the fired timers, and the clock.
+    provide_context(use_hook(ArtEvents::new));
+    provide_context(use_hook(FiredTimers::new));
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    provide_context(clock);
+    let picker = use_signal(|| None::<StreamPicker>);
+    let row_menu = use_signal(|| row_menu);
+    let latency_draft = use_signal(|| draft);
+    let marked = use_signal(|| marked_ids);
+    let rename = use_signal(|| rename_draft);
+    let command = use_callback(|_: GuiSnapcastCommand| {});
+    let controls = SnapcastControls {
+        command,
+        picker,
+        row_menu,
+        latency_draft,
+        marked,
+        rename,
+        track: use_signal(|| crate::window::components::snapcast::track_width(900.0)),
+        narrow: use_signal(|| false),
+    };
+    let frame = use_hook(|| SectionRef::new(frame));
+    rsx! {
+        SnapcastView { frame, controls, library_column: pane }
+    }
+}
+
+/// Build the screen over `frame`, with a measured viewport so the base paints
+/// its rows (a headless document resolves no layout, so the test reports the
+/// height the shell would measure).
+fn built(frame: GuiSnapcastFrame) -> DioxusDocument {
+    built_full(frame, None, None, Vec::new(), None, None)
+}
+
+/// Build the screen over `frame` in a pane `pane` logical pixels wide.
+fn built_in_pane(frame: GuiSnapcastFrame, pane: f32) -> DioxusDocument {
+    built_with_pane(frame, None, None, Vec::new(), None, None, pane)
+}
+
+/// Build the screen over `frame` with the row menu's row open and its latency
+/// text held.
+fn built_with_menu(frame: GuiSnapcastFrame, key: &str, draft: Option<&str>) -> DioxusDocument {
+    built_full(
+        frame,
+        Some(RowMenu {
+            key: GuiRowKey::new(key),
+            x: 120.0,
+            y: 80.0,
+        }),
+        draft.map(str::to_owned),
+        Vec::new(),
+        None,
+        None,
+    )
+}
+
+/// Build the screen over `frame` with `marked` marked and the `rename` draft
+/// open.
+fn built_marked(
+    frame: GuiSnapcastFrame,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
+) -> DioxusDocument {
+    built_full(frame, None, None, marked, rename, None)
+}
+
+/// Build the screen over `frame` with `key` picked in the window's list state.
+fn built_picked(frame: GuiSnapcastFrame, key: &str) -> DioxusDocument {
+    built_full(frame, None, None, Vec::new(), None, Some(key))
+}
+
+/// Build the screen over `frame` with every window fact the level reads.
+fn built_full(
+    frame: GuiSnapcastFrame,
+    row_menu: Option<RowMenu>,
+    draft: Option<String>,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
+    picked: Option<&str>,
+) -> DioxusDocument {
+    built_with_pane(frame, row_menu, draft, marked, rename, picked, 900.0)
+}
+
+/// Build the screen over `frame` in a pane `pane` logical pixels wide.
+fn built_with_pane(
+    frame: GuiSnapcastFrame,
+    row_menu: Option<RowMenu>,
+    draft: Option<String>,
+    marked: Vec<String>,
+    rename: Option<RenameDraft>,
+    picked: Option<&str>,
+    pane: f32,
+) -> DioxusDocument {
+    let built: BuiltStates = Rc::new(RefCell::new(None));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            screen,
+            (
+                frame,
+                Rc::clone(&built),
+                row_menu,
+                draft,
+                marked,
+                rename,
+                pane,
+            ),
+        ),
+        DocumentConfig {
+            viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Dark)),
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    let states = built
+        .borrow()
+        .clone()
+        .expect("the root built the list state");
+    let picked_key = picked.map(GuiRowKey::new);
+    states.measure(
+        &snapcast_list_id(),
+        &[] as &[ListRow<GuiRowKey, ()>],
+        &RowLayout::default(),
+        picked_key.as_ref(),
+        900.0,
+    );
+    if let Some(key) = picked_key {
+        states.select(&snapcast_list_id(), Some(key));
+    }
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The values of `attribute` on every node that carries it, in paint order.
+fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let selector = format!("[{attribute}]");
+    let Ok(nodes) = dom.query_selector_all(&selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| {
+            dom.get_node(id)
+                .and_then(|node| node.attr(attribute.into()))
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Whether the selector names a node in the painted screen.
+fn presents(doc: &DioxusDocument, selector: &str) -> bool {
+    matches!(doc.inner().query_selector(selector), Ok(Some(_)))
+}
+
+/// The value of `attribute` on the one node that carries `marker`.
+fn marked_attribute(doc: &DioxusDocument, marker: &str, attribute: &str) -> Option<String> {
+    let dom = doc.inner();
+    let selector = format!("[{marker}]");
+    let node = dom.query_selector(&selector).ok().flatten()?;
+    dom.get_node(node)
+        .and_then(|node| node.attr(attribute.into()))
+        .map(str::to_owned)
+}
+
+/// The point the row `row_selector` names covers at its name cell's centre.
+fn name_cell_point(doc: &DioxusDocument, row_selector: &str) -> (f32, f32) {
+    let selector = format!("{row_selector} [data-snapcast-name]");
+    let node = doc
+        .inner()
+        .query_selector(&selector)
+        .expect("the selector is valid")
+        .expect("the row paints its name cell");
+    let rect = doc
+        .inner()
+        .get_client_bounding_rect(node)
+        .expect("the row is laid out");
+    (
+        f32_from_f64(rect.x + rect.width / 2.0),
+        f32_from_f64(rect.y + rect.height / 2.0),
+    )
+}
+
+/// The pointer event the shell builds at `coords` for `button`.
+fn pointer_event(
+    coords: PointerCoords,
+    button: MouseEventButton,
+    buttons: MouseEventButtons,
+) -> BlitzPointerEvent {
+    BlitzPointerEvent {
+        id: BlitzPointerId::mouse(),
+        is_primary: true,
+        coords,
+        button,
+        buttons,
+        mods: Modifiers::default(),
+        details: PointerDetails::default(),
+        element: Point::default(),
+        active_pointers: Arc::default(),
+    }
+}
+
+/// A right press and release at `x`/`y`: what the shell delivers before Blitz
+/// raises the row's context menu.
+fn context_press(doc: &mut DioxusDocument, x: f32, y: f32) {
+    let coords = PointerCoords {
+        page_x: x,
+        page_y: y,
+        screen_x: x,
+        screen_y: y,
+        client_x: x,
+        client_y: y,
+    };
+    doc.handle_ui_event(UiEvent::PointerMove(pointer_event(
+        coords,
+        MouseEventButton::Main,
+        MouseEventButtons::None,
+    )));
+    doc.handle_ui_event(UiEvent::PointerDown(pointer_event(
+        coords,
+        MouseEventButton::Secondary,
+        MouseEventButtons::Secondary,
+    )));
+    doc.handle_ui_event(UiEvent::PointerUp(pointer_event(
+        coords,
+        MouseEventButton::Secondary,
+        MouseEventButtons::None,
+    )));
+}
+
+/// The text of every node that carries `marker`, in paint order.
+fn marked_texts(doc: &DioxusDocument, marker: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let selector = format!("[{marker}]");
+    let Ok(nodes) = dom.query_selector_all(&selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id).map(blitz_dom::Node::text_content))
+        .collect()
+}
+
+/// One Snapclient row.
+fn client(
+    id: &str,
+    name: &str,
+    muted: bool,
+    volume: i64,
+    this_machine: bool,
+) -> GuiSnapcastClientFrame {
+    GuiSnapcastClientFrame {
+        key: GuiRowKey::new(format!("client:{id}")),
+        id: id.to_owned(),
+        group_id: "group".to_owned(),
+        name: name.to_owned(),
+        volume_percent: Some(volume),
+        muted,
+        latency_ms: Some(0),
+        this_machine,
+    }
+}
+
+/// One group row over its Snapclients.
+fn group(
+    id: &str,
+    name: &str,
+    stream: &str,
+    muted: bool,
+    volume: i64,
+    clients: Vec<GuiSnapcastClientFrame>,
+) -> GuiSnapcastGroupFrame {
+    GuiSnapcastGroupFrame {
+        key: GuiRowKey::new(format!("group:{id}")),
+        id: id.to_owned(),
+        name: name.to_owned(),
+        stream_id: Some(stream.to_owned()),
+        muted,
+        volume: Some(volume),
+        clients,
+    }
+}
+
+/// One stream row with no metadata and no play controls.
+fn stream(id: &str, status: &str) -> GuiSnapcastStreamFrame {
+    GuiSnapcastStreamFrame {
+        key: GuiRowKey::new(format!("stream:{id}")),
+        id: id.to_owned(),
+        status: Some(status.to_owned()),
+        title: None,
+        artist: None,
+        album: None,
+        art_url: None,
+        controls: Vec::new(),
+    }
+}
+
+/// One stream row that reports metadata, art, and the play controls its
+/// properties allow.
+fn rich_stream() -> GuiSnapcastStreamFrame {
+    GuiSnapcastStreamFrame {
+        key: GuiRowKey::new("stream:default"),
+        id: "default".to_owned(),
+        status: Some("playing".to_owned()),
+        title: Some("Track title".to_owned()),
+        artist: Some("Artist".to_owned()),
+        album: Some("Album".to_owned()),
+        art_url: Some("http://music.local/art/1.jpg".to_owned()),
+        controls: vec![
+            StreamControlCommand::Previous,
+            StreamControlCommand::Pause,
+            StreamControlCommand::Next,
+        ],
+    }
+}
+
+/// The fixture: two groups, the first holding two Snapclients and the second
+/// one, with the second client this machine's and the last one muted.
+fn frame() -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        state: ServiceState::Ready,
+        state_label: "Ready",
+        host: Some("music.local:1780".to_owned()),
+        groups: vec![
+            group(
+                "downstairs",
+                "Downstairs",
+                "default",
+                false,
+                58,
+                vec![
+                    client("kitchen", "Kitchen", false, 46, false),
+                    client("living", "Living room", false, 70, true),
+                ],
+            ),
+            group(
+                "office",
+                "Office",
+                "radio",
+                true,
+                32,
+                vec![client("desk", "Desk", true, 0, false)],
+            ),
+        ],
+        streams: vec![stream("default", "playing"), stream("radio", "idle")],
+        play_here: true,
+        this_machine: Some(GuiSnapcastThisMachineFrame {
+            id: "living".to_owned(),
+            connected: true,
+        }),
+    }
+}
+
+/// The fixture with one rich stream row: the fixture's group rows over a stream
+/// that reports metadata, art, and play controls.
+fn streams_frame() -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        streams: vec![rich_stream()],
+        ..frame()
+    }
+}
+
+/// The fixture with the Service in `state`, keeping the host it tries.
+fn not_ready_frame(state: ServiceState, label: &'static str) -> GuiSnapcastFrame {
+    GuiSnapcastFrame {
+        state,
+        state_label: label,
+        groups: Vec::new(),
+        streams: Vec::new(),
+        ..frame()
+    }
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen lists each group with its
+/// Snapclients*): the rows paint in the frame's order, each multi-client
+/// group's head over its Snapclients, and a lone Snapclient's row with no group
+/// head of its own (user requirement 2026-12-02).
+#[test]
+fn the_rows_paint_group_then_clients_in_frame_order() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-id"),
+        vec!["downstairs", "kitchen", "living", "desk"]
+    );
+}
+
+/// Contract (task 7.5): every row paints a volume control and a mute control.
+#[test]
+fn every_row_paints_its_volume_and_mute_controls() {
+    let doc = built(frame());
+    let volumes = attribute_values(&doc, "data-snapcast-volume");
+    assert_eq!(volumes, vec!["58", "46", "70", "0"]);
+    assert_eq!(attribute_values(&doc, "data-snapcast-mute").len(), 4);
+}
+
+/// Contract (task 7.5): a muted row paints its mute state, and an unmuted one
+/// paints the opposite.
+#[test]
+fn a_row_paints_its_mute_state() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-muted"),
+        vec!["false", "false", "false", "true"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen marks this machine's
+/// Snapclient*; user requirement 2026-12-02): the row the frame marks paints
+/// this machine's badge once, directly after its name and before the group's
+/// stream choice.
+#[test]
+fn this_machines_row_paints_the_mark() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-this-machine").len(),
+        1
+    );
+    assert!(presents(
+        &doc,
+        "[data-snapcast-id] [data-snapcast-name] + [data-snapcast-this-machine]"
+    ));
+}
+
+/// Contract (task 7.5): a group row paints its stream choice, and a Snapclient
+/// row paints none.
+#[test]
+fn a_group_row_paints_its_stream_choice() {
+    let doc = built(frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream"),
+        vec!["default", "radio"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen lists each stream with its
+/// metadata* and *A controllable stream shows its play controls*): a stream
+/// row paints its name, its status, its title, artist, album, and art, with
+/// only the play controls its properties allow, in their order.
+#[test]
+fn a_controllable_stream_paints_its_metadata_and_controls() {
+    let doc = built(streams_frame());
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-id"),
+        vec!["default"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-status"),
+        vec!["playing"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-title"),
+        vec!["Track title"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-artist"),
+        vec!["Artist"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-album"),
+        vec!["Album"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-art"),
+        vec!["image"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-control"),
+        vec!["previous", "pause", "next"]
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *A controllable stream shows its play
+/// controls* *A stream allows no control* and *A stream has no metadata*): a
+/// stream with no properties and no metadata paints its name and status only.
+#[test]
+fn a_stream_with_no_properties_paints_name_and_status_only() {
+    let doc = built(GuiSnapcastFrame {
+        streams: vec![stream("radio", "idle")],
+        ..frame()
+    });
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-id"),
+        vec!["radio"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-status"),
+        vec!["idle"]
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-control"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-title"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-stream-art"),
+        vec!["none"]
+    );
+}
+
+/// Contract (task 7.6): while Snapcast is Not configured the screen paints the
+/// state and the action that opens Settings at Services, and no rows.
+#[test]
+fn the_not_configured_screen_paints_its_setup_action() {
+    let doc = built(not_ready_frame(
+        ServiceState::NotConfigured,
+        "Not configured",
+    ));
+    assert!(presents(&doc, "[data-snapcast-state=\"not-configured\"]"));
+    assert!(presents(&doc, "[data-snapcast-open-setup]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-id"),
+        Vec::<String>::new()
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen shows the Service state when
+/// it is not Ready*): the Unavailable screen paints the state and the host it
+/// tries, and offers no setup action.
+#[test]
+fn the_unavailable_screen_paints_the_host() {
+    let doc = built(not_ready_frame(ServiceState::Unavailable, "Unavailable"));
+    assert!(presents(&doc, "[data-snapcast-state=\"unavailable\"]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        vec!["music.local:1780"]
+    );
+    assert!(!presents(&doc, "[data-snapcast-open-setup]"));
+}
+
+/// Contract (spec `gui-snapcast-screen` *The screen marks this machine's
+/// Snapclient*): while play-here is on and the server lists this machine's
+/// Snapclient as not connected, the screen says so with its identity.
+#[test]
+fn an_unconnected_this_machine_paints_its_notice() {
+    let doc = built(GuiSnapcastFrame {
+        this_machine: Some(GuiSnapcastThisMachineFrame {
+            id: "mbv-desk".to_owned(),
+            connected: false,
+        }),
+        ..frame()
+    });
+    assert!(presents(&doc, "[data-snapcast-this-machine-not-connected]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-this-machine-id"),
+        vec!["mbv-desk"]
+    );
+}
+
+/// Contract (task 7.7): a marked Snapclient row paints its mark, and a row the
+/// window did not mark paints none.
+#[test]
+fn a_marked_row_paints_its_mark() {
+    let doc = built_marked(
+        frame(),
+        vec!["kitchen".to_owned(), "living".to_owned()],
+        None,
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-marked").len(),
+        2,
+        "the marked rows did not paint their mark"
+    );
+}
+
+/// Contract (spec `gui-snapcast-screen` *Groups and Snapclients are renamed in
+/// place*): the renamed row's name cell paints the rename draft's text instead
+/// of its name.
+#[test]
+fn a_renamed_row_paints_the_draft_in_place() {
+    let draft = RenameDraft {
+        key: GuiRowKey::new("client:kitchen"),
+        draft: "Kitchen Shelf".to_owned(),
+    };
+    let doc = built_marked(frame(), Vec::new(), Some(draft));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-rename"),
+        vec!["Kitchen Shelf"]
+    );
+    assert!(
+        !attribute_values(&doc, "data-snapcast-name").contains(&"Kitchen".to_owned()),
+        "the renamed row painted its old name too"
+    );
+}
+
+/// Contract (user requirement 2026-12-02: the screen handles narrow widths): a
+/// narrow pane drops the header's address, the toggle's label, and each row's
+/// latency, and keeps the toggle itself.
+#[test]
+fn a_narrow_pane_drops_the_secondary_cells() {
+    let doc = built_in_pane(frame(), 500.0);
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        Vec::<String>::new()
+    );
+    assert!(!presents(&doc, "[data-snapcast-play-here-label]"));
+    assert!(presents(&doc, "[data-snapcast-play-here]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-latency"),
+        Vec::<String>::new()
+    );
+}

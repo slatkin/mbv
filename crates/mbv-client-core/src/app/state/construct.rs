@@ -85,6 +85,22 @@ impl App {
         // installed waker reaches every relay, including the one below.
         let client_waker = crate::app::ClientWaker::new();
         let mut app = App {
+            snapclient_setup_signal: Box::new(|revision| {
+                mbv_remote_player::signal_local_snapclient_setup(revision)
+                    .map_err(|error| error.to_string())
+            }),
+            snapcast_setup_validation: Box::new(
+                crate::app::dispatch::session::service_startup::start_snapcast_validation,
+            ),
+            emby_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_emby_setup_test,
+            ),
+            audiobookshelf_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_audiobookshelf_setup_test,
+            ),
+            snapcast_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_snapcast_setup_test,
+            ),
             #[cfg(any(test, feature = "test"))]
             _test_state_dir_guard: test_state_dir_guard,
             #[cfg(any(test, feature = "test"))]
@@ -92,6 +108,7 @@ impl App {
             config: init.config,
             emby_runtime: init.emby_runtime,
             audiobookshelf_runtime: init.audiobookshelf_runtime,
+            snapcast_runtime: init.snapcast_runtime,
             setup,
             channels: init.channels,
             audiobookshelf_libraries: Vec::new(),
@@ -218,6 +235,8 @@ impl App {
             dim_backdrop_active: false,
             settings_destination: mbv_ui_model::settings::SettingsDestination::Main,
             settings_save_at: None,
+            pending_snapcast_preference: None,
+            pending_snapcast_preference_at: None,
             feeds_manage: None,
             mouse_capture_pending: None,
             confirm_logout: false,
@@ -293,6 +312,13 @@ impl App {
             feed_tab: mbv_ui_model::feed_tab::FeedTabState::default(),
             feed_entry_state: mbv_feed::FeedEntryStore::load(),
         };
+        // Construction never starts the Snapcast worker or holds server
+        // state (change `add-snapcast-service`, design D3): the setup and
+        // startup wiring of the later tasks do that after `build`.
+        debug_assert!(
+            app.snapcast_runtime.sender.is_none() && app.snapcast_runtime.snap_state.is_none(),
+            "snapcast construction invariant"
+        );
         app.sync_feed_subscriptions();
         app
     }

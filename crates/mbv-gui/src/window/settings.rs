@@ -10,6 +10,7 @@ pub mod focus;
 pub mod keys;
 pub mod pick_menu;
 pub mod pin;
+pub mod service_setup;
 pub mod state;
 
 #[cfg(test)]

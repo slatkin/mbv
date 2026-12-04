@@ -42,6 +42,10 @@ pub enum SettingsWellBlock {
     Text(SettingsWellText),
     /// A FIELD BASE field.
     Field(SettingsWellField),
+    /// A grid of blocks: the two columns a field or a value pair paints in.
+    Grid(Vec<SettingsWellBlock>),
+    /// A read-only value: a label over the box that names a saved fact.
+    Value(SettingsWellValue),
     /// A captioned pick control and its menu.
     Choice(SettingsWellChoice),
     /// A line of text at one ink.
@@ -88,9 +92,61 @@ pub struct SettingsWellField {
     pub input_attrs: Vec<Attribute>,
     /// A keystroke: the new draft text.
     pub on_input: Callback<String>,
+    /// Whether the input holds the keyboard while the fact does
+    /// (focus-while-open): a setup well is always visible, so its first field
+    /// names the ask that puts the keyboard in it, and `None` leaves the DOM
+    /// focus alone.
+    pub open: Option<bool>,
+    /// The input took the keyboard: a setup field asks for the keyboard with
+    /// it, so the hold and the asked fact arm together however the focus
+    /// arrived (PR 1091 review, 2026-12-03).
+    pub on_focus: Option<Callback<()>>,
     /// The input's mount event, which the form's first field uses to take the
     /// keyboard.
     pub on_mounted: Option<Callback<Event<MountedData>>>,
+    /// Whether the Settings content cursor rests on this field, as the rows
+    /// paint their own cursor fact (the Services wells' fields are entries).
+    pub cursor: bool,
+}
+
+/// A well's read-only value: the caption above the box, and the fact it names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsWellValue {
+    /// The caption above the box.
+    pub label: String,
+    /// The saved value the box names.
+    pub value: String,
+    /// Whether the value paints in the mono face.
+    pub mono: bool,
+    /// The consumer's markers.
+    pub attrs: Vec<Attribute>,
+}
+
+impl SettingsWellValue {
+    /// The value under `label`.
+    #[must_use]
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            mono: false,
+            attrs: Vec::new(),
+        }
+    }
+
+    /// The value in the mono face.
+    #[must_use]
+    pub fn mono(mut self, mono: bool) -> Self {
+        self.mono = mono;
+        self
+    }
+
+    /// The value with its own markers.
+    #[must_use]
+    pub fn attrs(mut self, attrs: Vec<Attribute>) -> Self {
+        self.attrs = attrs;
+        self
+    }
 }
 
 /// A well's captioned pick: the form's named choice and its values menu.
@@ -160,11 +216,39 @@ impl SettingsWellBlock {
                     placeholder: field.placeholder,
                     secret: field.secret,
                     value: field.value,
+                    open: field.open,
+                    cursor: field.cursor,
                     input_attrs: field.input_attrs,
                     on_input: field.on_input,
+                    on_focus: field.on_focus,
                     on_mounted: field.on_mounted,
                 }
             },
+            Self::Grid(blocks) => {
+                let grid = style::well_grid_style();
+                rsx! {
+                    div {
+                        style: "{grid}",
+                        for block in blocks {
+                            {block.paint()}
+                        }
+                    }
+                }
+            }
+            Self::Value(value) => {
+                let host = style::well_value_style();
+                let box_style = style::well_value_box_style(value.mono);
+                let label = value.label;
+                let text = value.value;
+                rsx! {
+                    label {
+                        style: "{host}",
+                        ..value.attrs,
+                        "{label}"
+                        span { style: "{box_style}", "{text}" }
+                    }
+                }
+            }
             Self::Choice(choice) => {
                 let caption_style = style::well_caption_style();
                 let control = choice.pick.paint_control(PickLook::Field);

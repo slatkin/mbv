@@ -25,6 +25,7 @@ use crate::window::components::settings_row::row::SettingsRow;
 use crate::window::components::settings_row::style::{self, ActionJustify};
 use crate::window::components::settings_row::well::{SettingsWell, SettingsWellData};
 use crate::window::components::settings_row::{SettingsEntryData, SettingsInk, SettingsRowData};
+use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 
 /// The card's trailing content: a count line or a state badge.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +34,10 @@ pub enum SettingsCardTrail {
     Count(SettingsCardCount),
     /// A Service's state badge.
     State(SettingsCardState),
+    /// An action button at the heading's end.
+    Action(SettingsActionData),
+    /// Several trailing parts, in paint order: a count and a button.
+    Group(Vec<SettingsCardTrail>),
 }
 
 /// A card's count line.
@@ -69,19 +74,29 @@ pub struct SettingsCardState {
     pub label: String,
     /// The badge's tone.
     pub tone: PillTone,
+    /// Whether the badge paints its leading dot.
+    pub dot: bool,
     /// The consumer's markers.
     pub attrs: Vec<Attribute>,
 }
 
 impl SettingsCardState {
-    /// The badge at `label` and `tone`.
+    /// The badge at `label` and `tone`, with its dot.
     #[must_use]
     pub fn new(label: impl Into<String>, tone: PillTone) -> Self {
         Self {
             label: label.into(),
             tone,
+            dot: true,
             attrs: Vec::new(),
         }
+    }
+
+    /// The badge without its leading dot.
+    #[must_use]
+    pub fn dot(mut self, dot: bool) -> Self {
+        self.dot = dot;
+        self
     }
 
     /// The badge with its own markers.
@@ -106,10 +121,23 @@ impl SettingsCardTrail {
                     label: state.label,
                     kind: PillKind::Badge,
                     tone: state.tone,
-                    dot: true,
+                    dot: state.dot,
                     attrs: state.attrs,
                 }
             },
+            Self::Action(action) => action.paint(),
+            Self::Group(trail) => {
+                let style = style::card_trail_style();
+                rsx! {
+                    span {
+                        class: "flex flex-none items-center",
+                        style: "{style}",
+                        for part in trail {
+                            {part.paint()}
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -126,6 +154,8 @@ pub enum SettingsCardBlock {
     Entries(Vec<SettingsEntryAction>),
     /// A run of action buttons in one wrapping row.
     Actions(Vec<SettingsActionData>),
+    /// A card's footer: its actions at the trailing edge, under a rule.
+    Footer(Vec<SettingsActionData>),
     /// A line of text at one ink.
     Notice(SettingsNotice),
     /// A recessed well: a form.
@@ -253,6 +283,9 @@ pub struct SettingsNotice {
     pub ink: SettingsInk,
     /// Whether the line paints the foot space a refusal line takes.
     pub foot: bool,
+    /// Whether the line paints the Services alert row: the `ERROR` tag over the
+    /// raised fill and the destructive edge.
+    pub alert: bool,
     /// The consumer's markers.
     pub attrs: Vec<Attribute>,
 }
@@ -265,8 +298,16 @@ impl SettingsNotice {
             text: text.into(),
             ink,
             foot: false,
+            alert: false,
             attrs: Vec::new(),
         }
+    }
+
+    /// The line as the Services alert row.
+    #[must_use]
+    pub fn alert(mut self) -> Self {
+        self.alert = true;
+        self
     }
 
     /// The line with its foot space.
@@ -286,6 +327,20 @@ impl SettingsNotice {
 
 impl SettingsNotice {
     pub(in crate::window::components::settings_row) fn paint(self) -> Element {
+        if self.alert {
+            let style = style::alert_style();
+            let tag = style::alert_tag_style();
+            let text = self.text;
+            return rsx! {
+                div {
+                    style: "{style}",
+                    "data-settings-alert": "",
+                    ..self.attrs,
+                    span { class: "font-mono", style: "{tag}", "ERROR" }
+                    span { "{text}" }
+                }
+            };
+        }
         let style = style::notice_style(self.ink, self.foot);
         let text = self.text;
         rsx! { div { style: "{style}", ..self.attrs, "{text}" }}
@@ -372,11 +427,15 @@ pub struct SettingsCardData {
     pub label: Option<String>,
     /// The heading's trailing content: a count or a state badge.
     pub trail: Option<SettingsCardTrail>,
+    /// The Service mark the heading leads with, where the card names a Service.
+    pub mark: Option<ServiceMark>,
     /// Whether the card's body is a row list: the canvas's row-list padding and
     /// no gap.
     pub rows: bool,
     /// The card's body, in paint order.
     pub body: Vec<SettingsCardBlock>,
+    /// The consumer's markers.
+    pub attrs: Vec<Attribute>,
 }
 
 /// The props of the card.
@@ -402,12 +461,21 @@ pub fn SettingsCard(props: SettingsCardProps) -> Element {
             "data-settings-card": "",
             "data-settings-card-rows": data.rows.then_some(""),
             "data-settings-card-headed": headed.then_some(""),
+            ..data.attrs,
             if headed {
                 div {
                     class: "flex items-center justify-between",
                     style: "{head_style}",
+                    "data-settings-card-head": "",
+                    if let Some(mark) = data.mark {
+                        ServiceMarkIcon { mark, size: 22 }
+                    }
                     if let Some(title) = data.title {
-                        h2 { style: "{heading_style}", "{title}" }
+                        h2 {
+                            style: "{heading_style}",
+                            "data-settings-card-heading": "",
+                            "{title}"
+                        }
                     }
                     if let Some(trail) = data.trail {
                         {trail.paint()}
@@ -450,6 +518,19 @@ impl SettingsCardBlock {
                 }
             }
             Self::Notice(notice) => notice.paint(),
+            Self::Footer(actions) => {
+                let style = style::footer_style();
+                rsx! {
+                    div {
+                        class: "flex items-center justify-end",
+                        style: "{style}",
+                        "data-settings-card-footer": "",
+                        for action in actions {
+                            {action.paint()}
+                        }
+                    }
+                }
+            }
             Self::Well(well) => rsx! { SettingsWell { data: well } },
             Self::Choices(choices) => choices.paint(),
         }

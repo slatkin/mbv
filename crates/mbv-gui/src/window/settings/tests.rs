@@ -16,7 +16,9 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::PanelConfig;
 
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
+use crate::bridge::frame::settings::{
+    GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
+};
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
@@ -30,6 +32,7 @@ mod feeds;
 mod keys;
 mod pin;
 mod rows;
+mod services;
 
 /// The facts one scenario recorded, in its run order.
 type Facts = Arc<Mutex<Vec<String>>>;
@@ -190,7 +193,8 @@ fn press_key(
 }
 
 /// A settings frame over `section` with the sidebar's full section list and
-/// the carried content.
+/// the carried content. Every listed section is enabled: only a test of the
+/// disabled row builds its slot apart.
 fn frame(
     section: GuiSettingsSection,
     sections: &[GuiSettingsSection],
@@ -198,7 +202,14 @@ fn frame(
 ) -> GuiSettingsFrame {
     GuiSettingsFrame {
         section,
-        sections: sections.to_vec(),
+        sections: sections
+            .iter()
+            .copied()
+            .map(|section| GuiSettingsSectionSlot {
+                section,
+                enabled: true,
+            })
+            .collect(),
         content,
     }
 }

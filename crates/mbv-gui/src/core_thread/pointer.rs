@@ -77,10 +77,6 @@ impl CoreThread {
             RegionTarget::DaemonLost(DaemonLostTargetId::Button(index)) => {
                 return self.daemon_lost_button_press(press, index);
             }
-            // The pre-attach buttons belong to the attach campaign, which
-            // resolves them itself (design D9); an attached slice answers
-            // nothing for them.
-            RegionTarget::Attach(_) => {}
         }
         false
     }

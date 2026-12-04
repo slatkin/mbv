@@ -42,6 +42,12 @@ impl App {
             client.lock().unwrap().register_capabilities();
         }
 
+        // A saved Snapcast setup starts its worker here, as the other
+        // Services start theirs: the runtime began Connecting at
+        // construction, and the worker's own `Ready` or `Lost` moves it
+        // from there (add-snapcast-service design D3).
+        self.start_configured_snapcast_worker();
+
         // Create the idle-feed channel pair and start its first fetch when an
         // RSS URL is configured (row 6.1): the feed is Client-neutral data the
         // drains read, so the shared step initializes it for both Clients.

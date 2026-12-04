@@ -12,6 +12,7 @@ use crate::bridge::frame::playback::{GuiTargetKey, chooser_target_key};
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
+use crate::gui_core::GuiSettingsCommand as Core;
 
 /// One request from the Settings screen's window content (design D5). The
 /// variants and their field names are the wire vocabulary the window sends;
@@ -54,10 +55,44 @@ pub enum GuiSettingsCommand {
     },
     /// Fill the Audiobookshelf setup form and submit it.
     AudiobookshelfSetup { server_url: String, api_key: String },
+    /// Test the typed Emby setup against the Service without saving it: the
+    /// committed record, the worker, and the Owner signal are untouched.
+    EmbySetupTest {
+        server_url: String,
+        username: String,
+        password: String,
+    },
+    /// Test the typed Audiobookshelf setup against the Service without
+    /// saving it.
+    AudiobookshelfSetupTest { server_url: String, api_key: String },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
     /// Cancel the named setup form.
     CancelSetup { service: GuiSetupService },
+    /// Fill the Snapcast setup form with the host and port, opening it while it
+    /// is closed.
+    SnapcastSetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SnapcastSetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
+    SnapcastSetupPort { port: String },
+    /// Submit the Snapcast setup form.
+    SnapcastSubmit,
+    /// Test the typed Snapcast setup against its Snapserver without saving
+    /// it.
+    SnapcastTest { host: String, port: String },
+    /// Cancel the Snapcast setup form.
+    SnapcastCancelSetup,
+    /// Raise the Snapcast remove confirmation.
+    SnapcastRemove,
+    /// Set the Snapclient host override; an empty host clears it.
+    SnapcastSnapclientHost { host: String },
+    /// Set the Snapclient port override; `None` clears it.
+    SnapcastSnapclientPort { port: Option<u16> },
     /// Start a feed add.
     FeedAdd {
         name: String,
@@ -133,39 +168,31 @@ impl From<GuiChoicesKind> for MultiSelectKind {
 #[must_use]
 pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettingsCommand> {
     Some(match command {
-        GuiSettingsCommand::Open => crate::gui_core::GuiSettingsCommand::Open,
-        GuiSettingsCommand::Close => crate::gui_core::GuiSettingsCommand::Close,
-        GuiSettingsCommand::SelectSection { section } => {
-            crate::gui_core::GuiSettingsCommand::SelectSection {
-                section: section.into(),
-            }
-        }
-        GuiSettingsCommand::Activate { setting } => crate::gui_core::GuiSettingsCommand::Activate {
+        GuiSettingsCommand::Open => Core::Open,
+        GuiSettingsCommand::Close => Core::Close,
+        GuiSettingsCommand::SelectSection { section } => Core::SelectSection {
+            section: section.into(),
+        },
+        GuiSettingsCommand::Activate { setting } => Core::Activate {
             setting: SettingKey::from_name(&setting)?,
         },
-        GuiSettingsCommand::SetValue { setting, value } => {
-            crate::gui_core::GuiSettingsCommand::SetValue {
-                setting: SettingKey::from_name(&setting)?,
-                value,
-            }
-        }
-        GuiSettingsCommand::ApplyChoices { kind, selected } => {
-            crate::gui_core::GuiSettingsCommand::ApplyChoices {
-                kind: kind.into(),
-                selected,
-            }
-        }
+        GuiSettingsCommand::SetValue { setting, value } => Core::SetValue {
+            setting: SettingKey::from_name(&setting)?,
+            value,
+        },
+        GuiSettingsCommand::ApplyChoices { kind, selected } => Core::ApplyChoices {
+            kind: kind.into(),
+            selected,
+        },
         GuiSettingsCommand::AssignRoute { library, endpoint } => {
-            crate::gui_core::GuiSettingsCommand::AssignRoute { library, endpoint }
+            Core::AssignRoute { library, endpoint }
         }
-        GuiSettingsCommand::RouteDevices { library } => {
-            crate::gui_core::GuiSettingsCommand::RouteDevices { library }
-        }
+        GuiSettingsCommand::RouteDevices { library } => Core::RouteDevices { library },
         GuiSettingsCommand::EmbySetup {
             server_url,
             username,
             password,
-        } => crate::gui_core::GuiSettingsCommand::EmbySetup {
+        } => Core::EmbySetup {
             server_url,
             username,
             password: crate::gui_core::SetupSecret::new(password),
@@ -173,59 +200,68 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::AudiobookshelfSetup {
             server_url,
             api_key,
-        } => crate::gui_core::GuiSettingsCommand::AudiobookshelfSetup {
+        } => Core::AudiobookshelfSetup {
             server_url,
             api_key: crate::gui_core::SetupSecret::new(api_key),
         },
-        GuiSettingsCommand::ServiceAction { action } => {
-            crate::gui_core::GuiSettingsCommand::ServiceAction {
-                action: action.into(),
-            }
+        GuiSettingsCommand::EmbySetupTest {
+            server_url,
+            username,
+            password,
+        } => Core::EmbySetupTest {
+            server_url,
+            username,
+            password: crate::gui_core::SetupSecret::new(password),
+        },
+        GuiSettingsCommand::AudiobookshelfSetupTest {
+            server_url,
+            api_key,
+        } => Core::AudiobookshelfSetupTest {
+            server_url,
+            api_key: crate::gui_core::SetupSecret::new(api_key),
+        },
+        GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
+            action: action.into(),
+        },
+        GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
+            service: service.into(),
+        },
+        GuiSettingsCommand::SnapcastSetupForm { host, port } => {
+            Core::SnapcastSetupForm { host, port }
         }
-        GuiSettingsCommand::CancelSetup { service } => {
-            crate::gui_core::GuiSettingsCommand::CancelSetup {
-                service: service.into(),
-            }
+        GuiSettingsCommand::SnapcastSetupHost { host } => Core::SnapcastSetupHost { host },
+        GuiSettingsCommand::SnapcastSetupPort { port } => Core::SnapcastSetupPort { port },
+        GuiSettingsCommand::SnapcastSubmit => Core::SnapcastSubmit,
+        GuiSettingsCommand::SnapcastTest { host, port } => Core::SnapcastTest { host, port },
+        GuiSettingsCommand::SnapcastCancelSetup => Core::SnapcastCancelSetup,
+        GuiSettingsCommand::SnapcastRemove => Core::SnapcastRemove,
+        GuiSettingsCommand::SnapcastSnapclientHost { host } => {
+            Core::SnapcastSnapclientHost { host }
         }
-        GuiSettingsCommand::FeedAdd { name, url, kind } => {
-            crate::gui_core::GuiSettingsCommand::FeedAdd { name, url, kind }
+        GuiSettingsCommand::SnapcastSnapclientPort { port } => {
+            Core::SnapcastSnapclientPort { port }
         }
-        GuiSettingsCommand::FeedEdit { url, name, kind } => {
-            crate::gui_core::GuiSettingsCommand::FeedEdit { url, name, kind }
-        }
-        GuiSettingsCommand::FeedRemove { url } => {
-            crate::gui_core::GuiSettingsCommand::FeedRemove { url }
-        }
-        GuiSettingsCommand::KeysCapture { target, key } => {
-            crate::gui_core::GuiSettingsCommand::KeysCapture {
-                target,
-                key: neutral_key(key),
-            }
-        }
-        GuiSettingsCommand::KeysReset { action } => {
-            crate::gui_core::GuiSettingsCommand::KeysReset { action }
-        }
-        GuiSettingsCommand::KeysClear { target } => {
-            crate::gui_core::GuiSettingsCommand::KeysClear { target }
-        }
-        GuiSettingsCommand::SelectTarget { target } => {
-            crate::gui_core::GuiSettingsCommand::SelectTarget {
-                target: chooser_target_key(&target),
-            }
-        }
-        GuiSettingsCommand::RefreshSessions => crate::gui_core::GuiSettingsCommand::RefreshSessions,
-        GuiSettingsCommand::ResetUiState => crate::gui_core::GuiSettingsCommand::ResetUiState,
-        GuiSettingsCommand::PanelStep { setting, delta } => {
-            crate::gui_core::GuiSettingsCommand::PanelStep {
-                setting: SettingKey::from_name(&setting)?,
-                delta,
-            }
-        }
-        GuiSettingsCommand::PanelSet { setting, config } => {
-            crate::gui_core::GuiSettingsCommand::PanelSet {
-                setting: SettingKey::from_name(&setting)?,
-                config,
-            }
-        }
+        GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
+        GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },
+        GuiSettingsCommand::FeedRemove { url } => Core::FeedRemove { url },
+        GuiSettingsCommand::KeysCapture { target, key } => Core::KeysCapture {
+            target,
+            key: neutral_key(key),
+        },
+        GuiSettingsCommand::KeysReset { action } => Core::KeysReset { action },
+        GuiSettingsCommand::KeysClear { target } => Core::KeysClear { target },
+        GuiSettingsCommand::SelectTarget { target } => Core::SelectTarget {
+            target: chooser_target_key(&target),
+        },
+        GuiSettingsCommand::RefreshSessions => Core::RefreshSessions,
+        GuiSettingsCommand::ResetUiState => Core::ResetUiState,
+        GuiSettingsCommand::PanelStep { setting, delta } => Core::PanelStep {
+            setting: SettingKey::from_name(&setting)?,
+            delta,
+        },
+        GuiSettingsCommand::PanelSet { setting, config } => Core::PanelSet {
+            setting: SettingKey::from_name(&setting)?,
+            config,
+        },
     })
 }

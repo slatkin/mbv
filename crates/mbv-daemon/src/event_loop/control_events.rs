@@ -84,6 +84,10 @@ impl DaemonLoop {
             return EventOutcome::CONTINUE;
         }
         let persist_after_command = cmd.mutates_owner_queue();
+        // A committed Snapcast setup changes the Tray's Connect and
+        // Disconnect Snapclient item (add-snapcast-service D11): the handler
+        // reconciled the supervisor from disk, so republish what it read.
+        let refresh_snapclient_tray = matches!(&cmd, CtrlCmd::ApplySnapclientSetup { .. });
         handle_ctrl_for_role(
             cmd,
             CtrlContext {
@@ -96,12 +100,16 @@ impl DaemonLoop {
                 shared_queue: &self.shared_queue,
                 ctrl_clients: &self.ctrl_clients,
                 audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                snapclient: self.snapclient.as_deref(),
                 merged_tx: &self.merged_tx,
                 owner_settings: Arc::clone(&self.owner_settings),
                 role: self.role,
                 op: std::cell::Cell::new(None),
             },
         );
+        if refresh_snapclient_tray {
+            crate::snapclient::publish_saved_state(&self.snapclient_tray);
+        }
         if persist_after_command {
             return EventOutcome::DIRTY;
         }
@@ -306,6 +314,13 @@ impl DaemonLoop {
     pub(super) fn handle_shutdown(&mut self) -> EventOutcome {
         self.ctrl_clients.lock().unwrap().begin_shutdown();
         tracing::info!(name: "daemon.shutdown.started", target: "daemon", "graceful shutdown: stopping player");
+        // The Snapclient supervisor ends with its Owner (add-snapcast-service
+        // design D11): the clean stop SIGTERMs the child and joins the
+        // supervisor thread. `std::process::exit` follows this handler, so no
+        // destructor would run it.
+        if let Some(snapclient) = &mut self.snapclient {
+            snapclient.shutdown();
+        }
         // Announce the deliberate shutdown to every connected client
         // before closing their connections, so they exit cleanly
         // instead of treating this as an unannounced crash.

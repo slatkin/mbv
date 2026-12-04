@@ -76,6 +76,9 @@ struct DaemonStarted {
     pending_open: Arc<crate::PendingOpenToken>,
     /// Shared with the ctrl registry, which keeps it current (design D1).
     attached_clients: Arc<AttachedClientsCell>,
+    /// The Tray's Snapclient item's shared state (add-snapcast-service D11),
+    /// created before the Player-ready hook so the Tray and the loop share it.
+    snapclient_tray: Arc<mbv_ctrl::SnapclientTrayCell>,
     /// The runtime's Cast connector, when the runtime supplies one
     /// (cast-owner-output design D2). Lives on the event loop. Filled only
     /// from the Local entry's `LocalOutputHooks`.
@@ -211,10 +214,17 @@ fn start_daemon(
     // Created here, before the registry exists, so the handle and the
     // registry share one cell (design D1).
     let attached_clients = Arc::new(AttachedClientsCell::default());
+    // The Tray's Snapclient item reads the saved play-here setting; the loop
+    // republishes it whenever a setup is applied, and the Tray's own toggle
+    // updates it in place (add-snapcast-service D11/D12).
+    let snapclient_tray = Arc::new(mbv_ctrl::SnapclientTrayCell::new(
+        crate::snapclient::tray_state(config.snapcast_setup.as_ref()),
+    ));
     (hooks.on_player_ready)(DaemonPlayerHandle {
         status: player_status,
         transport_tx,
         attached_clients: Arc::clone(&attached_clients),
+        snapclient_tray: Arc::clone(&snapclient_tray),
     });
 
     // Tray ownership lives in the loop (design D4): one startup reconcile in
@@ -260,6 +270,7 @@ fn start_daemon(
         open_launch,
         pending_open,
         attached_clients,
+        snapclient_tray,
         cast_connector,
         emby_session_output,
     })
@@ -564,6 +575,7 @@ fn run_with_owner_outputs(
         open_launch,
         pending_open,
         attached_clients,
+        snapclient_tray,
         cast_connector,
         emby_session_output,
     } = started;
@@ -600,9 +612,8 @@ fn run_with_owner_outputs(
     );
 
     let mut direct_commands = Vec::new();
-    // --- From here on: network/Emby-session-visibility setup (protocol
-    // negotiation metadata, capability registration). Local control is
-    // already up and serving connections above. ---
+    // --- From here on: network/Emby-session-visibility setup. Local control
+    // is already up and serving connections above. ---
     let tcp_listener = bind_tcp_control(&config.daemon_server_tcp_listen, &mut direct_commands);
     register_capabilities(&client, emby_runtime.as_ref(), &direct_commands, audio_only);
     serve_tcp_control(
@@ -619,6 +630,7 @@ fn run_with_owner_outputs(
     spawn_status_broadcast(&client, &player, &ctrl_clients);
 
     let queue_persist_tx = spawn_queue_persistence_worker(merged_tx.clone());
+    let snapclient = crate::snapclient::start_for_role(role, config.snapcast_setup.as_ref());
     let mut daemon_loop = DaemonLoop {
         owner,
         player,
@@ -645,6 +657,8 @@ fn run_with_owner_outputs(
         cast_connector,
         emby_session_output,
         emby_session_worker: None,
+        snapclient,
+        snapclient_tray,
     };
     run_daemon_loop(&mut daemon_loop, &merged_rx)
 }

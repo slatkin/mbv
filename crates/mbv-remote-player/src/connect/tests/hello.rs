@@ -82,7 +82,6 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         SocketStream::Unix(client),
         || Ok("unused".to_string()),
         HandshakeRole::Client,
-        PeerBuild::MustMatch,
         &claims,
     )
     .unwrap();
@@ -105,6 +104,67 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         pinned_window,
         "the Hello's pinned-window capability must follow the connect's pinned-window claim"
     );
+}
+
+/// The Owner's build identity is reported, never compared (issue #949 item 3):
+/// a stand-along build-id difference never refuses, and `owner_build()` returns
+/// the values the Owner's Hello carried, as Settings shows them.
+#[test]
+fn local_handshake_accepts_an_owner_with_a_different_build_id() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        let mut hello = CtrlHello::current();
+        hello.build_id = "owner-build-other".to_string();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(hello)).unwrap()
+        )
+        .unwrap();
+        let mut client_hello = String::new();
+        reader.read_line(&mut client_hello).unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
+                queue: None,
+                start_slot: None,
+                status: PlayerStatus::default(),
+                slots: Vec::new(),
+                active_slot: None,
+                revision: 0,
+                source: QueueSource::Unknown,
+                lineage: mbv_queue::QueueLineage::default(),
+                in_flight_transition: None,
+                queued_latest_transition: None,
+            }))
+            .unwrap()
+        )
+        .unwrap();
+    });
+
+    let (remote, _events) = connect_stream(
+        SocketStream::Unix(client),
+        &crate::ClientHelloClaims {
+            named_queues: false,
+            pinned_window: false,
+            swap_token: None,
+        },
+    )
+    .unwrap();
+    peer.join().unwrap();
+
+    let expected = BuildInfo {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        build_id: "owner-build-other".to_string(),
+        wire_id: mbv_ctrl::wire_id().to_string(),
+    };
+    assert_eq!(remote.owner_build(), &expected);
 }
 
 /// A daemon on another ctrl protocol version is refused outright: the
@@ -139,7 +199,6 @@ fn a_daemon_on_another_protocol_version_is_refused_before_the_client_sends_anyth
         SocketStream::Unix(client),
         || Ok("unused".to_string()),
         HandshakeRole::Client,
-        PeerBuild::Any,
         &crate::ClientHelloClaims {
             named_queues: false,
             swap_token: None,

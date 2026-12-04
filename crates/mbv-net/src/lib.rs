@@ -33,6 +33,19 @@ pub fn encode_path_segment(value: &str) -> percent_encoding::PercentEncode<'_> {
     percent_encoding::utf8_percent_encode(value, PATH_SEGMENT)
 }
 
+/// One `host:port` endpoint's text. An IPv6 literal goes in brackets — a
+/// bare `::1` inside `host:port` is ambiguous — while a hostname or IPv4
+/// address goes through unchanged, and a host already bracketed stays
+/// bracketed once.
+#[must_use]
+pub fn host_endpoint(host: &str, port: u16) -> String {
+    if host.starts_with('[') || !host.contains(':') {
+        format!("{host}:{port}")
+    } else {
+        format!("[{host}]:{port}")
+    }
+}
+
 /// Which websocket reconnect loop is waiting for its next attempt.
 #[derive(Clone, Copy, Debug)]
 pub enum ReconnectTarget {

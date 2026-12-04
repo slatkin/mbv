@@ -15,7 +15,7 @@ mod browse;
 mod config;
 
 pub use self::browse::{BrowseLevelFacts, BrowseLevelIdentity};
-pub use self::config::SetupFormDraft;
+pub use self::config::{SetupFormDraft, SnapcastServiceRead, SnapcastSetupDraft};
 
 use super::panel_targets::PanelTarget;
 use super::playback::HomeContent;

@@ -1,6 +1,6 @@
 //! One dialog choice (`gui-component-architecture` design D1, D10): the label,
-//! the key hint beside it, the tone that picks its ink, the leading icon the
-//! attach screen paints, and the consumer's hooks. The choice is data; DIALOG
+//! the key hint beside it, the tone that picks its ink, the leading icon, and
+//! the consumer's hooks. The choice is data; DIALOG
 //! paints it, and `assets/app.css` sets the button tokens' values at the frame's
 //! `data-dialog` root.
 
@@ -15,18 +15,13 @@ const ICON_PAINT: GlyphPaint = GlyphPaint {
     stroke: 2.0,
 };
 
-/// How one dialog choice paints, mirroring the raised dialogs' two tones and the
-/// attach screen's two control tones.
+/// How one dialog choice paints: the raised dialogs' two tones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialogButtonTone {
     /// The dialog's affirmative choice: the accent ink.
     Affirmative,
     /// The dialog's cancel choice: the destructive ink.
     Cancel,
-    /// The attach screen's Restart control: the primary ink, an accent mark.
-    Restart,
-    /// The attach screen's Quit control: the primary ink, an error mark.
-    Quit,
 }
 
 impl DialogButtonTone {
@@ -35,8 +30,6 @@ impl DialogButtonTone {
         match self {
             Self::Affirmative => "affirmative",
             Self::Cancel => "cancel",
-            Self::Restart => "restart",
-            Self::Quit => "quit",
         }
     }
 }
@@ -51,7 +44,7 @@ pub struct DialogButton {
     pub keys: Option<String>,
     /// How the choice paints.
     pub tone: DialogButtonTone,
-    /// The choice's leading icon, which the attach screen's two controls paint.
+    /// The choice's leading icon.
     pub icon: Option<ControlGlyph>,
     /// The consumer's own attributes on the button: its hooks.
     pub attrs: Vec<Attribute>,

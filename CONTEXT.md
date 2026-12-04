@@ -5,7 +5,7 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 Service:
-One of the singleton media integrations in mbv. The three kinds are Emby, Audiobookshelf, and Feeds. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. The GUI Client's *Settings screen* labels its Services section "Sources". That is a UI label only: when the user says Source or Sources, they mean Service, and the code and the specs keep the name Service.
+One of the singleton media integrations in mbv. The four kinds are Emby, Audiobookshelf, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service. The GUI Client's *Settings screen* labels its Services section "Sources". That is a UI label only: when the user says Source or Sources, they mean Service, and the code and the specs keep the name Service.
 _Avoid_: account, provider, backend, Source (outside that one GUI label)
 
 Remote Service:
@@ -59,6 +59,38 @@ _Avoid_: Mark (that is Multi-selection membership), badge, logo
 Owner admission / Service eligibility:
 The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Remote Service setup and credential are loaded in that owner process. It tests whether ctrl peers negotiated transport for that item kind. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
 _Avoid_: owner capability, queue capability, supported kinds
+
+Management Service:
+A Service that manages playback devices rather than providing media. It holds no media, makes no QueueItem, and takes no part in Owner admission, Service browse dispatch, or a Bound queue.
+_Avoid_: control service, device service
+
+Snapcast Service:
+The Management Service that connects mbv to one Snapserver for multi-room audio control.
+_Avoid_: sync service, snap server (write Snapserver)
+
+Snapcast section:
+The GUI Client Settings screen's Snapcast section: the rows that show the Snapserver's groups, Snapclients, and streams and carry their controls. The sidebar row reads Snapcast and greys out while Snapcast has no saved setup; the top bar's Connect-to-Snapserver shortcut toggles this machine's connection.
+_Avoid_: Snapcast screen, Snapcast tab, Snapcast page
+
+Snapcast group:
+A Snapserver group of Snapclients playing one stream together. Volume follows the group's members proportionally.
+_Avoid_: room group (the mockups may say room; the domain term is group)
+
+Snapclient:
+One playback client registered on a Snapserver, including this machine when *Play here* is on.
+_Avoid_: Client — Client always means an mbv Client such as the GUI window
+
+Snapcast stream:
+A Snapserver audio source with a status, metadata, and optional art. mbv never adds or removes one.
+_Avoid_: input, source (the Settings label)
+
+Play here:
+The Snapcast setup preference that makes the per-user Owner process run a `snapclient` child so this machine plays.
+_Avoid_: local playback (that means mpv), snapcast playback
+
+mbv Snapclient:
+The `snapclient` process the Owner process supervises under the host id `mbv-<hostname>`.
+_Avoid_: local snapclient instance
 
 ## Playback ownership
 
@@ -182,11 +214,11 @@ The act by which a Client establishes a ctrl connection to an existing Player ow
 _Avoid_: reattach, connect, resume, take over
 
 Build identity:
-The per-build marker of one mbv binary. `crates/mbv-ctrl/build.rs` computes it as `BUILD_ID`: the git short SHA, plus `-dirty` when the build tree was edited at build-script time, or `unknown` when git is unavailable. Every ctrl hello carries it. It is display-only: the F2 Settings Session version rows and the mismatch prompt show it. The Owner mismatch gate never compares it (invariant 15).
+The per-build marker of one mbv binary. `crates/mbv-ctrl/build.rs` computes it as `BUILD_ID`: the git short SHA, plus `-dirty` when the build tree was edited at build-script time, or `unknown` when git is unavailable. Every ctrl hello carries it. It is display-only: the F2 Settings Session version rows show it. No attach check compares it.
 _Avoid_: commit identity, git hash, build hash, revision
 
 Wire identity:
-A short deterministic digest of one binary's ctrl wire shape (`crates/mbv-ctrl/src/wire_identity.rs`). It covers the wire shapes of the ctrl commands, events, and hello. Documentation text and the ctrl protocol version never change it. Two binaries with the same wire shape report the same value. Every ctrl hello carries the wire identity. The Owner mismatch gate compares it with the application version before the Client sends its hello or Control credential; the ctrl protocol version keeps its own check (invariant 15).
+A short deterministic digest of one binary's ctrl wire shape (`crates/mbv-ctrl/src/wire_identity.rs`). It covers the wire shapes of the ctrl commands, events, and hello. Documentation text and the ctrl protocol version never change it. Two binaries with the same wire shape report the same value. Every ctrl hello carries the wire identity. It is display-only: the F2 Settings Session version rows show it. No attach check compares it; the ctrl protocol version keeps its own check.
 _Avoid_: schema hash, protocol hash
 
 ## Queue

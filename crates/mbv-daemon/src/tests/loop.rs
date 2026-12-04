@@ -162,6 +162,8 @@ pub(super) fn test_loop_with_queue(
         cast_connector: None,
         emby_session_output: false,
         emby_session_worker: None,
+        snapclient: None,
+        snapclient_tray: Arc::new(mbv_ctrl::SnapclientTrayCell::default()),
     };
     TestLoop {
         event_loop,

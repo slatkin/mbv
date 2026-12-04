@@ -147,6 +147,11 @@ pub const CTRL_CAP_NAMED_QUEUES: &str = "named-queues";
 /// unified queue item payloads and re-emit them unchanged. A payload without
 /// the fields decodes both as empty. Additive — no protocol-version bump.
 pub const CTRL_CAP_EMBY_PERSON_IMAGES: &str = "emby-person-images";
+/// Peer hosts a Snapclient output and serves the Snapclient setup reread:
+/// `CtrlCmd::ApplySnapclientSetup` and the `SnapclientSetupApplied` /
+/// `SnapclientSetupRejected` answers. Only the Stay-alive owner advertises
+/// it. Additive — no protocol-version bump.
+pub const CTRL_CAP_SNAPCLIENT_HOST: &str = "snapclient-host";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

@@ -148,6 +148,45 @@ impl App {
                 }
             }
         }
+        if let Some(rx) = self.setup.emby_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_emby_setup_test_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.emby_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.setup.emby_test_rx = None;
+                }
+            }
+        }
+        if let Some(rx) = self.setup.snapcast_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_snapcast_setup_test_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.snapcast_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.setup.snapcast_test_rx = None;
+                }
+            }
+        }
+        if let Some(rx) = self.setup.snapcast_setup_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_snapcast_setup_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.snapcast_setup_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.handle_snapcast_setup_worker_disconnect();
+                }
+            }
+        }
         drain
     }
 
@@ -273,9 +312,9 @@ impl App {
     }
 
     /// Drain ctrl transport commands. Owner actions are resolved inside the
-    /// Owner process (tray-pin-swap task 3.5), and the pinned panel belongs to
-    /// that process too, which runs the toggle request itself: the Client
-    /// never receives either one.
+    /// Owner process (tray-pin-swap task 3.5), and the pinned panel and the
+    /// Snapclient toggle belong to that process too, which runs those
+    /// requests itself: the Client never receives any of them.
     pub fn drain_transport_events(&mut self) -> bool {
         let mut had_events = false;
         while let Ok(transport) = self.transport_rx.try_recv() {
@@ -291,7 +330,8 @@ impl App {
                     self.player.stop();
                 }
                 mbv_ctrl::TransportCommand::OwnerAction(_)
-                | mbv_ctrl::TransportCommand::TogglePanel => {}
+                | mbv_ctrl::TransportCommand::TogglePanel
+                | mbv_ctrl::TransportCommand::ToggleSnapclient => {}
             }
         }
         had_events
@@ -316,6 +356,18 @@ impl App {
         };
         self.handle_audiobookshelf_socket_event(event);
         true
+    }
+
+    /// Drain every pending Snapcast worker event into the App
+    /// (`add-snapcast-service` design D3); the application semantics sit in
+    /// `dispatch::session::snapcast_events`. `true` when any event arrived.
+    pub fn drain_snapcast_events(&mut self) -> bool {
+        let mut had_events = false;
+        while let Ok((tag, event)) = self.snapcast_runtime.event_rx.try_recv() {
+            had_events = true;
+            self.handle_snapcast_event(tag, event);
+        }
+        had_events
     }
 
     /// Drain idle-feed items and trigger its 30-minute refetch.
@@ -352,6 +404,9 @@ impl App {
             crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
             self.settings_save_at = None;
         }
+        // The settled Snapcast preference save (`add-snapcast-service`): one
+        // durable save and one Owner signal after the typing settles.
+        self.apply_pending_snapcast_preference();
 
         // Keep this session visible to other Emby clients
         if let Some(ref tx) = self.ws_send_tx

@@ -15,8 +15,9 @@ use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::state::shell_reads::SetupFormDraft;
+use mbv_core::service_runtime::ServiceState;
 
-use super::{GuiSettingsState, GuiSetupService};
+use super::GuiSettingsState;
 
 /// The value settings the GUI picks from a list (`add-gui-settings-screen`
 /// design D13): the subtitle mode and the two language preferences. This is the
@@ -154,12 +155,59 @@ pub struct GuiSettingsLibraryProjection {
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
 }
 
-/// The Services section's content (design D9): each Service's state and the
-/// actions it offers now, plus the open setup form's progress and error.
+/// The Services section's content (design D9, the Sources pane's
+/// always-visible forms): each Service's state, plus each setup form's facts
+/// and the Snapcast Service (`add-snapcast-service`), which paints its own
+/// card after the other Services.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsServicesProjection {
     pub services: Vec<GuiSettingsServiceProjection>,
-    pub setup: Option<GuiSettingsSetupProjection>,
+    pub emby_setup: GuiSettingsSetupProjection,
+    pub audiobookshelf_setup: GuiSettingsSetupProjection,
+    pub snapcast: GuiSettingsSnapcastProjection,
+}
+
+/// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
+/// service`): its state, the saved setup, the play-here preference with its
+/// Snapclient overrides, and the open setup form's progress and error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiSettingsSnapcastProjection {
+    /// The Service's state label, as the TUI paints it.
+    pub state: &'static str,
+    /// The saved Snapserver host; `None` while Snapcast is Not configured.
+    pub host: Option<String>,
+    /// The saved control port; `None` while Snapcast is Not configured.
+    pub port: Option<u16>,
+    /// Whether the local Owner process runs a Snapclient.
+    pub play_here: bool,
+    /// The saved Snapclient host override; `None` while it defaults to the
+    /// Snapcast host.
+    pub snapclient_host: Option<String>,
+    /// The saved Snapclient port override; `None` while it defaults to 1704.
+    pub snapclient_port: Option<u16>,
+    /// The setup form's facts, which the always-visible fields paint.
+    pub setup: GuiSettingsSnapcastSetupProjection,
+}
+
+impl GuiSettingsSnapcastProjection {
+    /// Whether Snapcast has a saved setup, which gates the Test and Clear
+    /// actions and the Snapclient fields' paint.
+    #[must_use]
+    pub fn configured(&self) -> bool {
+        self.host.is_some()
+    }
+}
+
+/// The Snapcast setup form's facts (spec `gui-settings-screen`, the
+/// always-visible forms): the typed host and port, no secret, the
+/// validation's progress and error, and the success line a Test left.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiSettingsSnapcastSetupProjection {
+    pub host: String,
+    pub port: String,
+    pub busy: bool,
+    pub error: String,
+    pub success: String,
 }
 
 /// One Service row (design D9).
@@ -172,13 +220,18 @@ pub struct GuiSettingsServiceProjection {
     pub actions: Vec<(ServiceActionIntent, &'static str)>,
 }
 
-/// The open setup form's facts (design D9): no secret field exists on it.
+/// One Service's always-visible setup form's facts (design D9, the Sources
+/// pane's visible fields): the committed server URL the fields revert to,
+/// whether a saved setup exists (which gates the Test and Clear buttons), the
+/// validation's progress and error, and the success line a Test left. No
+/// secret field exists on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSetupProjection {
-    pub service: GuiSetupService,
-    pub server_url: String,
+    pub committed_server_url: String,
+    pub configured: bool,
     pub busy: bool,
     pub error: String,
+    pub success: String,
 }
 
 /// The Feeds section's content (design D9): the subscriptions, addressed by
@@ -289,41 +342,101 @@ impl GuiCore {
             .collect();
         GuiSettingsServicesProjection {
             services,
-            setup: self.gui_settings_setup(),
+            emby_setup: self.gui_settings_emby_setup(),
+            audiobookshelf_setup: self.gui_settings_audiobookshelf_setup(),
+            snapcast: self.gui_settings_snapcast(),
         }
     }
 
-    /// The open setup form's facts (design D9), whichever form holds it.
-    fn gui_settings_setup(&self) -> Option<GuiSettingsSetupProjection> {
+    /// The Snapcast Service's content (spec `gui-settings-screen`): its state,
+    /// the saved setup, the play-here preference and its Snapclient overrides,
+    /// and its setup form's facts. The form carries no secret; while no form
+    /// is mounted the facts are the committed setup's, so the always-visible
+    /// fields show the saved values.
+    #[must_use]
+    pub fn gui_settings_snapcast(&self) -> GuiSettingsSnapcastProjection {
+        let read = self.app.snapcast_service_read();
+        let draft = self.app.snapcast_setup_draft();
+        let setup = GuiSettingsSnapcastSetupProjection {
+            host: draft.as_ref().map_or_else(
+                || read.host.clone().unwrap_or_default(),
+                |draft| draft.fields[0].clone(),
+            ),
+            port: draft.as_ref().map_or_else(
+                || read.port.map_or_else(String::new, |port| port.to_string()),
+                |draft| draft.fields[1].clone(),
+            ),
+            busy: draft.as_ref().is_some_and(|draft| draft.busy),
+            error: draft
+                .as_ref()
+                .map_or_else(String::new, |draft| draft.error.clone()),
+            success: draft
+                .as_ref()
+                .map_or_else(String::new, |draft| draft.success.clone()),
+        };
+        GuiSettingsSnapcastProjection {
+            state: snapcast_state_label(read.state),
+            host: read.host,
+            port: read.port,
+            play_here: read.play_here,
+            snapclient_host: read.snapclient_host,
+            snapclient_port: read.snapclient_port,
+            setup,
+        }
+    }
+
+    /// The Emby setup form's facts (the Sources pane's visible fields): while
+    /// no form is mounted the facts are the committed setup's, so the
+    /// always-visible fields show the saved values.
+    fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
+        let committed = self.app.emby_setup_committed();
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
-                fields,
                 busy,
                 error,
+                success,
                 ..
-            }) => Some(GuiSettingsSetupProjection {
-                service: GuiSetupService::Emby,
-                server_url: fields[0].clone(),
+            }) => GuiSettingsSetupProjection {
+                committed_server_url: committed.server_url,
+                configured: committed.configured,
                 busy,
                 error,
-            }),
-            _ => self
-                .app
-                .audiobookshelf_setup_draft()
-                .and_then(|draft| match draft {
-                    SetupFormDraft::Audiobookshelf {
-                        fields,
-                        busy,
-                        error,
-                        ..
-                    } => Some(GuiSettingsSetupProjection {
-                        service: GuiSetupService::Audiobookshelf,
-                        server_url: fields[0].clone(),
-                        busy,
-                        error,
-                    }),
-                    SetupFormDraft::Emby { .. } => None,
-                }),
+                success,
+            },
+            _ => GuiSettingsSetupProjection {
+                committed_server_url: committed.server_url,
+                configured: committed.configured,
+                busy: false,
+                error: String::new(),
+                success: String::new(),
+            },
+        }
+    }
+
+    /// The Audiobookshelf setup form's facts, as
+    /// [`GuiCore::gui_settings_emby_setup`] is for Emby.
+    fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
+        let committed = self.app.audiobookshelf_setup_committed();
+        match self.app.audiobookshelf_setup_draft() {
+            Some(SetupFormDraft::Audiobookshelf {
+                busy,
+                error,
+                success,
+                ..
+            }) => GuiSettingsSetupProjection {
+                committed_server_url: committed.server_url,
+                configured: committed.configured,
+                busy,
+                error,
+                success,
+            },
+            _ => GuiSettingsSetupProjection {
+                committed_server_url: committed.server_url,
+                configured: committed.configured,
+                busy: false,
+                error: String::new(),
+                success: String::new(),
+            },
         }
     }
 
@@ -403,6 +516,20 @@ impl GuiCore {
             selected: state.and_then(|state| state.route_selection.clone()),
             devices: state.and_then(|state| state.route_devices.clone()),
         }
+    }
+}
+
+/// A Snapcast Service state's label, the twin of the core's own
+/// `service_state_label` (the closed `ServiceEntry` row set does not carry
+/// Snapcast, so the section labels its state here). The Snapcast screen reads
+/// the same label through this function.
+pub(crate) fn snapcast_state_label(state: ServiceState) -> &'static str {
+    match state {
+        ServiceState::NotConfigured => "Not configured",
+        ServiceState::Connecting => "Connecting",
+        ServiceState::Ready => "Ready",
+        ServiceState::NeedsAuthentication => "Needs authentication",
+        ServiceState::Unavailable => "Unavailable",
     }
 }
 

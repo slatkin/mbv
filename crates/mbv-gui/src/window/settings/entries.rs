@@ -7,7 +7,10 @@
 //! The [`entry_id`] builders are the one grammar for an entry's `id`: the
 //! section components paint their own structured rows and mark the row under
 //! the cursor by resolving the same id, so the keyboard's order and the
-//! paint's order cannot drift.
+//! paint's order cannot drift. A section lists the controls it paints and
+//! nothing else: the Services section walks a card's well fields and its four
+//! footer buttons ([`super::service_setup`] owns both lists), never a Service
+//! action the card stopped painting (PR 1091 review, 2026-12-03).
 
 use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -16,6 +19,12 @@ use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRoute
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiServiceEntry};
 use crate::bridge::settings::GuiChoicesKind;
+
+use super::service_setup::{
+    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, FooterAction,
+    SNAPCAST_PREFERENCE_FIELDS, SNAPCAST_SETUP_FIELDS, SetupCard,
+};
+use super::state::SettingsForm;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +48,7 @@ pub fn step_delta(direction: StepDirection, shift: bool) -> i32 {
 /// entries builder and every section component name the same control with
 /// these builders.
 pub mod entry_id {
-    use super::{GuiServiceActionIntent, GuiServiceEntry, StepDirection};
+    use super::{FooterAction, GuiServiceActionIntent, GuiServiceEntry, SetupCard, StepDirection};
 
     /// The wire name of one Service entry, as the settings command names it.
     fn service_entry_name(entry: GuiServiceEntry) -> &'static str {
@@ -120,6 +129,19 @@ pub mod entry_id {
             service_entry_name(entry),
             service_intent_name(intent)
         )
+    }
+
+    /// One of a setup card's four footer buttons.
+    #[must_use]
+    pub fn service_footer(card: SetupCard, action: FooterAction) -> String {
+        format!("service:{}:{}", card.wire(), action.wire())
+    }
+
+    /// One field of a setup card's well: the field the well paints under its
+    /// `data-settings-field` name.
+    #[must_use]
+    pub fn service_field(card: SetupCard, field: &str) -> String {
+        format!("service:{}:field:{field}", card.wire())
     }
 
     /// The feed section's add control.
@@ -220,6 +242,22 @@ pub enum SettingsEntry {
         id: String,
         intent: GuiServiceActionIntent,
         label: String,
+    },
+    /// One of a setup card's four footer buttons: Enter sends exactly the
+    /// command the button's press sends, and a button the card paints
+    /// unavailable refuses it.
+    ServiceFooter {
+        id: String,
+        card: SetupCard,
+        action: FooterAction,
+    },
+    /// One field of a setup card's always-visible well: Enter puts the
+    /// keyboard in that field, the keyboard's way into a well (a well mounts
+    /// with no hold, so nothing but this act takes the keyboard).
+    ServiceField {
+        id: String,
+        form: SettingsForm,
+        field: String,
     },
     /// The feed section's add control.
     FeedAdd { id: String },
@@ -336,19 +374,59 @@ pub fn settings_entries(
             devices.as_deref(),
             marks,
         ),
-        GuiSettingsContent::Services { services, .. } => services
-            .iter()
-            .flat_map(|service| {
-                service
-                    .actions
-                    .iter()
-                    .map(move |action| SettingsEntry::ServiceAction {
-                        id: entry_id::service_action(service.entry, action.intent),
-                        intent: action.intent,
-                        label: action.label.clone(),
-                    })
-            })
-            .collect(),
+        GuiSettingsContent::Services {
+            services, snapcast, ..
+        } => {
+            let mut entries: Vec<SettingsEntry> = Vec::new();
+            for service in services {
+                // A card's entries are the controls it paints, in paint
+                // order: its well's fields under its head, then its footer's
+                // four buttons. Feeds paints no well and no footer — its one
+                // action sits at the head's end.
+                match SetupCard::of(service.entry) {
+                    Some(card) => {
+                        entries.extend(field_entries(
+                            card,
+                            card.form(),
+                            match card {
+                                SetupCard::Emby => &EMBY_SETUP_FIELDS,
+                                SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_FIELDS,
+                                // The Snapcast card's wells are painted and
+                                // walked below, after the other Services.
+                                SetupCard::Snapcast => &SNAPCAST_SETUP_FIELDS,
+                            },
+                        ));
+                        entries.extend(footer_entries(card));
+                    }
+                    None => {
+                        if let Some(action) = service.actions.first() {
+                            entries.push(SettingsEntry::ServiceAction {
+                                id: entry_id::service_action(service.entry, action.intent),
+                                intent: action.intent,
+                                label: action.label.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            // The Snapcast card paints after the other Services: its
+            // Snapclient preference well while it has a saved setup, then its
+            // setup well, then its footer.
+            if snapcast.configured() {
+                entries.extend(field_entries(
+                    SetupCard::Snapcast,
+                    SettingsForm::SnapcastPreferences,
+                    &SNAPCAST_PREFERENCE_FIELDS,
+                ));
+            }
+            entries.extend(field_entries(
+                SetupCard::Snapcast,
+                SetupCard::Snapcast.form(),
+                &SNAPCAST_SETUP_FIELDS,
+            ));
+            entries.extend(footer_entries(SetupCard::Snapcast));
+            entries
+        }
         GuiSettingsContent::Feeds { subscriptions, .. } => {
             let mut entries = vec![SettingsEntry::FeedAdd {
                 id: entry_id::feed_add(),
@@ -377,7 +455,37 @@ pub fn settings_entries(
                 id: entry_id::targets_refresh(),
             }))
             .collect(),
+        // The Snapcast rows paint no entries: their controls are list rows,
+        // sliders, and menus, which the content cursor does not walk. Their
+        // own keys route while the content pane holds the keyboard.
+        GuiSettingsContent::Snapcast => Vec::new(),
     }
+}
+
+/// One setup well's fields as entries, in the well's paint order: the field
+/// names are the ones the well paints as `data-settings-field`.
+fn field_entries(card: SetupCard, form: SettingsForm, fields: &[&str]) -> Vec<SettingsEntry> {
+    fields
+        .iter()
+        .map(|field| SettingsEntry::ServiceField {
+            id: entry_id::service_field(card, field),
+            form,
+            field: (*field).to_owned(),
+        })
+        .collect()
+}
+
+/// One setup card's four footer buttons as entries, in the footer's paint
+/// order.
+fn footer_entries(card: SetupCard) -> Vec<SettingsEntry> {
+    FOOTER_ACTIONS
+        .iter()
+        .map(|action| SettingsEntry::ServiceFooter {
+            id: entry_id::service_footer(card, *action),
+            card,
+            action: *action,
+        })
+        .collect()
 }
 
 /// The Library section's entries (`entries.ts`'s `library` arm): the choice

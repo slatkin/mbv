@@ -5,13 +5,12 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
-use crate::bridge::frame::settings::services::GuiSetupService;
 
-use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsPane, SettingsState,
-    SettingsUiState, frame_setup_content,
-};
+use crate::window::settings::service_setup::{audiobookshelf_draft, emby_draft};
+
+use super::{SettingsForm, SettingsPane, SettingsState, SettingsUiState};
 
 impl SettingsState {
     /// Fold one arriving frame's Settings section into the interaction state
@@ -19,10 +18,10 @@ impl SettingsState {
     /// everything (a reopen starts on the sidebar at the frame's section), a
     /// section change re-anchors the sidebar cursor and moves the keyboard to
     /// the content — opening a section shows it (the spec's *Narrow window*
-    /// requirement) — and the frame's answer ends a sent capture. The setup
-    /// draft seeds from the form's carried server URL the first time the
-    /// frame opens it, and leaves with the form. `None` closes the screen's
-    /// state whole.
+    /// requirement) — and the frame's answer ends a sent capture. Each setup
+    /// draft seeds from the frame's committed server URL while it is unset —
+    /// a section change resets it, so arriving at the Sources pane shows the
+    /// saved values. `None` closes the screen's state whole.
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
         let mut ui = self.ui;
         let Some(settings) = settings else {
@@ -66,7 +65,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         let sidebar_cursor = settings
             .sections
             .iter()
-            .position(|section| *section == settings.section)
+            .position(|slot| slot.section == settings.section)
             .unwrap_or(0);
         let opened = ui.section.is_none();
         next = SettingsUiState {
@@ -87,34 +86,37 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     if next.capture.as_ref().is_some_and(|capture| capture.sent) {
         next.capture = None;
     }
-    let setup = frame_setup_content(&settings.content);
-    match setup {
-        None => {
-            if next.text_field == Some(SettingsForm::EmbySetup)
-                || next.text_field == Some(SettingsForm::AudiobookshelfSetup)
-            {
-                next.text_field = None;
-            }
-            next.emby_setup = None;
-            next.audiobookshelf_setup = None;
+    let GuiSettingsContent::Services {
+        emby_setup,
+        audiobookshelf_setup,
+        ..
+    } = &settings.content
+    else {
+        // Another section shows: no setup field holds the keyboard, and no
+        // setup draft rides the screen.
+        if matches!(
+            next.text_field,
+            Some(
+                SettingsForm::EmbySetup
+                    | SettingsForm::AudiobookshelfSetup
+                    | SettingsForm::SnapcastSetup
+                    | SettingsForm::SnapcastPreferences
+            )
+        ) {
+            next.text_field = None;
         }
-        Some(setup) if setup.service == GuiSetupService::Emby && next.emby_setup.is_none() => {
-            next.emby_setup = Some(EmbySetupDraft {
-                server_url: setup.server_url.clone(),
-                username: String::new(),
-                password: String::new(),
-            });
-        }
-        Some(setup)
-            if setup.service == GuiSetupService::Audiobookshelf
-                && next.audiobookshelf_setup.is_none() =>
-        {
-            next.audiobookshelf_setup = Some(AudiobookshelfSetupDraft {
-                server_url: setup.server_url.clone(),
-                api_key: String::new(),
-            });
-        }
-        Some(_) => {}
+        next.focus_request = None;
+        next.emby_setup = None;
+        next.audiobookshelf_setup = None;
+        return next;
+    };
+    if next.emby_setup.is_none() {
+        next.emby_setup = Some(emby_draft(&emby_setup.committed_server_url));
+    }
+    if next.audiobookshelf_setup.is_none() {
+        next.audiobookshelf_setup = Some(audiobookshelf_draft(
+            &audiobookshelf_setup.committed_server_url,
+        ));
     }
     next
 }

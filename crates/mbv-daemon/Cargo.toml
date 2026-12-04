@@ -25,6 +25,7 @@ mbv-config = { path = "../mbv-config" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-ids = { path = "../mbv-ids" }
 mbv-net = { path = "../mbv-net" }
+mbv-snapcast = { path = "../mbv-snapcast" }
 mbv-ws = { path = "../mbv-ws" }
 libc.workspace = true
 nix = { workspace = true, features = ["fs", "signal", "socket"] }

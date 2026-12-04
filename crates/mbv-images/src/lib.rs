@@ -113,6 +113,19 @@ pub fn emby_queue_landscape_cache_key(item_id: &str) -> String {
     format!("{item_id}:QB")
 }
 
+/// Prefix of every `Snapcast` artwork cache key.
+pub const SNAPCAST_CACHE_KEY_PREFIX: &str = "snapcast:";
+
+/// Cache key for `Snapcast` artwork: `snapcast:{url_hash}`, where `{url_hash}`
+/// is the identity of the absolute artwork URL the Snapserver reports for the
+/// playing stream. The URL is its own identity (a new track reports a new
+/// URL), so changed artwork never reuses old bytes, and hashing keeps the key
+/// short and free of the URL's own separators.
+#[must_use]
+pub fn snapcast_art_cache_key(art_url: &str) -> String {
+    format!("{SNAPCAST_CACHE_KEY_PREFIX}{:016x}", url_hash(art_url))
+}
+
 /// The infix opening a Series artwork key: `{id}{SERIES_IMAGE_CACHE_KEY_INFIX}{types}`.
 /// No other cache-key namespace uses it, which is what lets the image-completion
 /// gate recognise the whole Series family from the key alone.
@@ -280,16 +293,16 @@ pub const ABS_ROW_CACHE_KEY_PREFIX: &str = "row:abs:";
 pub fn abs_row_cache_key(server_url: &str, library_item_id: &str, updated_at_ms: u64) -> String {
     format!(
         "{ABS_ROW_CACHE_KEY_PREFIX}{:016x}:{library_item_id}:{updated_at_ms}",
-        server_hash(server_url)
+        url_hash(server_url)
     )
 }
 
-/// A stable, compact server identity for a row cache key (design D6's
-/// `server_hash`): FNV-1a over the server URL, so the key stays short and holds
-/// none of the URL's own separators.
-fn server_hash(server_url: &str) -> u64 {
+/// A stable, compact URL identity for a cache key (design D6's `server_hash`):
+/// FNV-1a over the URL, so the key stays short and holds none of the URL's own
+/// separators.
+fn url_hash(url: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in server_url.as_bytes() {
+    for byte in url.as_bytes() {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -351,7 +364,15 @@ pub struct RowEmbyImage {
 #[derive(Debug, Clone)]
 pub enum ImageSource {
     Emby,
-    Audiobookshelf { server_url: String, api_key: String },
+    Audiobookshelf {
+        server_url: String,
+        api_key: String,
+    },
+    /// Artwork a `Snapcast` stream reports as an absolute URL: a plain,
+    /// unauthenticated GET, keyed by [`snapcast_art_cache_key`].
+    Snapcast {
+        art_url: String,
+    },
 }
 
 /// Cover fit for a hero artwork box (design D5, task 5.4): the decoded

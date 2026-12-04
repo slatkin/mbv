@@ -21,7 +21,7 @@ use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
-use crate::gui_core::GuiPinCommand;
+use crate::gui_core::{GuiPinCommand, GuiSnapcastCommand};
 use crate::window::clock::TimerId;
 use crate::window::net::ArtEvent;
 
@@ -160,6 +160,12 @@ impl CoreLink {
             CoreInput::Playlists(crate::bridge::playlists::neutral(command)),
             "playlists",
         );
+    }
+
+    /// The `snapcast` command: the Snapcast screen's semantic request, which
+    /// the top bar's Snapcast route sends.
+    pub fn snapcast(&self, command: GuiSnapcastCommand) {
+        self.push(CoreInput::Snapcast(command), "snapcast");
     }
 
     /// One neutral list act (design D7 of `gui-component-architecture`): the

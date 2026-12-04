@@ -1,22 +1,31 @@
 //! The settings store's form methods (the port of `state.ts`'s form
 //! half): the drafts of the Services setup forms and the feed form, their
-//! field updates, and the submit and cancel that hold the keyboard (design
-//! D9, D11 step 3). The drafts live in [`super::SettingsUiState`]; these
-//! methods move them.
+//! field updates, the submit and cancel that hold the keyboard (design D9,
+//! D11 step 3), and the Services cards' four footer acts — the one path a
+//! button's press and the content cursor's Enter share. The drafts live in
+//! [`super::SettingsUiState`]; these methods move them.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
+use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::frame::settings::services::GuiSetupService;
 use crate::bridge::settings::GuiSettingsCommand;
 
-use super::{AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, SettingsForm, SettingsState};
+use super::{
+    AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
+};
+use crate::window::settings::service_setup::{
+    self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft,
+};
 
 impl SettingsState {
     /// A form's text field holds the keyboard (`state.ts`'s
     /// `focusSettingsField`, the field's DOM `focus`): the key router's step
-    /// 3 gate.
+    /// 3 gate. The field's own `focusin` arms it when the user clicks into the
+    /// form, and [`Self::ask_settings_field`] arms it on the act that asks for
+    /// the keyboard.
     pub fn focus_settings_field(&self, form: SettingsForm) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
@@ -26,13 +35,47 @@ impl SettingsState {
         });
     }
 
+    /// Ask one setup field for the keyboard: the hold arms and the asked
+    /// field is painted focus-while-requested, so it takes the DOM focus too.
+    /// A setup well is always visible, so it mounts without the keyboard, and
+    /// this act is what puts the keyboard in it — a content cursor's field
+    /// entry (run by its press or by Enter), and the field's own focus, which
+    /// a click into the field or a Tab onto it runs (PR 1091 review,
+    /// 2026-12-03). The hold and the asked fact are one fact with the field's
+    /// DOM focus: both entry paths arm them together, and
+    /// [`Self::blur_settings_field`] drops them together, so the asked field's
+    /// `open` fact always changes on the exit and the DOM focus goes with it.
+    /// The ask is rewritten only when it changes, so a focus that arrives with
+    /// the ask already set reruns nothing.
+    pub fn ask_settings_field(&self, form: SettingsForm, field: &str) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            let same_ask = ui
+                .focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.form == form && ask.field == field);
+            ui.text_field = Some(form);
+            if !same_ask {
+                ui.focus_request = Some(FieldAsk::new(form, field));
+            }
+        });
+    }
+
     /// A form's field lost the keyboard (`state.ts`'s `blurSettingsField`):
-    /// the `focusout` whose target leaves the form clears the hold.
+    /// the `focusout` whose target leaves the form clears the hold, and the
+    /// ask with it, so a later field entry asks for the field again.
     pub fn blur_settings_field(&self, form: SettingsForm) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             if ui.text_field == Some(form) {
                 ui.text_field = None;
+            }
+            if ui
+                .focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.form == form)
+            {
+                ui.focus_request = None;
             }
         });
     }
@@ -144,24 +187,123 @@ impl SettingsState {
     }
 
     /// Change one Emby setup field (the input's own event, `state.ts`'s
-    /// `setEmbySetupDraft`).
+    /// `setEmbySetupDraft`). A draft the section's first frame has not seeded
+    /// yet starts empty, so the keystroke is never dropped.
     pub fn update_emby_setup(&self, update: impl FnOnce(&mut EmbySetupDraft)) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            if let Some(draft) = &mut ui.emby_setup {
-                update(draft);
-            }
+            update(ui.emby_setup.get_or_insert_with(EmbySetupDraft::empty));
         });
     }
 
     /// Change one Audiobookshelf setup field (`state.ts`'s
-    /// `setAudiobookshelfSetupDraft`).
+    /// `setAudiobookshelfSetupDraft`), as [`Self::update_emby_setup`] does for
+    /// Emby.
     pub fn update_audiobookshelf_setup(&self, update: impl FnOnce(&mut AudiobookshelfSetupDraft)) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            if let Some(draft) = &mut ui.audiobookshelf_setup {
-                update(draft);
+            update(
+                ui.audiobookshelf_setup
+                    .get_or_insert_with(AudiobookshelfSetupDraft::empty),
+            );
+        });
+    }
+
+    /// Whether the Emby form's draft differs from the committed values (the
+    /// Sources pane's dirty rule, [`service_setup::emby_dirty`]): the fact
+    /// Save's and Cancel's disabled states read.
+    #[must_use]
+    pub fn emby_setup_dirty(&self, committed_server_url: &str) -> bool {
+        service_setup::emby_dirty(&self.ui.peek(), committed_server_url)
+    }
+
+    /// Whether the Audiobookshelf form's draft differs from the committed
+    /// values, as [`Self::emby_setup_dirty`] reads Emby's.
+    #[must_use]
+    pub fn audiobookshelf_setup_dirty(&self, committed_server_url: &str) -> bool {
+        service_setup::audiobookshelf_dirty(&self.ui.peek(), committed_server_url)
+    }
+
+    /// Submit the Emby form (the Sources pane's Save button): the draft rides
+    /// the command and the typed password leaves the draft at once, so no
+    /// draft keeps it past the send.
+    pub fn submit_emby_setup_form(&self) {
+        let draft = self.ui.peek().emby_setup.clone();
+        let Some(draft) = draft else {
+            return;
+        };
+        self.link.settings(GuiSettingsCommand::EmbySetup {
+            server_url: draft.server_url,
+            username: draft.username,
+            password: draft.password,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            if let Some(draft) = &mut state.emby_setup {
+                draft.password.clear();
             }
+        });
+    }
+
+    /// Submit the Audiobookshelf form (the Sources pane's Save button), as
+    /// [`Self::submit_emby_setup_form`] does for Emby.
+    pub fn submit_audiobookshelf_setup_form(&self) {
+        let draft = self.ui.peek().audiobookshelf_setup.clone();
+        let Some(draft) = draft else {
+            return;
+        };
+        self.link.settings(GuiSettingsCommand::AudiobookshelfSetup {
+            server_url: draft.server_url,
+            api_key: draft.api_key,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            if let Some(draft) = &mut state.audiobookshelf_setup {
+                draft.api_key.clear();
+            }
+        });
+    }
+
+    /// Cancel the Emby form (the Sources pane's Cancel button and the form's
+    /// Esc): the command reverts the core's form, and the draft reverts to the
+    /// committed server URL with the typed username and password cleared —
+    /// the fields are always visible, so the form closes nowhere to go.
+    pub fn cancel_emby_setup_form(&self, committed_server_url: &str) {
+        self.link.settings(GuiSettingsCommand::CancelSetup {
+            service: GuiSetupService::Emby,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.emby_setup = Some(emby_draft(committed_server_url));
+        });
+    }
+
+    /// Cancel the Audiobookshelf form, as [`Self::cancel_emby_setup_form`]
+    /// does for Emby.
+    pub fn cancel_audiobookshelf_setup_form(&self, committed_server_url: &str) {
+        self.link.settings(GuiSettingsCommand::CancelSetup {
+            service: GuiSetupService::Audiobookshelf,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.audiobookshelf_setup = Some(audiobookshelf_draft(committed_server_url));
+        });
+    }
+
+    /// Empty the Emby form's draft (the Sources pane's Clear button, which
+    /// also raises the removal confirmation): every field goes empty, the
+    /// state a removal leaves the committed setup in.
+    pub fn clear_emby_setup_draft(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|state| state.emby_setup = Some(EmbySetupDraft::empty()));
+    }
+
+    /// Empty the Audiobookshelf form's draft, as
+    /// [`Self::clear_emby_setup_draft`] does for Emby.
+    pub fn clear_audiobookshelf_setup_draft(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.audiobookshelf_setup = Some(AudiobookshelfSetupDraft::empty());
         });
     }
 
@@ -173,97 +315,206 @@ impl SettingsState {
         let ui = self.ui.peek().clone();
         match ui.text_field {
             Some(SettingsForm::EmbySetup) => {
-                let Some(draft) = ui.emby_setup.clone() else {
-                    return;
-                };
                 if setup_busy(content, GuiSetupService::Emby) {
                     return;
                 }
-                self.link.settings(GuiSettingsCommand::EmbySetup {
-                    server_url: draft.server_url,
-                    username: draft.username,
-                    password: draft.password,
-                });
-                let mut ui = self.ui;
-                ui.with_mut(|state| {
-                    if let Some(draft) = &mut state.emby_setup {
-                        draft.password.clear();
-                    }
-                });
+                self.submit_emby_setup_form();
             }
             Some(SettingsForm::AudiobookshelfSetup) => {
-                let Some(draft) = ui.audiobookshelf_setup.clone() else {
-                    return;
-                };
                 if setup_busy(content, GuiSetupService::Audiobookshelf) {
                     return;
                 }
-                self.link.settings(GuiSettingsCommand::AudiobookshelfSetup {
-                    server_url: draft.server_url,
-                    api_key: draft.api_key,
-                });
-                let mut ui = self.ui;
-                ui.with_mut(|state| {
-                    if let Some(draft) = &mut state.audiobookshelf_setup {
-                        draft.api_key.clear();
-                    }
+                self.submit_audiobookshelf_setup_form();
+            }
+            Some(SettingsForm::Feed) => self.submit_feed_form(),
+            Some(SettingsForm::SnapcastSetup) => {
+                // The core's submit returns early while the validation runs.
+                self.link.settings(GuiSettingsCommand::SnapcastSubmit);
+            }
+            // The Snapclient fields save each keystroke, so Enter has nothing
+            // left to send; a keyboard that holds no form sends nothing either.
+            Some(SettingsForm::SnapcastPreferences) | None => {}
+        }
+    }
+
+    /// Submit the feed form (the Sources pane's Save and the focused field's
+    /// Enter): an add sends `feedAdd`, an edit `feedEdit`, and the form closes
+    /// with the text-field hold, so a movement key reaches the router again.
+    pub fn submit_feed_form(&self) {
+        let Some(form) = self.ui.peek().feed_form.clone() else {
+            return;
+        };
+        match &form.identity {
+            None => {
+                self.link.settings(GuiSettingsCommand::FeedAdd {
+                    name: form.name,
+                    url: form.url,
+                    kind: form.kind,
                 });
             }
+            Some(identity) => {
+                self.link.settings(GuiSettingsCommand::FeedEdit {
+                    url: identity.clone(),
+                    name: form.name,
+                    kind: form.kind,
+                });
+            }
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.feed_form = None;
+            state.text_field = None;
+        });
+    }
+
+    /// Cancel the form that holds the keyboard (`state.ts`'s
+    /// `cancelSettingsForm`, design D11, step 3): Esc in a focused field. The
+    /// setup forms cancel in the core — whose form stays mounted and reverts
+    /// — and the front-end draft reverts with them, while the front-end feed
+    /// form simply closes. Every arm hands the keyboard back to the screen:
+    /// the feed form closes over its field, and a setup field drops the hold,
+    /// so Esc does not answer itself a second time (PR 1091 review,
+    /// 2026-12-03).
+    pub fn cancel_settings_form(&self, content: &GuiSettingsContent) {
+        let ui = self.ui.peek().clone();
+        match ui.text_field {
+            Some(SettingsForm::EmbySetup) => {
+                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
+                self.blur_settings_field(SettingsForm::EmbySetup);
+            }
+            Some(SettingsForm::AudiobookshelfSetup) => {
+                self.cancel_audiobookshelf_setup_form(
+                    &content.audiobookshelf_setup().committed_server_url,
+                );
+                self.blur_settings_field(SettingsForm::AudiobookshelfSetup);
+            }
             Some(SettingsForm::Feed) => {
-                let Some(form) = ui.feed_form.clone() else {
-                    return;
-                };
-                match &form.identity {
-                    None => {
-                        self.link.settings(GuiSettingsCommand::FeedAdd {
-                            name: form.name,
-                            url: form.url,
-                            kind: form.kind,
-                        });
-                    }
-                    Some(identity) => {
-                        self.link.settings(GuiSettingsCommand::FeedEdit {
-                            url: identity.clone(),
-                            name: form.name,
-                            kind: form.kind,
-                        });
-                    }
-                }
                 let mut ui = self.ui;
                 ui.with_mut(|state| {
                     state.feed_form = None;
                     state.text_field = None;
                 });
+            }
+            Some(SettingsForm::SnapcastSetup) => {
+                self.link.settings(GuiSettingsCommand::SnapcastCancelSetup);
+                self.blur_settings_field(SettingsForm::SnapcastSetup);
+            }
+            Some(SettingsForm::SnapcastPreferences) => {
+                // Esc in a field that saves each keystroke only leaves the
+                // field, so the keyboard returns to the screen.
+                self.blur_settings_field(SettingsForm::SnapcastPreferences);
             }
             None => {}
         }
     }
 
-    /// Cancel the form that holds the keyboard (`state.ts`'s
-    /// `cancelSettingsForm`, design D11, step 3): Esc in a focused field. The
-    /// setup forms cancel in the core, which retracts the form; the
-    /// front-end drafts simply close.
-    pub fn cancel_settings_form(&self) {
-        let ui = self.ui.peek().clone();
-        match ui.text_field {
-            Some(SettingsForm::EmbySetup) => {
-                self.link.settings(GuiSettingsCommand::CancelSetup {
-                    service: GuiSetupService::Emby,
-                });
+    /// Run one Services card's footer button (`service_setup`'s four
+    /// actions): the one act a button's press and the content cursor's Enter
+    /// both call, so the two paths cannot send different commands.
+    pub fn run_service_footer(
+        &self,
+        card: SetupCard,
+        action: FooterAction,
+        content: &GuiSettingsContent,
+    ) {
+        match action {
+            FooterAction::Save => self.save_service_footer(card),
+            FooterAction::Cancel => self.cancel_service_footer(card, content),
+            FooterAction::Test => self.test_service_footer(card, content),
+            FooterAction::Clear => self.clear_service_footer(card),
+        }
+    }
+
+    /// The footer's Save: the Emby and Audiobookshelf drafts submit through
+    /// their own forms, and the Snapcast form submits through its command.
+    fn save_service_footer(&self, card: SetupCard) {
+        match card {
+            SetupCard::Emby => self.submit_emby_setup_form(),
+            SetupCard::Audiobookshelf => self.submit_audiobookshelf_setup_form(),
+            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::SnapcastSubmit),
+        }
+    }
+
+    /// The footer's Cancel: the draft reverts to the committed values, where
+    /// the frame carries them — the Snapcast form lives in the core, so its
+    /// cancel rides its own command.
+    fn cancel_service_footer(&self, card: SetupCard, content: &GuiSettingsContent) {
+        match card {
+            SetupCard::Emby => {
+                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
             }
-            Some(SettingsForm::AudiobookshelfSetup) => {
-                self.link.settings(GuiSettingsCommand::CancelSetup {
-                    service: GuiSetupService::Audiobookshelf,
-                });
+            SetupCard::Audiobookshelf => {
+                self.cancel_audiobookshelf_setup_form(
+                    &content.audiobookshelf_setup().committed_server_url,
+                );
             }
-            Some(SettingsForm::Feed) => {
-                let mut ui = self.ui;
-                ui.with_mut(|state| {
-                    state.feed_form = None;
-                    state.text_field = None;
-                });
+            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::SnapcastCancelSetup),
+        }
+    }
+
+    /// The footer's Test: the typed values ride the command, whose answer
+    /// lands in the form's success or error line, and nothing is saved.
+    fn test_service_footer(&self, card: SetupCard, content: &GuiSettingsContent) {
+        let command = match card {
+            SetupCard::Emby => {
+                let draft = self
+                    .ui
+                    .peek()
+                    .emby_setup
+                    .clone()
+                    .unwrap_or_else(EmbySetupDraft::empty);
+                GuiSettingsCommand::EmbySetupTest {
+                    server_url: draft.server_url,
+                    username: draft.username,
+                    password: draft.password,
+                }
             }
-            None => {}
+            SetupCard::Audiobookshelf => {
+                let draft = self
+                    .ui
+                    .peek()
+                    .audiobookshelf_setup
+                    .clone()
+                    .unwrap_or_else(AudiobookshelfSetupDraft::empty);
+                GuiSettingsCommand::AudiobookshelfSetupTest {
+                    server_url: draft.server_url,
+                    api_key: draft.api_key,
+                }
+            }
+            SetupCard::Snapcast => {
+                let setup = &content.snapcast().setup;
+                GuiSettingsCommand::SnapcastTest {
+                    host: setup.host.clone(),
+                    port: setup.port.clone(),
+                }
+            }
+        };
+        self.link.settings(command);
+    }
+
+    /// The footer's Clear: the draft empties, the state a removal leaves the
+    /// committed setup in, and the removal raises its confirmation — whose
+    /// answer removes the committed record. A cancelled confirmation leaves
+    /// the empty draft, which Cancel can revert.
+    fn clear_service_footer(&self, card: SetupCard) {
+        match card {
+            SetupCard::Emby => {
+                self.clear_emby_setup_draft();
+                self.run_service_action(GuiServiceActionIntent::RemoveEmby);
+            }
+            SetupCard::Audiobookshelf => {
+                self.clear_audiobookshelf_setup_draft();
+                self.run_service_action(GuiServiceActionIntent::RemoveAudiobookshelf);
+            }
+            SetupCard::Snapcast => {
+                // The form's fields empty through the fill command, and the
+                // removal raises its own confirmation.
+                self.link.settings(GuiSettingsCommand::SnapcastSetupForm {
+                    host: String::new(),
+                    port: String::new(),
+                });
+                self.link.settings(GuiSettingsCommand::SnapcastRemove);
+            }
         }
     }
 }
@@ -271,5 +522,8 @@ impl SettingsState {
 /// Whether the named setup form is busy (`state.ts`'s `setupBusy`), so a
 /// submit under a running validation sends nothing.
 fn setup_busy(content: &GuiSettingsContent, service: GuiSetupService) -> bool {
-    super::frame_setup_content(content).is_some_and(|setup| setup.service == service && setup.busy)
+    match service {
+        GuiSetupService::Emby => content.emby_setup().busy,
+        GuiSetupService::Audiobookshelf => content.audiobookshelf_setup().busy,
+    }
 }

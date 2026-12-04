@@ -90,6 +90,8 @@ pub use connect::run_local_owner_action;
 #[doc(inline)]
 pub use connect::signal_local_daemon_service_setup;
 #[doc(inline)]
+pub use connect::signal_local_snapclient_setup;
+#[doc(inline)]
 pub use connect::{DaemonEndpoint, resolve_library_route};
 pub(crate) use mbv_net::stream::SocketStream;
 
@@ -284,6 +286,11 @@ impl RemotePlayer {
             // runs the request itself; a remote transport carries none.
             mbv_ctrl::TransportCommand::TogglePanel => {
                 tracing::debug!(name: "remote.transport_toggle_panel.ignored", target: "remote", "ignoring pinned-panel toggle transport command");
+            }
+            // This machine's Snapclient belongs to the local Owner process,
+            // which runs the toggle itself; a remote transport carries none.
+            mbv_ctrl::TransportCommand::ToggleSnapclient => {
+                tracing::debug!(name: "remote.transport_toggle_snapclient.ignored", target: "remote", "ignoring Snapclient toggle transport command");
             }
         }
     }

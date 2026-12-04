@@ -127,14 +127,14 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
     library_attr(&prefix, part)
 }
 
-/// The Hero title's size, in CSS pixels (user request 2026-11-24).
-const HERO_TITLE_PX: f32 = 18.0;
+/// The Hero title's size, in CSS pixels (user request 2026-12-02): the app
+/// heading size, shared with the top bar's tabs and the Settings title.
+const HERO_TITLE_PX: f32 = 14.0;
 
-/// The Hero's heading look (user request 2026-11-24, revised 2026-11-25): the
-/// queue now-playing block's bold mono face, so a Hero's title and the name
-/// line under it read as one heading. Both keep their own case: the capitals
-/// read too loud, so no `text-transform` applies.
-const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.06em; color: var(--canvas-heading);";
+/// The Hero's heading look (user request 2026-12-02): the app's heading
+/// face — mono, weight 400, 0.14em tracking, upper case — shared with the
+/// top bar's tabs and the Settings section title.
+const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);";
 
 /// The pane's painted width in CSS pixels, provided by the Library panel: the
 /// Heroes bake the backdrop at the next 200 px step above it.

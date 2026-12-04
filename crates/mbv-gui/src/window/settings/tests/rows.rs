@@ -139,6 +139,7 @@ fn a_shifted_press_on_a_stepper_minus_moves_the_cursor_and_steps_by_minus_ten() 
         state.press_settings_entry_shifted(
             &entries,
             &entry_id::stepper("panelGutterTop", StepDirection::Minus),
+            &content,
             true,
         );
         facts

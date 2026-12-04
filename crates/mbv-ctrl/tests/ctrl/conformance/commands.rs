@@ -34,6 +34,7 @@ enum CommandShape {
     RequestShutdown,
     ApplyServiceSetupEmby,
     ApplyServiceSetupAudiobookshelf,
+    ApplySnapclientSetup,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
     RunOwnerActionTogglePanel,
@@ -77,6 +78,7 @@ impl CommandShape {
                 | CommandShape::RequestShutdown
                 | CommandShape::ApplyServiceSetupEmby
                 | CommandShape::ApplyServiceSetupAudiobookshelf
+                | CommandShape::ApplySnapclientSetup
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
                 | CommandShape::RunOwnerActionTogglePanel
@@ -102,6 +104,7 @@ impl CommandShape {
             CommandShape::ApplyServiceSetupAudiobookshelf => {
                 "ApplyServiceSetup.Audiobookshelf".into()
             }
+            CommandShape::ApplySnapclientSetup => "ApplySnapclientSetup".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
             CommandShape::RunOwnerActionTogglePanel => "RunOwnerAction.TogglePanel".into(),
@@ -138,6 +141,9 @@ impl CommandShape {
                 kind: ServiceKind::Audiobookshelf,
                 revision: REVISION,
             },
+            CommandShape::ApplySnapclientSetup => {
+                CtrlCmd::ApplySnapclientSetup { revision: REVISION }
+            }
             CommandShape::RunOwnerActionSwapPanel => {
                 CtrlCmd::RunOwnerAction(OwnerAction::SwapPanel)
             }
@@ -371,6 +377,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             ServiceKind::Emby => CommandShape::ApplyServiceSetupEmby,
             ServiceKind::Audiobookshelf => CommandShape::ApplyServiceSetupAudiobookshelf,
         },
+        CtrlCmd::ApplySnapclientSetup { .. } => CommandShape::ApplySnapclientSetup,
         CtrlCmd::RunOwnerAction(action) => match action {
             OwnerAction::SwapPanel => CommandShape::RunOwnerActionSwapPanel,
             OwnerAction::Open => CommandShape::RunOwnerActionOpen,

@@ -117,6 +117,7 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
 )]
 #[case::play_slot(CtrlCmd::UnifiedQueuePlaySlot { slot_id: 1, op: None, queue: None }, false)]
 #[case::stop(CtrlCmd::Stop, false)]
+#[case::apply_snapclient_setup(CtrlCmd::ApplySnapclientSetup { revision: 1 }, false)]
 #[case::shutdown(CtrlCmd::RequestShutdown, false)]
 #[case::named_queue_show(
     CtrlCmd::NamedQueueShow {
@@ -135,4 +136,49 @@ fn switch_playback_output_tag_is_pinned() {
     let wire = serde_json::to_string(&CtrlCmd::SwitchPlaybackOutput(OutputSelection::Local))
         .expect("the command encodes");
     assert_eq!(wire, r#"{"SwitchPlaybackOutput":"Local"}"#);
+}
+
+// add-snapcast-service task 4.1: the command's wire tag is pinned by an
+// explicit `serde(rename)`, so a Rust-side rename cannot move it. The
+// command requires the owner and never mutates the queue.
+#[test]
+fn apply_snapclient_setup_tag_is_pinned() {
+    let wire = serde_json::to_string(&CtrlCmd::ApplySnapclientSetup { revision: 42 })
+        .expect("the command encodes");
+    assert_eq!(wire, r#"{"ApplySnapclientSetup":{"revision":42}}"#);
+}
+// add-snapcast-service task 4.1: the applied answer round-trips.
+#[test]
+fn snapclient_setup_applied_round_trips() {
+    let applied = CtrlEvent::SnapclientSetupApplied { revision: 7 };
+    assert!(matches!(
+        serde_json::from_str::<CtrlEvent>(&serde_json::to_string(&applied).unwrap()).unwrap(),
+        CtrlEvent::SnapclientSetupApplied { revision: 7 }
+    ));
+}
+
+// add-snapcast-service task 4.1: every rejection reason keeps its pinned
+// wire tag across the round trip.
+#[rstest::rstest]
+#[case::revision_mismatch(SnapclientSetupRejection::RevisionMismatch, "RevisionMismatch")]
+#[case::program_missing(SnapclientSetupRejection::ProgramMissing, "ProgramMissing")]
+#[case::unsupported(SnapclientSetupRejection::Unsupported, "Unsupported")]
+#[case::storage_unavailable(SnapclientSetupRejection::StorageUnavailable, "StorageUnavailable")]
+fn snapclient_setup_rejected_round_trips(
+    #[case] reason: SnapclientSetupRejection,
+    #[case] tag: &str,
+) {
+    let rejected = CtrlEvent::SnapclientSetupRejected {
+        revision: 7,
+        reason,
+    };
+    let wire = serde_json::to_string(&rejected).unwrap();
+    assert!(
+        wire.contains(&format!(r#""reason":"{tag}""#)),
+        "{wire} carries the pinned {tag} tag"
+    );
+    assert!(matches!(
+        serde_json::from_str::<CtrlEvent>(&wire).unwrap(),
+        CtrlEvent::SnapclientSetupRejected { revision: 7, reason: decoded } if decoded == reason
+    ));
 }

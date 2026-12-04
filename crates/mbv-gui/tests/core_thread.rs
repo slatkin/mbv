@@ -405,7 +405,7 @@ fn a_reported_capacity_sets_the_paging_stride() {
 }
 
 /// A routed quit key fires the quit edge and ends the run (design D9): the
-/// window closes through the same edge the mismatch state's Quit uses. The
+/// window closes through the quit edge. The
 /// chord is a rebound `quit` binding: the GUI-only key context captures the
 /// default `q` for the queue fold (add-tauri-gui-client row 6.2), so the
 /// quit mechanism routes on a chord the context does not claim — the same

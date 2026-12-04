@@ -1,10 +1,18 @@
 // Emby setup persistence: legacy token migration and transactional
 // setup+secret writes.
+//
+// The transactional paths hold the shared config lock
+// ([`crate::snapcast_setup::lock_config_at`]) across snapshot, save, and
+// rollback: a rollback restores the whole `config.toml` it snapshotted, so a
+// snapshot taken before the lock could revert a concurrent `[snapcast]` or
+// display save that committed in between (PR 1091 review, 2026-12-03). The
+// saves these transactions call are the unlocked bodies below — a second
+// `lock_config_at` on the same file from this process would deadlock.
 
 use super::{
     ConfigError, EmbySetup, ServiceKind, clear_service_secret_result, config_path, load_config,
-    load_service_secret, save_service_secret, save_service_secret_at, service_secret_path,
-    token_cache_path,
+    load_service_secret, save::read_config_doc_if_present, save_service_secret,
+    save_service_secret_at, service_secret_path, token_cache_path,
 };
 
 /// ── Legacy Emby token migration ──────────────────────────────────────
@@ -152,19 +160,29 @@ pub fn save_emby_setup(setup: &EmbySetup) -> Result<(), ConfigError> {
     save_emby_setup_at(setup, &config_path())
 }
 
-fn clear_emby_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(ConfigError::admin(format!(
-                "read {}: {error}",
-                path.display()
-            )));
-        }
+/// The locked removal of the `[server]` table. The production removal path
+/// runs inside [`remove_emby_setup_and_secret`]'s own transaction lock, so
+/// this wrapper exists for the tests that race one removal against a
+/// concurrent whole-doc save.
+#[cfg(test)]
+pub(super) fn clear_emby_setup_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    // The lock is taken before the read and held across the write, so this
+    // whole read-modify-write is one critical section, as every whole-doc
+    // writer's is (`snapcast_setup`'s module doc): a concurrent `[snapcast]`
+    // save commits before this removal reads or after it writes — never in
+    // between, where this rename would put the document read here back over
+    // that save (PR 1091 review, 2026-12-03).
+    let _guard = crate::snapcast_setup::lock_config_at(path)?;
+    clear_emby_setup_unlocked_at(path)
+}
+
+/// The unlocked body of [`clear_emby_setup_at`]. The caller holds the shared
+/// config lock, so the removal below is inside its critical section.
+fn clear_emby_setup_unlocked_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    let Some(mut doc) = read_config_doc_if_present(path)? else {
+        // Nothing to remove: a missing file stays a no-op.
+        return Ok(());
     };
-    let mut doc: toml::Value = toml::from_str(&text)
-        .map_err(|error| ConfigError::admin(format!("parse {}: {error}", path.display())))?;
     let table = doc.as_table_mut().ok_or_else(|| {
         ConfigError::admin(format!("update {}: root is not a table", path.display()))
     })?;
@@ -220,6 +238,20 @@ pub(super) fn save_emby_setup_at(
     setup: &EmbySetup,
     path: &std::path::Path,
 ) -> Result<(), ConfigError> {
+    // The whole read-modify-write holds the shared config lock, as
+    // [`clear_emby_setup_at`] does.
+    let _guard = crate::snapcast_setup::lock_config_at(path)?;
+    save_emby_setup_unlocked_at(setup, path)
+}
+
+/// The unlocked body of [`save_emby_setup_at`]. The caller holds the shared
+/// config lock, so the save below is inside its critical section — and the
+/// transactional paths call this directly, because a second
+/// `lock_config_at` on the same file from this process would deadlock.
+pub(super) fn save_emby_setup_unlocked_at(
+    setup: &EmbySetup,
+    path: &std::path::Path,
+) -> Result<(), ConfigError> {
     if setup.server_url.trim().is_empty() || setup.user_id.trim().is_empty() {
         return Err(ConfigError::admin(
             "Emby setup requires a server URL and user ID",
@@ -264,7 +296,7 @@ pub fn persist_emby_setup_and_secret(setup: &EmbySetup, token: &str) -> Result<(
         token,
         &config_path(),
         &service_secret_path(ServiceKind::Emby),
-        save_emby_setup_at,
+        save_emby_setup_unlocked_at,
         save_service_secret_at,
     )
 }
@@ -332,9 +364,14 @@ fn rollback_emby_removal(
 pub fn remove_emby_setup_and_secret() -> Result<(), ConfigError> {
     let config = config_path();
     let secret = service_secret_path(ServiceKind::Emby);
+    // One lock across snapshot, removal, and rollback, as
+    // [`persist_emby_setup_and_secret_at`] holds it (PR 1091 review,
+    // 2026-12-03): the pre-lock snapshot a rollback restores must not revert
+    // a concurrent whole-doc save committed in between.
+    let _guard = crate::snapcast_setup::lock_config_at(&config)?;
     let old_config = snapshot_for_rollback(&config)?;
     let old_secret = snapshot_for_rollback(&secret)?;
-    if let Err(error) = clear_emby_setup_at(&config) {
+    if let Err(error) = clear_emby_setup_unlocked_at(&config) {
         return rollback_emby_removal(
             ConfigError::admin(format!("remove Emby setup: {error}")),
             &config,
@@ -369,6 +406,14 @@ where
     E1: std::fmt::Display,
     E2: std::fmt::Display,
 {
+    // One lock across snapshot, save, and rollback (PR 1091 review,
+    // 2026-12-03): a rollback restores the whole `config.toml` it
+    // snapshotted, so a snapshot taken before the lock would revert a
+    // concurrent `[snapcast]` or display save that committed between the
+    // snapshot and the write. The lock is taken once; `save_setup` must be
+    // the unlocked body ([`save_emby_setup_unlocked_at`]), because a second
+    // `lock_config_at` on the same file from this process would deadlock.
+    let _guard = crate::snapcast_setup::lock_config_at(config)?;
     let old_config = snapshot_for_rollback(config)?;
     let old_secret = snapshot_for_rollback(secret)?;
 

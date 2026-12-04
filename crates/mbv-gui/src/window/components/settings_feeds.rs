@@ -26,7 +26,7 @@
 //! hold and focuses the field — the port's stand-in for the former client
 //! `focusOnMount` action's first-input query, plus the arm Blitz's focus
 //! event does not deliver. The form's submit reads the shown frame from the
-//! section store at press time (`submit_settings_frame`), so no repaint
+//! section store at press time, so no repaint
 //! clones the content for a press.
 //!
 //! The card, the entry rows, the form well, and the pick control are SETTINGS
@@ -50,9 +50,7 @@ use crate::window::components::settings_screen::{
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
-use crate::window::settings::state::{
-    FEED_KINDS, FeedFormDraft, SettingsForm, SettingsState, submit_settings_frame,
-};
+use crate::window::settings::state::{FEED_KINDS, FeedFormDraft, SettingsForm, SettingsState};
 
 /// The one Feeds pane.
 #[component]
@@ -184,7 +182,7 @@ pub fn SettingsFeeds() -> Element {
 /// the kind control, and the form's actions.
 fn feed_form(
     settings: &SettingsState,
-    sections: &Sections,
+    _sections: &Sections,
     content: &GuiSettingsContent,
     form: &FeedFormDraft,
 ) -> SettingsWellData {
@@ -195,7 +193,6 @@ fn feed_form(
     let arm_settings = settings.clone();
     let submit_settings = settings.clone();
     let cancel_settings = settings.clone();
-    let submit_sections = sections.clone();
     let adding = matches!(content, GuiSettingsContent::Feeds { adding: true, .. });
     let editing = form.identity.is_some();
     let mut blocks = Vec::new();
@@ -215,9 +212,12 @@ fn feed_form(
         on_input: Callback::new(move |name: String| {
             name_settings.update_feed_form(move |form| form.name = name);
         }),
+        open: None,
+        on_focus: None,
         on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
             focus_on_mount(event, &arm_settings, SettingsForm::Feed);
         })),
+        cursor: false,
     }));
     if !editing {
         blocks.push(SettingsWellBlock::Field(SettingsWellField {
@@ -230,6 +230,9 @@ fn feed_form(
             on_input: Callback::new(move |url: String| {
                 url_settings.update_feed_form(move |form| form.url = url);
             }),
+            open: None,
+            on_focus: None,
+            cursor: false,
             on_mounted: None,
         }));
     }
@@ -251,9 +254,7 @@ fn feed_form(
                 "Add"
             },
             ButtonKind::Primary,
-            Callback::new(move |()| {
-                submit_settings_frame(&submit_settings, &submit_sections);
-            }),
+            Callback::new(move |()| submit_settings.submit_feed_form()),
         )
         .disabled(adding),
     ]));

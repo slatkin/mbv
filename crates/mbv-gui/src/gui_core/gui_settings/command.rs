@@ -108,10 +108,52 @@ pub enum GuiSettingsCommand {
         server_url: String,
         api_key: SetupSecret,
     },
+    /// Test the typed Emby setup against the Service without saving it (the
+    /// Sources pane's Test button): the committed record, the worker, and the
+    /// Owner signal are untouched.
+    EmbySetupTest {
+        server_url: String,
+        username: String,
+        password: SetupSecret,
+    },
+    /// Test the typed Audiobookshelf setup against the Service without
+    /// saving it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
+    AudiobookshelfSetupTest {
+        server_url: String,
+        api_key: SetupSecret,
+    },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
     /// Cancel the named setup form (row 5.2).
     CancelSetup { service: GuiSetupService },
+    /// Fill the Snapcast setup form with the host and port, opening the form
+    /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
+    /// controls start from the saved setup, and the Clear action empties it.
+    SnapcastSetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SnapcastSetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
+    SnapcastSetupPort { port: String },
+    /// Submit the Snapcast setup form through the shared validation, which
+    /// shows its progress and its error.
+    SnapcastSubmit,
+    /// Test the typed Snapcast setup against its Snapserver without saving
+    /// it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
+    SnapcastTest { host: String, port: String },
+    /// Abandon the Snapcast setup form.
+    SnapcastCancelSetup,
+    /// Raise the Snapcast remove confirmation.
+    SnapcastRemove,
+    /// Set the Snapclient host override; an empty host clears it, so the
+    /// Snapclient connects to the Snapcast host.
+    SnapcastSnapclientHost { host: String },
+    /// Set the Snapclient port override; `None` clears it, so the Snapclient
+    /// connects to the default streaming port 1704.
+    SnapcastSnapclientPort { port: Option<u16> },
     /// Start a feed add (row 5.3).
     FeedAdd {
         name: String,
@@ -176,15 +218,19 @@ impl GuiCore {
             Self::log_ignored_gui_settings_command("stale", "the Settings screen is closed");
             return;
         }
+        self.apply_gui_settings_request(command);
+    }
+
+    /// Run the one `App` action a received request names (design D5): every
+    /// boundary-crossing variant has its own arm.
+    fn apply_gui_settings_request(&mut self, command: GuiSettingsCommand) {
         match command {
             GuiSettingsCommand::Open => self.open_gui_settings(),
             GuiSettingsCommand::Close => self.close_gui_settings(),
             GuiSettingsCommand::SelectSection { section } => {
                 self.select_gui_settings_section(section);
             }
-            GuiSettingsCommand::Activate { setting } => {
-                self.apply_gui_settings_activate(setting);
-            }
+            GuiSettingsCommand::Activate { setting } => self.apply_gui_settings_activate(setting),
             GuiSettingsCommand::SetValue { setting, value } => {
                 self.apply_gui_settings_set_value(setting, &value);
             }
@@ -211,11 +257,43 @@ impl GuiCore {
                 api_key,
             } => self
                 .apply_gui_settings_audiobookshelf_setup(server_url, api_key.expose().to_string()),
+            GuiSettingsCommand::EmbySetupTest {
+                server_url,
+                username,
+                password,
+            } => self.apply_gui_settings_emby_setup_test(&server_url, &username, password.expose()),
+            GuiSettingsCommand::AudiobookshelfSetupTest {
+                server_url,
+                api_key,
+            } => self.apply_gui_settings_audiobookshelf_setup_test(&server_url, api_key.expose()),
             GuiSettingsCommand::ServiceAction { action } => {
                 self.apply_gui_settings_service_action(action);
             }
             GuiSettingsCommand::CancelSetup { service } => {
                 self.apply_gui_settings_cancel_setup(service);
+            }
+            GuiSettingsCommand::SnapcastSetupForm { host, port } => {
+                self.apply_gui_settings_snapcast_setup_form(host, port);
+            }
+            GuiSettingsCommand::SnapcastSetupHost { host } => {
+                self.apply_gui_settings_snapcast_setup_host(host);
+            }
+            GuiSettingsCommand::SnapcastSetupPort { port } => {
+                self.apply_gui_settings_snapcast_setup_port(port);
+            }
+            GuiSettingsCommand::SnapcastSubmit => self.apply_gui_settings_snapcast_submit(),
+            GuiSettingsCommand::SnapcastTest { host, port } => {
+                self.apply_gui_settings_snapcast_test(&host, &port);
+            }
+            GuiSettingsCommand::SnapcastCancelSetup => {
+                self.apply_gui_settings_snapcast_cancel_setup();
+            }
+            GuiSettingsCommand::SnapcastRemove => self.apply_gui_settings_snapcast_remove(),
+            GuiSettingsCommand::SnapcastSnapclientHost { host } => {
+                self.apply_gui_settings_snapcast_snapclient_host(&host);
+            }
+            GuiSettingsCommand::SnapcastSnapclientPort { port } => {
+                self.apply_gui_settings_snapcast_snapclient_port(port);
             }
             GuiSettingsCommand::FeedAdd { name, url, kind } => {
                 self.apply_gui_settings_feed_add(&name, &url, kind);
@@ -223,18 +301,12 @@ impl GuiCore {
             GuiSettingsCommand::FeedEdit { url, name, kind } => {
                 self.apply_gui_settings_feed_edit(&url, &name, kind);
             }
-            GuiSettingsCommand::FeedRemove { url } => {
-                self.apply_gui_settings_feed_remove(&url);
-            }
+            GuiSettingsCommand::FeedRemove { url } => self.apply_gui_settings_feed_remove(&url),
             GuiSettingsCommand::KeysCapture { target, key } => {
                 self.apply_gui_settings_keys_capture(&target, key);
             }
-            GuiSettingsCommand::KeysReset { action } => {
-                self.apply_gui_settings_keys_reset(&action);
-            }
-            GuiSettingsCommand::KeysClear { target } => {
-                self.apply_gui_settings_keys_clear(&target);
-            }
+            GuiSettingsCommand::KeysReset { action } => self.apply_gui_settings_keys_reset(&action),
+            GuiSettingsCommand::KeysClear { target } => self.apply_gui_settings_keys_clear(&target),
             GuiSettingsCommand::SelectTarget { target } => {
                 self.apply_gui_settings_select_target(&target);
             }

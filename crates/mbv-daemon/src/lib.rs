@@ -83,6 +83,7 @@ pub(crate) use audiobookshelf::{
     apply_audiobookshelf_progress_refresh, install_daemon_audiobookshelf_context,
 };
 mod control;
+pub(crate) mod snapclient;
 pub(crate) use control::{
     CtrlContext, handle_ctrl_for_role, owner_admin_transport_allowed, play_resolved_items,
     start_queue_enrichment,

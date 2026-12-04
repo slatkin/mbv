@@ -1,45 +1,8 @@
+use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::{ConfirmAction, ConfirmModal};
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::{ServiceActionIntent, ServiceEntry, SettingsDestination};
-
-pub(in crate::app) struct EmbySetupForm {
-    pub(in crate::app) fields: [String; 3],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-pub(in crate::app) struct AudiobookshelfSetupForm {
-    pub(in crate::app) fields: [String; 2],
-    pub(in crate::app) focus: usize,
-    pub(in crate::app) busy: bool,
-    pub(in crate::app) error: String,
-    pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
-impl EmbySetupForm {
-    fn new(config: &crate::app::config::Config, previous_state: ServiceState) -> Self {
-        Self {
-            fields: [
-                config.emby_setup.as_ref().map_or_else(
-                    || config.server_url.trim_end_matches('/').to_string(),
-                    |setup| setup.server_url.clone(),
-                ),
-                String::new(),
-                String::new(),
-            ],
-            focus: 1,
-            busy: false,
-            error: String::new(),
-            generation: None,
-            previous_state,
-        }
-    }
-}
 
 impl App {
     pub(crate) fn open_services_settings(&mut self) {
@@ -89,43 +52,257 @@ impl App {
         }
     }
 
+    fn open_snapcast_setup(&mut self) {
+        let config = self.config.lock().unwrap().clone();
+        self.open_snapcast_setup_from(&config);
+    }
+
+    fn open_snapcast_setup_from(&mut self, config: &crate::app::config::Config) {
+        self.setup.snapcast_setup_form =
+            Some(Self::snapcast_form(config, self.snapcast_runtime.state));
+    }
+
+    /// The Snapcast setup form a fresh Services view starts from: its fields
+    /// carry the committed setup (empty while Snapcast is Not configured, so
+    /// the empty port names the default control port), and the form holds no
+    /// attempt.
+    fn snapcast_form(
+        config: &crate::app::config::Config,
+        previous_state: ServiceState,
+    ) -> SnapcastSetupForm {
+        SnapcastSetupForm::fresh(
+            [
+                config
+                    .snapcast_setup
+                    .as_ref()
+                    .map_or_else(String::new, |s| s.host.clone()),
+                config
+                    .snapcast_setup
+                    .as_ref()
+                    .map_or_else(String::new, |s| s.port.to_string()),
+            ],
+            0,
+            previous_state,
+        )
+    }
+
+    /// Mount the three setup forms the Sources pane's always-visible fields
+    /// read (`add-snapcast-service`, the visible-fields requirement):
+    /// a missing form mounts seeded from the committed setup, and an idle
+    /// mounted form re-seeds the same way, so arriving at the pane shows the
+    /// saved values. A form an attempt or a message still owns is left alone:
+    /// a running validation, a saved setup the Snapcast form keeps open until
+    /// Ready, and a reported failure or success keep their fields until they
+    /// end, whatever the pane shows meanwhile.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub fn ensure_services_setup_forms(&mut self) {
+        let config = self.config.lock().unwrap().clone();
+        if !self
+            .setup
+            .emby_setup_form
+            .as_ref()
+            .is_some_and(SetupForm::holds)
+        {
+            let state = self.emby_runtime.state;
+            self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
+        }
+        if !self
+            .setup
+            .audiobookshelf_setup_form
+            .as_ref()
+            .is_some_and(SetupForm::holds)
+        {
+            self.open_audiobookshelf_setup_from(&config);
+        }
+        if !self
+            .setup
+            .snapcast_setup_form
+            .as_ref()
+            .is_some_and(SetupForm::holds)
+        {
+            self.open_snapcast_setup_from(&config);
+        }
+    }
+
+    /// Fill the Snapcast setup form with a submitted command's fields, as
+    /// [`Self::fill_emby_setup_form`] does for Emby: the window content sends
+    /// a form's values as one command, and the shared submit validates them.
+    pub fn fill_snapcast_setup_form(&mut self, host: String, port: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields = [host, port];
+        }
+    }
+
+    /// Change the Snapcast setup form's host field with one field's keystroke:
+    /// only the edited field changes, so a keystroke in one field never
+    /// carries the other field's value captured at a stale render (PR 1091
+    /// review, 2026-12-03). The whole-form fill stays for a command that sets
+    /// both fields.
+    pub fn fill_snapcast_setup_host(&mut self, host: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields[0] = host;
+        }
+    }
+
+    /// Change the Snapcast setup form's port field with one field's keystroke,
+    /// as [`Self::fill_snapcast_setup_host`] changes the host.
+    pub fn fill_snapcast_setup_port(&mut self, port: String) {
+        if self.setup.snapcast_setup_form.is_none() {
+            self.open_snapcast_setup();
+        }
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.fields[1] = port;
+        }
+    }
+
+    /// Cancel the Snapcast setup form: the fields are always visible, so the
+    /// form stays mounted and its fields revert to the committed setup while
+    /// a running validation is cancelled.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub fn cancel_snapcast_setup(&mut self) {
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut()
+            && let Some(generation) = form.generation.take()
+        {
+            self.snapcast_runtime
+                .cancel_setup(generation, form.previous_state);
+        }
+        // A cancelled re-setup leaves the previous worker running; re-adopt
+        // it so its events apply under the generation the cancellation left.
+        self.snapcast_runtime.readopt_worker();
+        self.setup.snapcast_setup_rx = None;
+        let config = self.config.lock().unwrap().clone();
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            *form = Self::snapcast_form(&config, self.snapcast_runtime.state);
+        } else {
+            self.open_snapcast_setup_from(&config);
+        }
+    }
+
+    /// Submit the Snapcast setup form (spec `snapcast-service`): the host is
+    /// required, an empty port means the default Snapserver control port, and
+    /// validation runs off the core thread with a generation-guarded
+    /// completion. A resubmit while one validation runs is refused. The form
+    /// keeps the typed values through validation and connecting: only a Ready
+    /// Service (or an explicit cancel) closes it.
+    pub fn submit_snapcast_setup(&mut self) {
+        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
+            return;
+        };
+        if form.busy {
+            return;
+        }
+        let host = form.fields[0].trim().to_string();
+        if host.is_empty() {
+            form.error = "Host is required".into();
+            form.focus = 0;
+            return;
+        }
+        let port_text = form.fields[1].trim().to_string();
+        let port = if port_text.is_empty() {
+            mbv_config::DEFAULT_SNAPCAST_PORT
+        } else if let Ok(port @ 1..) = port_text.parse::<u16>() {
+            port
+        } else {
+            form.error = "Port must be a number between 1 and 65535".into();
+            form.focus = 1;
+            return;
+        };
+        form.fields[0].clone_from(&host);
+        form.fields[1].clone_from(&port_text);
+        // A submit of a form a previous save kept open re-arms the hold: the
+        // new attempt decides again whether the Service completes it.
+        form.close_on_ready = false;
+        // The rollback target is the Service state as of this submit: the
+        // form a saved setup keeps open survives a successful save while the
+        // Service connects, so a failed re-submit must restore the state the
+        // runtime was in when the user submitted — not the state the form
+        // opened from, which would park a saved, connected setup behind a
+        // Not-configured state no intent acts on (PR 1091 review,
+        // 2026-12-03).
+        form.previous_state = self.snapcast_runtime.state;
+        let generation = self.snapcast_runtime.begin_setup();
+        form.generation = Some(generation);
+        form.busy = true;
+        // The attempt arms over the form's whole report: a success line an
+        // earlier Test left must not paint beside this attempt's outcome.
+        form.success.clear();
+        form.error = "Validating Snapcast setup…".into();
+        let previous = form.previous_state;
+        let rx = (self.snapcast_setup_validation)(host, port, generation, previous);
+        self.setup.snapcast_setup_rx = Some(rx);
+    }
+
     fn open_audiobookshelf_setup(&mut self) {
         let config = self.config.lock().unwrap().clone();
-        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm {
-            fields: [
+        self.open_audiobookshelf_setup_from(&config);
+    }
+
+    fn open_audiobookshelf_setup_from(&mut self, config: &crate::app::config::Config) {
+        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
+            [
                 config
                     .audiobookshelf_setup
                     .as_ref()
                     .map_or_else(String::new, |s| s.server_url.clone()),
                 String::new(),
             ],
-            focus: 1,
-            busy: false,
-            error: String::new(),
-            generation: None,
-            previous_state: self.audiobookshelf_runtime.state,
-        });
+            1,
+            self.audiobookshelf_runtime.state,
+        ));
     }
 
+    /// Cancel the Emby setup form: the fields are always visible, so the
+    /// form stays mounted and its fields revert to the committed values while
+    /// a running validation is cancelled.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
     pub fn cancel_emby_setup(&mut self) {
-        if let Some(form) = self.setup.emby_setup_form.take()
-            && let Some(generation) = form.generation
+        if let Some(form) = self.setup.emby_setup_form.as_mut()
+            && let Some(generation) = form.generation.take()
         {
             self.emby_runtime
                 .cancel_setup(generation, form.previous_state);
         }
         self.setup.emby_setup_rx = None;
+        let config = self.config.lock().unwrap().clone();
+        let state = self.emby_runtime.state;
+        self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
     }
 
+    /// Cancel the Audiobookshelf setup form, as [`Self::cancel_emby_setup`]
+    /// does for Emby.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
     pub fn cancel_audiobookshelf_setup(&mut self) {
-        if let Some(mut form) = self.setup.audiobookshelf_setup_form.take() {
-            form.fields[1].clear();
-            if let Some(generation) = form.generation {
-                self.audiobookshelf_runtime
-                    .cancel_setup(generation, form.previous_state);
-            }
+        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut()
+            && let Some(generation) = form.generation.take()
+        {
+            self.audiobookshelf_runtime
+                .cancel_setup(generation, form.previous_state);
         }
         self.setup.audiobookshelf_setup_rx = None;
+        let config = self.config.lock().unwrap().clone();
+        self.open_audiobookshelf_setup_from(&config);
     }
 
     pub fn submit_audiobookshelf_setup(&mut self) {
@@ -144,9 +321,16 @@ impl App {
         }
         form.fields[0].clone_from(&server_url);
         let api_key = std::mem::take(&mut form.fields[1]);
+        // The rollback target is the Service state as of this submit, as the
+        // Snapcast submit captures it: the always-mounted form outlives the
+        // state it was seeded from.
+        form.previous_state = self.audiobookshelf_runtime.state;
         let generation = self.audiobookshelf_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
+        // The attempt arms over the form's whole report, as the Snapcast
+        // submit does: an earlier Test's success line does not survive it.
+        form.success.clear();
         form.error = "Validating Audiobookshelf setup…".into();
         self.setup.audiobookshelf_setup_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
@@ -156,6 +340,86 @@ impl App {
                 form.previous_state,
             ),
         );
+    }
+
+    /// Test the typed Emby setup against its Service (the Sources pane's
+    /// always-visible forms, add-snapcast-service): the typed values are
+    /// validated without saving them, without changing the committed record,
+    /// the worker, or the Owner signal. The result lands in the form's
+    /// success or error line.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub fn test_emby_setup(&mut self, server_url: &str, username: &str, password: &str) {
+        let Some(form) = self.setup.emby_setup_form.as_mut() else {
+            return;
+        };
+        let server_url = server_url.trim().trim_end_matches('/').to_string();
+        let username = username.trim().to_string();
+        if server_url.is_empty() || username.is_empty() || password.is_empty() {
+            form.success.clear();
+            form.error = "Server URL, username, and password are required".into();
+            return;
+        }
+        form.success.clear();
+        form.error = "Testing Emby connection…".into();
+        let config = self.config.lock().unwrap().clone();
+        self.setup.emby_test_rx = Some((self.emby_setup_test)(
+            config,
+            server_url,
+            username,
+            password.to_string(),
+        ));
+    }
+
+    /// Test the typed Audiobookshelf setup against its Service, as
+    /// [`Self::test_emby_setup`] does for Emby.
+    pub fn test_audiobookshelf_setup(&mut self, server_url: &str, api_key: &str) {
+        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
+            return;
+        };
+        let server_url = server_url.trim().trim_end_matches('/').to_string();
+        if server_url.is_empty() || api_key.trim().is_empty() {
+            form.success.clear();
+            form.error = "Server URL and API key are required".into();
+            return;
+        }
+        form.success.clear();
+        form.error = "Testing Audiobookshelf connection…".into();
+        self.setup.audiobookshelf_test_setup_rx = Some((self.audiobookshelf_setup_test)(
+            server_url,
+            api_key.to_string(),
+        ));
+    }
+
+    /// Test the typed Snapcast setup against its Snapserver, as
+    /// [`Self::test_emby_setup`] does for Emby: an empty port names the
+    /// default Snapserver control port.
+    pub fn test_snapcast_setup(&mut self, host: &str, port: &str) {
+        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
+            return;
+        };
+        let host = host.trim().to_string();
+        if host.is_empty() {
+            form.success.clear();
+            form.error = "Host is required".into();
+            return;
+        }
+        let port_text = port.trim().to_string();
+        let port = if port_text.is_empty() {
+            mbv_config::DEFAULT_SNAPCAST_PORT
+        } else if let Ok(port @ 1..) = port_text.parse::<u16>() {
+            port
+        } else {
+            form.success.clear();
+            form.error = "Port must be a number between 1 and 65535".into();
+            return;
+        };
+        form.success.clear();
+        form.error = "Testing Snapcast connection…".into();
+        self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(host, port));
     }
 
     pub(in crate::app) fn handle_emby_setup_worker_disconnect(&mut self) {
@@ -203,9 +467,16 @@ impl App {
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         let password = std::mem::take(&mut form.fields[2]);
+        // The rollback target is the Service state as of this submit, as the
+        // Snapcast submit captures it: the always-mounted form outlives the
+        // state it was seeded from.
+        form.previous_state = self.emby_runtime.state;
         let generation = self.emby_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
+        // The attempt arms over the form's whole report, as the Snapcast
+        // submit does: an earlier Test's success line does not survive it.
+        form.success.clear();
         form.error = "Validating Emby setup…".into();
         let previous = form.previous_state;
         let config = self.config.lock().unwrap().clone();
@@ -287,6 +558,20 @@ impl App {
             "Confirm",
             "Cancel",
             ConfirmAction::RemoveAudiobookshelf,
+        ));
+    }
+
+    /// Raise the Snapcast removal confirmation (spec `gui-settings-screen`:
+    /// "Remove SHALL ask for confirmation").
+    pub fn request_snapcast_removal(&mut self) {
+        if self.snapcast_runtime.state == ServiceState::NotConfigured {
+            return;
+        }
+        self.ask_confirm(ConfirmModal::two_button(
+            "Remove Snapcast? Service-owned setup and state will be cleared.".into(),
+            "Confirm",
+            "Cancel",
+            ConfirmAction::RemoveSnapcast,
         ));
     }
 

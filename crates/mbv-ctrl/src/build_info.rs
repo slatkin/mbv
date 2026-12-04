@@ -4,8 +4,8 @@ use crate::{BUILD_ID, wire_id};
 
 /// Application version, build identity, and wire identity of one binary.
 ///
-/// The build identity is for display only. The local attach gate compares the
-/// application version and the wire identity, through [`Self::differs_for_gate`].
+/// Every value is a display-only fact: a handshake reports them, and the
+/// Settings Session rows show them. No identity here refuses an attach.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildInfo {
     pub app_version: String,
@@ -22,13 +22,5 @@ impl BuildInfo {
             build_id: BUILD_ID.to_string(),
             wire_id: wire_id().to_string(),
         }
-    }
-
-    /// Whether a local Client must refuse an Owner reporting `other`. Compares
-    /// the application version and the wire identity only. An empty wire
-    /// identity (an Owner that predates the field) always differs.
-    #[must_use]
-    pub fn differs_for_gate(&self, other: &Self) -> bool {
-        self.app_version != other.app_version || self.wire_id != other.wire_id
     }
 }

@@ -1,8 +1,7 @@
 //! Public-API tests of the Owner attach campaign (`mbv_gui::attach`): each
-//! outcome and the window state the campaign shows for it, and the flows
-//! D9 names — the restart, the repeated mismatch, the quit edge, and the
-//! button regions — over injected Owner steps (design D13: no live Owner, no
-//! socket, no process, no wait).
+//! attach outcome and the window state the campaign shows for it, and the
+//! wait for a shutting-down Owner, over injected Owner steps (design D13: no
+//! live Owner, no socket, no process, no wait).
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -12,14 +11,12 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use mbv_client_core::{App, OwnerState, exclusive_owner_refusal_text, stub_app_with_queue};
-use mbv_daemon::SignalOwnerError;
 use mbv_gui::attach::{AttachCampaign, CampaignEnd, OwnerSteps, OwnerWait};
 use mbv_gui::bridge::frame::GuiAttachState;
-use mbv_gui::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use mbv_gui::bridge::keys::KeyTarget;
-use mbv_gui::bridge::layout::{AttachTargetId, LayoutReport, LayoutSize, RegionTarget};
+use mbv_gui::bridge::layout::{LayoutReport, LayoutSize};
 use mbv_gui::bridge::sections::GuiSectionBatch;
-use mbv_gui::core_thread::{CoreInput, QuitSink, SectionSink};
+use mbv_gui::core_thread::{CoreInput, SectionSink};
 use mbv_gui::gui_core::GuiPinCommand;
 use mbv_gui::sections::SentRevisions;
 use mbv_remote_player::RemotePlayerError;
@@ -42,8 +39,6 @@ enum InjectedOutcome {
     ExclusiveOwner,
     /// The attach fails: the Owner is shutting down.
     OwnerShuttingDown,
-    /// The attach fails: the Owner's build differs.
-    OwnerBuildMismatch,
     /// The attach fails with an unrelated error.
     OtherError,
 }
@@ -54,7 +49,6 @@ enum ShownState {
     Refusal,
     ExclusiveRefusal,
     Waiting,
-    Mismatch,
     Failed,
 }
 
@@ -66,7 +60,6 @@ impl ShownState {
             (Self::Refusal, GuiAttachState::Refusal(_))
                 | (Self::ExclusiveRefusal, GuiAttachState::ExclusiveRefusal(_))
                 | (Self::Waiting, GuiAttachState::Waiting)
-                | (Self::Mismatch, GuiAttachState::Mismatch(_))
                 | (Self::Failed, GuiAttachState::Failed(_))
         )
     }
@@ -80,15 +73,6 @@ fn exclusive_error() -> RemotePlayerError {
 /// The shutting-down refusal, as an Owner winding down reports.
 fn shutting_down_error() -> RemotePlayerError {
     RemotePlayerError::owner_shutting_down_for_test()
-}
-
-/// The build-mismatch refusal, as an Owner from another build reports.
-fn mismatch_error() -> RemotePlayerError {
-    RemotePlayerError::owner_mismatch_for_test(mbv_ctrl::BuildInfo {
-        app_version: "1.2.3".to_string(),
-        build_id: "build-a".to_string(),
-        wire_id: String::new(),
-    })
 }
 
 /// An unrelated attach error, as a failed connection reports.
@@ -105,7 +89,6 @@ struct MockSteps {
     find_results: RefCell<VecDeque<io::Result<OwnerState>>>,
     attach_results: RefCell<VecDeque<Result<App, RemotePlayerError>>>,
     wait_ticks: RefCell<VecDeque<OwnerWait>>,
-    signals: Cell<usize>,
     starts: Cell<usize>,
     refusal: String,
 }
@@ -137,11 +120,6 @@ impl OwnerSteps for MockSteps {
             .expect("a wait outcome is queued")
     }
 
-    fn signal(&self) -> Result<(), SignalOwnerError> {
-        self.signals.set(self.signals.get() + 1);
-        Ok(())
-    }
-
     fn refusal_text(&self) -> String {
         self.refusal.clone()
     }
@@ -155,7 +133,6 @@ impl MockSteps {
             find_results: RefCell::new(VecDeque::from([Ok(OwnerState::Refuse)])),
             attach_results: RefCell::new(VecDeque::new()),
             wait_ticks: RefCell::new(VecDeque::new()),
-            signals: Cell::new(0),
             starts: Cell::new(0),
             refusal: MOCK_REFUSAL.to_owned(),
         }
@@ -172,14 +149,9 @@ impl MockSteps {
             find_results: RefCell::new(VecDeque::from([Ok(OwnerState::Attach)])),
             attach_results: RefCell::new(attach_results),
             wait_ticks: RefCell::new(VecDeque::from(ticks)),
-            signals: Cell::new(0),
             starts: Cell::new(0),
             refusal: MOCK_REFUSAL.to_owned(),
         }
-    }
-
-    fn restarts(&self) -> usize {
-        self.signals.get()
     }
 
     fn starts(&self) -> usize {
@@ -195,22 +167,16 @@ fn mock_for(outcome: InjectedOutcome) -> MockSteps {
         InjectedOutcome::OwnerShuttingDown => {
             MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Exited])
         }
-        InjectedOutcome::OwnerBuildMismatch => {
-            MockSteps::attach_fails(vec![mismatch_error()], vec![])
-        }
         InjectedOutcome::OtherError => MockSteps::attach_fails(vec![other_error()], vec![]),
     }
 }
 
-/// The harness a test drives: the frame capture and the quit capture. The
-/// channel's sender and receiver travel separately, so a test delivers the
-/// window's close — the input the runs end on — or the inputs a state
-/// answers.
+/// The harness a test drives: the frame capture. The channel's sender and
+/// receiver travel separately, so a test delivers the window's close — the
+/// input the runs end on — or the inputs a state answers.
 struct Harness {
     sink: SectionSink,
-    quit: QuitSink,
     frames: mpsc::Receiver<GuiSectionBatch>,
-    quits: mpsc::Receiver<()>,
 }
 
 impl Harness {
@@ -219,23 +185,10 @@ impl Harness {
     fn new() -> (Self, mpsc::Sender<CoreInput>, mpsc::Receiver<CoreInput>) {
         let (tx, rx) = mpsc::channel();
         let (frame_tx, frames) = mpsc::channel();
-        let (quit_tx, quits) = mpsc::channel();
         let sink: SectionSink = Box::new(move |batch| {
             let _ = frame_tx.send(batch);
         });
-        let quit: QuitSink = Box::new(move || {
-            let _ = quit_tx.send(());
-        });
-        (
-            Self {
-                sink,
-                quit,
-                frames,
-                quits,
-            },
-            tx,
-            rx,
-        )
+        (Self { sink, frames }, tx, rx)
     }
 
     /// The attach states the campaign emitted, in order.
@@ -255,26 +208,20 @@ impl Harness {
         );
     }
 
-    /// The quit edge fired.
-    fn assert_quit_fired(&self) {
-        self.quits.try_recv().expect("the quit edge fired");
-    }
-
     fn drain(&self) -> Vec<GuiSectionBatch> {
         std::iter::from_fn(|| self.frames.try_recv().ok()).collect()
     }
 }
 
-/// The campaign over the harness's sink and quit edge, the channel's receive
-/// end, and the injected steps. The wait's poll interval is zeroed, so a
-/// poll step never blocks.
+/// The campaign over the harness's sink, the channel's receive end, and the
+/// injected steps. The wait's poll interval is zeroed, so a poll step never
+/// blocks.
 fn campaign<'a>(
     sink: &'a SectionSink,
-    quit: &'a QuitSink,
     rx: &'a mpsc::Receiver<CoreInput>,
     steps: &'a dyn OwnerSteps,
 ) -> AttachCampaign<'a> {
-    let mut campaign = AttachCampaign::new(rx, sink, quit, steps);
+    let mut campaign = AttachCampaign::new(rx, sink, steps);
     campaign.set_poll_interval_for_test(Duration::ZERO);
     campaign
 }
@@ -306,22 +253,12 @@ fn layout_report() -> CoreInput {
     })
 }
 
-/// A press on `target`, as the component that painted the button reports it
-/// (design D8).
-fn press_act(target: RegionTarget) -> CoreInput {
-    CoreInput::PointerAct(GuiPointerAct {
-        target,
-        gesture: GuiPointerGesture::Press,
-    })
-}
-
 /// Each attach outcome and the window state the campaign shows for it
 /// (design D9, task row 2.6): one row per outcome.
 #[rstest::rstest]
 #[case::refuse(InjectedOutcome::RefusingOwner, ShownState::Refusal)]
 #[case::exclusive(InjectedOutcome::ExclusiveOwner, ShownState::ExclusiveRefusal)]
 #[case::shutting_down(InjectedOutcome::OwnerShuttingDown, ShownState::Waiting)]
-#[case::mismatch(InjectedOutcome::OwnerBuildMismatch, ShownState::Mismatch)]
 #[case::other(InjectedOutcome::OtherError, ShownState::Failed)]
 fn each_attach_outcome_shows_its_window_state(
     #[case] outcome: InjectedOutcome,
@@ -330,7 +267,7 @@ fn each_attach_outcome_shows_its_window_state(
     let (harness, tx, rx) = Harness::new();
     tx.send(close_input()).unwrap();
     let steps = mock_for(outcome);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     let states = harness.attach_states();
     assert_eq!(states.len(), 1, "the outcome shows one state: {states:?}");
@@ -346,7 +283,7 @@ fn the_generic_attach_error_text_is_exact() {
     let (harness, tx, rx) = Harness::new();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::attach_fails(vec![other_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     assert_eq!(
         harness.attach_states(),
@@ -360,7 +297,7 @@ fn the_refusal_text_is_carried_verbatim() {
     let (harness, tx, rx) = Harness::new();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::refusing_probe();
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     assert_eq!(
         harness.attach_states(),
@@ -377,118 +314,12 @@ fn the_exclusive_refusal_uses_the_shared_text() {
     let (harness, tx, rx) = Harness::new();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::attach_fails(vec![exclusive_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     assert_eq!(
         harness.attach_states(),
         vec![GuiAttachState::ExclusiveRefusal(expected)]
     );
-}
-
-/// The mismatch text names the mismatch and the restart's cost, as the TUI
-/// prompt's text does without its key line.
-#[test]
-fn the_mismatch_text_names_the_mismatch_and_the_restart_cost() {
-    let expected = format!(
-        "{}\nRestarting stops playback and closes any other mbv terminals.",
-        mismatch_error()
-    );
-    let (harness, tx, rx) = Harness::new();
-    tx.send(close_input()).unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let _outcome = campaign.run();
-    assert_eq!(
-        harness.attach_states(),
-        vec![GuiAttachState::Mismatch(expected)]
-    );
-}
-
-/// The Restart choice signals the Owner, waits for its exit, starts a new
-/// Owner, and attaches (design D9): key R runs the whole chain.
-#[test]
-fn a_requested_restart_signals_waits_and_attaches() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(key_press('r')).unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![OwnerWait::Exited]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(outcome.is_ok(), "the restart attached: {outcome:?}");
-    assert_eq!(steps.restarts(), 1);
-    let states = harness.attach_states();
-    assert_eq!(states.len(), 2);
-    assert!(ShownState::Mismatch.matches(&states[0]));
-    assert!(ShownState::Waiting.matches(&states[1]));
-}
-
-/// A mismatch after a requested restart waits again instead of prompting, as
-/// the TUI's run does (design D9): the second mismatch shows only the
-/// waiting state.
-#[test]
-fn a_mismatch_after_a_requested_restart_waits_instead_of_prompting() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(key_press('r')).unwrap();
-    let steps = MockSteps::attach_fails(
-        vec![mismatch_error(), mismatch_error()],
-        vec![OwnerWait::Exited, OwnerWait::Exited],
-    );
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(outcome.is_ok(), "the second wait attached: {outcome:?}");
-    assert_eq!(steps.restarts(), 1);
-    let states = harness.attach_states();
-    assert_eq!(states.len(), 3);
-    assert!(ShownState::Mismatch.matches(&states[0]));
-    assert!(ShownState::Waiting.matches(&states[1]));
-    assert!(ShownState::Waiting.matches(&states[2]));
-}
-
-/// The Quit choice closes the window through the quit edge and ends the
-/// campaign (design D9).
-#[test]
-fn the_quit_key_ends_the_campaign_through_the_quit_edge() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(key_press('q')).unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(matches!(outcome, Err(CampaignEnd::Quit)));
-    harness.assert_quit_fired();
-    let states = harness.attach_states();
-    assert_eq!(states.len(), 1);
-    assert!(ShownState::Mismatch.matches(&states[0]));
-}
-
-/// The Restart button resolves through the window's act (design D8): a press
-/// on the target the window painted runs the same restart the key R runs.
-#[test]
-fn the_restart_button_resolves_through_its_act() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(press_act(RegionTarget::Attach(AttachTargetId::Restart)))
-        .unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![OwnerWait::Exited]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(outcome.is_ok(), "the button restart attached: {outcome:?}");
-    assert_eq!(steps.restarts(), 1);
-    let states = harness.attach_states();
-    assert_eq!(states.len(), 2);
-    assert!(ShownState::Mismatch.matches(&states[0]));
-    assert!(ShownState::Waiting.matches(&states[1]));
-}
-
-/// The Quit button resolves through the window's act (design D8): a press on
-/// the target the window painted closes the window through the quit edge.
-#[test]
-fn the_quit_button_resolves_through_its_act() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(press_act(RegionTarget::Attach(AttachTargetId::Quit)))
-        .unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(matches!(outcome, Err(CampaignEnd::Quit)));
-    harness.assert_quit_fired();
 }
 
 /// The wind-down's attach cycle: a shutting-down Owner still accepts
@@ -502,7 +333,7 @@ fn a_wind_down_attaches_repeatedly_until_the_owner_exits() {
         vec![shutting_down_error(), shutting_down_error()],
         vec![OwnerWait::Attachable, OwnerWait::Exited],
     );
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(outcome.is_ok(), "the wind-down attached: {outcome:?}");
     // One new Owner: started only after the old one exited.
@@ -523,7 +354,7 @@ fn a_wind_down_attaches_repeatedly_until_the_owner_exits() {
 fn a_healthy_owner_started_during_the_wait_is_attached_to() {
     let (harness, _tx, rx) = Harness::new();
     let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Attachable]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(outcome.is_ok(), "the healthy Owner attached: {outcome:?}");
     assert_eq!(steps.starts(), 0);
@@ -539,28 +370,12 @@ fn a_window_close_during_the_wait_ends_the_campaign() {
     let (harness, tx, rx) = Harness::new();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Attachable]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(matches!(outcome, Err(CampaignEnd::Closed)));
     let states = harness.attach_states();
     assert_eq!(states.len(), 1);
     assert!(ShownState::Waiting.matches(&states[0]));
-}
-
-/// A window close during the mismatch prompt ends the campaign without the
-/// quit edge (design D9): the window is already gone, so the edge must not
-/// close it again.
-#[test]
-fn a_window_close_during_the_mismatch_ends_the_campaign() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(close_input()).unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let outcome = campaign.run();
-    assert!(matches!(outcome, Err(CampaignEnd::Closed)));
-    let states = harness.attach_states();
-    assert_eq!(states.len(), 1);
-    assert!(ShownState::Mismatch.matches(&states[0]));
 }
 
 /// A wait whose deadline passes shows the still-shutting-down state the TUI's
@@ -574,7 +389,7 @@ fn a_wait_past_its_deadline_shows_the_still_shutting_down_state() {
     tx.send(key_press('x')).unwrap();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::TimedOut]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     assert_eq!(
         harness.attach_states(),
@@ -600,7 +415,7 @@ fn a_sync_during_a_dead_end_re_sends_the_state_and_theme() {
     tx.send(CoreInput::Sync).unwrap();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::refusing_probe();
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(matches!(outcome, Err(CampaignEnd::Closed)));
     let frames = harness.drain();
@@ -618,7 +433,7 @@ fn a_layout_report_in_a_dead_end_sends_nothing() {
     tx.send(layout_report()).unwrap();
     tx.send(close_input()).unwrap();
     let steps = MockSteps::refusing_probe();
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let _outcome = campaign.run();
     assert_eq!(harness.drain().len(), 1);
 }
@@ -630,7 +445,7 @@ fn the_waiting_state_answers_sync_with_its_state_and_theme() {
     let (harness, tx, rx) = Harness::new();
     tx.send(CoreInput::Sync).unwrap();
     let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Exited]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(outcome.is_ok(), "the wait attached: {outcome:?}");
     let frames = harness.drain();
@@ -649,7 +464,7 @@ fn a_pin_fact_sent_before_the_attach_is_held_for_the_attached_core() {
     tx.send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
         .unwrap();
     let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Exited]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
     let outcome = campaign.run();
     assert!(outcome.is_ok(), "the wait attached: {outcome:?}");
     assert_eq!(campaign.pinned_fact(), Some(true));
@@ -660,11 +475,11 @@ fn a_pin_fact_sent_before_the_attach_is_held_for_the_attached_core() {
 /// attach revision steps once for each state it showed.
 #[test]
 fn the_campaign_reports_the_revisions_it_sent() {
-    let (harness, tx, rx) = Harness::new();
-    tx.send(close_input()).unwrap();
-    let steps = MockSteps::attach_fails(vec![mismatch_error()], vec![]);
-    let mut campaign = campaign(&harness.sink, &harness.quit, &rx, &steps);
-    let _outcome = campaign.run();
+    let (harness, _tx, rx) = Harness::new();
+    let steps = MockSteps::attach_fails(vec![shutting_down_error()], vec![OwnerWait::Exited]);
+    let mut campaign = campaign(&harness.sink, &rx, &steps);
+    let outcome = campaign.run();
+    assert!(outcome.is_ok(), "the wait attached: {outcome:?}");
     assert_eq!(
         campaign.sent_revisions(),
         SentRevisions {

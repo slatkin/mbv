@@ -2,7 +2,7 @@ use ksni::blocking::TrayMethods;
 use mbv_ctrl::player::{PlayerCommand, PlayerStatus};
 use mbv_ctrl::{
     AttachedClients, AttachedClientsCell, Direction, OwnerAction, PinnedSurfaceState,
-    TransportCommand,
+    SnapclientTrayCell, SnapclientTrayState, TransportCommand,
 };
 use std::sync::mpsc::{Sender, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -56,6 +56,10 @@ struct MbvTray {
     /// connect and disconnect (tray-open-terminal D1) -- read fresh each
     /// time the menu is opened, like `status`.
     attached_clients: Arc<AttachedClientsCell>,
+    /// The saved play-here setting, refreshed by the daemon whenever a setup
+    /// is applied and by this tray's own Connect and Disconnect Snapclient
+    /// item -- read fresh each time the menu is opened.
+    snapclient: Arc<SnapclientTrayCell>,
 }
 
 impl MbvTray {
@@ -159,6 +163,43 @@ fn open_and_pin_items(attached_clients: AttachedClients) -> Vec<ksni::MenuItem<M
     items
 }
 
+/// The Connect or Disconnect Snapclient item's label (change
+/// `add-snapcast-service`): the item offers the opposite of the saved
+/// play-here setting, and shows only while a Snapcast setup exists.
+fn snapclient_toggle_label(state: SnapclientTrayState) -> Option<&'static str> {
+    if !state.configured {
+        return None;
+    }
+    Some(if state.enabled {
+        "Disconnect Snapclient"
+    } else {
+        "Connect Snapclient"
+    })
+}
+
+/// Builds the Snapclient item with the label [`snapclient_toggle_label`] chose.
+/// It asks the Owner to flip the saved play-here setting, which starts or stops
+/// the Snapclient the Owner supervises.
+fn snapclient_item(label: &'static str) -> ksni::MenuItem<MbvTray> {
+    use ksni::menu::StandardItem;
+
+    StandardItem {
+        label: label.into(),
+        activate: Box::new(|tray: &mut MbvTray| {
+            if let Err(e) = tray.transport_tx.send(TransportCommand::ToggleSnapclient) {
+                tracing::debug!(
+                    name: "tray.snapclient_toggle.dropped",
+                    target: "tray",
+                    error = %e,
+                    "snapclient toggle request dropped"
+                );
+            }
+        }),
+        ..Default::default()
+    }
+    .into()
+}
+
 impl ksni::Tray for MbvTray {
     fn id(&self) -> String {
         "mbv".into()
@@ -253,6 +294,9 @@ impl ksni::Tray for MbvTray {
         // attached Clients.
         items.push(MenuItem::Separator);
         let attached = self.attached_clients.snapshot();
+        if let Some(label) = snapclient_toggle_label(self.snapclient.snapshot()) {
+            items.push(snapclient_item(label));
+        }
         if let Some(label) = show_hide_label(attached.pinned_surface) {
             items.push(show_hide_item(label));
         }
@@ -298,17 +342,20 @@ pub fn spawn(
     status: Arc<Mutex<PlayerStatus>>,
     transport_tx: Sender<TransportCommand>,
     attached_clients: Arc<AttachedClientsCell>,
+    snapclient: Arc<SnapclientTrayCell>,
 ) -> Option<Box<dyn Send>> {
     let state_for_watcher = Arc::clone(&attached_clients);
+    let snapclient_for_watcher = Arc::clone(&snapclient);
     MbvTray {
         shutdown_tx,
         status,
         transport_tx,
         attached_clients,
+        snapclient,
     }
     .spawn()
     .map(|handle| {
-        spawn_attached_clients_watcher(handle.clone(), state_for_watcher);
+        spawn_tray_state_watcher(handle.clone(), state_for_watcher, snapclient_for_watcher);
         Box::new(RunningTray(Some(handle))) as Box<dyn Send>
     })
     .map_err(|e| {
@@ -322,11 +369,12 @@ pub fn spawn(
     .ok()
 }
 
-/// Pushes a menu rebuild shortly after the shared attached-Clients state or the
-/// pinned surface changes, so the Open, Pin/Unpin, and Show/Hide items are
-/// correct the next time the menu opens (the Pin/Unpin label SHALL reflect the
-/// attached Clients each time the menu opens; local-daemon-tray: the Show/Hide
-/// label follows each panel toggle).
+/// Pushes a menu rebuild shortly after the shared attached-Clients, pinned
+/// surface, or Snapclient state changes, so the Open, Pin/Unpin, Show/Hide,
+/// and Connect/Disconnect Snapclient items are correct the next time the menu
+/// opens (the Pin/Unpin label SHALL reflect the attached Clients each time the
+/// menu opens; local-daemon-tray: the Show/Hide label follows each panel
+/// toggle).
 ///
 /// ksni serves the menu from a cache and re-runs `Tray::menu` only when
 /// something asks for an update: a click, an `AboutToShow` from hosts that
@@ -339,21 +387,25 @@ pub fn spawn(
 /// emits no D-Bus traffic. The thread ends within one interval of the tray
 /// service stopping (`RunningTray` drop), and process exit reclaims it
 /// regardless.
-fn spawn_attached_clients_watcher(
+fn spawn_tray_state_watcher(
     handle: ksni::blocking::Handle<MbvTray>,
     attached_clients: Arc<AttachedClientsCell>,
+    snapclient: Arc<SnapclientTrayCell>,
 ) {
     let _ = std::thread::Builder::new()
         .name("mbv-tray-clients-watch".into())
         .spawn(move || {
             let mut attached = attached_clients.snapshot();
+            let mut snapclient_state = snapclient.snapshot();
             loop {
                 if handle.is_closed() {
                     return;
                 }
                 let now = attached_clients.snapshot();
-                if now != attached {
+                let now_snapclient = snapclient.snapshot();
+                if now != attached || now_snapclient != snapclient_state {
                     attached = now;
+                    snapclient_state = now_snapclient;
                     handle.update(|_| {});
                 }
                 std::thread::sleep(ATTACHED_CLIENTS_WATCH_INTERVAL);
@@ -426,6 +478,28 @@ mod tests {
         attached_clients: Arc<AttachedClientsCell>,
         st: PlayerStatus,
     ) -> (MbvTray, std::sync::mpsc::Receiver<TransportCommand>) {
+        spy_tray_with_state(attached_clients, st, SnapclientTrayState::default())
+    }
+
+    /// Like [`spy_tray_with_cell`], but the Snapclient item's shared state is
+    /// the caller's, so a test can assert the item the menu builds.
+    fn spy_tray_with_snapclient(
+        st: PlayerStatus,
+        snapclient: SnapclientTrayState,
+    ) -> (MbvTray, std::sync::mpsc::Receiver<TransportCommand>) {
+        spy_tray_with_state(
+            Arc::new(AttachedClientsCell::new(AttachedClients::None)),
+            st,
+            snapclient,
+        )
+    }
+
+    /// Builds a spy tray with both shared cells' initial states.
+    fn spy_tray_with_state(
+        attached_clients: Arc<AttachedClientsCell>,
+        st: PlayerStatus,
+        snapclient: SnapclientTrayState,
+    ) -> (MbvTray, std::sync::mpsc::Receiver<TransportCommand>) {
         let (transport_tx, cmd_rx) = std::sync::mpsc::channel();
         let (shutdown_tx, _shutdown_rx) = std::sync::mpsc::sync_channel(1);
         let tray = MbvTray {
@@ -433,6 +507,7 @@ mod tests {
             status: Arc::new(Mutex::new(st)),
             transport_tx,
             attached_clients,
+            snapclient: Arc::new(SnapclientTrayCell::new(snapclient)),
         };
         (tray, cmd_rx)
     }
@@ -576,7 +651,7 @@ mod tests {
     /// time the menu opens -- the label is computed from the
     /// shared state at each menu build, not captured at construction. This
     /// pins the read side of the fix; the write side (pushing a rebuild when
-    /// the state changes) is `spawn_attached_clients_watcher`, whose polling
+    /// the state changes) is `spawn_tray_state_watcher`, whose polling
     /// loop needs the real ksni service and is exercised only live.
     #[test]
     fn pin_toggle_label_follows_a_state_change_after_construction() {
@@ -615,5 +690,83 @@ mod tests {
     fn pin_toggle_label_of(tray: &MbvTray) -> String {
         let labels = menu_labels(tray);
         labels[labels.len() - 2].clone()
+    }
+
+    /// Contract: change `add-snapcast-service` (the Owner's tray toggle) -- the
+    /// Snapclient item shows only while a Snapcast setup exists, and its label
+    /// offers the opposite of the saved play-here setting.
+    #[rstest]
+    #[case::not_configured(
+        SnapclientTrayState { configured: false, enabled: false },
+        None
+    )]
+    #[case::configured_off(
+        SnapclientTrayState { configured: true, enabled: false },
+        Some("Connect Snapclient")
+    )]
+    #[case::configured_on(
+        SnapclientTrayState { configured: true, enabled: true },
+        Some("Disconnect Snapclient")
+    )]
+    fn snapclient_item_follows_the_saved_play_here(
+        #[case] state: SnapclientTrayState,
+        #[case] label: Option<&str>,
+    ) {
+        let (tray, _rx) = spy_tray_with_snapclient(status(false, false, ""), state);
+
+        let offered = menu_labels(&tray)
+            .into_iter()
+            .find(|item| item.contains("Snapclient"));
+        assert_eq!(offered.as_deref(), label);
+    }
+
+    /// Contract: change `add-snapcast-service` -- the Snapclient label is read
+    /// from the shared state at each menu build, so a Settings change reaches
+    /// the next menu without a tray restart.
+    #[test]
+    fn snapclient_label_follows_a_state_change_after_construction() {
+        let (tray, _rx) = spy_tray_with_snapclient(
+            status(false, false, ""),
+            SnapclientTrayState {
+                configured: true,
+                enabled: false,
+            },
+        );
+
+        assert!(
+            menu_labels(&tray)
+                .iter()
+                .any(|label| label == "Connect Snapclient")
+        );
+        tray.snapclient.publish(SnapclientTrayState {
+            configured: true,
+            enabled: true,
+        });
+        assert!(
+            menu_labels(&tray)
+                .iter()
+                .any(|label| label == "Disconnect Snapclient")
+        );
+    }
+
+    /// Contract: change `add-snapcast-service` -- activating the Snapclient
+    /// item asks the Owner to flip the saved play-here setting; the Owner, not
+    /// the tray, reconciles the child.
+    #[test]
+    fn activating_the_snapclient_item_sends_the_toggle() {
+        let (mut tray, rx) = spy_tray_with_snapclient(
+            status(false, false, ""),
+            SnapclientTrayState {
+                configured: true,
+                enabled: true,
+            },
+        );
+
+        activate_item_labelled(&mut tray, "Disconnect Snapclient");
+
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(TransportCommand::ToggleSnapclient)
+        ));
     }
 }

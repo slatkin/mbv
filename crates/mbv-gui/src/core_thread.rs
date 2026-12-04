@@ -82,6 +82,10 @@ pub enum CoreInput {
     /// One Playlists screen request: the window content's `playlists`
     /// command, applied through [`GuiCore::apply_gui_playlists_command`].
     Playlists(crate::gui_core::GuiPlaylistsCommand),
+    /// One Snapcast screen request (`add-snapcast-service` design D8): the
+    /// top bar's Snapcast route and the screen's own controls, applied
+    /// through [`GuiCore::apply_gui_snapcast_command`].
+    Snapcast(crate::gui_core::GuiSnapcastCommand),
     /// One pin request the window reports (design D10 of `add-gui-pin-window`):
     /// a refusal flashes the host's reason as a warning toast, and an accepted
     /// pin's state is held for the launch-state save and reported to the local
@@ -127,9 +131,9 @@ pub enum CoreInput {
 /// channel.
 pub type SectionSink = Box<dyn Fn(GuiSectionBatch) + Send + 'static>;
 
-/// The edge that closes the window (design D9): the mismatch state's Quit and
-/// a routed quit key's close, wired by `main` to the window's close. The tests
-/// capture it with a channel.
+/// The edge that closes the window (design D9): a routed quit key's close, and
+/// an announced Owner shutdown's orderly exit, wired by `main` to the window's
+/// close. The tests capture it with a channel.
 pub type QuitSink = Box<dyn Fn() + Send + 'static>;
 
 /// What the Owner asks the window to do with its pinned state (`gui-pin-window`
@@ -196,7 +200,7 @@ pub fn spawn(
         // connection, and its attach claims no Pin-swap participation.
         let steps = LibraryOwnerSteps::new(&config);
         let outcome = {
-            let mut campaign = AttachCampaign::new(&rx, &sink, &quit, &steps);
+            let mut campaign = AttachCampaign::new(&rx, &sink, &steps);
             let outcome = campaign.run();
             (outcome, campaign.sent_revisions(), campaign.pinned_fact())
         };
@@ -243,7 +247,7 @@ pub struct CoreThread {
     rx: Receiver<CoreInput>,
     sink: SectionSink,
     /// The edge that closes the window (design D9): a routed quit key closes
-    /// the window through it, as the mismatch state's Quit does.
+    /// the window through it.
     quit: QuitSink,
     /// The edge that forwards the Owner's pinned-window toggle (design D12).
     pin_toggle: PinnedWindowSink,
@@ -636,10 +640,9 @@ impl CoreThread {
                 reason = ?self.core.app().exit_message(),
                 "the GUI run ends through the quit edge"
             );
-            // The routed quit closes the window through the same edge the
-            // mismatch state's Quit uses (design D9). The step hands its state
-            // back before it returns either way, so the sidecar slot never
-            // stands empty.
+            // The routed quit closes the window through the quit edge (design
+            // D9). The step hands its state back before it returns either way,
+            // so the sidecar slot never stands empty.
             (self.quit)();
             self.publish_seeded_gui_state();
             return false;

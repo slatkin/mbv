@@ -7,8 +7,8 @@
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px
-//! padding, a 1120 px maximum width, and the section's name as its 24 px
-//! title. The root carries `min-w-0 flex-1`: the window root gives it a row
+//! padding, a 900 px maximum width, an 18 px gap, and the section's name as a
+//! mono caps title (the Sources mockup, 2026-12-02). The root carries `min-w-0 flex-1`: the window root gives it a row
 //! of a flex container, so without them the screen shrinks to its content
 //! width instead of taking the canvas (live finding, Settings screen).
 //!
@@ -37,6 +37,7 @@ use crate::window::components::settings_rows::SettingsRows;
 use crate::window::components::settings_services::SettingsServices;
 use crate::window::components::settings_sessions::SettingsSessions;
 use crate::window::components::settings_sidebar::SettingsSidebar;
+use crate::window::components::settings_snapcast::SettingsSnapcast;
 use crate::window::components::settings_status_bar::SettingsStatusBar;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::entries::SettingsEntry;
@@ -51,6 +52,7 @@ use crate::window::settings::state::{
 pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
     match section {
         GuiSettingsSection::Services => "Sources",
+        GuiSettingsSection::Snapcast => "Snapcast",
         GuiSettingsSection::Playback => "Playback",
         GuiSettingsSection::Display => "Display",
         GuiSettingsSection::Panel => "Panel",
@@ -71,6 +73,7 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
 pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
     match section {
         GuiSettingsSection::Services => "services",
+        GuiSettingsSection::Snapcast => "snapcast",
         GuiSettingsSection::Playback => "playback",
         GuiSettingsSection::Display => "display",
         GuiSettingsSection::Panel => "panel",
@@ -134,21 +137,31 @@ pub(crate) struct SettingsPaneScaffold {
 
 /// The panes' shared prologue: consume the two contexts, read
 /// [`settings_section_view`], and build the press over the view's entries.
-/// A pane returns an empty element while no frame is shown.
+/// A pane returns an empty element while no frame is shown. The press reads
+/// the shown frame's content at press time from the shared handle, as the
+/// Feeds form's submit does, so no repaint clones the section's content into a
+/// callback.
 #[must_use]
 pub(crate) fn settings_pane() -> Option<SettingsPaneScaffold> {
     let sections = consume_context::<Sections>();
     let settings = consume_context::<SettingsState>();
     let view = settings_section_view(&sections, &settings)?;
     let press_settings = settings.clone();
+    let press_frame = view.frame.clone();
     let press_entries = view.entries;
     let shifted_settings = settings.clone();
+    let shifted_frame = view.frame.clone();
     let shifted_entries = press_entries.clone();
     let onpress = Callback::new(move |id: String| {
-        press_settings.press_settings_entry(&press_entries, &id);
+        press_settings.press_settings_entry(&press_entries, &id, &press_frame.content);
     });
     let onpress_shifted = Callback::new(move |(id, shift): (String, bool)| {
-        shifted_settings.press_settings_entry_shifted(&shifted_entries, &id, shift);
+        shifted_settings.press_settings_entry_shifted(
+            &shifted_entries,
+            &id,
+            &shifted_frame.content,
+            shift,
+        );
     });
     Some(SettingsPaneScaffold {
         sections,
@@ -237,13 +250,14 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                         "data-settings-content": "",
                         div {
                             class: "flex flex-col",
-                            style: "max-width: 1120px; gap: 24px;",
+                            style: "max-width: 900px; gap: 18px;",
                             h1 {
-                                style: "margin: 0; font-size: 24px; font-weight: 600; color: var(--canvas-heading);",
+                                class: "font-mono",
+                                style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
                                 "data-settings-content-title": "",
                                 "{label}"
                             }
-                            { content_pane(&view.frame) }
+                            { content_pane(&view.frame, mini) }
                         }
                     }
                 }
@@ -254,8 +268,9 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
 }
 
 /// The shown section's content pane: one section component per content kind, each reading the
-/// section stores itself.
-fn content_pane(frame: &GuiSettingsFrame) -> Element {
+/// section stores itself. `mini` is the screen's arrangement, which the
+/// Snapcast section's measure reads.
+fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
@@ -263,6 +278,7 @@ fn content_pane(frame: &GuiSettingsFrame) -> Element {
         GuiSettingsContent::Feeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
+        GuiSettingsContent::Snapcast => rsx! { SettingsSnapcast { mini } },
     }
 }
 

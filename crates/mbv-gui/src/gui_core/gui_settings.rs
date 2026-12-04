@@ -18,14 +18,17 @@ mod reset;
 mod sections;
 mod services;
 mod sessions;
+mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+pub(crate) use self::projection::snapcast_state_label;
 pub use self::projection::{
     GuiSettingsChoiceProjection, GuiSettingsFeedProjection, GuiSettingsFeedsProjection,
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,
     GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection,
+    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
+    GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 
@@ -43,6 +46,10 @@ use crate::gui_core::GuiCore;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     Services,
+    /// The Snapcast Service's section: the screen the top bar's route used to
+    /// take, shown as the rows it paints. The GUI's own sidebar section, like
+    /// `Sessions` (design D3).
+    Snapcast,
     Playback,
     Display,
     Panel,
@@ -58,8 +65,9 @@ pub enum GuiSettingsSection {
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement).
-    pub const ALL: [GuiSettingsSection; 12] = [
+    pub const ALL: [GuiSettingsSection; 13] = [
         Self::Services,
+        Self::Snapcast,
         Self::Playback,
         Self::Display,
         Self::Panel,
@@ -90,7 +98,7 @@ impl GuiSettingsSection {
             Self::Feeds => Some("Feeds"),
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
-            Self::Panel | Self::Sessions => None,
+            Self::Panel | Self::Sessions | Self::Snapcast => None,
         }
     }
 
@@ -122,13 +130,40 @@ impl GuiSettingsSection {
     }
 
     /// The sections the sidebar lists (design D3): the closed order, without
-    /// a section whose every F2 row the GUI hides.
+    /// a section whose every F2 row the GUI hides. `Snapcast` stays listed
+    /// even while it is disabled — the sidebar paints it greyed, not absent
+    /// (the user decision 2026-12-02).
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|section| *section == Self::Sessions || !section.shown_rows().is_empty())
+            .filter(|section| {
+                matches!(section, Self::Sessions | Self::Snapcast)
+                    || !section.shown_rows().is_empty()
+            })
             .collect()
+    }
+
+    /// Whether the section's content exists yet (design D3): the Snapcast
+    /// section has none while Snapcast has no saved setup, and the sidebar
+    /// paints it greyed; every other section always has one.
+    #[must_use]
+    pub fn enabled(self, core: &GuiCore) -> bool {
+        match self {
+            Self::Snapcast => core.app.snapcast_service_read().host.is_some(),
+            Self::Services
+            | Self::Playback
+            | Self::Display
+            | Self::Panel
+            | Self::Session
+            | Self::Library
+            | Self::Queue
+            | Self::Mpv
+            | Self::Feeds
+            | Self::Actions
+            | Self::Keys
+            | Self::Sessions => true,
+        }
     }
 }
 
@@ -226,6 +261,17 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
+    /// Mount the three setup forms the Services section's always-visible
+    /// fields read (the Sources pane's visible fields): the form facts load
+    /// from the committed setup when the section is shown, so the fields show
+    /// the saved values and a Service's draft starts from them. Every other
+    /// section leaves the forms alone.
+    fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
+        if section == GuiSettingsSection::Services {
+            self.app.ensure_services_setup_forms();
+        }
+    }
+
     /// The open Settings screen's state, `None` while the screen is closed
     /// (design D2). A caller borrows the state; it is not cloned (design D10).
     #[must_use]
@@ -280,6 +326,7 @@ impl GuiCore {
         // Settings closes the Playlists screen.
         self.close_gui_playlists();
         self.gui.settings_screen = Some(GuiSettingsState::at(section));
+        self.ensure_services_setup_forms(section);
         self.load_gui_settings_section(section);
     }
 
@@ -362,6 +409,7 @@ impl GuiCore {
         if let Some(state) = self.gui.settings_screen.as_mut() {
             state.section = section;
         }
+        self.ensure_services_setup_forms(section);
         self.load_gui_settings_section(section);
     }
 

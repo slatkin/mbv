@@ -80,6 +80,10 @@ pub(super) struct CtrlContext<'a> {
     pub(super) shared_queue: &'a SharedQueueState,
     pub(super) ctrl_clients: &'a ClientRegistry,
     pub(super) audiobookshelf: Option<&'a crate::AudiobookshelfOwnerContext>,
+    /// The Snapclient supervisor the Local role hosts (add-snapcast-service
+    /// design D12); `None` on the packaged role and in direct-caller tests
+    /// that never send `ApplySnapclientSetup`.
+    pub(super) snapclient: Option<&'a dyn crate::snapclient::SnapclientControl>,
     pub(super) merged_tx: &'a mpsc::Sender<DaemonEvent>,
     pub(super) owner_settings: super::OwnerSettingsReader,
     pub(super) role: crate::DaemonRole,
@@ -196,6 +200,10 @@ fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &Reje
         mbv_ctrl::OwnerGateRejection::NamedQueues => reject_command(
             ctx,
             "named queues are supported only by the Stay-alive owner",
+        ),
+        mbv_ctrl::OwnerGateRejection::SnapclientSetup => reject_command(
+            ctx,
+            "the Snapclient host is supported only by the Stay-alive owner",
         ),
     }
 }
@@ -430,6 +438,9 @@ fn dispatch_ctrl_command(
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
+        CtrlCmd::ApplySnapclientSetup { revision } => {
+            crate::snapclient::handle_apply_snapclient_setup(ctx, revision);
+        }
         // The commands the event loop consumes before this dispatcher: the
         // owner-action handler takes `RunOwnerAction` (task 3.5),
         // and the Cast connector lives on the loop for the two output-prompt

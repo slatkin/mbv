@@ -33,6 +33,7 @@ impl App {
             ConfirmAction::RemoveEmby => self.confirm_remove_emby(key),
             ConfirmAction::ReplaceEmby(generation) => self.confirm_replace_emby(generation, key),
             ConfirmAction::RemoveAudiobookshelf => self.confirm_remove_audiobookshelf(key),
+            ConfirmAction::RemoveSnapcast => self.confirm_remove_snapcast(key),
             ConfirmAction::ReplaceAudiobookshelf(generation) => {
                 self.confirm_replace_audiobookshelf(generation, key);
             }
@@ -134,6 +135,12 @@ impl App {
     fn confirm_remove_audiobookshelf(&mut self, key: KeyEvent) {
         if key.code == Key::Enter {
             self.remove_audiobookshelf_confirmed();
+        }
+    }
+
+    fn confirm_remove_snapcast(&mut self, key: KeyEvent) {
+        if key.code == Key::Enter {
+            self.remove_snapcast_confirmed();
         }
     }
 
