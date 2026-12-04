@@ -227,53 +227,32 @@ impl Service {
 }
 
 /// The `[services]` enabled flags, one per Service kind (change
-/// `per-source-settings-pages`, design D2). Every flag defaults to on, and an
-/// absent `[services]` table is the all-on value, so a `config.toml` written
-/// before the table existed keeps every Service enabled. A flag is read and
-/// written through [`Config::service_enabled`] /
-/// [`Config::set_service_enabled`]; the fields stay private for that reason.
-#[derive(Debug, Clone)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the [services] table holds one independent on/off flag per Service kind (design D2)"
-)]
+/// `per-source-settings-pages`, design D2). Every Service starts enabled, and
+/// an absent `[services]` table is the all-enabled value, so a `config.toml`
+/// written before the table existed keeps every Service enabled. The struct
+/// holds the Services the user turned off, which is also the key set `save.rs`
+/// writes. Read and write one flag through [`Config::service_enabled`] /
+/// [`Config::set_service_enabled`], never by matching on this struct.
+#[derive(Debug, Clone, Default)]
 pub struct ServicesEnabled {
-    emby: bool,
-    audiobookshelf: bool,
-    feeds: bool,
-    snapcast: bool,
-}
-
-impl Default for ServicesEnabled {
-    fn default() -> Self {
-        Self {
-            emby: true,
-            audiobookshelf: true,
-            feeds: true,
-            snapcast: true,
-        }
-    }
+    /// The Services the user turned off. Empty means every Service is on, so
+    /// the derived default is the all-enabled value.
+    disabled: Vec<Service>,
 }
 
 impl ServicesEnabled {
     /// Whether `service` is enabled.
-    pub(crate) const fn enabled(&self, service: Service) -> bool {
-        match service {
-            Service::Emby => self.emby,
-            Service::Audiobookshelf => self.audiobookshelf,
-            Service::Feeds => self.feeds,
-            Service::Snapcast => self.snapcast,
-        }
+    pub(crate) fn enabled(&self, service: Service) -> bool {
+        !self.disabled.contains(&service)
     }
 
     /// Turn `service` on or off. Nothing is persisted here: the caller saves
     /// through the config save path.
-    pub(crate) const fn set_enabled(&mut self, service: Service, enabled: bool) {
-        match service {
-            Service::Emby => self.emby = enabled,
-            Service::Audiobookshelf => self.audiobookshelf = enabled,
-            Service::Feeds => self.feeds = enabled,
-            Service::Snapcast => self.snapcast = enabled,
+    pub(crate) fn set_enabled(&mut self, service: Service, enabled: bool) {
+        if enabled {
+            self.disabled.retain(|disabled| *disabled != service);
+        } else if !self.disabled.contains(&service) {
+            self.disabled.push(service);
         }
     }
 }
