@@ -308,11 +308,13 @@ impl CoreThread {
         // attach brought (`owner_link`'s
         // `cached_emby_client`) starts neither startup worker, so the GUI
         // starts the playback-target discovery it feeds here; a startup the
-        // drain reports starts it in the drain host instead.
-        let cached_emby_client = core.app().has_emby_client();
+        // drain reports starts it in the drain host instead. The client is read
+        // after that step, because a disabled Emby Service drops the attached
+        // client there (change `per-source-settings-pages`, design D3), and a
+        // disabled Service starts no discovery.
         core.app_mut().start_client_services();
         let _home = core.app_mut().load_home_at_startup();
-        if cached_emby_client {
+        if core.app().has_emby_client() {
             core.app_mut().start_playback_target_discovery();
         }
         // The GUI's own launch location (design D9), read once before the
