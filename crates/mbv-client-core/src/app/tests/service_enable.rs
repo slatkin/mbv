@@ -69,6 +69,31 @@ fn a_disabled_feeds_starts_no_fetch() {
     assert!(!app.feed_tab.loading);
 }
 
+/// Contract (spec `service-enablement`, "A disabled Service is not started or
+/// connected": a disabled Service SHALL NOT load its content; PR 1095 review):
+/// a manual refresh while Feeds is disabled spawns no fetch — feed fetches need
+/// nothing but the subscription list, so unlike Emby and Audiobookshelf they
+/// would otherwise reload the tab behind the flag.
+#[test]
+fn a_disabled_feeds_manual_refresh_starts_no_fetch() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.feed_tab.subscriptions = vec![mbv_config::FeedSubscription {
+        name: "News".into(),
+        url: "https://example.test/feed".into(),
+        kind: mbv_queue::FeedKind::Audio,
+    }];
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Feeds, false);
+
+    app.refresh_feeds();
+
+    assert!(!app.feed_tab.loading);
+    assert_eq!(app.feed_tab.pending_results, 0);
+}
+
 /// Contract (spec `service-enablement`, "A flag is written"): turning a Service
 /// off writes the flag to the config file and stops its worker, keeping the
 /// saved setup the Service would start from again.
