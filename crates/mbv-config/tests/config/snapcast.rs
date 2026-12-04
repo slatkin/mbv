@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use mbv_config::{
-    SnapcastSetup, committed_snapcast_setup_at, parse_config, remove_snapcast_setup_at,
+    Mixer, SnapcastSetup, committed_snapcast_setup_at, parse_config, remove_snapcast_setup_at,
     save_snapcast_setup_at, update_snapcast_setup_at,
 };
 
@@ -51,6 +51,9 @@ fn snapcast_table_loads_with_defaults_for_absent_keys() {
     assert!(!setup.play_here);
     assert_eq!(setup.snapclient_host, None);
     assert_eq!(setup.snapclient_port, None);
+    assert_eq!(setup.snapclient_mixer, None);
+    assert_eq!(setup.snapclient_soundcard, None);
+    assert_eq!(setup.snapclient_latency_ms, None);
     assert_eq!(setup.revision, 1);
 }
 
@@ -63,6 +66,9 @@ port = 1781
 play_here = true
 snapclient_host = "client.example"
 snapclient_port = 1705
+snapclient_mixer = "hardware"
+snapclient_soundcard = "alsa_output.pci-0000_00_1f.3"
+snapclient_latency_ms = 200
 revision = 4
 "#;
     let setup = parse_config(toml).unwrap().snapcast_setup.unwrap();
@@ -70,6 +76,12 @@ revision = 4
     assert!(setup.play_here);
     assert_eq!(setup.snapclient_host.as_deref(), Some("client.example"));
     assert_eq!(setup.snapclient_port, Some(1705));
+    assert_eq!(setup.snapclient_mixer, Some(Mixer::Hardware));
+    assert_eq!(
+        setup.snapclient_soundcard.as_deref(),
+        Some("alsa_output.pci-0000_00_1f.3")
+    );
+    assert_eq!(setup.snapclient_latency_ms, Some(200));
     assert_eq!(setup.revision, 4);
 }
 
@@ -82,11 +94,43 @@ fn save_round_trips_the_record() {
     setup.play_here = true;
     setup.snapclient_host = Some("client.example".to_string());
     setup.snapclient_port = Some(1705);
+    setup.snapclient_mixer = Some(Mixer::Software);
+    setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
+    setup.snapclient_latency_ms = Some(200);
 
     save_snapcast_setup_at(&setup, &path).unwrap();
 
     let loaded = load_saved(&path).snapcast_setup.unwrap();
     assert_eq!(loaded, setup);
+}
+
+/// Contract: an option the setup does not carry is absent from the written
+/// `[snapcast]` table, so it parses back as `None` and the launched
+/// `snapclient` gets no argument for it.
+#[test]
+fn absent_options_remove_their_toml_entries() {
+    let scratch = ScratchDir::new("options-removed");
+    let path = scratch.config();
+    let mut setup = SnapcastSetup::new("snap.example");
+    setup.snapclient_mixer = Some(Mixer::Script);
+    setup.snapclient_soundcard = Some("hw:0".to_string());
+    setup.snapclient_latency_ms = Some(100);
+    let saved = save_snapcast_setup_at(&setup, &path).unwrap();
+
+    let mut cleared = saved;
+    cleared.snapclient_mixer = None;
+    cleared.snapclient_soundcard = None;
+    cleared.snapclient_latency_ms = None;
+    let cleared = save_snapcast_setup_at(&cleared, &path).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let doc: toml::Value = toml::from_str(&text).unwrap();
+    let section = doc.get("snapcast").expect("the table survives");
+    assert!(section.get("snapclient_mixer").is_none());
+    assert!(section.get("snapclient_soundcard").is_none());
+    assert!(section.get("snapclient_latency_ms").is_none());
+    let loaded = load_saved(&path).snapcast_setup.unwrap();
+    assert_eq!(loaded, cleared);
 }
 
 #[test]
@@ -147,6 +191,23 @@ fn a_changed_save_raises_the_revision() {
     let first = save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
     let mut changed = first.clone();
     changed.play_here = true;
+
+    let second = save_snapcast_setup_at(&changed, &path).unwrap();
+
+    assert_eq!(second.revision, first.revision + 1);
+}
+
+/// Contract: a save that changes only a local `snapclient` option raises
+/// `revision` (change `snapclient-local-options`, design D8), because the
+/// Owner's `RevisionMismatch` guard keys on it and a preference save must
+/// still signal the local Owner.
+#[test]
+fn an_option_only_save_raises_the_revision() {
+    let scratch = ScratchDir::new("option-changed");
+    let path = scratch.config();
+    let first = save_snapcast_setup_at(&SnapcastSetup::new("snap.example"), &path).unwrap();
+    let mut changed = first.clone();
+    changed.snapclient_latency_ms = Some(100);
 
     let second = save_snapcast_setup_at(&changed, &path).unwrap();
 

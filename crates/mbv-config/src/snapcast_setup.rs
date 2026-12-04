@@ -90,8 +90,9 @@ fn write_doc(doc: &toml::Value, path: &std::path::Path) -> Result<(), ConfigErro
 
 /// Write the `[snapcast]` table for `setup` into `table`, or remove it when
 /// the setup is `None` or its host is empty. Keys inside the table the
-/// config does not own are kept; the owned `snapclient_host`/
-/// `snapclient_port` keys are removed when absent from the setup.
+/// config does not own are kept; the owned `snapclient_host`,
+/// `snapclient_port`, `snapclient_mixer`, `snapclient_soundcard`, and
+/// `snapclient_latency_ms` keys are removed when absent from the setup.
 pub(crate) fn write_snapcast_table(
     table: &mut toml::map::Map<String, toml::Value>,
     setup: Option<&SnapcastSetup>,
@@ -138,6 +139,39 @@ pub(crate) fn write_snapcast_table(
         }
         None => {
             section.remove("snapclient_port");
+        }
+    }
+    match &setup.snapclient_mixer {
+        Some(mixer) => {
+            section.insert(
+                "snapclient_mixer".to_string(),
+                toml::Value::String(mixer.as_str().to_string()),
+            );
+        }
+        None => {
+            section.remove("snapclient_mixer");
+        }
+    }
+    match &setup.snapclient_soundcard {
+        Some(soundcard) => {
+            section.insert(
+                "snapclient_soundcard".to_string(),
+                toml::Value::String(soundcard.clone()),
+            );
+        }
+        None => {
+            section.remove("snapclient_soundcard");
+        }
+    }
+    match setup.snapclient_latency_ms {
+        Some(latency) => {
+            section.insert(
+                "snapclient_latency_ms".to_string(),
+                toml::Value::Integer(i64::from(latency)),
+            );
+        }
+        None => {
+            section.remove("snapclient_latency_ms");
         }
     }
     section.insert(

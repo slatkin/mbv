@@ -68,11 +68,56 @@ pub const DEFAULT_SNAPCAST_PORT: u16 = 1780;
 /// names no explicit `snapclient_port`.
 pub const DEFAULT_SNAPCLIENT_PORT: u16 = 1704;
 
+/// The `snapclient --mixer` value (change `snapclient-local-options`,
+/// design D1). A closed set, so a typo fails at the config layer instead of
+/// at spawn time. Serialized as its lowercase name in the `[snapcast]`
+/// table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mixer {
+    Software,
+    Hardware,
+    Script,
+    /// No volume control from `snapclient`.
+    None,
+}
+
+impl Mixer {
+    /// The `--mixer` argument value, and the `snapclient_mixer` TOML
+    /// string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Software => "software",
+            Self::Hardware => "hardware",
+            Self::Script => "script",
+            Self::None => "none",
+        }
+    }
+
+    /// The `Mixer` a `snapclient_mixer` TOML string names. An unrecognized
+    /// value answers `None`, leaving `snapclient` on its built-in default.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "software" => Some(Self::Software),
+            "hardware" => Some(Self::Hardware),
+            "script" => Some(Self::Script),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
 /// Snapcast setup persisted in config.toml `[snapcast]` (change
 /// `add-snapcast-service`, design D7). There is no secret file: the
 /// Snapcast API is unauthenticated. An absent `snapclient_host` resolves
 /// to `host` and an absent `snapclient_port` to 1704; both resolutions
 /// happen only in [`SnapcastSetup::snapclient_address`].
+///
+/// `snapclient_mixer`, `snapclient_soundcard`, and `snapclient_latency_ms`
+/// are the local `snapclient` options (change `snapclient-local-options`):
+/// per-machine preferences, absent from the launched command line when
+/// `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapcastSetup {
     pub host: String,
@@ -80,6 +125,9 @@ pub struct SnapcastSetup {
     pub play_here: bool,
     pub snapclient_host: Option<String>,
     pub snapclient_port: Option<u16>,
+    pub snapclient_mixer: Option<Mixer>,
+    pub snapclient_soundcard: Option<String>,
+    pub snapclient_latency_ms: Option<u32>,
     pub revision: u64,
 }
 
@@ -91,6 +139,9 @@ impl SnapcastSetup {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_mixer: None,
+            snapclient_soundcard: None,
+            snapclient_latency_ms: None,
             revision: 1,
         }
     }
@@ -116,5 +167,8 @@ impl SnapcastSetup {
             && self.play_here == other.play_here
             && self.snapclient_host == other.snapclient_host
             && self.snapclient_port == other.snapclient_port
+            && self.snapclient_mixer == other.snapclient_mixer
+            && self.snapclient_soundcard == other.snapclient_soundcard
+            && self.snapclient_latency_ms == other.snapclient_latency_ms
     }
 }

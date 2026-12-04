@@ -1,8 +1,8 @@
 use super::{
     AudiobookshelfSetup, Config, ConfigError, DEFAULT_VIDEO_CACHE_BACK_MB,
     DEFAULT_VIDEO_CACHE_FORWARD_MB, EmbySetup, FeedKind, FeedSubscription, LibraryAggregation,
-    PanelAccentColor, PanelConfig, PanelSide, SnapcastSetup, config_path, default_audio_pipe_path,
-    default_daemon_server_tcp_listen, is_valid_audio_device,
+    Mixer, PanelAccentColor, PanelConfig, PanelSide, SnapcastSetup, config_path,
+    default_audio_pipe_path, default_daemon_server_tcp_listen, is_valid_audio_device,
 };
 use std::num::NonZeroU16;
 
@@ -732,6 +732,11 @@ fn parse_audiobookshelf_section(
 /// 1780, an absent `play_here` to false; `snapclient_host` and
 /// `snapclient_port` stay optional here and resolve only in
 /// `SnapcastSetup::snapclient_address`.
+///
+/// The local `snapclient` options (change `snapclient-local-options`) stay
+/// optional: an absent or unrecognized `snapclient_mixer` and an absent,
+/// empty, or non-`u32` `snapclient_latency_ms` answer `None`, leaving
+/// `snapclient` on its built-in defaults.
 pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<SnapcastSetup> {
     let host = snapcast
         .map(|s| get_str(s, "host"))
@@ -764,6 +769,20 @@ pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<S
         .filter(|host| !host.is_empty())
         .map(String::from);
     setup.snapclient_port = snapclient_port;
+    setup.snapclient_mixer = snapcast
+        .and_then(|s| s.get("snapclient_mixer"))
+        .and_then(toml::Value::as_str)
+        .and_then(Mixer::parse);
+    setup.snapclient_soundcard = snapcast
+        .and_then(|s| s.get("snapclient_soundcard"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|soundcard| !soundcard.is_empty())
+        .map(String::from);
+    setup.snapclient_latency_ms = snapcast
+        .and_then(|s| s.get("snapclient_latency_ms"))
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u32::try_from(v).ok());
     setup.revision = snapcast
         .and_then(|s| s.get("revision"))
         .and_then(toml::Value::as_integer)
