@@ -130,6 +130,14 @@ pub enum SnapcastSettingsCommand {
     /// Change the Snapcast setup form's port field, as
     /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
     SetupPort { port: String },
+    /// Change the Snapcast setup form's CA file field (change
+    /// `add-snapcast-wss`), as [`SnapcastSettingsCommand::SetupHost`] does
+    /// for the host.
+    SetupCaFile { path: String },
+    /// Change the Snapcast setup form's client certificate field.
+    SetupCertFile { path: String },
+    /// Change the Snapcast setup form's client key field.
+    SetupKeyFile { path: String },
     /// Submit the Snapcast setup form.
     Submit,
     /// Test the typed Snapcast setup against its Snapserver without saving
@@ -282,6 +290,9 @@ fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
         SnapcastSettingsCommand::SetupForm { host, port } => CoreSnapcast::SetupForm { host, port },
         SnapcastSettingsCommand::SetupHost { host } => CoreSnapcast::SetupHost { host },
         SnapcastSettingsCommand::SetupPort { port } => CoreSnapcast::SetupPort { port },
+        SnapcastSettingsCommand::SetupCaFile { path } => CoreSnapcast::SetupCaFile { path },
+        SnapcastSettingsCommand::SetupCertFile { path } => CoreSnapcast::SetupCertFile { path },
+        SnapcastSettingsCommand::SetupKeyFile { path } => CoreSnapcast::SetupKeyFile { path },
         SnapcastSettingsCommand::Submit => CoreSnapcast::Submit,
         SnapcastSettingsCommand::Test { host, port } => CoreSnapcast::Test { host, port },
         SnapcastSettingsCommand::CancelSetup => CoreSnapcast::CancelSetup,

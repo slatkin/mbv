@@ -228,6 +228,22 @@ impl App {
             })
     }
 
+    /// The committed Snapcast setup as the setup form's five fields (change
+    /// `add-snapcast-wss`): the host with its `wss://` prefix for a TLS setup,
+    /// the port, and the certificate paths; all empty while no setup is saved.
+    /// A form that differs from these holds an unsaved edit.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn snapcast_committed_setup_fields(&self) -> [String; 5] {
+        crate::app::dispatch::session::snapcast_setup_input::setup_form_fields(
+            self.config.lock().unwrap().snapcast_setup.as_ref(),
+        )
+    }
+
     /// The mounted Snapcast setup form, while Settings shows it.
     #[must_use]
     pub fn snapcast_setup_form_present(&self) -> bool {

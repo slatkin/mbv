@@ -196,6 +196,9 @@ pub struct GuiSettingsSnapcastProjection {
     /// The saved Snapclient latency in milliseconds; `None` while it applies
     /// the default latency.
     pub snapclient_latency_ms: Option<u32>,
+    /// Whether the saved setup connects over TLS, which makes the setup port
+    /// the Snapclient's default stream port.
+    pub tls: bool,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetupProjection,
 }
@@ -210,12 +213,18 @@ impl GuiSettingsSnapcastProjection {
 }
 
 /// The Snapcast setup form's facts (spec `gui-settings-screen`, the
-/// always-visible forms): the typed host and port, no secret, the
-/// validation's progress and error, and the success line a Test left.
+/// always-visible forms): the typed host and port, the certificate paths
+/// (change `add-snapcast-wss`), no secret, the committed setup as the same
+/// five fields (which the dirty rule compares against), the validation's
+/// progress and error, and the success line a Test left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
     pub host: String,
     pub port: String,
+    pub ca_file: String,
+    pub cert_file: String,
+    pub key_file: String,
+    pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
     pub success: String,
@@ -368,15 +377,17 @@ impl GuiCore {
     pub fn gui_settings_snapcast(&self) -> GuiSettingsSnapcastProjection {
         let read = self.app.snapcast_service_read();
         let draft = self.app.snapcast_setup_draft();
+        let committed = self.app.snapcast_committed_setup_fields();
+        let [host, port, ca_file, cert_file, key_file] = draft
+            .as_ref()
+            .map_or_else(|| committed.clone(), |draft| draft.fields.clone());
         let setup = GuiSettingsSnapcastSetupProjection {
-            host: draft.as_ref().map_or_else(
-                || read.host.clone().unwrap_or_default(),
-                |draft| draft.fields[0].clone(),
-            ),
-            port: draft.as_ref().map_or_else(
-                || read.port.map_or_else(String::new, |port| port.to_string()),
-                |draft| draft.fields[1].clone(),
-            ),
+            host,
+            port,
+            ca_file,
+            cert_file,
+            key_file,
+            committed,
             busy: draft.as_ref().is_some_and(|draft| draft.busy),
             error: draft
                 .as_ref()
@@ -396,6 +407,7 @@ impl GuiCore {
             snapclient_mixer: read.snapclient_mixer,
             snapclient_soundcard: read.snapclient_soundcard,
             snapclient_latency_ms: read.snapclient_latency_ms,
+            tls: read.tls,
             setup,
         }
     }

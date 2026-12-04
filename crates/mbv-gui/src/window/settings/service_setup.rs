@@ -141,8 +141,16 @@ pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastS
     }
 }
 
-/// The Snapcast setup well's fields, in paint order.
-pub const SNAPCAST_SETUP_FIELDS: [&str; 2] = ["snapcastHost", "snapcastPort"];
+/// The Snapcast setup well's fields, in paint order: the host (a `wss://`
+/// prefix selects TLS), the port, and the TLS certificate paths (change
+/// `add-snapcast-wss`).
+pub const SNAPCAST_SETUP_FIELDS: [&str; 5] = [
+    "snapcastHost",
+    "snapcastPort",
+    "snapcastCaFile",
+    "snapcastCertFile",
+    "snapcastKeyFile",
+];
 
 /// One Services card that paints the setup footer (the Sources pane's visible
 /// fields): Emby, Audiobookshelf, and the Snapcast card. Feeds paints no
@@ -383,17 +391,23 @@ pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed_server_url: &str) ->
 }
 
 /// Whether the Snapcast form's fields differ from the committed setup (the
-/// Sources pane's dirty rule): the typed host or port differs from the saved
-/// one, where no saved setup commits empty values. The Snapcast form lives in
-/// the core, so its typed values ride the frame rather than a window draft.
+/// Sources pane's dirty rule): any of the five typed fields differs from the
+/// committed setup's, where no saved setup commits empty values. The Snapcast
+/// form lives in the core, so its typed values and the committed ones ride
+/// the frame rather than a window draft; both carry a TLS host's `wss://`
+/// prefix, so a saved TLS setup is not dirty.
 #[must_use]
 pub fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
     let setup = &snapcast.setup;
-    setup.host != snapcast.host.clone().unwrap_or_default()
-        || setup.port
-            != snapcast
-                .port
-                .map_or_else(String::new, |port| port.to_string())
+    [
+        &setup.host,
+        &setup.port,
+        &setup.ca_file,
+        &setup.cert_file,
+        &setup.key_file,
+    ]
+    .into_iter()
+    .ne(setup.committed.iter())
 }
 
 /// The draft a Service form starts from, with the typed username, password,

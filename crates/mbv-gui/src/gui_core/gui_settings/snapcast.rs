@@ -25,6 +25,14 @@ pub enum SnapcastSettingsCommand {
     /// Change the Snapcast setup form's port field, as
     /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
     SetupPort { port: String },
+    /// Change the Snapcast setup form's CA file field (change
+    /// `add-snapcast-wss`), as [`SnapcastSettingsCommand::SetupHost`] does
+    /// for the host.
+    SetupCaFile { path: String },
+    /// Change the Snapcast setup form's client certificate field.
+    SetupCertFile { path: String },
+    /// Change the Snapcast setup form's client key field.
+    SetupKeyFile { path: String },
     /// Submit the Snapcast setup form through the shared validation, which
     /// shows its progress and its error.
     Submit,
@@ -68,6 +76,15 @@ impl GuiCore {
             }
             SnapcastSettingsCommand::SetupPort { port } => {
                 self.apply_gui_settings_snapcast_setup_port(port);
+            }
+            SnapcastSettingsCommand::SetupCaFile { path } => {
+                self.app.fill_snapcast_setup_ca_file(path);
+            }
+            SnapcastSettingsCommand::SetupCertFile { path } => {
+                self.app.fill_snapcast_setup_cert_file(path);
+            }
+            SnapcastSettingsCommand::SetupKeyFile { path } => {
+                self.app.fill_snapcast_setup_key_file(path);
             }
             SnapcastSettingsCommand::Submit => self.apply_gui_settings_snapcast_submit(),
             SnapcastSettingsCommand::Test { host, port } => {

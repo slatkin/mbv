@@ -265,9 +265,17 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
+        tls: false,
         setup: GuiSettingsSnapcastSetup {
             host: host.map_or_else(String::new, str::to_owned),
             port: host.map_or_else(String::new, |_| "1780".to_owned()),
+            committed: [
+                host.map_or_else(String::new, str::to_owned),
+                host.map_or_else(String::new, |_| "1780".to_owned()),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
             ..GuiSettingsSnapcastSetup::default()
         },
     }
@@ -666,10 +674,11 @@ fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
     );
     assert_eq!(
         painted.len(),
-        18,
+        21,
         "Emby's three fields and four buttons, Feeds' one action, and Snapcast's \
          two Snapclient fields under the Pulse player, its player and mixer picks, \
-         two setup fields, and four buttons"
+         five setup fields (host, port, and the three TLS paths, add-snapcast-wss), \
+         and four buttons"
     );
 }
 

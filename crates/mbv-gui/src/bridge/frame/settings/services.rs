@@ -173,6 +173,9 @@ pub struct GuiSettingsSnapcast {
     /// The saved Snapclient latency in milliseconds, `None` while it applies
     /// the default latency.
     pub snapclient_latency_ms: Option<u32>,
+    /// Whether the saved setup connects over TLS: the setup port is then the
+    /// Snapclient's default stream port.
+    pub tls: bool,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetup,
 }
@@ -199,17 +202,24 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             snapclient_mixer: snapcast.snapclient_mixer,
             snapclient_soundcard: snapcast.snapclient_soundcard.clone(),
             snapclient_latency_ms: snapcast.snapclient_latency_ms,
+            tls: snapcast.tls,
             setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
         }
     }
 }
 
-/// The Snapcast setup form's facts: the typed host and port, and the
-/// attempt's progress, error, and success.
+/// The Snapcast setup form's facts: the typed host and port, the typed
+/// certificate paths, the committed setup as the same five fields (host,
+/// port, CA file, certificate, key), and the attempt's progress, error, and
+/// success.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
     pub host: String,
     pub port: String,
+    pub ca_file: String,
+    pub cert_file: String,
+    pub key_file: String,
+    pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
     pub success: String,
@@ -220,6 +230,10 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
         Self {
             host: setup.host.clone(),
             port: setup.port.clone(),
+            ca_file: setup.ca_file.clone(),
+            cert_file: setup.cert_file.clone(),
+            key_file: setup.key_file.clone(),
+            committed: setup.committed.clone(),
             busy: setup.busy,
             error: setup.error.clone(),
             success: setup.success.clone(),

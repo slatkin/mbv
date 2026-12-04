@@ -106,9 +106,17 @@ fn services_content(host: Option<&str>) -> GuiSettingsContent {
             snapclient_mixer: None,
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
+            tls: false,
             setup: GuiSettingsSnapcastSetup {
                 host: host.map_or_else(String::new, str::to_owned),
                 port: host.map_or_else(String::new, |_| "1780".to_owned()),
+                committed: [
+                    host.map_or_else(String::new, str::to_owned),
+                    host.map_or_else(String::new, |_| "1780".to_owned()),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ],
                 ..GuiSettingsSnapcastSetup::default()
             },
         }),

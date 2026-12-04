@@ -227,6 +227,7 @@ fn the_saved_tls_rides_on_the_applied_setting() {
         vec![mbv_snapcast::PlayHereSetting {
             on: true,
             address: "snap.example:1788".to_string(),
+            player: mbv_snapcast::Player::Pulse,
             mixer: None,
             soundcard: None,
             latency_ms: None,

@@ -16,22 +16,25 @@ use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
-    SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsNotice,
-    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,
-    SettingsWellText,
+    SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsRowPick,
+    SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCAST_SETUP_FIELDS, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
-    SnapclientControl, mark_fields, snapclient_controls,
+    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
+    snapclient_controls,
 };
 use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
 };
 
 use super::{form_actions, service_state};
+
+mod setup;
+
+use setup::snapcast_setup_well;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`), painted after the other Services: its state badge,
@@ -198,7 +201,7 @@ fn snapclient_field(
         SnapclientControl::Port => PreferenceField {
             label: "Snapclient port",
             name: control.wire(),
-            placeholder: "1704 (default)".to_owned(),
+            placeholder: format!("{} (default)", snapclient_default_port(snapcast)),
             value: snapcast
                 .snapclient_port
                 .map(|port| port.to_string())
@@ -462,6 +465,17 @@ fn mixer_label(mixer: Option<Mixer>) -> String {
     mixer.map_or_else(|| "Default".to_owned(), |mixer| mixer.as_str().to_owned())
 }
 
+/// The stream port the Snapclient connects to while its port field is empty:
+/// the setup port for a TLS setup — the Snapserver serves its TLS stream on
+/// the HTTPS listener (change `add-snapcast-wss`, design D3) — and the plain
+/// streaming port 1704 otherwise.
+fn snapclient_default_port(snapcast: &GuiSettingsSnapcast) -> u16 {
+    match snapcast.port {
+        Some(port) if snapcast.tls => port,
+        _ => mbv_config::DEFAULT_SNAPCLIENT_PORT,
+    }
+}
+
 /// A typed Snapclient port: the number it names, and `None` for an empty or
 /// unparsable field, which clears the override so the default 1704 applies.
 fn snapcast_port(text: &str) -> Option<u16> {
@@ -493,119 +507,5 @@ fn latency_edit(text: &str) -> LatencyEdit {
             LatencyEdit::Set(latency_ms)
         }
         _ => LatencyEdit::Keep,
-    }
-}
-
-/// The Snapcast setup form's well (the Sources pane's visible fields): the
-/// host and the port over the core's draft, and the attempt's error and
-/// success. The well mounts with the section, so it takes no keyboard then: its
-/// first field holds the DOM focus while the keyboard was asked for it, and a
-/// click into either field asks for the keyboard with the hold through the
-/// field's own focus (`mark_fields`).
-fn snapcast_setup_well(
-    settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
-    cursor_id: Option<&str>,
-) -> SettingsWellData {
-    let setup = &snapcast.setup;
-    let host_settings = settings.clone();
-    let port_settings = settings.clone();
-    let focus_settings = settings.clone();
-    let blur_settings = settings.clone();
-    let mut fields = vec![
-        SettingsWellField {
-            label: "Host".to_owned(),
-            aria_label: "Snapcast host".to_owned(),
-            placeholder: Some("music.local".to_owned()),
-            secret: false,
-            value: setup.host.clone(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "snapcastHost",
-                None,
-                false,
-            )],
-            // Each field sends only itself (as the preferences well above
-            // sends each override field), so a keystroke never carries the
-            // other field's value captured at a stale render — a cross-field
-            // keystroke inside one frame window used to revert it (PR 1091
-            // review, 2026-12-03).
-            on_input: Callback::new(move |host: String| {
-                host_settings.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::SetupHost { host },
-                ));
-            }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
-        SettingsWellField {
-            label: "Port".to_owned(),
-            aria_label: "Snapcast port".to_owned(),
-            placeholder: Some("1780 (default)".to_owned()),
-            secret: false,
-            value: setup.port.clone(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "snapcastPort",
-                None,
-                false,
-            )],
-            on_input: Callback::new(move |port: String| {
-                port_settings.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::SetupPort { port },
-                ));
-            }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
-    ];
-    mark_fields(
-        settings,
-        &mut fields,
-        &SNAPCAST_SETUP_FIELDS,
-        SetupCard::Snapcast,
-        SetupCard::Snapcast.form(),
-        cursor_id,
-    );
-    let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
-        fields.into_iter().map(SettingsWellBlock::Field).collect(),
-    )];
-    if !setup.error.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.error.clone(), SettingsInk::Destructive)
-                .alert()
-                .attrs(vec![Attribute::new(
-                    "data-settings-setup-error",
-                    "",
-                    None,
-                    false,
-                )]),
-        ));
-    }
-    if !setup.success.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.success.clone(), SettingsInk::Accent).attrs(vec![
-                Attribute::new("data-settings-setup-success", "", None, false),
-            ]),
-        ));
-    }
-    SettingsWellData {
-        blocks,
-        on_focus_in: Some(Callback::new(move |()| {
-            focus_settings.focus_settings_field(SettingsForm::SnapcastSetup);
-        })),
-        on_focus_out: Some(Callback::new(move |()| {
-            blur_settings.blur_settings_field(SettingsForm::SnapcastSetup);
-        })),
-        attrs: vec![Attribute::new(
-            "data-settings-setup",
-            "snapcast",
-            None,
-            false,
-        )],
     }
 }

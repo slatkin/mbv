@@ -159,6 +159,7 @@ fn not_configured() -> GuiSettingsSnapcast {
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
+        tls: false,
         setup: GuiSettingsSnapcastSetup::default(),
     }
 }
@@ -178,9 +179,17 @@ fn ready() -> GuiSettingsSnapcast {
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
+        tls: false,
         setup: GuiSettingsSnapcastSetup {
             host: "music.local".to_owned(),
             port: "1780".to_owned(),
+            committed: [
+                "music.local".to_owned(),
+                "1780".to_owned(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
             ..GuiSettingsSnapcastSetup::default()
         },
     }
@@ -335,8 +344,14 @@ fn the_not_configured_card_shows_its_state_and_empty_setup_fields() {
     assert!(values(data).is_empty(), "no Snapclient field paints");
     assert_eq!(
         field_names(data),
-        ["snapcastHost", "snapcastPort"],
-        "the setup fields always paint"
+        [
+            "snapcastHost",
+            "snapcastPort",
+            "snapcastCaFile",
+            "snapcastCertFile",
+            "snapcastKeyFile"
+        ],
+        "the setup fields, the TLS paths among them, always paint"
     );
     assert_eq!(field(data, "snapcastHost").value, "");
     assert_eq!(field(data, "snapcastPort").value, "");
@@ -434,6 +449,58 @@ fn a_dirty_form_enables_save_and_cancel_and_save_submits() {
         )],
         "the form's submit starts the validation"
     );
+}
+
+/// A Ready projection of a saved TLS setup on port 1788 (change
+/// `add-snapcast-wss`): the form carries the committed values, the host with
+/// its `wss://` prefix.
+fn tls_ready() -> GuiSettingsSnapcast {
+    let committed = [
+        "wss://music.local".to_owned(),
+        "1788".to_owned(),
+        String::new(),
+        String::new(),
+        String::new(),
+    ];
+    GuiSettingsSnapcast {
+        port: Some(1788),
+        tls: true,
+        setup: GuiSettingsSnapcastSetup {
+            host: committed[0].clone(),
+            port: committed[1].clone(),
+            committed,
+            ..GuiSettingsSnapcastSetup::default()
+        },
+        ..ready()
+    }
+}
+
+/// Contract (change `add-snapcast-wss`, spec `snapcast-tls`): a saved TLS
+/// setup's form, `wss://` host included, matches its committed setup, so
+/// Save and Cancel grey out; and the empty Snapclient port names the setup
+/// port, where the Snapserver serves its TLS stream.
+#[test]
+fn a_saved_tls_setup_is_clean_and_names_its_stream_port() {
+    let fixture = Fixture::new(tls_ready());
+    let data = fixture.card();
+
+    assert_eq!(footer(data)[..2], [("Save", true), ("Cancel", true)]);
+    assert_eq!(
+        field(data, "snapclientPort").placeholder.as_deref(),
+        Some("1788 (default)")
+    );
+}
+
+/// Contract (change `add-snapcast-wss`, the Sources pane's dirty rule): a
+/// typed certificate path is an unsaved edit, so Save and Cancel act.
+#[test]
+fn a_typed_certificate_path_makes_the_form_dirty() {
+    let mut typed = tls_ready();
+    typed.setup.ca_file = "/etc/snapcast/ca.pem".to_owned();
+    let fixture = Fixture::new(typed);
+    let data = fixture.card();
+
+    assert_eq!(footer(data)[..2], [("Save", false), ("Cancel", false)]);
 }
 
 /// Contract (the Sources pane's form actions): Cancel reverts the form, Test

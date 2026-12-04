@@ -151,10 +151,10 @@ fn tls_with_client_pair() -> TlsOptions {
 fn a_tls_stream_is_wss_with_the_certificate_flags(#[case] tls: TlsOptions, #[case] extra: &[&str]) {
     let options = SnapclientOptions {
         tls: Some(tls),
-        ..no_options()
+        ..options(Player::Pulse)
     };
     let command = command_line("mbv-streambox", "192.168.1.5:1788", &options);
-    let mut expected = expected_args(extra);
+    let mut expected = expected_args(Player::Pulse, extra);
     expected.pop();
     expected.push("wss://192.168.1.5:1788".to_string());
     assert_eq!(command.args, expected);
