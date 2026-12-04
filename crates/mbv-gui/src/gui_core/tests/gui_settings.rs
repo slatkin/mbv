@@ -177,3 +177,35 @@ fn the_sidebar_lists_the_four_service_pages_under_sources() {
         "the four Service pages are listed once, under Sources"
     );
 }
+
+/// Contract (change `per-source-settings-pages`, design D4; spec
+/// `service-enablement` *A flag is written*): the Sources overview's toggle
+/// command reaches `App::set_service_enabled`, which saves the flag before the
+/// runtime follows, so the `[services]` table on disk holds it. One `#[case]`
+/// per Service.
+#[rstest]
+#[case::emby(mbv_config::Service::Emby)]
+#[case::audiobookshelf(mbv_config::Service::Audiobookshelf)]
+#[case::feeds(mbv_config::Service::Feeds)]
+#[case::snapcast(mbv_config::Service::Snapcast)]
+fn a_set_enabled_request_reaches_the_app_and_the_disk(#[case] service: mbv_config::Service) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
+    core.open_gui_settings_at(GuiSettingsSection::Services);
+
+    core.apply_gui_settings_command(GuiSettingsCommand::SetServiceEnabled {
+        service,
+        enabled: false,
+    });
+
+    assert!(
+        !core.app().service_enabled(service),
+        "the App's flag turned off"
+    );
+    assert!(
+        !mbv_config::load_config()
+            .expect("the saved config loads")
+            .service_enabled(service),
+        "the flag reached the disk before the runtime changed"
+    );
+}

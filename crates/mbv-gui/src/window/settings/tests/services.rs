@@ -7,8 +7,13 @@
 //! the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
+use rstest::rstest;
 
-use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSettingsSnapcastSetup};
+use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
+use crate::bridge::frame::settings::services::{
+    GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
+};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
@@ -217,4 +222,207 @@ fn a_disabled_footer_button_refuses_activation() {
         settings_commands(&rx).is_empty(),
         "no saved setup leaves Test unavailable, so neither path sends"
     );
+}
+
+/// The entries builder's view of `content`: the ids the content cursor walks,
+/// in the order it walks them.
+fn entry_ids(content: &GuiSettingsContent) -> Vec<String> {
+    settings_entries(content, &[])
+        .iter()
+        .map(entry_id_string)
+        .collect()
+}
+
+/// One Sources overview row: `entry` with its `[services]` flag and the actions
+/// its head offers.
+fn service_row(
+    entry: GuiServiceEntry,
+    enabled: bool,
+    actions: Vec<GuiServiceAction>,
+) -> GuiSettingsService {
+    GuiSettingsService {
+        entry,
+        name: format!("{entry:?}"),
+        state: "Ready".to_owned(),
+        context: String::new(),
+        enabled,
+        actions,
+    }
+}
+
+/// The one action the overview paints for a Service's head: Feeds' Manage
+/// feeds, which leads to the Feeds page.
+fn manage_feeds() -> GuiServiceAction {
+    GuiServiceAction {
+        intent: GuiServiceActionIntent::ManageFeeds,
+        label: "Manage feeds".to_owned(),
+    }
+}
+
+/// The overview over `services`.
+fn overview(services: Vec<GuiSettingsService>) -> GuiSettingsContent {
+    GuiSettingsContent::Services { services }
+}
+
+/// The four overview rows with `emby` and `feeds`' flags set as given. A
+/// disabled Feeds row still carries its action in the frame, so the entries
+/// builder's own refusal is what the ids show.
+fn overview_rows(emby: bool, feeds: bool) -> Vec<GuiSettingsService> {
+    vec![
+        service_row(GuiServiceEntry::Emby, emby, Vec::new()),
+        service_row(GuiServiceEntry::Audiobookshelf, true, Vec::new()),
+        service_row(GuiServiceEntry::Feeds, feeds, vec![manage_feeds()]),
+        service_row(GuiServiceEntry::Snapcast, true, Vec::new()),
+    ]
+}
+
+/// One connection page's content over `setup`.
+fn connection_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceEmby { setup }
+}
+
+/// The Audiobookshelf page's content over `setup`.
+fn audiobookshelf_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceAudiobookshelf { setup }
+}
+
+/// One connection page's form facts, with a saved setup, as `enabled` leaves
+/// them.
+fn page_setup(enabled: bool) -> GuiSettingsSetup {
+    GuiSettingsSetup {
+        enabled,
+        configured: true,
+        ..GuiSettingsSetup::default()
+    }
+}
+
+/// The Feeds page over one subscription and `enabled`.
+fn feeds_page(enabled: bool) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceFeeds {
+        subscriptions: vec![GuiSettingsFeed {
+            name: "News".to_owned(),
+            url: "https://example.test/feed".to_owned(),
+            kind: mbv_queue::FeedKind::Audio,
+        }],
+        adding: false,
+        enabled,
+    }
+}
+
+/// The Snapcast page over a saved Alsa setup, as `enabled` leaves it.
+fn snapcast_page(enabled: bool) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceSnapcast {
+        snapcast: Box::new(GuiSettingsSnapcast {
+            state: "Ready".to_owned(),
+            enabled,
+            host: Some("music.local".to_owned()),
+            port: Some(1780),
+            snapclient_player: mbv_config::Player::Alsa,
+            ..GuiSettingsSnapcast::default()
+        }),
+    }
+}
+
+/// Contract (spec `gui-settings-screen` *The Sources overview toggles enable the
+/// Services* and *Each Service has its own page under Sources*, change
+/// `per-source-settings-pages` rows 6.2): the content cursor walks exactly the
+/// controls each page paints, in the paint order — a row's head action before
+/// its Enable toggle, a form's fields before its footer buttons, and a disabled
+/// Service's read-only page left with the buttons alone. One `#[case]` per page
+/// and flag.
+#[rstest]
+#[case::overview_enabled(
+    overview(overview_rows(true, true)),
+    vec![
+        entry_id::service_toggle(GuiServiceEntry::Emby),
+        entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
+        entry_id::service_action(GuiServiceEntry::Feeds, GuiServiceActionIntent::ManageFeeds),
+        entry_id::service_toggle(GuiServiceEntry::Feeds),
+        entry_id::service_toggle(GuiServiceEntry::Snapcast),
+    ]
+)]
+#[case::overview_rows_disabled(
+    overview(overview_rows(false, false)),
+    vec![
+        entry_id::service_toggle(GuiServiceEntry::Emby),
+        entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
+        entry_id::service_toggle(GuiServiceEntry::Feeds),
+        entry_id::service_toggle(GuiServiceEntry::Snapcast),
+    ]
+)]
+#[case::connection_page_enabled(
+    connection_page(page_setup(true)),
+    vec![
+        entry_id::service_field(SetupCard::Emby, "serverUrl"),
+        entry_id::service_field(SetupCard::Emby, "username"),
+        entry_id::service_field(SetupCard::Emby, "password"),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+    ]
+)]
+#[case::connection_page_disabled(
+    connection_page(page_setup(false)),
+    vec![
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+    ]
+)]
+#[case::audiobookshelf_page_enabled(
+    audiobookshelf_page(page_setup(true)),
+    vec![
+        entry_id::service_field(SetupCard::Audiobookshelf, "serverUrl"),
+        entry_id::service_field(SetupCard::Audiobookshelf, "apiKey"),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Clear),
+    ]
+)]
+#[case::feeds_page_enabled(
+    feeds_page(true),
+    vec![
+        entry_id::feed_add(),
+        entry_id::feed("https://example.test/feed"),
+        entry_id::feed_remove("https://example.test/feed"),
+    ]
+)]
+#[case::feeds_page_disabled(feeds_page(false), Vec::new())]
+#[case::snapcast_page_enabled(
+    snapcast_page(true),
+    vec![
+        entry_id::service_field(SetupCard::Snapcast, "snapclientHost"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientPort"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientSoundcard"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientLatency"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientMixer"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastHost"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastPort"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastCaFile"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastCertFile"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastKeyFile"),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+    ]
+)]
+#[case::snapcast_page_disabled(
+    snapcast_page(false),
+    vec![
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+    ]
+)]
+fn each_page_lists_its_controls_in_paint_order(
+    #[case] content: GuiSettingsContent,
+    #[case] expected: Vec<String>,
+) {
+    assert_eq!(entry_ids(&content), expected);
 }
