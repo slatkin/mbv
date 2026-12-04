@@ -91,8 +91,11 @@ fn write_doc(doc: &toml::Value, path: &std::path::Path) -> Result<(), ConfigErro
 /// Write the `[snapcast]` table for `setup` into `table`, or remove it when
 /// the setup is `None` or its host is empty. Keys inside the table the
 /// config does not own are kept; the owned `snapclient_host`,
-/// `snapclient_port`, `snapclient_mixer`, `snapclient_soundcard`, and
-/// `snapclient_latency_ms` keys are removed when absent from the setup.
+/// `snapclient_port`, `snapclient_player`, `snapclient_mixer`,
+/// `snapclient_soundcard`, and `snapclient_latency_ms` keys are removed when
+/// absent from the setup. The player is always written: it is the effective
+/// value, so a record that names no player and one that names `pulse` save
+/// the same table and raise no revision between them.
 pub(crate) fn write_snapcast_table(
     table: &mut toml::map::Map<String, toml::Value>,
     setup: Option<&SnapcastSetup>,
@@ -141,6 +144,10 @@ pub(crate) fn write_snapcast_table(
             section.remove("snapclient_port");
         }
     }
+    section.insert(
+        "snapclient_player".to_string(),
+        toml::Value::String(setup.snapclient_player.as_str().to_string()),
+    );
     match &setup.snapclient_mixer {
         Some(mixer) => {
             section.insert(
@@ -217,6 +224,14 @@ pub fn save_snapcast_setup_at(
 
 /// The save body without the lock: the caller holds it. The host check
 /// lives here, so an update-path save is guarded too.
+///
+/// The saved record is normalized the way the parser normalizes it, so a
+/// value that parses as absent can never be written back as present: the host
+/// and the soundcard are trimmed, and an empty soundcard is `None`. Without
+/// that, a record carrying `Some("")` would save a key the parser reads as
+/// `None`, and every later save of the same record would see a content change
+/// and raise `revision` again — a spurious Owner signal and child restart
+/// each time.
 fn save_snapcast_setup_locked(
     setup: &SnapcastSetup,
     path: &std::path::Path,
@@ -231,6 +246,12 @@ fn save_snapcast_setup_locked(
     let existing = parse_snapcast_section(table.get("snapcast"));
     let mut persisted = setup.clone();
     persisted.host = setup.host.trim().to_string();
+    persisted.snapclient_soundcard = setup
+        .snapclient_soundcard
+        .as_deref()
+        .map(str::trim)
+        .filter(|soundcard| !soundcard.is_empty())
+        .map(String::from);
     persisted.revision = match &existing {
         None => persisted.revision.max(1),
         Some(existing) if existing.matches_content(&persisted) => existing.revision,

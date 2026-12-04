@@ -21,8 +21,8 @@ pub use types_paths::{
 mod types_setup;
 #[doc(inline)]
 pub use types_setup::{
-    AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup, Mixer,
-    SnapcastSetup,
+    AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup,
+    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup,
 };
 mod launch_state;
 #[doc(inline)]

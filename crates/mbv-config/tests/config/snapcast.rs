@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use mbv_config::{
-    Mixer, SnapcastSetup, committed_snapcast_setup_at, parse_config, remove_snapcast_setup_at,
-    save_snapcast_setup_at, update_snapcast_setup_at,
+    Mixer, Player, SnapcastSetup, committed_snapcast_setup_at, parse_config,
+    remove_snapcast_setup_at, save_snapcast_setup_at, update_snapcast_setup_at,
 };
 
 /// A unique scratch directory that removes itself on drop. No test here
@@ -51,6 +51,7 @@ fn snapcast_table_loads_with_defaults_for_absent_keys() {
     assert!(!setup.play_here);
     assert_eq!(setup.snapclient_host, None);
     assert_eq!(setup.snapclient_port, None);
+    assert_eq!(setup.snapclient_player, Player::Pulse);
     assert_eq!(setup.snapclient_mixer, None);
     assert_eq!(setup.snapclient_soundcard, None);
     assert_eq!(setup.snapclient_latency_ms, None);
@@ -66,6 +67,7 @@ port = 1781
 play_here = true
 snapclient_host = "client.example"
 snapclient_port = 1705
+snapclient_player = "alsa"
 snapclient_mixer = "hardware"
 snapclient_soundcard = "alsa_output.pci-0000_00_1f.3"
 snapclient_latency_ms = 200
@@ -76,6 +78,7 @@ revision = 4
     assert!(setup.play_here);
     assert_eq!(setup.snapclient_host.as_deref(), Some("client.example"));
     assert_eq!(setup.snapclient_port, Some(1705));
+    assert_eq!(setup.snapclient_player, Player::Alsa);
     assert_eq!(setup.snapclient_mixer, Some(Mixer::Hardware));
     assert_eq!(
         setup.snapclient_soundcard.as_deref(),
@@ -94,6 +97,7 @@ fn save_round_trips_the_record() {
     setup.play_here = true;
     setup.snapclient_host = Some("client.example".to_string());
     setup.snapclient_port = Some(1705);
+    setup.snapclient_player = Player::Alsa;
     setup.snapclient_mixer = Some(Mixer::Software);
     setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
     setup.snapclient_latency_ms = Some(200);
@@ -131,6 +135,76 @@ fn absent_options_remove_their_toml_entries() {
     assert!(section.get("snapclient_latency_ms").is_none());
     let loaded = load_saved(&path).snapcast_setup.unwrap();
     assert_eq!(loaded, cleared);
+}
+
+/// Contract (change `snapclient-local-options`): an absent or unrecognized
+/// `snapclient_player` resolves to the Pulse player, the default the launched
+/// command line always names, while a recognized one round-trips.
+#[test]
+fn an_absent_or_unknown_player_parses_as_pulse() {
+    let absent = parse_config("[snapcast]\nhost = \"snap.example\"").unwrap();
+    assert_eq!(
+        absent.snapcast_setup.unwrap().snapclient_player,
+        Player::Pulse
+    );
+
+    let unknown =
+        parse_config("[snapcast]\nhost = \"snap.example\"\nsnapclient_player = \"sdl\"").unwrap();
+    assert_eq!(
+        unknown.snapcast_setup.unwrap().snapclient_player,
+        Player::Pulse
+    );
+}
+
+/// Contract (change `snapclient-local-options`, spec `snapcast-snapclient`
+/// *The soundcard and the latency apply only to the ALSA player*): the Pulse
+/// player does not erase the saved soundcard and latency — they stay in the
+/// record so switching back to ALSA re-applies them.
+#[test]
+fn a_pulse_record_keeps_its_saved_soundcard_and_latency() {
+    let scratch = ScratchDir::new("pulse-keeps-alsa-options");
+    let path = scratch.config();
+    let mut setup = SnapcastSetup::new("snap.example");
+    setup.snapclient_player = Player::Pulse;
+    setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
+    setup.snapclient_latency_ms = Some(200);
+
+    save_snapcast_setup_at(&setup, &path).unwrap();
+
+    let loaded = load_saved(&path).snapcast_setup.unwrap();
+    assert_eq!(loaded.snapclient_player, Player::Pulse);
+    assert_eq!(
+        loaded.snapclient_soundcard.as_deref(),
+        Some("alsa_output.pci-0000_00_1f.3")
+    );
+    assert_eq!(loaded.snapclient_latency_ms, Some(200));
+}
+
+/// Contract (change `snapclient-local-options`): the save normalizes the
+/// soundcard the way the parser does, so a cleared field cannot persist a
+/// blank device name. Without the trim, the written key parses back as `None`
+/// and every later save of the same record reads as a content change — a
+/// spurious revision bump and child restart each time.
+#[test]
+fn a_blank_soundcard_saves_as_absent() {
+    let scratch = ScratchDir::new("blank-soundcard");
+    let path = scratch.config();
+    let mut setup = SnapcastSetup::new("snap.example");
+    setup.snapclient_soundcard = Some("   ".to_string());
+
+    let first = save_snapcast_setup_at(&setup, &path).unwrap();
+    let second = save_snapcast_setup_at(&first, &path).unwrap();
+
+    assert_eq!(first.snapclient_soundcard, None);
+    assert_eq!(second.revision, first.revision);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let doc: toml::Value = toml::from_str(&text).unwrap();
+    assert!(
+        doc.get("snapcast")
+            .and_then(|section| section.get("snapclient_soundcard"))
+            .is_none(),
+        "a blank soundcard writes no key"
+    );
 }
 
 #[test]

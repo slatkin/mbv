@@ -108,16 +108,65 @@ impl Mixer {
     }
 }
 
+/// The largest local device latency the GUI's latency field accepts, in
+/// milliseconds. `snapclient --latency` adds that many milliseconds of buffer
+/// to the ALSA output, so a value past two seconds is a mistake, not a
+/// setting: the field rejects it and keeps the saved value.
+pub const MAX_SNAPCLIENT_LATENCY_MS: u32 = 2_000;
+
+/// The `snapclient --player` value: which audio backend the local Snapclient
+/// drives. A closed set, so a typo fails at the config layer instead of at
+/// spawn time. Serialized as its lowercase name in the `[snapcast]` table.
+///
+/// The soundcard and latency options apply only to the ALSA player: snapclient's
+/// pulse player ignores both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Player {
+    /// The PulseAudio/PipeWire player, snapclient's default backend.
+    #[default]
+    Pulse,
+    /// The ALSA player, the one backend that applies `--soundcard` and
+    /// `--latency`.
+    Alsa,
+}
+
+impl Player {
+    /// The `--player` argument value, and the `snapclient_player` TOML
+    /// string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pulse => "pulse",
+            Self::Alsa => "alsa",
+        }
+    }
+
+    /// The `Player` a `snapclient_player` TOML string names. An unrecognized
+    /// value answers `None`, so the caller falls back to the default.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pulse" => Some(Self::Pulse),
+            "alsa" => Some(Self::Alsa),
+            _ => None,
+        }
+    }
+}
+
 /// Snapcast setup persisted in config.toml `[snapcast]` (change
 /// `add-snapcast-service`, design D7). There is no secret file: the
 /// Snapcast API is unauthenticated. An absent `snapclient_host` resolves
 /// to `host` and an absent `snapclient_port` to 1704; both resolutions
 /// happen only in [`SnapcastSetup::snapclient_address`].
 ///
-/// `snapclient_mixer`, `snapclient_soundcard`, and `snapclient_latency_ms`
-/// are the local `snapclient` options (change `snapclient-local-options`):
-/// per-machine preferences, absent from the launched command line when
-/// `None`.
+/// `snapclient_player`, `snapclient_mixer`, `snapclient_soundcard`, and
+/// `snapclient_latency_ms` are the local `snapclient` options (change
+/// `snapclient-local-options`): per-machine preferences. The player is always
+/// known — an absent or unrecognized `snapclient_player` is
+/// [`Player::Pulse`] — while the other three are `None` when they are absent
+/// from the launched command line. The soundcard and the latency apply only
+/// under [`Player::Alsa`]; their saved values stay in the record so switching
+/// back re-applies them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapcastSetup {
     pub host: String,
@@ -125,6 +174,7 @@ pub struct SnapcastSetup {
     pub play_here: bool,
     pub snapclient_host: Option<String>,
     pub snapclient_port: Option<u16>,
+    pub snapclient_player: Player,
     pub snapclient_mixer: Option<Mixer>,
     pub snapclient_soundcard: Option<String>,
     pub snapclient_latency_ms: Option<u32>,
@@ -139,6 +189,7 @@ impl SnapcastSetup {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_player: Player::Pulse,
             snapclient_mixer: None,
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
@@ -167,6 +218,7 @@ impl SnapcastSetup {
             && self.play_here == other.play_here
             && self.snapclient_host == other.snapclient_host
             && self.snapclient_port == other.snapclient_port
+            && self.snapclient_player == other.snapclient_player
             && self.snapclient_mixer == other.snapclient_mixer
             && self.snapclient_soundcard == other.snapclient_soundcard
             && self.snapclient_latency_ms == other.snapclient_latency_ms

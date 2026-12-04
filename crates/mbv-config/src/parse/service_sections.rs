@@ -1,6 +1,6 @@
 //! The per-Service setup sections: `[server]`, `[audiobookshelf]`, and
 //! `[snapcast]`.
-use crate::{AudiobookshelfSetup, EmbySetup, Mixer, SnapcastSetup};
+use crate::{AudiobookshelfSetup, EmbySetup, Mixer, Player, SnapcastSetup};
 
 pub(super) fn parse_server_section(server: Option<&toml::Value>) -> (String, Option<EmbySetup>) {
     let server_url = server
@@ -49,7 +49,9 @@ pub(super) fn parse_audiobookshelf_section(
 /// The local `snapclient` options (change `snapclient-local-options`) stay
 /// optional: an absent or unrecognized `snapclient_mixer` and an absent,
 /// empty, or non-`u32` `snapclient_latency_ms` answer `None`, leaving
-/// `snapclient` on its built-in defaults.
+/// `snapclient` on its built-in defaults. An absent or unrecognized
+/// `snapclient_player` resolves to the Pulse player, the default the launched
+/// command line always names.
 pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<SnapcastSetup> {
     let host = snapcast
         .map(|s| get_str(s, "host"))
@@ -82,6 +84,11 @@ pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<S
         .filter(|host| !host.is_empty())
         .map(String::from);
     setup.snapclient_port = snapclient_port;
+    setup.snapclient_player = snapcast
+        .and_then(|s| s.get("snapclient_player"))
+        .and_then(toml::Value::as_str)
+        .and_then(Player::parse)
+        .unwrap_or(setup.snapclient_player);
     setup.snapclient_mixer = snapcast
         .and_then(|s| s.get("snapclient_mixer"))
         .and_then(toml::Value::as_str)
