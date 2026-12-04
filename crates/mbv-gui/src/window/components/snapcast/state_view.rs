@@ -4,8 +4,10 @@
 //! play-here is on but this machine's Snapclient is not connected.
 //!
 //! Every panel reads the frame's own state and host. The Not-configured panel
-//! offers the one action that opens the Settings screen at Services; the
-//! Connecting and Unavailable panel names the host the screen tries.
+//! offers the one action that opens the Settings screen at the Snapcast page;
+//! the Connecting and Unavailable panel names the host the screen tries; the
+//! Disabled panel names no host and offers no action, because a disabled
+//! Service tries no connection to explain or retry (design D8).
 
 use dioxus_native::prelude::*;
 
@@ -36,7 +38,9 @@ fn state_marker(state: ServiceState) -> &'static str {
 
 /// The screen's stand-in while the Service is not Ready: the state's word, the
 /// state's own explanation, the host it tries, and, while Snapcast is Not
-/// configured, the action that opens Settings at Services.
+/// configured, the action that opens Settings at the Snapcast page. A disabled
+/// Service paints its word and one plain statement: no host, no retry line, and
+/// no action (design D8).
 #[component]
 pub(crate) fn SnapcastStatePanel(
     /// The Service state the panel names.
@@ -50,16 +54,25 @@ pub(crate) fn SnapcastStatePanel(
 ) -> Element {
     let marker = state_marker(state);
     let setup = state == ServiceState::NotConfigured;
-    let heading = if setup {
-        "SNAPCAST IS NOT SET UP"
-    } else {
-        "CANNOT REACH THE SNAPSERVER"
+    let (heading, explain) = match state {
+        ServiceState::NotConfigured => (
+            "SNAPCAST IS NOT SET UP",
+            "Connect mbv to your Snapserver to manage speakers and streams.",
+        ),
+        ServiceState::Disabled => (
+            "SNAPCAST IS DISABLED",
+            "Turn Snapcast on from the Sources overview in Settings to manage speakers and streams.",
+        ),
+        ServiceState::Connecting
+        | ServiceState::NeedsAuthentication
+        | ServiceState::Ready
+        | ServiceState::Unavailable => (
+            "CANNOT REACH THE SNAPSERVER",
+            "mbv tries again on its own. While it connects, this shows Connecting with the same host.",
+        ),
     };
-    let explain = if setup {
-        "Connect mbv to your Snapserver to manage speakers and streams."
-    } else {
-        "mbv tries again on its own. While it connects, this shows Connecting with the same host."
-    };
+    // A disabled Service reaches no host, so the panel names none.
+    let host = (state != ServiceState::Disabled).then_some(host).flatten();
     rsx! {
         div {
             class: "{PANEL}",

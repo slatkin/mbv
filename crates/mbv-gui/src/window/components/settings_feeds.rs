@@ -31,11 +31,17 @@
 //!
 //! The card, the entry rows, the form well, and the pick control are SETTINGS
 //! ROW data; this component keeps the stores, the drafts, and the acts.
+//!
+//! A disabled Service's page paints its subscriptions read-only over the line
+//! that names where Feeds turns back on, and no add control, no row action, and
+//! no form (change `per-source-settings-pages`, design D8), as the Emby and
+//! Audiobookshelf pages paint their disabled Service.
 
 use dioxus_native::prelude::*;
 use mbv_queue::FeedKind;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
+use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
@@ -47,6 +53,7 @@ use crate::window::components::settings_row::{
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
+use crate::window::components::settings_service_pages::{disabled_line, disabled_value};
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
@@ -69,10 +76,12 @@ pub fn SettingsFeeds() -> Element {
     let GuiSettingsContent::ServiceFeeds {
         subscriptions,
         adding,
+        enabled,
     } = &frame.content
     else {
         return rsx! {};
     };
+    let enabled = *enabled;
     let adding = *adding;
     let ui = settings.ui.cloned();
 
@@ -97,49 +106,60 @@ pub fn SettingsFeeds() -> Element {
         false,
     )]);
 
-    let mut body = vec![SettingsCardBlock::Actions(vec![add])];
-    // The subscription rows are one packed block: the card spaces the block,
-    // never the single rows.
+    // A disabled Service's page paints no action and no form (change
+    // `per-source-settings-pages`, design D8): its subscriptions read as
+    // read-only values under the line that names where Feeds turns back on, and
+    // no control sends a command.
+    let mut body = Vec::new();
     let mut entries: Vec<SettingsEntryAction> = Vec::new();
-    if adding {
-        body.push(SettingsCardBlock::Notice(
-            SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
-                "data-settings-feed-adding",
-                "",
+    if enabled {
+        body.push(SettingsCardBlock::Actions(vec![add]));
+        // The subscription rows are one packed block: the card spaces the
+        // block, never the single rows.
+        if adding {
+            body.push(SettingsCardBlock::Notice(
+                SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
+                    "data-settings-feed-adding",
+                    "",
+                    None,
+                    false,
+                )]),
+            ));
+        }
+        for feed in subscriptions {
+            let feed_id = entry_id::feed(&feed.url);
+            let remove_id = entry_id::feed_remove(&feed.url);
+            let remove = SettingsActionData::new(
+                "Remove",
+                ButtonKind::Destructive,
+                Callback::new({
+                    let id = remove_id.clone();
+                    move |()| onpress.call(id.clone())
+                }),
+            )
+            .cursor(cursor_id.as_deref() == Some(remove_id.as_str()))
+            .attrs(vec![Attribute::new(
+                "data-settings-entry",
+                remove_id,
                 None,
                 false,
-            )]),
-        ));
+            )]);
+            let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), onpress)
+                .trailing(feed.kind.as_str())
+                .cursor(cursor_id.as_deref() == Some(feed_id.as_str()));
+            entries.push(SettingsEntryAction {
+                entry,
+                action: Some(remove),
+            });
+        }
+        if !entries.is_empty() {
+            body.push(SettingsCardBlock::Entries(entries));
+        }
+    } else {
+        body.push(SettingsCardBlock::Well(disabled_feeds_well(subscriptions)));
     }
-    for feed in subscriptions {
-        let feed_id = entry_id::feed(&feed.url);
-        let remove_id = entry_id::feed_remove(&feed.url);
-        let remove = SettingsActionData::new(
-            "Remove",
-            ButtonKind::Destructive,
-            Callback::new({
-                let id = remove_id.clone();
-                move |()| onpress.call(id.clone())
-            }),
-        )
-        .cursor(cursor_id.as_deref() == Some(remove_id.as_str()))
-        .attrs(vec![Attribute::new(
-            "data-settings-entry",
-            remove_id,
-            None,
-            false,
-        )]);
-        let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), onpress)
-            .trailing(feed.kind.as_str())
-            .cursor(cursor_id.as_deref() == Some(feed_id.as_str()));
-        entries.push(SettingsEntryAction {
-            entry,
-            action: Some(remove),
-        });
-    }
-    if !entries.is_empty() {
-        body.push(SettingsCardBlock::Entries(entries));
-    }
+    // A disabled Service opens no add or edit form.
+    let form = if enabled { ui.feed_form.as_ref() } else { None };
 
     rsx! {
         div {
@@ -154,7 +174,7 @@ pub fn SettingsFeeds() -> Element {
                     ..SettingsCardData::default()
                 },
             }
-            if let Some(form) = ui.feed_form.as_ref() {
+            if let Some(form) = form {
                 {
                     let form_settings = settings.clone();
                     let form_sections = sections.clone();
@@ -175,6 +195,32 @@ pub fn SettingsFeeds() -> Element {
                 }
             }
         }
+    }
+}
+
+/// A disabled Service's feed list (change `per-source-settings-pages`, design
+/// D8): the line that names where Feeds turns back on, then one read-only value
+/// per subscription, so the saved list stays in view and nothing accepts an
+/// edit or a removal. The same treatment the other Service pages give their
+/// disabled Service.
+fn disabled_feeds_well(subscriptions: &[GuiSettingsFeed]) -> SettingsWellData {
+    let mut blocks = vec![disabled_line()];
+    for feed in subscriptions {
+        blocks.push(disabled_value(
+            feed.name.clone(),
+            feed_kind_label(feed.kind),
+            feed.url.clone(),
+        ));
+    }
+    SettingsWellData {
+        blocks,
+        attrs: vec![Attribute::new(
+            "data-settings-feeds-inactive",
+            "",
+            None,
+            false,
+        )],
+        ..SettingsWellData::default()
     }
 }
 

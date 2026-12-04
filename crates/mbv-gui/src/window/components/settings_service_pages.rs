@@ -47,9 +47,43 @@ use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, S
 /// The one column a connection page stacks its card in (the Sources mockup).
 const CONNECTION_STACK_STYLE: &str = "display: flex; flex-direction: column; gap: 18px;";
 
-/// The line a disabled page paints over its read-only values (design D8).
+/// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
-    "This Service is disabled. Turn it on from the Sources overview to change its connection.";
+    "This Service is disabled. Turn it on from the Sources overview to change its settings.";
+
+/// The notice block a disabled Service's page paints over its read-only values
+/// (design D8): the line that names where the Service turns back on, marked so a
+/// painted-structure test can find it. The pages for the Services without a
+/// connection form paint the same block.
+pub(in crate::window::components) fn disabled_line() -> SettingsWellBlock {
+    SettingsWellBlock::Notice(
+        SettingsNotice::new(DISABLED_NOTICE, SettingsInk::Muted).attrs(vec![Attribute::new(
+            "data-settings-setup-inactive",
+            "",
+            None,
+            false,
+        )]),
+    )
+}
+
+/// One read-only value of a disabled Service's page (design D8): the saved
+/// value under its caption, marked with `name` so the paint names the setting
+/// it shows and accepts no edit.
+pub(in crate::window::components) fn disabled_value(
+    label: impl Into<String>,
+    value: impl Into<String>,
+    name: impl Into<String>,
+) -> SettingsWellBlock {
+    let name: String = name.into();
+    SettingsWellBlock::Value(
+        SettingsWellValue::new(label, value).attrs(vec![Attribute::new(
+            "data-settings-setup-inactive-value",
+            name,
+            None,
+            false,
+        )]),
+    )
+}
 
 /// The one Emby or Audiobookshelf page: that Service's connection settings.
 #[component]
@@ -190,20 +224,11 @@ fn setup_well(
 fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData {
     SettingsWellData {
         blocks: vec![
-            SettingsWellBlock::Notice(
-                SettingsNotice::new(DISABLED_NOTICE, SettingsInk::Muted).attrs(vec![
-                    Attribute::new("data-settings-setup-inactive", "", None, false),
-                ]),
-            ),
-            SettingsWellBlock::Value(
-                SettingsWellValue::new("Server URL", setup.committed_server_url.clone()).attrs(
-                    vec![Attribute::new(
-                        "data-settings-setup-inactive-value",
-                        "serverUrl",
-                        None,
-                        false,
-                    )],
-                ),
+            disabled_line(),
+            disabled_value(
+                "Server URL",
+                setup.committed_server_url.clone(),
+                "serverUrl",
             ),
         ],
         attrs: vec![Attribute::new(

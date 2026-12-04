@@ -319,7 +319,8 @@ fn route_icon(
 /// The top bar's Connect-to-Snapserver toggle icon (user decision
 /// 2026-12-02): the same glyph the route icons paint, marked selected while
 /// this machine's Snapclient runs (the toggle's on state), and disabled while
-/// Snapcast has no saved setup.
+/// Snapcast has no saved setup or its Service is disabled (change
+/// `per-source-settings-pages`, design D8).
 fn snapcast_toggle_icon(facts: SnapcastToggleFacts, onpress: Callback<()>) -> BarSlot {
     BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Snapcast,
@@ -331,9 +332,9 @@ fn snapcast_toggle_icon(facts: SnapcastToggleFacts, onpress: Callback<()>) -> Ba
         } else {
             IconButtonTone::Look
         },
-        disabled: !facts.configured,
+        disabled: !facts.acts(),
         spin: false,
-        onpress: facts.configured.then_some(onpress),
+        onpress: facts.acts().then_some(onpress),
         attrs: vec![Attribute::new("data-library-snapcast", "", None, false)],
     })
 }

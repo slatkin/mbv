@@ -4,6 +4,7 @@
 //! keep it under the push-time line cap; the root imports every name it uses.
 
 use dioxus_native::prelude::*;
+use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
@@ -134,14 +135,27 @@ pub(crate) struct HeaderFacts {
 
 /// The top bar's Connect-to-Snapserver toggle's facts (user decision
 /// 2026-12-02): the shortcut paints the play-here preference and is disabled
-/// while Snapcast has no saved setup.
+/// while Snapcast has no saved setup, or while the Service is disabled (change
+/// `per-source-settings-pages`, design D8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapcastToggleFacts {
+    /// Whether the Service is enabled: the play-here control requires an
+    /// enabled Service beside a saved setup.
+    pub enabled: bool,
     /// Whether Snapcast has a saved setup, which enables the toggle.
     pub configured: bool,
     /// Whether the local Owner process runs this machine's Snapclient: the
     /// toggle's state, which the status tone marks.
     pub play_here: bool,
+}
+
+impl SnapcastToggleFacts {
+    /// Whether the play-here control acts: an enabled Service with a saved
+    /// setup, so the preference it flips has something to apply to (design D8).
+    #[must_use]
+    pub fn acts(self) -> bool {
+        self.enabled && self.configured
+    }
 }
 
 /// Read the header's facts from the sections the frame carries.
@@ -157,6 +171,9 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
         snapcast: SnapcastToggleFacts {
+            // A disabled Service's runtime state is `Disabled`, so the frame's
+            // own state is the enabled fact the toggle reads.
+            enabled: snapcast.state != ServiceState::Disabled,
             configured: snapcast.host.is_some(),
             play_here: snapcast.play_here,
         },

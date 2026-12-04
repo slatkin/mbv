@@ -49,8 +49,8 @@ pub enum GuiSnapcastCommand {
         stream_id: String,
         command: StreamControlCommand,
     },
-    /// Open the Settings screen at Services: the Not-configured screen's setup
-    /// action.
+    /// Open the Settings screen at the Snapcast Service's page under Sources:
+    /// the Not-configured screen's setup action.
     OpenSetup,
     /// Save the play-here preference: the header's Play here toggle, which the
     /// local Owner process applies at once.

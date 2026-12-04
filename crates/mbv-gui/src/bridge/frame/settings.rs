@@ -170,11 +170,13 @@ pub enum GuiSettingsContent {
     ServiceEmby { setup: GuiSettingsSetup },
     /// The Audiobookshelf page, as [`Self::ServiceEmby`] is for Emby.
     ServiceAudiobookshelf { setup: GuiSettingsSetup },
-    /// The Feeds page (design D5): the feed subscriptions and whether an add
-    /// is in flight.
+    /// The Feeds page (design D5): the feed subscriptions, whether an add is in
+    /// flight, and the Service's enabled flag, which the page's paint and
+    /// refusal read (design D8).
     ServiceFeeds {
         subscriptions: Vec<GuiSettingsFeed>,
         adding: bool,
+        enabled: bool,
     },
     /// The Snapcast page (design D5): the Snapcast Service's card's facts.
     /// Boxed: the card's facts are the section's largest payload, and the
@@ -366,9 +368,12 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Feeds page's content (design D5).
+    /// The Feeds page's content (design D5): the subscriptions, the add in
+    /// flight, and the Service's enabled flag, as [`Self::service_emby`] reads
+    /// its own flag.
     fn service_feeds(core: &GuiCore) -> Self {
         let projection = core.gui_settings_feeds();
+        let row = core.gui_settings_service(ServiceEntry::Feeds);
         Self::ServiceFeeds {
             subscriptions: projection
                 .subscriptions
@@ -376,6 +381,7 @@ impl GuiSettingsContent {
                 .map(GuiSettingsFeed::from)
                 .collect(),
             adding: projection.adding,
+            enabled: row.enabled,
         }
     }
 

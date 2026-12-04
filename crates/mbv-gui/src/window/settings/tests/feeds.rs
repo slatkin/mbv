@@ -20,6 +20,7 @@ fn feeds_content() -> GuiSettingsContent {
             kind: FeedKind::Audio,
         }],
         adding: false,
+        enabled: true,
     }
 }
 

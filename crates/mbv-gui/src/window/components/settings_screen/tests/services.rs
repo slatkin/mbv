@@ -7,6 +7,7 @@
 use blitz_dom::Document as _;
 use rstest::rstest;
 
+use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::{
     GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
     GuiSettingsSetup, GuiSettingsSnapcast,
@@ -398,5 +399,144 @@ fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order()
         13,
         "the four Snapclient controls under the Pulse player, five setup fields \
          (host, port, and the three TLS paths, add-snapcast-wss), and four buttons"
+    );
+}
+
+/// A frame over the Feeds page: `subscriptions` over the Service's flag.
+fn feeds_frame(enabled: bool) -> GuiSettingsFrame {
+    page_frame(
+        GuiSettingsSection::ServiceFeeds,
+        GuiSettingsContent::ServiceFeeds {
+            subscriptions: vec![GuiSettingsFeed {
+                name: "Sub One".to_owned(),
+                url: "https://sub.one/feed".to_owned(),
+                kind: mbv_queue::FeedKind::Audio,
+            }],
+            adding: false,
+            enabled,
+        },
+    )
+}
+
+/// Contract (spec `service-enablement` *The enabled flag gates the Service
+/// page's connection settings*, change `per-source-settings-pages` design D8): a
+/// disabled Feeds page paints its subscriptions read-only over the line that
+/// names where the Service turns back on, and no add control, row action, or
+/// form — so nothing on the page sends a command.
+#[test]
+fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
+    let mut fixture = built(GuiSettingsSection::ServiceFeeds, GuiArrangement::Wide);
+    let carried = feeds_frame(false);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let painted = |selector: &str| {
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .len()
+    };
+
+    assert_eq!(
+        painted("[data-settings-setup-inactive]"),
+        1,
+        "the page says where Feeds turns back on"
+    );
+    assert_eq!(
+        painted("[data-settings-setup-inactive-value]"),
+        1,
+        "the saved subscription reads as a value"
+    );
+    assert_eq!(
+        painted("[data-settings-field]"),
+        0,
+        "no field accepts an edit"
+    );
+    assert_eq!(
+        painted("[data-settings-entry]"),
+        0,
+        "nothing on the page is a content entry to act on"
+    );
+}
+
+/// Contract (spec `service-enablement` *The enabled flag gates the Service
+/// page's connection settings*, change `per-source-settings-pages` design D8): a
+/// disabled Snapcast page paints its saved host and port read-only, paints no
+/// Snapclient preference field — a keystroke in one writes the configuration —
+/// and walks only the footer's four buttons, each of them unavailable.
+#[test]
+fn a_disabled_snapcast_page_paints_its_settings_inactive() {
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(GuiSettingsSnapcast {
+        enabled: false,
+        state: "Disabled".to_owned(),
+        ..snapcast("Disabled", Some("music.local"))
+    });
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let painted = |selector: &str| {
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .len()
+    };
+
+    assert_eq!(painted("[data-settings-setup-inactive]"), 1);
+    assert_eq!(
+        painted("[data-settings-setup-inactive-value]"),
+        2,
+        "the saved host and port read as values"
+    );
+    assert_eq!(
+        painted("[data-settings-field]"),
+        0,
+        "nothing accepts an edit"
+    );
+    assert_eq!(
+        painted("[data-settings-snapcast-preferences]"),
+        0,
+        "no preference field writes the configuration while the Service is disabled"
+    );
+
+    let (painted_ids, walked) = painted_and_walked(&fixture, &carried.content);
+    assert_eq!(
+        painted_ids, walked,
+        "the cursor's stops are the painted controls, in paint order"
+    );
+    assert_eq!(
+        painted_ids.len(),
+        4,
+        "the form's four buttons alone, each painted unavailable"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *The Sources overview toggles enable the
+/// Services*, change `per-source-settings-pages` design D8): a disabled Service's
+/// overview row offers its Enable toggle alone, as Emby and Audiobookshelf offer
+/// no action while Disabled, so a disabled Feeds offers no Manage feeds either.
+#[test]
+fn the_overview_offers_no_action_for_a_disabled_feeds() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = overview_frame(vec![GuiSettingsService {
+        enabled: false,
+        state: "Disabled".to_owned(),
+        ..feeds_card()
+    }]);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    let (painted, walked) = painted_and_walked(&fixture, &carried.content);
+
+    assert_eq!(
+        painted, walked,
+        "the cursor's stops are the painted controls, in paint order"
+    );
+    assert_eq!(
+        painted,
+        [entry_id::service_toggle(GuiServiceEntry::Feeds)],
+        "the disabled row paints its Enable toggle alone"
     );
 }

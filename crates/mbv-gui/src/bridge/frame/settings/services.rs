@@ -36,10 +36,16 @@ pub struct GuiSettingsService {
 impl GuiSettingsService {
     /// The one action the Sources overview paints for this row, `None` where it
     /// paints none (change `per-source-settings-pages`, design D6): the action
-    /// that leads to the Service's page — Feeds' Manage feeds. A Service's state
-    /// actions belong to its page, never to the overview, which carries no form.
+    /// that leads to the Service's page — Feeds' Manage feeds. A disabled
+    /// Service paints its Enable toggle alone, as Emby and Audiobookshelf offer
+    /// no action while Disabled (design D8), so a disabled Feeds offers no
+    /// Manage feeds either. A Service's other state actions belong to its page,
+    /// never to the overview, which carries no form.
     #[must_use]
     pub fn overview_action(&self) -> Option<&GuiServiceAction> {
+        if !self.enabled {
+            return None;
+        }
         self.actions
             .iter()
             .find(|action| action.intent == GuiServiceActionIntent::ManageFeeds)

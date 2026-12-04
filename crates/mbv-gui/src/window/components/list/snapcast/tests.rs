@@ -601,6 +601,21 @@ fn the_not_configured_screen_paints_its_setup_action() {
     );
 }
 
+/// Contract (change `per-source-settings-pages` design D8): a disabled Service's
+/// screen paints its state and one plain statement — no host it would try, no
+/// retry line, and no action, because a disabled Service connects to nothing.
+#[test]
+fn the_disabled_screen_paints_its_statement_and_no_host_or_action() {
+    let doc = built(not_ready_frame(ServiceState::Disabled, "Disabled"));
+    assert!(presents(&doc, "[data-snapcast-state=\"disabled\"]"));
+    assert_eq!(
+        attribute_values(&doc, "data-snapcast-host"),
+        Vec::<String>::new(),
+        "a disabled Service names no host"
+    );
+    assert!(!presents(&doc, "[data-snapcast-open-setup]"));
+}
+
 /// Contract (spec `gui-snapcast-screen` *The screen shows the Service state when
 /// it is not Ready*): the Unavailable screen paints the state and the host it
 /// tries, and offers no setup action.

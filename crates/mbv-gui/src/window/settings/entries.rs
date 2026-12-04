@@ -426,7 +426,15 @@ pub fn settings_entries(
         // The Snapcast card paints its Snapclient preference well while it
         // has a saved setup, then its setup well, then its footer.
         GuiSettingsContent::ServiceSnapcast { snapcast } => snapcast_card_entries(snapcast),
-        GuiSettingsContent::ServiceFeeds { subscriptions, .. } => {
+        // A disabled Service's page paints its subscriptions read-only and no
+        // add, row action, or form (change `per-source-settings-pages`, design
+        // D8), so it walks no entry of its own.
+        GuiSettingsContent::ServiceFeeds { enabled: false, .. } => Vec::new(),
+        GuiSettingsContent::ServiceFeeds {
+            subscriptions,
+            enabled: true,
+            ..
+        } => {
             let mut entries = vec![SettingsEntry::FeedAdd {
                 id: entry_id::feed_add(),
             }];
@@ -485,8 +493,14 @@ fn connection_page_entries(
 
 /// The Snapcast card's entries, in the card's paint order: its Snapclient
 /// preference controls while it has a saved setup, then its setup well's
-/// fields, then its footer's four buttons.
+/// fields, then its footer's four buttons. A disabled Service paints its saved
+/// connection read-only and no preference field (change
+/// `per-source-settings-pages`, design D8), so only the footer's buttons remain
+/// — each of them painted unavailable.
 fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
+    if !snapcast.enabled {
+        return footer_entries(SetupCard::Snapcast);
+    }
     let mut entries = Vec::new();
     if snapcast.configured() {
         entries.extend(snapclient_entries(snapcast));
