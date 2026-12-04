@@ -41,6 +41,9 @@ pub enum SnapcastSettingsCommand {
     /// Set the Snapclient port override; `None` clears it, so the Snapclient
     /// connects to the default streaming port 1704.
     SnapclientPort { port: Option<u16> },
+    /// Set the Snapclient player, the audio backend the local Snapclient
+    /// drives: the soundcard and latency options apply only under `Alsa`.
+    SnapclientPlayer { player: mbv_config::Player },
     /// Set the Snapclient mixer; `None` clears it, so the local Snapclient
     /// uses its built-in default mixer (design D7).
     SnapclientMixer { mixer: Option<mbv_config::Mixer> },
@@ -79,6 +82,9 @@ impl GuiCore {
             }
             SnapcastSettingsCommand::SnapclientPort { port } => {
                 self.apply_gui_settings_snapcast_snapclient_port(port);
+            }
+            SnapcastSettingsCommand::SnapclientPlayer { player } => {
+                self.apply_gui_settings_snapcast_snapclient_player(player);
             }
             SnapcastSettingsCommand::SnapclientMixer { mixer } => {
                 self.apply_gui_settings_snapcast_snapclient_mixer(mixer);
@@ -139,6 +145,14 @@ impl GuiCore {
     /// Save the Snapclient port override, saved and sent at once.
     pub(super) fn apply_gui_settings_snapcast_snapclient_port(&mut self, port: Option<u16>) {
         self.app.snapcast_set_snapclient_port(port);
+    }
+
+    /// Save the Snapclient player, saved and sent at once.
+    pub(super) fn apply_gui_settings_snapcast_snapclient_player(
+        &mut self,
+        player: mbv_config::Player,
+    ) {
+        self.app.snapcast_set_snapclient_player(player);
     }
 
     /// Save the Snapclient mixer, saved and sent at once.

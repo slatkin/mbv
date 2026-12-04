@@ -114,10 +114,18 @@ fn the_route_devices_command_names_its_library() {
     );
 }
 
-/// The three Snapclient option payloads (change `snapclient-local-options`
-/// design D7, row 5.1): each option command carries its value unchanged into
-/// the neutral form, `None` included, which clears the option.
+/// The Snapclient option payloads (change `snapclient-local-options` design D7,
+/// row 5.1): each option command carries its value unchanged into the neutral
+/// form, the player and `None` (which clears an option) included.
 #[rstest::rstest]
+#[case::player(
+    SnapcastSettingsCommand::SnapclientPlayer {
+        player: mbv_config::Player::Alsa,
+    },
+    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientPlayer {
+        player: mbv_config::Player::Alsa,
+    }
+)]
 #[case::mixer(
     SnapcastSettingsCommand::SnapclientMixer {
         mixer: Some(mbv_config::Mixer::Hardware),

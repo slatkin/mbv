@@ -162,6 +162,9 @@ pub struct GuiSettingsSnapcast {
     pub snapclient_host: Option<String>,
     /// The saved Snapclient port override.
     pub snapclient_port: Option<u16>,
+    /// The saved Snapclient player, which decides whether the soundcard and
+    /// latency fields paint: they apply only under the ALSA player.
+    pub snapclient_player: mbv_config::Player,
     /// The saved Snapclient mixer, `None` while it uses its default.
     pub snapclient_mixer: Option<mbv_config::Mixer>,
     /// The saved Snapclient soundcard, `None` while it opens the default
@@ -192,6 +195,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             play_here: snapcast.play_here,
             snapclient_host: snapcast.snapclient_host.clone(),
             snapclient_port: snapcast.snapclient_port,
+            snapclient_player: snapcast.snapclient_player,
             snapclient_mixer: snapcast.snapclient_mixer,
             snapclient_soundcard: snapcast.snapclient_soundcard.clone(),
             snapclient_latency_ms: snapcast.snapclient_latency_ms,

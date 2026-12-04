@@ -143,6 +143,9 @@ pub enum SnapcastSettingsCommand {
     SnapclientHost { host: String },
     /// Set the Snapclient port override; `None` clears it.
     SnapclientPort { port: Option<u16> },
+    /// Set the Snapclient player, the audio backend the local Snapclient
+    /// drives.
+    SnapclientPlayer { player: mbv_config::Player },
     /// Set the Snapclient mixer; `None` clears it.
     SnapclientMixer { mixer: Option<mbv_config::Mixer> },
     /// Set the Snapclient soundcard; an empty field clears it.
@@ -285,6 +288,9 @@ fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
         SnapcastSettingsCommand::Remove => CoreSnapcast::Remove,
         SnapcastSettingsCommand::SnapclientHost { host } => CoreSnapcast::SnapclientHost { host },
         SnapcastSettingsCommand::SnapclientPort { port } => CoreSnapcast::SnapclientPort { port },
+        SnapcastSettingsCommand::SnapclientPlayer { player } => {
+            CoreSnapcast::SnapclientPlayer { player }
+        }
         SnapcastSettingsCommand::SnapclientMixer { mixer } => {
             CoreSnapcast::SnapclientMixer { mixer }
         }

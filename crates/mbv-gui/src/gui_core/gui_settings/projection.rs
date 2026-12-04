@@ -185,6 +185,9 @@ pub struct GuiSettingsSnapcastProjection {
     pub snapclient_host: Option<String>,
     /// The saved Snapclient port override; `None` while it defaults to 1704.
     pub snapclient_port: Option<u16>,
+    /// The saved Snapclient player: the audio backend the local Snapclient
+    /// drives, and the one its soundcard and latency fields depend on.
+    pub snapclient_player: mbv_config::Player,
     /// The saved Snapclient mixer; `None` while it uses its built-in default.
     pub snapclient_mixer: Option<mbv_config::Mixer>,
     /// The saved Snapclient soundcard; `None` while it opens the default
@@ -389,6 +392,7 @@ impl GuiCore {
             play_here: read.play_here,
             snapclient_host: read.snapclient_host,
             snapclient_port: read.snapclient_port,
+            snapclient_player: read.snapclient_player,
             snapclient_mixer: read.snapclient_mixer,
             snapclient_soundcard: read.snapclient_soundcard,
             snapclient_latency_ms: read.snapclient_latency_ms,

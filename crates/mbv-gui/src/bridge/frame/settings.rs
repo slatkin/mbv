@@ -230,6 +230,7 @@ impl GuiSettingsContent {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_player: mbv_config::Player::Pulse,
             snapclient_mixer: None,
             snapclient_soundcard: None,
             snapclient_latency_ms: None,

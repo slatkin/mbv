@@ -154,6 +154,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         play_here: true,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_player: mbv_config::Player::Alsa,
         snapclient_mixer: Some(mbv_config::Mixer::Hardware),
         snapclient_soundcard: Some("alsa_output.hdmi".to_owned()),
         snapclient_latency_ms: Some(250),
@@ -168,6 +169,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
 
     let card = mbv_gui::bridge::frame::settings::services::GuiSettingsSnapcast::from(&projection);
 
+    assert_eq!(card.snapclient_player, mbv_config::Player::Alsa);
     assert_eq!(card.snapclient_mixer, Some(mbv_config::Mixer::Hardware));
     assert_eq!(
         card.snapclient_soundcard.as_deref(),
