@@ -162,6 +162,14 @@ pub struct GuiSettingsSnapcast {
     pub snapclient_host: Option<String>,
     /// The saved Snapclient port override.
     pub snapclient_port: Option<u16>,
+    /// The saved Snapclient mixer, `None` while it uses its default.
+    pub snapclient_mixer: Option<mbv_config::Mixer>,
+    /// The saved Snapclient soundcard, `None` while it opens the default
+    /// device.
+    pub snapclient_soundcard: Option<String>,
+    /// The saved Snapclient latency in milliseconds, `None` while it applies
+    /// the default latency.
+    pub snapclient_latency_ms: Option<u32>,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetup,
 }
@@ -184,6 +192,9 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             play_here: snapcast.play_here,
             snapclient_host: snapcast.snapclient_host.clone(),
             snapclient_port: snapcast.snapclient_port,
+            snapclient_mixer: snapcast.snapclient_mixer,
+            snapclient_soundcard: snapcast.snapclient_soundcard.clone(),
+            snapclient_latency_ms: snapcast.snapclient_latency_ms,
             setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
         }
     }

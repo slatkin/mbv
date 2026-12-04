@@ -7,7 +7,91 @@
 
 use crate::gui_core::GuiCore;
 
+/// One Snapcast Service command: the setup form, the remove confirmation, and
+/// the play-here preference with the Snapclient overrides. The set is closed,
+/// so a new command is one variant here and one arm in each of its two
+/// matches, and nothing else changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SnapcastSettingsCommand {
+    /// Fill the Snapcast setup form with the host and port, opening the form
+    /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
+    /// controls start from the saved setup, and the Clear action empties it.
+    SetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
+    SetupPort { port: String },
+    /// Submit the Snapcast setup form through the shared validation, which
+    /// shows its progress and its error.
+    Submit,
+    /// Test the typed Snapcast setup against its Snapserver without saving it,
+    /// as the Emby setup test does for Emby.
+    Test { host: String, port: String },
+    /// Abandon the Snapcast setup form.
+    CancelSetup,
+    /// Raise the Snapcast remove confirmation.
+    Remove,
+    /// Set the Snapclient host override; an empty host clears it, so the
+    /// Snapclient connects to the Snapcast host.
+    SnapclientHost { host: String },
+    /// Set the Snapclient port override; `None` clears it, so the Snapclient
+    /// connects to the default streaming port 1704.
+    SnapclientPort { port: Option<u16> },
+    /// Set the Snapclient mixer; `None` clears it, so the local Snapclient
+    /// uses its built-in default mixer (design D7).
+    SnapclientMixer { mixer: Option<mbv_config::Mixer> },
+    /// Set the Snapclient soundcard; an empty field clears it, so the local
+    /// Snapclient opens its default audio device (design D7).
+    SnapclientSoundcard { soundcard: String },
+    /// Set the Snapclient latency in milliseconds; `None` clears it, so the
+    /// Snapclient applies its default latency (design D7).
+    SnapclientLatency { latency_ms: Option<u32> },
+}
+
 impl GuiCore {
+    /// Run the one `App` action a Snapcast command names: every variant has
+    /// its own arm, so a new command cannot reach the App through a wildcard.
+    pub(super) fn apply_gui_settings_snapcast_command(&mut self, command: SnapcastSettingsCommand) {
+        match command {
+            SnapcastSettingsCommand::SetupForm { host, port } => {
+                self.apply_gui_settings_snapcast_setup_form(host, port);
+            }
+            SnapcastSettingsCommand::SetupHost { host } => {
+                self.apply_gui_settings_snapcast_setup_host(host);
+            }
+            SnapcastSettingsCommand::SetupPort { port } => {
+                self.apply_gui_settings_snapcast_setup_port(port);
+            }
+            SnapcastSettingsCommand::Submit => self.apply_gui_settings_snapcast_submit(),
+            SnapcastSettingsCommand::Test { host, port } => {
+                self.apply_gui_settings_snapcast_test(&host, &port);
+            }
+            SnapcastSettingsCommand::CancelSetup => {
+                self.apply_gui_settings_snapcast_cancel_setup();
+            }
+            SnapcastSettingsCommand::Remove => self.apply_gui_settings_snapcast_remove(),
+            SnapcastSettingsCommand::SnapclientHost { host } => {
+                self.apply_gui_settings_snapcast_snapclient_host(&host);
+            }
+            SnapcastSettingsCommand::SnapclientPort { port } => {
+                self.apply_gui_settings_snapcast_snapclient_port(port);
+            }
+            SnapcastSettingsCommand::SnapclientMixer { mixer } => {
+                self.apply_gui_settings_snapcast_snapclient_mixer(mixer);
+            }
+            SnapcastSettingsCommand::SnapclientSoundcard { soundcard } => {
+                self.apply_gui_settings_snapcast_snapclient_soundcard(&soundcard);
+            }
+            SnapcastSettingsCommand::SnapclientLatency { latency_ms } => {
+                self.apply_gui_settings_snapcast_snapclient_latency(latency_ms);
+            }
+        }
+    }
+
     /// Fill the Snapcast setup form, opening it while it is closed: the shared
     /// submit then validates the typed host and port.
     pub(super) fn apply_gui_settings_snapcast_setup_form(&mut self, host: String, port: String) {
@@ -55,5 +139,26 @@ impl GuiCore {
     /// Save the Snapclient port override, saved and sent at once.
     pub(super) fn apply_gui_settings_snapcast_snapclient_port(&mut self, port: Option<u16>) {
         self.app.snapcast_set_snapclient_port(port);
+    }
+
+    /// Save the Snapclient mixer, saved and sent at once.
+    pub(super) fn apply_gui_settings_snapcast_snapclient_mixer(
+        &mut self,
+        mixer: Option<mbv_config::Mixer>,
+    ) {
+        self.app.snapcast_set_snapclient_mixer(mixer);
+    }
+
+    /// Save the Snapclient soundcard, saved and sent at once.
+    pub(super) fn apply_gui_settings_snapcast_snapclient_soundcard(&mut self, soundcard: &str) {
+        self.app.snapcast_set_snapclient_soundcard(soundcard);
+    }
+
+    /// Save the Snapclient latency, saved and sent at once.
+    pub(super) fn apply_gui_settings_snapcast_snapclient_latency(
+        &mut self,
+        latency_ms: Option<u32>,
+    ) {
+        self.app.snapcast_set_snapclient_latency_ms(latency_ms);
     }
 }

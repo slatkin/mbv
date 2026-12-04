@@ -11,7 +11,7 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::frame::settings::services::GuiSetupService;
-use crate::bridge::settings::GuiSettingsCommand;
+use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
     AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
@@ -329,7 +329,9 @@ impl SettingsState {
             Some(SettingsForm::Feed) => self.submit_feed_form(),
             Some(SettingsForm::SnapcastSetup) => {
                 // The core's submit returns early while the validation runs.
-                self.link.settings(GuiSettingsCommand::SnapcastSubmit);
+                self.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::Submit,
+                ));
             }
             // The Snapclient fields save each keystroke, so Enter has nothing
             // left to send; a keyboard that holds no form sends nothing either.
@@ -396,7 +398,9 @@ impl SettingsState {
                 });
             }
             Some(SettingsForm::SnapcastSetup) => {
-                self.link.settings(GuiSettingsCommand::SnapcastCancelSetup);
+                self.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::CancelSetup,
+                ));
                 self.blur_settings_field(SettingsForm::SnapcastSetup);
             }
             Some(SettingsForm::SnapcastPreferences) => {
@@ -431,7 +435,9 @@ impl SettingsState {
         match card {
             SetupCard::Emby => self.submit_emby_setup_form(),
             SetupCard::Audiobookshelf => self.submit_audiobookshelf_setup_form(),
-            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::SnapcastSubmit),
+            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
+                SnapcastSettingsCommand::Submit,
+            )),
         }
     }
 
@@ -448,7 +454,9 @@ impl SettingsState {
                     &content.audiobookshelf_setup().committed_server_url,
                 );
             }
-            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::SnapcastCancelSetup),
+            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
+                SnapcastSettingsCommand::CancelSetup,
+            )),
         }
     }
 
@@ -483,10 +491,10 @@ impl SettingsState {
             }
             SetupCard::Snapcast => {
                 let setup = &content.snapcast().setup;
-                GuiSettingsCommand::SnapcastTest {
+                GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::Test {
                     host: setup.host.clone(),
                     port: setup.port.clone(),
-                }
+                })
             }
         };
         self.link.settings(command);
@@ -509,11 +517,15 @@ impl SettingsState {
             SetupCard::Snapcast => {
                 // The form's fields empty through the fill command, and the
                 // removal raises its own confirmation.
-                self.link.settings(GuiSettingsCommand::SnapcastSetupForm {
-                    host: String::new(),
-                    port: String::new(),
-                });
-                self.link.settings(GuiSettingsCommand::SnapcastRemove);
+                self.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SetupForm {
+                        host: String::new(),
+                        port: String::new(),
+                    },
+                ));
+                self.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::Remove,
+                ));
             }
         }
     }

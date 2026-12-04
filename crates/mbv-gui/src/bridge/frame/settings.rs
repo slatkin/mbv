@@ -230,6 +230,9 @@ impl GuiSettingsContent {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_mixer: None,
+            snapclient_soundcard: None,
+            snapclient_latency_ms: None,
             setup: self::services::GuiSettingsSnapcastSetup {
                 host: String::new(),
                 port: String::new(),

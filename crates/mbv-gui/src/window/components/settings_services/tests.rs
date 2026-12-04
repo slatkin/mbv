@@ -23,7 +23,7 @@ use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
 use crate::core_thread::CoreInput;
-use crate::gui_core::GuiSettingsCommand;
+use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::channel::CoreLink;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
@@ -143,6 +143,9 @@ fn not_configured() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_mixer: None,
+        snapclient_soundcard: None,
+        snapclient_latency_ms: None,
         setup: GuiSettingsSnapcastSetup::default(),
     }
 }
@@ -158,6 +161,9 @@ fn ready() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_mixer: None,
+        snapclient_soundcard: None,
+        snapclient_latency_ms: None,
         setup: GuiSettingsSnapcastSetup {
             host: "music.local".to_owned(),
             port: "1780".to_owned(),
@@ -381,7 +387,9 @@ fn a_dirty_form_enables_save_and_cancel_and_save_submits() {
 
     assert_eq!(
         fixture.commands(),
-        [GuiSettingsCommand::SnapcastSubmit],
+        [GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::Submit
+        )],
         "the form's submit starts the validation"
     );
 }
@@ -404,16 +412,16 @@ fn cancel_test_and_clear_send_their_commands() {
     assert_eq!(
         fixture.commands(),
         [
-            GuiSettingsCommand::SnapcastCancelSetup,
-            GuiSettingsCommand::SnapcastTest {
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::CancelSetup),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::Test {
                 host: "music.local".to_owned(),
                 port: "1780".to_owned(),
-            },
-            GuiSettingsCommand::SnapcastSetupForm {
+            }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SetupForm {
                 host: String::new(),
                 port: String::new(),
-            },
-            GuiSettingsCommand::SnapcastRemove,
+            }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::Remove),
         ]
     );
 }
@@ -434,10 +442,10 @@ fn the_snapclient_fields_send_their_saved_values() {
     assert_eq!(
         fixture.commands(),
         [
-            GuiSettingsCommand::SnapcastSnapclientHost {
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientHost {
                 host: "pc.local".to_owned(),
-            },
-            GuiSettingsCommand::SnapcastSnapclientPort { port: None },
+            }),
+            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientPort { port: None }),
         ]
     );
 }

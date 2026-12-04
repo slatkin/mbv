@@ -13,7 +13,7 @@ use crate::bridge::frame::settings::services::{
     GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupService};
+use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{FooterAction, SetupCard};
 use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
@@ -102,6 +102,9 @@ fn services_content(host: Option<&str>) -> GuiSettingsContent {
             play_here: false,
             snapclient_host: None,
             snapclient_port: None,
+            snapclient_mixer: None,
+            snapclient_soundcard: None,
+            snapclient_latency_ms: None,
             setup: GuiSettingsSnapcastSetup {
                 host: host.map_or_else(String::new, str::to_owned),
                 port: host.map_or_else(String::new, |_| "1780".to_owned()),
@@ -161,10 +164,12 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     );
     assert_eq!(
         pressed_commands,
-        [GuiSettingsCommand::SnapcastTest {
-            host: "music.local".to_owned(),
-            port: "1780".to_owned(),
-        }],
+        [GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::Test {
+                host: "music.local".to_owned(),
+                port: "1780".to_owned(),
+            }
+        )],
         "the press sends the card's own command"
     );
 }

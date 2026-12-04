@@ -12,7 +12,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
-use crate::bridge::settings::GuiSettingsCommand;
+use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsNotice,
     SettingsWellBlock, SettingsWellData, SettingsWellField,
@@ -102,9 +102,9 @@ fn snapcast_preferences_well(
                 false,
             )],
             on_input: Callback::new(move |host: String| {
-                host_settings
-                    .link
-                    .settings(GuiSettingsCommand::SnapcastSnapclientHost { host });
+                host_settings.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SnapclientHost { host },
+                ));
             }),
             open: None,
             on_focus: None,
@@ -127,11 +127,11 @@ fn snapcast_preferences_well(
                 false,
             )],
             on_input: Callback::new(move |port: String| {
-                port_settings
-                    .link
-                    .settings(GuiSettingsCommand::SnapcastSnapclientPort {
+                port_settings.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SnapclientPort {
                         port: snapcast_port(&port),
-                    });
+                    },
+                ));
             }),
             open: None,
             on_focus: None,
@@ -207,9 +207,9 @@ fn snapcast_setup_well(
             // keystroke inside one frame window used to revert it (PR 1091
             // review, 2026-12-03).
             on_input: Callback::new(move |host: String| {
-                host_settings
-                    .link
-                    .settings(GuiSettingsCommand::SnapcastSetupHost { host });
+                host_settings.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SetupHost { host },
+                ));
             }),
             open: None,
             on_focus: None,
@@ -229,9 +229,9 @@ fn snapcast_setup_well(
                 false,
             )],
             on_input: Callback::new(move |port: String| {
-                port_settings
-                    .link
-                    .settings(GuiSettingsCommand::SnapcastSetupPort { port });
+                port_settings.link.settings(GuiSettingsCommand::Snapcast(
+                    SnapcastSettingsCommand::SetupPort { port },
+                ));
             }),
             open: None,
             on_focus: None,

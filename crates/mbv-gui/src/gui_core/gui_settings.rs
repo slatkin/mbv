@@ -31,6 +31,7 @@ pub use self::projection::{
     GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
+pub use self::snapcast::SnapcastSettingsCommand;
 
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::{

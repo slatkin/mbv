@@ -13,6 +13,7 @@ use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
 use crate::gui_core::GuiSettingsCommand as Core;
+use crate::gui_core::SnapcastSettingsCommand as CoreSnapcast;
 
 /// One request from the Settings screen's window content (design D5). The
 /// variants and their field names are the wire vocabulary the window sends;
@@ -69,30 +70,10 @@ pub enum GuiSettingsCommand {
     ServiceAction { action: GuiServiceActionIntent },
     /// Cancel the named setup form.
     CancelSetup { service: GuiSetupService },
-    /// Fill the Snapcast setup form with the host and port, opening it while it
-    /// is closed.
-    SnapcastSetupForm { host: String, port: String },
-    /// Change the Snapcast setup form's host field (the field's own
-    /// keystroke): only the edited field rides the command, so a keystroke in
-    /// one field never carries the other field's value captured at a stale
-    /// render.
-    SnapcastSetupHost { host: String },
-    /// Change the Snapcast setup form's port field, as
-    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
-    SnapcastSetupPort { port: String },
-    /// Submit the Snapcast setup form.
-    SnapcastSubmit,
-    /// Test the typed Snapcast setup against its Snapserver without saving
-    /// it.
-    SnapcastTest { host: String, port: String },
-    /// Cancel the Snapcast setup form.
-    SnapcastCancelSetup,
-    /// Raise the Snapcast remove confirmation.
-    SnapcastRemove,
-    /// Set the Snapclient host override; an empty host clears it.
-    SnapcastSnapclientHost { host: String },
-    /// Set the Snapclient port override; `None` clears it.
-    SnapcastSnapclientPort { port: Option<u16> },
+    /// Run one Snapcast Service command: the setup form, the remove
+    /// confirmation, and the play-here preference with the Snapclient
+    /// overrides, as [`SnapcastSettingsCommand`] names them.
+    Snapcast(SnapcastSettingsCommand),
     /// Start a feed add.
     FeedAdd {
         name: String,
@@ -130,6 +111,44 @@ pub enum GuiSettingsCommand {
         setting: String,
         config: mbv_config::PanelConfig,
     },
+}
+
+/// One Snapcast Service command (spec `gui-settings-screen`,
+/// `add-snapcast-service`): its setup form, its remove confirmation, and its
+/// play-here preference with the Snapclient overrides. The set is closed, so a
+/// new command is one variant here and its neutral translation beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SnapcastSettingsCommand {
+    /// Fill the Snapcast setup form with the host and port, opening it while it
+    /// is closed.
+    SetupForm { host: String, port: String },
+    /// Change the Snapcast setup form's host field (the field's own
+    /// keystroke): only the edited field rides the command, so a keystroke in
+    /// one field never carries the other field's value captured at a stale
+    /// render.
+    SetupHost { host: String },
+    /// Change the Snapcast setup form's port field, as
+    /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
+    SetupPort { port: String },
+    /// Submit the Snapcast setup form.
+    Submit,
+    /// Test the typed Snapcast setup against its Snapserver without saving
+    /// it.
+    Test { host: String, port: String },
+    /// Cancel the Snapcast setup form.
+    CancelSetup,
+    /// Raise the Snapcast remove confirmation.
+    Remove,
+    /// Set the Snapclient host override; an empty host clears it.
+    SnapclientHost { host: String },
+    /// Set the Snapclient port override; `None` clears it.
+    SnapclientPort { port: Option<u16> },
+    /// Set the Snapclient mixer; `None` clears it.
+    SnapclientMixer { mixer: Option<mbv_config::Mixer> },
+    /// Set the Snapclient soundcard; an empty field clears it.
+    SnapclientSoundcard { soundcard: String },
+    /// Set the Snapclient latency in milliseconds; `None` clears it.
+    SnapclientLatency { latency_ms: Option<u32> },
 }
 
 /// One choice-list kind the `applyChoices` command names (design D5): the
@@ -226,21 +245,7 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
             service: service.into(),
         },
-        GuiSettingsCommand::SnapcastSetupForm { host, port } => {
-            Core::SnapcastSetupForm { host, port }
-        }
-        GuiSettingsCommand::SnapcastSetupHost { host } => Core::SnapcastSetupHost { host },
-        GuiSettingsCommand::SnapcastSetupPort { port } => Core::SnapcastSetupPort { port },
-        GuiSettingsCommand::SnapcastSubmit => Core::SnapcastSubmit,
-        GuiSettingsCommand::SnapcastTest { host, port } => Core::SnapcastTest { host, port },
-        GuiSettingsCommand::SnapcastCancelSetup => Core::SnapcastCancelSetup,
-        GuiSettingsCommand::SnapcastRemove => Core::SnapcastRemove,
-        GuiSettingsCommand::SnapcastSnapclientHost { host } => {
-            Core::SnapcastSnapclientHost { host }
-        }
-        GuiSettingsCommand::SnapcastSnapclientPort { port } => {
-            Core::SnapcastSnapclientPort { port }
-        }
+        GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
         GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },
         GuiSettingsCommand::FeedRemove { url } => Core::FeedRemove { url },
@@ -264,4 +269,30 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             config,
         },
     })
+}
+
+/// Translate one Snapcast Service command into its neutral form (design D5).
+/// Every field is already neutral, so nothing here can fail.
+#[must_use]
+fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
+    match command {
+        SnapcastSettingsCommand::SetupForm { host, port } => CoreSnapcast::SetupForm { host, port },
+        SnapcastSettingsCommand::SetupHost { host } => CoreSnapcast::SetupHost { host },
+        SnapcastSettingsCommand::SetupPort { port } => CoreSnapcast::SetupPort { port },
+        SnapcastSettingsCommand::Submit => CoreSnapcast::Submit,
+        SnapcastSettingsCommand::Test { host, port } => CoreSnapcast::Test { host, port },
+        SnapcastSettingsCommand::CancelSetup => CoreSnapcast::CancelSetup,
+        SnapcastSettingsCommand::Remove => CoreSnapcast::Remove,
+        SnapcastSettingsCommand::SnapclientHost { host } => CoreSnapcast::SnapclientHost { host },
+        SnapcastSettingsCommand::SnapclientPort { port } => CoreSnapcast::SnapclientPort { port },
+        SnapcastSettingsCommand::SnapclientMixer { mixer } => {
+            CoreSnapcast::SnapclientMixer { mixer }
+        }
+        SnapcastSettingsCommand::SnapclientSoundcard { soundcard } => {
+            CoreSnapcast::SnapclientSoundcard { soundcard }
+        }
+        SnapcastSettingsCommand::SnapclientLatency { latency_ms } => {
+            CoreSnapcast::SnapclientLatency { latency_ms }
+        }
+    }
 }

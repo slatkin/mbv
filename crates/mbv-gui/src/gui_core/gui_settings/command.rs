@@ -12,6 +12,7 @@ use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::KeyEvent;
 
 use super::GuiSettingsSection;
+use super::snapcast::SnapcastSettingsCommand;
 use crate::gui_core::GuiCore;
 
 /// One setup form a Services section can show (design D5's `cancelSetup`
@@ -126,34 +127,11 @@ pub enum GuiSettingsCommand {
     ServiceAction { action: ServiceActionIntent },
     /// Cancel the named setup form (row 5.2).
     CancelSetup { service: GuiSetupService },
-    /// Fill the Snapcast setup form with the host and port, opening the form
-    /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
-    /// controls start from the saved setup, and the Clear action empties it.
-    SnapcastSetupForm { host: String, port: String },
-    /// Change the Snapcast setup form's host field (the field's own
-    /// keystroke): only the edited field rides the command, so a keystroke in
-    /// one field never carries the other field's value captured at a stale
-    /// render.
-    SnapcastSetupHost { host: String },
-    /// Change the Snapcast setup form's port field, as
-    /// [`GuiSettingsCommand::SnapcastSetupHost`] does for the host.
-    SnapcastSetupPort { port: String },
-    /// Submit the Snapcast setup form through the shared validation, which
-    /// shows its progress and its error.
-    SnapcastSubmit,
-    /// Test the typed Snapcast setup against its Snapserver without saving
-    /// it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
-    SnapcastTest { host: String, port: String },
-    /// Abandon the Snapcast setup form.
-    SnapcastCancelSetup,
-    /// Raise the Snapcast remove confirmation.
-    SnapcastRemove,
-    /// Set the Snapclient host override; an empty host clears it, so the
-    /// Snapclient connects to the Snapcast host.
-    SnapcastSnapclientHost { host: String },
-    /// Set the Snapclient port override; `None` clears it, so the Snapclient
-    /// connects to the default streaming port 1704.
-    SnapcastSnapclientPort { port: Option<u16> },
+    /// Run one Snapcast Service command (spec `gui-settings-screen`,
+    /// `add-snapcast-service`): its setup form, its remove confirmation, and
+    /// its play-here preference with the Snapclient overrides, as
+    /// [`SnapcastSettingsCommand`] names them.
+    Snapcast(SnapcastSettingsCommand),
     /// Start a feed add (row 5.3).
     FeedAdd {
         name: String,
@@ -272,28 +250,8 @@ impl GuiCore {
             GuiSettingsCommand::CancelSetup { service } => {
                 self.apply_gui_settings_cancel_setup(service);
             }
-            GuiSettingsCommand::SnapcastSetupForm { host, port } => {
-                self.apply_gui_settings_snapcast_setup_form(host, port);
-            }
-            GuiSettingsCommand::SnapcastSetupHost { host } => {
-                self.apply_gui_settings_snapcast_setup_host(host);
-            }
-            GuiSettingsCommand::SnapcastSetupPort { port } => {
-                self.apply_gui_settings_snapcast_setup_port(port);
-            }
-            GuiSettingsCommand::SnapcastSubmit => self.apply_gui_settings_snapcast_submit(),
-            GuiSettingsCommand::SnapcastTest { host, port } => {
-                self.apply_gui_settings_snapcast_test(&host, &port);
-            }
-            GuiSettingsCommand::SnapcastCancelSetup => {
-                self.apply_gui_settings_snapcast_cancel_setup();
-            }
-            GuiSettingsCommand::SnapcastRemove => self.apply_gui_settings_snapcast_remove(),
-            GuiSettingsCommand::SnapcastSnapclientHost { host } => {
-                self.apply_gui_settings_snapcast_snapclient_host(&host);
-            }
-            GuiSettingsCommand::SnapcastSnapclientPort { port } => {
-                self.apply_gui_settings_snapcast_snapclient_port(port);
+            GuiSettingsCommand::Snapcast(command) => {
+                self.apply_gui_settings_snapcast_command(command);
             }
             GuiSettingsCommand::FeedAdd { name, url, kind } => {
                 self.apply_gui_settings_feed_add(&name, &url, kind);

@@ -139,3 +139,39 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     assert_eq!(emby_setup.error, "Invalid username or password");
     assert!(!emby_setup.busy);
 }
+
+/// Contract (change `snapclient-local-options` row 5.3): the Services
+/// section's Snapcast card carries the local Snapclient options the
+/// projection read holds, so the window's preference fields paint the saved
+/// mixer, soundcard, and latency. A cleared option stays `None`, which the
+/// window paints as the value the Snapclient defaults to.
+#[test]
+fn the_snapcast_card_carries_the_local_snapclient_options() {
+    let projection = mbv_gui::gui_core::GuiSettingsSnapcastProjection {
+        state: "Ready",
+        host: Some("music.local".to_owned()),
+        port: Some(1780),
+        play_here: true,
+        snapclient_host: None,
+        snapclient_port: None,
+        snapclient_mixer: Some(mbv_config::Mixer::Hardware),
+        snapclient_soundcard: Some("alsa_output.hdmi".to_owned()),
+        snapclient_latency_ms: Some(250),
+        setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
+            host: "music.local".to_owned(),
+            port: "1780".to_owned(),
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        },
+    };
+
+    let card = mbv_gui::bridge::frame::settings::services::GuiSettingsSnapcast::from(&projection);
+
+    assert_eq!(card.snapclient_mixer, Some(mbv_config::Mixer::Hardware));
+    assert_eq!(
+        card.snapclient_soundcard.as_deref(),
+        Some("alsa_output.hdmi")
+    );
+    assert_eq!(card.snapclient_latency_ms, Some(250));
+}

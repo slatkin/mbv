@@ -7,7 +7,7 @@
 
 use mbv_gui::bridge::frame::playback::GuiTargetKey;
 use mbv_gui::bridge::keys::{DomKey, DomModifiers};
-use mbv_gui::bridge::settings::{GuiSettingsCommand, neutral};
+use mbv_gui::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand, neutral};
 use mbv_ui_model::panel_targets::{ChooserTargetKey, SessionTargetKey};
 use mbv_ui_model::settings::SettingKey;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
@@ -111,5 +111,39 @@ fn the_route_devices_command_names_its_library() {
         Some(mbv_gui::gui_core::GuiSettingsCommand::RouteDevices {
             library: "music".to_string()
         })
+    );
+}
+
+/// The three Snapclient option payloads (change `snapclient-local-options`
+/// design D7, row 5.1): each option command carries its value unchanged into
+/// the neutral form, `None` included, which clears the option.
+#[rstest::rstest]
+#[case::mixer(
+    SnapcastSettingsCommand::SnapclientMixer {
+        mixer: Some(mbv_config::Mixer::Hardware),
+    },
+    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientMixer {
+        mixer: Some(mbv_config::Mixer::Hardware),
+    }
+)]
+#[case::soundcard(
+    SnapcastSettingsCommand::SnapclientSoundcard {
+        soundcard: "alsa_output.hdmi".to_string(),
+    },
+    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientSoundcard {
+        soundcard: "alsa_output.hdmi".to_string(),
+    }
+)]
+#[case::latency(
+    SnapcastSettingsCommand::SnapclientLatency { latency_ms: None },
+    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientLatency { latency_ms: None }
+)]
+fn the_snapclient_option_commands_carry_their_value(
+    #[case] command: SnapcastSettingsCommand,
+    #[case] expected: mbv_gui::gui_core::SnapcastSettingsCommand,
+) {
+    assert_eq!(
+        neutral(GuiSettingsCommand::Snapcast(command)),
+        Some(mbv_gui::gui_core::GuiSettingsCommand::Snapcast(expected))
     );
 }
