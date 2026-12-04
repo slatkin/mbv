@@ -100,7 +100,7 @@ fn snapcast_preferences_well(
     let mut blocks: Vec<SettingsWellBlock> =
         fields.into_iter().map(SettingsWellBlock::Field).collect();
     blocks.push(SettingsWellBlock::Choice(snapclient_mixer_choice(
-        settings, snapcast,
+        settings, snapcast, cursor_id,
     )));
     SettingsWellData {
         blocks: vec![SettingsWellBlock::Grid(blocks)],
@@ -252,9 +252,14 @@ const SNAPCLIENT_MIXER_HELP: &str =
 fn snapclient_mixer_choice(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
+    cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
     let open = settings.ui.read().snapclient_mixer_menu;
     let current = snapcast.snapclient_mixer;
+    let id = entry_id::service_field(SetupCard::Snapcast, SNAPCLIENT_MIXER_FIELD);
+    // The pick is the well's one stop that is not a text field, so it reads its
+    // own cursor fact here, as `mark_fields` does for the fields.
+    let cursor = cursor_id == Some(id.as_str());
     let toggle = settings.clone();
     let choose = settings.clone();
     let inside = settings.clone();
@@ -276,6 +281,7 @@ fn snapclient_mixer_choice(
             value: mixer_label(current),
             menu_label: "Snapclient mixer".to_owned(),
             expanded: open.is_some(),
+            cursor,
             entries,
             onpress: Callback::new(move |()| toggle.toggle_snapclient_mixer_menu(current)),
             on_select: Callback::new(move |index: usize| choose.choose_snapclient_mixer(index)),
@@ -285,12 +291,7 @@ fn snapclient_mixer_choice(
                 // The pick is the well's one control that is not a text field,
                 // so it marks its own content-cursor stop (change
                 // `snapclient-local-options`).
-                Attribute::new(
-                    "data-settings-entry",
-                    entry_id::service_field(SetupCard::Snapcast, SNAPCLIENT_MIXER_FIELD),
-                    None,
-                    false,
-                ),
+                Attribute::new("data-settings-entry", id, None, false),
             ],
         },
     }

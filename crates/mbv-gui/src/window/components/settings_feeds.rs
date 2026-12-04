@@ -305,6 +305,7 @@ fn feed_kind_pick(settings: &SettingsState, kind: FeedKind) -> SettingsRowPick {
         value: feed_kind_label(kind).to_owned(),
         menu_label: "Feed kind".to_owned(),
         expanded: menu.is_some(),
+        cursor: false,
         entries,
         onpress: Callback::new(move |()| toggle.toggle_feed_kind_menu()),
         on_select: Callback::new(move |index: usize| choose.choose_feed_kind(index)),

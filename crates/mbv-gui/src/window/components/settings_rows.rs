@@ -301,6 +301,7 @@ fn pick_slot(
         value: pick_value_label(&row.value).to_owned(),
         menu_label: format!("{} values", row.label),
         expanded: menu.is_some(),
+        cursor: false,
         entries,
         onpress: Callback::new(move |()| onpress.call(press_id.clone())),
         on_select: Callback::new(move |index: usize| select.select_pick_value(index)),

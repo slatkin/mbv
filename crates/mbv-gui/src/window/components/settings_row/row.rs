@@ -335,6 +335,8 @@ pub struct SettingsRowPick {
     pub menu_label: String,
     /// Whether the row's menu is open.
     pub expanded: bool,
+    /// Whether the keyboard cursor rests on the pick.
+    pub cursor: bool,
     /// The values, in paint order.
     pub entries: Vec<MenuEntry>,
     /// A press on the control: the row's activation.
@@ -429,6 +431,7 @@ impl SettingsRowPick {
                 look,
                 label: self.label,
                 expanded,
+                cursor: self.cursor,
                 onpress: self.onpress,
                 onpointerdown: Some(EventHandler::new(move |_| inside_press.call(()))),
                 attrs: self.attrs,

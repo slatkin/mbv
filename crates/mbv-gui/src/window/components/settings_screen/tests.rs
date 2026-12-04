@@ -664,3 +664,55 @@ fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
          four Snapclient fields, its mixer pick, two setup fields, and four buttons"
     );
 }
+
+/// Whether the painted mixer pick carries the control cursor face.
+fn the_mixer_pick_paints_the_cursor_face(fixture: &Fixture) -> bool {
+    fixture
+        .doc
+        .inner()
+        .query_selector_all("[data-settings-field=\"snapclientMixer\"][data-control-cursor]")
+        .expect("the selector is valid")
+        .len()
+        == 1
+}
+
+/// Walk the content cursor from the well's first Snapclient field to the
+/// mixer pick, its fifth stop.
+fn walk_to_the_mixer_pick(fixture: &mut Fixture, frame: &GuiSettingsFrame) {
+    for _ in 0..4 {
+        assert_eq!(
+            press(fixture, frame, "ArrowDown"),
+            KeyOutcome::Handled,
+            "the cursor walks the well's fields"
+        );
+    }
+}
+
+/// Contract (change `snapclient-local-options`): the mixer pick is a content
+/// cursor stop, so it paints the cursor face the well's text fields paint
+/// while the content cursor rests on it, and none while it rests elsewhere.
+#[test]
+fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
+    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
+    let carried = services_frame(snapcast("Ready", Some("music.local")));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    fixture
+        .doc
+        .vdom
+        .in_runtime(move || state.switch_settings_pane());
+    fixture.poll_until_idle();
+
+    assert!(
+        !the_mixer_pick_paints_the_cursor_face(&fixture),
+        "the cursor starts on the well's first field"
+    );
+
+    walk_to_the_mixer_pick(&mut fixture, &carried);
+
+    assert!(
+        the_mixer_pick_paints_the_cursor_face(&fixture),
+        "the mixer pick paints the cursor face"
+    );
+}

@@ -14,6 +14,7 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press};
+use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The pick button's look: the row's raised box, or a Settings form's field box.
@@ -66,6 +67,10 @@ pub struct PickButtonProps {
     /// Whether the pick cannot be operated.
     #[props(default)]
     pub disabled: bool,
+    /// Whether the keyboard cursor rests on the pick while its pane holds the
+    /// keyboard.
+    #[props(default)]
+    pub cursor: bool,
     /// A press on the button: the row's activation.
     pub onpress: Callback<()>,
     /// The press's `pointerdown`, before the control stops it.
@@ -85,12 +90,15 @@ pub fn PickButton(props: PickButtonProps) -> Element {
         kind: Some(look.name()),
         tone: None,
         current: false,
-        cursor: false,
+        cursor: props.cursor,
     };
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
     let onpointerdown = props.onpointerdown;
     let disabled = props.disabled;
+    // The pick that paints the cursor reveals itself, as every cursor stop
+    // does.
+    let mut reveal = cursor_reveal(props.cursor);
     let chevron = glyph_box(ControlGlyph::ChevronDown.paint(CHEVRON_GLYPH, ""));
     rsx! {
         button {
@@ -100,6 +108,7 @@ pub fn PickButton(props: PickButtonProps) -> Element {
             "aria-haspopup": "menu",
             "aria-expanded": "{props.expanded}",
             disabled: props.disabled,
+            onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
             onpointerdown: move |event: PointerEvent| {
                 if let Some(onpointerdown) = onpointerdown {
                     onpointerdown.call(event.clone());
