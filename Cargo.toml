@@ -38,6 +38,7 @@ toml = "1.1"
 rand = "0.10"
 uuid = { version = "1", default-features = false, features = ["std"] }
 tungstenite = { version = "0.30", default-features = false }
+native-tls = "0.2.18"
 log = "0.4"
 indexmap = "2"
 libc = "0.2"

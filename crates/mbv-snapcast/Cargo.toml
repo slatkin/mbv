@@ -21,10 +21,12 @@ workspace = true
 [dependencies]
 libc.workspace = true
 mbv-net = { path = "../mbv-net" }
-tungstenite = { workspace = true, features = ["handshake"] }
+native-tls.workspace = true
+tungstenite = { workspace = true, features = ["handshake", "native-tls"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+openssl.workspace = true
 rstest.workspace = true

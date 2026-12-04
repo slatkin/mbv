@@ -11,6 +11,12 @@ pub enum SnapcastError {
     ConnectFailed,
     /// The WebSocket handshake with the Snapserver did not complete.
     HandshakeFailed,
+    /// A TLS CA, certificate, or key file could not be read or parsed.
+    TlsConfig { detail: String },
+    /// The TLS handshake with the Snapserver failed: an untrusted or
+    /// mismatched server certificate, a refused client certificate, or a
+    /// timeout during the handshake.
+    TlsFailed { detail: String },
     /// An established connection to the Snapserver dropped: a read or write
     /// failure, or the server's close frame.
     ConnectionLost,
@@ -27,6 +33,12 @@ impl fmt::Display for SnapcastError {
         match self {
             Self::ConnectFailed => write!(f, "could not connect to the Snapserver"),
             Self::HandshakeFailed => write!(f, "the Snapserver WebSocket handshake failed"),
+            Self::TlsConfig { detail } => {
+                write!(f, "could not load the Snapcast TLS files: {detail}")
+            }
+            Self::TlsFailed { detail } => {
+                write!(f, "the TLS handshake with the Snapserver failed: {detail}")
+            }
             Self::ConnectionLost => write!(f, "the connection to the Snapserver dropped"),
             Self::UnsupportedRpcVersion => {
                 write!(f, "the Snapserver RPC version is not supported")

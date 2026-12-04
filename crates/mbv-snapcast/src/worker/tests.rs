@@ -2,6 +2,8 @@
 //! that only major version 23 is accepted, and the liveness watch owns the
 //! contract that only a received frame proves a link alive.
 
+mod tls;
+
 use std::time::{Duration, Instant};
 
 use serde_json::json;

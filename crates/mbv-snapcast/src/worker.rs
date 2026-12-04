@@ -12,12 +12,14 @@ use std::time::{Duration, Instant};
 
 use tungstenite::Message;
 
+use crate::endpoint::Endpoint;
 use crate::error::SnapcastError;
 use crate::inbound::{Inbound, parse_frame};
 use crate::rpc::{RpcRequest, RpcRequests, batch};
 use crate::state::SnapState;
 
 mod handshake;
+mod tls;
 
 use handshake::{Socket, connect, set_read_timeout, set_write_timeout};
 
@@ -74,14 +76,6 @@ pub enum SnapcastEvent {
     /// reconnects with backoff and reports [`SnapcastEvent::Ready`] again when
     /// the handshake succeeds.
     Lost(SnapcastError),
-}
-
-/// The WebSocket URL of a Snapserver's JSON-RPC endpoint, on its HTTP control
-/// port. An IPv6 literal host goes in brackets, as [`host_endpoint`] brackets
-/// it, so the URL's authority stays parseable.
-#[must_use]
-pub fn ws_url(host: &str, port: u16) -> String {
-    format!("ws://{}/jsonrpc", mbv_net::host_endpoint(host, port))
 }
 
 /// The sending half of one worker: outbound requests and shutdown cross the
@@ -174,15 +168,14 @@ impl SnapcastSender {
     }
 }
 
-/// Start the worker thread for one Snapserver WebSocket URL (as [`ws_url`]
-/// builds it). Every event the thread reports carries `tag`, so the owner can
+/// Start the worker thread for one Snapserver endpoint. Every event the thread reports carries `tag`, so the owner can
 /// tell this worker start's events from a replaced one's. The thread connects,
 /// runs the version handshake, reports [`SnapcastEvent::Ready`], then reports
 /// one [`SnapcastEvent::Inbound`] per parsed message. A lost connection
 /// reports [`SnapcastEvent::Lost`] and reconnects after a growing delay.
 #[must_use]
 pub fn start<T: Clone + Send + 'static>(
-    url: String,
+    endpoint: Endpoint,
     tag: T,
     event_tx: mpsc::Sender<(T, SnapcastEvent)>,
 ) -> SnapcastSender {
@@ -192,7 +185,7 @@ pub fn start<T: Clone + Send + 'static>(
             tag: &tag,
             event_tx: &event_tx,
         };
-        run(&url, &emit, &outbound_rx);
+        run(&endpoint, &emit, &outbound_rx);
     });
     SnapcastSender { outbound_tx }
 }
@@ -212,14 +205,15 @@ impl<T: Clone> Emit<'_, T> {
     }
 }
 
-/// One-shot setup validation: connect to the Snapserver at `host`/`port` and
-/// run the version handshake once, with no reconnect.
+/// One-shot setup validation: connect to the Snapserver at `endpoint` (over
+/// TLS when it has TLS) and run the version handshake once, with no
+/// reconnect.
 ///
 /// # Errors
 ///
 /// The connection, handshake, or version refusal error, as [`SnapcastError`].
-pub fn validate(host: &str, port: u16) -> Result<(), SnapcastError> {
-    let mut socket = connect(&ws_url(host, port))?;
+pub fn validate(endpoint: &Endpoint) -> Result<(), SnapcastError> {
+    let mut socket = connect(endpoint)?;
     handshake::version_handshake(&mut socket, &mut RpcRequests::new())?;
     Ok(())
 }
@@ -255,10 +249,10 @@ enum SessionEnd {
     Lost(SnapcastError),
 }
 
-fn run<T: Clone>(url: &str, emit: &Emit<'_, T>, outbound_rx: &mpsc::Receiver<Outbound>) {
+fn run<T: Clone>(endpoint: &Endpoint, emit: &Emit<'_, T>, outbound_rx: &mpsc::Receiver<Outbound>) {
     let mut backoff_secs: u64 = 1;
     loop {
-        match session(url, emit, outbound_rx, &mut backoff_secs) {
+        match session(endpoint, emit, outbound_rx, &mut backoff_secs) {
             SessionEnd::Exit => return,
             SessionEnd::Lost(error) => {
                 tracing::warn!(
@@ -338,7 +332,7 @@ fn drain_queued_frames(outbound_rx: &mpsc::Receiver<Outbound>) -> Option<Session
 /// connect, handshake, drop the frames queued during that attempt, and run
 /// the read/write loop until the connection drops or shutdown arrives.
 fn session<T: Clone>(
-    url: &str,
+    endpoint: &Endpoint,
     emit: &Emit<'_, T>,
     outbound_rx: &mpsc::Receiver<Outbound>,
     backoff_secs: &mut u64,
@@ -346,7 +340,7 @@ fn session<T: Clone>(
     if let Some(end) = drain_queued_frames(outbound_rx) {
         return end;
     }
-    let mut socket = match connect(url) {
+    let mut socket = match connect(endpoint) {
         Ok(socket) => socket,
         Err(error) => return SessionEnd::Lost(error),
     };

@@ -3,19 +3,23 @@
 //! `Server.GetStatus` and build the first [`SnapState`]. `validate` runs only
 //! the version half; the worker runs both.
 
+use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+use native_tls::TlsConnector;
 use serde_json::Value;
 use tungstenite::Message;
 use tungstenite::client::IntoClientRequest;
+use tungstenite::handshake::client::Request;
 use tungstenite::stream::MaybeTlsStream;
 
+use crate::endpoint::Endpoint;
 use crate::error::SnapcastError;
 use crate::inbound::{Inbound, RpcId, parse_frame};
 use crate::rpc::{RpcRequest, RpcRequests};
 use crate::state::SnapState;
-use crate::worker::SUPPORTED_RPC_MAJOR;
+use crate::worker::{SUPPORTED_RPC_MAJOR, tls};
 
 /// The bound on one connect attempt's TCP connect: the connect to every
 /// address the Snapserver's name resolves to is timed, so a dead host or
@@ -30,36 +34,53 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// answers fails the attempt instead of blocking the worker thread forever.
 const HANDSHAKE_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The one socket type the worker reads and writes; the read timeout lives on
-/// its plain TCP stream.
-pub(crate) type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
+/// The one socket type the worker reads and writes: a WebSocket over the TCP
+/// stream, plain or inside TLS. The read timeout lives on the TCP stream.
+/// The stream type is a parameter only so a test can run the upgrade and the
+/// handshake over an in-memory pair; the worker always uses [`TcpStream`].
+pub(crate) type Socket<S = TcpStream> = tungstenite::WebSocket<MaybeTlsStream<S>>;
+
+/// The TCP stream under the socket, plain or inside TLS.
+fn tcp(socket: &Socket) -> Option<&TcpStream> {
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(tcp) => Some(tcp),
+        MaybeTlsStream::NativeTls(tls) => Some(tls.get_ref()),
+        _ => None,
+    }
+}
 
 /// Set the socket's read timeout, which is what makes the worker's read loop
-/// poll its outbound channel: only a plain TCP stream carries one.
+/// poll its outbound channel.
 pub(crate) fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) {
-    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+    if let Some(tcp) = tcp(socket) {
         let _ = tcp.set_read_timeout(timeout);
     }
 }
 
 /// Set the socket's write timeout, which is what makes a peer that stops
 /// reading surface as a send failure instead of wedging the worker inside
-/// its send: only a plain TCP stream carries one.
+/// its send.
 pub(crate) fn set_write_timeout(socket: &Socket, timeout: Option<Duration>) {
-    if let MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+    if let Some(tcp) = tcp(socket) {
         let _ = tcp.set_write_timeout(timeout);
     }
 }
 
-/// Open the WebSocket connection: resolve the URL's host, connect within
-/// [`CONNECT_TIMEOUT`], then run the WebSocket upgrade on that stream. The
-/// stream's read timeout is set before the upgrade, so the HTTP-101 exchange
-/// is bounded by [`HANDSHAKE_READ_TIMEOUT`] like the handshake requests that
+/// Open the WebSocket connection to `endpoint`: resolve its host, connect
+/// within [`CONNECT_TIMEOUT`], run the TLS handshake when the endpoint has
+/// TLS, then run the WebSocket upgrade on that stream. The stream's read
+/// timeout is set before the TLS handshake and the upgrade, so both are
+/// bounded by [`HANDSHAKE_READ_TIMEOUT`] like the handshake requests that
 /// follow. A TCP-level failure — resolution, connect, or its timeout — is
-/// [`SnapcastError::ConnectFailed`]; a failure of the WebSocket handshake
-/// itself is [`SnapcastError::HandshakeFailed`].
-pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
-    let request = url.into_client_request().map_err(|error| {
+/// [`SnapcastError::ConnectFailed`]; a certificate file that does not load is
+/// [`SnapcastError::TlsConfig`]; a failed TLS handshake is
+/// [`SnapcastError::TlsFailed`]; a failure of the WebSocket handshake itself
+/// is [`SnapcastError::HandshakeFailed`].
+pub(crate) fn connect(endpoint: &Endpoint) -> Result<Socket, SnapcastError> {
+    // The certificate files load before any connect, so a bad file is
+    // reported as itself and not as a server failure.
+    let connector = endpoint.tls.as_ref().map(tls::load_connector).transpose()?;
+    let request = endpoint.url().into_client_request().map_err(|error| {
         tracing::debug!(
             name: "snapcast.worker.url_invalid",
             target: "snapcast",
@@ -75,25 +96,40 @@ pub(crate) fn connect(url: &str) -> Result<Socket, SnapcastError> {
             .port_u16()
             .ok_or(SnapcastError::ConnectFailed)?,
     )?;
-    // Bound the upgrade itself, not only the requests after it: the timeout
-    // lives on the plain TCP stream, so a server that accepts TCP but never
-    // answers the HTTP-101 fails the attempt instead of blocking forever.
+    // Bound the TLS handshake and the upgrade, not only the requests after
+    // them: the timeout lives on the TCP stream, so a server that accepts TCP
+    // but never answers fails the attempt instead of blocking forever.
     let _ = tcp.set_read_timeout(Some(HANDSHAKE_READ_TIMEOUT));
-    let (socket, _) = match tungstenite::client(request, MaybeTlsStream::Plain(tcp)) {
-        Ok(completed) => completed,
-        Err(tungstenite::HandshakeError::Failure(error)) => {
-            return Err(map_handshake_error(&error));
-        }
-        // A blocking stream never yields `Interrupted`: the handshake either
-        // completes or fails outright.
-        Err(_) => return Err(SnapcastError::HandshakeFailed),
-    };
+    let socket = upgrade(request, &endpoint.host, tcp, connector.as_ref())?;
     tracing::info!(
         name: "snapcast.worker.connected",
         target: "snapcast",
+        tls = endpoint.tls.is_some(),
         "connected to Snapserver"
     );
     Ok(socket)
+}
+
+/// Run the TLS handshake (when `connector` is set) and the WebSocket upgrade
+/// on one connected stream. `host` is the endpoint's bare host, which the
+/// server certificate must name.
+pub(crate) fn upgrade<S: Read + Write>(
+    request: Request,
+    host: &str,
+    stream: S,
+    connector: Option<&TlsConnector>,
+) -> Result<Socket<S>, SnapcastError> {
+    let stream = match connector {
+        None => MaybeTlsStream::Plain(stream),
+        Some(connector) => MaybeTlsStream::NativeTls(tls::wrap(connector, host, stream)?),
+    };
+    match tungstenite::client(request, stream) {
+        Ok((socket, _)) => Ok(socket),
+        Err(tungstenite::HandshakeError::Failure(error)) => Err(map_handshake_error(&error)),
+        // A blocking stream never yields `Interrupted`: the handshake either
+        // completes or fails outright.
+        Err(_) => Err(SnapcastError::HandshakeFailed),
+    }
 }
 
 /// Resolve `host` — the request URI's host, which carries an IPv6 literal in
@@ -143,8 +179,8 @@ fn map_handshake_error(error: &tungstenite::Error) -> SnapcastError {
 
 /// `Server.GetRPCVersion` out, version checked. A major version other than
 /// [`SUPPORTED_RPC_MAJOR`] is [`SnapcastError::UnsupportedRpcVersion`].
-pub(crate) fn version_handshake(
-    socket: &mut Socket,
+pub(crate) fn version_handshake<S: Read + Write>(
+    socket: &mut Socket<S>,
     requests: &mut RpcRequests,
 ) -> Result<(), SnapcastError> {
     let request = requests.server_get_rpc_version();
@@ -169,7 +205,10 @@ pub(crate) fn status_handshake(
 
 /// Send one built request as its JSON-RPC frame. A send failure means the
 /// connection is gone.
-pub(crate) fn send_request(socket: &mut Socket, request: &RpcRequest) -> Result<(), SnapcastError> {
+pub(crate) fn send_request<S: Read + Write>(
+    socket: &mut Socket<S>,
+    request: &RpcRequest,
+) -> Result<(), SnapcastError> {
     socket
         .send(Message::Text(request.frame().to_string().into()))
         .map_err(|error| {
@@ -188,7 +227,10 @@ pub(crate) fn send_request(socket: &mut Socket, request: &RpcRequest) -> Result<
 /// listening yet, and the state the handshake builds covers them. A JSON-RPC
 /// error object for the request is [`SnapcastError::ProtocolError`]; a read
 /// failure or timeout is [`SnapcastError::HandshakeFailed`].
-pub(crate) fn await_response(socket: &mut Socket, request_id: u64) -> Result<Value, SnapcastError> {
+pub(crate) fn await_response<S: Read + Write>(
+    socket: &mut Socket<S>,
+    request_id: u64,
+) -> Result<Value, SnapcastError> {
     loop {
         let message = socket.read().map_err(|error| {
             tracing::warn!(

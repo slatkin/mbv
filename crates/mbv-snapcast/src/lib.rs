@@ -8,6 +8,7 @@
 
 mod coalesce;
 mod dto;
+mod endpoint;
 mod error;
 mod group;
 mod inbound;
@@ -22,6 +23,7 @@ pub use dto::{
     SnapGroup, SnapHost, SnapServer, SnapStream, SnapVolume, Snapclient, SnapclientConfig,
     StreamProperties,
 };
+pub use endpoint::{ClientCert, Endpoint, TlsOptions};
 pub use error::SnapcastError;
 pub use group::{
     GroupVolumeTarget, group_volume, move_clients_into_group, move_clients_to_own_groups,
@@ -38,4 +40,4 @@ pub use state::{PendingRequest, SnapState};
 #[cfg(any(test, feature = "test"))]
 #[doc(hidden)]
 pub use worker::Outbound;
-pub use worker::{SnapcastEvent, SnapcastSender, start, validate, ws_url};
+pub use worker::{SnapcastEvent, SnapcastSender, start, validate};

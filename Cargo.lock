@@ -3653,6 +3653,8 @@ version = "0.31.0"
 dependencies = [
  "libc",
  "mbv-net",
+ "native-tls",
+ "openssl",
  "rstest",
  "serde",
  "serde_json",
