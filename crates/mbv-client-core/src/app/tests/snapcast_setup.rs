@@ -394,6 +394,81 @@ fn a_play_here_flip_on_disk_is_reflected_after_refresh() {
     assert!(app.snapcast_service_read().play_here);
 }
 
+/// Owns the read's projection of the local Snapclient options (change
+/// `snapclient-local-options` task 4.3): the committed record's mixer,
+/// soundcard, and latency appear in the read, a typed value paints over them
+/// before the save lands, and the settled save leaves the same values.
+#[test]
+fn the_service_read_projects_the_local_options() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+    {
+        let mut config = app.config.lock().unwrap();
+        let setup = config.snapcast_setup.as_mut().expect("a saved setup");
+        setup.snapclient_mixer = Some(mbv_config::Mixer::Software);
+        setup.snapclient_soundcard = Some("alsa_output.built_in".into());
+        setup.snapclient_latency_ms = Some(100);
+    };
+
+    let committed = app.snapcast_service_read();
+    assert_eq!(
+        committed.snapclient_mixer,
+        Some(mbv_config::Mixer::Software)
+    );
+    assert_eq!(
+        committed.snapclient_soundcard.as_deref(),
+        Some("alsa_output.built_in")
+    );
+    assert_eq!(committed.snapclient_latency_ms, Some(100));
+
+    app.snapcast_set_snapclient_mixer(Some(mbv_config::Mixer::Hardware));
+    app.snapcast_set_snapclient_soundcard("alsa_output.hdmi");
+    app.snapcast_set_snapclient_latency_ms(Some(150));
+
+    let typed = app.snapcast_service_read();
+    assert_eq!(typed.snapclient_mixer, Some(mbv_config::Mixer::Hardware));
+    assert_eq!(
+        typed.snapclient_soundcard.as_deref(),
+        Some("alsa_output.hdmi")
+    );
+    assert_eq!(typed.snapclient_latency_ms, Some(150));
+
+    settle_snapcast_preference(&mut app);
+
+    assert_eq!(
+        app.snapcast_service_read(),
+        typed,
+        "the settled save carries the typed values"
+    );
+}
+
+/// Owns the read's clearing projection (change `snapclient-local-options`
+/// task 4.3): a typed clear paints all three options as absent at once,
+/// without waiting for the durable save.
+#[test]
+fn the_service_read_drops_a_cleared_local_option() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+    {
+        let mut config = app.config.lock().unwrap();
+        let setup = config.snapcast_setup.as_mut().expect("a saved setup");
+        setup.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
+        setup.snapclient_soundcard = Some("alsa_output.built_in".into());
+        setup.snapclient_latency_ms = Some(100);
+    };
+
+    app.snapcast_set_snapclient_mixer(None);
+    app.snapcast_set_snapclient_soundcard("   ");
+    app.snapcast_set_snapclient_latency_ms(None);
+
+    let read = app.snapcast_service_read();
+    assert_eq!(read.snapclient_mixer, None);
+    assert_eq!(read.snapclient_soundcard, None);
+    assert_eq!(read.snapclient_latency_ms, None);
+}
+
 /// Owns the settle contract (add-snapcast-service): a burst of keystrokes
 /// saves once and signals the local Owner once, after the typing settles.
 #[test]

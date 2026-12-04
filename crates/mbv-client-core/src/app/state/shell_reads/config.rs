@@ -4,7 +4,10 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
-use crate::app::dispatch::session::snapcast_service::{SnapclientHostDraft, SnapclientPortDraft};
+use crate::app::dispatch::session::snapcast_service::{
+    SnapclientHostDraft, SnapclientLatencyDraft, SnapclientMixerDraft, SnapclientPortDraft,
+    SnapclientSoundcardDraft,
+};
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
@@ -50,8 +53,9 @@ impl SetupFormDraft {
 /// `ServiceEntry` in `mbv-ui-model` is closed, so the section reads this
 /// Snapcast-specific struct instead of a `ServiceEntry` row. `host` and
 /// `port` are `None` while no setup is saved; the Snapclient fields are the
-/// saved overrides, `None` when they default (the host, and the streaming
-/// port 1704).
+/// saved preferences, `None` when they default (the host, the streaming
+/// port 1704, the Snapclient's built-in mixer, its default output device,
+/// and its default latency).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastServiceRead {
     pub state: mbv_core::service_runtime::ServiceState,
@@ -60,6 +64,9 @@ pub struct SnapcastServiceRead {
     pub play_here: bool,
     pub snapclient_host: Option<String>,
     pub snapclient_port: Option<u16>,
+    pub snapclient_mixer: Option<mbv_config::Mixer>,
+    pub snapclient_soundcard: Option<String>,
+    pub snapclient_latency_ms: Option<u32>,
 }
 
 /// The mounted Snapcast setup form's draft, as the Settings screen reads it:
@@ -144,6 +151,11 @@ impl App {
                 .as_ref()
                 .and_then(|setup| setup.snapclient_host.clone()),
             snapclient_port: setup.as_ref().and_then(|setup| setup.snapclient_port),
+            snapclient_mixer: setup.as_ref().and_then(|setup| setup.snapclient_mixer),
+            snapclient_soundcard: setup
+                .as_ref()
+                .and_then(|setup| setup.snapclient_soundcard.clone()),
+            snapclient_latency_ms: setup.as_ref().and_then(|setup| setup.snapclient_latency_ms),
         };
         // A typed-but-not-yet-durable preference paints at once
         // (add-snapcast-service): the toggle and the fields answer the
@@ -162,6 +174,25 @@ impl App {
             match pending.snapclient_port {
                 Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
                 Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
+                None => {}
+            }
+            match pending.snapclient_mixer {
+                Some(SnapclientMixerDraft::Clear) => read.snapclient_mixer = None,
+                Some(SnapclientMixerDraft::Mixer(mixer)) => read.snapclient_mixer = Some(mixer),
+                None => {}
+            }
+            match &pending.snapclient_soundcard {
+                Some(SnapclientSoundcardDraft::Clear) => read.snapclient_soundcard = None,
+                Some(SnapclientSoundcardDraft::Soundcard(soundcard)) => {
+                    read.snapclient_soundcard = Some(soundcard.clone());
+                }
+                None => {}
+            }
+            match pending.snapclient_latency_ms {
+                Some(SnapclientLatencyDraft::Clear) => read.snapclient_latency_ms = None,
+                Some(SnapclientLatencyDraft::Millis(latency_ms)) => {
+                    read.snapclient_latency_ms = Some(latency_ms);
+                }
                 None => {}
             }
         }
