@@ -36,6 +36,12 @@ pub(in crate::app) struct PendingSnapcastPreference {
     pub(in crate::app) snapclient_host: Option<SnapclientHostDraft>,
     /// The typed Snapclient port override, when the user touched the field.
     pub(in crate::app) snapclient_port: Option<SnapclientPortDraft>,
+    /// The typed Snapclient mixer, when the user touched the field.
+    pub(in crate::app) snapclient_mixer: Option<SnapclientMixerDraft>,
+    /// The typed Snapclient soundcard, when the user touched the field.
+    pub(in crate::app) snapclient_soundcard: Option<SnapclientSoundcardDraft>,
+    /// The typed Snapclient latency, when the user touched the field.
+    pub(in crate::app) snapclient_latency_ms: Option<SnapclientLatencyDraft>,
 }
 
 /// The Snapclient host override one touched field names: the host the local
@@ -56,6 +62,33 @@ pub(in crate::app) enum SnapclientPortDraft {
     Port(u16),
 }
 
+/// The Snapclient mixer one touched field names: the mixer the local
+/// Snapclient drives, or clearing it so the Snapclient's built-in default
+/// applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum SnapclientMixerDraft {
+    Clear,
+    Mixer(mbv_config::Mixer),
+}
+
+/// The Snapclient soundcard one touched field names: the audio output device
+/// the local Snapclient opens, or clearing it so the Snapclient opens its
+/// default device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) enum SnapclientSoundcardDraft {
+    Clear,
+    Soundcard(String),
+}
+
+/// The local device latency one touched field names: the latency in
+/// milliseconds the local Snapclient applies, or clearing it so the
+/// Snapclient's default applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum SnapclientLatencyDraft {
+    Clear,
+    Millis(u32),
+}
+
 impl PendingSnapcastPreference {
     /// Change `setup`'s touched fields, and only them: every untouched field
     /// keeps the committed record's value.
@@ -71,6 +104,25 @@ impl PendingSnapcastPreference {
         match self.snapclient_port {
             Some(SnapclientPortDraft::Clear) => setup.snapclient_port = None,
             Some(SnapclientPortDraft::Port(port)) => setup.snapclient_port = Some(port),
+            None => {}
+        }
+        match self.snapclient_mixer {
+            Some(SnapclientMixerDraft::Clear) => setup.snapclient_mixer = None,
+            Some(SnapclientMixerDraft::Mixer(mixer)) => setup.snapclient_mixer = Some(mixer),
+            None => {}
+        }
+        match &self.snapclient_soundcard {
+            Some(SnapclientSoundcardDraft::Clear) => setup.snapclient_soundcard = None,
+            Some(SnapclientSoundcardDraft::Soundcard(soundcard)) => {
+                setup.snapclient_soundcard = Some(soundcard.clone());
+            }
+            None => {}
+        }
+        match self.snapclient_latency_ms {
+            Some(SnapclientLatencyDraft::Clear) => setup.snapclient_latency_ms = None,
+            Some(SnapclientLatencyDraft::Millis(latency_ms)) => {
+                setup.snapclient_latency_ms = Some(latency_ms);
+            }
             None => {}
         }
     }
@@ -239,6 +291,42 @@ impl App {
         });
     }
 
+    /// The Snapclient mixer. `None` clears it, so the local Snapclient uses
+    /// its built-in default mixer.
+    pub fn snapcast_set_snapclient_mixer(&mut self, mixer: Option<mbv_config::Mixer>) {
+        let draft = mixer.map_or(SnapclientMixerDraft::Clear, SnapclientMixerDraft::Mixer);
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_mixer = Some(draft);
+        });
+    }
+
+    /// The Snapclient soundcard: the audio output device the local
+    /// Snapclient opens. An empty or whitespace field clears the option, so
+    /// the Snapclient opens its default device.
+    pub fn snapcast_set_snapclient_soundcard(&mut self, soundcard: &str) {
+        let soundcard = soundcard.trim().to_string();
+        let draft = if soundcard.is_empty() {
+            SnapclientSoundcardDraft::Clear
+        } else {
+            SnapclientSoundcardDraft::Soundcard(soundcard)
+        };
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_soundcard = Some(draft);
+        });
+    }
+
+    /// The local device latency in milliseconds. `None` clears it, so the
+    /// Snapclient applies its default latency.
+    pub fn snapcast_set_snapclient_latency_ms(&mut self, latency_ms: Option<u32>) {
+        let draft = latency_ms.map_or(
+            SnapclientLatencyDraft::Clear,
+            SnapclientLatencyDraft::Millis,
+        );
+        self.stage_snapcast_preference(move |pending| {
+            pending.snapclient_latency_ms = Some(draft);
+        });
+    }
+
     pub(in crate::app) fn apply_snapcast_setup_completion(
         &mut self,
         completion: SnapcastSetupCompletion,
@@ -268,7 +356,8 @@ impl App {
         match completion.result {
             Ok(candidate) => {
                 // A replacement keeps the local Snapclient preferences
-                // (play-here, the Snapclient endpoint overrides): they are
+                // (play-here, the Snapclient endpoint overrides, and the
+                // Snapclient mixer, soundcard and latency): they are
                 // per-machine settings, not facts of the server being
                 // replaced. The carry-over reads the committed on-disk
                 // record under the save lock, not the Client's cache and
@@ -284,6 +373,9 @@ impl App {
                         setup.play_here = existing.play_here;
                         setup.snapclient_host = existing.snapclient_host;
                         setup.snapclient_port = existing.snapclient_port;
+                        setup.snapclient_mixer = existing.snapclient_mixer;
+                        setup.snapclient_soundcard = existing.snapclient_soundcard;
+                        setup.snapclient_latency_ms = existing.snapclient_latency_ms;
                     }
                     Some(setup)
                 }) {

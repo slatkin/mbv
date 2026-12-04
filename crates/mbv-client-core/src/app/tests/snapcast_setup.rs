@@ -220,6 +220,44 @@ fn failed_setup_save_keeps_the_running_worker() {
     assert_ne!(form.error, "");
 }
 
+/// Owns the local-option carry-over contract (change `snapclient-local-options`,
+/// design D8, review finding F1): replacing the server rebuilds the record but
+/// keeps the per-machine snapclient options, so a new host/port never resets
+/// them. Without the carry-over a server replacement silently drops the three
+/// options the user set.
+#[test]
+fn a_replacement_save_preserves_the_local_snapclient_options() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    mbv_config::update_snapcast_setup(|committed| {
+        let mut next = committed.expect("a committed record");
+        next.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
+        next.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".into());
+        next.snapclient_latency_ms = Some(200);
+        Some(next)
+    })
+    .unwrap();
+    let generation = begin_form_setup(&mut app, "new.example");
+
+    app.apply_snapcast_setup_completion_without_network(validated(
+        generation,
+        ServiceState::NotConfigured,
+        "new.example",
+    ));
+
+    let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(persisted.host, "new.example");
+    assert_eq!(
+        persisted.snapclient_mixer,
+        Some(mbv_config::Mixer::Hardware)
+    );
+    assert_eq!(
+        persisted.snapclient_soundcard.as_deref(),
+        Some("alsa_output.pci-0000_00_1f.3")
+    );
+    assert_eq!(persisted.snapclient_latency_ms, Some(200));
+}
+
 /// Owns the generation guard (design D3): a completion from a superseded
 /// attempt — here the user cancelled the form while validation ran — is
 /// ignored, so it neither saves nor changes the state.
@@ -377,6 +415,51 @@ fn a_keystroke_burst_saves_once_and_signals_once() {
     let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(saved.snapclient_host.as_deref(), Some("music.local"));
     assert_eq!(saved.revision, 2, "one save raised the revision once");
+}
+
+/// Owns the latency save contract (change `snapclient-local-options`, spec
+/// "Typing a latency value saves and signals"): the typed latency settles
+/// into exactly that field, persists `snapclient_latency_ms`, and signals the
+/// local Owner, leaving every option the user did not touch absent.
+#[test]
+fn a_latency_change_alone_saves_only_that_field() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_snapclient_latency_ms(Some(150));
+    settle_snapcast_preference(&mut app);
+
+    assert_eq!(signals.try_recv(), Ok(2));
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.snapclient_latency_ms, Some(150));
+    assert_eq!(saved.snapclient_mixer, None);
+    assert_eq!(saved.snapclient_soundcard, None);
+    assert_eq!(saved.snapclient_host, None);
+    assert_eq!(saved.snapclient_port, None);
+    assert!(!saved.play_here);
+}
+
+/// Owns the soundcard-clearing contract (spec "Soundcard is cleared"): a
+/// field holding only whitespace clears the option instead of persisting a
+/// blank device name, matching the config layer's non-empty contract.
+#[test]
+fn a_blank_soundcard_field_clears_the_option() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+    mbv_config::update_snapcast_setup(|committed| {
+        let mut next = committed.expect("a committed record");
+        next.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".into());
+        Some(next)
+    })
+    .unwrap();
+
+    app.snapcast_set_snapclient_soundcard("   ");
+    settle_snapcast_preference(&mut app);
+
+    let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
+    assert_eq!(saved.snapclient_soundcard, None);
 }
 
 /// Owns the removed-record contract (add-snapcast-service): a committed
