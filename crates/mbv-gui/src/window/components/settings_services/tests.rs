@@ -15,6 +15,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use dioxus_native::prelude::dioxus_vdom::AttributeValue;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_config::Mixer;
 
 use super::snapcast::snapcast_card;
 use crate::bridge::frame::settings::services::{GuiSettingsService, GuiSettingsSetup};
@@ -25,12 +26,14 @@ use crate::bridge::frame::settings::{
 use crate::core_thread::CoreInput;
 use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::channel::CoreLink;
+use crate::window::components::popup::menu::entry::MenuFlag;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsWellBlock,
-    SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsRowPick,
+    SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::sections::SectionRef;
 use crate::window::settings::state::{SettingsForm, SettingsState};
+use crate::window::test_fixture::poll_until_idle;
 
 /// The built card and the store it reads, as the root hands them over.
 type Built = Rc<RefCell<Option<(SettingsCardData, SettingsState)>>>;
@@ -61,13 +64,15 @@ fn card_root(props: CardProps) -> Element {
 
 struct Fixture {
     /// The document that owns the runtime the callbacks belong to; it lives as
-    /// long as the fixture.
-    _doc: DioxusDocument,
+    /// long as the fixture, and its renders hand over the rebuilt card.
+    doc: DioxusDocument,
     receiver: Receiver<CoreInput>,
     data: SettingsCardData,
     /// The store the card's callbacks read and write; its clones share the
     /// storage, so the card's callbacks mutate this one.
     state: SettingsState,
+    /// The card and the store the root built last.
+    built: Built,
 }
 
 impl Fixture {
@@ -92,16 +97,29 @@ impl Fixture {
             .expect("the root built the card")
             .clone();
         Self {
-            _doc: doc,
+            doc,
             receiver,
             data,
             state,
+            built,
         }
     }
 
     /// The card the root built.
     fn card(&self) -> &SettingsCardData {
         &self.data
+    }
+
+    /// The card the root builds again after a press wrote the store: the
+    /// pending render lands, and the rebuilt card replaces the one it built
+    /// first.
+    fn rebuilt_card(&mut self) -> SettingsCardData {
+        poll_until_idle(&mut self.doc);
+        self.built
+            .borrow()
+            .as_ref()
+            .map(|(data, _)| data.clone())
+            .expect("the root built the card again")
     }
 
     /// The Settings commands the core link received, in send order.
@@ -170,6 +188,44 @@ fn ready() -> GuiSettingsSnapcast {
             ..GuiSettingsSnapcastSetup::default()
         },
     }
+}
+
+/// A configured Snapcast projection whose saved Snapclient mixer is `mixer`.
+fn saved_mixer(mixer: Option<Mixer>) -> GuiSettingsSnapcast {
+    GuiSettingsSnapcast {
+        snapclient_mixer: mixer,
+        ..ready()
+    }
+}
+
+/// The mixer choice the Snapclient preferences well paints.
+fn mixer_pick(data: &SettingsCardData) -> &SettingsRowPick {
+    well_blocks(data)
+        .into_iter()
+        .find_map(|block| match block {
+            SettingsWellBlock::Choice(choice) if choice.pick.setting == "snapclientMixer" => {
+                Some(&choice.pick)
+            }
+            _ => None,
+        })
+        .expect("the preferences well paints the mixer choice")
+}
+
+/// The labels of the mixer menu's entries, in paint order.
+fn mixer_labels(pick: &SettingsRowPick) -> Vec<&str> {
+    pick.entries
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect()
+}
+
+/// The labels of the mixer menu's entries the saved mixer marks.
+fn mixer_chosen(pick: &SettingsRowPick) -> Vec<&str> {
+    pick.entries
+        .iter()
+        .filter(|entry| entry.flags.contains(&MenuFlag::Chosen))
+        .map(|entry| entry.label.as_str())
+        .collect()
 }
 
 /// The state badge the card's heading paints.
@@ -570,4 +626,59 @@ fn the_setup_form_paints_the_typed_values_while_it_validates() {
 
     assert_eq!(field(data, "snapcastHost").value, "snapserver.local");
     assert_eq!(field(data, "snapcastPort").value, "1780");
+}
+
+/// Contract (change `snapclient-local-options`, spec `snapcast-snapclient` *The
+/// Settings screen shows the local snapclient options*): the closed mixer field
+/// names the saved mixer, and a setup that saves none shows the default.
+#[test]
+fn the_closed_mixer_field_names_the_saved_mixer_or_the_default() {
+    let saved = Fixture::new(saved_mixer(Some(Mixer::Script)));
+    assert_eq!(mixer_pick(saved.card()).value, "script");
+
+    let unset = Fixture::new(ready());
+    assert_eq!(
+        mixer_pick(unset.card()).value,
+        "Default",
+        "no saved mixer paints the default the argument falls back to"
+    );
+}
+
+/// Contract (the same spec requirement): the mixer field's menu offers exactly
+/// the four mixer values, with the saved one marked.
+#[test]
+fn the_mixer_menu_lists_the_four_mixers_and_marks_the_saved_one() {
+    let mut fixture = Fixture::new(saved_mixer(Some(Mixer::Hardware)));
+    let press = mixer_pick(fixture.card()).onpress;
+    fixture.doc.vdom.in_runtime(move || press.call(()));
+
+    let data = fixture.rebuilt_card();
+    let pick = mixer_pick(&data);
+
+    assert!(pick.expanded, "the press opens the mixer menu");
+    assert_eq!(
+        mixer_labels(pick),
+        ["software", "hardware", "script", "none"]
+    );
+    assert_eq!(mixer_chosen(pick), ["hardware"]);
+}
+
+/// Contract (change `snapclient-local-options` design D6): a press on a mixer
+/// entry sends the Snapclient mixer command that saves it and signals the local
+/// Owner.
+#[test]
+fn choosing_a_mixer_sends_the_mixer_command() {
+    let mut fixture = Fixture::new(saved_mixer(Some(Mixer::Hardware)));
+    let select = mixer_pick(fixture.card()).on_select;
+
+    select.call(0);
+
+    assert_eq!(
+        fixture.commands(),
+        [GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::SnapclientMixer {
+                mixer: Some(Mixer::Software),
+            }
+        )],
+    );
 }

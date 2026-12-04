@@ -238,6 +238,7 @@ fn feed_form(
     }
     blocks.push(SettingsWellBlock::Choice(SettingsWellChoice {
         caption: "Kind".to_owned(),
+        help: None,
         pick: feed_kind_pick(settings, form.kind),
     }));
     blocks.push(SettingsWellBlock::Actions(vec![

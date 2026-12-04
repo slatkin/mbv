@@ -1,8 +1,8 @@
 //! The Settings form well (`gui-component-architecture` design D1, D2, D10): the
 //! recessed box a section paints its forms in — the Feeds add/edit form and the
 //! two Service setup forms. One well paints the labels above its fields, the
-//! stack of fields, the captioned choice (the Feeds kind pick), an error or
-//! status line, and the form's own actions.
+//! stack of fields, the captioned choice (the Feeds kind pick and the Snapclient
+//! mixer), an error or status line, and the form's own actions.
 //!
 //! The well takes its content as data (design D2): a mono identity line, a FIELD
 //! BASE field, a captioned pick, a notice line, or a run of action buttons. The
@@ -154,6 +154,9 @@ impl SettingsWellValue {
 pub struct SettingsWellChoice {
     /// The caption above the control.
     pub caption: String,
+    /// The muted line under the control: what the choice needs of the machine,
+    /// where it names one.
+    pub help: Option<String>,
     /// The control and its values menu.
     pub pick: SettingsRowPick,
 }
@@ -251,12 +254,24 @@ impl SettingsWellBlock {
             }
             Self::Choice(choice) => {
                 let caption_style = style::well_caption_style();
+                let help_style = format!(
+                    "{} color: {};",
+                    style::well_note_style(),
+                    SettingsInk::Muted.css()
+                );
                 let control = choice.pick.paint_control(PickLook::Field);
                 rsx! {
                     label {
                         style: "{caption_style}",
                         "{choice.caption}"
                         div { class: "relative", {control} }
+                        if let Some(help) = choice.help {
+                            span {
+                                style: "{help_style}",
+                                "data-settings-choice-help": "",
+                                "{help}"
+                            }
+                        }
                     }
                 }
             }

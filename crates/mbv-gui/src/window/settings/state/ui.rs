@@ -121,6 +121,16 @@ pub struct FeedFormDraft {
 pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
     [mbv_queue::FeedKind::Audio, mbv_queue::FeedKind::Video];
 
+/// The mixers the Snapclient mixer field offers, in the `--mixer` argument's
+/// order (change `snapclient-local-options`, design D1): the four values the
+/// closed set carries, so no menu names a value `snapclient` refuses.
+pub const SNAPCLIENT_MIXERS: [mbv_config::Mixer; 4] = [
+    mbv_config::Mixer::Software,
+    mbv_config::Mixer::Hardware,
+    mbv_config::Mixer::Script,
+    mbv_config::Mixer::None,
+];
+
 /// The kind `index` names, while it is one of [`FEED_KINDS`].
 #[must_use]
 pub fn feed_kind_at(index: usize) -> Option<mbv_queue::FeedKind> {
@@ -179,6 +189,11 @@ pub struct SettingsUiState {
     pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
+    /// The Snapclient mixer field's open menu: the cursor, an index into
+    /// [`SNAPCLIENT_MIXERS`], or `None` while the menu is closed (change
+    /// `snapclient-local-options`). The field's value is the frame's; only the
+    /// open fact lives here.
+    pub snapclient_mixer_menu: Option<usize>,
 }
 
 impl SettingsUiState {
@@ -199,6 +214,7 @@ impl SettingsUiState {
             emby_setup: None,
             audiobookshelf_setup: None,
             feed_form: None,
+            snapclient_mixer_menu: None,
         }
     }
 }

@@ -35,7 +35,7 @@ use super::service_setup;
 
 pub use ui::{
     AudiobookshelfSetupDraft, Capture, EmbySetupDraft, FEED_KINDS, FeedFormDraft, FieldAsk,
-    SettingsForm, SettingsPane, SettingsState, SettingsUiState, feed_kind_at,
+    SNAPCLIENT_MIXERS, SettingsForm, SettingsPane, SettingsState, SettingsUiState, feed_kind_at,
 };
 
 mod ui;

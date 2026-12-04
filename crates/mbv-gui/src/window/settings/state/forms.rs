@@ -6,6 +6,7 @@
 //! [`super::SettingsUiState`]; these methods move them.
 
 use dioxus_native::prelude::*;
+use mbv_config::Mixer;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
@@ -183,6 +184,53 @@ impl SettingsState {
                 form.kind = kind;
                 form.kind_menu = None;
             }
+        });
+    }
+
+    /// Open the Snapclient mixer field's menu on the mixer it shows now, or
+    /// close it when it is open (change `snapclient-local-options`: the field
+    /// is a choice, not free text). `current` is the frame's saved mixer, and
+    /// the menu's cursor starts on it; `None` opens on the first value, because
+    /// no value is saved and the field shows the default.
+    pub fn toggle_snapclient_mixer_menu(&self, current: Option<Mixer>) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.snapclient_mixer_menu = match ui.snapclient_mixer_menu {
+                Some(_) => None,
+                None => Some(
+                    current
+                        .and_then(|mixer| {
+                            super::SNAPCLIENT_MIXERS
+                                .iter()
+                                .position(|candidate| *candidate == mixer)
+                        })
+                        .unwrap_or(0),
+                ),
+            };
+        });
+    }
+
+    /// Close the Snapclient mixer menu with no change (a press outside it).
+    pub fn close_snapclient_mixer_menu(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.snapclient_mixer_menu = None;
+        });
+    }
+
+    /// Choose the mixer at `index`: the command carries it to the core, which
+    /// saves it and signals the local Owner, and the menu closes. An index
+    /// outside [`super::SNAPCLIENT_MIXERS`] sends nothing.
+    pub fn choose_snapclient_mixer(&self, index: usize) {
+        let Some(mixer) = super::SNAPCLIENT_MIXERS.get(index).copied() else {
+            return;
+        };
+        self.link.settings(GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::SnapclientMixer { mixer: Some(mixer) },
+        ));
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.snapclient_mixer_menu = None;
         });
     }
 
