@@ -92,6 +92,10 @@ mbv Snapclient:
 The `snapclient` process the Owner process supervises under the host id `mbv-<hostname>`.
 _Avoid_: local snapclient instance
 
+Snapclient player:
+The audio backend the mbv Snapclient drives, Pulse (the default) or ALSA. It is the `snapclient --player` value and a per-machine preference; only the ALSA player applies the soundcard and the latency, so the Settings screen paints those two fields under it alone.
+_Avoid_: audio backend, output driver, playback backend; a bare Player names the process that holds the audio device (see *Player owner*), never this setting
+
 ## Playback ownership
 
 Player owner:

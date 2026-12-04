@@ -26,6 +26,25 @@ audio_pipe_bitdepth   = 16
 # downstream consumer. Omit it when the delay is unknown.
 # audio_pipe_playout_delay_ms = 1250
 
+# [snapcast]
+# The Snapserver connection, editable in the Settings Snapcast card. The local
+# snapclient options below are per-machine and survive a server replacement.
+# host = "music.local"
+# port = 1780
+# play_here = true
+# The audio backend the local snapclient drives: "pulse" (default) or "alsa".
+# snapclient_player = "alsa"
+# The mixer works under both players: "software", "hardware", "script", or
+# "none". Omit the key for the snapclient's built-in default.
+# snapclient_mixer = "hardware"
+# The soundcard and latency apply only to the ALSA player: the pulse player
+# ignores both. Their saved values stay in the file while the player is pulse,
+# so choosing alsa again re-applies them.
+# snapclient_soundcard = "alsa_output.pci-0000_00_1f.3"
+# Local device latency in milliseconds, at most 2000. Distinct from the
+# server-side per-Snapclient latency the Snapcast section's slider controls.
+# snapclient_latency_ms = 200
+
 [daemon]
 show_systray_icon = true
 # F2 is the normal way to select a friendly device and save its routable endpoint.
