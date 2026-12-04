@@ -604,6 +604,9 @@ pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {
         ServiceState::Connecting => {
             "Emby is initializing; local and feed playback remain available"
         }
+        // A disabled Service starts nothing, so it reports the choice rather
+        // than a failure (change `per-source-settings-pages`, design D3).
+        ServiceState::Disabled => "Emby is disabled; local and feed playback remain available",
         ServiceState::Ready => "Emby is ready",
         ServiceState::NeedsAuthentication => {
             "Emby needs authentication; local and feed playback remain available"

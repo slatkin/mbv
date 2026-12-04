@@ -1,6 +1,24 @@
-//! The per-Service setup sections: `[server]`, `[audiobookshelf]`, and
-//! `[snapcast]`.
-use crate::{AudiobookshelfSetup, EmbySetup, Mixer, Player, SnapcastSetup};
+//! The per-Service setup sections: `[server]`, `[audiobookshelf]`,
+//! `[snapcast]`, and the `[services]` enabled flags.
+use crate::{
+    AudiobookshelfSetup, EmbySetup, Mixer, Player, Service, ServicesEnabled, SnapcastSetup,
+};
+
+/// Parse `[services]` (change `per-source-settings-pages`, design D2): one
+/// enabled flag per Service. An absent table, an absent key, or a value that
+/// is not a boolean leaves that Service enabled, so a `config.toml` written
+/// before the table existed keeps every Service on.
+pub(super) fn parse_services_section(services: Option<&toml::Value>) -> ServicesEnabled {
+    let mut enabled = ServicesEnabled::default();
+    for service in Service::ALL {
+        let flag = services
+            .and_then(|section| section.get(service.key()))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(true);
+        enabled.set_enabled(service, flag);
+    }
+    enabled
+}
 
 pub(super) fn parse_server_section(server: Option<&toml::Value>) -> (String, Option<EmbySetup>) {
     let server_url = server

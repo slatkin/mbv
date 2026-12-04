@@ -24,7 +24,9 @@ use sections::{
     parse_display_section, parse_idle_feed_section, parse_mbvd_section, parse_playback_section,
     parse_queue_section, parse_session_section,
 };
-use service_sections::{parse_audiobookshelf_section, parse_server_section};
+use service_sections::{
+    parse_audiobookshelf_section, parse_server_section, parse_services_section,
+};
 
 pub fn load_config() -> Result<Config, ConfigError> {
     let path = config_path();
@@ -64,6 +66,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
     let audiobookshelf_setup = parse_audiobookshelf_section(doc.get("audiobookshelf"));
     let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
+    let services = parse_services_section(doc.get("services"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
 
     // `[keys]`: parsed into the raw
@@ -83,6 +86,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         emby_setup,
         audiobookshelf_setup,
         snapcast_setup,
+        services,
         server_url,
         username: String::new(),
         password: String::new(),

@@ -1,4 +1,4 @@
-use super::{Config, ConfigError, LibraryAggregation, config_path};
+use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
@@ -45,6 +45,7 @@ pub(super) fn save_config_settings_at(
 
     write_server_section(table, cfg);
     write_audiobookshelf_section(table, cfg);
+    write_services_section(table, cfg);
     // `[snapcast]` is NOT written here (add-snapcast-service): the record has
     // its own save (`save_snapcast_setup`) and removal
     // (`remove_snapcast_setup`) paths, so a settings save from a Client whose
@@ -122,6 +123,26 @@ fn write_audiobookshelf_section(table: &mut toml::map::Map<String, toml::Value>,
         );
     } else {
         table.remove("audiobookshelf");
+    }
+}
+
+/// The `[services]` enabled flags (change `per-source-settings-pages`,
+/// design D2): one key per Service the user turned off. An all-enabled
+/// configuration writes no table at all, which is the absent-table value the
+/// parser reads, so the table first appears with the first toggle and deleting
+/// it restores every Service. A key the user turned back on is removed; keys
+/// this save does not own stay in the file.
+fn write_services_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
+    let services = section(table, "services");
+    for service in Service::ALL {
+        if cfg.service_enabled(service) {
+            services.remove(service.key());
+        } else {
+            services.insert(service.key().to_string(), toml::Value::Boolean(false));
+        }
+    }
+    if services.is_empty() {
+        table.remove("services");
     }
 }
 

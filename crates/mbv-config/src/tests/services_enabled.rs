@@ -1,0 +1,45 @@
+//! The `[services]` enabled-table contract: the saved file and the parser
+//! agree on which Services are on (change `per-source-settings-pages`, design
+//! D2). The parse side lives in the `tests/config` binary; this file owns the
+//! save round trip, which needs the crate's `cfg(test)`-only save helper.
+
+use crate::{Config, Service};
+
+/// Contract: the settings save writes a `[services]` key only for a Service
+/// the user turned off, so the table first appears with the first toggle, an
+/// all-enabled save writes no table, and the flag survives a reload.
+#[test]
+fn a_settings_save_round_trips_the_services_enabled_flags() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    crate::save_config_settings_at(&Config::default(), &path).unwrap();
+    let all_enabled = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !all_enabled.contains("[services]"),
+        "an all-enabled save writes no table:\n{all_enabled}"
+    );
+
+    let mut cfg = Config::default();
+    cfg.set_service_enabled(Service::Snapcast, false);
+    crate::save_config_settings_at(&cfg, &path).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let saved: toml::Value = toml::from_str(&text).unwrap();
+    let services = saved["services"]
+        .as_table()
+        .expect("the first toggle writes [services]");
+    assert_eq!(services["snapcast"].as_bool(), Some(false));
+    assert_eq!(services.get("emby"), None);
+
+    let reparsed = crate::parse_config(&text).unwrap();
+    assert!(!reparsed.service_enabled(Service::Snapcast));
+    assert!(reparsed.service_enabled(Service::Emby));
+
+    // Turning the Service back on removes its key, then the empty table.
+    crate::save_config_settings_at(&Config::default(), &path).unwrap();
+    let reenabled = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !reenabled.contains("[services]"),
+        "no table remains:\n{reenabled}"
+    );
+}

@@ -549,15 +549,10 @@ impl GuiCore {
 /// A Snapcast Service state's label, the twin of the core's own
 /// `service_state_label` (the closed `ServiceEntry` row set does not carry
 /// Snapcast, so the section labels its state here). The Snapcast screen reads
-/// the same label through this function.
+/// the same label through this function. Both answer with
+/// [`ServiceState::label`], so neither can word a state differently.
 pub(crate) fn snapcast_state_label(state: ServiceState) -> &'static str {
-    match state {
-        ServiceState::NotConfigured => "Not configured",
-        ServiceState::Connecting => "Connecting",
-        ServiceState::Ready => "Ready",
-        ServiceState::NeedsAuthentication => "Needs authentication",
-        ServiceState::Unavailable => "Unavailable",
-    }
+    state.label()
 }
 
 /// The choices a row paints (design D9): `None` for a row that is no choice

@@ -2,6 +2,7 @@ mod keybinds;
 mod library;
 mod paths;
 mod paths_env;
+mod services_enabled;
 mod settings;
 pub use paths_env::SYS_ENV_LOCK;
 mod credentials;

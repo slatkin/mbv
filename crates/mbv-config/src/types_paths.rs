@@ -22,6 +22,11 @@ pub struct Config {
     /// `add-snapcast-service`, design D7). There is no secret file: the
     /// Snapcast API is unauthenticated.
     pub snapcast_setup: Option<SnapcastSetup>,
+    /// Per-Service enabled flags from `[services]` (change
+    /// `per-source-settings-pages`, design D2). Read and write one flag
+    /// through [`Config::service_enabled`] / [`Config::set_service_enabled`],
+    /// never by matching on this table.
+    pub services: ServicesEnabled,
     pub server_url: String,
     pub username: String,
     pub password: String,
@@ -136,6 +141,7 @@ impl Default for Config {
             emby_setup: None,
             audiobookshelf_setup: None,
             snapcast_setup: None,
+            services: ServicesEnabled::default(),
             server_url: String::new(),
             username: String::new(),
             password: String::new(),
@@ -186,6 +192,92 @@ impl Default for Config {
     }
 }
 
+/// One of the singleton Services (`CONTEXT.md`: *Service*). The `[services]`
+/// table holds one enabled flag per kind (change `per-source-settings-pages`,
+/// design D2). This crate names its own identifier for the four flags: the
+/// Client's `ServiceEntry` row set names three of them (Snapcast has its own
+/// settings path), and `mbv-ui-model` depends on this crate, so the row type
+/// cannot be named here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Service {
+    Emby,
+    Audiobookshelf,
+    Feeds,
+    Snapcast,
+}
+
+impl Service {
+    /// Every Service kind, in the order the `[services]` table writes them.
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Emby,
+        Self::Audiobookshelf,
+        Self::Feeds,
+        Self::Snapcast,
+    ];
+
+    /// The `[services]` key naming this Service.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Emby => "emby",
+            Self::Audiobookshelf => "audiobookshelf",
+            Self::Feeds => "feeds",
+            Self::Snapcast => "snapcast",
+        }
+    }
+}
+
+/// The `[services]` enabled flags, one per Service kind (change
+/// `per-source-settings-pages`, design D2). Every flag defaults to on, and an
+/// absent `[services]` table is the all-on value, so a `config.toml` written
+/// before the table existed keeps every Service enabled. A flag is read and
+/// written through [`Config::service_enabled`] /
+/// [`Config::set_service_enabled`]; the fields stay private for that reason.
+#[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the [services] table holds one independent on/off flag per Service kind (design D2)"
+)]
+pub struct ServicesEnabled {
+    emby: bool,
+    audiobookshelf: bool,
+    feeds: bool,
+    snapcast: bool,
+}
+
+impl Default for ServicesEnabled {
+    fn default() -> Self {
+        Self {
+            emby: true,
+            audiobookshelf: true,
+            feeds: true,
+            snapcast: true,
+        }
+    }
+}
+
+impl ServicesEnabled {
+    /// Whether `service` is enabled.
+    pub(crate) const fn enabled(&self, service: Service) -> bool {
+        match service {
+            Service::Emby => self.emby,
+            Service::Audiobookshelf => self.audiobookshelf,
+            Service::Feeds => self.feeds,
+            Service::Snapcast => self.snapcast,
+        }
+    }
+
+    /// Turn `service` on or off. Nothing is persisted here: the caller saves
+    /// through the config save path.
+    pub(crate) const fn set_enabled(&mut self, service: Service, enabled: bool) {
+        match service {
+            Service::Emby => self.emby = enabled,
+            Service::Audiobookshelf => self.audiobookshelf = enabled,
+            Service::Feeds => self.feeds = enabled,
+            Service::Snapcast => self.snapcast = enabled,
+        }
+    }
+}
+
 /// One Emby collection type's library aggregation settings, read from its
 /// `[library.<type>]` section (change `aggregate-libraries`, design D8).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,6 +308,19 @@ impl LibraryAggregation {
 }
 
 impl Config {
+    /// Whether the Service `service` is enabled in `[services]` (change
+    /// `per-source-settings-pages`, design D2). An absent flag is on.
+    #[must_use]
+    pub fn service_enabled(&self, service: Service) -> bool {
+        self.services.enabled(service)
+    }
+
+    /// Turn the Service `service` on or off in memory. The caller persists
+    /// the change through the config save path.
+    pub fn set_service_enabled(&mut self, service: Service, enabled: bool) {
+        self.services.set_enabled(service, enabled);
+    }
+
     /// Whether the library `name` is named in `hidden_libraries`. The list
     /// stores lowercase names, so the match is case-insensitive.
     #[must_use]

@@ -1,4 +1,5 @@
-use mbv_config::{Config, parse_config};
+use mbv_config::{Config, Service, parse_config};
+use rstest::rstest;
 
 #[test]
 fn parse_full_config() {
@@ -286,4 +287,33 @@ url = "http://host"
 fn parse_invalid_toml_errors() {
     let error = parse_config("not [ valid toml !!!").unwrap_err();
     assert!(error.is_parse());
+}
+
+/// Contract: `[services]` is the one home for the per-Service enabled flags
+/// (change `per-source-settings-pages`, design D2). Every flag defaults to on,
+/// so an absent table — a `config.toml` written before the table existed —
+/// parses as all-enabled, and an absent or non-boolean key leaves its Service
+/// on. `Config::service_enabled` answers for each Service kind.
+#[rstest]
+#[case::absent_table("", [true, true, true, true])]
+#[case::one_explicit_false("[services]\nfeeds = false", [true, true, false, true])]
+#[case::absent_keys_keep_the_others_on(
+    "[services]\nemby = true\nsnapcast = false",
+    [true, true, true, false]
+)]
+#[case::all_explicit_false(
+    "[services]\nemby = false\naudiobookshelf = false\nfeeds = false\nsnapcast = false",
+    [false, false, false, false]
+)]
+#[case::a_non_boolean_key_is_on("[services]\nsnapcast = 1", [true, true, true, true])]
+fn parse_services_enabled_flags(#[case] body: &str, #[case] expected: [bool; 4]) {
+    let cfg = parse_config(body).unwrap();
+    let enabled = [
+        Service::Emby,
+        Service::Audiobookshelf,
+        Service::Feeds,
+        Service::Snapcast,
+    ]
+    .map(|service| cfg.service_enabled(service));
+    assert_eq!(enabled, expected);
 }

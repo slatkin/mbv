@@ -27,6 +27,10 @@ fn state_marker(state: ServiceState) -> &'static str {
         ServiceState::Ready => "ready",
         ServiceState::NeedsAuthentication => "needs-authentication",
         ServiceState::Unavailable => "unavailable",
+        // A disabled Service has no connection to explain, so it paints the
+        // stand-in with a marker of its own (change
+        // `per-source-settings-pages`).
+        ServiceState::Disabled => "disabled",
     }
 }
 
