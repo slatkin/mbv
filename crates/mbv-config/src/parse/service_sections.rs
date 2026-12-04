@@ -103,6 +103,7 @@ pub(crate) fn parse_snapcast_section(snapcast: Option<&toml::Value>) -> Option<S
         .and_then(|s| s.get("snapclient_latency_ms"))
         .and_then(toml::Value::as_integer)
         .and_then(|v| u32::try_from(v).ok());
+    setup.tls = crate::snapcast_tls::parse_snapcast_tls(snapcast);
     setup.revision = snapcast
         .and_then(|s| s.get("revision"))
         .and_then(toml::Value::as_integer)

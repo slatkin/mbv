@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use mbv_config::{
-    Mixer, Player, SnapcastSetup, committed_snapcast_setup_at, parse_config,
-    remove_snapcast_setup_at, save_snapcast_setup_at, update_snapcast_setup_at,
+    Mixer, Player, SnapcastClientCert, SnapcastSetup, SnapcastTls, committed_snapcast_setup_at,
+    parse_config, remove_snapcast_setup_at, save_snapcast_setup_at, update_snapcast_setup_at,
 };
 
 /// A unique scratch directory that removes itself on drop. No test here
@@ -29,6 +29,17 @@ impl ScratchDir {
 impl Drop for ScratchDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// TLS options with every path set: the CA file and the client pair.
+fn full_tls() -> SnapcastTls {
+    SnapcastTls {
+        ca_file: Some(PathBuf::from("/etc/snapcast/ca.pem")),
+        client_cert: Some(SnapcastClientCert {
+            cert_file: PathBuf::from("/etc/snapcast/client.crt"),
+            key_file: PathBuf::from("/etc/snapcast/client.key"),
+        }),
     }
 }
 
@@ -55,6 +66,7 @@ fn snapcast_table_loads_with_defaults_for_absent_keys() {
     assert_eq!(setup.snapclient_mixer, None);
     assert_eq!(setup.snapclient_soundcard, None);
     assert_eq!(setup.snapclient_latency_ms, None);
+    assert_eq!(setup.tls, None);
     assert_eq!(setup.revision, 1);
 }
 
@@ -101,6 +113,7 @@ fn save_round_trips_the_record() {
     setup.snapclient_mixer = Some(Mixer::Software);
     setup.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".to_string());
     setup.snapclient_latency_ms = Some(200);
+    setup.tls = Some(full_tls());
 
     save_snapcast_setup_at(&setup, &path).unwrap();
 
@@ -119,12 +132,14 @@ fn absent_options_remove_their_toml_entries() {
     setup.snapclient_mixer = Some(Mixer::Script);
     setup.snapclient_soundcard = Some("hw:0".to_string());
     setup.snapclient_latency_ms = Some(100);
+    setup.tls = Some(full_tls());
     let saved = save_snapcast_setup_at(&setup, &path).unwrap();
 
     let mut cleared = saved;
     cleared.snapclient_mixer = None;
     cleared.snapclient_soundcard = None;
     cleared.snapclient_latency_ms = None;
+    cleared.tls = None;
     let cleared = save_snapcast_setup_at(&cleared, &path).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
@@ -133,6 +148,10 @@ fn absent_options_remove_their_toml_entries() {
     assert!(section.get("snapclient_mixer").is_none());
     assert!(section.get("snapclient_soundcard").is_none());
     assert!(section.get("snapclient_latency_ms").is_none());
+    assert!(section.get("tls").is_none());
+    assert!(section.get("tls_ca_file").is_none());
+    assert!(section.get("tls_cert_file").is_none());
+    assert!(section.get("tls_key_file").is_none());
     let loaded = load_saved(&path).snapcast_setup.unwrap();
     assert_eq!(loaded, cleared);
 }
@@ -292,6 +311,17 @@ fn an_option_only_save_raises_the_revision() {
 fn snapclient_address_resolves_absent_fields_to_host_and_streaming_port() {
     let setup = SnapcastSetup::new("snap.example");
     assert_eq!(setup.snapclient_address(), "snap.example:1704");
+}
+
+/// Contract (change `add-snapcast-wss`, design D3): a TLS Snapserver serves
+/// its stream on the HTTPS listener, so a TLS setup's Snapclient defaults to
+/// the setup's own port, not the plain TCP streaming port.
+#[test]
+fn snapclient_address_with_tls_defaults_to_the_setup_port() {
+    let mut setup = SnapcastSetup::new("snap.example");
+    setup.port = 1788;
+    setup.tls = Some(SnapcastTls::default());
+    assert_eq!(setup.snapclient_address(), "snap.example:1788");
 }
 
 #[test]

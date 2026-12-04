@@ -181,6 +181,7 @@ pub(crate) fn write_snapcast_table(
             section.remove("snapclient_latency_ms");
         }
     }
+    crate::snapcast_tls::write_snapcast_tls(section, setup.tls.as_ref());
     section.insert(
         "revision".to_string(),
         toml::Value::Integer(i64::try_from(setup.revision).unwrap_or(i64::MAX)),

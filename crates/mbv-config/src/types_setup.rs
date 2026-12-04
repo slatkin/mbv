@@ -178,6 +178,10 @@ pub struct SnapcastSetup {
     pub snapclient_mixer: Option<Mixer>,
     pub snapclient_soundcard: Option<String>,
     pub snapclient_latency_ms: Option<u32>,
+    /// TLS for both connections (change `add-snapcast-wss`): `Some` connects
+    /// the control connection over `wss://` and streams the Snapclient over
+    /// `wss://`; `None` is plaintext.
+    pub tls: Option<crate::SnapcastTls>,
     pub revision: u64,
 }
 
@@ -193,13 +197,16 @@ impl SnapcastSetup {
             snapclient_mixer: None,
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
+            tls: None,
             revision: 1,
         }
     }
 
     /// The `host:port` endpoint a local snapclient connects to: the
     /// explicit snapclient fields when set, otherwise `host` and the
-    /// Snapcast streaming port 1704.
+    /// Snapcast streaming port 1704 — or, with TLS, the setup's own port,
+    /// because the Snapserver serves its TLS stream on the HTTPS listener
+    /// (change `add-snapcast-wss`, design D3).
     #[must_use]
     pub fn snapclient_address(&self) -> String {
         let host = self
@@ -207,7 +214,12 @@ impl SnapcastSetup {
             .as_deref()
             .filter(|host| !host.is_empty())
             .unwrap_or(&self.host);
-        let port = self.snapclient_port.unwrap_or(DEFAULT_SNAPCLIENT_PORT);
+        let default_port = if self.tls.is_some() {
+            self.port
+        } else {
+            DEFAULT_SNAPCLIENT_PORT
+        };
+        let port = self.snapclient_port.unwrap_or(default_port);
         mbv_net::host_endpoint(host, port)
     }
 
@@ -222,5 +234,6 @@ impl SnapcastSetup {
             && self.snapclient_mixer == other.snapclient_mixer
             && self.snapclient_soundcard == other.snapclient_soundcard
             && self.snapclient_latency_ms == other.snapclient_latency_ms
+            && self.tls == other.tls
     }
 }

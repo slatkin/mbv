@@ -24,6 +24,9 @@ pub use types_setup::{
     AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup,
     MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup,
 };
+mod snapcast_tls;
+#[doc(inline)]
+pub use snapcast_tls::{DEFAULT_SNAPCAST_TLS_PORT, SnapcastClientCert, SnapcastTls};
 mod launch_state;
 #[doc(inline)]
 pub use launch_state::LaunchStateError;
