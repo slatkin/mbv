@@ -36,3 +36,9 @@ session-log.md
 plan_*.md
 plan.md
 .cortexkit/magic-context/
+.agentsroom/handoff-transcript-*.txt
+.agentsroom/handoff-summary-*.md
+.agentsroom/fork-context-*.txt
+.agentsroom/transfer-context-*.txt
+.agentsroom/handoff-context-*.txt
+.vibe/config.toml
