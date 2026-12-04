@@ -1,13 +1,3 @@
-//! Headless tests of the Services section's Snapcast card (spec
-//! `gui-settings-screen`, `add-snapcast-service`, the Sources pane's visible
-//! fields): the card the Snapcast content projects while it is Not configured
-//! and while it is Ready, the always-visible setup fields over the committed
-//! values, and the command each of the form's four actions sends. The card is
-//! data (design D2), so these tests read the data the card is built from and
-//! press the same buttons its painted controls report; the screen's own paint
-//! of that data is the card level's work. No test opens a window, types into
-//! a field, or waits.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -32,8 +22,12 @@ use crate::window::components::settings_row::{
     SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::sections::SectionRef;
+use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::service_setup::SetupCard;
 use crate::window::settings::state::{SettingsForm, SettingsState};
 use crate::window::test_fixture::poll_until_idle;
+
+mod snapclient_picks;
 
 /// The built card and the store it reads, as the root hands them over.
 type Built = Rc<RefCell<Option<(SettingsCardData, SettingsState)>>>;
@@ -161,6 +155,7 @@ fn not_configured() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_player: mbv_config::Player::Pulse,
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
@@ -179,6 +174,7 @@ fn ready() -> GuiSettingsSnapcast {
         play_here: false,
         snapclient_host: None,
         snapclient_port: None,
+        snapclient_player: mbv_config::Player::Pulse,
         snapclient_mixer: None,
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
@@ -198,34 +194,12 @@ fn saved_mixer(mixer: Option<Mixer>) -> GuiSettingsSnapcast {
     }
 }
 
-/// The mixer choice the Snapclient preferences well paints.
-fn mixer_pick(data: &SettingsCardData) -> &SettingsRowPick {
-    well_blocks(data)
-        .into_iter()
-        .find_map(|block| match block {
-            SettingsWellBlock::Choice(choice) if choice.pick.setting == "snapclientMixer" => {
-                Some(&choice.pick)
-            }
-            _ => None,
-        })
-        .expect("the preferences well paints the mixer choice")
-}
-
-/// The labels of the mixer menu's entries, in paint order.
-fn mixer_labels(pick: &SettingsRowPick) -> Vec<&str> {
-    pick.entries
-        .iter()
-        .map(|entry| entry.label.as_str())
-        .collect()
-}
-
-/// The labels of the mixer menu's entries the saved mixer marks.
-fn mixer_chosen(pick: &SettingsRowPick) -> Vec<&str> {
-    pick.entries
-        .iter()
-        .filter(|entry| entry.flags.contains(&MenuFlag::Chosen))
-        .map(|entry| entry.label.as_str())
-        .collect()
+/// A configured Snapcast projection whose saved Snapclient player is `player`.
+fn saved_player(player: mbv_config::Player) -> GuiSettingsSnapcast {
+    GuiSettingsSnapcast {
+        snapclient_player: player,
+        ..ready()
+    }
 }
 
 /// The state badge the card's heading paints.
@@ -386,7 +360,7 @@ fn the_not_configured_card_shows_its_state_and_empty_setup_fields() {
 /// Test and Clear act.
 #[test]
 fn the_ready_card_shows_the_saved_values_in_its_fields() {
-    let fixture = Fixture::new(ready());
+    let fixture = Fixture::new(saved_player(mbv_config::Player::Alsa));
     let data = fixture.card();
 
     assert_eq!(badge(data), "Ready");
@@ -494,97 +468,6 @@ fn cancel_test_and_clear_send_their_commands() {
     );
 }
 
-/// Contract (spec `gui-settings-screen` *Services shows the Snapcast play-here
-/// settings*, change `snapclient-local-options`): each Snapclient field saves
-/// its own value at once, and an empty port or latency clears the override so
-/// the default applies.
-#[test]
-fn the_snapclient_fields_send_their_saved_values() {
-    let mut fixture = Fixture::new(ready());
-    let data = fixture.card().clone();
-    let host = field(&data, "snapclientHost").clone();
-    let port = field(&data, "snapclientPort").clone();
-    let soundcard = field(&data, "snapclientSoundcard").clone();
-    let latency = field(&data, "snapclientLatency").clone();
-
-    host.on_input.call("pc.local".to_owned());
-    port.on_input.call(String::new());
-    soundcard.on_input.call("alsa_output.hdmi".to_owned());
-    latency.on_input.call("150".to_owned());
-    latency.on_input.call(String::new());
-
-    assert_eq!(
-        fixture.commands(),
-        [
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientHost {
-                host: "pc.local".to_owned(),
-            }),
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientPort { port: None }),
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientSoundcard {
-                soundcard: "alsa_output.hdmi".to_owned(),
-            }),
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientLatency {
-                latency_ms: Some(150),
-            }),
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::SnapclientLatency {
-                latency_ms: None,
-            }),
-        ]
-    );
-}
-
-/// The card's well that carries the attribute `name` (the marker a well
-/// paints for the consumer's query).
-fn well_with_attr<'a>(data: &'a SettingsCardData, name: &str) -> &'a SettingsWellData {
-    data.body
-        .iter()
-        .find_map(|block| match block {
-            SettingsCardBlock::Well(well) if well.attrs.iter().any(|attr| attr.name == name) => {
-                Some(well)
-            }
-            _ => None,
-        })
-        .expect("the card paints the named well")
-}
-
-/// Contract (spec `gui-settings-screen`, PR 1091 review 2026-12-03): a press
-/// into a Snapclient preference field arms the preferences hold, so the
-/// field's blur drops it and Enter sends no setup command — the Snapclient
-/// fields save each keystroke, so Enter has nothing left to send.
-#[test]
-fn a_press_into_a_snapclient_field_arms_the_preferences_hold() {
-    let mut fixture = Fixture::new(ready());
-    let data = fixture.card().clone();
-    let content = services_frame(ready()).content;
-
-    field(&data, "snapclientHost")
-        .on_focus
-        .expect("the field asks for the keyboard")
-        .call(());
-    assert_eq!(
-        fixture.state.ui.peek().text_field,
-        Some(SettingsForm::SnapcastPreferences),
-        "the press arms the hold for the preferences form, not the setup form"
-    );
-
-    well_with_attr(&data, "data-settings-snapcast-preferences")
-        .on_focus_out
-        .expect("the well drops the hold")
-        .call(());
-    assert_eq!(
-        fixture.state.ui.peek().text_field,
-        None,
-        "the well's blur matches the armed hold and drops it"
-    );
-
-    fixture.state.submit_settings_form(&content);
-    assert_eq!(
-        fixture.commands(),
-        [],
-        "Enter in a Snapclient field sends no setup command"
-    );
-}
-
 /// Contract (the Sources pane's form notices): the attempt's error lands in
 /// the form's alert line, and the Test answer's success lands in its own line.
 #[test]
@@ -626,59 +509,4 @@ fn the_setup_form_paints_the_typed_values_while_it_validates() {
 
     assert_eq!(field(data, "snapcastHost").value, "snapserver.local");
     assert_eq!(field(data, "snapcastPort").value, "1780");
-}
-
-/// Contract (change `snapclient-local-options`, spec `snapcast-snapclient` *The
-/// Settings screen shows the local snapclient options*): the closed mixer field
-/// names the saved mixer, and a setup that saves none shows the default.
-#[test]
-fn the_closed_mixer_field_names_the_saved_mixer_or_the_default() {
-    let saved = Fixture::new(saved_mixer(Some(Mixer::Script)));
-    assert_eq!(mixer_pick(saved.card()).value, "script");
-
-    let unset = Fixture::new(ready());
-    assert_eq!(
-        mixer_pick(unset.card()).value,
-        "Default",
-        "no saved mixer paints the default the argument falls back to"
-    );
-}
-
-/// Contract (the same spec requirement): the mixer field's menu offers exactly
-/// the four mixer values, with the saved one marked.
-#[test]
-fn the_mixer_menu_lists_the_four_mixers_and_marks_the_saved_one() {
-    let mut fixture = Fixture::new(saved_mixer(Some(Mixer::Hardware)));
-    let press = mixer_pick(fixture.card()).onpress;
-    fixture.doc.vdom.in_runtime(move || press.call(()));
-
-    let data = fixture.rebuilt_card();
-    let pick = mixer_pick(&data);
-
-    assert!(pick.expanded, "the press opens the mixer menu");
-    assert_eq!(
-        mixer_labels(pick),
-        ["software", "hardware", "script", "none"]
-    );
-    assert_eq!(mixer_chosen(pick), ["hardware"]);
-}
-
-/// Contract (change `snapclient-local-options` design D6): a press on a mixer
-/// entry sends the Snapclient mixer command that saves it and signals the local
-/// Owner.
-#[test]
-fn choosing_a_mixer_sends_the_mixer_command() {
-    let mut fixture = Fixture::new(saved_mixer(Some(Mixer::Hardware)));
-    let select = mixer_pick(fixture.card()).on_select;
-
-    select.call(0);
-
-    assert_eq!(
-        fixture.commands(),
-        [GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::SnapclientMixer {
-                mixer: Some(Mixer::Software),
-            }
-        )],
-    );
 }
