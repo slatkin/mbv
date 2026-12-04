@@ -412,7 +412,11 @@ fn extend_music_union<'a>(
     seen: &mut HashSet<&'a str>,
     albums: &'a [EmbyItem],
 ) {
-    let (facts, keys) = group_album_plan(app.album_artists(), albums, None);
+    let (facts, keys) = group_album_plan(
+        app.album_artists(),
+        &albums.iter().map(mbv_emby::music_album).collect::<Vec<_>>(),
+        None,
+    );
     for ((facts, key), album) in facts.into_iter().zip(keys).zip(albums) {
         if seen.insert(album.id.as_str()) {
             union.albums.push(album);

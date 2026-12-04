@@ -36,6 +36,7 @@ mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-daemon = { path = "../mbv-daemon" }
 mbv-desktop = { path = "../mbv-desktop" }
 mbv-emby = { path = "../mbv-emby" }
+mbv-music-model = { path = "../mbv-music-model" }
 mbv-emby-model = { path = "../mbv-emby-model" }
 mbv-feed = { path = "../mbv-feed" }
 mbv-ids = { path = "../mbv-ids" }

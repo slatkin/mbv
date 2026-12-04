@@ -1,6 +1,6 @@
 use crate::sort_filter::{parse_album_folder_name, strip_article};
 use crate::ui_util::natural_sort_key;
-use mbv_emby_model::EmbyItem;
+use mbv_music_model::{MusicAlbum, MusicArtistRef};
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::time::Instant;
@@ -93,46 +93,46 @@ impl MusicGroupingState {
 }
 
 /// Synchronous artist resolution chain shared by catalog building and the
-/// pre-settle render fallback: `item.artist` -> resolved lookup (cache or
-/// fetch result) -> folder-name parse -> literal "Unknown Artist". Never
-/// schedules artist resolution work.
+/// pre-settle render fallback: the album's tagged artist -> resolved lookup
+/// (cache or fetch result) -> folder-name parse -> literal "Unknown Artist".
+/// Never schedules artist resolution work.
 #[must_use]
-pub fn derive_album_artist(item: &EmbyItem, resolved: Option<&str>) -> String {
-    if !item.artist.is_empty() {
-        return item.artist.clone();
+pub fn derive_album_artist(album: &MusicAlbum, resolved: Option<&str>) -> String {
+    if !album.artist.is_empty() {
+        return album.artist.clone();
     }
     if let Some(artist) = resolved
         && !artist.is_empty()
     {
         return artist.to_string();
     }
-    if let Some((artist, _, _)) = parse_album_folder_name(&item.name) {
+    if let Some((artist, _, _)) = parse_album_folder_name(&album.name) {
         return artist;
     }
     "Unknown Artist".to_string()
 }
 
-/// Display `(year, album_name)` for an album item, mirroring the current
-/// renderer's rule: Emby-provided artist metadata selects the tagged year and
-/// display name, otherwise a folder-name parse wins.
+/// Display `(year, album_name)` for an album row, mirroring the renderer's
+/// rule: a tagged album artist selects the tagged year and the raw display
+/// name, otherwise a folder-name parse wins.
 #[must_use]
-pub fn derive_album_display_name(item: &EmbyItem) -> (String, String) {
-    if !item.artist.is_empty() {
-        let year_str = if item.production_year > 0 {
-            item.production_year.to_string()
+pub fn derive_album_display_name(album: &MusicAlbum) -> (String, String) {
+    if !album.artist.is_empty() {
+        let year_str = if album.year > 0 {
+            album.year.to_string()
         } else {
             String::new()
         };
-        (year_str, item.display_name())
-    } else if let Some((_, year, album)) = parse_album_folder_name(&item.name) {
+        (year_str, album.name.clone())
+    } else if let Some((_, year, name)) = parse_album_folder_name(&album.name) {
         let year_str = if year > 0 {
             year.to_string()
         } else {
             String::new()
         };
-        (year_str, album)
+        (year_str, name)
     } else {
-        (String::new(), item.display_name())
+        (String::new(), album.name.clone())
     }
 }
 
@@ -176,14 +176,14 @@ pub fn sorted_group_album_order(album_info: &[(String, String, String)]) -> Vec<
     order
 }
 
-/// Resolves the display artist for an album item in the grouped music views
+/// Resolves the display artist for an album row in the grouped music views
 /// synchronously, given the album-artist cache. Mirrors
 /// `App::resolve_group_album_artist` without borrowing `App`.
 fn resolve_group_album_artist<S: BuildHasher>(
     album_artist_cache: &HashMap<String, String, S>,
-    item: &EmbyItem,
+    album: &MusicAlbum,
 ) -> String {
-    derive_album_artist(item, album_artist_cache.get(&item.id).map(String::as_str))
+    derive_album_artist(album, album_artist_cache.get(&album.id).map(String::as_str))
 }
 
 /// One album's display info plus its stable artist identity: the settled
@@ -192,7 +192,7 @@ fn resolve_group_album_artist<S: BuildHasher>(
 /// `add-grouped-music-tree-browser`).
 fn resolve_group_album<S: BuildHasher>(
     album_artist_cache: &HashMap<String, String, S>,
-    albums: &[EmbyItem],
+    albums: &[MusicAlbum],
     catalog: Option<&GroupedAlbumCatalog>,
     index: usize,
 ) -> (String, String, String, ArtistKey) {
@@ -206,9 +206,9 @@ fn resolve_group_album<S: BuildHasher>(
             entry.artist_key.clone(),
         )
     } else {
-        let item = &albums[index];
-        let artist = resolve_group_album_artist(album_artist_cache, item);
-        let (year, name) = derive_album_display_name(item);
+        let album = &albums[index];
+        let artist = resolve_group_album_artist(album_artist_cache, album);
+        let (year, name) = derive_album_display_name(album);
         let key = ArtistKey::Fallback(artist.clone());
         (artist, year, name, key)
     }
@@ -221,7 +221,7 @@ fn resolve_group_album<S: BuildHasher>(
 #[must_use]
 pub fn group_album_plan<S: BuildHasher>(
     album_artist_cache: &HashMap<String, String, S>,
-    albums: &[EmbyItem],
+    albums: &[MusicAlbum],
     catalog: Option<&GroupedAlbumCatalog>,
 ) -> (Vec<(String, String, String)>, Vec<ArtistKey>) {
     let mut info = Vec::with_capacity(albums.len());
@@ -234,32 +234,55 @@ pub fn group_album_plan<S: BuildHasher>(
     (info, keys)
 }
 
-/// Resolves an album's stable artist grouping key from its payload
-/// `ArtistItems` pairs against the settled display artist. Pure: no app
-/// state, no network.
-fn resolve_artist_key(item: &EmbyItem, display_artist: &str) -> ArtistKey {
-    match item.matched_artist_item_id(display_artist) {
+/// The `matched_artist_item_id` rule over an album's `MusicArtistRef`s
+/// (add-subsonic-service task 3.1): a pair applies only when its trimmed name
+/// case-insensitively equals the settled display artist and its id is
+/// non-empty, and only a single applicable pair resolves — zero matches, or
+/// several equal-name pairs, resolve nothing rather than picking an
+/// arbitrary first pair.
+fn matched_artist_ref_id<'a>(refs: &'a [MusicArtistRef], display_artist: &str) -> Option<&'a str> {
+    let target = display_artist.trim().to_lowercase();
+    if target.is_empty() {
+        return None;
+    }
+    let mut matched: Option<&str> = None;
+    for pair in refs {
+        if pair.id.is_empty() || pair.name.trim().to_lowercase() != target {
+            continue;
+        }
+        if matched.is_some() {
+            return None;
+        }
+        matched = Some(pair.id.as_str());
+    }
+    matched
+}
+
+/// Resolves an album's stable artist grouping key from its `MusicArtistRef`s
+/// against the settled display artist. Pure: no app state, no network.
+fn resolve_artist_key(album: &MusicAlbum, display_artist: &str) -> ArtistKey {
+    match matched_artist_ref_id(&album.artist_refs, display_artist) {
         Some(id) => ArtistKey::Service(id.to_string()),
         None => ArtistKey::Fallback(display_artist.to_string()),
     }
 }
 
 /// Builds the settled grouped catalog for a source snapshot from the raw
-/// items and a resolved artist lookup. Pure: no app state, no network.
+/// album rows and a resolved artist lookup. Pure: no app state, no network.
 pub fn build_grouped_album_catalog<S: std::hash::BuildHasher>(
-    items: &[EmbyItem],
+    albums: &[MusicAlbum],
     resolved: &HashMap<String, String, S>,
 ) -> GroupedAlbumCatalog {
-    let mut entries: Vec<GroupedAlbumEntry> = Vec::with_capacity(items.len());
-    for (album_index, item) in items.iter().enumerate() {
-        let artist = derive_album_artist(item, resolved.get(&item.id).map(String::as_str));
-        let (year, name) = derive_album_display_name(item);
+    let mut entries: Vec<GroupedAlbumEntry> = Vec::with_capacity(albums.len());
+    for (album_index, album) in albums.iter().enumerate() {
+        let artist = derive_album_artist(album, resolved.get(&album.id).map(String::as_str));
+        let (year, name) = derive_album_display_name(album);
         let sort_key = natural_sort_key(strip_article(&artist));
         entries.push(GroupedAlbumEntry {
             album_index,
-            album_id: item.id.clone(),
+            album_id: album.id.clone(),
             artist: artist.clone(),
-            artist_key: resolve_artist_key(item, &artist),
+            artist_key: resolve_artist_key(album, &artist),
             sort_key,
             year,
             name,

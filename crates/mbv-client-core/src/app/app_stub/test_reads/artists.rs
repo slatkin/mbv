@@ -75,8 +75,10 @@ impl App {
                 id: "artist-alpha".into(),
             }];
         }
+        let albums: Vec<mbv_music_model::MusicAlbum> =
+            level.items.iter().map(mbv_emby::music_album).collect();
         let mut catalog = mbv_ui_model::music_grouping::build_grouped_album_catalog(
-            &level.items,
+            &albums,
             &std::collections::HashMap::<String, String>::default(),
         );
         catalog.revision = SETTLED_CATALOG_REVISION;

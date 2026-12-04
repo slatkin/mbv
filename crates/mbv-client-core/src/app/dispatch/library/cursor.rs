@@ -481,7 +481,9 @@ impl App {
             && !last.items.is_empty()
         {
             let mut order: Vec<usize> = (0..last.items.len()).collect();
-            order.sort_by_key(|&i| initial_group_artist_sort_key(&last.items[i]));
+            order.sort_by_key(|&i| {
+                initial_group_artist_sort_key(&mbv_emby::music_album(&last.items[i]))
+            });
             last.set_resting_cursor(order[0]);
         }
     }

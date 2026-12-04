@@ -39,7 +39,14 @@ fn settled_artist_app() -> (App, MusicWideRenderCtx, MusicArtistTarget, LibraryK
         name: "Alpha".into(),
         id: "artist-alpha".into(),
     }];
-    let mut catalog = build_grouped_album_catalog(&level.items, &HashMap::new());
+    let mut catalog = build_grouped_album_catalog(
+        &level
+            .items
+            .iter()
+            .map(mbv_emby::music_album)
+            .collect::<Vec<_>>(),
+        &HashMap::new(),
+    );
     catalog.revision = 7;
     catalog.parent_id = level.parent_id.clone();
     level.music_grouping = Some(MusicGroupingState {
@@ -117,7 +124,14 @@ fn duplicate_title_artist_app() -> (App, MusicWideRenderCtx, MusicArtistTarget, 
                 id: "artist-alpha".into(),
             }];
         }
-        let mut catalog = build_grouped_album_catalog(&level.items, &HashMap::new());
+        let mut catalog = build_grouped_album_catalog(
+            &level
+                .items
+                .iter()
+                .map(mbv_emby::music_album)
+                .collect::<Vec<_>>(),
+            &HashMap::new(),
+        );
         catalog.revision = 7;
         catalog.parent_id = level.parent_id.clone();
         level.music_grouping = Some(MusicGroupingState {

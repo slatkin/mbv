@@ -62,10 +62,10 @@ pub fn strip_article(s: &str) -> &str {
 /// (Emby tag → folder-name-parsed artist → literal "Unknown Artist"), minus
 /// the cache/fetch steps, since nothing is cached yet at initial load.
 #[must_use]
-pub fn initial_group_artist_sort_key(item: &mbv_emby_model::EmbyItem) -> String {
-    let artist = if !item.artist.is_empty() {
-        item.artist.clone()
-    } else if let Some((artist, _, _)) = parse_album_folder_name(&item.name) {
+pub fn initial_group_artist_sort_key(album: &mbv_music_model::MusicAlbum) -> String {
+    let artist = if !album.artist.is_empty() {
+        album.artist.clone()
+    } else if let Some((artist, _, _)) = parse_album_folder_name(&album.name) {
         artist
     } else {
         "Unknown Artist".to_string()

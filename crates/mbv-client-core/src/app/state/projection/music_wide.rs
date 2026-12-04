@@ -25,6 +25,8 @@ impl App {
         let catalog = level
             .and_then(|level| level.music_grouping.as_ref())
             .and_then(|state| state.settled.clone());
+        let albums: Vec<mbv_music_model::MusicAlbum> =
+            albums.iter().map(mbv_emby::music_album).collect();
         let (album_info, album_artist_keys) =
             group_album_plan(&self.album_artist_cache, &albums, catalog.as_ref());
         let album_order = catalog.as_ref().map_or_else(

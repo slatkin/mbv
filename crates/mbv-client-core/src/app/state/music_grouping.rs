@@ -197,7 +197,9 @@ impl App {
             .settled
             .is_some()
             .then(|| level.items.get(resting_cursor).map(|item| item.id.clone()));
-        let mut catalog = build_grouped_album_catalog(&level.items, &candidate.resolved);
+        let albums: Vec<mbv_music_model::MusicAlbum> =
+            level.items.iter().map(mbv_emby::music_album).collect();
+        let mut catalog = build_grouped_album_catalog(&albums, &candidate.resolved);
         catalog.revision = candidate.revision;
         catalog.parent_id = candidate.parent_id;
         state.settled = Some(catalog);
