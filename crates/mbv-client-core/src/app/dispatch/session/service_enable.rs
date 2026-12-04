@@ -109,6 +109,14 @@ impl App {
                     self.snapcast_runtime.state = ServiceState::NotConfigured;
                     return;
                 }
+                // A worker that already runs decides the state through its own
+                // events. Raising the generation here would discard them and
+                // start nothing — `start_configured_snapcast_worker` returns at
+                // a held sender — so the Service would stay Connecting for
+                // good. The enable is a no-op then.
+                if self.snapcast_runtime.sender.is_some() {
+                    return;
+                }
                 // Raising the setup generation discards what a setup attempt
                 // or an earlier worker left in flight, as a replacement does.
                 self.snapcast_runtime.begin_setup();

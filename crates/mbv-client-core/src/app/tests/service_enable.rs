@@ -170,3 +170,31 @@ fn disabling_snapcast_stops_the_worker_and_signals_its_revision() {
     assert_eq!(rx.try_recv(), Ok(saved.revision));
     assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
+
+/// Contract (design D4, the toggle's Snapcast half): enabling a Service whose
+/// worker already runs leaves that worker's generation and state alone. A
+/// generation bump would reject every event the running worker reports while
+/// no new worker starts, so the Service would stay stuck at Connecting.
+#[test]
+fn enabling_a_running_snapcast_worker_keeps_its_generation_and_state() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let saved =
+        mbv_config::save_snapcast_setup(&mbv_config::SnapcastSetup::new("music.local")).unwrap();
+    *app.config.lock().unwrap() = crate::app::config::Config {
+        snapcast_setup: Some(saved),
+        ..Default::default()
+    };
+    let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
+    app.snapcast_runtime.sender = Some(sender);
+    let tag = app.snapcast_runtime.record_worker_start();
+    app.snapcast_runtime.state = ServiceState::Ready;
+
+    app.set_service_enabled(Service::Snapcast, true);
+
+    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert!(
+        app.snapcast_runtime.worker_events_current(tag),
+        "the running worker's generation stands, so its events still apply"
+    );
+}
