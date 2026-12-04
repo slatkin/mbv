@@ -27,8 +27,18 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let playback = parse_playback_section(doc.get("playback"));
     let display = parse_display_section(doc.get("display"));
     let mbvd = parse_mbvd_section(doc.get("mbvd"));
-    let library = parse_library_section(doc.get("library"));
-    let library_aggregation = parse_library_aggregation(doc.get("library"));
+    let mut legacy_library_keys: Vec<String> = Vec::new();
+    let library = parse_library_section(
+        doc.get("emby"),
+        doc.get("library"),
+        &mut legacy_library_keys,
+    );
+    let library_aggregation = parse_library_aggregation(
+        doc.get("emby"),
+        doc.get("library"),
+        &mut legacy_library_keys,
+    );
+    warn_legacy_library_keys(&legacy_library_keys);
     let idle_feed = parse_idle_feed_section(doc.get("idle_feed"));
     let panel = parse_panel_section(doc.get("panel"));
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
@@ -485,75 +495,179 @@ fn panel_fallback<T>(key: &str, value: &toml::Value, default: T) -> T {
     default
 }
 
-fn parse_library_section(library: Option<&toml::Value>) -> LibrarySettings {
-    let music = library.and_then(|l| l.get("music"));
+/// Emby library settings live in `[emby]` and `[emby.<type>]`; the old
+/// `[library]` keys are a per-key fallback (add-subsonic-service D8). Every
+/// legacy read is recorded in `legacy_keys` for the single warning below.
+fn parse_library_section(
+    emby: Option<&toml::Value>,
+    legacy: Option<&toml::Value>,
+    legacy_keys: &mut Vec<String>,
+) -> LibrarySettings {
+    let emby_music = emby.and_then(|e| e.get("music"));
+    let legacy_music = legacy.and_then(|l| l.get("music"));
     LibrarySettings {
-        hidden_libraries: library
-            .and_then(|m| m.get("hidden_libraries"))
-            .and_then(toml::Value::as_array)
-            .map_or_else(
-                || vec!["live tv".into()],
-                |arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str())
-                        .map(str::to_lowercase)
-                        .collect()
-                },
-            ),
-        music_levels: music
-            .and_then(|m| m.get("levels"))
-            .and_then(toml::Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str())
-                    .map(String::from)
-                    .collect()
-            })
-            .unwrap_or_default(),
-        feed_view_libraries: library
-            .and_then(|m| m.get("feed_view_libraries"))
-            .and_then(toml::Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str())
-                    .map(str::to_lowercase)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        hidden_libraries: library_string_array(
+            emby.and_then(|e| e.get("hidden_libraries")),
+            legacy.and_then(|l| l.get("hidden_libraries")),
+            "hidden_libraries",
+            "[library]",
+            legacy_keys,
+        )
+        .map_or_else(
+            || vec!["live tv".into()],
+            |arr| arr.iter().map(|s| s.to_lowercase()).collect(),
+        ),
+        music_levels: library_string_array(
+            emby_music.and_then(|m| m.get("levels")),
+            legacy_music.and_then(|m| m.get("levels")),
+            "levels",
+            "[library.music]",
+            legacy_keys,
+        )
+        .unwrap_or_default(),
+        feed_view_libraries: library_string_array(
+            emby.and_then(|e| e.get("feed_view_libraries")),
+            legacy.and_then(|l| l.get("feed_view_libraries")),
+            "feed_view_libraries",
+            "[library]",
+            legacy_keys,
+        )
+        .map(|arr| arr.iter().map(|s| s.to_lowercase()).collect())
+        .unwrap_or_default(),
     }
 }
 
-/// Per-type aggregation settings from the `[library.<type>]` sub-tables.
-/// Every sub-table is a collection-type section (`music` also carries
-/// `levels`); a non-table value or an unreadable setting keeps the default.
-fn parse_library_aggregation(
-    library: Option<&toml::Value>,
-) -> std::collections::BTreeMap<String, LibraryAggregation> {
-    library
-        .and_then(toml::Value::as_table)
-        .map(|table| {
-            table
-                .iter()
-                .filter_map(|(collection_type, section)| {
-                    let section = section.as_table()?;
-                    Some((
-                        collection_type.clone(),
-                        LibraryAggregation {
-                            aggregate_libraries: section
-                                .get("aggregate_libraries")
-                                .and_then(toml::Value::as_bool)
-                                .unwrap_or(true),
-                            aggregate_name: section
-                                .get("aggregate_name")
-                                .and_then(toml::Value::as_str)
-                                .filter(|name| !name.is_empty())
-                                .map(String::from),
-                        },
-                    ))
-                })
+/// One warning for every legacy `[library]` key the parse used, naming each
+/// old key: a save writes only `[emby]`, so the file shows the migration once.
+fn warn_legacy_library_keys(legacy_keys: &[String]) {
+    if legacy_keys.is_empty() {
+        return;
+    }
+    tracing::warn!(
+        name: "config.library.legacy_key",
+        target: "config",
+        keys = %legacy_keys.join(", "),
+        "reading Emby library settings from old [library] keys; a save moves them to [emby]"
+    );
+}
+
+/// Reads one string-array key from the new `[emby]` place first and the legacy
+/// `[library]` place second; a legacy read is recorded as `"<table>.<key>"`.
+/// A present but unreadable new value takes the default, not the old value.
+fn library_string_array(
+    new_value: Option<&toml::Value>,
+    legacy_value: Option<&toml::Value>,
+    key: &str,
+    legacy_table: &str,
+    legacy_keys: &mut Vec<String>,
+) -> Option<Vec<String>> {
+    if let Some(value) = new_value {
+        return value.as_array().map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .map(String::from)
                 .collect()
+        });
+    }
+    legacy_value.and_then(toml::Value::as_array).map(|arr| {
+        legacy_keys.push(format!("{legacy_table}.{key}"));
+        arr.iter()
+            .filter_map(|v| v.as_str())
+            .map(String::from)
+            .collect()
+    })
+}
+
+/// Per-type aggregation settings from the `[emby.<type>]` sub-tables, with the
+/// `[library.<type>]` sub-tables as the per-key fallback. Every sub-table of
+/// either place is a collection-type section (`music` also carries `levels`);
+/// a non-table value or an unreadable setting keeps the default.
+fn parse_library_aggregation(
+    emby: Option<&toml::Value>,
+    legacy: Option<&toml::Value>,
+    legacy_keys: &mut Vec<String>,
+) -> std::collections::BTreeMap<String, LibraryAggregation> {
+    let mut types: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for place in [emby, legacy] {
+        if let Some(table) = place.and_then(toml::Value::as_table) {
+            types.extend(
+                table
+                    .iter()
+                    .filter(|(_, value)| value.is_table())
+                    .map(|(key, _)| key.clone()),
+            );
+        }
+    }
+    types
+        .into_iter()
+        .map(|collection_type| {
+            let new_section = emby
+                .and_then(|e| e.get(&collection_type))
+                .and_then(toml::Value::as_table);
+            let old_section = legacy
+                .and_then(|l| l.get(&collection_type))
+                .and_then(toml::Value::as_table);
+            let mut legacy_read = false;
+            let aggregate_libraries = aggregation_bool(
+                new_section.and_then(|s| s.get("aggregate_libraries")),
+                old_section.and_then(|s| s.get("aggregate_libraries")),
+                &mut legacy_read,
+            )
+            .unwrap_or(true);
+            let aggregate_name = aggregation_str(
+                new_section.and_then(|s| s.get("aggregate_name")),
+                old_section.and_then(|s| s.get("aggregate_name")),
+                &mut legacy_read,
+            );
+            if legacy_read {
+                legacy_keys.push(format!("[library.{collection_type}]"));
+            }
+            (
+                collection_type,
+                LibraryAggregation {
+                    aggregate_libraries,
+                    aggregate_name,
+                },
+            )
         })
-        .unwrap_or_default()
+        .collect()
+}
+
+fn aggregation_bool(
+    new_value: Option<&toml::Value>,
+    legacy_value: Option<&toml::Value>,
+    legacy_read: &mut bool,
+) -> Option<bool> {
+    if let Some(value) = new_value {
+        return value.as_bool();
+    }
+    match legacy_value.and_then(toml::Value::as_bool) {
+        Some(value) => {
+            *legacy_read = true;
+            Some(value)
+        }
+        None => None,
+    }
+}
+
+fn aggregation_str(
+    new_value: Option<&toml::Value>,
+    legacy_value: Option<&toml::Value>,
+    legacy_read: &mut bool,
+) -> Option<String> {
+    if let Some(value) = new_value {
+        return value
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(String::from);
+    }
+    match legacy_value.and_then(toml::Value::as_str) {
+        Some(name) if !name.is_empty() => {
+            *legacy_read = true;
+            Some(String::from(name))
+        }
+        _ => None,
+    }
 }
 
 struct IdleFeedSettings {

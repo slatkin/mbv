@@ -153,9 +153,12 @@ fn write_session_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &
     );
 }
 
+/// Emby library settings are written only to `[emby]` and `[emby.<type>]`
+/// (add-subsonic-service D8); the old `[library]` keys a previous version wrote
+/// are removed by [`migrate_legacy_library_table`].
 fn write_library_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
-    let library = section(table, "library");
-    library.insert(
+    let emby = section(table, "emby");
+    emby.insert(
         "hidden_libraries".to_string(),
         toml::Value::Array(
             cfg.hidden_libraries
@@ -164,8 +167,7 @@ fn write_library_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &
                 .collect(),
         ),
     );
-    library.remove("hidden_latest");
-    library.insert(
+    emby.insert(
         "feed_view_libraries".to_string(),
         toml::Value::Array(
             cfg.feed_view_libraries
@@ -176,7 +178,7 @@ fn write_library_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &
     );
 
     if !cfg.music_levels.is_empty() {
-        let music = section(library, "music");
+        let music = section(emby, "music");
         music.insert(
             "levels".to_string(),
             toml::Value::Array(
@@ -188,15 +190,48 @@ fn write_library_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &
         );
     }
 
-    write_library_aggregation(library, cfg);
+    write_library_aggregation(emby, cfg);
+    migrate_legacy_library_table(table);
 }
 
-/// Writes `[library.<type>]` aggregation keys only where a setting differs
+/// Removes the old `[library]` keys this save migrated to `[emby]`: the owned
+/// keys, the owned keys inside each `[library.<type>]` sub-table, a sub-table
+/// left empty, and an empty `[library]` itself. Keys the save does not own —
+/// including unknown keys inside a sub-table — stay in the file.
+fn migrate_legacy_library_table(table: &mut toml::map::Map<String, toml::Value>) {
+    let Some(library) = table.get_mut("library").and_then(toml::Value::as_table_mut) else {
+        return;
+    };
+    for key in ["hidden_libraries", "feed_view_libraries", "hidden_latest"] {
+        library.remove(key);
+    }
+    let sub_tables: Vec<String> = library
+        .iter()
+        .filter(|(_, value)| value.is_table())
+        .map(|(key, _)| key.clone())
+        .collect();
+    for name in sub_tables {
+        let Some(sub) = library.get_mut(&name).and_then(toml::Value::as_table_mut) else {
+            continue;
+        };
+        for key in ["levels", "aggregate_libraries", "aggregate_name"] {
+            sub.remove(key);
+        }
+        if sub.is_empty() {
+            library.remove(&name);
+        }
+    }
+    if library.is_empty() {
+        table.remove("library");
+    }
+}
+
+/// Writes `[emby.<type>]` aggregation keys only where a setting differs
 /// from its default, and clears a key that returned to its default. Every
 /// sub-table in the file is visited, so a stored non-default value cannot
 /// outlive the in-memory setting.
-fn write_library_aggregation(library: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
-    let mut type_keys: std::collections::BTreeSet<String> = library
+fn write_library_aggregation(emby: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
+    let mut type_keys: std::collections::BTreeSet<String> = emby
         .iter()
         .filter(|(_, value)| value.is_table())
         .map(|(key, _)| key.clone())
@@ -209,19 +244,19 @@ fn write_library_aggregation(library: &mut toml::map::Map<String, toml::Value>, 
             .get(&collection_type)
             .cloned()
             .unwrap_or_default();
-        if !library
+        if !emby
             .get(&collection_type)
             .is_some_and(toml::Value::is_table)
         {
             if settings.is_default() {
                 continue;
             }
-            library.insert(
+            emby.insert(
                 collection_type.clone(),
                 toml::Value::Table(toml::map::Map::new()),
             );
         }
-        write_aggregation_settings(section(library, &collection_type), &settings);
+        write_aggregation_settings(section(emby, &collection_type), &settings);
     }
 }
 

@@ -155,8 +155,16 @@ fn save_config_settings_writes_library_aggregation_only_when_not_default() {
     assert!(saved.contains("aggregate_libraries = false"), "{saved}");
     assert!(saved.contains("aggregate_name = \"Films\""), "{saved}");
     assert!(
+        saved.contains("[emby.movies]"),
+        "aggregation writes to [emby.<type>]:\n{saved}"
+    );
+    assert!(
         !saved.contains("[library.music]"),
-        "a default entry writes no section:\n{saved}"
+        "a default entry writes no [library] section:\n{saved}"
+    );
+    assert!(
+        saved.contains("[emby]"),
+        "hidden_libraries writes [emby]:\n{saved}"
     );
     let reparsed = parse_config(&saved).unwrap();
     let movies = reparsed.aggregation_for("movies");
@@ -171,6 +179,104 @@ fn save_config_settings_writes_library_aggregation_only_when_not_default() {
     let saved = std::fs::read_to_string(config_path()).unwrap();
     assert!(!saved.contains("aggregate_libraries"), "{saved}");
     assert!(!saved.contains("aggregate_name"), "{saved}");
+}
+
+#[test]
+fn save_migrates_legacy_library_keys_to_emby_tables() {
+    let _guard = TestStateDirGuard::new();
+    std::fs::write(
+        config_path(),
+        r#"
+[server]
+url = "http://localhost:8096"
+
+[library]
+hidden_libraries = ["Movies"]
+feed_view_libraries = ["YouTube"]
+
+[library.music]
+levels = ["album"]
+
+[library.movies]
+aggregate_libraries = false
+aggregate_name = "Films"
+custom_note = "kept"
+
+[library_routes]
+music = "tcp://192.168.0.104:47788"
+"#,
+    )
+    .unwrap();
+
+    let cfg = load_config().unwrap();
+    assert_eq!(cfg.hidden_libraries, vec!["movies"]);
+    assert_eq!(cfg.music_levels, vec!["album"]);
+    save_config_settings(&cfg).unwrap();
+
+    let saved = std::fs::read_to_string(config_path()).unwrap();
+    assert!(saved.contains("[emby]"), "{saved}");
+    assert!(saved.contains("hidden_libraries = [\"movies\"]"), "{saved}");
+    assert!(
+        saved.contains("feed_view_libraries = [\"youtube\"]"),
+        "{saved}"
+    );
+    assert!(saved.contains("[emby.music]"), "{saved}");
+    assert!(saved.contains("levels = [\"album\"]"), "{saved}");
+    assert!(saved.contains("[emby.movies]"), "{saved}");
+    assert!(saved.contains("aggregate_libraries = false"), "{saved}");
+    assert!(
+        !saved.contains("[library]") && !saved.contains("[library.music]"),
+        "migrated old keys are removed, and an empty [library] goes too:\n{saved}"
+    );
+    assert!(
+        saved.contains("[library_routes]\nmusic = \"tcp://192.168.0.104:47788\""),
+        "[library_routes] is byte-equal:\n{saved}"
+    );
+
+    let reparsed = parse_config(&saved).unwrap();
+    assert_eq!(reparsed.hidden_libraries, vec!["movies"]);
+    assert_eq!(reparsed.feed_view_libraries, vec!["youtube"]);
+    assert_eq!(reparsed.music_levels, vec!["album"]);
+    assert!(!reparsed.aggregation_for("movies").aggregate_libraries);
+    assert_eq!(
+        reparsed.aggregation_for("movies").aggregate_name.as_deref(),
+        Some("Films")
+    );
+    assert_eq!(
+        reparsed.library_routes.get("music").map(String::as_str),
+        Some("tcp://192.168.0.104:47788")
+    );
+}
+
+#[test]
+fn save_keeps_unknown_key_under_emby_music() {
+    let _guard = TestStateDirGuard::new();
+    std::fs::write(
+        config_path(),
+        r#"
+[server]
+url = "http://localhost:8096"
+
+[emby.music]
+levels = ["album"]
+future_key = "survives"
+
+[library.music]
+levels = ["group", "album"]
+"#,
+    )
+    .unwrap();
+
+    // The new place wins on read, so the save writes ["album"] and keeps the
+    // unknown key in the same [emby.music] table.
+    let cfg = load_config().unwrap();
+    assert_eq!(cfg.music_levels, vec!["album"]);
+    save_config_settings(&cfg).unwrap();
+
+    let saved = std::fs::read_to_string(config_path()).unwrap();
+    assert!(saved.contains("future_key = \"survives\""), "{saved}");
+    assert!(saved.contains("levels = [\"album\"]"), "{saved}");
+    assert!(!saved.contains("[library.music]"), "{saved}");
 }
 
 // ── Service-independent startup tests (tasks 1.1–1.4) ────────────────────

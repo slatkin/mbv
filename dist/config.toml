@@ -1,8 +1,10 @@
 [server]
 url = "http://emby.local:8096"
 
-[general]
+[emby]
 hidden_libraries = ["live tv"]
+
+[general]
 show_log_tab = false
 
 [mpv]
