@@ -136,6 +136,7 @@ fn an_absent_snapcast_table_stops_the_snapclient_and_applies() {
             mixer: None,
             soundcard: None,
             latency_ms: None,
+            tls: None,
         }],
         "the absent table applies play-here off"
     );
@@ -168,6 +169,7 @@ fn a_current_revision_applies_the_committed_setting() {
             mixer: None,
             soundcard: None,
             latency_ms: None,
+            tls: None,
         }],
         "the committed play-here setting reaches the supervisor"
     );
@@ -194,8 +196,46 @@ fn the_saved_local_options_ride_on_the_applied_setting() {
             mixer: Some(mbv_snapcast::Mixer::Software),
             soundcard: Some("alsa_output.pci-0000_00_1f.3".to_string()),
             latency_ms: Some(200),
+            tls: None,
         }],
         "the saved local options reach the supervisor"
+    );
+}
+
+/// Contract: change `add-snapcast-wss` (design D3, D8) — a saved TLS setup
+/// rides its certificate options on the applied setting, and its stream
+/// defaults to the setup's HTTPS port, where the Snapserver serves the TLS
+/// stream.
+#[test]
+fn the_saved_tls_rides_on_the_applied_setting() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let mut setup = mbv_config::SnapcastSetup::new("snap.example");
+    setup.port = 1788;
+    setup.play_here = true;
+    setup.tls = Some(mbv_config::SnapcastTls {
+        ca_file: Some("/etc/snapcast/ca.pem".into()),
+        client_cert: None,
+    });
+    let persisted = mbv_config::save_snapcast_setup(&setup).expect("the setup saves");
+    let snapclient = fake_snapclient(false);
+    let (reply_tx, _reply_rx) = mpsc::channel();
+
+    apply_snapclient_setup(persisted.revision, &snapclient, &reply_tx);
+
+    assert_eq!(
+        *snapclient.settings.lock().unwrap(),
+        vec![mbv_snapcast::PlayHereSetting {
+            on: true,
+            address: "snap.example:1788".to_string(),
+            mixer: None,
+            soundcard: None,
+            latency_ms: None,
+            tls: Some(mbv_snapcast::TlsOptions {
+                ca_file: Some("/etc/snapcast/ca.pem".into()),
+                client_cert: None,
+            }),
+        }],
+        "the saved TLS reaches the supervisor"
     );
 }
 

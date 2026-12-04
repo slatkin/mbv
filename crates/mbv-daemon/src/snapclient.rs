@@ -101,6 +101,7 @@ pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSettin
             mixer: setup.snapclient_mixer.map(mixer),
             soundcard: setup.snapclient_soundcard.clone(),
             latency_ms: setup.snapclient_latency_ms,
+            tls: setup.tls.as_ref().map(tls_options),
         },
         None => PlayHereSetting {
             on: false,
@@ -109,6 +110,7 @@ pub(crate) fn play_here_setting(setup: Option<&SnapcastSetup>) -> PlayHereSettin
             mixer: None,
             soundcard: None,
             latency_ms: None,
+            tls: None,
         },
     }
 }
@@ -132,6 +134,21 @@ fn mixer(mixer: mbv_config::Mixer) -> mbv_snapcast::Mixer {
         mbv_config::Mixer::Hardware => mbv_snapcast::Mixer::Hardware,
         mbv_config::Mixer::Script => mbv_snapcast::Mixer::Script,
         mbv_config::Mixer::None => mbv_snapcast::Mixer::None,
+    }
+}
+
+/// The supervisor-layer TLS options a saved setup's TLS names (change
+/// `add-snapcast-wss`), converted explicitly as [`mixer`] is.
+fn tls_options(tls: &mbv_config::SnapcastTls) -> mbv_snapcast::TlsOptions {
+    mbv_snapcast::TlsOptions {
+        ca_file: tls.ca_file.clone(),
+        client_cert: tls
+            .client_cert
+            .as_ref()
+            .map(|client| mbv_snapcast::ClientCert {
+                cert_file: client.cert_file.clone(),
+                key_file: client.key_file.clone(),
+            }),
     }
 }
 
