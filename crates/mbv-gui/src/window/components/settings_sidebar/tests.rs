@@ -23,6 +23,7 @@ use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::state::{SettingsPane, SettingsState};
+use crate::window::test_fixture::attribute_values;
 
 /// What the root hands the test: the section stores and the Settings store.
 type FixtureHandles = (Sections, SettingsState);
@@ -108,13 +109,18 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .collect()
 }
 
-/// A settings frame over the Services section, with three sections listed.
+/// A settings frame over the Sources group: the overview, its four Service
+/// pages, and one top-level row after them (change `per-source-settings-pages`,
+/// design D3).
 fn frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
         section: GuiSettingsSection::Services,
         sections: slots(&[
             GuiSettingsSection::Services,
+            GuiSettingsSection::ServiceEmby,
+            GuiSettingsSection::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceFeeds,
+            GuiSettingsSection::ServiceSnapcast,
             GuiSettingsSection::Keys,
         ]),
         content: GuiSettingsContent::Rows { rows: Vec::new() },
@@ -156,8 +162,8 @@ fn built() -> Fixture {
 /// rides the handler the entry's `onclick` calls.
 #[rstest]
 #[case(GuiSettingsSection::Services, 0)]
-#[case(GuiSettingsSection::ServiceFeeds, 1)]
-#[case(GuiSettingsSection::Keys, 2)]
+#[case(GuiSettingsSection::ServiceFeeds, 3)]
+#[case(GuiSettingsSection::Keys, 5)]
 fn a_press_on_a_section_entry_selects_it(
     #[case] section: GuiSettingsSection,
     #[case] index: usize,
@@ -201,5 +207,40 @@ fn a_press_on_back_closes_the_screen() {
         fixture.settings_commands(),
         vec![crate::gui_core::GuiSettingsCommand::Close],
         "the back press closed the screen"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *The sidebar groups the Service pages
+/// under Sources*): the cursor rests on a Service page's child row and leaves the
+/// group's own row unmarked, so selection and the cursor walk one list whose two
+/// levels paint apart.
+#[test]
+fn the_sidebar_paints_the_cursor_on_a_service_page_child() {
+    let mut fixture = built();
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        press_section(&state, 3, GuiSettingsSection::ServiceFeeds, true);
+        state.switch_settings_pane();
+        state.show_settings_cursor();
+    });
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        attribute_values(&fixture.doc, "data-settings-cursor").len(),
+        1,
+        "one row paints the cursor"
+    );
+    let dom = fixture.doc.inner();
+    assert!(
+        dom.query_selector("[data-settings-section=\"service-feeds\"][data-settings-cursor]")
+            .expect("the selector is valid")
+            .is_some(),
+        "the cursor rests on the child row the press moved it to"
+    );
+    assert!(
+        dom.query_selector("[data-settings-section=\"services\"][data-settings-cursor]")
+            .expect("the selector is valid")
+            .is_none(),
+        "the group's own row paints no cursor"
     );
 }

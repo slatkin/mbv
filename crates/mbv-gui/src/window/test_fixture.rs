@@ -1,7 +1,8 @@
 //! The window's shared headless fixture: the Blitz pointer event the shell
-//! builds, and the poll loop that lets a mounted document's pending renders and
-//! effects land. The tests that drive a mounted tree through pointer events
-//! share one copy of each, so no copy drifts from the others.
+//! builds, the poll loop that lets a mounted document's pending renders and
+//! effects land, and the reader of a painted attribute's values. The tests that
+//! drive a mounted tree share one copy of each, so no copy drifts from the
+//! others.
 
 use std::sync::Arc;
 
@@ -59,6 +60,25 @@ pub(crate) fn pointer(kind: PointerKind, x: f32, y: f32, buttons: MouseEventButt
         PointerKind::Down => UiEvent::PointerDown(event),
         PointerKind::Up => UiEvent::PointerUp(event),
     }
+}
+
+/// The value of `attribute` on every painted node that carries it, in paint
+/// order: the painted-structure reader a test uses where the node's attribute
+/// value is the fact, not the node's presence.
+pub(crate) fn attribute_values(doc: &DioxusDocument, attribute: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let selector = format!("[{attribute}]");
+    let Ok(nodes) = dom.query_selector_all(&selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| {
+            dom.get_node(id)
+                .and_then(|node| node.attr(attribute.into()))
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 /// Poll the document until its pending renders and effects have landed (a
