@@ -446,7 +446,7 @@ impl SettingsState {
                 }
             }
             SettingsEntry::ServiceField { form, field, .. } => {
-                self.ask_settings_field(*form, field);
+                self.activate_service_field(*form, field, content);
             }
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
@@ -469,6 +469,26 @@ impl SettingsState {
             SettingsEntry::Target { target, .. } => self.select_settings_target(target),
             SettingsEntry::TargetsRefresh { .. } => self.refresh_settings_targets(),
         }
+    }
+
+    /// Activate one control of a setup card's well (`state.ts`'s field entry):
+    /// a text field takes the keyboard, while the Snapclient mixer pick — the
+    /// one control that is a choice, not a text field — opens its menu on the
+    /// saved mixer, as a press on the pick does (change
+    /// `snapclient-local-options`).
+    fn activate_service_field(
+        &self,
+        form: SettingsForm,
+        field: &str,
+        content: &GuiSettingsContent,
+    ) {
+        if form == SettingsForm::SnapcastPreferences
+            && field == service_setup::SNAPCLIENT_MIXER_FIELD
+        {
+            self.toggle_snapclient_mixer_menu(content.snapcast().snapclient_mixer);
+            return;
+        }
+        self.ask_settings_field(form, field);
     }
 
     /// Activate one F2 row (`state.ts`'s `activateSettingsEntry`'s `setting`

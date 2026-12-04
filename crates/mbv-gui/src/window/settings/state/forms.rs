@@ -210,11 +210,24 @@ impl SettingsState {
         });
     }
 
-    /// Close the Snapclient mixer menu with no change (a press outside it).
+    /// Close the Snapclient mixer menu with no change (Esc, a press outside
+    /// it).
     pub fn close_snapclient_mixer_menu(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.snapclient_mixer_menu = None;
+        });
+    }
+
+    /// Move the Snapclient mixer menu's cursor one mixer, inside the list's
+    /// ends (Up and Down while the menu holds the keyboard).
+    pub fn move_snapclient_mixer_menu_cursor(&self, step: isize) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            if let Some(cursor) = ui.snapclient_mixer_menu {
+                let last = super::SNAPCLIENT_MIXERS.len().saturating_sub(1);
+                ui.snapclient_mixer_menu = Some(cursor.saturating_add_signed(step).min(last));
+            }
         });
     }
 

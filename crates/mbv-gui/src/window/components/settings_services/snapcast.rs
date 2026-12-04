@@ -21,8 +21,10 @@ use crate::window::components::settings_row::{
 };
 use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
+use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCAST_PREFERENCE_FIELDS, SNAPCAST_SETUP_FIELDS, SetupCard, mark_fields,
+    SNAPCAST_PREFERENCE_FIELDS, SNAPCAST_SETUP_FIELDS, SNAPCLIENT_MIXER_FIELD, SetupCard,
+    mark_fields,
 };
 use crate::window::settings::state::{SNAPCLIENT_MIXERS, SettingsForm, SettingsState};
 
@@ -244,6 +246,9 @@ const SNAPCLIENT_MIXER_HELP: &str =
 /// values in its menu — the saved one marked as the choice, and the open menu's
 /// cursor marked as the cursor. A menu row's press runs
 /// [`SettingsState::choose_snapclient_mixer`], which sends the mixer command.
+/// A press on the pick and the content cursor's Enter on its entry open the
+/// same menu on the saved value, and the open menu's keys ride the screen
+/// router.
 fn snapclient_mixer_choice(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -266,7 +271,7 @@ fn snapclient_mixer_choice(
         caption: "Snapclient mixer".to_owned(),
         help: Some(SNAPCLIENT_MIXER_HELP.to_owned()),
         pick: SettingsRowPick {
-            setting: "snapclientMixer".to_owned(),
+            setting: SNAPCLIENT_MIXER_FIELD.to_owned(),
             label: "Snapclient mixer".to_owned(),
             value: mixer_label(current),
             menu_label: "Snapclient mixer".to_owned(),
@@ -275,12 +280,18 @@ fn snapclient_mixer_choice(
             onpress: Callback::new(move |()| toggle.toggle_snapclient_mixer_menu(current)),
             on_select: Callback::new(move |index: usize| choose.choose_snapclient_mixer(index)),
             on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
-            attrs: vec![Attribute::new(
-                "data-settings-field",
-                "snapclientMixer",
-                None,
-                false,
-            )],
+            attrs: vec![
+                Attribute::new("data-settings-field", SNAPCLIENT_MIXER_FIELD, None, false),
+                // The pick is the well's one control that is not a text field,
+                // so it marks its own content-cursor stop (change
+                // `snapclient-local-options`).
+                Attribute::new(
+                    "data-settings-entry",
+                    entry_id::service_field(SetupCard::Snapcast, SNAPCLIENT_MIXER_FIELD),
+                    None,
+                    false,
+                ),
+            ],
         },
     }
 }

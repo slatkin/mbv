@@ -7,6 +7,7 @@
 //! its Esc closes with no send.
 
 use dioxus_native::prelude::*;
+use mbv_config::Mixer;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
@@ -14,7 +15,10 @@ use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::window::settings::state::{SettingsPane, SettingsState};
+use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
+use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::service_setup::{SNAPCLIENT_MIXER_FIELD, SetupCard};
+use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
 
 use super::{Facts, frame, press, run, settings_commands, toggle_row};
 
@@ -180,6 +184,93 @@ fn enter_on_a_pick_row_opens_its_menu_and_sends_nothing() {
     assert_eq!(
         settings_commands(&rx),
         [] as [crate::gui_core::GuiSettingsCommand; 0]
+    );
+}
+
+/// A Services frame over a configured Snapcast card whose saved mixer is
+/// `mixer`.
+fn snapcast_mixer_settings(mixer: Mixer) -> GuiSettingsFrame {
+    let card = GuiSettingsSnapcast {
+        state: "Ready".to_owned(),
+        host: Some("music.local".to_owned()),
+        port: Some(1780),
+        snapclient_mixer: Some(mixer),
+        ..snapcast()
+    };
+    frame(
+        GuiSettingsSection::Services,
+        &[GuiSettingsSection::Services],
+        GuiSettingsContent::Services {
+            services: Vec::new(),
+            emby_setup: GuiSettingsSetup::default(),
+            audiobookshelf_setup: GuiSettingsSetup::default(),
+            snapcast: Box::new(card),
+        },
+    )
+}
+
+/// Contract (change `snapclient-local-options`, the mixer's keyboard path):
+/// Enter on the mixer entry opens its menu on the saved mixer, Up and Down walk
+/// the values, Enter chooses the cursor's value and sends the mixer command,
+/// and Esc closes the menu with no send.
+#[test]
+fn the_keyboard_opens_walks_and_chooses_the_snapclient_mixer() {
+    let carried = snapcast_mixer_settings(Mixer::Software);
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        let entries = settings_entries(&carried.content, &[]);
+        let id = entry_id::service_field(SetupCard::Snapcast, SNAPCLIENT_MIXER_FIELD);
+        let index = entries
+            .iter()
+            .position(|entry| entry_id_string(entry) == id)
+            .expect("the mixer is a content entry");
+        let mut ui = state.ui;
+        ui.with_mut(|ui| {
+            ui.pane = SettingsPane::Content;
+            ui.content_cursor = index;
+        });
+        press(state, facts, "open", "Enter", &carried);
+        let menu = state.ui.peek().snapclient_mixer_menu;
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("opened={menu:?}"));
+        press(state, facts, "down", "ArrowDown", &carried);
+        press(state, facts, "choose", "Enter", &carried);
+        let open = state.ui.peek().snapclient_mixer_menu;
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("chosen={open:?}"));
+        press(state, facts, "reopen", "Enter", &carried);
+        press(state, facts, "escape", "Escape", &carried);
+        let open = state.ui.peek().snapclient_mixer_menu;
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("closed={open:?}"));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "open=Handled".to_owned(),
+            "opened=Some(0)".to_owned(),
+            "down=Handled".to_owned(),
+            "choose=Handled".to_owned(),
+            "chosen=None".to_owned(),
+            "reopen=Handled".to_owned(),
+            "escape=Handled".to_owned(),
+            "closed=None".to_owned(),
+        ]
+    );
+    assert_eq!(
+        settings_commands(&rx),
+        vec![GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::SnapclientMixer {
+                mixer: Some(Mixer::Hardware),
+            }
+        )],
+        "the chosen mixer is the cursor's, and Esc sends nothing"
     );
 }
 

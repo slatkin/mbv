@@ -32,15 +32,24 @@ pub const EMBY_SETUP_FIELDS: [&str; 3] = ["serverUrl", "username", "password"];
 /// The Audiobookshelf setup well's fields, in paint order.
 pub const AUDIOBOOKSHELF_SETUP_FIELDS: [&str; 2] = ["serverUrl", "apiKey"];
 
-/// The Snapcast card's Snapclient preference well's fields, in paint order:
+/// The Snapclient mixer control's name, as the well's pick and the content
+/// cursor's fifth stop name it (change `snapclient-local-options`): the
+/// preference well's one choice control, which Enter opens instead of typing
+/// into.
+pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";
+
+/// The Snapcast card's Snapclient preference well's controls, in paint order:
 /// the host and port overrides, then the soundcard and the local latency (the
-/// per-machine options, `snapclient-local-options`). The well paints only while
-/// Snapcast has a saved setup.
-pub const SNAPCAST_PREFERENCE_FIELDS: [&str; 4] = [
+/// per-machine options, `snapclient-local-options`), then the mixer pick. The
+/// well paints only while Snapcast has a saved setup. Every control here is a
+/// content entry, so the cursor visits exactly the controls the well paints;
+/// the four before the mixer are text fields, which [`mark_fields`] marks.
+pub const SNAPCAST_PREFERENCE_FIELDS: [&str; 5] = [
     "snapclientHost",
     "snapclientPort",
     "snapclientSoundcard",
     "snapclientLatency",
+    SNAPCLIENT_MIXER_FIELD,
 ];
 
 /// The Snapcast setup well's fields, in paint order.
@@ -222,8 +231,11 @@ pub fn footer_acts(
 /// Mark each of a well's fields with the facts both sides read: the entry id
 /// the content cursor names it by, whether the cursor rests on it, and whether
 /// it is the field the keyboard was asked for. `fields` and `names` are one
-/// well's fields in paint order, and the well builds its fields from exactly
-/// the names it passes here, so a painted field cannot miss its cursor stop.
+/// well's controls in paint order, and the well builds its fields from the
+/// names it passes here, so a painted field cannot miss its cursor stop. A
+/// control that is not a text field — the Snapclient mixer pick, which closes
+/// [`SNAPCAST_PREFERENCE_FIELDS`] — marks itself, and the pair walk stops at
+/// the well's last field.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
 /// passes its own form and the ask never derives it from the card (the

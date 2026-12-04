@@ -659,8 +659,8 @@ fn the_services_cursor_visits_exactly_the_painted_controls_in_paint_order() {
     );
     assert_eq!(
         painted.len(),
-        18,
+        19,
         "Emby's three fields and four buttons, Feeds' one action, and Snapcast's \
-         four Snapclient fields, two setup fields, and four buttons"
+         four Snapclient fields, its mixer pick, two setup fields, and four buttons"
     );
 }

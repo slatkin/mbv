@@ -4,9 +4,10 @@
 //! this module is the screen's one routing site — the components press
 //! through the store's functions, never a second router. The order is the
 //! design's: an active capture takes every key (Esc cancels, any other key
-//! is the candidate), the feed form's open kind menu takes its own keys (Up
-//! and Down walk the two kinds, Enter sets the draft's, Esc closes it), a
-//! text field that holds the keyboard takes the key (Esc cancels and gives
+//! is the candidate), an open form menu takes its own keys (Up and Down walk
+//! its values, Enter sets the value, Esc closes it — the feed form's kind menu
+//! and the Snapclient mixer field's menu), a text field that holds the
+//! keyboard takes the key (Esc cancels and gives
 //! the keyboard back, Enter submits, the rest types), an open pick menu takes
 //! its own keys (Up and Down walk it, Enter sets the value, Esc closes it),
 //! then the screen keys run — the movements in the focused pane, Tab and
@@ -48,8 +49,11 @@ pub fn route_settings_key(
     if capture_key(key, &ui, state) {
         return KeyOutcome::Handled;
     }
-    // (3) The feed form's open kind menu takes its own keys.
+    // (3) An open form menu takes its own keys.
     if let Some(outcome) = kind_menu_key(key, &ui, state) {
+        return outcome;
+    }
+    if let Some(outcome) = mixer_menu_key(key, &ui, state) {
         return outcome;
     }
     // (4) A focused text field takes the key.
@@ -293,6 +297,26 @@ fn kind_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> O
         MenuKey::Move(step) => state.move_feed_kind_menu_cursor(step),
         MenuKey::Other => {
             state.close_feed_kind_menu();
+            return None;
+        }
+    }
+    Some(KeyOutcome::Handled)
+}
+
+/// The Snapclient mixer field's open menu's step (change
+/// `snapclient-local-options`, spec `snapcast-snapclient`): Esc closes the menu
+/// with no change, Enter chooses the mixer at the menu's cursor and sends the
+/// mixer command, Up and Down walk the four mixers, and any other key closes
+/// the menu and hands the key back to the rest of the router. `None` while the
+/// menu is closed.
+fn mixer_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> Option<KeyOutcome> {
+    let cursor = ui.snapclient_mixer_menu?;
+    match menu_key(key) {
+        MenuKey::Close => state.close_snapclient_mixer_menu(),
+        MenuKey::Choose => state.choose_snapclient_mixer(cursor),
+        MenuKey::Move(step) => state.move_snapclient_mixer_menu_cursor(step),
+        MenuKey::Other => {
+            state.close_snapclient_mixer_menu();
             return None;
         }
     }
