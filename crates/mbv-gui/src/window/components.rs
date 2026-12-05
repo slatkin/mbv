@@ -39,7 +39,6 @@ pub mod settings_row;
 pub mod settings_rows;
 pub mod settings_screen;
 pub mod settings_service_pages;
-pub mod settings_services;
 pub mod settings_sessions;
 pub mod settings_sidebar;
 pub mod settings_snapcast;

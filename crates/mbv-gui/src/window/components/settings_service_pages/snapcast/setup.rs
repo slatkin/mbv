@@ -1,4 +1,4 @@
-//! The Snapcast setup form's well (the Sources pane's visible fields, change
+//! The Snapcast setup form's well (the Snapcast page's visible fields, change
 //! `add-snapcast-wss`): the host, whose `wss://` prefix selects TLS, the
 //! port, and the TLS certificate paths, over the core's draft, with the
 //! attempt's error and success. The well mounts with the section, so it takes

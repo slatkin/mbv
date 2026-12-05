@@ -89,7 +89,7 @@ pub struct SnapcastSetupDraft {
 }
 
 /// The committed facts a Service's always-visible setup form reads (the
-/// Sources pane's visible fields, add-snapcast-service): the server URL its
+/// Service page's visible fields, add-snapcast-service): the server URL its
 /// fields revert to and whether a saved setup exists, which gates the Test
 /// and Clear buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]

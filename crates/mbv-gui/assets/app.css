@@ -1077,10 +1077,10 @@ button[data-control] {
 	--control-glyph-ink: var(--canvas-muted);
 }
 
-/* A Service page's row indents under the Sources group's row (change
+/* A Service page's row indents under the Services group's header (change
    `per-source-settings-pages`, design D3, D6): the row's indent token moves its
    label past the group row's own inset, so the four Service pages read as the
-   Sources row's children. */
+   header's children. */
 [data-control="row"][data-control-kind="nav"][data-settings-section-parent] {
 	--control-indent: 26px;
 }

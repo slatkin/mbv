@@ -78,7 +78,7 @@ impl App {
         )
     }
 
-    /// Mount the three setup forms the Sources pane's always-visible fields
+    /// Mount the three setup forms the Service pages' always-visible fields
     /// read (`add-snapcast-service`, the visible-fields requirement):
     /// a missing form mounts seeded from the committed setup, and an idle
     /// mounted form re-seeds the same way, so arriving at the pane shows the
@@ -343,7 +343,7 @@ impl App {
         );
     }
 
-    /// Test the typed Emby setup against its Service (the Sources pane's
+    /// Test the typed Emby setup against its Service (the Service pages'
     /// always-visible forms, add-snapcast-service): the typed values are
     /// validated without saving them, without changing the committed record,
     /// the worker, or the Owner signal. The result lands in the form's
@@ -483,31 +483,6 @@ impl App {
             ));
     }
 
-    pub fn activate_service_entry(&mut self, entry: ServiceEntry) {
-        let intent = match entry {
-            ServiceEntry::Emby => match self.emby_runtime.state {
-                ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
-                    ServiceActionIntent::SetupEmby
-                }
-                // A disabled Service offers no setup action: turning it on
-                // is its own command (change `per-source-settings-pages`).
-                ServiceState::Connecting | ServiceState::Disabled => return,
-                ServiceState::Ready => ServiceActionIntent::RepairEmby,
-                ServiceState::Unavailable => ServiceActionIntent::RetryEmby,
-            },
-            ServiceEntry::Audiobookshelf => match self.audiobookshelf_runtime.state {
-                ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
-                    ServiceActionIntent::SetupAudiobookshelf
-                }
-                ServiceState::Connecting | ServiceState::Disabled => return,
-                ServiceState::Ready => ServiceActionIntent::SetupAudiobookshelf,
-                ServiceState::Unavailable => ServiceActionIntent::TestAudiobookshelf,
-            },
-            ServiceEntry::Feeds => ServiceActionIntent::ManageFeeds,
-        };
-        self.route_service_action(intent);
-    }
-
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {
         match intent {
             ServiceActionIntent::ManageFeeds => {
@@ -591,66 +566,6 @@ impl App {
         }
     }
 
-    /// The Service actions the GUI's Services section offers for `entry`
-    /// (`add-gui-settings-screen` design D9): the intents
-    /// [`Self::activate_service_entry`] resolves and the TUI's action hints
-    /// name for the Service's current state. Each intent paints its own label
-    /// ([`ServiceActionIntent::label`]), so the GUI offers one button per
-    /// action where the TUI paints one key-hint sentence.
-    pub fn service_action_intents(&self, entry: ServiceEntry) -> Vec<ServiceActionIntent> {
-        use ServiceActionIntent as Intent;
-        match entry {
-            ServiceEntry::Emby => match self.emby_runtime.state {
-                // A disabled Service offers only its Enable toggle, never a
-                // setup action (design D4).
-                ServiceState::Connecting | ServiceState::Disabled => Vec::new(),
-                ServiceState::NotConfigured | ServiceState::NeedsAuthentication => {
-                    vec![Intent::SetupEmby]
-                }
-                ServiceState::Ready => vec![Intent::RepairEmby, Intent::RemoveEmby],
-                ServiceState::Unavailable => vec![Intent::RetryEmby],
-            },
-            ServiceEntry::Audiobookshelf => match self.audiobookshelf_runtime.state {
-                ServiceState::Connecting | ServiceState::Disabled => Vec::new(),
-                ServiceState::NotConfigured => vec![Intent::SetupAudiobookshelf],
-                ServiceState::NeedsAuthentication => vec![
-                    Intent::SetupAudiobookshelf,
-                    Intent::ReplaceAudiobookshelf,
-                    Intent::RemoveAudiobookshelf,
-                ],
-                ServiceState::Ready | ServiceState::Unavailable => vec![
-                    Intent::TestAudiobookshelf,
-                    Intent::SetupAudiobookshelf,
-                    Intent::ReplaceAudiobookshelf,
-                    Intent::RemoveAudiobookshelf,
-                ],
-            },
-            ServiceEntry::Feeds => vec![Intent::ManageFeeds],
-        }
-    }
-
-    pub fn service_action_label(&self, entry: ServiceEntry) -> &'static str {
-        match entry {
-            ServiceEntry::Emby => match self.emby_runtime.state {
-                ServiceState::NotConfigured | ServiceState::NeedsAuthentication => "Set up Emby",
-                // Disabled paints its own state label and offers the toggle,
-                // so it carries no action sentence (design D4).
-                ServiceState::Connecting | ServiceState::Disabled => "",
-                ServiceState::Ready => "Repair / replace (d removes)",
-                ServiceState::Unavailable => "Retry connection",
-            },
-            ServiceEntry::Audiobookshelf => match self.audiobookshelf_runtime.state {
-                ServiceState::NotConfigured => "Set up Audiobookshelf",
-                ServiceState::Connecting | ServiceState::Disabled => "",
-                ServiceState::Ready | ServiceState::Unavailable => {
-                    "Test (t) · Repair · Replace (r) · Remove (d)"
-                }
-                ServiceState::NeedsAuthentication => "Repair · Replace (r) · Remove (d)",
-            },
-            ServiceEntry::Feeds => "Manage feeds",
-        }
-    }
-
     fn retry_emby(&mut self) {
         if self.emby_runtime.state != ServiceState::Unavailable {
             return;
@@ -670,21 +585,6 @@ impl App {
         self.setup.emby_startup_rx = Some(crate::app::dispatch::session::service_startup::start(
             config, generation,
         ));
-    }
-
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn service_context(&self, entry: ServiceEntry) -> String {
-        match entry {
-            ServiceEntry::Feeds => match self.config.lock().unwrap().feeds.len() {
-                0 => "No subscriptions".into(),
-                n => format!("{n} subscription{}", if n == 1 { "" } else { "s" }),
-            },
-            // Emby and Audiobookshelf carry no subscription count of their own.
-            ServiceEntry::Emby | ServiceEntry::Audiobookshelf => String::new(),
-        }
     }
 }
 

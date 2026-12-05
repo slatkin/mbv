@@ -35,7 +35,6 @@ use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_rows::SettingsRows;
 use crate::window::components::settings_service_pages::SettingsServicePage;
-use crate::window::components::settings_services::SettingsServices;
 use crate::window::components::settings_sessions::SettingsSessions;
 use crate::window::components::settings_sidebar::SettingsSidebar;
 use crate::window::components::settings_snapcast::SettingsSnapcast;
@@ -46,13 +45,13 @@ use crate::window::settings::state::{
     SettingsPane, SettingsState, current_settings_entries, cursor_entry_id,
 };
 
-/// Each section's sidebar and title label. The
-/// Services section shows as Sources at the user's choice (design D13, the
-/// *Sources label* bullet): only the label changes.
+/// Each section's sidebar and title label. The Services header labels the
+/// sidebar group and no content title: the header is never the open section
+/// (design D13, the *Services label* bullet).
 #[must_use]
 pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
     match section {
-        GuiSettingsSection::Services => "Sources",
+        GuiSettingsSection::Services => "Services",
         GuiSettingsSection::ServiceEmby => "Emby",
         GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
         GuiSettingsSection::ServiceFeeds => "Feeds",
@@ -279,7 +278,6 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
-        GuiSettingsContent::Services { .. } => rsx! { SettingsServices {} },
         GuiSettingsContent::ServiceEmby { .. }
         | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },

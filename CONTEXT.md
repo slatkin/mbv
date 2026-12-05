@@ -5,8 +5,8 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 Service:
-One of the singleton media integrations in mbv. The four kinds are Emby, Audiobookshelf, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service. The GUI Client's *Settings screen* labels its Services section "Sources". That is a UI label only: when the user says Source or Sources, they mean Service, and the code and the specs keep the name Service.
-_Avoid_: account, provider, backend, Source (outside that one GUI label)
+One of the singleton media integrations in mbv. The four kinds are Emby, Audiobookshelf, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
+_Avoid_: account, provider, backend, source, Source
 
 Remote Service:
 An Emby or Audiobookshelf Service at a configured server. It uses its own Service credential for authorization.
@@ -21,8 +21,8 @@ The guarantee that mbv shows its GUI window before any Remote Service authentica
 _Avoid_: no-auth mode, offline mode, provider mode
 
 Services view:
-The Settings surface for Remote Service setup and feed subscriptions. mbv opens it at start when no Remote Service is configured and Feeds has no subscriptions.
-_Avoid_: login screen, setup wizard, authentication gate
+The *Settings screen*'s Services group: the non-selectable Services heading and the four Service pages beneath it (Emby, Audiobookshelf, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
+_Avoid_: login screen, setup wizard, authentication gate, Sources, Services section (for the heading alone)
 
 Service state:
 The current availability of a Remote Service. The five values are Not configured, Connecting, Ready, Needs authentication, and Unavailable. Unavailable keeps stored credentials. Needs authentication means the Remote Service rejected the credentials.
@@ -82,7 +82,7 @@ _Avoid_: Client — Client always means an mbv Client such as the GUI window
 
 Snapcast stream:
 A Snapserver audio source with a status, metadata, and optional art. mbv never adds or removes one.
-_Avoid_: input, source (the Settings label)
+_Avoid_: input, source
 
 Play here:
 The Snapcast setup preference that makes the per-user Owner process run a `snapclient` child so this machine plays.
@@ -520,8 +520,8 @@ The GUI Client's Library panel, beside its Queue panel. The design canvas specif
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 
 Settings screen:
-The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (Services, labelled Sources, Playback, Display, Session, Library, Queue, Mpv, Feeds, Actions, Keys, Sessions, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router. The *Services view* is the Services section it presents.
-_Avoid_: Settings sidebar (for the GUI's), settings overlay, F2 screen, settings page
+The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Sessions, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router.
+_Avoid_: Settings sidebar (for the GUI's), settings overlay, F2 screen, settings page, Sources
 
 Aggregate destination:
 A *GUI Library panel* destination that presents two or more visible libraries of one Emby collection type as one tab. It holds a lead member and the other *Member libraries*. Its label is the type's `aggregate_name`, and its tab takes the position of its first member. A type aggregates only when `aggregate_libraries` is on and two or more eligible libraries are visible: a library in `hidden_libraries` or `feed_view_libraries`, and a library with no collection type, never joins. The GUI computes it from the core's library catalog and changes no core tab count or position.

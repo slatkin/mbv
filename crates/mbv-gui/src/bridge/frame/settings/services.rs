@@ -1,97 +1,12 @@
-//! The Services section's content (`add-gui-settings-screen` design D9):
-//! each Service's state and the actions it offers, and the open setup form's
-//! progress and error. No field carries a password, an API key, or any other
-//! Service credential — the setup form carries the server URL only.
-//!
-//! One row per Service rides the Sources overview (change
-//! `per-source-settings-pages`, design D5): the three `SERVICE_ENTRIES` rows and
-//! the Snapcast row, each with its state and its `[services]` enabled flag, and
-//! none with a setup form. The setup forms belong to the Service pages.
+//! The Service pages' content (`add-gui-settings-screen` design D9): the
+//! setup form's facts each connection page paints, the Service action intents
+//! the Clear and Test buttons run, and the Snapcast page's card facts. No
+//! field carries a password, an API key, or any other Service credential —
+//! the setup form carries the server URL only.
 
-use crate::gui_core::{GuiSettingsServiceProjection, GuiSettingsSnapcastProjection};
-
-/// The Snapcast row's name, as the Sources overview lists it (change
-/// `per-source-settings-pages`, design D5). Snapcast is outside the closed
-/// `SERVICE_ENTRIES` row set, so no projection supplies the name.
-pub const SNAPCAST_NAME: &str = "Snapcast";
-
-/// One Service's row in the Sources overview (design D9).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GuiSettingsService {
-    pub entry: GuiServiceEntry,
-    pub name: String,
-    /// The Service's state label, as the TUI paints it.
-    pub state: String,
-    /// The Service's context line (the feed subscription count, or empty).
-    pub context: String,
-    /// Whether the Service is enabled in `[services]` (change
-    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
-    /// paints this flag.
-    pub enabled: bool,
-    /// The actions the TUI offers for the Service's current state, each with
-    /// the intent the `serviceAction` command sends.
-    pub actions: Vec<GuiServiceAction>,
-}
-
-impl GuiSettingsService {
-    /// The one action the Sources overview paints for this row, `None` where it
-    /// paints none (change `per-source-settings-pages`, design D6): the action
-    /// that leads to the Service's page — Feeds' Manage feeds. A disabled
-    /// Service paints its Enable toggle alone, as Emby and Audiobookshelf offer
-    /// no action while Disabled (design D8), so a disabled Feeds offers no
-    /// Manage feeds either. A Service's other state actions belong to its page,
-    /// never to the overview, which carries no form.
-    #[must_use]
-    pub fn overview_action(&self) -> Option<&GuiServiceAction> {
-        if !self.enabled {
-            return None;
-        }
-        self.actions
-            .iter()
-            .find(|action| action.intent == GuiServiceActionIntent::ManageFeeds)
-    }
-
-    /// The Snapcast row the Sources overview lists after the three
-    /// `SERVICE_ENTRIES` rows (change `per-source-settings-pages`, design D5,
-    /// D6): Snapcast's state and enabled flag come from its own projection, and
-    /// the row offers no action — its settings live on its page.
-    #[must_use]
-    pub fn snapcast(snapcast: &GuiSettingsSnapcastProjection) -> Self {
-        Self {
-            entry: GuiServiceEntry::Snapcast,
-            name: SNAPCAST_NAME.to_owned(),
-            state: snapcast.state.to_string(),
-            context: String::new(),
-            enabled: snapcast.enabled,
-            actions: Vec::new(),
-        }
-    }
-}
-
-impl From<&GuiSettingsServiceProjection> for GuiSettingsService {
-    fn from(service: &GuiSettingsServiceProjection) -> Self {
-        Self {
-            entry: GuiServiceEntry::from(service.entry),
-            name: service.name.to_string(),
-            state: service.state.to_string(),
-            context: service.context.clone(),
-            enabled: service.enabled,
-            actions: service
-                .actions
-                .iter()
-                .map(|(intent, label)| GuiServiceAction {
-                    intent: GuiServiceActionIntent::from(*intent),
-                    label: (*label).to_string(),
-                })
-                .collect(),
-        }
-    }
-}
-
-/// One Service entry a row names (design D9): the three `SERVICE_ENTRIES`
-/// rows and Snapcast, which has its own settings path but shares the overview
-/// and the enabled toggle's grammar (change `per-source-settings-pages`,
-/// design D6).
+/// One Service entry a page names (design D9): the three `SERVICE_ENTRIES`
+/// rows and Snapcast, which has its own settings path but shares the enabled
+/// toggle's grammar (change `per-source-settings-pages`, design D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceEntry {
     Emby,
@@ -123,14 +38,6 @@ impl From<mbv_ui_model::settings::ServiceEntry> for GuiServiceEntry {
             mbv_ui_model::settings::ServiceEntry::Feeds => Self::Feeds,
         }
     }
-}
-
-/// One action a Service row offers (design D9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiServiceAction {
-    /// The intent the `serviceAction` command carries.
-    pub intent: GuiServiceActionIntent,
-    pub label: String,
 }
 
 /// One Service action the window content can run (design D5): the wire names

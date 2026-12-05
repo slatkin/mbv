@@ -1,24 +1,28 @@
 //! The Emby and Audiobookshelf Service pages (change
-//! `per-source-settings-pages`, design D6): each Services page under Sources
-//! carries only that Service's connection settings. The page paints one card
-//! with the Service's setup well — the server URL and the credential fields it
-//! edits — and the form's four actions, Save, Cancel, Test, and Clear. The card
-//! heading is the page's own title, so the card paints no head band.
+//! `per-source-settings-pages`, design D6): each Services page under the
+//! sidebar's Services header carries that Service's Enable toggle and its
+//! connection settings. The page paints one card with the Service's state
+//! badge, its Enable row, its setup well — the server URL and the credential
+//! fields it edits — and the form's four actions, Save, Cancel, Test, and
+//! Clear.
 //!
 //! A disabled Service's page paints its settings inactive (design D8): the
-//! saved values read as read-only boxes over a line that names where the Service
-//! turns back on, and the four actions are painted unavailable and refuse their
-//! activation. A disabled Service accepts no edit and no submission, and its
-//! saved setup is untouched.
+//! saved values read as read-only boxes over a line that names the Enable row
+//! where the Service turns back on, and the four actions are painted
+//! unavailable and refuse their activation. A disabled Service accepts no edit
+//! and no submission, and its saved setup is untouched; its Enable row stays
+//! live, so the keyboard's cursor reaches it and Enter turns the Service back
+//! on.
 //!
 //! Every control the enabled page paints is a content entry, in paint order:
-//! each well field carries `entry_id::service_field` and each footer button
-//! `entry_id::service_footer`, and the content cursor walks exactly that list
-//! (`settings::entries`). Enter on a button sends the command its press sends —
-//! both run `SettingsState::run_service_footer`. The password and API-key fields
-//! are password inputs the draft clears on submit, so a secret the user typed
-//! leaves the window in the command and never in a frame or a draft (the spec's
-//! *Secrets never return*).
+//! the Enable row carries `entry_id::service_toggle`, each well field
+//! `entry_id::service_field`, and each footer button `entry_id::service_footer`,
+//! and the content cursor walks exactly that list (`settings::entries`). Enter
+//! on a button sends the command its press sends — both run
+//! `SettingsState::run_service_footer`. The password and API-key fields are
+//! password inputs the draft clears on submit, so a secret the user typed
+//! leaves the window in the command and never in a frame or a draft (the
+//! spec's *Secrets never return*).
 //!
 //! The form host owns the keyboard hold's focus facts: its `focusin` arms the
 //! hold (`focusSettingsField`) and its `focusout` drops it
@@ -30,13 +34,16 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
-use crate::bridge::frame::settings::services::GuiSettingsSetup;
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
+use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsInk,
-    SettingsNotice, SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsCardState,
+    SettingsCardTrail, SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot,
+    SettingsRowSwitch, SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
 use crate::window::sections::SectionRef;
+use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, SetupCard, footer_acts,
@@ -44,12 +51,14 @@ use crate::window::settings::service_setup::{
 };
 use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
 
+pub(crate) mod snapcast;
+
 /// The one column a connection page stacks its card in (the Sources mockup).
 const CONNECTION_STACK_STYLE: &str = "display: flex; flex-direction: column; gap: 18px;";
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
-    "This Service is disabled. Turn it on from the Sources overview to change its settings.";
+    "This Service is disabled. Turn it on with its Enable control above to change its settings.";
 
 /// The notice block a disabled Service's page paints over its read-only values
 /// (design D8): the line that names where the Service turns back on, marked so a
@@ -91,16 +100,26 @@ pub fn SettingsServicePage() -> Element {
     let Some(SettingsPaneScaffold {
         settings,
         frame,
+        onpress,
         cursor_id,
         ..
     }) = settings_pane()
     else {
         return rsx! {};
     };
-    let Some((card, setup)) = connection_form(&frame.content) else {
+    let Some((card, entry, state, setup)) = connection_form(&frame.content) else {
         return rsx! {};
     };
-    let data = connection_card(&settings, &frame, card, setup, cursor_id.as_deref());
+    let data = connection_card(
+        &settings,
+        &frame,
+        card,
+        entry,
+        state,
+        setup,
+        &onpress,
+        cursor_id.as_deref(),
+    );
 
     rsx! {
         div {
@@ -112,25 +131,36 @@ pub fn SettingsServicePage() -> Element {
     }
 }
 
-/// The setup card and the form's facts one connection page shows, `None` for a
-/// section that carries no connection form.
-fn connection_form(content: &GuiSettingsContent) -> Option<(SetupCard, &GuiSettingsSetup)> {
+/// The setup card, the Service entry, and the form's facts one connection page
+/// shows, `None` for a section that carries no connection form.
+fn connection_form(
+    content: &GuiSettingsContent,
+) -> Option<(SetupCard, GuiServiceEntry, &str, &GuiSettingsSetup)> {
     match content {
-        GuiSettingsContent::ServiceEmby { setup } => Some((SetupCard::Emby, setup)),
-        GuiSettingsContent::ServiceAudiobookshelf { setup } => {
-            Some((SetupCard::Audiobookshelf, setup))
+        GuiSettingsContent::ServiceEmby { state, setup } => {
+            Some((SetupCard::Emby, GuiServiceEntry::Emby, state, setup))
         }
+        GuiSettingsContent::ServiceAudiobookshelf { state, setup } => Some((
+            SetupCard::Audiobookshelf,
+            GuiServiceEntry::Audiobookshelf,
+            state,
+            setup,
+        )),
         _ => None,
     }
 }
 
-/// One connection page's card: its well — the form's fields, or the read-only
-/// values a disabled Service paints — and the form's four actions.
+/// One connection page's card: its head — the Service's name and state badge —
+/// its Enable row, its well — the form's fields, or the read-only values a
+/// disabled Service paints — and the form's four actions.
 fn connection_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     card: SetupCard,
+    entry: GuiServiceEntry,
+    state: &str,
     setup: &GuiSettingsSetup,
+    onpress: &Callback<String>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let well = if setup.enabled {
@@ -140,11 +170,80 @@ fn connection_card(
     };
     SettingsCardData {
         label: Some(card.service_name().to_owned()),
+        mark: Some(service_mark(entry)),
+        trail: Some(SettingsCardTrail::State(service_state(state))),
         body: vec![
+            SettingsCardBlock::Row(enable_row(
+                entry,
+                card.service_name(),
+                setup.enabled,
+                onpress,
+                cursor_id,
+            )),
             SettingsCardBlock::Well(well),
             SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
         ],
         ..SettingsCardData::default()
+    }
+}
+
+/// One Service page's Enable row (change `per-source-settings-pages`, design
+/// D6): the row's label, the switch that shows the Service's `[services]`
+/// flag, and the row's cursor fact. The switch's press runs the row's entry
+/// activation, so a press and Enter send the same command. Every Service page
+/// paints it first, and a disabled Service's page keeps it live — the way the
+/// keyboard turns the Service back on.
+pub(crate) fn enable_row(
+    entry: GuiServiceEntry,
+    name: &str,
+    enabled: bool,
+    onpress: &Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsRowData {
+    let id = entry_id::service_toggle(entry);
+    let press_id = id.clone();
+    let press = *onpress;
+    SettingsRowData::new("Enable")
+        .cursor(cursor_id == Some(id.as_str()))
+        .divider(false)
+        .slot(SettingsRowSlot::Switch(SettingsRowSwitch {
+            label: format!("Enable {name}"),
+            checked: enabled,
+            onpress: Callback::new(move |()| press.call(press_id.clone())),
+            attrs: vec![
+                Attribute::new("data-settings-switch", "", None, false),
+                Attribute::new("data-settings-entry", id, None, false),
+            ],
+        }))
+}
+
+/// A Service's state badge (the canvas state pill): the state's label in a 24 px
+/// badge, with its tone as text, so one label grammar serves every state.
+pub(crate) fn service_state(state: &str) -> SettingsCardState {
+    let tone = match state.to_lowercase().as_str() {
+        "ready" => PillTone::Success,
+        "connecting" => PillTone::Source,
+        "needs authentication" => PillTone::Partial,
+        "unavailable" => PillTone::Destructive,
+        _ => PillTone::Neutral,
+    };
+    SettingsCardState::new(state, tone)
+        .dot(false)
+        .attrs(vec![Attribute::new(
+            "data-settings-state-pill",
+            state,
+            None,
+            false,
+        )])
+}
+
+/// A Service's mark in its card head: the closing brace's real Service marks.
+pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
+    match entry {
+        GuiServiceEntry::Emby => ServiceMark::Emby,
+        GuiServiceEntry::Audiobookshelf => ServiceMark::Audiobookshelf,
+        GuiServiceEntry::Feeds => ServiceMark::Rss,
+        GuiServiceEntry::Snapcast => ServiceMark::Snapcast,
     }
 }
 

@@ -138,7 +138,7 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
     assert!(!app.snapcast_setup_form_present());
 }
 
-/// Owns the cancel contract of a saved setup's form (the Sources pane's
+/// Owns the cancel contract of a saved setup's form (the Snapcast page's
 /// always-visible forms, PR 1091 review 2026-12-03): cancel reverts the typed
 /// fields to the committed values, keeps the form mounted, and does not roll
 /// the Service back — the saved setup owns the connection by then.
@@ -381,7 +381,7 @@ fn a_zero_port_is_rejected() {
     assert!(app.setup.snapcast_setup_rx.is_none(), "no attempt armed");
 }
 
-/// Owns the Test contract (the Sources pane's Test button): a Test checks the
+/// Owns the Test contract (the Service page's Test button): a Test checks the
 /// typed host and port against the Snapserver without writing the committed
 /// record in memory or on disk, without moving the runtime, and without
 /// signalling the local Owner; its answer lands in the form's success line.

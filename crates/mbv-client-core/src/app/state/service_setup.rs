@@ -31,7 +31,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_mark_rx: Option<AudiobookshelfMarkReceiver>,
     /// Result channel for testing Audiobookshelf credentials.
     pub(in crate::app) audiobookshelf_test_rx: Option<AudiobookshelfStartupReceiver>,
-    /// Result channel for an Audiobookshelf setup Test (the Sources pane's
+    /// Result channel for an Audiobookshelf setup Test (the Service page's
     /// Test button), whose typed values are checked without a save.
     pub(in crate::app) audiobookshelf_test_setup_rx:
         Option<mpsc::Receiver<AudiobookshelfSetupTestCompletion>>,
@@ -44,7 +44,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_setup_form: Option<AudiobookshelfSetupForm>,
     /// Result channel for completing Emby setup.
     pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<SetupCompletion>>,
-    /// Result channel for an Emby setup Test (the Sources pane's Test
+    /// Result channel for an Emby setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
     /// Validated Emby setup awaiting replacement confirmation.
@@ -55,7 +55,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
     /// Result channel for validating Snapcast setup.
     pub(in crate::app) snapcast_setup_rx: Option<mpsc::Receiver<SnapcastSetupCompletion>>,
-    /// Result channel for a Snapcast setup Test (the Sources pane's Test
+    /// Result channel for a Snapcast setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
 }

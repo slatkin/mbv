@@ -13,10 +13,10 @@ use rstest::rstest;
 /// (the section shown before, the toggled group, the section after — `None`
 /// closed).
 #[rstest]
-#[case::open_from_closed(None, GuiSettingsGroup::F2, Some(GuiSettingsSection::Services))]
+#[case::open_from_closed(None, GuiSettingsGroup::F2, Some(GuiSettingsSection::ServiceEmby))]
 #[case::the_same_group_closes(Some(GuiSettingsSection::Keys), GuiSettingsGroup::F2, None)]
 #[case::another_group_switches(
-    Some(GuiSettingsSection::Services),
+    Some(GuiSettingsSection::ServiceEmby),
     GuiSettingsGroup::Sessions,
     Some(GuiSettingsSection::Sessions)
 )]
@@ -41,7 +41,7 @@ fn the_open_actions_follow_the_toggle_rule(
 #[test]
 fn opening_a_destination_leaves_the_settings_screen() {
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
-    core.open_gui_settings_at(GuiSettingsSection::Services);
+    core.open_gui_settings_at(GuiSettingsSection::ServiceEmby);
 
     core.apply_gui_library_command(GuiLibraryCommand::OpenDestination { position: 0 });
 
@@ -144,18 +144,18 @@ fn the_sidebar_lists_panel_immediately_after_display() {
     );
 }
 
-/// The sidebar groups the four Service pages under the Sources overview (the
-/// spec's *The sidebar groups the Service pages under Sources*): Sources comes
-/// first, its four pages follow it in order, and no Service page is listed
-/// apart from that group.
+/// The sidebar groups the four Service pages under the Services header (the
+/// spec's *The sidebar groups the Service pages under Services*): the four
+/// pages come first, in order, each names Services as its parent, and no
+/// Service page is listed apart from that group. The header itself is not a
+/// slot; the sidebar paints it over the pages.
 #[test]
-fn the_sidebar_lists_the_four_service_pages_under_sources() {
+fn the_sidebar_lists_the_four_service_pages_under_services() {
     let sections = GuiSettingsSection::shown_sections();
 
     assert_eq!(
-        &sections[..5],
+        &sections[..4],
         &[
-            GuiSettingsSection::Services,
             GuiSettingsSection::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceFeeds,
@@ -163,10 +163,14 @@ fn the_sidebar_lists_the_four_service_pages_under_sources() {
         ]
     );
     assert!(
-        sections[1..5]
+        sections[..4]
             .iter()
             .all(|page| page.parent_section() == Some(GuiSettingsSection::Services)),
-        "each Service page nests under Sources"
+        "each Service page nests under Services"
+    );
+    assert!(
+        !sections.contains(&GuiSettingsSection::Services),
+        "the Services header is not a slot"
     );
     assert_eq!(
         sections
@@ -174,24 +178,30 @@ fn the_sidebar_lists_the_four_service_pages_under_sources() {
             .filter(|section| section.parent_section().is_some())
             .count(),
         4,
-        "the four Service pages are listed once, under Sources"
+        "the four Service pages are listed once, under Services"
     );
 }
 
 /// Contract (change `per-source-settings-pages`, design D4; spec
-/// `service-enablement` *A flag is written*): the Sources overview's toggle
-/// command reaches `App::set_service_enabled`, which saves the flag before the
-/// runtime follows, so the `[services]` table on disk holds it. One `#[case]`
-/// per Service.
+/// `service-enablement` *A flag is written*): the Service page's toggle command
+/// reaches `App::set_service_enabled`, which saves the flag before the runtime
+/// follows, so the `[services]` table on disk holds it. One `#[case]` per
+/// Service.
 #[rstest]
-#[case::emby(mbv_config::Service::Emby)]
-#[case::audiobookshelf(mbv_config::Service::Audiobookshelf)]
-#[case::feeds(mbv_config::Service::Feeds)]
-#[case::snapcast(mbv_config::Service::Snapcast)]
-fn a_set_enabled_request_reaches_the_app_and_the_disk(#[case] service: mbv_config::Service) {
+#[case::emby(mbv_config::Service::Emby, GuiSettingsSection::ServiceEmby)]
+#[case::audiobookshelf(
+    mbv_config::Service::Audiobookshelf,
+    GuiSettingsSection::ServiceAudiobookshelf
+)]
+#[case::feeds(mbv_config::Service::Feeds, GuiSettingsSection::ServiceFeeds)]
+#[case::snapcast(mbv_config::Service::Snapcast, GuiSettingsSection::ServiceSnapcast)]
+fn a_set_enabled_request_reaches_the_app_and_the_disk(
+    #[case] service: mbv_config::Service,
+    #[case] page: GuiSettingsSection,
+) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
-    core.open_gui_settings_at(GuiSettingsSection::Services);
+    core.open_gui_settings_at(page);
 
     core.apply_gui_settings_command(GuiSettingsCommand::SetServiceEnabled {
         service,

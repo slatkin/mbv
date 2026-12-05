@@ -1,71 +1,36 @@
-//! The Settings screen's Service panes (change `per-source-settings-pages`,
-//! design D6): the Sources overview's cards and Enable toggles, the Emby and
-//! Audiobookshelf connection pages, and the Snapcast page's card. Each test
-//! builds the screen over a carried frame and asserts the painted structure, as
-//! `SettingsScreen`'s own tests do; the fixtures are the parent module's.
+//! The Settings screen's Service pages (change `per-source-settings-pages`,
+//! design D6): the Emby and Audiobookshelf connection pages, the Feeds page,
+//! and the Snapcast page's card. Each test builds the screen over a carried
+//! frame and asserts the painted structure, as `SettingsScreen`'s own tests
+//! do; the fixtures are the parent module's.
 
 use blitz_dom::Document as _;
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::{
-    GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
-    GuiSettingsSetup, GuiSettingsSnapcast,
+    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{FooterAction, SetupCard};
+use crate::window::settings::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard};
 use crate::window::settings::state::entry_id_string;
 
-use super::{
-    Fixture, built, emby_frame, emby_not_configured, page_frame, snapcast, snapcast_frame,
-};
-
-/// A frame over the Sources overview listing `services` (change
-/// `per-source-settings-pages`, design D5): no setup form rides it.
-fn overview_frame(services: Vec<GuiSettingsService>) -> GuiSettingsFrame {
-    page_frame(
-        GuiSettingsSection::Services,
-        GuiSettingsContent::Services { services },
-    )
-}
-
-/// A Feeds card: the Manage feeds action at its head's end and no well.
-fn feeds_card() -> GuiSettingsService {
-    GuiSettingsService {
-        entry: GuiServiceEntry::Feeds,
-        name: "Feeds".to_owned(),
-        state: "Ready".to_owned(),
-        context: "3 subscriptions".to_owned(),
-        enabled: true,
-        actions: vec![GuiServiceAction {
-            intent: GuiServiceActionIntent::ManageFeeds,
-            label: "Manage feeds".to_owned(),
-        }],
-    }
-}
-
-/// A disabled Audiobookshelf row: a Service the user turned off.
-fn audiobookshelf_disabled() -> GuiSettingsService {
-    GuiSettingsService {
-        entry: GuiServiceEntry::Audiobookshelf,
-        name: "Audiobookshelf".to_owned(),
-        state: "Disabled".to_owned(),
-        context: String::new(),
-        enabled: false,
-        actions: Vec::new(),
-    }
-}
+use super::{Fixture, built, emby_frame, page_frame, snapcast, snapcast_frame};
 
 /// A frame over one connection page, carrying that page's form's facts.
 fn connection_frame(section: GuiSettingsSection) -> GuiSettingsFrame {
     let setup = GuiSettingsSetup::default();
     let content = match section {
-        GuiSettingsSection::ServiceAudiobookshelf => {
-            GuiSettingsContent::ServiceAudiobookshelf { setup }
-        }
-        _ => GuiSettingsContent::ServiceEmby { setup },
+        GuiSettingsSection::ServiceAudiobookshelf => GuiSettingsContent::ServiceAudiobookshelf {
+            state: "Not configured".to_owned(),
+            setup,
+        },
+        _ => GuiSettingsContent::ServiceEmby {
+            state: "Not configured".to_owned(),
+            setup,
+        },
     };
     page_frame(section, content)
 }
@@ -99,14 +64,26 @@ fn painted_and_walked(
     (painted, walked)
 }
 
-/// Contract (PR 1091 review, the Sources overview's keyboard path; change
+/// Contract (PR 1091 review, the page's keyboard path; change
 /// `per-source-settings-pages` design D6): the content cursor visits exactly
-/// the controls the page paints, in paint order — each Service's Enable toggle,
-/// and Feeds' head action before the row under it.
-#[test]
-fn the_overview_cursor_visits_exactly_the_painted_controls_in_paint_order() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = overview_frame(vec![emby_not_configured(), feeds_card()]);
+/// the controls the page paints, in paint order — the Enable row first, then
+/// the form's fields and its footer buttons.
+#[rstest]
+#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..])]
+#[case::audiobookshelf(
+    GuiSettingsSection::ServiceAudiobookshelf,
+    GuiServiceEntry::Audiobookshelf,
+    SetupCard::Audiobookshelf,
+    &["serverUrl", "apiKey"][..]
+)]
+fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order(
+    #[case] section: GuiSettingsSection,
+    #[case] entry: GuiServiceEntry,
+    #[case] card: SetupCard,
+    #[case] fields: &[&str],
+) {
+    let mut fixture = built(section, GuiArrangement::Wide);
+    let carried = connection_frame(section);
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
 
@@ -116,103 +93,23 @@ fn the_overview_cursor_visits_exactly_the_painted_controls_in_paint_order() {
         painted, walked,
         "the cursor's stops are the painted controls, in paint order"
     );
-    assert_eq!(
-        painted,
-        [
-            entry_id::service_toggle(GuiServiceEntry::Emby),
-            entry_id::service_action(GuiServiceEntry::Feeds, GuiServiceActionIntent::ManageFeeds),
-            entry_id::service_toggle(GuiServiceEntry::Feeds),
-        ],
-        "each Service paints its Enable toggle, and Feeds its one head action"
+    let mut expected = vec![entry_id::service_toggle(entry)];
+    expected.extend(
+        fields
+            .iter()
+            .map(|field| entry_id::service_field(card, field)),
     );
+    for action in FOOTER_ACTIONS {
+        expected.push(entry_id::service_footer(card, action));
+    }
+    assert_eq!(painted, expected, "the page paints its controls in order");
 }
 
-/// Contract (spec `gui-settings-screen` *The Sources overview toggles enable the
-/// Services*, change `per-source-settings-pages` design D6): the overview paints
-/// one Enable toggle per Service — the flag each row carries — and no setup form,
-/// so a Service's connection settings live only on its own page.
-#[test]
-fn the_overview_paints_one_enable_toggle_per_service_and_no_form() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = overview_frame(vec![
-        emby_not_configured(),
-        feeds_card(),
-        audiobookshelf_disabled(),
-    ]);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-switch]"), 3, "one toggle per row");
-    assert_eq!(
-        painted("[data-settings-entry=\"service:emby:enabled\"]"),
-        1,
-        "the Emby row's toggle is a content entry"
-    );
-    assert_eq!(
-        painted("[data-settings-state-pill]"),
-        3,
-        "each row paints its state, Disabled included"
-    );
-    assert_eq!(
-        painted("[data-settings-state-pill=\"Disabled\"]"),
-        1,
-        "a disabled Service's row shows Disabled"
-    );
-    assert_eq!(
-        painted("[data-settings-setup]"),
-        0,
-        "no form on the overview"
-    );
-    assert_eq!(
-        painted("[data-settings-field]"),
-        0,
-        "no field on the overview"
-    );
-}
-
-/// Contract (spec `service-enablement` *The Enable toggle changes the Service's
-/// runtime state at once*, change `per-source-settings-pages` design D4): a
-/// press on a row's Enable toggle sends the flag the row does not show, for the
-/// Service that row names.
-#[test]
-fn an_overview_toggle_press_sends_the_other_flag() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = overview_frame(vec![emby_not_configured()]);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let state = fixture.state.clone();
-    let content = carried.content.clone();
-    fixture.doc.vdom.in_runtime(move || {
-        state.press_settings_entry(
-            &settings_entries(&content, &[]),
-            &entry_id::service_toggle(GuiServiceEntry::Emby),
-            &content,
-        );
-    });
-    fixture.poll_until_idle();
-
-    assert_eq!(
-        fixture.settings_commands(),
-        [crate::gui_core::GuiSettingsCommand::SetServiceEnabled {
-            service: mbv_config::Service::Emby,
-            enabled: false,
-        }],
-        "an enabled row's toggle asks for the Service to be turned off"
-    );
-}
-
-/// Contract (spec `gui-settings-screen` *Each Service has its own page under
-/// Sources*, change `per-source-settings-pages` design D6): each connection page
-/// paints its own Service's form — the server URL field, the credential field,
-/// and the four actions — and the other Service's form not at all.
+/// Contract (spec `gui-settings-screen` *Each Service's page toggles its
+/// enablement*, change `per-source-settings-pages` design D6): each connection
+/// page paints its own Service's form — the Enable row, the server URL field,
+/// the credential field, and the four actions — and the other Service's form
+/// not at all.
 #[rstest]
 #[case::emby(GuiSettingsSection::ServiceEmby, "emby", "username", "audiobookshelf")]
 #[case::audiobookshelf(
@@ -254,15 +151,47 @@ fn a_connection_page_paints_its_own_form(
     );
     assert_eq!(
         painted("[data-settings-switch]".to_owned()),
-        0,
-        "the overview's toggle stays on the overview"
+        1,
+        "the page paints its Enable row"
+    );
+}
+
+/// Contract (spec `service-enablement` *The Enable toggle changes the Service's
+/// runtime state at once*, change `per-source-settings-pages` design D4): a
+/// press on a page's Enable toggle sends the flag the row does not show, for
+/// the Service the page names.
+#[test]
+fn a_page_toggle_press_sends_the_other_flag() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = connection_frame(GuiSettingsSection::ServiceEmby);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    let content = carried.content.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        state.press_settings_entry(
+            &settings_entries(&content, &[]),
+            &entry_id::service_toggle(GuiServiceEntry::Emby),
+            &content,
+        );
+    });
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        fixture.settings_commands(),
+        [crate::gui_core::GuiSettingsCommand::SetServiceEnabled {
+            service: mbv_config::Service::Emby,
+            enabled: false,
+        }],
+        "an enabled page's toggle asks for the Service to be turned off"
     );
 }
 
 /// Contract (spec `service-enablement` *The enabled flag gates the Service
 /// page's connection settings*, change `per-source-settings-pages` design D8): a
 /// disabled Service's page paints its connection settings inactive — read-only
-/// values, no editable field — and its actions send nothing.
+/// values, no editable field — and its actions send nothing, while its Enable
+/// row stays live.
 #[test]
 fn a_disabled_service_page_paints_its_settings_inactive() {
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
@@ -296,6 +225,11 @@ fn a_disabled_service_page_paints_its_settings_inactive() {
         painted("[data-settings-entry=\"service:emby:save\"]"),
         1,
         "the form's actions paint, greyed"
+    );
+    assert_eq!(
+        painted("[data-settings-entry=\"service:emby:enabled\"]"),
+        1,
+        "the Enable row stays a live entry"
     );
 
     let state = fixture.state.clone();
@@ -379,7 +313,7 @@ fn the_snapcast_page_paints_the_card_while_ready() {
 
 /// Contract (PR 1091 review, the Snapcast page's keyboard path; change
 /// `per-source-settings-pages` design D6): as
-/// [`the_overview_cursor_visits_exactly_the_painted_controls_in_paint_order`],
+/// [`the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order`],
 /// for the Snapcast card.
 #[test]
 fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order() {
@@ -396,9 +330,10 @@ fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order()
     );
     assert_eq!(
         painted.len(),
-        13,
-        "the four Snapclient controls under the Pulse player, five setup fields \
-         (host, port, and the three TLS paths, add-snapcast-wss), and four buttons"
+        14,
+        "the Enable row, the four Snapclient controls under the Pulse player, \
+         five setup fields (host, port, and the three TLS paths, \
+         add-snapcast-wss), and four buttons"
     );
 }
 
@@ -407,6 +342,7 @@ fn feeds_frame(enabled: bool) -> GuiSettingsFrame {
     page_frame(
         GuiSettingsSection::ServiceFeeds,
         GuiSettingsContent::ServiceFeeds {
+            state: "Ready".to_owned(),
             subscriptions: vec![GuiSettingsFeed {
                 name: "Sub One".to_owned(),
                 url: "https://sub.one/feed".to_owned(),
@@ -421,8 +357,8 @@ fn feeds_frame(enabled: bool) -> GuiSettingsFrame {
 /// Contract (spec `service-enablement` *The enabled flag gates the Service
 /// page's connection settings*, change `per-source-settings-pages` design D8): a
 /// disabled Feeds page paints its subscriptions read-only over the line that
-/// names where the Service turns back on, and no add control, row action, or
-/// form — so nothing on the page sends a command.
+/// names the Enable row where the Service turns back on, and no add control,
+/// row action, or form — the Enable row is the page's one live entry.
 #[test]
 fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
     let mut fixture = built(GuiSettingsSection::ServiceFeeds, GuiArrangement::Wide);
@@ -455,8 +391,13 @@ fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
     );
     assert_eq!(
         painted("[data-settings-entry]"),
-        0,
-        "nothing on the page is a content entry to act on"
+        1,
+        "the Enable row alone is a live entry"
+    );
+    assert_eq!(
+        painted("[data-settings-entry=\"service:feeds:enabled\"]"),
+        1,
+        "the Enable row is Feeds' toggle"
     );
 }
 
@@ -464,7 +405,8 @@ fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
 /// page's connection settings*, change `per-source-settings-pages` design D8): a
 /// disabled Snapcast page paints its saved host and port read-only, paints no
 /// Snapclient preference field — a keystroke in one writes the configuration —
-/// and walks only the footer's four buttons, each of them unavailable.
+/// and walks its Enable row and the footer's four buttons, the buttons each
+/// unavailable.
 #[test]
 fn a_disabled_snapcast_page_paints_its_settings_inactive() {
     let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
@@ -508,35 +450,12 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
     );
     assert_eq!(
         painted_ids.len(),
-        4,
-        "the form's four buttons alone, each painted unavailable"
-    );
-}
-
-/// Contract (spec `gui-settings-screen` *The Sources overview toggles enable the
-/// Services*, change `per-source-settings-pages` design D8): a disabled Service's
-/// overview row offers its Enable toggle alone, as Emby and Audiobookshelf offer
-/// no action while Disabled, so a disabled Feeds offers no Manage feeds either.
-#[test]
-fn the_overview_offers_no_action_for_a_disabled_feeds() {
-    let mut fixture = built(GuiSettingsSection::Services, GuiArrangement::Wide);
-    let carried = overview_frame(vec![GuiSettingsService {
-        enabled: false,
-        state: "Disabled".to_owned(),
-        ..feeds_card()
-    }]);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-
-    let (painted, walked) = painted_and_walked(&fixture, &carried.content);
-
-    assert_eq!(
-        painted, walked,
-        "the cursor's stops are the painted controls, in paint order"
+        5,
+        "the Enable row and the form's four buttons, the buttons painted unavailable"
     );
     assert_eq!(
-        painted,
-        [entry_id::service_toggle(GuiServiceEntry::Feeds)],
-        "the disabled row paints its Enable toggle alone"
+        painted_ids[0],
+        entry_id::service_toggle(GuiServiceEntry::Snapcast),
+        "the Enable row is the page's first stop"
     );
 }

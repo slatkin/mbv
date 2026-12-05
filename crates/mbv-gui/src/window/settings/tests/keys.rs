@@ -327,6 +327,7 @@ fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
         GuiSettingsSection::ServiceEmby,
         &[GuiSettingsSection::ServiceEmby],
         GuiSettingsContent::ServiceEmby {
+            state: "Not configured".to_owned(),
             setup: GuiSettingsSetup::default(),
         },
     );

@@ -4,9 +4,8 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, the Sources overview, the four Service pages, Keys, and
-//! Sessions. No variant carries a password, an API key, or any other Service
-//! credential.
+//! rows, Library, the four Service pages, Keys, and Sessions. No variant
+//! carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
 pub mod keys;
@@ -23,7 +22,7 @@ use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
-use self::services::{GuiSettingsService, GuiSettingsSetup, GuiSettingsSnapcast};
+use self::services::{GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::frame::playback::GuiTargetChoice;
 
 /// The Settings screen's section value (design D9). `None` while the screen is
@@ -34,7 +33,8 @@ pub struct GuiSettingsFrame {
     pub section: GuiSettingsSection,
     /// The sections the sidebar lists, in order (design D3): a section whose
     /// every row the GUI hides is absent, and the four Service pages follow
-    /// the Sources overview they nest under.
+    /// the Services header they nest under — the header itself is not a slot;
+    /// the sidebar paints it over the pages.
     pub sections: Vec<GuiSettingsSectionSlot>,
     /// The shown section's content.
     pub content: GuiSettingsContent,
@@ -64,24 +64,30 @@ impl GuiSettingsFrame {
 }
 
 /// One Settings section slot the sidebar paints (design D3): the section,
-/// whether it is selectable, and the section it nests under.
+/// whether it is selectable, and the section it nests under. The Services
+/// group header is not a slot: the sidebar paints it itself, as a heading
+/// the cursor and the press never reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiSettingsSectionSlot {
     /// The section.
     pub section: GuiSettingsSection,
-    /// Whether the section is selectable: every section is (design D8), so a
-    /// row paints greyed only if a future section says otherwise.
+    /// Whether the section is selectable: every Service page and section is
+    /// (design D8), so a row paints greyed only if a future section says
+    /// otherwise.
     pub enabled: bool,
     /// The section this row nests under in the sidebar, `None` for a
-    /// top-level row: the four Service pages paint indented under the Sources
-    /// overview (design D3).
+    /// top-level row: the four Service pages paint indented under the
+    /// Services header (design D3).
     pub parent: Option<GuiSettingsSection>,
 }
 
 /// One Settings section (design D1, D3), in sidebar order. The wire names are
-/// the section names the window content sends back in `selectSection`.
+/// the section names the window content sends back in `selectSection`. The
+/// `Services` variant is the group header's identity — the parent fact and
+/// the wire name the sidebar paints — never an open section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSettingsSection {
+    /// The Services group header, never the open section.
     Services,
     ServiceEmby,
     ServiceAudiobookshelf,
@@ -144,9 +150,9 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
 }
 
 /// The shown section's content (design D9): one variant per kind of section.
-/// The Sources overview carries one row per Service and no setup form; each
-/// Service has a page of its own, which carries that Service's setup facts
-/// (change `per-source-settings-pages`, design D5).
+/// Each Service has a page of its own, which carries that Service's state,
+/// enabled flag, and setup facts (change `per-source-settings-pages`, design
+/// D5).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GuiSettingsContent {
     /// The F2 rows of a settings page (Playback, Display, Session, Queue,
@@ -160,20 +166,23 @@ pub enum GuiSettingsContent {
         selected: Option<String>,
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
-    /// The Sources overview: one row per Service with its state and enabled
-    /// flag, and no setup form (design D5). The rows are the three
-    /// `SERVICE_ENTRIES` rows and then Snapcast, whose own projection supplies
-    /// its state and flag.
-    Services { services: Vec<GuiSettingsService> },
-    /// The Emby page (design D5): the Service's connection form's facts. The
-    /// form carries the server URL only — never a password.
-    ServiceEmby { setup: GuiSettingsSetup },
+    /// The Emby page (design D5): the Service's state, its connection form's
+    /// facts, and its enabled flag. The form carries the server URL only —
+    /// never a password.
+    ServiceEmby {
+        state: String,
+        setup: GuiSettingsSetup,
+    },
     /// The Audiobookshelf page, as [`Self::ServiceEmby`] is for Emby.
-    ServiceAudiobookshelf { setup: GuiSettingsSetup },
-    /// The Feeds page (design D5): the feed subscriptions, whether an add is in
-    /// flight, and the Service's enabled flag, which the page's paint and
-    /// refusal read (design D8).
+    ServiceAudiobookshelf {
+        state: String,
+        setup: GuiSettingsSetup,
+    },
+    /// The Feeds page (design D5): the Service's state, the feed
+    /// subscriptions, whether an add is in flight, and the Service's enabled
+    /// flag, which the page's paint and refusal read (design D8).
     ServiceFeeds {
+        state: String,
         subscriptions: Vec<GuiSettingsFeed>,
         adding: bool,
         enabled: bool,
@@ -269,28 +278,17 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Service rows the Sources overview paints: one row per Service, with
-    /// no setup form (change `per-source-settings-pages`, design D5). `None`
-    /// for a section that is not the overview.
-    #[must_use]
-    pub fn service_rows(&self) -> Option<&[GuiSettingsService]> {
-        match self {
-            Self::Services { services } => Some(services),
-            _ => None,
-        }
-    }
-
     /// The content the section shows (design D9). The F2 pages carry their
     /// rows; the sections with their own data carry theirs, and Sessions
     /// reads the tick's one playback projection. Each Service page carries
-    /// its own Service's facts (design D5).
+    /// its own Service's facts (design D5). The Services header never opens
+    /// (the core refuses it), so its arm shares the rows arm.
     fn for_section(
         core: &GuiCore,
         playback: &QueuePlaybackProjection,
         section: CoreSettingsSection,
     ) -> Self {
         match section {
-            CoreSettingsSection::Services => Self::services(core),
             CoreSettingsSection::ServiceEmby => Self::service_emby(core),
             CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
             CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
@@ -301,7 +299,8 @@ impl GuiSettingsContent {
                 targets: sessions::targets(&playback.target_choices),
                 refreshing: core.gui_playback_target_refresh_busy(),
             },
-            CoreSettingsSection::Playback
+            CoreSettingsSection::Services
+            | CoreSettingsSection::Playback
             | CoreSettingsSection::Display
             | CoreSettingsSection::Panel
             | CoreSettingsSection::Session
@@ -335,26 +334,13 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Sources overview's content (design D9): one row per Service, the
-    /// three `SERVICE_ENTRIES` rows and then Snapcast (change
-    /// `per-source-settings-pages`, design D5).
-    fn services(core: &GuiCore) -> Self {
-        let projection = core.gui_settings_services();
-        let snapcast = core.gui_settings_snapcast();
-        let mut services: Vec<GuiSettingsService> = projection
-            .services
-            .iter()
-            .map(GuiSettingsService::from)
-            .collect();
-        services.push(GuiSettingsService::snapcast(&snapcast));
-        Self::Services { services }
-    }
-
-    /// The Emby page's content (design D5): its connection form's facts, with
-    /// the Service's enabled flag the form's paint and refusal read.
+    /// The Emby page's content (design D5): the Service's state, its
+    /// connection form's facts, and the enabled flag the form's paint and
+    /// refusal read.
     fn service_emby(core: &GuiCore) -> Self {
         let row = core.gui_settings_service(ServiceEntry::Emby);
         Self::ServiceEmby {
+            state: row.state.to_owned(),
             setup: GuiSettingsSetup::page(&core.gui_settings_emby_setup(), row.enabled),
         }
     }
@@ -364,17 +350,19 @@ impl GuiSettingsContent {
     fn service_audiobookshelf(core: &GuiCore) -> Self {
         let row = core.gui_settings_service(ServiceEntry::Audiobookshelf);
         Self::ServiceAudiobookshelf {
+            state: row.state.to_owned(),
             setup: GuiSettingsSetup::page(&core.gui_settings_audiobookshelf_setup(), row.enabled),
         }
     }
 
-    /// The Feeds page's content (design D5): the subscriptions, the add in
-    /// flight, and the Service's enabled flag, as [`Self::service_emby`] reads
-    /// its own flag.
+    /// The Feeds page's content (design D5): the Service's state, the
+    /// subscriptions, the add in flight, and the Service's enabled flag, as
+    /// [`Self::service_emby`] reads its own flag.
     fn service_feeds(core: &GuiCore) -> Self {
         let projection = core.gui_settings_feeds();
         let row = core.gui_settings_service(ServiceEntry::Feeds);
         Self::ServiceFeeds {
+            state: row.state.to_owned(),
             subscriptions: projection
                 .subscriptions
                 .iter()

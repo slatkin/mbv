@@ -329,7 +329,7 @@ fn footer(data: &SettingsCardData) -> Vec<(&str, bool)> {
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*, the Sources pane's visible fields): Not configured shows
+/// and its setup*, the Snapcast page's visible fields): Not configured shows
 /// the state, the empty setup fields over no saved setup, and no play-here
 /// setting or Snapclient field, which need a saved setup. No value is saved,
 /// so the form's Test and Clear grey out.
@@ -367,7 +367,7 @@ fn the_not_configured_card_shows_its_state_and_empty_setup_fields() {
 }
 
 /// Contract (spec `gui-settings-screen` *Services shows the Snapcast Service
-/// and its setup*, the Sources pane's visible fields): Ready shows the saved
+/// and its setup*, the Snapcast page's visible fields): Ready shows the saved
 /// setup's values in the setup fields and the Snapclient host and port, whose
 /// empty fields name the values they default to. The form matches the
 /// committed setup, so Save and Cancel grey out, and a setup is saved, so
@@ -420,7 +420,7 @@ fn the_ready_card_shows_the_saved_values_in_its_fields() {
     );
 }
 
-/// Contract (the Sources pane's dirty rule): a form whose fields differ from
+/// Contract (the Snapcast page's dirty rule): a form whose fields differ from
 /// the committed setup enables Save and Cancel, and a form's Save submits it.
 #[test]
 fn a_dirty_form_enables_save_and_cancel_and_save_submits() {
@@ -490,7 +490,7 @@ fn a_saved_tls_setup_is_clean_and_names_its_stream_port() {
     );
 }
 
-/// Contract (change `add-snapcast-wss`, the Sources pane's dirty rule): a
+/// Contract (change `add-snapcast-wss`, the Snapcast page's dirty rule): a
 /// typed certificate path is an unsaved edit, so Save and Cancel act.
 #[test]
 fn a_typed_certificate_path_makes_the_form_dirty() {
@@ -502,7 +502,7 @@ fn a_typed_certificate_path_makes_the_form_dirty() {
     assert_eq!(footer(data)[..2], [("Save", false), ("Cancel", false)]);
 }
 
-/// Contract (the Sources pane's form actions): Cancel reverts the form, Test
+/// Contract (the Snapcast page's form actions): Cancel reverts the form, Test
 /// checks the typed values without a save, and Clear empties the form and
 /// raises the removal confirmation.
 #[test]
@@ -534,7 +534,7 @@ fn cancel_test_and_clear_send_their_commands() {
     );
 }
 
-/// Contract (the Sources pane's form notices): the attempt's error lands in
+/// Contract (the Snapcast page's form notices): the attempt's error lands in
 /// the form's alert line, and the Test answer's success lands in its own line.
 #[test]
 fn the_form_paints_its_error_and_its_success() {

@@ -470,7 +470,7 @@ impl App {
         }
     }
 
-    /// Apply the setup Test's answer (the Sources pane's Test button): the
+    /// Apply the setup Test's answer (the Service page's Test button): the
     /// form reports the outcome through the shared helper
     /// ([`apply_setup_test_report`]), and the committed record, the worker,
     /// and the Owner signal are untouched.

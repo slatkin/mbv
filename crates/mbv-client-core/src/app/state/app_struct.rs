@@ -695,7 +695,7 @@ pub struct App {
                 crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
             > + Send,
     >,
-    /// The Emby setup Test seam (the Sources pane's Test button): a press
+    /// The Emby setup Test seam (the Service page's Test button): a press
     /// calls this with the typed values and it checks them against the
     /// Service off the core thread, saving nothing. Production builds it over
     /// `service_startup::start_emby_setup_test`; a test installs its own

@@ -59,7 +59,7 @@ impl App {
         produced
     }
 
-    /// Drain the setup Test worker's completion (the Sources pane's Test
+    /// Drain the setup Test worker's completion (the Service page's Test
     /// button): the typed values checked, with the result landing in the
     /// form's success or error line and nothing saved.
     fn drain_audiobookshelf_test_setup_event(&mut self) -> bool {

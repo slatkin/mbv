@@ -36,8 +36,8 @@ impl GuiCore {
         match command {
             GuiSnapcastCommand::OpenSetup => {
                 // The Snapcast Service's settings live on its own page under
-                // the Sources group (change `per-source-settings-pages`, design
-                // D6), so the setup action opens there.
+                // the Services header (change `per-source-settings-pages`,
+                // design D6), so the setup action opens there.
                 self.open_gui_settings_at(GuiSettingsSection::ServiceSnapcast);
             }
             GuiSnapcastCommand::PlayHere { on } => {

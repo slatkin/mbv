@@ -110,7 +110,7 @@ pub enum GuiSettingsCommand {
         api_key: SetupSecret,
     },
     /// Test the typed Emby setup against the Service without saving it (the
-    /// Sources pane's Test button): the committed record, the worker, and the
+    /// page's Test button): the committed record, the worker, and the
     /// Owner signal are untouched.
     EmbySetupTest {
         server_url: String,
@@ -125,7 +125,7 @@ pub enum GuiSettingsCommand {
     },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
-    /// Turn a Service on or off from the Sources overview (change
+    /// Turn a Service on or off from its Settings page (change
     /// `per-source-settings-pages`, design D4; row 5.1's toggle). The core
     /// persists the `[services]` flag and then starts or stops the Service's
     /// worker.

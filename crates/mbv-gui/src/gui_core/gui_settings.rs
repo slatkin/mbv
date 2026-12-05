@@ -27,8 +27,7 @@ pub use self::projection::{
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,
     GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
-    GuiSettingsSnapcastSetupProjection,
+    GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 pub use self::snapcast::SnapcastSettingsCommand;
@@ -40,17 +39,18 @@ use mbv_ui_model::settings::{
 
 use crate::gui_core::GuiCore;
 
-/// The one Settings screen's sections (design D1, D3): the Sources overview,
-/// the four Service pages nested under it, and the closed list in the spec's
-/// sidebar order. `Sessions` is the GUI's own sidebar section; the rest map
+/// The one Settings screen's sections (design D1, D3): the Services group
+/// header, the four Service pages nested under it, and the closed list in the
+/// spec's sidebar order. `Sessions` is the GUI's own sidebar section; the rest map
 /// one-to-one onto the F2 sections of `SETTING_SECTIONS` by name, with the
 /// TUI's `Panel` page absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
-    /// The Sources overview (design D1): one row per Service with its state
-    /// and Enable toggle, and no connection form.
+    /// The Services group header (design D1): the sidebar paints it as a
+    /// non-selectable heading over the four Service pages, and it is never
+    /// the open section.
     Services,
-    /// The Emby Service's own page, nested under the Sources overview.
+    /// The Emby Service's own page, nested under the Services header.
     ServiceEmby,
     /// The Audiobookshelf Service's own page, as `ServiceEmby` is for Emby.
     ServiceAudiobookshelf,
@@ -58,7 +58,7 @@ pub enum GuiSettingsSection {
     /// section used to paint top-level.
     ServiceFeeds,
     /// The Snapcast Service's own page: the snapcast section the top bar's
-    /// route used to take, nested under the Sources overview.
+    /// route used to take, nested under the Services header.
     ServiceSnapcast,
     Playback,
     Display,
@@ -74,7 +74,7 @@ pub enum GuiSettingsSection {
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement), with
-    /// the four Service pages absent: they nest under the Sources overview
+    /// the four Service pages absent: they nest under the Services header
     /// (design D3) and [`Self::shown_sections`] places them there.
     pub const ALL: [GuiSettingsSection; 11] = [
         Self::Services,
@@ -91,8 +91,8 @@ impl GuiSettingsSection {
     ];
 
     /// The four Service pages in sidebar order (design D3, the spec's *The
-    /// sidebar groups the Service pages under Sources*): the children the
-    /// Sources overview row groups.
+    /// sidebar groups the Service pages under Services*): the children the
+    /// Services header groups.
     pub const SERVICE_PAGES: [GuiSettingsSection; 4] = [
         Self::ServiceEmby,
         Self::ServiceAudiobookshelf,
@@ -108,7 +108,6 @@ impl GuiSettingsSection {
     /// either: each one's content is its Service's own, never a row list.
     fn setting_section(self) -> Option<&'static str> {
         match self {
-            Self::Services => Some("Services"),
             Self::Playback => Some("Playback"),
             Self::Display => Some("Display"),
             Self::Session => Some("Session"),
@@ -119,6 +118,7 @@ impl GuiSettingsSection {
             Self::Keys => Some("Keys"),
             Self::Panel
             | Self::Sessions
+            | Self::Services
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
             | Self::ServiceFeeds
@@ -153,28 +153,30 @@ impl GuiSettingsSection {
             .unwrap_or_default()
     }
 
-    /// The sections the sidebar lists (design D3): the closed top-level order,
-    /// without a section whose every F2 row the GUI hides, and with the four
-    /// Service pages placed directly after the Sources overview they nest
-    /// under.
+    /// The sections the sidebar lists (design D3): the closed top-level order
+    /// without the Services header — the sidebar paints it itself, over the
+    /// four Service pages — without a section whose every F2 row the GUI
+    /// hides, and with the four Service pages placed directly after the
+    /// header they nest under.
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
         let mut shown = Vec::new();
         for section in Self::ALL {
+            if section == Self::Services {
+                shown.extend(Self::SERVICE_PAGES);
+                continue;
+            }
             if !matches!(section, Self::Sessions) && section.shown_rows().is_empty() {
                 continue;
             }
             shown.push(section);
-            if section == Self::Services {
-                shown.extend(Self::SERVICE_PAGES);
-            }
         }
         shown
     }
 
     /// The section this one nests under in the sidebar (design D3), or `None`
-    /// for a top-level section: the four Service pages sit under the Sources
-    /// overview. [`Self::SERVICE_PAGES`] is the one list of them.
+    /// for a top-level section: the four Service pages sit under the Services
+    /// header. [`Self::SERVICE_PAGES`] is the one list of them.
     #[must_use]
     pub fn parent_section(self) -> Option<Self> {
         Self::SERVICE_PAGES
@@ -182,15 +184,16 @@ impl GuiSettingsSection {
             .then_some(Self::Services)
     }
 
-    /// Whether the section is selectable (design D8): every section is. The
-    /// Snapcast page no longer waits for a saved setup — its connection fields
-    /// paint inactive instead — so no section greys itself in the sidebar. The
-    /// match is exhaustive so a new section states its answer.
+    /// Whether the section is selectable (design D8): every Service page is,
+    /// and the Services header is not a section — the sidebar paints it as a
+    /// heading that takes no press and carries no cursor. The
+    /// Snapcast page no longer waits for a saved setup — its connection
+    /// fields paint inactive instead — so no page greys itself in the
+    /// sidebar. The match is exhaustive so a new section states its answer.
     #[must_use]
     pub fn enabled(self) -> bool {
         match self {
-            Self::Services
-            | Self::ServiceEmby
+            Self::ServiceEmby
             | Self::ServiceAudiobookshelf
             | Self::ServiceFeeds
             | Self::ServiceSnapcast
@@ -204,6 +207,7 @@ impl GuiSettingsSection {
             | Self::Actions
             | Self::Keys
             | Self::Sessions => true,
+            Self::Services => false,
         }
     }
 }
@@ -220,12 +224,12 @@ pub enum GuiSettingsGroup {
 
 impl GuiSettingsGroup {
     /// The section the group's open action opens at when the screen is
-    /// closed: `settings_open` at Services, the other at its own
-    /// section (the spec's open-action requirement).
+    /// closed: `settings_open` at the Services group's first page (Emby),
+    /// the other at its own section (the spec's open-action requirement).
     #[must_use]
     pub fn section(self) -> GuiSettingsSection {
         match self {
-            Self::F2 => GuiSettingsSection::Services,
+            Self::F2 => GuiSettingsSection::ServiceEmby,
             Self::Sessions => GuiSettingsSection::Sessions,
         }
     }
@@ -302,18 +306,14 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
-    /// Mount the three setup forms the Sources overview's and the two setup
-    /// pages' fields read: the form facts load from the committed setup when
-    /// the section is shown, so the fields show the saved values and a
-    /// Service's draft starts from them. The Emby and Audiobookshelf pages
-    /// share the Services content, so they mount the forms too. Every other
+    /// Mount the two setup pages' form facts: the form facts load from the
+    /// committed setup when the section is shown, so the fields show the
+    /// saved values and a Service's draft starts from them. Every other
     /// section leaves the forms alone.
     fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
         if matches!(
             section,
-            GuiSettingsSection::Services
-                | GuiSettingsSection::ServiceEmby
-                | GuiSettingsSection::ServiceAudiobookshelf
+            GuiSettingsSection::ServiceEmby | GuiSettingsSection::ServiceAudiobookshelf
         ) {
             self.app.ensure_services_setup_forms();
         }
@@ -343,7 +343,8 @@ impl GuiCore {
 
     /// The `open` command's rule (design D5, design D11 *Mouse-centric*):
     /// open the screen exactly as `settings_open` opens a closed one — at
-    /// Services — and change nothing while it shows. The top bar's Settings
+    /// the Services group's first page — and change nothing while it shows.
+    /// The top bar's Settings
     /// control sends `close` while the screen shows, so this arm never has to
     /// move a screen the pointer can already see.
     pub fn open_gui_settings(&mut self) {
@@ -366,9 +367,17 @@ impl GuiCore {
     }
 
     /// Open the screen at `section` (design D2): the `OpenSidebar(Settings)`
-    /// drain arm's open, and the open half of the toggle rule. The section's
-    /// load starts here (design D9).
+    /// drain arm's open, and the open half of the toggle rule. The Services
+    /// header is never a section the screen shows, so a stale frame's open at
+    /// it changes nothing. The section's load starts here (design D9).
     pub fn open_gui_settings_at(&mut self, section: GuiSettingsSection) {
+        if section == GuiSettingsSection::Services {
+            Self::log_ignored_gui_settings_command(
+                "open",
+                "the Services group header is not a section",
+            );
+            return;
+        }
         // The Settings and Playlists screens never show together, so opening
         // Settings closes the Playlists screen.
         self.close_gui_playlists();
@@ -403,7 +412,7 @@ impl GuiCore {
                     mbv_ui_model::settings::SettingsDestination::Services
                     | mbv_ui_model::settings::SettingsDestination::Main
                     | mbv_ui_model::settings::SettingsDestination::Panel => {
-                        GuiSettingsSection::Services
+                        GuiSettingsSection::ServiceEmby
                     }
                 };
                 self.open_gui_settings_at(section);
@@ -451,8 +460,17 @@ impl GuiCore {
     }
 
     /// Switch the open screen to `section`, keeping the caches the screen owns
-    /// and starting the new section's load (design D9).
+    /// and starting the new section's load (design D9). The Services header
+    /// is never a section the screen shows, so a stale frame's command for it
+    /// changes nothing.
     fn show_gui_settings_section(&mut self, section: GuiSettingsSection) {
+        if section == GuiSettingsSection::Services {
+            Self::log_ignored_gui_settings_command(
+                "selectSection",
+                "the Services group header is not a section",
+            );
+            return;
+        }
         if let Some(state) = self.gui.settings_screen.as_mut() {
             state.section = section;
         }

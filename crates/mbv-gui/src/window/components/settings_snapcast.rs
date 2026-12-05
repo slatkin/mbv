@@ -1,6 +1,6 @@
 //! The Settings screen's Snapcast page (user decision 2026-12-02; change
 //! `per-source-settings-pages`, design D5): the Service's rows moved out of
-//! the Library panel's slot, into the sidebar section the Sources group's
+//! the Library panel's slot, into the sidebar page the Services group's
 //! Snapcast row opens. The page paints the Service's card — state, Snapclient
 //! preferences, setup form, and actions — and then SNAPCAST LIST over the
 //! Snapcast section store's frame, in one bounded card the content page
@@ -21,7 +21,7 @@ use crate::window::arrangement::SETTINGS_SIDEBAR_WIDTH_PX;
 use crate::window::components::list::SnapcastView;
 use crate::window::components::settings_row::SettingsCard;
 use crate::window::components::settings_screen::settings_pane;
-use crate::window::components::settings_services::snapcast::snapcast_card;
+use crate::window::components::settings_service_pages::snapcast::snapcast_card;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::layout::ViewportSize;
 
@@ -67,6 +67,7 @@ pub fn SettingsSnapcast(#[props(default)] mini: bool) -> Element {
     let card = snapcast_card(
         &scaffold.settings,
         &scaffold.frame,
+        &scaffold.onpress,
         scaffold.cursor_id.as_deref(),
     );
     // The rows ride the Snapcast section store, the fresh frame the ledger

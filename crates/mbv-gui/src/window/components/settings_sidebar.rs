@@ -14,12 +14,14 @@
 //! reveal, which CONTROL BASE's row control runs: Blitz exposes no descendant
 //! query, so the row that paints the cursor keeps itself in view (D15).
 //!
-//! The Sources row is a group (change `per-source-settings-pages`, design D3,
-//! D6): the four Service pages follow it in the frame's slot list and paint
-//! indented under it (`data-settings-section-parent` names the group row), so
-//! selection and the cursor walk one flat list whose child rows read as the
-//! Sources row's children. The Feeds and Snapcast pages are children only: no
-//! top-level row names either.
+//! The Services heading is a group header (change `per-source-settings-pages`,
+//! design D3, D6): a non-selectable heading the sidebar paints over the four
+//! Service pages, which follow it in the frame's slot list and paint indented
+//! under it (`data-settings-section-parent` names the group). The heading
+//! takes no press and carries no cursor: selection and the cursor walk one
+//! flat list of the selectable rows, and the child rows read as the heading's
+//! children. The Feeds and Snapcast pages are children only: no top-level row
+//! names either.
 //!
 //! The two pressable rows — Back and a section — are CONTROL BASE's row control
 //! (`gui-component-architecture` task 4.13): one press, one hover, and one
@@ -62,6 +64,22 @@ pub fn SettingsSidebar() -> Element {
             div { style: "height: 12px;" }
             div {
                 class: "min-h-0 flex-1 overflow-y-auto",
+                // The Services heading paints before the group's child rows,
+                // which the frame lists first: it is not a slot, so the cursor
+                // and the press never reach it (design D3).
+                if view
+                    .frame
+                    .sections
+                    .first()
+                    .is_some_and(|slot| slot.parent == Some(GuiSettingsSection::Services))
+                {
+                    div {
+                        class: "settings-sidebar-header",
+                        style: "padding: 10px 8px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); user-select: none;",
+                        "data-settings-group-header": "services",
+                        {section_label(GuiSettingsSection::Services)}
+                    }
+                }
                 for (index, slot) in view.frame.sections.iter().enumerate() {
                     {
                         let current = slot.section == view.frame.section;

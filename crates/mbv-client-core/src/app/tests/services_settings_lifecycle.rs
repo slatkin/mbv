@@ -2,7 +2,7 @@ use super::*;
 use crate::app::config::TestStateDirGuard;
 use mbv_config::EmbySetup;
 use mbv_core::service_runtime::ServiceState;
-use mbv_ui_model::settings::ServiceEntry;
+use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 #[test]
@@ -14,11 +14,11 @@ fn unavailable_emby_retry_is_one_bounded_generation() {
     app.emby_runtime.state = ServiceState::Unavailable;
     app.open_services_settings();
     let generation = app.emby_runtime.generation();
-    app.activate_service_entry(ServiceEntry::Emby);
+    app.route_service_action(ServiceActionIntent::RetryEmby);
     assert_eq!(app.emby_runtime.state, ServiceState::Connecting);
     assert_ne!(app.emby_runtime.generation(), generation);
     let retry_generation = app.emby_runtime.generation();
-    app.activate_service_entry(ServiceEntry::Emby);
+    app.route_service_action(ServiceActionIntent::RetryEmby);
     assert_eq!(app.emby_runtime.generation(), retry_generation);
     assert!(app.setup.emby_startup_rx.is_some());
 }
@@ -31,7 +31,7 @@ fn unavailable_emby_without_secret_offers_setup_instead_of_placeholder_auth() {
         Some(EmbySetup::new("https://emby.example.test", "user-id"));
     app.emby_runtime.state = ServiceState::Unavailable;
     app.open_services_settings();
-    app.activate_service_entry(ServiceEntry::Emby);
+    app.route_service_action(ServiceActionIntent::RetryEmby);
     assert_eq!(app.emby_runtime.state, ServiceState::NeedsAuthentication);
     assert!(app.setup.emby_setup_form.is_some());
     assert!(app.setup.emby_startup_rx.is_none());
@@ -50,7 +50,7 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
     app.emby_runtime.state = ServiceState::Ready;
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
     app.open_services_settings();
-    app.activate_service_entry(ServiceEntry::Emby);
+    app.route_service_action(ServiceActionIntent::RepairEmby);
     let generation = app.emby_runtime.begin_setup();
     app.setup.emby_setup_form.as_mut().unwrap().generation = Some(generation);
     app.setup.emby_setup_form.as_mut().unwrap().busy = true;

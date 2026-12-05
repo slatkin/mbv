@@ -1,7 +1,7 @@
 //! The Settings screen's core contracts (`add-gui-settings-screen` rows
 //! 3.2, 3.3): the open actions open, close, and switch the screen through the
 //! core thread's drain (design D2), a start with nothing configured opens
-//! Services, and the global keys keep working behind the screen while the
+//! Services pages, and the global keys keep working behind the screen while the
 //! queue keys stay behind it (the spec's *Global keys keep working behind the
 //! screen*).
 //!
@@ -32,7 +32,7 @@ fn press(key: Key, modifiers: KeyModifiers) -> CoreInput {
 /// The open action each function key carries: F2 opens the Settings screen's
 /// F2 group, F3 its Sessions section (the spec's open-action requirement).
 #[rstest]
-#[case::f2(Key::Function(2), mbv_gui::gui_core::GuiSettingsSection::Services)]
+#[case::f2(Key::Function(2), mbv_gui::gui_core::GuiSettingsSection::ServiceEmby)]
 #[case::f3(Key::Function(3), mbv_gui::gui_core::GuiSettingsSection::Sessions)]
 fn a_function_key_opens_the_screen_at_its_section(
     #[case] key: Key,
@@ -83,13 +83,14 @@ fn a_rebound_settings_open_chord_opens_the_screen() {
 
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services)
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby)
     );
 }
 
 /// A first-start configuration with no Remote Service and no feed
-/// subscriptions opens the screen at Services (the spec's *The screen opens
-/// at Services when nothing is set up*): the App-side open rides
+/// subscriptions opens the screen at the Services group's first page (the
+/// spec's *The screen opens at Services when nothing is set up*): the App-side
+/// open rides
 /// `pending_overlay`, and the drain is the only presenter the GUI has.
 #[test]
 fn a_first_start_opens_the_screen_at_services() {
@@ -101,7 +102,7 @@ fn a_first_start_opens_the_screen_at_services() {
 
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services)
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby)
     );
 }
 
@@ -123,7 +124,7 @@ fn the_open_command_opens_at_services_and_leaves_an_open_screen_alone() {
 
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services),
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby),
         "the closed screen opened at Services"
     );
     assert!(
@@ -182,7 +183,7 @@ fn space_toggles_playback_behind_the_screen() {
     );
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services),
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby),
         "the screen stays open"
     );
 }
@@ -213,7 +214,7 @@ fn the_clear_queue_chord_opens_no_prompt_behind_the_screen() {
     assert!(frame.overlay().is_none(), "no clear-queue prompt opened");
     assert_eq!(
         test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Services),
+        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby),
         "the screen stays open"
     );
 }

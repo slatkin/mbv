@@ -5,7 +5,7 @@
 //! paint's controls cannot disagree: the card paints the buttons and fields
 //! this module lists, and the card's entries walk the same lists.
 //!
-//! The enabled facts are the Sources pane's rule: Save and Cancel answer a
+//! The enabled facts are the connection page's rule: Save and Cancel answer a
 //! draft that differs from the saved setup, Test and Clear answer a saved
 //! setup, and Save keeps no fact of its own while an attempt runs. A footer
 //! button that is not enabled is painted unavailable and refuses its
@@ -152,7 +152,7 @@ pub const SNAPCAST_SETUP_FIELDS: [&str; 5] = [
     "snapcastKeyFile",
 ];
 
-/// One Services card that paints the setup footer (the Sources pane's visible
+/// One Service page that paints the setup footer (the page's visible
 /// fields): Emby, Audiobookshelf, and the Snapcast card. Feeds paints no
 /// footer, so it names no setup card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,7 +222,7 @@ impl FooterAction {
     }
 
     /// The button's painted label. Save paints its progress label while the
-    /// attempt runs, as the Sources pane's Save does.
+    /// attempt runs, as the connection page's Save does.
     #[must_use]
     pub fn label(self, busy: bool) -> &'static str {
         match self {
@@ -377,7 +377,7 @@ pub fn mark_fields(
 }
 
 /// Whether the Emby form's draft differs from the committed values (the
-/// Sources pane's dirty rule): the server URL differs, or the username or
+/// Emby page's dirty rule): the server URL differs, or the username or
 /// password the user typed is non-empty — the committed username is not
 /// stored and the committed secret is never in a frame, so a typed secret is
 /// the change.
@@ -404,7 +404,7 @@ pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed_server_url: &str) ->
 }
 
 /// Whether the Snapcast form's fields differ from the committed setup (the
-/// Sources pane's dirty rule): any of the five typed fields differs from the
+/// Snapcast page's dirty rule): any of the five typed fields differs from the
 /// committed setup's, where no saved setup commits empty values. The Snapcast
 /// form lives in the core, so its typed values and the committed ones ride
 /// the frame rather than a window draft; both carry a TLS host's `wss://`

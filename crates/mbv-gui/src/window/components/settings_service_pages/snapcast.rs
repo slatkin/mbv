@@ -1,17 +1,19 @@
-//! The Snapcast Service's card in the Services section (spec
-//! `gui-settings-screen`, `add-snapcast-service`): its state, its Snapclient
+//! The Snapcast Service's page card (spec `gui-settings-screen`,
+//! `add-snapcast-service`): its state badge, its Enable row, its Snapclient
 //! fields, its always-visible setup form, and the form's four footer actions.
 //! The card is SETTINGS ROW data built here, while the parent owns the pane
-//! and the other three Services.
+//! and the other Service pages.
 //!
-//! Every field and every footer button is a content entry, in paint order
-//! (`settings::entries` walks the same lists), and Enter on a field puts the
-//! keyboard in it — the keyboard's way into a well the card always paints.
+//! Every field, the Enable row, and every footer button is a content entry, in
+//! paint order (`settings::entries` walks the same lists), and Enter on a field
+//! puts the keyboard in it — the keyboard's way into a well the card always
+//! paints.
 
 use dioxus_native::prelude::*;
 use mbv_config::Mixer;
 
 use crate::bridge::frame::settings::GuiSettingsFrame;
+use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
@@ -20,10 +22,9 @@ use crate::window::components::settings_row::{
     SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::components::settings_service_pages::{
-    disabled_line, disabled_value, form_actions,
+    disabled_line, disabled_value, enable_row, form_actions, service_mark, service_state,
 };
 use crate::window::sections::SectionRef;
-use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
@@ -33,32 +34,39 @@ use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
 };
 
-use super::service_state;
-
 mod setup;
 
 use setup::snapcast_setup_well;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
-/// `add-snapcast-service`), painted after the other Services: its state badge,
-/// and — while it is configured — the Snapclient preference fields (the host
-/// and port overrides and the player and mixer picks, plus the soundcard and
-/// the local latency that the ALSA player alone applies), whose empty fields
-/// name the values they default to, and its always-visible setup fields, which
-/// carry the saved setup (the Sources pane's visible fields, so no entry button
-/// opens a form). Its footer carries the form's four actions.
+/// `add-snapcast-service`): its state badge, its Enable row, and — while it is
+/// configured — the Snapclient preference fields (the host and port overrides
+/// and the player and mixer picks, plus the soundcard and the local latency
+/// that the ALSA player alone applies), whose empty fields name the values
+/// they default to, and its always-visible setup fields, which carry the saved
+/// setup (the page's visible fields, so no entry button opens a form). Its
+/// footer carries the form's four actions.
 ///
 /// A disabled Service's card paints its saved connection read-only over the
-/// line that names where the Service turns back on, and no Snapclient preference
-/// field: a keystroke in one of those writes the configuration at once, so a
-/// disabled Service paints none (change `per-source-settings-pages`, design D8).
+/// line that names the Enable row where the Service turns back on, and no
+/// Snapclient preference field: a keystroke in one of those writes the
+/// configuration at once, so a disabled Service paints none (change
+/// `per-source-settings-pages`, design D8). Its Enable row stays live, so the
+/// keyboard's cursor reaches it and Enter turns the Service back on.
 pub(crate) fn snapcast_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
+    onpress: &Callback<String>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let snapcast = frame.content.snapcast();
-    let mut body = Vec::new();
+    let mut body = vec![SettingsCardBlock::Row(enable_row(
+        GuiServiceEntry::Snapcast,
+        "Snapcast",
+        snapcast.enabled,
+        onpress,
+        cursor_id,
+    ))];
     if snapcast.enabled {
         if snapcast.configured() {
             body.push(SettingsCardBlock::Well(snapcast_preferences_well(
@@ -80,7 +88,7 @@ pub(crate) fn snapcast_card(
     SettingsCardData {
         title: Some("Snapcast".to_owned()),
         label: Some("Snapcast".to_owned()),
-        mark: Some(ServiceMark::Snapcast),
+        mark: Some(service_mark(GuiServiceEntry::Snapcast)),
         trail: Some(SettingsCardTrail::State(service_state(&snapcast.state))),
         body,
         attrs: vec![Attribute::new(

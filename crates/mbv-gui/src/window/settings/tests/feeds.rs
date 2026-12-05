@@ -14,6 +14,7 @@ use super::{Facts, run, settings_commands};
 /// The Feeds page's content around the form.
 fn feeds_content() -> GuiSettingsContent {
     GuiSettingsContent::ServiceFeeds {
+        state: "Ready".to_owned(),
         subscriptions: vec![GuiSettingsFeed {
             name: "Sub One".to_owned(),
             url: "https://sub.one/feed".to_owned(),

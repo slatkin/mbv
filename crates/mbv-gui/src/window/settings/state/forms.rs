@@ -264,7 +264,7 @@ impl SettingsState {
     }
 
     /// Whether the Emby form's draft differs from the committed values (the
-    /// Sources pane's dirty rule, [`service_setup::emby_dirty`]): the fact
+    /// Emby page's dirty rule, [`service_setup::emby_dirty`]): the fact
     /// Save's and Cancel's disabled states read.
     #[must_use]
     pub fn emby_setup_dirty(&self, committed_server_url: &str) -> bool {
@@ -278,7 +278,7 @@ impl SettingsState {
         service_setup::audiobookshelf_dirty(&self.ui.peek(), committed_server_url)
     }
 
-    /// Submit the Emby form (the Sources pane's Save button): the draft rides
+    /// Submit the Emby form (the Emby page's Save button): the draft rides
     /// the command and the typed password leaves the draft at once, so no
     /// draft keeps it past the send.
     pub fn submit_emby_setup_form(&self) {
@@ -299,7 +299,7 @@ impl SettingsState {
         });
     }
 
-    /// Submit the Audiobookshelf form (the Sources pane's Save button), as
+    /// Submit the Audiobookshelf form (the Audiobookshelf page's Save button), as
     /// [`Self::submit_emby_setup_form`] does for Emby.
     pub fn submit_audiobookshelf_setup_form(&self) {
         let draft = self.ui.peek().audiobookshelf_setup.clone();
@@ -318,7 +318,7 @@ impl SettingsState {
         });
     }
 
-    /// Cancel the Emby form (the Sources pane's Cancel button and the form's
+    /// Cancel the Emby form (the Emby page's Cancel button and the form's
     /// Esc): the command reverts the core's form, and the draft reverts to the
     /// committed server URL with the typed username and password cleared —
     /// the fields are always visible, so the form closes nowhere to go.
@@ -344,7 +344,7 @@ impl SettingsState {
         });
     }
 
-    /// Empty the Emby form's draft (the Sources pane's Clear button, which
+    /// Empty the Emby form's draft (the Emby page's Clear button, which
     /// also raises the removal confirmation): every field goes empty, the
     /// state a removal leaves the committed setup in.
     pub fn clear_emby_setup_draft(&self) {
@@ -393,7 +393,7 @@ impl SettingsState {
         }
     }
 
-    /// Submit the feed form (the Sources pane's Save and the focused field's
+    /// Submit the feed form (the Feeds page's Save and the focused field's
     /// Enter): an add sends `feedAdd`, an edit `feedEdit`, and the form closes
     /// with the text-field hold, so a movement key reaches the router again.
     pub fn submit_feed_form(&self) {

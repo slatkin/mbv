@@ -8,8 +8,8 @@
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::{
-    SERVICE_ENTRIES, ServiceActionIntent, ServiceEntry, SettingKey, SettingValueKind, setting_flag,
-    setting_kind, setting_label, setting_value,
+    ServiceEntry, SettingKey, SettingValueKind, setting_flag, setting_kind, setting_label,
+    setting_value,
 };
 use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
@@ -155,15 +155,6 @@ pub struct GuiSettingsLibraryProjection {
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
 }
 
-/// The Sources overview's content (design D9; change
-/// `per-source-settings-pages`, design D5): each Service's state, with its
-/// enabled flag. The setup forms live on their Service pages, so no form's
-/// facts ride the overview.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GuiSettingsServicesProjection {
-    pub services: Vec<GuiSettingsServiceProjection>,
-}
-
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
 /// Snapclient overrides, and the open setup form's progress and error.
@@ -231,23 +222,21 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub success: String,
 }
 
-/// One Service row (design D9).
+/// One Service's facts (design D9): its state and enabled flag, which its
+/// own Settings page paints (change `per-source-settings-pages`, design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsServiceProjection {
     pub entry: ServiceEntry,
-    pub name: &'static str,
     pub state: &'static str,
-    pub context: String,
     /// Whether the Service is enabled in `[services]` (change
-    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
-    /// paints this flag, and a disabled Service carries the `Disabled` state
-    /// label.
+    /// `per-source-settings-pages`, design D5): the Service page's Enable
+    /// toggle paints this flag, and a disabled Service carries the `Disabled`
+    /// state label.
     pub enabled: bool,
-    pub actions: Vec<(ServiceActionIntent, &'static str)>,
 }
 
-/// One Service's always-visible setup form's facts (design D9, the Sources
-/// pane's visible fields): the committed server URL the fields revert to,
+/// One Service's always-visible setup form's facts (design D9, the Service
+/// page's visible fields): the committed server URL the fields revert to,
 /// whether a saved setup exists (which gates the Test and Clear buttons), the
 /// validation's progress and error, and the success line a Test left. No
 /// secret field exists on it.
@@ -345,35 +334,15 @@ impl GuiCore {
         })
     }
 
-    /// One Service's overview row (design D9): its name, state, context line,
-    /// enabled flag, and the actions the TUI offers for it. No setup form's
-    /// facts ride it (change `per-source-settings-pages`, design D5).
+    /// One Service's facts (design D9): its state and enabled flag. Its
+    /// Settings page paints the state and the Enable toggle (change
+    /// `per-source-settings-pages`, design D5).
     #[must_use]
     pub fn gui_settings_service(&self, entry: ServiceEntry) -> GuiSettingsServiceProjection {
         GuiSettingsServiceProjection {
             entry,
-            name: mbv_client_core::App::service_entry_name(entry),
             state: self.app.service_state_label(entry),
-            context: self.app.service_context(entry),
             enabled: self.app.service_enabled(entry.service()),
-            actions: self
-                .app
-                .service_action_intents(entry)
-                .into_iter()
-                .map(|intent| (intent, intent.label()))
-                .collect(),
-        }
-    }
-
-    /// The Sources overview's content (design D9): one row per Service. The
-    /// setup forms live on their Service pages.
-    #[must_use]
-    pub fn gui_settings_services(&self) -> GuiSettingsServicesProjection {
-        GuiSettingsServicesProjection {
-            services: SERVICE_ENTRIES
-                .iter()
-                .map(|&entry| self.gui_settings_service(entry))
-                .collect(),
         }
     }
 

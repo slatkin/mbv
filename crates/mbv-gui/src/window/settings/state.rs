@@ -91,7 +91,6 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::Route { id, .. }
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
-        | SettingsEntry::ServiceAction { id, .. }
         | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
@@ -347,15 +346,15 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ApplyChoices { kind, selected });
     }
 
-    /// Run one Service action (`state.ts`'s `runServiceAction`): a button's
-    /// press or the cursor's activation.
+    /// Run one Service action (`state.ts`'s `runServiceAction`): a footer
+    /// button's act — the Clear buttons' confirmations, which the forms run.
     pub fn run_service_action(&self, intent: GuiServiceActionIntent) {
         self.link
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
     /// Turn a Service on or off (`setServiceEnabled`, change
-    /// `per-source-settings-pages`, design D4): the overview row's Enable
+    /// `per-source-settings-pages`, design D4): the Service page's Enable
     /// toggle. The command carries the flag the user asked for, so the core
     /// persists it and the Service's worker follows.
     pub fn set_service_enabled(&self, service: mbv_config::Service, enabled: bool) {
@@ -436,13 +435,6 @@ impl SettingsState {
                         endpoint: Some(endpoint.clone()),
                     });
                 }
-            }
-            SettingsEntry::ServiceAction { intent, .. } => {
-                // The one Service action the card paints is Feeds' Manage
-                // feeds, which opens no setup form: no action arms a
-                // text-field hold, because a hold is what a well's own field
-                // entry asks for.
-                self.run_service_action(*intent);
             }
             SettingsEntry::ServiceToggle {
                 service, enabled, ..

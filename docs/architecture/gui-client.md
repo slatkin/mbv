@@ -1812,7 +1812,8 @@ Its `snapcast` command carries `playHere` (`on`),
 (`stream_id` and the control), and `openSetup`. `playHere` saves the local
 Snapclient's setting through the one App intent, so the rows' Connect to
 Snapserver toggle, the Services card, and the top bar's shortcut agree;
-`openSetup` opens the Settings screen at Services for the Not-configured state.
+`openSetup` opens the Settings screen at the Snapcast page under the Services
+heading.
 
 The rows' keys are window-local and not rebindable
 (`src/window/components/snapcast/keys.rs`, routed by
@@ -1873,17 +1874,20 @@ The Client core owns whether the screen is open and which section it shows
 interaction state — the sidebar cursor, the keyboard pane, each list's cursor
 and scroll, the form drafts, the capture, and the Mini pane (ADR 0037). The
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
-sidebar lists, and `content`, a tagged union with `rows` (an F2 page's rows),
-`services`, `feeds`, `keys`, and `sessions`. Each F2 row carries
+sidebar lists (the four Service pages, each naming the Services heading it
+nests under, then the other sections; the heading itself is not a slot), and
+`content`, a tagged union with `rows` (an F2 page's rows), a page per Service
+(`emby`, `audiobookshelf`, `feeds`, `snapcast`), `keys`, and `sessions`. Each F2 row carries
 its stable setting name, its label, its kind (toggle, cycle, pick with its value list, choice list,
 action, or info), its value text, its toggle flag, and its choices once the section's
 load lands. The `info` kind is the read-only row: the Session section's
 "This client" and "Owner" version rows use it. An `info` row paints a label
 and a value with no control. Its value does not come from configuration;
 `App::version_row_value` formats it, so both Clients show the same text.
-An Enter or a click on an `info` row sends no `settings` command. The
-Services content carries each Service's state and the actions
-the TUI offers for it, with the open setup form's progress and error; the Keys
+An Enter or a click on an `info` row sends no `settings` command. Each
+Service page's content carries that Service's state and enabled flag — its
+Enable row — and its settings' facts (the setup form's progress and error on
+the Emby and Audiobookshelf pages); the Keys
 content the prefix chord, one row per `AllClients` action, and the last
 refusal; the Sessions content the same playback-target choices the footer's
 chooser lists; and the Playlists content the saved list, the open playlist, and
@@ -1901,7 +1905,8 @@ per variant, no wildcard. `ToggleSidebar(Settings)` toggles the F2 group,
 sections, and the toggle rule is the spec's: closed opens at the action's
 section, the action's own group closes, and any other section switches.
 `OpenSidebar(Settings)` opens the screen at the section `settings_destination`
-names, so the first-start open reaches the GUI with no new code in `construct`,
+names — the Services destination resolves to the group's first page (Emby), so
+the first-start open reaches the GUI with no new code in `construct`,
 and `DismissSidebar(Playlists)` closes the screen while it shows Playlists,
 which is what the playlist play's `ReplacementExecutor` request does. Every
 other variant is a TUI overlay the GUI does not present: it logs
@@ -1936,18 +1941,21 @@ The screen paints the design canvas `canvas/Settings.dc.html` of the
 `add-gui-settings-screen` change (design D13). The pointer is the primary
 path and keys give parity (design D11, *Mouse-centric*). The global header's
 Lucide `Settings` button, at the bar's right end, sends `open` and opens
-the screen at Services, and sends `close` while the screen shows, so the
+the screen at the Services group's first page (Emby), and sends `close` while
+the screen shows, so the
 control that enters the screen is the control that leaves it; the icon marks
 itself current in between, as the Home and Playlists icons do on their
 screens. The sidebar's
 `ArrowLeft` Back button sends `close`. The sidebar is a fixed 260 px
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
 measures the window width minus it. The sidebar's rows are text only — no
-icons, and no `Settings` title — and the Services section is labelled Sources
-(a UI label only; the code and the domain keep Service). The content column is
+icons, and no `Settings` title — and the Services group paints as a
+non-selectable heading over the four Service pages, which indent beneath it
+(the code and the domain keep Service). The content column is
 the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
 width over a 18 px gap, a mono caps section title shared by every section, and
-the Services stack in one column. The Snapcast card paints its saved server as
+one column of cards per Service page, each page carrying its Service's state
+badge and Enable row above its settings. The Snapcast card paints its saved server as
 a read-only Host and Port pair and its Snapclient host and port fields in a
 two-column grid; the Connect to Snapserver toggle paints on the Snapcast section's header,
 not in Settings, and the page sends `GuiSnapcastCommand::PlayHere`. Every section paints only through the

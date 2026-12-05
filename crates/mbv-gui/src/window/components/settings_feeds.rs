@@ -33,15 +33,18 @@
 //! ROW data; this component keeps the stores, the drafts, and the acts.
 //!
 //! A disabled Service's page paints its subscriptions read-only over the line
-//! that names where Feeds turns back on, and no add control, no row action, and
-//! no form (change `per-source-settings-pages`, design D8), as the Emby and
-//! Audiobookshelf pages paint their disabled Service.
+//! that names the Enable row where Feeds turns back on, and no add control, no
+//! row action, and no form (change `per-source-settings-pages`, design D8), as
+//! the Emby and Audiobookshelf pages paint their disabled Service. Its Enable
+//! row stays live, so the keyboard's cursor reaches it and Enter turns the
+//! Service back on.
 
 use dioxus_native::prelude::*;
 use mbv_queue::FeedKind;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
+use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
@@ -53,7 +56,9 @@ use crate::window::components::settings_row::{
 use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
 };
-use crate::window::components::settings_service_pages::{disabled_line, disabled_value};
+use crate::window::components::settings_service_pages::{
+    disabled_line, disabled_value, enable_row, service_mark, service_state,
+};
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
@@ -74,6 +79,7 @@ pub fn SettingsFeeds() -> Element {
         return rsx! {};
     };
     let GuiSettingsContent::ServiceFeeds {
+        state,
         subscriptions,
         adding,
         enabled,
@@ -81,9 +87,17 @@ pub fn SettingsFeeds() -> Element {
     else {
         return rsx! {};
     };
+    let state = state.clone();
     let enabled = *enabled;
     let adding = *adding;
     let ui = settings.ui.cloned();
+    let enable = enable_row(
+        GuiServiceEntry::Feeds,
+        "Feeds",
+        enabled,
+        &onpress,
+        cursor_id.as_deref(),
+    );
 
     // The count line the card's header paints.
     let count = subscriptions.len();
@@ -110,7 +124,7 @@ pub fn SettingsFeeds() -> Element {
     // `per-source-settings-pages`, design D8): its subscriptions read as
     // read-only values under the line that names where Feeds turns back on, and
     // no control sends a command.
-    let mut body = Vec::new();
+    let mut body = vec![SettingsCardBlock::Row(enable)];
     let mut entries: Vec<SettingsEntryAction> = Vec::new();
     if enabled {
         body.push(SettingsCardBlock::Actions(vec![add]));
@@ -169,7 +183,11 @@ pub fn SettingsFeeds() -> Element {
             SettingsCard {
                 data: SettingsCardData {
                     title: Some("Subscriptions".to_owned()),
-                    trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(count_label))),
+                    mark: Some(service_mark(GuiServiceEntry::Feeds)),
+                    trail: Some(SettingsCardTrail::Group(vec![
+                        SettingsCardTrail::Count(SettingsCardCount::new(count_label)),
+                        SettingsCardTrail::State(service_state(&state)),
+                    ])),
                     body,
                     ..SettingsCardData::default()
                 },

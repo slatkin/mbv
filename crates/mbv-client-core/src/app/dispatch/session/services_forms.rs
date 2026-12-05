@@ -1,5 +1,5 @@
 //! The Services section's one setup form machine and its Test reporting (the
-//! Sources pane's always-visible forms, `add-snapcast-service`): the fields
+//! Service pages' always-visible forms, `add-snapcast-service`): the fields
 //! the forms carry, the Save attempt they arm, and the one helper a Test's
 //! completion reports through. The submit,
 //! cancel, and fill intents live in [`super::services_settings`].

@@ -314,7 +314,7 @@ pub(in crate::app) fn start_audiobookshelf(
     AudiobookshelfStartupReceiver { generation, rx }
 }
 
-/// The answer of an Audiobookshelf setup Test (the Sources pane's Test
+/// The answer of an Audiobookshelf setup Test (the Service page's Test
 /// button): the typed values checked against the Service with nothing saved.
 /// The worker always sends one completion before exiting.
 #[derive(Debug)]
@@ -393,7 +393,7 @@ pub struct SnapcastSetupCompletion {
 /// one-shot connect and RPC-version check through `mbv_snapcast::validate`,
 /// no reconnect. The worker always sends one completion before exiting; the
 /// drain generation-gates it.
-/// The answer of a Snapcast setup Test (the Sources pane's Test button): the
+/// The answer of a Snapcast setup Test (the Service page's Test button): the
 /// typed values checked against the Snapserver with nothing saved. The
 /// worker always sends one completion before exiting.
 #[derive(Debug)]
@@ -481,7 +481,7 @@ pub struct SetupCompletion {
     pub(in crate::app) result: Result<Startup, mbv_emby::EmbyError>,
 }
 
-/// The answer of an Emby setup Test (the Sources pane's Test button): the
+/// The answer of an Emby setup Test (the Service page's Test button): the
 /// typed values checked against the Service with nothing saved. The worker
 /// always sends one completion before exiting.
 #[derive(Debug)]
@@ -595,7 +595,7 @@ pub(in crate::app) fn initial_state(configured: bool, credential_present: bool) 
 /// `gui-settings-screen` *The screen opens at Services when nothing is set
 /// up*). A configured Remote Service the user turned off asks for nothing, and
 /// a disabled Feeds Service asks for nothing whatever subscriptions it still
-/// holds, so the screen opens at Sources. Legacy `[server]` data is
+/// holds, so the screen opens at the Services group's first page. Legacy `[server]` data is
 /// intentionally not consulted.
 pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) -> bool {
     let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
@@ -701,7 +701,7 @@ mod tests {
     }
 
     /// A configuration with `service`'s Remote setup present and its flag set
-    /// to `enabled`: the state the Sources overview's toggle leaves behind.
+    /// to `enabled`: the state the Service page's Enable toggle leaves behind.
     fn configured_remote(service: Service, enabled: bool) -> crate::app::config::Config {
         let mut config = crate::app::config::Config::default();
         match service {
@@ -722,7 +722,7 @@ mod tests {
     /// Contract (spec `gui-settings-screen` *The screen opens at Services when
     /// nothing is set up*, change `per-source-settings-pages` row 7.1): the rule
     /// keys on enabled Services, so a configured Remote Service the user turned
-    /// off still opens the screen at Sources, and one left on keeps it closed.
+    /// off still opens the screen at the Services group's first page, and one left on keeps it closed.
     /// One `#[case]` per Service and flag.
     #[rstest]
     #[case::emby_disabled(Service::Emby, false, true)]
@@ -743,7 +743,7 @@ mod tests {
     /// Contract (spec `gui-settings-screen` *The screen opens at Services when
     /// nothing is set up*, change `per-source-settings-pages` row 7.1): an
     /// enabled Feeds Service with subscriptions keeps the closed screen, and a
-    /// disabled one opens it at Sources whatever subscriptions remain.
+    /// disabled one opens it at the Services group's first page whatever subscriptions remain.
     #[test]
     fn feeds_counts_only_while_it_is_enabled_and_has_subscriptions() {
         let mut config = crate::app::config::Config::default();

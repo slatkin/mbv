@@ -69,7 +69,7 @@ pub enum GuiSettingsCommand {
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
     /// Turn a Service on or off (change `per-source-settings-pages`, design
-    /// D4): the Sources overview's Enable toggle sends the flag the user asked
+    /// D4): the Service page's Enable toggle sends the flag the user asked
     /// for.
     SetServiceEnabled {
         service: mbv_config::Service,

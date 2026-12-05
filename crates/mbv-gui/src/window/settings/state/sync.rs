@@ -20,7 +20,7 @@ impl SettingsState {
     /// the content — opening a section shows it (the spec's *Narrow window*
     /// requirement) — and the frame's answer ends a sent capture. Each setup
     /// draft seeds from the frame's committed server URL while it is unset —
-    /// a section change resets it, so arriving at the Sources pane shows the
+    /// a section change resets it, so arriving at a Service page shows the
     /// saved values. `None` closes the screen's state whole.
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
         let mut ui = self.ui;
