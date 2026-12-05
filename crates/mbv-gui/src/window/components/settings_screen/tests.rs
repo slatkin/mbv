@@ -111,7 +111,7 @@ impl Fixture {
 }
 
 /// A settings frame over `section`, with that section's name painted.
-/// The enabled slots the frame's sidebar lists, each with the section it
+/// The slots the frame's sidebar lists, each with the section it
 /// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
@@ -119,7 +119,6 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .copied()
         .map(|section| GuiSettingsSectionSlot {
             section,
-            enabled: true,
             parent: crate::gui_core::GuiSettingsSection::from(section)
                 .parent_section()
                 .map(GuiSettingsSection::from),

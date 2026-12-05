@@ -356,8 +356,8 @@ impl App {
         // against the typed server URL; a changed server URL is a connection
         // the saved key cannot cover, and no saved key leaves the field as the
         // only source (design D11).
-        let saved_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf);
-        let saved = saved_key.is_some() && audiobookshelf_identity_unchanged(&config, &server_url);
+        let saved_key = covering_audiobookshelf_key(&config, &server_url);
+        let saved = saved_key.is_some();
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields, saved)
         {
@@ -412,9 +412,7 @@ impl App {
         // setup, as the keep-save does; a typed password tests the typed
         // values. A saved credential cannot cover a changed connection, so the
         // check refuses an empty field over a changed identity (design D11).
-        let credential_saved =
-            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
-        let saved = credential_saved && emby_identity_unchanged(&config, &server_url, &username);
+        let saved = emby_credential_covers(&config, &server_url, &username);
         let values = [server_url.clone(), username.clone(), password.to_owned()];
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.success.clear();
@@ -455,8 +453,8 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         // An empty API key tests the saved one against the typed server URL,
         // as the keep-save validates it.
-        let saved_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf);
-        let saved = saved_key.is_some() && audiobookshelf_identity_unchanged(&config, &server_url);
+        let saved_key = covering_audiobookshelf_key(&config, &server_url);
+        let saved = saved_key.is_some();
         let values = [server_url.clone(), api_key.trim().to_owned()];
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
@@ -544,9 +542,7 @@ impl App {
         // new connection, and the saved credential cannot cover it, so the
         // required check refuses the empty password (design D11).
         let config = self.config.lock().unwrap().clone();
-        let credential_saved =
-            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
-        let saved = credential_saved && emby_identity_unchanged(&config, &server_url, &username);
+        let saved = emby_credential_covers(&config, &server_url, &username);
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &form.fields, saved) {
             form.refuse(refusal);
             return;
@@ -598,15 +594,6 @@ impl App {
             }
             ServiceActionIntent::RemoveEmby => self.request_emby_removal(),
             ServiceActionIntent::RetryEmby => self.retry_emby(),
-        }
-    }
-
-    #[must_use]
-    pub fn service_entry_name(entry: ServiceEntry) -> &'static str {
-        match entry {
-            ServiceEntry::Emby => "Emby",
-            ServiceEntry::Audiobookshelf => "Audiobookshelf",
-            ServiceEntry::Feeds => "Feeds",
         }
     }
 
@@ -694,29 +681,31 @@ fn service_state_label(state: ServiceState) -> &'static str {
     state.label()
 }
 
-/// Whether the committed Emby setup names the connection the form submits: the
-/// saved credential covers the submit only while it does (design D11). A
-/// legacy setup whose record holds no username keeps any account name, as the
-/// identity guard does.
-fn emby_identity_unchanged(
+/// Whether the saved Emby credential covers the connection the form submits:
+/// a credential exists and the committed setup still names that connection
+/// (design D11). A legacy setup whose record holds no username keeps any
+/// account name, as the identity guard does.
+fn emby_credential_covers(
     config: &crate::app::config::Config,
     server_url: &str,
     username: &str,
 ) -> bool {
-    config.emby_setup.as_ref().is_some_and(|setup| {
-        forms::identity_unchanged(&setup.server_url, &setup.username, server_url, username)
-    })
+    mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some()
+        && config.emby_setup.as_ref().is_some_and(|setup| {
+            forms::identity_unchanged(&setup.server_url, &setup.username, server_url, username)
+        })
 }
 
-/// Whether the committed Audiobookshelf setup names the server the form
-/// submits, as [`emby_identity_unchanged`] answers for Emby: the setup holds no
-/// account name, so the server URL is the whole connection.
-fn audiobookshelf_identity_unchanged(
+/// The saved Audiobookshelf key where it covers the server the form submits,
+/// as [`emby_credential_covers`] answers for Emby: the setup holds no account
+/// name, so the server URL is the whole connection.
+fn covering_audiobookshelf_key(
     config: &crate::app::config::Config,
     server_url: &str,
-) -> bool {
+) -> Option<String> {
     config
         .audiobookshelf_setup
         .as_ref()
-        .is_some_and(|setup| forms::identity_unchanged(&setup.server_url, "", server_url, ""))
+        .filter(|setup| forms::identity_unchanged(&setup.server_url, "", server_url, ""))
+        .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf))
 }

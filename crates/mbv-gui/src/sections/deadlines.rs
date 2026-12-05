@@ -7,7 +7,6 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use crate::gui_core::{GuiCore, GuiPlayheadMarks};
-use mbv_client_core::{PlaybackTargetChoice, QueuePlaybackProjection};
 
 use super::Section;
 
@@ -21,9 +20,6 @@ pub(super) struct DeadlineMarks {
     art_retry_checked: Instant,
     /// The playing track and book at the last sample.
     playhead: GuiPlayheadMarks,
-    /// The playback target choices at the last sample; the header's
-    /// reads them.
-    target_choices: Vec<PlaybackTargetChoice>,
 }
 
 impl DeadlineMarks {
@@ -33,7 +29,6 @@ impl DeadlineMarks {
             navigation_idle: false,
             art_retry_checked: now,
             playhead: GuiPlayheadMarks::default(),
-            target_choices: Vec::new(),
         }
     }
 
@@ -42,12 +37,10 @@ impl DeadlineMarks {
     /// the Hero neighbour warm-up's deadline and the row fetches' own pass
     /// (gui-delineated-rows design D7); its closing is not a mark. The retry
     /// query and the playhead mark the Library section, and a retry that came
-    /// due re-queues the interrupted in-view row keys (invariant 27). The target
-    /// choices mark the Settings section.
+    /// due re-queues the interrupted in-view row keys (invariant 27).
     pub(super) fn sample(
         &mut self,
         core: &mut GuiCore,
-        playback: &QueuePlaybackProjection,
         now: Instant,
         marked: &mut HashSet<Section>,
     ) {
@@ -66,10 +59,6 @@ impl DeadlineMarks {
         if playhead != self.playhead {
             marked.insert(Section::Library);
             self.playhead = playhead;
-        }
-        if playback.target_choices != self.target_choices {
-            marked.insert(Section::Settings);
-            self.target_choices.clone_from(&playback.target_choices);
         }
     }
 }

@@ -105,8 +105,6 @@ pub(crate) fn rows_items(
         .filter(|row| row.kind == GuiSettingRowKind::ChoiceList)
         .collect();
 
-    // The open pick menu, while one is open: the cursor and the values live in
-    // one fact, and the row that names the setting paints them.
     let setting_body =
         setting_card_body(&setting_rows, settings, onpress, onpress_shifted, cursor_id);
     let action_body = action_card_actions(&action_rows, onpress);

@@ -207,12 +207,7 @@ fn activation_key(
 ) -> Option<KeyOutcome> {
     if key.key == "Enter" && bare(key) {
         if ui.pane == SettingsPane::Sidebar {
-            // A disabled section takes no activation: its content does not
-            // exist yet (design D3). The cursor rests on it and the key still
-            // stays the screen's.
-            if let Some(slot) = focused_settings_section(ui, settings)
-                && slot.enabled
-            {
+            if let Some(slot) = focused_settings_section(ui, settings) {
                 state.select_settings_section(slot.section);
             }
             return Some(KeyOutcome::Handled);

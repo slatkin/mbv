@@ -180,32 +180,6 @@ impl GuiSettingsSection {
             .contains(&self)
             .then_some(Self::Services)
     }
-
-    /// Whether the section is selectable (design D8): every Service page is,
-    /// and the Services header is not a section — the sidebar paints it as a
-    /// heading that takes no press and carries no cursor. The
-    /// Snapcast page no longer waits for a saved setup — its connection
-    /// fields paint inactive instead — so no page greys itself in the
-    /// sidebar. The match is exhaustive so a new section states its answer.
-    #[must_use]
-    pub fn enabled(self) -> bool {
-        match self {
-            Self::ServiceEmby
-            | Self::ServiceAudiobookshelf
-            | Self::ServiceFeeds
-            | Self::ServiceSnapcast
-            | Self::Playback
-            | Self::Display
-            | Self::Panel
-            | Self::Session
-            | Self::Library
-            | Self::Queue
-            | Self::Mpv
-            | Self::Actions
-            | Self::Keys => true,
-            Self::Services => false,
-        }
-    }
 }
 
 /// The open actions' group (design D2): the `settings_open` action's F2

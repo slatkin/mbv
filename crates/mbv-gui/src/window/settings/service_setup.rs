@@ -9,8 +9,7 @@
 //! draft that differs from the saved setup, Test and Clear answer a saved
 //! setup, and Save keeps no fact of its own while an attempt runs. A footer
 //! button that is not enabled is painted unavailable and refuses its
-//! activation, so a disabled control never runs its command (the same refusal
-//! the sidebar's disabled section slot makes).
+//! activation, so a disabled control never runs its command.
 
 use dioxus_native::prelude::*;
 
@@ -25,14 +24,6 @@ use super::state::{
     AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
     SettingsForm, SettingsState, SettingsUiState,
 };
-
-/// The Emby setup well's fields, in paint order: the `data-settings-field`
-/// name of each, which the well paints and the cursor walks. The list is the
-/// one source of both, so a field cannot paint without a cursor stop.
-pub const EMBY_SETUP_FIELDS: [&str; 3] = ["serverUrl", "username", "password"];
-
-/// The Audiobookshelf setup well's fields, in paint order.
-pub const AUDIOBOOKSHELF_SETUP_FIELDS: [&str; 2] = ["serverUrl", "apiKey"];
 
 /// The Snapclient player control's name, as the well's pick and the content
 /// cursor name it (change `snapclient-local-options`): a choice control, which
@@ -70,13 +61,6 @@ impl SnapclientControl {
             Self::Latency => "snapclientLatency",
             Self::Mixer => SNAPCLIENT_MIXER_FIELD,
         }
-    }
-
-    /// Whether the control is a pick rather than a text field: a pick is
-    /// painted and marked by its own choice, never by [`mark_fields`].
-    #[must_use]
-    pub fn is_pick(self) -> bool {
-        matches!(self, Self::Player | Self::Mixer)
     }
 }
 
@@ -140,17 +124,6 @@ pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastS
         _ => None,
     }
 }
-
-/// The Snapcast setup well's fields, in paint order: the host (a `wss://`
-/// prefix selects TLS), the port, and the TLS certificate paths (change
-/// `add-snapcast-wss`).
-pub const SNAPCAST_SETUP_FIELDS: [&str; 5] = [
-    "snapcastHost",
-    "snapcastPort",
-    "snapcastCaFile",
-    "snapcastCertFile",
-    "snapcastKeyFile",
-];
 
 /// One Service page that paints the setup footer (the page's visible
 /// fields): Emby, Audiobookshelf, and the Snapcast card. Feeds paints no

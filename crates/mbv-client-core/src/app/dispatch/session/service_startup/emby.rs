@@ -95,9 +95,6 @@ pub(in crate::app) fn start_setup(
     rx
 }
 
-/// The provider identity the commit guard compares: the server and the user
-/// record, not the whole record — the username is the server's own display
-/// name, which an admin rename may change without the identity changing.
 /// The Emby setup worker an empty password field arms (change
 /// `per-source-settings-pages`): the saved credential is the secret the user
 /// kept, so the worker validates it against the committed setup instead of
@@ -110,16 +107,7 @@ pub(in crate::app) fn start_saved_credential_setup(
 ) -> mpsc::Receiver<SetupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = config
-            .emby_setup
-            .as_ref()
-            .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))
-            .and_then(|setup| {
-                load_service_secret(ServiceKind::Emby)
-                    .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))
-                    .and_then(|token| authenticate(config.clone(), setup.clone(), token))
-            })
-            .map_err(mbv_emby::EmbyError::from);
+        let result = authenticate_saved(&config).map_err(mbv_emby::EmbyError::from);
         let _ = tx.send(SetupCompletion {
             generation,
             previous_state,
@@ -147,12 +135,7 @@ pub(in crate::app) fn start_emby_saved_credential_test(
 /// Validate the saved Emby credential against the committed setup, with
 /// nothing saved.
 fn check_saved_emby_credential(config: crate::app::config::Config) -> Result<(), EmbyFailure> {
-    let setup = config
-        .emby_setup
-        .clone()
-        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))?;
-    let token = load_service_secret(ServiceKind::Emby)
-        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))?;
+    let (setup, token) = saved_setup_and_token(&config)?;
     EmbyClient::new(config).authenticate_service_setup_bounded(
         token,
         &setup,
@@ -161,6 +144,9 @@ fn check_saved_emby_credential(config: crate::app::config::Config) -> Result<(),
     Ok(())
 }
 
+/// The provider identity the commit guard compares: the server and the user
+/// record, not the whole record — the username is the server's own display
+/// name, which an admin rename may change without the identity changing.
 pub(in crate::app) fn setup_identity_allows_commit(
     existing: Option<&EmbySetup>,
     candidate: &EmbySetup,
@@ -181,15 +167,7 @@ pub(in crate::app) fn start(
 ) -> StartupReceiver {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = config
-            .emby_setup
-            .as_ref()
-            .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))
-            .and_then(|setup| {
-                load_service_secret(ServiceKind::Emby)
-                    .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))
-                    .and_then(|token| authenticate(config.clone(), setup.clone(), token))
-            });
+        let result = authenticate_saved(&config);
         let _ = tx.send(Completion { generation, result });
     });
     StartupReceiver { generation, rx }
@@ -222,6 +200,24 @@ pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {
             "Emby is unavailable; local and feed playback remain available"
         }
     }
+}
+
+/// The committed Emby setup and its saved credential.
+fn saved_setup_and_token(
+    config: &crate::app::config::Config,
+) -> Result<(EmbySetup, String), EmbyFailure> {
+    let setup = config
+        .emby_setup
+        .clone()
+        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))?;
+    let token = load_service_secret(ServiceKind::Emby)
+        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))?;
+    Ok((setup, token))
+}
+
+fn authenticate_saved(config: &crate::app::config::Config) -> Result<Startup, EmbyFailure> {
+    let (setup, token) = saved_setup_and_token(config)?;
+    authenticate(config.clone(), setup, token)
 }
 
 fn authenticate(

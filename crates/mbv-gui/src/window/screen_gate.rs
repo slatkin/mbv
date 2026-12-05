@@ -81,7 +81,7 @@ pub(crate) fn route_screen_key(
     {
         let snapcast_frame = &*sections.snapcast.peek();
         return Some(
-            route_snapcast_key(key, snapcast_frame, snapcast, lists, anchor, true)
+            route_snapcast_key(key, snapcast_frame, snapcast, lists, anchor)
                 .unwrap_or(KeyOutcome::Core(target)),
         );
     }

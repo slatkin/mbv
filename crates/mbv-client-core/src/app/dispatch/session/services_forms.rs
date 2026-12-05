@@ -85,13 +85,7 @@ impl<const N: usize> SetupForm<N> {
     /// own keystroke clears it, and a keystroke in another field leaves it
     /// standing.
     pub(in crate::app) fn clear_refusal_in(&mut self, field: &str) {
-        if self
-            .refusal
-            .as_ref()
-            .is_some_and(|refusal| refusal.field == field)
-        {
-            self.refusal = None;
-        }
+        FormRefusal::clear_in(&mut self.refusal, field);
     }
 
     /// Whether a mounted form keeps its fields against a re-seed: a running
@@ -118,22 +112,26 @@ impl EmbySetupForm {
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> Self {
-        Self::fresh(
-            [
-                config.emby_setup.as_ref().map_or_else(
-                    || config.server_url.trim_end_matches('/').to_string(),
-                    |setup| setup.server_url.clone(),
-                ),
-                config
-                    .emby_setup
-                    .as_ref()
-                    .map_or_else(String::new, |setup| setup.username.clone()),
-                String::new(),
-            ],
-            1,
-            previous_state,
-        )
+        let (server_url, username) = emby_committed_fields(config);
+        Self::fresh([server_url, username, String::new()], 1, previous_state)
     }
+}
+
+/// The committed Emby server URL and username, else the legacy server URL and
+/// an empty username. The form seeds from these and the page's dirty rule
+/// compares against them.
+pub(in crate::app) fn emby_committed_fields(
+    config: &crate::app::config::Config,
+) -> (String, String) {
+    config.emby_setup.as_ref().map_or_else(
+        || {
+            (
+                config.server_url.trim_end_matches('/').to_string(),
+                String::new(),
+            )
+        },
+        |setup| (setup.server_url.clone(), setup.username.clone()),
+    )
 }
 
 /// Apply a setup Test's answer to one form, one helper for the three Services

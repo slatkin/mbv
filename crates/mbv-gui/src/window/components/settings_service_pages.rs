@@ -41,7 +41,7 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardState, SettingsCardTrail,
+    SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardState,
     SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch,
     SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
@@ -54,30 +54,13 @@ use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     FOOTER_ACTIONS, SetupCard, footer_acts, mark_fields, setup_facts,
 };
-use crate::window::settings::state::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState,
-};
+use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
 
 pub(crate) mod snapcast;
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
     "This Service is disabled. Turn it on with its Enable control above to change its settings.";
-
-/// The notice block a disabled Service's page paints over its read-only values
-/// (design D8): the line that names where the Service turns back on, marked so a
-/// painted-structure test can find it. The pages for the Services without a
-/// connection form paint the same block.
-pub(in crate::window::components) fn disabled_line() -> SettingsWellBlock {
-    SettingsWellBlock::Notice(
-        SettingsNotice::new(DISABLED_NOTICE, SettingsInk::Muted).attrs(vec![Attribute::new(
-            "data-settings-setup-inactive",
-            "",
-            None,
-            false,
-        )]),
-    )
-}
 
 /// One read-only value of a disabled Service's page (design D8): the saved
 /// value under its caption, marked with `name` so the paint names the setting
@@ -169,70 +152,40 @@ fn connection_card(
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let enabled = setup.enabled;
-    let well = match card {
-        SetupCard::Emby => {
-            let setup = frame.content.emby_setup();
-            setup_well(
-                settings,
-                SetupWell {
-                    card,
-                    form: card.form(),
-                    fields: emby_setup_fields(
-                        settings,
-                        setup,
-                        refused_field(setup.refusal.as_ref()),
-                    ),
-                    error: &setup.error,
-                    refusal: setup.refusal.as_ref(),
-                    success: &setup.success,
-                    cursor_id,
-                },
-            )
-        }
-        SetupCard::Audiobookshelf => {
-            let setup = frame.content.audiobookshelf_setup();
-            setup_well(
-                settings,
-                SetupWell {
-                    card,
-                    form: card.form(),
-                    fields: audiobookshelf_setup_fields(
-                        settings,
-                        setup,
-                        refused_field(setup.refusal.as_ref()),
-                    ),
-                    error: &setup.error,
-                    refusal: setup.refusal.as_ref(),
-                    success: &setup.success,
-                    cursor_id,
-                },
-            )
-        }
+    let well = if enabled {
+        let refused = refused_field(setup.refusal.as_ref());
         // The Snapcast Service paints its own card on its page
         // (`settings_service_pages::snapcast`), never this one.
-        SetupCard::Snapcast => SettingsWellData::default(),
+        let fields = if card == SetupCard::Audiobookshelf {
+            audiobookshelf_setup_fields(settings, setup, refused)
+        } else {
+            emby_setup_fields(settings, setup, refused)
+        };
+        setup_well(
+            settings,
+            SetupWell {
+                card,
+                fields,
+                error: &setup.error,
+                refusal: setup.refusal.as_ref(),
+                success: &setup.success,
+                cursor_id,
+            },
+        )
+    } else {
+        disabled_well(
+            disabled_setup_values(setup),
+            Attribute::new("data-settings-setup", card.wire(), None, false),
+        )
     };
     service_card(ServiceCard {
         entry,
         enabled,
-        settings: if enabled {
-            vec![SettingsCardBlock::Well(well)]
-        } else {
-            Vec::new()
-        },
-        disabled: if enabled {
-            Vec::new()
-        } else {
-            vec![SettingsCardBlock::Well(disabled_well(
-                disabled_setup_values(setup),
-                Attribute::new("data-settings-setup", card.wire(), None, false),
-            ))]
-        },
+        body: vec![SettingsCardBlock::Well(well)],
         trail: None,
         actions: form_actions(settings, frame, card, cursor_id),
         onpress: *onpress,
         cursor_id,
-        attrs: Vec::new(),
     })
 }
 
@@ -246,21 +199,17 @@ pub(in crate::window::components) struct ServiceCard<'a> {
     pub entry: GuiServiceEntry,
     /// Whether the Service's `[services]` flag is on.
     pub enabled: bool,
-    /// The blocks an enabled Service paints under its Enable row, in paint
-    /// order.
-    pub settings: Vec<SettingsCardBlock>,
-    /// The read-only blocks a disabled Service paints instead of its settings.
-    pub disabled: Vec<SettingsCardBlock>,
+    /// The blocks the page paints under its Enable row, in paint order: an
+    /// enabled Service's settings, or a disabled Service's read-only view.
+    pub body: Vec<SettingsCardBlock>,
     /// The card head's trailing content: the Feeds subscription count.
-    pub trail: Option<SettingsCardTrail>,
+    pub trail: Option<SettingsCardCount>,
     /// The page's actions, in the card's footer.
     pub actions: Vec<SettingsActionData>,
     /// A control's press: the entry's activation through the page's entry list.
     pub onpress: Callback<String>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<&'a str>,
-    /// The card's own markers.
-    pub attrs: Vec<Attribute>,
 }
 
 /// The one card every Service page paints (change `per-source-settings-pages`,
@@ -272,18 +221,16 @@ pub(in crate::window::components) fn service_card(card: ServiceCard<'_>) -> Sett
     let ServiceCard {
         entry,
         enabled,
-        settings,
-        disabled,
+        body: blocks,
         trail,
         actions,
         onpress,
         cursor_id,
-        attrs,
     } = card;
     let mut body = vec![SettingsCardBlock::Row(enable_row(
         entry, enabled, &onpress, cursor_id,
     ))];
-    body.extend(if enabled { settings } else { disabled });
+    body.extend(blocks);
     if !actions.is_empty() {
         body.push(SettingsCardBlock::Footer(actions));
     }
@@ -291,7 +238,6 @@ pub(in crate::window::components) fn service_card(card: ServiceCard<'_>) -> Sett
         label: Some(service_name(entry).to_owned()),
         trail,
         body,
-        attrs,
         ..SettingsCardData::default()
     }
 }
@@ -371,14 +317,12 @@ pub(crate) fn service_state(state: &str) -> SettingsCardState {
         "unavailable" => PillTone::Destructive,
         _ => PillTone::Neutral,
     };
-    SettingsCardState::new(state, tone)
-        .dot(false)
-        .attrs(vec![Attribute::new(
-            "data-settings-state-pill",
-            state,
-            None,
-            false,
-        )])
+    SettingsCardState::new(state, tone).attrs(vec![Attribute::new(
+        "data-settings-state-pill",
+        state,
+        None,
+        false,
+    )])
 }
 
 /// A Service's mark in its card head: the closing brace's real Service marks.
@@ -392,7 +336,7 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
 }
 
 /// One setup form's well (change `per-source-settings-pages`, design D10): the
-/// card whose form it edits, the form the focus hold names, the fields over the
+/// card whose form it edits (the form the focus hold names), the fields over the
 /// Service's draft, the attempt's error and success lines, the required check's
 /// refusal, and the entry id the content cursor rests on. Emby, Audiobookshelf,
 /// and Snapcast paint every setup form through [`setup_well`].
@@ -400,8 +344,6 @@ pub(in crate::window::components) struct SetupWell<'a> {
     /// The card whose form the well edits: its wire name marks the well, and it
     /// names the entry ids [`mark_fields`] gives the fields.
     pub card: SetupCard,
-    /// The form the well's focus hold arms and drops.
-    pub form: SettingsForm,
     /// The form's fields, in paint order, before `mark_fields` marks them.
     pub fields: Vec<SettingsWellField>,
     /// The attempt's error line, empty for none.
@@ -431,13 +373,13 @@ pub(in crate::window::components) fn setup_well(
 ) -> SettingsWellData {
     let SetupWell {
         card,
-        form,
         mut fields,
         error,
         refusal,
         success,
         cursor_id,
     } = well;
+    let form = card.form();
     mark_fields(settings, &mut fields, card, form, cursor_id);
     for field in &mut fields {
         field.paint_refusal(refusal);
@@ -495,7 +437,14 @@ pub(in crate::window::components) fn disabled_well(
     values: Vec<SettingsWellBlock>,
     marker: Attribute,
 ) -> SettingsWellData {
-    let mut blocks = vec![disabled_line()];
+    let mut blocks = vec![SettingsWellBlock::Notice(
+        SettingsNotice::new(DISABLED_NOTICE, SettingsInk::Muted).attrs(vec![Attribute::new(
+            "data-settings-setup-inactive",
+            "",
+            None,
+            false,
+        )]),
+    )];
     blocks.extend(values);
     SettingsWellData {
         blocks,

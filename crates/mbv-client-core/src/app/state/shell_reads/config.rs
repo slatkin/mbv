@@ -127,18 +127,15 @@ impl App {
     /// of it already does.
     #[must_use]
     pub fn emby_setup_committed(&self) -> ServiceSetupCommitted {
-        let config = self.config.lock().unwrap();
+        let (server_url, username) =
+            crate::app::dispatch::session::services_forms::emby_committed_fields(
+                &self.config.lock().unwrap(),
+            );
         ServiceSetupCommitted {
-            server_url: config.emby_setup.as_ref().map_or_else(
-                || config.server_url.trim_end_matches('/').to_string(),
-                |setup| setup.server_url.clone(),
-            ),
+            server_url,
             configured: self.emby_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
-            username: config
-                .emby_setup
-                .as_ref()
-                .map_or_else(String::new, |setup| setup.username.clone()),
+            username,
             credential_present: mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby)
                 .is_some(),
         }

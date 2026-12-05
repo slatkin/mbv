@@ -133,13 +133,7 @@ impl FeedFormDraft {
     /// field's own keystroke clears it, and a keystroke in another field
     /// leaves it standing.
     pub fn clear_refusal_in(&mut self, field: &str) {
-        if self
-            .refusal
-            .as_ref()
-            .is_some_and(|refusal| refusal.field == field)
-        {
-            self.refusal = None;
-        }
+        FormRefusal::clear_in(&mut self.refusal, field);
     }
 }
 

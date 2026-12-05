@@ -353,11 +353,10 @@ impl SectionLedger {
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
         let SectionSources { core, queue, now } = sources;
         let mut marked = std::mem::take(&mut self.marked);
-        // One playback projection read feeds the playback section, the overlay,
-        // the settings build, and the target-choice compare, so they cannot
-        // disagree.
+        // One playback projection read feeds the playback section and the
+        // overlay, so they cannot disagree.
         let playback = core.app().queue_playback_projection();
-        self.deadlines.sample(core, &playback, now, &mut marked);
+        self.deadlines.sample(core, now, &mut marked);
         // The frame's reset counter is read before the core's longer read
         // borrow, so both borrows stay sequential.
         let reset_epoch = core.gui_ui_reset_epoch();

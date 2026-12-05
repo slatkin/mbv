@@ -48,7 +48,7 @@ use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardTrail,
+    SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData,
     SettingsEntryAction, SettingsEntryData, SettingsInk, SettingsNotice, SettingsRowPick,
     SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
     pick_entries,
@@ -156,26 +156,18 @@ pub(in crate::window::components) fn feeds_card(
     service_card(ServiceCard {
         entry: GuiServiceEntry::Feeds,
         enabled,
-        settings: if enabled {
+        body: if enabled {
             feed_blocks(subscriptions, adding, onpress, cursor_id)
-        } else {
-            Vec::new()
-        },
-        disabled: if enabled {
-            Vec::new()
         } else {
             vec![SettingsCardBlock::Well(disabled_well(
                 disabled_feed_values(subscriptions),
                 Attribute::new("data-settings-feeds-inactive", "", None, false),
             ))]
         },
-        trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(
-            count_label,
-        ))),
+        trail: Some(SettingsCardCount::new(count_label)),
         actions: Vec::new(),
         onpress: *onpress,
         cursor_id,
-        attrs: Vec::new(),
     })
 }
 

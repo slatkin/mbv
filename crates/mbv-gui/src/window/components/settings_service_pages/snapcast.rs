@@ -63,12 +63,11 @@ pub(crate) fn snapcast_card(
 ) -> SettingsCardData {
     let snapcast = frame.content.snapcast();
     let enabled = snapcast.enabled;
-    let settings_blocks = if enabled {
+    let body = if enabled {
         let mut blocks = vec![SettingsCardBlock::Well(setup_well(
             settings,
             SetupWell {
                 card: SetupCard::Snapcast,
-                form: SetupCard::Snapcast.form(),
                 fields: snapcast_setup_fields(settings, snapcast),
                 error: &snapcast.setup.error,
                 refusal: snapcast.setup.refusal.as_ref(),
@@ -83,44 +82,33 @@ pub(crate) fn snapcast_card(
         }
         blocks
     } else {
-        Vec::new()
+        vec![SettingsCardBlock::Well(disabled_well(
+            vec![
+                disabled_value(
+                    "Snapserver Host",
+                    snapcast.host.clone().unwrap_or_default(),
+                    "snapcastHost",
+                ),
+                disabled_value(
+                    "Port",
+                    snapcast
+                        .port
+                        .map(|port| port.to_string())
+                        .unwrap_or_default(),
+                    "snapcastPort",
+                ),
+            ],
+            Attribute::new("data-settings-setup", "snapcast", None, false),
+        ))]
     };
     service_card(ServiceCard {
         entry: GuiServiceEntry::Snapcast,
         enabled,
-        settings: settings_blocks,
-        disabled: if enabled {
-            Vec::new()
-        } else {
-            vec![SettingsCardBlock::Well(disabled_well(
-                vec![
-                    disabled_value(
-                        "Snapserver Host",
-                        snapcast.host.clone().unwrap_or_default(),
-                        "snapcastHost",
-                    ),
-                    disabled_value(
-                        "Port",
-                        snapcast
-                            .port
-                            .map(|port| port.to_string())
-                            .unwrap_or_default(),
-                        "snapcastPort",
-                    ),
-                ],
-                Attribute::new("data-settings-setup", "snapcast", None, false),
-            ))]
-        },
+        body,
         trail: None,
         actions: form_actions(settings, frame, SetupCard::Snapcast, cursor_id),
         onpress: *onpress,
         cursor_id,
-        attrs: vec![Attribute::new(
-            "data-settings-service",
-            "snapcast",
-            None,
-            false,
-        )],
     })
 }
 
@@ -144,32 +132,28 @@ fn snapcast_preferences_well(
 ) -> SettingsWellData {
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
-    let controls = snapclient_controls(snapcast.snapclient_player);
-    let mut fields = snapclient_fields(settings, snapcast, &controls);
-    mark_fields(
-        settings,
-        &mut fields,
-        SetupCard::Snapcast,
-        SettingsForm::SnapcastPreferences,
-        cursor_id,
-    );
-    let mut painted = fields.into_iter();
-    let mut blocks: Vec<SettingsWellBlock> = Vec::new();
-    for control in &controls {
-        match control {
-            SnapclientControl::Player => blocks.push(SettingsWellBlock::Choice(
-                snapclient_player_choice(settings, snapcast, cursor_id),
-            )),
-            SnapclientControl::Mixer => blocks.push(SettingsWellBlock::Choice(
-                snapclient_mixer_choice(settings, snapcast, cursor_id),
-            )),
+    let blocks = snapclient_controls(snapcast.snapclient_player)
+        .into_iter()
+        .filter_map(|control| match control {
+            SnapclientControl::Player => Some(SettingsWellBlock::Choice(snapclient_player_choice(
+                settings, snapcast, cursor_id,
+            ))),
+            SnapclientControl::Mixer => Some(SettingsWellBlock::Choice(snapclient_mixer_choice(
+                settings, snapcast, cursor_id,
+            ))),
             _ => {
-                if let Some(field) = painted.next() {
-                    blocks.push(SettingsWellBlock::Field(field));
-                }
+                let mut field = snapclient_field(settings, snapcast, control)?;
+                mark_fields(
+                    settings,
+                    std::slice::from_mut(&mut field),
+                    SetupCard::Snapcast,
+                    SettingsForm::SnapcastPreferences,
+                    cursor_id,
+                );
+                Some(SettingsWellBlock::Field(field))
             }
-        }
-    }
+        })
+        .collect();
     SettingsWellData {
         blocks: vec![
             SettingsWellBlock::Text(SettingsWellText::new(
@@ -193,22 +177,6 @@ fn snapcast_preferences_well(
     }
 }
 
-/// The Snapclient preference well's text fields, in paint order, from the same
-/// control list the well paints: the host and port overrides, then — under the
-/// ALSA player only — the soundcard and the latency. Each saves at its
-/// keystroke and the well has no submit, so every one is optional (change
-/// `per-source-settings-pages`, design D11).
-fn snapclient_fields(
-    settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
-    controls: &[SnapclientControl],
-) -> Vec<SettingsWellField> {
-    controls
-        .iter()
-        .filter_map(|control| snapclient_field(settings, snapcast, *control))
-        .collect()
-}
-
 /// The rule of one Snapclient preference field: its control names it, and no
 /// submit demands it, so it is optional.
 fn snapclient_rule(control: SnapclientControl, label: &'static str) -> FormFieldRule {
@@ -216,7 +184,9 @@ fn snapclient_rule(control: SnapclientControl, label: &'static str) -> FormField
 }
 
 /// One Snapclient preference text field, or `None` for a pick: a pick paints
-/// itself, so it names no well field.
+/// itself, so it names no well field. A field saves at its keystroke and the
+/// well has no submit, so every one is optional (change
+/// `per-source-settings-pages`, design D11).
 fn snapclient_field(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,

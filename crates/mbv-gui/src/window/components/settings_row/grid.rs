@@ -15,7 +15,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::card::{
     SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
-    SettingsCardTrail, SettingsChoice, SettingsChoices,
+    SettingsChoice, SettingsChoices,
 };
 use crate::window::settings::entries::entry_id;
 
@@ -103,9 +103,9 @@ pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
         SettingsCard {
             data: SettingsCardData {
                 title: Some(title),
-                trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(format!(
+                trail: Some(SettingsCardCount::new(format!(
                     "{count} selected"
-                )))),
+                ))),
                 body: vec![SettingsCardBlock::Choices(SettingsChoices { choices, apply })],
                 ..SettingsCardData::default()
             },

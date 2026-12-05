@@ -25,7 +25,7 @@
 //!
 //! The two pressable rows — Back and a section — are CONTROL BASE's row control
 //! (`gui-component-architecture` task 4.13): one press, one hover, and one
-//! cursor look serve them, and the section's icon is the row's leading glyph.
+//! cursor look serve them.
 
 use dioxus_native::prelude::*;
 
@@ -88,7 +88,6 @@ pub fn SettingsSidebar() -> Element {
                             && ui.keyboard;
                         let row_settings = press_settings.clone();
                         let pressed_section = slot.section;
-                        let enabled = slot.enabled;
                         let parent = slot.parent;
                         rsx! {
                             SidebarRow {
@@ -96,9 +95,8 @@ pub fn SettingsSidebar() -> Element {
                                 section: pressed_section,
                                 current,
                                 cursor,
-                                enabled,
                                 parent,
-                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section, enabled)),
+                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section)),
                             }
                         }
                     }
@@ -117,9 +115,6 @@ fn SidebarRow(
     section: GuiSettingsSection,
     current: bool,
     cursor: bool,
-    /// Whether the section's content exists: a section the app has not set
-    /// up paints greyed and takes no press (design D3).
-    enabled: bool,
     /// The section this row nests under, `None` for a top-level row: a child
     /// row paints indented under its group's row (change
     /// `per-source-settings-pages`, design D3, D6).
@@ -151,9 +146,8 @@ fn SidebarRow(
             label: section_label(section),
             look: RowLook::Nav,
             state: RowState { current, cursor },
-            disabled: !enabled,
             indent: parent.is_some(),
-            onpress: enabled.then_some(onpress),
+            onpress: Some(onpress),
             attrs,
         }
     }
@@ -162,17 +156,8 @@ fn SidebarRow(
 /// A press on a section row: the cursor
 /// takes the row and the keyboard takes the sidebar, then the open command
 /// the Enter key sends moves the keyboard to the content — in Mini the
-/// content is what then shows (the spec's *Narrow window* requirement). A
-/// disabled section takes no press: its content does not exist yet.
-fn press_section(
-    settings: &SettingsState,
-    index: usize,
-    section: GuiSettingsSection,
-    enabled: bool,
-) {
-    if !enabled {
-        return;
-    }
+/// content is what then shows (the spec's *Narrow window* requirement).
+fn press_section(settings: &SettingsState, index: usize, section: GuiSettingsSection) {
     let mut ui = settings.ui;
     ui.with_mut(|ui| {
         ui.pane = SettingsPane::Sidebar;

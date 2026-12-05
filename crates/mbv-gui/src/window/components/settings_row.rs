@@ -16,7 +16,7 @@
 //! own markup.
 //!
 //! The entry row is the level's activatable row: a pressable row with a choice
-//! mark, a leading glyph, and a trailing value, painted through CONTROL BASE's
+//! mark and a trailing value, painted through CONTROL BASE's
 //! row control. The consumers keep the state and the acts (design D11): the
 //! level paints the facts it is given and never reads the Settings store.
 //!
@@ -35,10 +35,10 @@ mod well;
 
 pub use card::{
     SettingsActionData, SettingsActionLook, SettingsCard, SettingsCardBlock, SettingsCardCount,
-    SettingsCardData, SettingsCardState, SettingsCardTrail, SettingsChoice, SettingsChoices,
-    SettingsEntryAction, SettingsNotice,
+    SettingsCardData, SettingsCardState, SettingsChoice, SettingsChoices, SettingsEntryAction,
+    SettingsNotice,
 };
-pub use entry::{SettingsEntryData, SettingsEntryLead, SettingsEntryRow};
+pub use entry::{SettingsEntryData, SettingsEntryRow};
 pub use grid::{CheckboxOption, SettingsCheckboxGrid, SettingsGridData};
 pub use row::{
     SettingsInk, SettingsRow, SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowPick,

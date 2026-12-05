@@ -4,7 +4,7 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, the four Service pages, Keys, and Sessions. No variant
+//! rows, Library, the four Service pages, and Keys. No variant
 //! carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
@@ -39,9 +39,7 @@ pub struct GuiSettingsFrame {
 
 impl GuiSettingsFrame {
     /// The section value the App's open Settings screen projects, `None` while
-    /// the screen is closed (design D9). The Sessions section reads the
-    /// playback projection the same tick already read, so the Settings
-    /// chooser's targets and the header's chooser targets are one read.
+    /// the screen is closed (design D9).
     #[must_use]
     pub fn build(core: &GuiCore) -> Option<GuiSettingsFrame> {
         let state = core.gui_settings()?;
@@ -51,7 +49,6 @@ impl GuiSettingsFrame {
                 .into_iter()
                 .map(|section| GuiSettingsSectionSlot {
                     section: section.into(),
-                    enabled: section.enabled(),
                     parent: section.parent_section().map(GuiSettingsSection::from),
                 })
                 .collect(),
@@ -60,18 +57,14 @@ impl GuiSettingsFrame {
     }
 }
 
-/// One Settings section slot the sidebar paints (design D3): the section,
-/// whether it is selectable, and the section it nests under. The Services
+/// One Settings section slot the sidebar paints (design D3): the section and
+/// the section it nests under. The Services
 /// group header is not a slot: the sidebar paints it itself, as a heading
 /// the cursor and the press never reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiSettingsSectionSlot {
     /// The section.
     pub section: GuiSettingsSection,
-    /// Whether the section is selectable: every Service page and section is
-    /// (design D8), so a row paints greyed only if a future section says
-    /// otherwise.
-    pub enabled: bool,
     /// The section this row nests under in the sidebar, `None` for a
     /// top-level row: the four Service pages paint indented under the
     /// Services header (design D3).
@@ -161,8 +154,8 @@ pub enum GuiSettingsContent {
         devices: Option<Vec<GuiSettingsRouteDevice>>,
     },
     /// The Emby page (design D5): the Service's state, its connection form's
-    /// facts, and its enabled flag. The form carries the server URL only —
-    /// never a password.
+    /// facts, and its enabled flag. The form never carries a
+    /// password.
     ServiceEmby {
         state: String,
         setup: GuiSettingsSetup,
@@ -193,26 +186,27 @@ pub enum GuiSettingsContent {
     },
 }
 
+/// The connection form's facts of a section that carries no such form.
+static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
+    enabled: false,
+    committed_server_url: String::new(),
+    committed_username: String::new(),
+    saved: SavedSetup::None,
+    busy: false,
+    error: String::new(),
+    refusal: None,
+    success: String::new(),
+};
+
 impl GuiSettingsContent {
     /// The Emby page's connection form's facts, or an empty stand-in for a
     /// section that carries none: it is not enabled, its committed values are
     /// empty, and its form is not busy.
     #[must_use]
     pub fn emby_setup(&self) -> &GuiSettingsSetup {
-        static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
-            enabled: false,
-            rules: &[],
-            committed_server_url: String::new(),
-            committed_username: String::new(),
-            saved: SavedSetup::None,
-            busy: false,
-            error: String::new(),
-            refusal: None,
-            success: String::new(),
-        };
         match self {
             Self::ServiceEmby { setup, .. } => setup,
-            _ => &EMPTY,
+            _ => &EMPTY_SETUP,
         }
     }
 
@@ -220,20 +214,9 @@ impl GuiSettingsContent {
     /// [`Self::emby_setup`] is for Emby.
     #[must_use]
     pub fn audiobookshelf_setup(&self) -> &GuiSettingsSetup {
-        static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
-            enabled: false,
-            rules: &[],
-            committed_server_url: String::new(),
-            committed_username: String::new(),
-            saved: SavedSetup::None,
-            busy: false,
-            error: String::new(),
-            refusal: None,
-            success: String::new(),
-        };
         match self {
             Self::ServiceAudiobookshelf { setup, .. } => setup,
-            _ => &EMPTY,
+            _ => &EMPTY_SETUP,
         }
     }
 
@@ -255,7 +238,6 @@ impl GuiSettingsContent {
             snapclient_latency_ms: None,
             tls: false,
             setup: self::services::GuiSettingsSnapcastSetup {
-                rules: &[],
                 host: String::new(),
                 port: String::new(),
                 ca_file: String::new(),
@@ -275,8 +257,7 @@ impl GuiSettingsContent {
     }
 
     /// The content the section shows (design D9). The F2 pages carry their
-    /// rows; the sections with their own data carry theirs, and Sessions
-    /// reads the tick's one playback projection. Each Service page carries
+    /// rows; the sections with their own data carry theirs. Each Service page carries
     /// its own Service's facts (design D5). The Services header never opens
     /// (the core refuses it), so its arm shares the rows arm.
     fn for_section(core: &GuiCore, section: CoreSettingsSection) -> Self {

@@ -16,15 +16,14 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::{
-    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast,
-};
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
 use crate::bridge::settings::GuiChoicesKind;
 
-use super::service_setup::{
-    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, FooterAction,
-    SNAPCAST_SETUP_FIELDS, SetupCard, snapclient_controls,
+use mbv_client_core::forms::{
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
 };
+
+use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_controls};
 use super::state::SettingsForm;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
@@ -343,23 +342,15 @@ pub fn settings_entries(
             marks,
         ),
         GuiSettingsContent::ServiceEmby { setup, .. } => {
-            let rest = if setup.enabled {
-                connection_page_entries(SetupCard::Emby, &EMBY_SETUP_FIELDS, setup)
-            } else {
-                footer_entries(SetupCard::Emby)
-            };
+            let rest = connection_page_entries(SetupCard::Emby, &EMBY_SETUP_RULES, setup.enabled);
             service_page_entries(GuiServiceEntry::Emby, setup.enabled, rest)
         }
         GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
-            let rest = if setup.enabled {
-                connection_page_entries(
-                    SetupCard::Audiobookshelf,
-                    &AUDIOBOOKSHELF_SETUP_FIELDS,
-                    setup,
-                )
-            } else {
-                footer_entries(SetupCard::Audiobookshelf)
-            };
+            let rest = connection_page_entries(
+                SetupCard::Audiobookshelf,
+                &AUDIOBOOKSHELF_SETUP_RULES,
+                setup.enabled,
+            );
             service_page_entries(GuiServiceEntry::Audiobookshelf, setup.enabled, rest)
         }
         // The Snapcast page paints its Enable row, then its Snapclient
@@ -369,11 +360,7 @@ pub fn settings_entries(
         // `per-source-settings-pages`, design D8), so its footer's buttons
         // remain — each of them painted unavailable, and stops that refuse.
         GuiSettingsContent::ServiceSnapcast { snapcast } => {
-            let rest = if snapcast.enabled {
-                snapcast_card_entries(snapcast)
-            } else {
-                footer_entries(SetupCard::Snapcast)
-            };
+            let rest = snapcast_card_entries(snapcast);
             service_page_entries(GuiServiceEntry::Snapcast, snapcast.enabled, rest)
         }
         // A disabled Service's page paints its subscriptions read-only and no
@@ -436,12 +423,12 @@ fn service_page_entries(
 /// same facts its paint greys them by.
 fn connection_page_entries(
     card: SetupCard,
-    fields: &[&str],
-    setup: &GuiSettingsSetup,
+    rules: &[FormFieldRule],
+    enabled: bool,
 ) -> Vec<SettingsEntry> {
     let mut entries = Vec::new();
-    if setup.enabled {
-        entries.extend(field_entries(card, card.form(), fields));
+    if enabled {
+        entries.extend(field_entries(card, rules));
     }
     entries.extend(footer_entries(card));
     entries
@@ -457,11 +444,7 @@ fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let mut entries = field_entries(
-        SetupCard::Snapcast,
-        SetupCard::Snapcast.form(),
-        &SNAPCAST_SETUP_FIELDS,
-    );
+    let mut entries = field_entries(SetupCard::Snapcast, &SNAPCAST_SETUP_RULES);
     if snapcast.configured() {
         entries.extend(snapclient_entries(snapcast));
     }
@@ -471,13 +454,13 @@ fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
 
 /// One setup well's fields as entries, in the well's paint order: the field
 /// names are the ones the well paints as `data-settings-field`.
-fn field_entries(card: SetupCard, form: SettingsForm, fields: &[&str]) -> Vec<SettingsEntry> {
-    fields
+fn field_entries(card: SetupCard, rules: &[FormFieldRule]) -> Vec<SettingsEntry> {
+    rules
         .iter()
-        .map(|field| SettingsEntry::ServiceField {
-            id: entry_id::service_field(card, field),
-            form,
-            field: (*field).to_owned(),
+        .map(|rule| SettingsEntry::ServiceField {
+            id: entry_id::service_field(card, rule.name),
+            form: card.form(),
+            field: rule.name.to_owned(),
         })
         .collect()
 }

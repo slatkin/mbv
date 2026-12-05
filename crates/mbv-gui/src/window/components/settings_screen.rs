@@ -394,7 +394,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                                         label: state.label,
                                         kind: PillKind::Badge,
                                         tone: state.tone,
-                                        dot: state.dot,
+                                        dot: false,
                                         attrs: state.attrs,
                                     }
                                 }

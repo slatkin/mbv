@@ -93,7 +93,7 @@ impl Fixture {
 }
 
 /// A settings frame over the Services section, with three sections listed.
-/// The enabled slots the frame's sidebar lists, each with the section it
+/// The slots the frame's sidebar lists, each with the section it
 /// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
@@ -101,7 +101,6 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .copied()
         .map(|section| GuiSettingsSectionSlot {
             section,
-            enabled: true,
             parent: crate::gui_core::GuiSettingsSection::from(section)
                 .parent_section()
                 .map(GuiSettingsSection::from),
@@ -174,7 +173,7 @@ fn a_press_on_a_section_entry_selects_it(
     fixture
         .doc
         .vdom
-        .in_runtime(move || press_section(&state, index, section, true));
+        .in_runtime(move || press_section(&state, index, section));
     fixture.poll_until_idle();
 
     assert_eq!(
@@ -219,7 +218,7 @@ fn the_sidebar_paints_the_cursor_on_a_service_page_child() {
     let mut fixture = built();
     let state = fixture.state.clone();
     fixture.doc.vdom.in_runtime(move || {
-        press_section(&state, 2, GuiSettingsSection::ServiceFeeds, true);
+        press_section(&state, 2, GuiSettingsSection::ServiceFeeds);
         state.switch_settings_pane();
         state.show_settings_cursor();
     });
@@ -248,7 +247,7 @@ fn the_sidebar_paints_the_services_header_over_the_service_pages() {
     let mut fixture = built();
     let state = fixture.state.clone();
     fixture.doc.vdom.in_runtime(move || {
-        press_section(&state, 2, GuiSettingsSection::ServiceFeeds, true);
+        press_section(&state, 2, GuiSettingsSection::ServiceFeeds);
         state.switch_settings_pane();
         state.show_settings_cursor();
     });

@@ -20,10 +20,6 @@ pub struct SnapcastSetupCompletion {
     pub(in crate::app) result: Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
 }
 
-/// Snapcast setup validation off the core thread (spec `snapcast-service`):
-/// one-shot connect and RPC-version check through `mbv_snapcast::validate`,
-/// no reconnect. The worker always sends one completion before exiting; the
-/// drain generation-gates it.
 /// The answer of a Snapcast setup Test (the Service page's Test button): the
 /// typed values checked against the Snapserver with nothing saved. The
 /// worker always sends one completion before exiting.
@@ -43,6 +39,10 @@ pub(in crate::app) fn start_snapcast_setup_test(
     rx
 }
 
+/// Snapcast setup validation off the core thread (spec `snapcast-service`):
+/// one-shot connect and RPC-version check through `mbv_snapcast::validate`,
+/// no reconnect. The worker always sends one completion before exiting; the
+/// drain generation-gates it.
 pub(in crate::app) fn start_snapcast_validation(
     input: SnapcastSetupInput,
     generation: SetupGeneration,

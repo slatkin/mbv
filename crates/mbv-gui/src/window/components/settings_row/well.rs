@@ -13,7 +13,7 @@
 //! attribute (design D10): the well's own values are `--settings-well-*` tokens.
 
 use dioxus_native::prelude::*;
-use mbv_client_core::forms::{FormFieldRule, FormRefusal, Requirement};
+use mbv_client_core::forms::{FormFieldRule, FormRefusal};
 
 use crate::window::components::control::pick_button::PickLook;
 use crate::window::components::field::input::Field;
@@ -96,7 +96,7 @@ pub struct SettingsWellField {
     /// Whether the input holds a secret.
     pub secret: bool,
     /// Whether a saved credential covers a
-    /// [`Requirement::RequiredUnlessSaved`] rule, so the field paints no mark
+    /// `RequiredUnlessSaved` rule, so the field paints no mark
     /// while it does (spec `gui-settings-screen`).
     pub saved: bool,
     /// The refusal this field paints under its input, where the form's refusal
@@ -168,11 +168,7 @@ impl SettingsWellField {
     /// (spec `gui-settings-screen`).
     #[must_use]
     pub fn required(&self) -> bool {
-        match self.rule.requirement {
-            Requirement::Optional => false,
-            Requirement::Required => true,
-            Requirement::RequiredUnlessSaved => !self.saved,
-        }
+        self.rule.requirement.demands(self.saved)
     }
 
     /// Take the refusal this field paints, where the form's `refusal` names it:

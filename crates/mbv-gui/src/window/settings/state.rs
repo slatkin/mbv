@@ -425,9 +425,8 @@ impl SettingsState {
                 self.set_service_enabled(*service, !*enabled);
             }
             SettingsEntry::ServiceFooter { card, action, .. } => {
-                // A button the card paints unavailable refuses its activation,
-                // as the sidebar's disabled section slot does: the same facts
-                // the paint's disabled state reads decide here.
+                // A button the card paints unavailable refuses its activation:
+                // the same facts the paint's disabled state reads decide here.
                 let ui = self.ui.peek().clone();
                 if service_setup::footer_acts(*card, *action, content, &ui) {
                     self.run_service_footer(*card, *action, content);

@@ -122,11 +122,6 @@ pub(super) fn footer_style() -> &'static str {
     )
 }
 
-/// A card heading's trailing group: its parts at the heading's own gap.
-pub(super) fn card_trail_style() -> &'static str {
-    "gap: var(--settings-card-heading-gap);"
-}
-
 /// A field grid: the two columns of a well's field or value pair.
 pub(super) fn well_grid_style() -> &'static str {
     concat!(

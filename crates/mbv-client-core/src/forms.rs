@@ -21,6 +21,20 @@ pub enum Requirement {
     RequiredUnlessSaved,
 }
 
+impl Requirement {
+    /// Whether the field must hold a value, where `saved` says a saved
+    /// credential covers it: the one answer the required mark and the check
+    /// both read.
+    #[must_use]
+    pub fn demands(self, saved: bool) -> bool {
+        match self {
+            Self::Optional => false,
+            Self::Required => true,
+            Self::RequiredUnlessSaved => !saved,
+        }
+    }
+}
+
 /// One field of a submitted form: the name the field answers to, the label
 /// its refusal reads, and what it demands.
 ///
@@ -68,6 +82,16 @@ impl FormRefusal {
             message: message.into(),
         }
     }
+
+    /// Drop `refusal` when it names `field` (design D11 *Timing*).
+    pub fn clear_in(refusal: &mut Option<Self>, field: &str) {
+        if refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.field == field)
+        {
+            *refusal = None;
+        }
+    }
 }
 
 /// Refuse the first field that is empty when it demands a value, in `rules`
@@ -87,12 +111,7 @@ pub fn check_required<const N: usize>(
         .iter()
         .zip(values)
         .find_map(|(rule, value)| {
-            let demanded = match rule.requirement {
-                Requirement::Optional => false,
-                Requirement::Required => true,
-                Requirement::RequiredUnlessSaved => !saved,
-            };
-            (demanded && value.trim().is_empty())
+            (rule.requirement.demands(saved) && value.trim().is_empty())
                 .then(|| FormRefusal::at(rule.name, format!("{} is required", rule.label)))
         })
         .map_or(Ok(()), Err)

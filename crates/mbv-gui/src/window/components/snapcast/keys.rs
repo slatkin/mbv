@@ -54,10 +54,7 @@ enum Picked<'a> {
     Stream,
 }
 
-/// Route one key over the Snapcast rows (design D8). `rows_take_keys` is
-/// whether the rows take their own keys: inside the Settings screen the
-/// sidebar pane's movements walk the sidebar, so the rows answer only their
-/// open cards' keys then. `None` while the rows answer nothing, so the key
+/// Route one key over the Snapcast rows (design D8). `None` while the rows answer nothing, so the key
 /// reaches the next router as any other key does.
 #[must_use]
 pub(crate) fn route_snapcast_key(
@@ -66,7 +63,6 @@ pub(crate) fn route_snapcast_key(
     controls: &SnapcastControls,
     lists: &ListStates,
     anchor: MenuAnchor,
-    rows_take_keys: bool,
 ) -> Option<KeyOutcome> {
     // An open rename owns the keyboard: Enter sends the typed name, Esc
     // cancels it, and every other key is the field's (the `Text` answer lets
@@ -103,11 +99,6 @@ pub(crate) fn route_snapcast_key(
     let open_picker = controls.picker.peek().clone();
     if let Some(open) = open_picker {
         return Some(stream_picker_key(key, frame, controls, &open));
-    }
-    // The sidebar pane's keys are the Settings screen's, so the rows take none
-    // of their own there.
-    if !rows_take_keys {
-        return None;
     }
     // The setup action (spec *The keyboard runs the setup action*): while
     // Snapcast is Not configured the only action the section has is its setup
