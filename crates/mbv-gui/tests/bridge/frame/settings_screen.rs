@@ -3,6 +3,7 @@
 //! with their values, and a failed setup carries its error. Split from
 //! `frame.rs` to keep that file under the line limit.
 
+use mbv_client_core::forms::{FormRefusal, Requirement};
 use mbv_gui::bridge::frame::settings::GuiSettingsContent;
 use mbv_gui::bridge::frame::settings::GuiSettingsSection as Wire;
 use mbv_gui::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
@@ -287,6 +288,68 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     assert!(!setup.busy);
 }
 
+/// Contract (change `per-source-settings-pages`, design D11): the Emby page's
+/// frame carries its fields' required facts, in paint order, so the page
+/// paints each mark from the rule its submit checks.
+#[test]
+fn the_emby_page_carries_its_fields_required_facts() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceEmby { setup, .. } = &settings.content else {
+        panic!("the Emby page carries its own content")
+    };
+    let rules: Vec<(&str, Requirement)> = setup
+        .rules
+        .iter()
+        .map(|rule| (rule.name, rule.requirement))
+        .collect();
+
+    assert_eq!(
+        rules,
+        [
+            ("serverUrl", Requirement::Required),
+            ("username", Requirement::Required),
+            ("password", Requirement::RequiredUnlessSaved),
+        ]
+    );
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): a refused Snapcast
+/// submit puts the field and its message on the frame as the refusal, and the
+/// form-wide error stays empty because no server answered.
+#[test]
+fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
+    );
+    app.fill_snapcast_setup_form(String::new(), String::new());
+    app.submit_snapcast_setup();
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceSnapcast { snapcast } = &settings.content else {
+        panic!("the Snapcast page carries the Snapcast card's facts")
+    };
+
+    assert_eq!(
+        snapcast.setup.refusal,
+        Some(FormRefusal::at("snapcastHost", "Host is required"))
+    );
+    assert!(
+        snapcast.setup.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
+}
+
 /// Contract (change `snapclient-local-options` row 5.3): the Services
 /// section's Snapcast card carries the local Snapclient options the
 /// projection read holds, so the window's preference fields paint the saved
@@ -308,6 +371,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         snapclient_latency_ms: Some(250),
         tls: false,
         setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
+            rules: &mbv_client_core::forms::SNAPCAST_SETUP_RULES,
             host: "music.local".to_owned(),
             port: "1780".to_owned(),
             ca_file: String::new(),
@@ -316,6 +380,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
             committed: Default::default(),
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         },
     };

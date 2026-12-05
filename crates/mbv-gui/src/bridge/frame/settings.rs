@@ -201,11 +201,13 @@ impl GuiSettingsContent {
     pub fn emby_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
             enabled: false,
+            rules: &[],
             committed_server_url: String::new(),
             committed_username: String::new(),
             saved: SavedSetup::None,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         };
         match self {
@@ -220,11 +222,13 @@ impl GuiSettingsContent {
     pub fn audiobookshelf_setup(&self) -> &GuiSettingsSetup {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
             enabled: false,
+            rules: &[],
             committed_server_url: String::new(),
             committed_username: String::new(),
             saved: SavedSetup::None,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         };
         match self {
@@ -251,6 +255,7 @@ impl GuiSettingsContent {
             snapclient_latency_ms: None,
             tls: false,
             setup: self::services::GuiSettingsSnapcastSetup {
+                rules: &[],
                 host: String::new(),
                 port: String::new(),
                 ca_file: String::new(),
@@ -259,6 +264,7 @@ impl GuiSettingsContent {
                 committed: [const { String::new() }; 5],
                 busy: false,
                 error: String::new(),
+                refusal: None,
                 success: String::new(),
             },
         };

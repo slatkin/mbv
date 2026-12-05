@@ -4,6 +4,8 @@
 //! field carries a password, an API key, or any other Service credential —
 //! the setup form carries the server URL only.
 
+use mbv_client_core::forms::{FormFieldRule, FormRefusal};
+
 /// One Service entry a page names (design D9): the three `SERVICE_ENTRIES`
 /// rows and Snapcast, which has its own settings path but shares the enabled
 /// toggle's grammar (change `per-source-settings-pages`, design D6).
@@ -97,21 +99,28 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
 
 /// One Service page's connection form's facts: whether the Service is enabled
 /// (change `per-source-settings-pages`, design D8: a disabled Service's
-/// connection settings paint inactive and accept no edit), the committed
-/// server URL and username the fields revert to, the saved-setup fact (which
-/// gates the Test and Clear buttons, and which the password and API key
-/// fields show as saved; an empty field keeps it), and the attempt's
-/// progress, error, and success. The typed password and API key stay in the
-/// window and the core, and the saved credential's value never crosses the
-/// frame.
+/// connection settings paint inactive and accept no edit), the fields' rules,
+/// the committed server URL and username the fields revert to, the
+/// saved-setup fact (which gates the Test and Clear buttons, and which the
+/// password and API key fields show as saved; an empty field keeps it), the
+/// attempt's progress, error, and success, and the required check's refusal.
+/// The typed password and API key stay in the window and the core, and the
+/// saved credential's value never crosses the frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
     pub enabled: bool,
+    /// The form fields' rules, in paint order (change
+    /// `per-source-settings-pages`, design D11): each field's name, its
+    /// label, and what it demands before the form submits.
+    pub rules: &'static [FormFieldRule],
     pub committed_server_url: String,
     pub committed_username: String,
     pub saved: SavedSetup,
     pub busy: bool,
     pub error: String,
+    /// The required check's refusal, naming the field it paints under. The
+    /// form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
@@ -163,11 +172,13 @@ impl Default for GuiSettingsSetup {
     fn default() -> Self {
         Self {
             enabled: true,
+            rules: &[],
             committed_server_url: String::new(),
             committed_username: String::new(),
             saved: SavedSetup::None,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         }
     }
@@ -180,11 +191,13 @@ impl GuiSettingsSetup {
     pub fn page(projection: &crate::gui_core::GuiSettingsSetupProjection, enabled: bool) -> Self {
         Self {
             enabled,
+            rules: projection.rules,
             committed_server_url: projection.committed_server_url.clone(),
             committed_username: projection.committed_username.clone(),
             saved: SavedSetup::over(projection.configured, projection.credential_present),
             busy: projection.busy,
             error: projection.error.clone(),
+            refusal: projection.refusal.clone(),
             success: projection.success.clone(),
         }
     }
@@ -257,12 +270,15 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
     }
 }
 
-/// The Snapcast setup form's facts: the typed host and port, the typed
-/// certificate paths, the committed setup as the same five fields (host,
-/// port, CA file, certificate, key), and the attempt's progress, error, and
-/// success.
+/// The Snapcast setup form's facts: the form fields' rules, the typed host and
+/// port, the typed certificate paths, the committed setup as the same five
+/// fields (host, port, CA file, certificate, key), the attempt's progress,
+/// error, and success, and the required or format check's refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
+    /// The form fields' rules, in paint order (change
+    /// `per-source-settings-pages`, design D11).
+    pub rules: &'static [FormFieldRule],
     pub host: String,
     pub port: String,
     pub ca_file: String,
@@ -271,12 +287,16 @@ pub struct GuiSettingsSnapcastSetup {
     pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
+    /// The required or format check's refusal, naming the field it paints
+    /// under. The form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
 impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
     fn from(setup: &crate::gui_core::GuiSettingsSnapcastSetupProjection) -> Self {
         Self {
+            rules: setup.rules,
             host: setup.host.clone(),
             port: setup.port.clone(),
             ca_file: setup.ca_file.clone(),
@@ -285,6 +305,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
             committed: setup.committed.clone(),
             busy: setup.busy,
             error: setup.error.clone(),
+            refusal: setup.refusal.clone(),
             success: setup.success.clone(),
         }
     }

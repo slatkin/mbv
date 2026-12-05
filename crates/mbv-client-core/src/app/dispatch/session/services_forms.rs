@@ -4,6 +4,7 @@
 //! completion reports through. The submit,
 //! cancel, and fill intents live in [`super::services_settings`].
 
+use crate::forms::FormRefusal;
 use mbv_core::service_runtime::ServiceState;
 
 /// One Services setup form machine, one for Emby, Audiobookshelf, and
@@ -15,6 +16,9 @@ pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) focus: usize,
     pub(in crate::app) busy: bool,
     pub(in crate::app) error: String,
+    /// The required check's refusal, naming the field it paints under. A
+    /// server's answer is the form-wide `error`, never a refusal (design D11).
+    pub(in crate::app) refusal: Option<FormRefusal>,
     /// The success line a Test left, empty while it reports none.
     pub(in crate::app) success: String,
     pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
@@ -55,6 +59,7 @@ impl<const N: usize> SetupForm<N> {
             focus,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
             generation: None,
             previous_state,
@@ -62,14 +67,28 @@ impl<const N: usize> SetupForm<N> {
         }
     }
 
+    /// Keep `refusal` as the form's report: the field it names paints the
+    /// message, and the form-wide `error` stays the server's answer (design
+    /// D11).
+    pub(in crate::app) fn refuse(&mut self, refusal: FormRefusal) {
+        self.refusal = Some(refusal);
+    }
+
+    /// Drop the refusal an earlier submit or Test left, so the form reports
+    /// only what the current attempt says.
+    pub(in crate::app) fn clear_refusal(&mut self) {
+        self.refusal = None;
+    }
+
     /// Whether a mounted form keeps its fields against a re-seed: a running
     /// validation, an armed attempt, a saved setup it keeps open, or a
-    /// failure or success line it still reports.
+    /// failure, refusal, or success line it still reports.
     pub(in crate::app) fn holds(&self) -> bool {
         self.busy
             || self.close_on_ready
             || self.generation.is_some()
             || !self.error.is_empty()
+            || self.refusal.is_some()
             || !self.success.is_empty()
     }
 }
@@ -122,6 +141,7 @@ pub(in crate::app) fn apply_setup_test_report<const N: usize>(
     if form.busy {
         return;
     }
+    form.clear_refusal();
     match result {
         Ok(()) => {
             form.error.clear();

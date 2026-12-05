@@ -1,9 +1,22 @@
 use super::*;
 use crate::app::config::TestStateDirGuard;
+use crate::forms::FormRefusal;
 use mbv_config::EmbySetup;
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::{Key, KeyModifiers};
+
+/// The refusal the Emby form's empty password field raises over a connection
+/// its saved credential cannot cover (design D11).
+fn password_required() -> FormRefusal {
+    FormRefusal::at("password", "Password is required")
+}
+
+/// The refusal the Audiobookshelf form's empty API key field raises when no
+/// saved key covers it (design D11).
+fn api_key_required() -> FormRefusal {
+    FormRefusal::at("apiKey", "API key is required")
+}
 
 #[test]
 fn unavailable_emby_retry_is_one_bounded_generation() {
@@ -152,7 +165,11 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     assert_eq!(app.emby_runtime.state, state_before);
     let form = app.setup.emby_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "Password is required");
+    assert_eq!(form.refusal, Some(password_required()));
+    assert!(
+        form.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
 }
 
 /// Contract: with no saved credential the password field is the only source,
@@ -172,7 +189,11 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
     assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
     let form = app.setup.emby_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "Password is required");
+    assert_eq!(form.refusal, Some(password_required()));
+    assert!(
+        form.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
 }
 
 /// Contract: a Save whose API key field the user left empty revalidates the
@@ -216,7 +237,11 @@ fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
     assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
     let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "API key is required");
+    assert_eq!(form.refusal, Some(api_key_required()));
+    assert!(
+        form.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
 }
 
 /// Contract (change `per-source-settings-pages`, design D11): a changed
@@ -238,7 +263,11 @@ fn an_audiobookshelf_save_over_a_changed_server_refuses_the_save() {
 
     assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
     let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
-    assert_eq!(form.error, "API key is required");
+    assert_eq!(form.refusal, Some(api_key_required()));
+    assert!(
+        form.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
 }
 
 /// Contract: the identity guard compares the server and the user record, not

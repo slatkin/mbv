@@ -219,13 +219,14 @@ impl App {
         if let Err(refusal) =
             forms::check_required(&forms::SNAPCAST_SETUP_RULES, &form.fields, false)
         {
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
             Ok(input) => input,
             Err(refusal) => {
-                form.error = refusal.message;
+                form.refuse(refusal);
                 return;
             }
         };
@@ -339,9 +340,10 @@ impl App {
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields, saved)
         {
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         form.fields[0].clone_from(&server_url);
         let api_key = match saved_key {
             Some(key) if form.fields[1].trim().is_empty() => key,
@@ -395,9 +397,10 @@ impl App {
         let values = [server_url.clone(), username.clone(), password.to_owned()];
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.success.clear();
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         form.success.clear();
         form.error = "Testing Emby connection…".into();
         if password.trim().is_empty() {
@@ -438,9 +441,10 @@ impl App {
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
             form.success.clear();
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         let api_key = match saved_key {
             Some(key) if api_key.trim().is_empty() => key,
             _ => api_key.trim().to_string(),
@@ -466,13 +470,14 @@ impl App {
         port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
         form.success.clear();
         if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         let input = match snapcast_setup_input::parse_setup_form(&fields) {
             Ok(input) => input,
             Err(refusal) => {
-                form.error = refusal.message;
+                form.refuse(refusal);
                 return;
             }
         };
@@ -522,9 +527,10 @@ impl App {
             mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
         let saved = credential_saved && emby_identity_unchanged(&config, &server_url, &username);
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &form.fields, saved) {
-            form.error = refusal.message;
+            form.refuse(refusal);
             return;
         }
+        form.clear_refusal();
         let password_kept = form.fields[2].trim().is_empty();
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);

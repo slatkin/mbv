@@ -14,6 +14,7 @@ use mbv_ui_model::settings::{
 use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
+use mbv_client_core::forms::{self, FormFieldRule, FormRefusal};
 use mbv_client_core::state::shell_reads::SetupFormDraft;
 use mbv_core::service_runtime::ServiceState;
 
@@ -207,10 +208,14 @@ impl GuiSettingsSnapcastProjection {
 /// The Snapcast setup form's facts (spec `gui-settings-screen`, the
 /// always-visible forms): the typed host and port, the certificate paths
 /// (change `add-snapcast-wss`), no secret, the committed setup as the same
-/// five fields (which the dirty rule compares against), the validation's
-/// progress and error, and the success line a Test left.
+/// five fields (which the dirty rule compares against), the fields' rules,
+/// the validation's progress and error, the required check's refusal, and the
+/// success line a Test left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
+    /// The form fields' rules, in paint order (design D11): each field's
+    /// name, its label, and what it demands before the form submits.
+    pub rules: &'static [FormFieldRule],
     pub host: String,
     pub port: String,
     pub ca_file: String,
@@ -219,6 +224,9 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
+    /// The required or format check's refusal, naming the field it paints
+    /// under. The form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
@@ -239,17 +247,24 @@ pub struct GuiSettingsServiceProjection {
 /// page's visible fields): the committed server URL and username the fields
 /// revert to, whether a saved setup exists (which gates the Test and Clear
 /// buttons), whether a saved credential exists (which the password and API
-/// key fields show as saved, change `per-source-settings-pages`), the
-/// validation's progress and error, and the success line a Test left. No
-/// secret crosses it: the credential's value never leaves the core.
+/// key fields show as saved, change `per-source-settings-pages`), the fields'
+/// rules, the validation's progress and error, the required check's refusal,
+/// and the success line a Test left. No secret crosses it: the credential's
+/// value never leaves the core.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSetupProjection {
+    /// The form fields' rules, in paint order (design D11): each field's
+    /// name, its label, and what it demands before the form submits.
+    pub rules: &'static [FormFieldRule],
     pub committed_server_url: String,
     pub committed_username: String,
     pub configured: bool,
     pub credential_present: bool,
     pub busy: bool,
     pub error: String,
+    /// The required check's refusal, naming the field it paints under. The
+    /// form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
@@ -364,6 +379,7 @@ impl GuiCore {
             .as_ref()
             .map_or_else(|| committed.clone(), |draft| draft.fields.clone());
         let setup = GuiSettingsSnapcastSetupProjection {
+            rules: &forms::SNAPCAST_SETUP_RULES,
             host,
             port,
             ca_file,
@@ -374,6 +390,7 @@ impl GuiCore {
             error: draft
                 .as_ref()
                 .map_or_else(String::new, |draft| draft.error.clone()),
+            refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
             success: draft
                 .as_ref()
                 .map_or_else(String::new, |draft| draft.success.clone()),
@@ -403,23 +420,27 @@ impl GuiCore {
     pub fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.emby_setup_committed();
         let base = GuiSettingsSetupProjection {
+            rules: &forms::EMBY_SETUP_RULES,
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
                 busy,
                 error,
+                refusal,
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
                 busy,
                 error,
+                refusal,
                 success,
                 ..base
             },
@@ -433,23 +454,27 @@ impl GuiCore {
     pub fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.audiobookshelf_setup_committed();
         let base = GuiSettingsSetupProjection {
+            rules: &forms::AUDIOBOOKSHELF_SETUP_RULES,
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         };
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {
                 busy,
                 error,
+                refusal,
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
                 busy,
                 error,
+                refusal,
                 success,
                 ..base
             },
