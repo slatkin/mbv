@@ -2,6 +2,7 @@ use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, S
 use crate::app::App;
 use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::{ConfirmAction, ConfirmModal};
+use crate::forms;
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::{ServiceActionIntent, ServiceEntry, SettingsDestination};
 
@@ -199,9 +200,11 @@ impl App {
     }
 
     /// Submit the Snapcast setup form (spec `snapcast-service`, change
-    /// `add-snapcast-wss`): the form's one parse
+    /// `add-snapcast-wss`): the required check
+    /// ([`crate::forms::check_required`]) refuses an empty host or port first,
+    /// the form's one parse
     /// ([`snapcast_setup_input::parse_setup_form`]) refuses a bad value with
-    /// its message and field, and
+    /// its message, and
     /// validation runs off the core thread with a generation-guarded
     /// completion. A resubmit while one validation runs is refused. The form
     /// keeps the typed values through validation and connecting: only a Ready
@@ -211,6 +214,12 @@ impl App {
             return;
         };
         if form.busy {
+            return;
+        }
+        if let Err(refusal) =
+            forms::check_required(&forms::SNAPCAST_SETUP_RULES, &form.fields, false)
+        {
+            form.error = refusal.message;
             return;
         }
         let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
@@ -305,6 +314,13 @@ impl App {
         self.open_audiobookshelf_setup_from(&config);
     }
 
+    /// Submit the Audiobookshelf setup form: the required check
+    /// ([`crate::forms::check_required`]) refuses the first empty field, then
+    /// the submit either keeps the saved key or spends the typed one.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
     pub fn submit_audiobookshelf_setup(&mut self) {
         let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
             return;
@@ -312,34 +328,25 @@ impl App {
         if form.busy {
             return;
         }
+        let config = self.config.lock().unwrap().clone();
         let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        if server_url.is_empty() {
-            form.error = "Server URL is required".into();
-            form.focus = 0;
+        // An empty API key keeps the saved one, which the worker validates
+        // against the typed server URL; a changed server URL is a connection
+        // the saved key cannot cover, and no saved key leaves the field as the
+        // only source (design D11).
+        let saved_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf);
+        let saved = saved_key.is_some() && audiobookshelf_identity_unchanged(&config, &server_url);
+        if let Err(refusal) =
+            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields, saved)
+        {
+            form.error = refusal.message;
             return;
         }
-        // An empty API key keeps the saved one: the worker validates it
-        // against the typed server URL, so a Save the user made to move the
-        // server (or to refresh the connection) does not demand a key they
-        // have only in the server's admin UI (change
-        // `per-source-settings-pages`). With no saved key the field is the
-        // only source, so it stays required.
-        let saved_key = if form.fields[1].trim().is_empty() {
-            if let Some(key) =
-                mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-            {
-                Some(key)
-            } else {
-                form.error = "Server URL and API key are required".into();
-                form.fields[1].clear();
-                form.focus = 1;
-                return;
-            }
-        } else {
-            None
-        };
         form.fields[0].clone_from(&server_url);
-        let api_key = saved_key.unwrap_or_else(|| std::mem::take(&mut form.fields[1]));
+        let api_key = match saved_key {
+            Some(key) if form.fields[1].trim().is_empty() => key,
+            _ => std::mem::take(&mut form.fields[1]),
+        };
         // The rollback target is the Service state as of this submit, as the
         // Snapcast submit captures it: the always-mounted form outlives the
         // state it was seeded from.
@@ -377,34 +384,29 @@ impl App {
         };
         let server_url = server_url.trim().trim_end_matches('/').to_string();
         let username = username.trim().to_string();
-        if server_url.is_empty() || username.is_empty() {
+        let config = self.config.lock().unwrap().clone();
+        // An empty password tests the saved credential against the committed
+        // setup, as the keep-save does; a typed password tests the typed
+        // values. A saved credential cannot cover a changed connection, so the
+        // check refuses an empty field over a changed identity (design D11).
+        let credential_saved =
+            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
+        let saved = credential_saved && emby_identity_unchanged(&config, &server_url, &username);
+        let values = [server_url.clone(), username.clone(), password.to_owned()];
+        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.success.clear();
-            form.error = "Server URL and username are required".into();
+            form.error = refusal.message;
             return;
         }
         form.success.clear();
         form.error = "Testing Emby connection…".into();
-        let config = self.config.lock().unwrap().clone();
-        // An empty password tests the saved credential against the committed
-        // setup, as the keep-save does; a typed password tests the typed
-        // values. A saved credential cannot cover a changed connection, so an
-        // empty field over a changed identity is a refusal.
-        if password.is_empty() {
-            let identity_unchanged = config.emby_setup.as_ref().is_some_and(|setup| {
-                setup.server_url == server_url
-                    && (setup.username.is_empty() || setup.username == username)
-            });
-            let credential_saved =
-                mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
-            if identity_unchanged && credential_saved {
-                self.setup.emby_test_rx = Some(
-                    crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
-                        config,
-                    ),
-                );
-                return;
-            }
-            form.error = "Enter the password to test the Emby connection".into();
+        if password.trim().is_empty() {
+            // The check admitted the empty password for a saved credential.
+            self.setup.emby_test_rx = Some(
+                crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
+                    config,
+                ),
+            );
             return;
         }
         self.setup.emby_test_rx = Some((self.emby_setup_test)(
@@ -417,30 +419,31 @@ impl App {
 
     /// Test the typed Audiobookshelf setup against its Service, as
     /// [`Self::test_emby_setup`] does for Emby.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
     pub fn test_audiobookshelf_setup(&mut self, server_url: &str, api_key: &str) {
         let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
             return;
         };
         let server_url = server_url.trim().trim_end_matches('/').to_string();
-        if server_url.is_empty() {
-            form.success.clear();
-            form.error = "Server URL is required".into();
-            return;
-        }
+        let config = self.config.lock().unwrap().clone();
         // An empty API key tests the saved one against the typed server URL,
         // as the keep-save validates it.
-        let api_key = if api_key.trim().is_empty() {
-            if let Some(key) =
-                mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-            {
-                key
-            } else {
-                form.success.clear();
-                form.error = "Server URL and API key are required".into();
-                return;
-            }
-        } else {
-            api_key.trim().to_string()
+        let saved_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf);
+        let saved = saved_key.is_some() && audiobookshelf_identity_unchanged(&config, &server_url);
+        let values = [server_url.clone(), api_key.trim().to_owned()];
+        if let Err(refusal) =
+            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
+        {
+            form.success.clear();
+            form.error = refusal.message;
+            return;
+        }
+        let api_key = match saved_key {
+            Some(key) if api_key.trim().is_empty() => key,
+            _ => api_key.trim().to_string(),
         };
         form.success.clear();
         form.error = "Testing Audiobookshelf connection…".into();
@@ -452,7 +455,8 @@ impl App {
     /// [`Self::test_emby_setup`] does for Emby: `host` and `port` are the
     /// typed pair, and the certificate fields come from the form, so the Test
     /// runs the same TLS connection a Save would (change `add-snapcast-wss`).
-    /// The values go through the same parse as Save.
+    /// The values go through the same required check and the same parse as
+    /// Save.
     pub fn test_snapcast_setup(&mut self, host: &str, port: &str) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
@@ -461,6 +465,10 @@ impl App {
         host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
         port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
         form.success.clear();
+        if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
+            form.error = refusal.message;
+            return;
+        }
         let input = match snapcast_setup_input::parse_setup_form(&fields) {
             Ok(input) => input,
             Err(refusal) => {
@@ -502,32 +510,22 @@ impl App {
         }
         let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
         let username = form.fields[1].trim().to_string();
-        if server_url.is_empty() || username.is_empty() {
-            form.error = "Server URL and username are required".into();
-            form.focus = usize::from(server_url.is_empty());
-            return;
-        }
         // An empty password keeps the saved credential: the worker revalidates
         // it against the committed setup, so a Save the user made to rename
         // nothing (or to refresh the connection) does not demand a password
         // they have long stopped remembering (change
         // `per-source-settings-pages`). A changed server URL or username is a
-        // new connection, and the saved credential cannot cover it.
+        // new connection, and the saved credential cannot cover it, so the
+        // required check refuses the empty password (design D11).
         let config = self.config.lock().unwrap().clone();
-        let password_kept = form.fields[2].is_empty();
-        if password_kept {
-            let identity_unchanged = config.emby_setup.as_ref().is_some_and(|setup| {
-                setup.server_url == server_url
-                    && (setup.username.is_empty() || setup.username == username)
-            });
-            let credential_saved =
-                mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
-            if !identity_unchanged || !credential_saved {
-                form.error = "Enter the password to connect to Emby".into();
-                form.focus = 2;
-                return;
-            }
+        let credential_saved =
+            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
+        let saved = credential_saved && emby_identity_unchanged(&config, &server_url, &username);
+        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &form.fields, saved) {
+            form.error = refusal.message;
+            return;
         }
+        let password_kept = form.fields[2].trim().is_empty();
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         // The rollback target is the Service state as of this submit, as the
@@ -667,4 +665,31 @@ impl App {
 /// the same word for the same state.
 fn service_state_label(state: ServiceState) -> &'static str {
     state.label()
+}
+
+/// Whether the committed Emby setup names the connection the form submits: the
+/// saved credential covers the submit only while it does (design D11). A
+/// legacy setup whose record holds no username keeps any account name, as the
+/// identity guard does.
+fn emby_identity_unchanged(
+    config: &crate::app::config::Config,
+    server_url: &str,
+    username: &str,
+) -> bool {
+    config.emby_setup.as_ref().is_some_and(|setup| {
+        setup.server_url == server_url && (setup.username.is_empty() || setup.username == username)
+    })
+}
+
+/// Whether the committed Audiobookshelf setup names the server the form
+/// submits, as [`emby_identity_unchanged`] answers for Emby: the setup holds no
+/// account name, so the server URL is the whole connection.
+fn audiobookshelf_identity_unchanged(
+    config: &crate::app::config::Config,
+    server_url: &str,
+) -> bool {
+    config
+        .audiobookshelf_setup
+        .as_ref()
+        .is_some_and(|setup| setup.server_url == server_url)
 }

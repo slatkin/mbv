@@ -152,7 +152,7 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     assert_eq!(app.emby_runtime.state, state_before);
     let form = app.setup.emby_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "Enter the password to connect to Emby");
+    assert_eq!(form.error, "Password is required");
 }
 
 /// Contract: with no saved credential the password field is the only source,
@@ -172,7 +172,7 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
     assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
     let form = app.setup.emby_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "Enter the password to connect to Emby");
+    assert_eq!(form.error, "Password is required");
 }
 
 /// Contract: a Save whose API key field the user left empty revalidates the
@@ -216,7 +216,29 @@ fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
     assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
     let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_eq!(form.error, "Server URL and API key are required");
+    assert_eq!(form.error, "API key is required");
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): a changed
+/// Audiobookshelf server URL is a connection the saved API key does not cover,
+/// so an empty key field refuses the save.
+#[test]
+fn an_audiobookshelf_save_over_a_changed_server_refuses_the_save() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().audiobookshelf_setup =
+        Some(mbv_config::AudiobookshelfSetup::new("http://127.0.0.1:1"));
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "key").unwrap();
+    app.audiobookshelf_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    app.fill_audiobookshelf_setup_form("http://127.0.0.1:2".to_owned(), String::new());
+
+    app.submit_audiobookshelf_setup();
+
+    assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
+    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
+    assert_eq!(form.error, "API key is required");
 }
 
 /// Contract: the identity guard compares the server and the user record, not
