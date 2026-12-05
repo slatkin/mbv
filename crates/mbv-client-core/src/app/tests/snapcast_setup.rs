@@ -365,7 +365,9 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
 
 /// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
 /// a port of 0 is rejected with the 1-65535 message — `0` parses as a u16
-/// but is not a valid port.
+/// but is not a valid port. The refused field reaches the page with the form's
+/// refusal (change `per-source-settings-pages`, design D11); the form keeps the
+/// message it paints beside it.
 #[test]
 fn a_zero_port_is_rejected() {
     let _guard = TestStateDirGuard::new();
@@ -376,7 +378,6 @@ fn a_zero_port_is_rejected() {
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(draft.error, "Port must be a number between 1 and 65535");
-    assert_eq!(draft.focus, 1);
     assert!(!draft.busy);
     assert!(app.setup.snapcast_setup_rx.is_none(), "no attempt armed");
 }

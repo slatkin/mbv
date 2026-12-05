@@ -216,8 +216,7 @@ impl App {
         let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
             Ok(input) => input,
             Err(refusal) => {
-                form.error = refusal.message.into();
-                form.focus = refusal.field;
+                form.error = refusal.message;
                 return;
             }
         };
@@ -465,7 +464,7 @@ impl App {
         let input = match snapcast_setup_input::parse_setup_form(&fields) {
             Ok(input) => input,
             Err(refusal) => {
-                form.error = refusal.message.into();
+                form.error = refusal.message;
                 return;
             }
         };

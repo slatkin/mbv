@@ -11,6 +11,11 @@
 //! workspace with no package (`2-split-tui-gui-clients` design D1).
 
 mod app;
+/// The one required-field check the Settings forms share (change
+/// `per-source-settings-pages`, design D11): the fields' rules, the refusal a
+/// submit answers with, and the check the Emby, Audiobookshelf, Snapcast, and
+/// Feed forms run first. Public because the GUI's Feed form runs it too.
+pub mod forms;
 
 pub use self::app::{
     App, AppCommand, CLIENT_IDLE_CADENCE, CardImageDrain, ClientCore, ClientLifecycle,

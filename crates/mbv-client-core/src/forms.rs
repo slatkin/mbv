@@ -1,0 +1,131 @@
+//! The one required-field check the Settings forms share (change
+//! `per-source-settings-pages`, design D11): each field's rule, the refusal a
+//! submit answers with, and the check the Emby, Audiobookshelf, Snapcast, and
+//! Feed forms all run before they act.
+//!
+//! A field is declared once, as a [`FormFieldRule`], and that one declaration
+//! drives both the required mark a page paints and the check its submit runs.
+//! The module is public because the GUI's Feed form runs the same check: the
+//! form's draft lives in the GUI, so the rule type and the check are all the
+//! core hands it.
+
+/// What a form field demands of its value before the form submits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Requirement {
+    /// The field may be empty.
+    Optional,
+    /// The field must hold a value.
+    Required,
+    /// The field must hold a value unless the form submits a saved
+    /// credential that covers it.
+    RequiredUnlessSaved,
+}
+
+/// One field of a submitted form: the name the field answers to, the label
+/// its refusal reads, and what it demands.
+///
+/// The name is the field's `data-settings-field` name, so a refusal reaches
+/// the field it names without an index the two sides must keep in step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormFieldRule {
+    /// The field's name: the name the painted field answers to.
+    pub name: &'static str,
+    /// The field's label: its required refusal reads `<label> is required`.
+    pub label: &'static str,
+    /// What the field demands before the form submits.
+    pub requirement: Requirement,
+}
+
+impl FormFieldRule {
+    /// The rule of the field named `name`, labelled `label`, that
+    /// `requirement` describes.
+    #[must_use]
+    pub const fn new(name: &'static str, label: &'static str, requirement: Requirement) -> Self {
+        Self {
+            name,
+            label,
+            requirement,
+        }
+    }
+}
+
+/// A submit the form refuses: the field that carries the refusal, and the
+/// message it paints under its input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormRefusal {
+    /// The refused field's name.
+    pub field: &'static str,
+    /// The message the refused field paints.
+    pub message: String,
+}
+
+impl FormRefusal {
+    /// The refusal of the field named `field`, showing `message`.
+    #[must_use]
+    pub fn at(field: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            field,
+            message: message.into(),
+        }
+    }
+}
+
+/// Refuse the first field that is empty when it demands a value, in `rules`
+/// order — the fields' paint order. `values` holds each field's text in the
+/// same order, and `saved` says whether the form submits a saved credential
+/// that covers a [`Requirement::RequiredUnlessSaved`] field.
+///
+/// # Errors
+///
+/// The [`FormRefusal`] that the first empty required field raises.
+pub fn check_required<const N: usize>(
+    rules: &[FormFieldRule; N],
+    values: &[String; N],
+    saved: bool,
+) -> Result<(), FormRefusal> {
+    rules
+        .iter()
+        .zip(values)
+        .find_map(|(rule, value)| {
+            let demanded = match rule.requirement {
+                Requirement::Optional => false,
+                Requirement::Required => true,
+                Requirement::RequiredUnlessSaved => !saved,
+            };
+            (demanded && value.trim().is_empty())
+                .then(|| FormRefusal::at(rule.name, format!("{} is required", rule.label)))
+        })
+        .map_or(Ok(()), Err)
+}
+
+/// The Emby setup form's fields, in paint order: the server URL, the
+/// username, and the password, which a saved credential covers while the
+/// connection is unchanged.
+pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
+    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
+    FormFieldRule::new("username", "Username", Requirement::Required),
+    FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+];
+
+/// The Audiobookshelf setup form's fields, in paint order: the server URL,
+/// and the API key, which a saved key covers while the connection is
+/// unchanged.
+pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
+    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
+    FormFieldRule::new("apiKey", "API key", Requirement::RequiredUnlessSaved),
+];
+
+/// The Snapcast setup form's fields, in paint order: the host and the port
+/// (indexes 0 and 1, as `snapcast_setup_input` names them), then the three
+/// certificate paths, which only a TLS host uses.
+pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 5] = [
+    FormFieldRule::new("snapcastHost", "Host", Requirement::Required),
+    FormFieldRule::new("snapcastPort", "Port", Requirement::Required),
+    FormFieldRule::new("snapcastCaFile", "CA certificate", Requirement::Optional),
+    FormFieldRule::new(
+        "snapcastCertFile",
+        "Client certificate",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new("snapcastKeyFile", "Client key", Requirement::Optional),
+];
