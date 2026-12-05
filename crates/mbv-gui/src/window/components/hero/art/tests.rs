@@ -86,10 +86,10 @@ fn built(shape: GuiArtShapeFrame) -> DioxusDocument {
 
 /// Contract (2026-11-29 regression): the Hero does not cap paintable art at
 /// the file's natural pixel size. Landscape art fills the width its flex arm
-/// offers; square and portrait art fill their 300 px arm. The inner width is
-/// the offered width less the frame's 2 px bezel on both sides.
+/// offers; square and portrait art fill their 300 px arm. No bezel takes a
+/// share of that width.
 #[rstest]
-#[case::landscape(GuiArtShapeFrame::Landscape, OFFERED_WIDTH - 4.0)]
+#[case::landscape(GuiArtShapeFrame::Landscape, OFFERED_WIDTH)]
 #[case::square(GuiArtShapeFrame::Square, 300.0)]
 #[case::portrait(GuiArtShapeFrame::Portrait, 300.0)]
 fn paintable_art_fills_the_arm_the_shape_reserves(

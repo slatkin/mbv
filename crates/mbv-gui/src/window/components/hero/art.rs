@@ -1,6 +1,6 @@
 //! The Library Hero's artwork arm (gui-hero-design-polish design D2, the
-//! rework of `LibraryHeroArt`): every art paints inside an inset frame — the
-//! artboard's dark bezel with its rounded corners — and a landscape box takes
+//! rework of `LibraryHeroArt`): every art paints inside a rounded frame, with
+//! no bezel or stroke around it, and a landscape box takes
 //! the larger share of the row beside the text column, dropping above the
 //! text when the Hero is too narrow (the detail block's wrap rule, kept).
 //! Square and portrait keep their 300 px width. Once art paints, it fills
@@ -42,9 +42,10 @@ const BAND_MAX_HEIGHT: f32 = 360.0;
 /// grow of `1.6` over the text column's `1` keeps the share once both fit.
 const BAND_FLEX_BASIS_PX: f32 = 380.0;
 
-/// The inset frame's look (design D2): the artboard's dark bezel around the
-/// art, with the art's own corners rounded inside it.
-const FRAME_STYLE: &str = "padding: 2px; background: var(--canvas-art-frame); border-radius: 10px; box-sizing: border-box; position: relative;";
+/// The frame's look: no bezel or stroke around the art, whose corners are
+/// rounded and clipped by the frame itself (user request 2026-12-04).
+const FRAME_STYLE: &str =
+    "border-radius: 10px; overflow: hidden; box-sizing: border-box; position: relative;";
 
 /// The box's text while no art is carried.
 const DEFAULT_PLACEHOLDER: &str = "[No art · the window's placeholder]";
@@ -136,23 +137,22 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         "position: relative; flex: none;".to_owned()
     };
 
-    // The inset frame's width: the landscape frame fills its flex share; the
-    // square and portrait frames keep the 300 px art width plus their 2 px
-    // bezel on both sides. A loaded image fills this frame instead of stopping
+    // The frame's width: the landscape frame fills its flex share; the square
+    // and portrait frames keep the 300 px art width. A loaded image fills this frame instead of stopping
     // at its own pixel count, so a low-resolution still does not shrink inside
     // the Hero.
     let mut frame = FRAME_STYLE.to_owned();
     if band {
         let _ = write!(frame, " width: 100%;");
     } else {
-        let _ = write!(frame, " width: {}px; max-width: 100%;", ART_WIDTH + 4.0);
+        let _ = write!(frame, " width: {ART_WIDTH}px; max-width: 100%;");
     }
 
     // The art area's own sizing inside the frame. While art loads, the area
     // reserves the shape's box. Once art paints, it fills the frame's width and
     // takes its height from the image's own aspect: a landscape still uses the
     // Hero share it was given, and a poster or cover uses its 300 px arm.
-    let mut area = "overflow: hidden; border-radius: 8px;".to_owned();
+    let mut area = "overflow: hidden; border-radius: 10px;".to_owned();
     if paintable {
         let _ = write!(area, " width: 100%; height: auto;");
     } else if band {
