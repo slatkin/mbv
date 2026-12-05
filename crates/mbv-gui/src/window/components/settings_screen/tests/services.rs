@@ -646,6 +646,50 @@ fn a_connection_page_marks_the_fields_its_rules_require(
 }
 
 /// Contract (spec `gui-settings-screen` *Required fields are marked*, change
+/// `per-source-settings-pages` design D11; PR review 2026-12-05): a saved
+/// credential covers the password field only while the draft still names the
+/// committed connection — the fact the core's check reads. A draft that
+/// changes the server URL paints the mark again, so the mark and the refusal
+/// cannot disagree.
+#[rstest]
+#[case::saved_connection("https://emby.example.test", &["serverUrl", "username"][..])]
+#[case::changed_connection(
+    "https://emby.example.test:8920",
+    &["serverUrl", "username", "password"][..]
+)]
+fn the_credential_mark_follows_the_connection_the_draft_names(
+    #[case] typed_server_url: &str,
+    #[case] marked: &[&str],
+) {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = connection_frame(
+        GuiSettingsSection::ServiceEmby,
+        GuiSettingsSetup {
+            saved: SavedSetup::WithCredential,
+            committed_server_url: "https://emby.example.test".to_owned(),
+            committed_username: "Ada".to_owned(),
+            ..GuiSettingsSetup::default()
+        },
+    );
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    let state = fixture.state.clone();
+    let typed = typed_server_url.to_owned();
+    fixture
+        .doc
+        .vdom
+        .in_runtime(move || state.update_emby_setup(move |draft| draft.server_url = typed));
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        marked_fields(&fixture, "data-field-required"),
+        marked,
+        "the password keeps no mark over the connection the credential was saved for"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *Required fields are marked*, change
 /// `per-source-settings-pages` design D11): the Snapcast setup form marks its
 /// required host and port and none of the three optional certificate paths.
 #[test]

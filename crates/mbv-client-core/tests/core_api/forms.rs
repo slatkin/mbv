@@ -4,7 +4,9 @@
 //! required field in paint order, and one rule table declares each Settings
 //! form field.
 
-use mbv_client_core::forms::{EMBY_SETUP_RULES, FormRefusal, SNAPCAST_SETUP_RULES, check_required};
+use mbv_client_core::forms::{
+    EMBY_SETUP_RULES, FormRefusal, SNAPCAST_SETUP_RULES, check_required, identity_unchanged,
+};
 use rstest::rstest;
 
 /// The Emby form's three fields: the server URL, the username, the password.
@@ -58,5 +60,45 @@ fn an_empty_optional_field_is_not_refused() {
     assert_eq!(
         check_required(&SNAPCAST_SETUP_RULES, &values, false),
         Ok(())
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *Required fields are marked*, change
+/// `per-source-settings-pages` design D11): a saved credential covers a
+/// `RequiredUnlessSaved` field only while the committed setup still names the
+/// connection the form submits, after the trim a submit applies; a legacy Emby
+/// record that holds no account name keeps any typed one.
+#[rstest]
+#[case::the_saved_connection("https://emby.example", "ada", "https://emby.example", "ada", true)]
+#[case::a_changed_server(
+    "https://emby.example",
+    "ada",
+    "https://emby.example:8920",
+    "ada",
+    false
+)]
+#[case::a_changed_account("https://emby.example", "ada", "https://emby.example", "grace", false)]
+#[case::a_legacy_record_without_a_name(
+    "https://emby.example",
+    "",
+    "https://emby.example",
+    "ada",
+    true
+)]
+fn the_credential_covers_only_the_connection_the_setup_names(
+    #[case] committed_server_url: &str,
+    #[case] committed_username: &str,
+    #[case] server_url: &str,
+    #[case] username: &str,
+    #[case] unchanged: bool,
+) {
+    assert_eq!(
+        identity_unchanged(
+            committed_server_url,
+            committed_username,
+            server_url,
+            username
+        ),
+        unchanged
     );
 }

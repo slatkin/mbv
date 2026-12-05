@@ -32,7 +32,9 @@
 //! form ends it.
 
 use dioxus_native::prelude::*;
-use mbv_client_core::forms::{AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal};
+use mbv_client_core::forms::{
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal, identity_unchanged,
+};
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
@@ -177,7 +179,7 @@ fn connection_card(
                     form: card.form(),
                     fields: emby_setup_fields(
                         settings,
-                        setup.saved.credential_present(),
+                        setup,
                         refused_field(setup.refusal.as_ref()),
                     ),
                     error: &setup.error,
@@ -196,7 +198,7 @@ fn connection_card(
                     form: card.form(),
                     fields: audiobookshelf_setup_fields(
                         settings,
-                        setup.saved.credential_present(),
+                        setup,
                         refused_field(setup.refusal.as_ref()),
                     ),
                     error: &setup.error,
@@ -559,13 +561,14 @@ fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
 
 /// The Emby setup form's fields, over its draft, in [`EMBY_SETUP_RULES`] order.
 /// The password field never seeds: an empty draft keeps the saved credential,
-/// which the field shows as the mask while `credential_present`, and which
-/// covers the field's requirement while it applies (change
-/// `per-source-settings-pages`). `refused` is the field the form's refusal
-/// names, whose next keystroke clears it (design D11 *Timing*).
+/// which the field shows as the mask while the setup holds one, and which
+/// covers the field's requirement only while the draft still names the
+/// committed connection — the fact the core's check reads (change
+/// `per-source-settings-pages`, design D11). `refused` is the field the form's
+/// refusal names, whose next keystroke clears it (design D11 *Timing*).
 fn emby_setup_fields(
     settings: &SettingsState,
-    credential_present: bool,
+    committed: &GuiSettingsSetup,
     refused: Option<&'static str>,
 ) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
@@ -577,6 +580,14 @@ fn emby_setup_fields(
         .emby_setup
         .clone()
         .unwrap_or_else(EmbySetupDraft::empty);
+    let credential_present = committed.saved.credential_present();
+    let saved = credential_present
+        && identity_unchanged(
+            &committed.committed_server_url,
+            &committed.committed_username,
+            &draft.server_url,
+            &draft.username,
+        );
     vec![
         SettingsWellField::new(
             EMBY_SETUP_RULES[0],
@@ -618,19 +629,20 @@ fn emby_setup_fields(
             }),
         )
         .secret(true)
-        .saved(credential_present),
+        .saved(saved),
     ]
 }
 
 /// The Audiobookshelf setup form's fields, over its draft, in
 /// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field never seeds: an empty
-/// draft keeps the saved key, which the field shows as the mask while
-/// `credential_present`, and which covers the field's requirement while it
-/// applies (change `per-source-settings-pages`). `refused` is the field the
-/// form's refusal names, whose next keystroke clears it (design D11 *Timing*).
+/// draft keeps the saved key, which the field shows as the mask while the setup
+/// holds one, and which covers the field's requirement only while the draft
+/// still names the committed server — the fact the core's check reads (change
+/// `per-source-settings-pages`, design D11). `refused` is the field the form's
+/// refusal names, whose next keystroke clears it (design D11 *Timing*).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
-    credential_present: bool,
+    committed: &GuiSettingsSetup,
     refused: Option<&'static str>,
 ) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
@@ -641,6 +653,9 @@ fn audiobookshelf_setup_fields(
         .audiobookshelf_setup
         .clone()
         .unwrap_or_else(AudiobookshelfSetupDraft::empty);
+    let credential_present = committed.saved.credential_present();
+    let saved = credential_present
+        && identity_unchanged(&committed.committed_server_url, "", &draft.server_url, "");
     vec![
         SettingsWellField::new(
             AUDIOBOOKSHELF_SETUP_RULES[0],
@@ -671,7 +686,7 @@ fn audiobookshelf_setup_fields(
             }),
         )
         .secret(true)
-        .saved(credential_present),
+        .saved(saved),
     ]
 }
 

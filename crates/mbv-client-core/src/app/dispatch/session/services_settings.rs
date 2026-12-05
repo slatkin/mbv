@@ -704,7 +704,7 @@ fn emby_identity_unchanged(
     username: &str,
 ) -> bool {
     config.emby_setup.as_ref().is_some_and(|setup| {
-        setup.server_url == server_url && (setup.username.is_empty() || setup.username == username)
+        forms::identity_unchanged(&setup.server_url, &setup.username, server_url, username)
     })
 }
 
@@ -718,5 +718,5 @@ fn audiobookshelf_identity_unchanged(
     config
         .audiobookshelf_setup
         .as_ref()
-        .is_some_and(|setup| setup.server_url == server_url)
+        .is_some_and(|setup| forms::identity_unchanged(&setup.server_url, "", server_url, ""))
 }

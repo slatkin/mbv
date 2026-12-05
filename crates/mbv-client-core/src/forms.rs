@@ -98,6 +98,26 @@ pub fn check_required<const N: usize>(
         .map_or(Ok(()), Err)
 }
 
+/// Whether the committed setup still names the connection a form submits,
+/// which is the only case a saved credential covers a
+/// [`Requirement::RequiredUnlessSaved`] field (design D11): the mark a page
+/// paints and the check its submit runs read this one answer.
+///
+/// The server URL matches the committed one after the trim a submit applies to
+/// it. The account name matches too, where an empty committed name keeps any
+/// typed one — a legacy Emby record holds no name, and Audiobookshelf holds
+/// none at all, so its caller passes an empty name on both sides.
+#[must_use]
+pub fn identity_unchanged(
+    committed_server_url: &str,
+    committed_username: &str,
+    server_url: &str,
+    username: &str,
+) -> bool {
+    server_url.trim().trim_end_matches('/') == committed_server_url
+        && (committed_username.is_empty() || committed_username == username.trim())
+}
+
 /// The Emby setup form's fields, in paint order: the server URL, the
 /// username, and the password, which a saved credential covers while the
 /// connection is unchanged.
