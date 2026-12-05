@@ -62,6 +62,11 @@ pub enum FeedsManageStage {
 pub struct FeedAddResult {
     pub id: u64,
     pub name: String,
+    /// The fetched feed's own title, which the added subscription takes as its
+    /// display name when the add held no name (design D11 of
+    /// `per-source-settings-pages`). Empty when the fetch failed or the
+    /// document carries no title.
+    pub title: String,
     pub url: String,
     pub kind: FeedKind,
     pub result: Result<(), crate::UiModelError>,

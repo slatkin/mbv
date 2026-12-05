@@ -145,6 +145,24 @@ impl FeedFormDraft {
 pub const FEED_NAME_RULE: FormFieldRule = FormFieldRule::new("name", "Name", Requirement::Optional);
 pub const FEED_URL_RULE: FormFieldRule = FormFieldRule::new("url", "URL", Requirement::Required);
 
+/// The feed form's Name rule: an add may leave the name empty because it
+/// fetches the feed's title, and an edit must hold one because it renames a
+/// subscription that keeps the name it shows (design D11). The field's paint
+/// and the form's check both read this one answer, so the mark and the refusal
+/// cannot disagree.
+#[must_use]
+pub const fn feed_name_rule(editing: bool) -> FormFieldRule {
+    FormFieldRule::new(
+        FEED_NAME_RULE.name,
+        FEED_NAME_RULE.label,
+        if editing {
+            Requirement::Required
+        } else {
+            Requirement::Optional
+        },
+    )
+}
+
 /// The kinds the feed form offers, in the former client `<select>`'s option order.
 pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =
     [mbv_queue::FeedKind::Audio, mbv_queue::FeedKind::Video];

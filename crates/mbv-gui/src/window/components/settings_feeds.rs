@@ -63,7 +63,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
 use crate::window::settings::state::{
-    FEED_KINDS, FEED_NAME_RULE, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
+    FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState, feed_name_rule,
 };
 
 /// The one Feeds pane.
@@ -299,20 +299,21 @@ fn feed_form(
             SettingsInk::Muted,
         )));
     }
+    let name_rule = feed_name_rule(editing);
     let mut name = SettingsWellField::new(
-        FEED_NAME_RULE,
+        name_rule,
         "Name",
         "Feed name",
         form.name.clone(),
         Callback::new(move |name: String| {
-            name_settings.edit_feed_form(FEED_NAME_RULE.name, move |form| form.name = name);
+            name_settings.edit_feed_form(name_rule.name, move |form| form.name = name);
         }),
     )
     .mount_focus(Callback::new(move |event: Event<MountedData>| {
         focus_on_mount(event, &arm_settings, SettingsForm::Feed);
     }));
     name.paint_refusal(form.refusal.as_ref());
-    name.open = asked_field(ask.as_ref(), FEED_NAME_RULE.name);
+    name.open = asked_field(ask.as_ref(), name_rule.name);
     blocks.push(SettingsWellBlock::Field(name));
     if !editing {
         let mut url = SettingsWellField::new(

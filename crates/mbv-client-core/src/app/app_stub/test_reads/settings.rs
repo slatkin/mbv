@@ -233,6 +233,7 @@ impl App {
             .send(mbv_ui_model::feeds_manage::FeedAddResult {
                 id,
                 name: name.to_string(),
+                title: String::new(),
                 url: url.to_string(),
                 kind,
                 result: Ok(()),

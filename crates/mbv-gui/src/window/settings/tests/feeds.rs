@@ -93,6 +93,48 @@ fn an_add_with_no_url_refuses_and_keeps_the_form_open() {
     );
 }
 
+/// Contract (design D11 *The rules*): an edit renames a subscription that keeps
+/// a name, so an empty Name is refused in the form — the painted error line and
+/// the keyboard in the field, no `feedEdit` sent — and the core's own flash
+/// never shows.
+#[test]
+fn an_edit_with_no_name_refuses_in_the_form() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        state.open_feed_form(Some(&GuiSettingsFeed {
+            name: "Sub One".to_owned(),
+            url: "https://sub.one/feed".to_owned(),
+            kind: FeedKind::Audio,
+        }));
+        state.update_feed_form(|form| form.name = String::new());
+        state.submit_feed_form();
+        let ui = state.ui.peek();
+        let refusal = ui.feed_form.as_ref().and_then(|form| form.refusal.clone());
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("refusal={refusal:?}"));
+        facts.lock().expect("facts").push(format!(
+            "asked={}",
+            ui.focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.focuses(SettingsForm::Feed, "name"))
+        ));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "refusal=Some(FormRefusal { field: \"name\", message: \"Name is required\" })"
+                .to_owned(),
+            "asked=true".to_owned(),
+        ]
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "a refused edit sends nothing"
+    );
+}
+
 /// Contract (design D11 *Timing*): a refusal clears at the next keystroke in the
 /// field it names, and a keystroke in another field leaves it painted. An empty
 /// edit stands for the keystroke: the clear keys on the field's name, never on

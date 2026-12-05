@@ -15,8 +15,8 @@ use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupServ
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, FEED_NAME_RULE, FEED_URL_RULE, FeedFormDraft,
-    FieldAsk, SettingsForm, SettingsState,
+    AudiobookshelfSetupDraft, EmbySetupDraft, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm,
+    SettingsState, feed_name_rule,
 };
 use crate::window::settings::service_setup::{
     self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft,
@@ -642,18 +642,21 @@ impl SettingsState {
 /// Run the core's required check over the fields the feed form paints, in paint
 /// order (design D11 *The rules*): an add's Name and URL, where the URL is
 /// required and the name is optional because the add fetches the feed's title,
-/// and an edit's Name alone, because an edit's URL is the subscription's
-/// identity rather than a field.
+/// and an edit's Name alone, which an edit must hold because it renames the
+/// subscription; an edit's URL is the subscription's identity rather than a
+/// field.
 fn check_feed_form(form: &FeedFormDraft) -> Result<(), FormRefusal> {
-    if form.identity.is_none() {
+    let adding = form.identity.is_none();
+    let name = feed_name_rule(!adding);
+    if adding {
         return forms::check_required(
-            &[FEED_NAME_RULE, FEED_URL_RULE],
+            &[name, FEED_URL_RULE],
             &[form.name.clone(), form.url.clone()],
             false,
         );
     }
     let values = [form.name.clone()];
-    forms::check_required(&[FEED_NAME_RULE], &values, false)
+    forms::check_required(&[name], &values, false)
 }
 
 /// Drop a setup form's refusal when the keystroke lands in the very field it

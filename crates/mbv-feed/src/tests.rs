@@ -1,5 +1,6 @@
-use super::{duration_secs, parse_atom_entries, parse_rss_entries};
+use super::{duration_secs, parse_atom_entries, parse_feed_title, parse_rss_entries};
 use mbv_queue::FeedKind;
+use rstest::rstest;
 
 #[test]
 fn rss_entry_with_enclosure_guid_and_duration() {
@@ -89,6 +90,24 @@ fn entries_without_any_source_are_skipped() {
         "https://example.test/feed",
     );
     assert_eq!(entries, [] as [mbv_queue::FeedEntry; 0]);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): the feed's title
+/// is the document's own — the RSS `channel`'s or the Atom feed's — not the
+/// first entry's, so an add that holds no name takes the title a reader sees
+/// for the whole feed.
+#[rstest]
+#[case::rss(
+    "<channel><title>The Whole Feed</title><item><title>Episode 1</title></item></channel>"
+)]
+#[case::atom("<feed><title>The Whole Feed</title><entry><title>Episode 1</title></entry></feed>")]
+fn the_feed_title_is_the_documents_own(#[case] body: &str) {
+    assert_eq!(parse_feed_title(body), "The Whole Feed");
+}
+
+#[test]
+fn a_feed_without_a_title_yields_none() {
+    assert_eq!(parse_feed_title("<channel><item/></channel>"), "");
 }
 
 #[test]

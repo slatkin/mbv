@@ -33,9 +33,9 @@ use super::pin::PinnedSettings;
 use super::service_setup;
 
 pub use ui::{
-    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_NAME_RULE,
-    FEED_URL_RULE, FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm,
-    SettingsPane, SettingsState, SettingsUiState, feed_kind_at, snapclient_choice_index,
+    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_URL_RULE,
+    FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane,
+    SettingsState, SettingsUiState, feed_kind_at, feed_name_rule, snapclient_choice_index,
 };
 
 mod ui;
