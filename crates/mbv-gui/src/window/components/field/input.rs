@@ -120,14 +120,9 @@ pub fn Field(props: FieldProps) -> Element {
         attrs.push(Attribute::new("data-settings-cursor", "", None, false));
     }
     let holds_text = !value.is_empty();
-    // A look that paints no label above the input names the field by its
-    // placeholder; the Settings look keeps its label above and paints only the
-    // placeholder it is given, such as a saved credential's stand-in.
-    let placeholder = if look == FieldLook::Settings {
-        placeholder.unwrap_or_default()
-    } else {
-        placeholder.or_else(|| label.clone()).unwrap_or_default()
-    };
+    // A Settings field's placeholder names its label, as the field painted
+    // before FIELD BASE owned it; a look with no label paints what it is given.
+    let placeholder = placeholder.or_else(|| label.clone()).unwrap_or_default();
     // The hint (user request 2026-11-29): Blitz paints no `placeholder`
     // attribute (`blitz-dom` 0.3.0-beta.6 paints only the input's editor text),
     // so the field paints the hint itself, over the input's text box, while the

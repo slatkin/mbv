@@ -34,7 +34,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
-use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup, SavedSetup};
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsCardState,
@@ -265,7 +265,7 @@ fn setup_well(
             (
                 setup,
                 &EMBY_SETUP_FIELDS[..],
-                emby_setup_fields(settings, setup.saved),
+                emby_setup_fields(settings, setup.saved.credential_present()),
             )
         }
         SetupCard::Audiobookshelf => {
@@ -361,16 +361,10 @@ fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData 
 /// empty field does at Save (change `per-source-settings-pages`).
 const SAVED_CREDENTIAL_PLACEHOLDER: &str = "•••••••• (saved — leave empty to keep)";
 
-/// The stand-in a saved account's username field paints while it is empty: a
-/// setup saved before the server's account name was recorded has no name to
-/// show, so the hint still says the field is set.
-const SAVED_USERNAME_PLACEHOLDER: &str = "•••••••• (saved account)";
-
 /// The Emby setup form's fields, over its draft. The password field never
 /// seeds: an empty field keeps the saved credential, which the placeholder
-/// shows while the credential is present (change `per-source-settings-pages`).
-fn emby_setup_fields(settings: &SettingsState, saved: SavedSetup) -> Vec<SettingsWellField> {
-    let credential_present = saved.credential_present();
+/// shows while `credential_present` (change `per-source-settings-pages`).
+fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
@@ -404,9 +398,7 @@ fn emby_setup_fields(settings: &SettingsState, saved: SavedSetup) -> Vec<Setting
         SettingsWellField {
             label: "Username".to_owned(),
             aria_label: "Emby username".to_owned(),
-            placeholder: saved
-                .configured()
-                .then(|| SAVED_USERNAME_PLACEHOLDER.to_owned()),
+            placeholder: None,
             secret: false,
             value: draft.username.clone(),
             input_attrs: vec![Attribute::new(
