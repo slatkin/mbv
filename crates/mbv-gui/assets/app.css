@@ -1850,8 +1850,13 @@ button[data-control] {
 	--field-input-ink: var(--canvas-heading);
 	--field-input-font-family: var(--font-mono);
 	--field-input-font-size: 13px;
-	/* The label above the input already names the field, so the hint is off. */
-	--field-placeholder-display: none;
+	/* The label above the input names the field, so the hint paints only a
+	   placeholder the consumer gives: a saved value's stand-in. It sits over
+	   the input's box, under the label. */
+	--field-placeholder-display: flex;
+	--field-placeholder-inset: 13px;
+	--field-placeholder-top: auto;
+	--field-placeholder-height: 38px;
 }
 
 /* The field box a surface still paints without FIELD BASE (add-gui-settings-
