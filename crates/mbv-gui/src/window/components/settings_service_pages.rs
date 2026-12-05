@@ -52,7 +52,9 @@ use crate::window::settings::service_setup::{
     AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, SetupCard, footer_acts,
     mark_fields, setup_facts,
 };
-use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
+use crate::window::settings::state::{
+    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState,
+};
 
 pub(crate) mod snapcast;
 
@@ -165,23 +167,56 @@ fn connection_card(
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let enabled = setup.enabled;
+    let well = match card {
+        SetupCard::Emby => {
+            let setup = frame.content.emby_setup();
+            setup_well(
+                settings,
+                SetupWell {
+                    card,
+                    form: card.form(),
+                    names: &EMBY_SETUP_FIELDS,
+                    fields: emby_setup_fields(settings, setup.saved.credential_present()),
+                    error: &setup.error,
+                    success: &setup.success,
+                    cursor_id,
+                },
+            )
+        }
+        SetupCard::Audiobookshelf => {
+            let setup = frame.content.audiobookshelf_setup();
+            setup_well(
+                settings,
+                SetupWell {
+                    card,
+                    form: card.form(),
+                    names: &AUDIOBOOKSHELF_SETUP_FIELDS,
+                    fields: audiobookshelf_setup_fields(settings, setup.saved.credential_present()),
+                    error: &setup.error,
+                    success: &setup.success,
+                    cursor_id,
+                },
+            )
+        }
+        // The Snapcast Service paints its own card on its page
+        // (`settings_service_pages::snapcast`), never this one.
+        SetupCard::Snapcast => SettingsWellData::default(),
+    };
     service_card(ServiceCard {
         entry,
         enabled,
         settings: if enabled {
-            vec![SettingsCardBlock::Well(setup_well(
-                settings,
-                &frame.content,
-                card,
-                cursor_id,
-            ))]
+            vec![SettingsCardBlock::Well(well)]
         } else {
             Vec::new()
         },
         disabled: if enabled {
             Vec::new()
         } else {
-            vec![SettingsCardBlock::Well(disabled_well(card, setup))]
+            vec![SettingsCardBlock::Well(disabled_well(
+                disabled_setup_values(setup),
+                Attribute::new("data-settings-setup", card.wire(), None, false),
+            ))]
         },
         trail: None,
         actions: form_actions(settings, frame, card, cursor_id),
@@ -346,49 +381,58 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
     }
 }
 
-/// One Service's connection form: the field list over the Service's draft, the
-/// attempt's error and success, and the focus facts the keyboard hold reads. The
-/// well mounts with the page, so it takes no keyboard on mount: the asked field
-/// takes the DOM focus while the content cursor's field entry has asked for it
-/// (`focus_request`), and the field's own focus — a click into it or a Tab onto
-/// it — asks for the keyboard with the hold (`mark_fields`).
-fn setup_well(
+/// One setup form's well (change `per-source-settings-pages`, design D10): the
+/// card whose form it edits, the form the focus hold names, the field names in
+/// paint order, the fields over the Service's draft, the attempt's error and
+/// success lines, and the entry id the content cursor rests on. Emby,
+/// Audiobookshelf, and Snapcast paint every setup form through [`setup_well`].
+pub(in crate::window::components) struct SetupWell<'a> {
+    /// The card whose form the well edits: its wire name marks the well, and it
+    /// names the entry ids [`mark_fields`] gives the fields.
+    pub card: SetupCard,
+    /// The form the well's focus hold arms and drops.
+    pub form: SettingsForm,
+    /// The `data-settings-field` names of the fields, in paint order.
+    pub names: &'a [&'a str],
+    /// The form's fields, in paint order, before `mark_fields` marks them.
+    pub fields: Vec<SettingsWellField>,
+    /// The attempt's error line, empty for none.
+    pub error: &'a str,
+    /// The attempt's success line, empty for none.
+    pub success: &'a str,
+    /// The entry id the content cursor rests on.
+    pub cursor_id: Option<&'a str>,
+}
+
+/// The one setup well every setup form paints (change
+/// `per-source-settings-pages`, design D10): the fields in one grid, then the
+/// attempt's error and success lines, with the focus facts the keyboard hold
+/// reads. The well mounts with the page, so it takes no keyboard on mount: the
+/// asked field takes the DOM focus while the content cursor's field entry has
+/// asked for it (`focus_request`), and the field's own focus — a click into it
+/// or a Tab onto it — asks for the keyboard with the hold (`mark_fields`).
+pub(in crate::window::components) fn setup_well(
     settings: &SettingsState,
-    content: &GuiSettingsContent,
-    card: SetupCard,
-    cursor_id: Option<&str>,
+    well: SetupWell<'_>,
 ) -> SettingsWellData {
-    let (setup, names, mut fields) = match card {
-        SetupCard::Emby => {
-            let setup = content.emby_setup();
-            (
-                setup,
-                &EMBY_SETUP_FIELDS[..],
-                emby_setup_fields(settings, setup.saved.credential_present()),
-            )
-        }
-        SetupCard::Audiobookshelf => {
-            let setup = content.audiobookshelf_setup();
-            (
-                setup,
-                &AUDIOBOOKSHELF_SETUP_FIELDS[..],
-                audiobookshelf_setup_fields(settings, setup.saved.credential_present()),
-            )
-        }
-        // The Snapcast Service paints its own card on its page
-        // (`settings_service_pages::snapcast`), never this one.
-        SetupCard::Snapcast => return SettingsWellData::default(),
-    };
-    let form = card.form();
+    let SetupWell {
+        card,
+        form,
+        names,
+        mut fields,
+        error,
+        success,
+        cursor_id,
+    } = well;
     mark_fields(settings, &mut fields, names, card, form, cursor_id);
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),
     )];
-    if !setup.error.is_empty() {
+    if !error.is_empty() {
         blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.error.clone(), SettingsInk::Destructive)
+            SettingsNotice::new(error, SettingsInk::Destructive)
                 .alert()
                 .attrs(vec![Attribute::new(
                     "data-settings-setup-error",
@@ -398,11 +442,14 @@ fn setup_well(
                 )]),
         ));
     }
-    if !setup.success.is_empty() {
+    if !success.is_empty() {
         blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.success.clone(), SettingsInk::Accent).attrs(vec![
-                Attribute::new("data-settings-setup-success", "", None, false),
-            ]),
+            SettingsNotice::new(success, SettingsInk::Accent).attrs(vec![Attribute::new(
+                "data-settings-setup-success",
+                "",
+                None,
+                false,
+            )]),
         ));
     }
     SettingsWellData {
@@ -422,37 +469,42 @@ fn setup_well(
     }
 }
 
-/// A disabled Service's settings well (design D8): the saved values as
-/// read-only boxes over the line that names where the Service turns back on.
-/// Nothing here accepts an edit, so the page offers no field entry.
-fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData {
-    let mut blocks = vec![
-        disabled_line(),
-        disabled_value(
-            "Server URL",
-            setup.committed_server_url.clone(),
-            "serverUrl",
-        ),
-    ];
-    // The Emby record carries the account's display name; Audiobookshelf has
-    // none (its credential is an API key).
+/// A disabled Service's settings well (change `per-source-settings-pages`,
+/// design D8, D10): the line that names where the Service turns back on, then
+/// the saved values as read-only boxes, marked with `marker`. Nothing here
+/// accepts an edit, so a disabled page offers no field entry. Emby,
+/// Audiobookshelf, Snapcast, and Feeds paint every disabled page through it.
+pub(in crate::window::components) fn disabled_well(
+    values: Vec<SettingsWellBlock>,
+    marker: Attribute,
+) -> SettingsWellData {
+    let mut blocks = vec![disabled_line()];
+    blocks.extend(values);
+    SettingsWellData {
+        blocks,
+        attrs: vec![marker],
+        ..SettingsWellData::default()
+    }
+}
+
+/// The read-only values a disabled Emby or Audiobookshelf page paints: the
+/// saved server URL, then the saved username where the record carries one (the
+/// Emby record carries the account's display name; Audiobookshelf has none,
+/// because its credential is an API key).
+fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
+    let mut values = vec![disabled_value(
+        "Server URL",
+        setup.committed_server_url.clone(),
+        "serverUrl",
+    )];
     if !setup.committed_username.is_empty() {
-        blocks.push(disabled_value(
+        values.push(disabled_value(
             "Username",
             setup.committed_username.clone(),
             "username",
         ));
     }
-    SettingsWellData {
-        blocks,
-        attrs: vec![Attribute::new(
-            "data-settings-setup",
-            card.wire(),
-            None,
-            false,
-        )],
-        ..SettingsWellData::default()
-    }
+    values
 }
 
 /// The value a saved credential's field shows while nothing is typed. The

@@ -23,13 +23,13 @@ use crate::window::components::settings_row::{
     SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::components::settings_service_pages::{
-    ServiceCard, disabled_line, disabled_value, form_actions, service_card,
+    ServiceCard, SetupWell, disabled_value, disabled_well, form_actions, service_card, setup_well,
 };
 use crate::window::sections::SectionRef;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
-    snapclient_controls,
+    SNAPCAST_SETUP_FIELDS, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
+    SnapclientControl, mark_fields, snapclient_controls,
 };
 use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
@@ -37,7 +37,7 @@ use crate::window::settings::state::{
 
 mod setup;
 
-use setup::snapcast_setup_well;
+use setup::snapcast_setup_fields;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`, change `per-source-settings-pages` design D10): the
@@ -64,8 +64,17 @@ pub(crate) fn snapcast_card(
     let snapcast = frame.content.snapcast();
     let enabled = snapcast.enabled;
     let settings_blocks = if enabled {
-        let mut blocks = vec![SettingsCardBlock::Well(snapcast_setup_well(
-            settings, snapcast, cursor_id,
+        let mut blocks = vec![SettingsCardBlock::Well(setup_well(
+            settings,
+            SetupWell {
+                card: SetupCard::Snapcast,
+                form: SetupCard::Snapcast.form(),
+                names: &SNAPCAST_SETUP_FIELDS,
+                fields: snapcast_setup_fields(settings, snapcast),
+                error: &snapcast.setup.error,
+                success: &snapcast.setup.success,
+                cursor_id,
+            },
         ))];
         if snapcast.configured() {
             blocks.push(SettingsCardBlock::Well(snapcast_preferences_well(
@@ -83,7 +92,24 @@ pub(crate) fn snapcast_card(
         disabled: if enabled {
             Vec::new()
         } else {
-            vec![SettingsCardBlock::Well(disabled_setup_well(snapcast))]
+            vec![SettingsCardBlock::Well(disabled_well(
+                vec![
+                    disabled_value(
+                        "Snapserver Host",
+                        snapcast.host.clone().unwrap_or_default(),
+                        "snapcastHost",
+                    ),
+                    disabled_value(
+                        "Port",
+                        snapcast
+                            .port
+                            .map(|port| port.to_string())
+                            .unwrap_or_default(),
+                        "snapcastPort",
+                    ),
+                ],
+                Attribute::new("data-settings-setup", "snapcast", None, false),
+            ))]
         },
         trail: None,
         actions: form_actions(settings, frame, SetupCard::Snapcast, cursor_id),
@@ -96,39 +122,6 @@ pub(crate) fn snapcast_card(
             false,
         )],
     })
-}
-
-/// A disabled Service's connection well (change `per-source-settings-pages`,
-/// design D8): the saved host and port as read-only boxes under the line that
-/// names where Snapcast turns back on. The same treatment the Emby and
-/// Audiobookshelf pages give their disabled Service, so no connection form
-/// accepts an edit here either.
-fn disabled_setup_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
-    SettingsWellData {
-        blocks: vec![
-            disabled_line(),
-            disabled_value(
-                "Snapserver Host",
-                snapcast.host.clone().unwrap_or_default(),
-                "snapcastHost",
-            ),
-            disabled_value(
-                "Port",
-                snapcast
-                    .port
-                    .map(|port| port.to_string())
-                    .unwrap_or_default(),
-                "snapcastPort",
-            ),
-        ],
-        attrs: vec![Attribute::new(
-            "data-settings-setup",
-            "snapcast",
-            None,
-            false,
-        )],
-        ..SettingsWellData::default()
-    }
 }
 
 /// The Snapclient preference fields' well (spec `gui-settings-screen`, change

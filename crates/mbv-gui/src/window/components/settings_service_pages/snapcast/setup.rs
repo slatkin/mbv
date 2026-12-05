@@ -1,36 +1,28 @@
-//! The Snapcast setup form's well (the Snapcast page's visible fields, change
-//! `add-snapcast-wss`): the host, whose `wss://` prefix selects TLS, the
-//! port, and the TLS certificate paths, over the core's draft, with the
-//! attempt's error and success. The well mounts with the section, so it takes
-//! no keyboard then: its first field holds the DOM focus while the keyboard
-//! was asked for it, and a click into any field asks for the keyboard with
-//! the hold through the field's own focus (`mark_fields`).
+//! The Snapcast setup form's fields (the Snapcast page's visible fields, change
+//! `add-snapcast-wss`): the host, whose `wss://` prefix selects TLS, the port,
+//! and the TLS certificate paths, over the core's draft. The shared setup well
+//! (`settings_service_pages::setup_well`) paints them with the attempt's error
+//! and success lines and the focus facts the keyboard hold reads.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
-use crate::window::components::settings_row::{
-    SettingsInk, SettingsNotice, SettingsWellBlock, SettingsWellData, SettingsWellField,
-};
-use crate::window::settings::service_setup::{SNAPCAST_SETUP_FIELDS, SetupCard, mark_fields};
-use crate::window::settings::state::{SettingsForm, SettingsState};
+use crate::window::components::settings_row::SettingsWellField;
+use crate::window::settings::service_setup::SNAPCAST_SETUP_FIELDS;
+use crate::window::settings::state::SettingsState;
 
-/// The Snapcast setup well: the five fields in [`SNAPCAST_SETUP_FIELDS`]
-/// order, then the attempt's error and success lines.
-pub(super) fn snapcast_setup_well(
+/// The Snapcast setup form's fields, in [`SNAPCAST_SETUP_FIELDS`] order. Each
+/// field sends only itself (as the preferences well sends each override
+/// field), so a keystroke never carries another field's value captured at a
+/// stale render — a cross-field keystroke inside one frame window used to
+/// revert it (PR 1091 review, 2026-12-03).
+pub(super) fn snapcast_setup_fields(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
-    cursor_id: Option<&str>,
-) -> SettingsWellData {
+) -> Vec<SettingsWellField> {
     let setup = &snapcast.setup;
-    let focus_settings = settings.clone();
-    let blur_settings = settings.clone();
-    // Each field sends only itself (as the preferences well sends each
-    // override field), so a keystroke never carries another field's value
-    // captured at a stale render — a cross-field keystroke inside one frame
-    // window used to revert it (PR 1091 review, 2026-12-03).
-    let mut fields: Vec<SettingsWellField> = [
+    [
         SetupField {
             label: "Snapserver Host",
             aria_label: "Snapcast host",
@@ -70,52 +62,7 @@ pub(super) fn snapcast_setup_well(
     .into_iter()
     .zip(SNAPCAST_SETUP_FIELDS)
     .map(|(field, name)| field.paint(settings, name))
-    .collect();
-    mark_fields(
-        settings,
-        &mut fields,
-        &SNAPCAST_SETUP_FIELDS,
-        SetupCard::Snapcast,
-        SetupCard::Snapcast.form(),
-        cursor_id,
-    );
-    let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
-        fields.into_iter().map(SettingsWellBlock::Field).collect(),
-    )];
-    if !setup.error.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.error.clone(), SettingsInk::Destructive)
-                .alert()
-                .attrs(vec![Attribute::new(
-                    "data-settings-setup-error",
-                    "",
-                    None,
-                    false,
-                )]),
-        ));
-    }
-    if !setup.success.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(setup.success.clone(), SettingsInk::Accent).attrs(vec![
-                Attribute::new("data-settings-setup-success", "", None, false),
-            ]),
-        ));
-    }
-    SettingsWellData {
-        blocks,
-        on_focus_in: Some(Callback::new(move |()| {
-            focus_settings.focus_settings_field(SettingsForm::SnapcastSetup);
-        })),
-        on_focus_out: Some(Callback::new(move |()| {
-            blur_settings.blur_settings_field(SettingsForm::SnapcastSetup);
-        })),
-        attrs: vec![Attribute::new(
-            "data-settings-setup",
-            "snapcast",
-            None,
-            false,
-        )],
-    }
+    .collect()
 }
 
 /// One field of the setup well: its caption, its accessible name, the text

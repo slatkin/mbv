@@ -57,7 +57,7 @@ use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::components::settings_service_pages::{
-    ServiceCard, disabled_line, disabled_value, service_card,
+    ServiceCard, disabled_value, disabled_well, service_card,
 };
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
@@ -162,7 +162,10 @@ pub(in crate::window::components) fn feeds_card(
         disabled: if enabled {
             Vec::new()
         } else {
-            vec![SettingsCardBlock::Well(disabled_feeds_well(subscriptions))]
+            vec![SettingsCardBlock::Well(disabled_well(
+                disabled_feed_values(subscriptions),
+                Attribute::new("data-settings-feeds-inactive", "", None, false),
+            ))]
         },
         trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(
             count_label,
@@ -257,29 +260,19 @@ fn feed_entry(
 }
 
 /// A disabled Service's feed list (change `per-source-settings-pages`, design
-/// D8): the line that names where Feeds turns back on, then one read-only value
-/// per subscription, so the saved list stays in view and nothing accepts an
-/// edit or a removal. The same treatment the other Service pages give their
-/// disabled Service.
-fn disabled_feeds_well(subscriptions: &[GuiSettingsFeed]) -> SettingsWellData {
-    let mut blocks = vec![disabled_line()];
-    for feed in subscriptions {
-        blocks.push(disabled_value(
-            feed.name.clone(),
-            feed_kind_label(feed.kind),
-            feed.url.clone(),
-        ));
-    }
-    SettingsWellData {
-        blocks,
-        attrs: vec![Attribute::new(
-            "data-settings-feeds-inactive",
-            "",
-            None,
-            false,
-        )],
-        ..SettingsWellData::default()
-    }
+/// D8): one read-only value per subscription, so the saved list stays in view
+/// and nothing accepts an edit or a removal.
+fn disabled_feed_values(subscriptions: &[GuiSettingsFeed]) -> Vec<SettingsWellBlock> {
+    subscriptions
+        .iter()
+        .map(|feed| {
+            disabled_value(
+                feed.name.clone(),
+                feed_kind_label(feed.kind),
+                feed.url.clone(),
+            )
+        })
+        .collect()
 }
 
 /// The add/edit form's well: the edit's identity line, the name and URL fields,
