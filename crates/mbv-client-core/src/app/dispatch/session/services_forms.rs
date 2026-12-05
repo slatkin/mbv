@@ -1,9 +1,10 @@
 //! The Services section's one setup form machine and its Test reporting (the
-//! Sources pane's always-visible forms, `add-snapcast-service`): the fields
+//! Service pages' always-visible forms, `add-snapcast-service`): the fields
 //! the forms carry, the Save attempt they arm, and the one helper a Test's
 //! completion reports through. The submit,
 //! cancel, and fill intents live in [`super::services_settings`].
 
+use crate::forms::FormRefusal;
 use mbv_core::service_runtime::ServiceState;
 
 /// One Services setup form machine, one for Emby, Audiobookshelf, and
@@ -12,9 +13,11 @@ use mbv_core::service_runtime::ServiceState;
 /// submit validates them.
 pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) fields: [String; N],
-    pub(in crate::app) focus: usize,
     pub(in crate::app) busy: bool,
     pub(in crate::app) error: String,
+    /// The required check's refusal, naming the field it paints under. A
+    /// server's answer is the form-wide `error`, never a refusal (design D11).
+    pub(in crate::app) refusal: Option<FormRefusal>,
     /// The success line a Test left, empty while it reports none.
     pub(in crate::app) success: String,
     pub(in crate::app) generation: Option<mbv_core::service_runtime::SetupGeneration>,
@@ -43,18 +46,14 @@ pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 pub(in crate::app) type SnapcastSetupForm = SetupForm<5>;
 
 impl<const N: usize> SetupForm<N> {
-    /// A fresh form seeded with `fields` and `focus`, no attempt armed and
+    /// A fresh form seeded with `fields`, no attempt armed and
     /// nothing reported.
-    pub(in crate::app) fn fresh(
-        fields: [String; N],
-        focus: usize,
-        previous_state: ServiceState,
-    ) -> Self {
+    pub(in crate::app) fn fresh(fields: [String; N], previous_state: ServiceState) -> Self {
         Self {
             fields,
-            focus,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
             generation: None,
             previous_state,
@@ -62,39 +61,70 @@ impl<const N: usize> SetupForm<N> {
         }
     }
 
+    /// Keep `refusal` as the form's report: the field it names paints the
+    /// message, and the form-wide `error` stays the server's answer (design
+    /// D11).
+    pub(in crate::app) fn refuse(&mut self, refusal: FormRefusal) {
+        self.refusal = Some(refusal);
+    }
+
+    /// Drop the refusal an earlier submit or Test left, so the form reports
+    /// only what the current attempt says.
+    pub(in crate::app) fn clear_refusal(&mut self) {
+        self.refusal = None;
+    }
+
+    /// Drop the refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it, and a keystroke in another field leaves it
+    /// standing.
+    pub(in crate::app) fn clear_refusal_in(&mut self, field: &str) {
+        FormRefusal::clear_in(&mut self.refusal, field);
+    }
+
     /// Whether a mounted form keeps its fields against a re-seed: a running
     /// validation, an armed attempt, a saved setup it keeps open, or a
-    /// failure or success line it still reports.
+    /// failure, refusal, or success line it still reports.
     pub(in crate::app) fn holds(&self) -> bool {
         self.busy
             || self.close_on_ready
             || self.generation.is_some()
             || !self.error.is_empty()
+            || self.refusal.is_some()
             || !self.success.is_empty()
     }
 }
 
 impl EmbySetupForm {
     /// The Emby form the Settings screen opens with: the committed server
-    /// URL (else the configured one), and the credential fields empty with
-    /// the focus on the username.
+    /// URL and the committed username (else the legacy server URL and an
+    /// empty username), and the password empty. The password never seeds: the
+    /// saved credential is a secret the form does not hold, and an empty
+    /// password field keeps it (change `per-source-settings-pages`).
     pub(in crate::app) fn new(
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> Self {
-        Self::fresh(
-            [
-                config.emby_setup.as_ref().map_or_else(
-                    || config.server_url.trim_end_matches('/').to_string(),
-                    |setup| setup.server_url.clone(),
-                ),
-                String::new(),
-                String::new(),
-            ],
-            1,
-            previous_state,
-        )
+        let (server_url, username) = emby_committed_fields(config);
+        Self::fresh([server_url, username, String::new()], previous_state)
     }
+}
+
+/// The committed Emby server URL and username, else the legacy server URL and
+/// an empty username. The form seeds from these and the page's dirty rule
+/// compares against them.
+pub(in crate::app) fn emby_committed_fields(
+    config: &crate::app::config::Config,
+) -> (String, String) {
+    config.emby_setup.as_ref().map_or_else(
+        || {
+            (
+                config.server_url.trim_end_matches('/').to_string(),
+                String::new(),
+            )
+        },
+        |setup| (setup.server_url.clone(), setup.username.clone()),
+    )
 }
 
 /// Apply a setup Test's answer to one form, one helper for the three Services
@@ -116,6 +146,7 @@ pub(in crate::app) fn apply_setup_test_report<const N: usize>(
     if form.busy {
         return;
     }
+    form.clear_refusal();
     match result {
         Ok(()) => {
             form.error.clear();

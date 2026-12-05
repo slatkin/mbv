@@ -12,20 +12,18 @@
 //! footer buttons ([`super::service_setup`] owns both lists), never a Service
 //! action the card stopped painting (PR 1091 review, 2026-12-03).
 
-use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
-use crate::bridge::frame::settings::services::{
-    GuiServiceActionIntent, GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast,
-};
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
 use crate::bridge::settings::GuiChoicesKind;
 
-use super::service_setup::{
-    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, FooterAction,
-    SNAPCAST_SETUP_FIELDS, SetupCard, snapclient_controls,
+use mbv_client_core::forms::{
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
 };
+
+use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_controls};
 use super::state::SettingsForm;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
@@ -50,7 +48,7 @@ pub fn step_delta(direction: StepDirection, shift: bool) -> i32 {
 /// entries builder and every section component name the same control with
 /// these builders.
 pub mod entry_id {
-    use super::{FooterAction, GuiServiceActionIntent, GuiServiceEntry, SetupCard, StepDirection};
+    use super::{FooterAction, GuiServiceEntry, SetupCard, StepDirection};
 
     /// The wire name of one Service entry, as the settings command names it.
     fn service_entry_name(entry: GuiServiceEntry) -> &'static str {
@@ -59,22 +57,6 @@ pub mod entry_id {
             GuiServiceEntry::Audiobookshelf => "audiobookshelf",
             GuiServiceEntry::Feeds => "feeds",
             GuiServiceEntry::Snapcast => "snapcast",
-        }
-    }
-
-    /// The wire name of one Service action intent, as the settings command
-    /// names it.
-    fn service_intent_name(intent: GuiServiceActionIntent) -> &'static str {
-        match intent {
-            GuiServiceActionIntent::SetupEmby => "setupEmby",
-            GuiServiceActionIntent::RetryEmby => "retryEmby",
-            GuiServiceActionIntent::RepairEmby => "repairEmby",
-            GuiServiceActionIntent::RemoveEmby => "removeEmby",
-            GuiServiceActionIntent::SetupAudiobookshelf => "setupAudiobookshelf",
-            GuiServiceActionIntent::TestAudiobookshelf => "testAudiobookshelf",
-            GuiServiceActionIntent::RemoveAudiobookshelf => "removeAudiobookshelf",
-            GuiServiceActionIntent::ReplaceAudiobookshelf => "replaceAudiobookshelf",
-            GuiServiceActionIntent::ManageFeeds => "manageFeeds",
         }
     }
 
@@ -124,18 +106,8 @@ pub mod entry_id {
         format!("routeDevice:{library}:{name}")
     }
 
-    /// One Service action button.
-    #[must_use]
-    pub fn service_action(entry: GuiServiceEntry, intent: GuiServiceActionIntent) -> String {
-        format!(
-            "service:{}:{}",
-            service_entry_name(entry),
-            service_intent_name(intent)
-        )
-    }
-
-    /// One Service row's Enable toggle on the Sources overview (change
-    /// `per-source-settings-pages`, design D6).
+    /// One Service page's Enable toggle (change `per-source-settings-pages`,
+    /// design D6).
     #[must_use]
     pub fn service_toggle(entry: GuiServiceEntry) -> String {
         format!("service:{}:enabled", service_entry_name(entry))
@@ -189,19 +161,6 @@ pub mod entry_id {
     pub fn key_clear(target: &str) -> String {
         format!("keyClear:{target}")
     }
-
-    /// One playback target of the Sessions section.
-    #[must_use]
-    pub fn target(index: usize) -> String {
-        format!("target:{index}")
-    }
-
-    /// The Sessions section's Refresh control: below the targets, it asks the
-    /// core for a new session list and cast browse.
-    #[must_use]
-    pub fn targets_refresh() -> String {
-        "targetsRefresh".to_owned()
-    }
 }
 
 /// One activatable control of the content pane (`entries.ts`'s
@@ -247,13 +206,7 @@ pub enum SettingsEntry {
         library: String,
         device: GuiSettingsRouteDevice,
     },
-    /// One Service action button.
-    ServiceAction {
-        id: String,
-        intent: GuiServiceActionIntent,
-        label: String,
-    },
-    /// One Service row's Enable toggle: activating it sends the Service's
+    /// One Service page's Enable toggle: activating it sends the Service's
     /// `[services]` flag with the value the row does not show now (change
     /// `per-source-settings-pages`, design D4, D6).
     ServiceToggle {
@@ -295,10 +248,6 @@ pub enum SettingsEntry {
     /// One prefix-namespace clear control (a prefix assignment or the
     /// prefix chord).
     KeyClear { id: String, target: String },
-    /// One playback target of the Sessions section.
-    Target { id: String, target: GuiTargetChoice },
-    /// The Sessions section's Refresh control.
-    TargetsRefresh { id: String },
 }
 
 /// The marked ids a row's choice list holds, seeded from the frame's
@@ -392,85 +341,79 @@ pub fn settings_entries(
             devices.as_deref(),
             marks,
         ),
-        GuiSettingsContent::Services { services } => {
-            // The Sources overview paints one card per Service and no setup
-            // form (change `per-source-settings-pages`, design D6): each row's
-            // Enable toggle, after the one action a Service's head paints —
-            // Feeds' Manage feeds. The order is the paint's: a head's action
-            // comes before the row under it.
-            let mut entries = Vec::new();
-            for service in services {
-                if let Some(action) = service.overview_action() {
-                    entries.push(SettingsEntry::ServiceAction {
-                        id: entry_id::service_action(service.entry, action.intent),
-                        intent: action.intent,
-                        label: action.label.clone(),
-                    });
-                }
-                entries.push(SettingsEntry::ServiceToggle {
-                    id: entry_id::service_toggle(service.entry),
-                    service: service.entry.service(),
-                    enabled: service.enabled,
-                });
-            }
-            entries
+        GuiSettingsContent::ServiceEmby { setup, .. } => {
+            let rest = connection_page_entries(SetupCard::Emby, &EMBY_SETUP_RULES, setup.enabled);
+            service_page_entries(GuiServiceEntry::Emby, setup.enabled, rest)
         }
-        GuiSettingsContent::ServiceEmby { setup } => {
-            connection_page_entries(SetupCard::Emby, &EMBY_SETUP_FIELDS, setup)
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
+            let rest = connection_page_entries(
+                SetupCard::Audiobookshelf,
+                &AUDIOBOOKSHELF_SETUP_RULES,
+                setup.enabled,
+            );
+            service_page_entries(GuiServiceEntry::Audiobookshelf, setup.enabled, rest)
         }
-        GuiSettingsContent::ServiceAudiobookshelf { setup } => connection_page_entries(
-            SetupCard::Audiobookshelf,
-            &AUDIOBOOKSHELF_SETUP_FIELDS,
-            setup,
-        ),
-        // The Snapcast card paints its Snapclient preference well while it
-        // has a saved setup, then its setup well, then its footer.
-        GuiSettingsContent::ServiceSnapcast { snapcast } => snapcast_card_entries(snapcast),
+        // The Snapcast page paints its Enable row, then its Snapclient
+        // preference well while it has a saved setup, then its setup well,
+        // then its footer. A disabled Service paints its saved connection
+        // read-only and no preference field (change
+        // `per-source-settings-pages`, design D8), so its footer's buttons
+        // remain — each of them painted unavailable, and stops that refuse.
+        GuiSettingsContent::ServiceSnapcast { snapcast } => {
+            let rest = snapcast_card_entries(snapcast);
+            service_page_entries(GuiServiceEntry::Snapcast, snapcast.enabled, rest)
+        }
         // A disabled Service's page paints its subscriptions read-only and no
         // add, row action, or form (change `per-source-settings-pages`, design
-        // D8), so it walks no entry of its own.
-        GuiSettingsContent::ServiceFeeds { enabled: false, .. } => Vec::new(),
+        // D8), so only its Enable toggle remains.
+        GuiSettingsContent::ServiceFeeds { enabled: false, .. } => {
+            service_page_entries(GuiServiceEntry::Feeds, false, Vec::new())
+        }
         GuiSettingsContent::ServiceFeeds {
             subscriptions,
             enabled: true,
             ..
-        } => {
-            let mut entries = vec![SettingsEntry::FeedAdd {
+        } => service_page_entries(
+            GuiServiceEntry::Feeds,
+            true,
+            std::iter::once(SettingsEntry::FeedAdd {
                 id: entry_id::feed_add(),
-            }];
-            for feed in subscriptions {
-                entries.push(SettingsEntry::Feed {
-                    id: entry_id::feed(&feed.url),
-                    feed: feed.clone(),
-                });
-                entries.push(SettingsEntry::FeedRemove {
-                    id: entry_id::feed_remove(&feed.url),
-                    feed: feed.clone(),
-                });
-            }
-            entries
-        }
-        GuiSettingsContent::Keys { prefix, rows, .. } => keys_entries(prefix.as_deref(), rows),
-        GuiSettingsContent::Sessions { targets, .. } => targets
-            .iter()
-            .enumerate()
-            .map(|(index, target)| SettingsEntry::Target {
-                id: entry_id::target(index),
-                target: target.clone(),
             })
-            .chain(std::iter::once(SettingsEntry::TargetsRefresh {
-                id: entry_id::targets_refresh(),
+            .chain(subscriptions.iter().flat_map(|feed| {
+                [
+                    SettingsEntry::Feed {
+                        id: entry_id::feed(&feed.url),
+                        feed: feed.clone(),
+                    },
+                    SettingsEntry::FeedRemove {
+                        id: entry_id::feed_remove(&feed.url),
+                        feed: feed.clone(),
+                    },
+                ]
             }))
             .collect(),
+        ),
+        GuiSettingsContent::Keys { prefix, rows, .. } => keys_entries(prefix.as_deref(), rows),
     }
 }
 
-/// One setup card's entries, in the card's paint order: its well's fields,
-/// then its footer's four buttons.
-fn setup_card_entries(card: SetupCard, fields: &[&str]) -> Vec<SettingsEntry> {
-    let mut entries = field_entries(card, card.form(), fields);
-    entries.extend(footer_entries(card));
-    entries
+/// One Service page's entries, in the page's paint order: the Enable toggle
+/// row the page paints first (change `per-source-settings-pages`, design D6),
+/// then the page's own entries. A disabled Service's page paints its settings
+/// read-only, so `rest` is empty and the toggle is the page's one stop — the
+/// way the keyboard turns the Service back on.
+fn service_page_entries(
+    entry: GuiServiceEntry,
+    enabled: bool,
+    rest: Vec<SettingsEntry>,
+) -> Vec<SettingsEntry> {
+    std::iter::once(SettingsEntry::ServiceToggle {
+        id: entry_id::service_toggle(entry),
+        service: entry.service(),
+        enabled,
+    })
+    .chain(rest)
+    .collect()
 }
 
 /// One connection page's entries (change `per-source-settings-pages`, design
@@ -480,20 +423,20 @@ fn setup_card_entries(card: SetupCard, fields: &[&str]) -> Vec<SettingsEntry> {
 /// same facts its paint greys them by.
 fn connection_page_entries(
     card: SetupCard,
-    fields: &[&str],
-    setup: &GuiSettingsSetup,
+    rules: &[FormFieldRule],
+    enabled: bool,
 ) -> Vec<SettingsEntry> {
     let mut entries = Vec::new();
-    if setup.enabled {
-        entries.extend(field_entries(card, card.form(), fields));
+    if enabled {
+        entries.extend(field_entries(card, rules));
     }
     entries.extend(footer_entries(card));
     entries
 }
 
-/// The Snapcast card's entries, in the card's paint order: its Snapclient
-/// preference controls while it has a saved setup, then its setup well's
-/// fields, then its footer's four buttons. A disabled Service paints its saved
+/// The Snapcast card's entries, in the card's paint order: its setup well's
+/// fields, then its Snapclient preference controls while it has a saved
+/// setup, then its footer's four buttons. A disabled Service paints its saved
 /// connection read-only and no preference field (change
 /// `per-source-settings-pages`, design D8), so only the footer's buttons remain
 /// — each of them painted unavailable.
@@ -501,26 +444,23 @@ fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let mut entries = Vec::new();
+    let mut entries = field_entries(SetupCard::Snapcast, &SNAPCAST_SETUP_RULES);
     if snapcast.configured() {
         entries.extend(snapclient_entries(snapcast));
     }
-    entries.extend(setup_card_entries(
-        SetupCard::Snapcast,
-        &SNAPCAST_SETUP_FIELDS,
-    ));
+    entries.extend(footer_entries(SetupCard::Snapcast));
     entries
 }
 
 /// One setup well's fields as entries, in the well's paint order: the field
 /// names are the ones the well paints as `data-settings-field`.
-fn field_entries(card: SetupCard, form: SettingsForm, fields: &[&str]) -> Vec<SettingsEntry> {
-    fields
+fn field_entries(card: SetupCard, rules: &[FormFieldRule]) -> Vec<SettingsEntry> {
+    rules
         .iter()
-        .map(|field| SettingsEntry::ServiceField {
-            id: entry_id::service_field(card, field),
-            form,
-            field: (*field).to_owned(),
+        .map(|rule| SettingsEntry::ServiceField {
+            id: entry_id::service_field(card, rule.name),
+            form: card.form(),
+            field: rule.name.to_owned(),
         })
         .collect()
 }

@@ -1077,10 +1077,10 @@ button[data-control] {
 	--control-glyph-ink: var(--canvas-muted);
 }
 
-/* A Service page's row indents under the Sources group's row (change
+/* A Service page's row indents under the Services group's header (change
    `per-source-settings-pages`, design D3, D6): the row's indent token moves its
    label past the group row's own inset, so the four Service pages read as the
-   Sources row's children. */
+   header's children. */
 [data-control="row"][data-control-kind="nav"][data-settings-section-parent] {
 	--control-indent: 26px;
 }
@@ -1582,91 +1582,6 @@ button[data-control] {
 	--settings-card-padding: 8px 20px;
 }
 
-/* The Services pane's cards (the Sources mockup, 2026-12-02): one column of
-   flat cards, each a 56 px head band over its body and a ruled footer. The
-   look is scoped to the pane so the other sections keep their raised cards. */
-[data-settings-services] {
-	--settings-card-fill: var(--canvas-library-panel);
-	--settings-card-border: 0;
-	--settings-card-radius: 8px;
-	--settings-card-padding: 0;
-	--settings-card-gap: 0;
-	--settings-card-heading-gap: 14px;
-	--settings-card-heading-foot: 0;
-	--settings-card-heading-size: 14px;
-	--settings-card-heading-weight: 400;
-	--settings-card-count-size: 12px;
-	--settings-card-footer-padding: 14px 18px;
-	--settings-card-footer-rule: 1px solid var(--canvas-list-hairline);
-	--settings-actions-gap: 10px;
-	--settings-well-padding: 18px;
-	--settings-well-gap: 16px;
-	--settings-well-fill: none;
-	--settings-well-radius: 0;
-	--settings-well-grid-gap: 16px;
-	--settings-well-value-border: 1px solid var(--canvas-library-control);
-	--settings-card-count-ink: var(--canvas-muted);
-}
-
-[data-settings-services] [data-settings-service-context] {
-	font-family: var(--font-mono);
-}
-
-[data-settings-services] [data-settings-card-head] {
-	height: 56px;
-	padding: 0 18px;
-}
-
-[data-settings-services] [data-settings-card-heading] {
-	flex: 1;
-}
-
-/* The Snapcast card is the outlined one, and its head band carries the raised
-   fill that names it as the screen's one special Service. */
-[data-settings-services] [data-settings-card][data-settings-service="snapcast"] {
-	--settings-card-border: 1px solid var(--canvas-library-control);
-	overflow: hidden;
-}
-
-[data-settings-services] [data-settings-card][data-settings-service="snapcast"] [data-settings-card-head] {
-	background: var(--canvas-library-raise);
-}
-
-/* The Service state pill (the mockup's mono capsule): no dot, a hairline, and
-   the success edge while the Service is Ready. */
-[data-settings-services] [data-control-kind="badge"] {
-	--control-height: auto;
-	--control-padding: 2px 8px;
-	--control-radius: 10px;
-	--control-border: 1px solid var(--canvas-border);
-	--control-font-family: var(--font-mono);
-	--control-font-size: 11px;
-	--control-font-weight: 400;
-}
-
-[data-settings-services] [data-control-kind="badge"][data-control-tone="success"] {
-	--control-border: 1px solid var(--canvas-success-border);
-}
-
-/* The Services' buttons: the footer's 34 px pair, and the Feeds head's 30 px
-   secondary. */
-[data-settings-services] [data-settings-card-footer] [data-control="button"] {
-	--control-height: 34px;
-	--control-padding: 0 14px;
-}
-
-[data-settings-services] [data-settings-well] [data-control="button"] {
-	--control-height: 34px;
-	--control-padding: 0 14px;
-}
-
-[data-settings-services] [data-settings-card-head] [data-control="button"] {
-	--control-height: 30px;
-	--control-padding: 0 12px;
-	--control-fill: var(--canvas-library-raise);
-	--control-border: 1px solid var(--canvas-library-control);
-}
-
 @theme inline {
 	--font-sans: 'IBM Plex Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', monospace;
@@ -1736,11 +1651,12 @@ button[data-control] {
 	border-radius: 0;
 }
 
-/* The field's look tokens (gui-component-architecture design D10, D1): one
-   name per repeated text-field mechanic, so FIELD BASE paints one frame, one
-   input, one empty-field hint, one clear control, and one focus rule for every
-   text field in the window, and each look sets only these values at its own
-   root. The defaults
+/* The field's look tokens (gui-component-architecture design D10, D1; change
+   per-source-settings-pages design D11): one name per repeated text-field
+   mechanic, so FIELD BASE paints one frame, one input, one empty-field hint,
+   one clear control, one required mark, one error line, and one focus rule for
+   every text field in the window, and each look sets only these values at its
+   own root. The defaults
    are the Library list's `/` filter — the bordered box under a list heading —
    and the `search`, `menu`, and `settings` looks below override them. The
    field's inline styles (`field/style.rs`) name no colour, size, or radius of
@@ -1779,6 +1695,10 @@ button[data-control] {
 	--field-placeholder-display: flex; /* the empty field's hint */
 	--field-placeholder-inset: 10px; /* the hint's left inset, inside the frame's border */
 	--field-placeholder-ink: var(--canvas-muted); /* the hint's colour */
+	--field-required-ink: var(--canvas-destructive); /* the required mark's ink, after the label */
+	--field-invalid-ink: var(--canvas-destructive); /* a refused field's error line */
+	--field-invalid-border: 1px solid var(--canvas-destructive-border); /* a refused field's input edge */
+	--field-error-font-size: 11px; /* a refused field's error line's size */
 }
 
 /* The Search field: the top bar's smaller box, with its clear control overlaid
@@ -2709,4 +2629,39 @@ button:disabled {
    over the preflight copy inside the layer. */
 * {
 	border-color: transparent;
+}
+
+/* An icon control's hover tooltip (user request 2026-12-05): the bubble hides
+   until the host has been hovered for 300 ms. Blitz runs the delayed
+   transition; no script times it. */
+[data-tip-host] {
+	position: relative;
+	display: inline-flex;
+}
+
+[data-tip-host] > [data-tip] {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	z-index: 50;
+	margin-top: 6px;
+	padding: 6px 10px;
+	border: 1px solid var(--canvas-menu-border);
+	border-radius: 8px;
+	background: var(--canvas-menu);
+	box-shadow: var(--canvas-menu-shadow);
+	color: var(--canvas-heading);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+	pointer-events: none;
+	visibility: hidden;
+	opacity: 0;
+	transition: opacity 0s linear 0s, visibility 0s linear 0s;
+}
+
+[data-tip-host]:hover > [data-tip] {
+	visibility: visible;
+	opacity: 1;
+	transition-delay: 300ms;
 }

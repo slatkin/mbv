@@ -19,7 +19,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
-    ArrowLeft, AudioLines, Cast, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+    ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
     Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
     Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
@@ -246,6 +246,5 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::Mpv => rsx! { SquarePlay { size, stroke_width: stroke, class } },
         GuiSettingsSection::Actions => rsx! { Zap { size, stroke_width: stroke, class } },
         GuiSettingsSection::Keys => rsx! { Keyboard { size, stroke_width: stroke, class } },
-        GuiSettingsSection::Sessions => rsx! { Cast { size, stroke_width: stroke, class } },
     }
 }

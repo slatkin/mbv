@@ -1,6 +1,6 @@
 //! The Settings entry row (`gui-component-architecture` design D1, D2, D10): one
-//! activatable row of a Settings section — the label, an optional choice mark or
-//! leading glyph, and an optional trailing value, in the one row look every
+//! activatable row of a Settings section — the label, an optional choice mark,
+//! and an optional trailing value, in the one row look every
 //! section paints: 36 px inside the card that holds it, with no side padding of
 //! its own. A press reports its entry's id, which the section's press handler
 //! resolves.
@@ -15,17 +15,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
-
-/// A leading glyph on an entry row: the Sessions Refresh icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SettingsEntryLead {
-    /// The glyph.
-    pub glyph: ControlGlyph,
-    /// Whether the glyph spins: a refresh in flight.
-    pub spin: bool,
-}
 
 /// One entry row, as data.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,8 +28,6 @@ pub struct SettingsEntryData {
     pub trailing: Option<String>,
     /// A choice mark: checked, unchecked, or absent.
     pub marked: Option<bool>,
-    /// A glyph painted before the label, if any.
-    pub leading: Option<SettingsEntryLead>,
     /// Whether the row activates nothing (a device with no endpoint).
     pub disabled: bool,
     /// Whether the row indents under its group header.
@@ -59,7 +47,6 @@ impl SettingsEntryData {
             label: label.into(),
             trailing: None,
             marked: None,
-            leading: None,
             disabled: false,
             indent: false,
             cursor: false,
@@ -78,13 +65,6 @@ impl SettingsEntryData {
     #[must_use]
     pub fn marked(mut self, marked: bool) -> Self {
         self.marked = Some(marked);
-        self
-    }
-
-    /// The row with its leading glyph.
-    #[must_use]
-    pub fn leading(mut self, leading: SettingsEntryLead) -> Self {
-        self.leading = Some(leading);
         self
     }
 
@@ -127,14 +107,7 @@ pub struct SettingsEntryRowProps {
 pub fn SettingsEntryRow(props: SettingsEntryRowProps) -> Element {
     let data = props.data;
     let onpress = entry_press(data.id.clone(), data.onpress);
-    let lead = match (data.marked, data.leading) {
-        (Some(checked), _) => Some(RowLead::Mark { checked }),
-        (None, Some(leading)) => Some(RowLead::Glyph {
-            glyph: leading.glyph,
-            spin: leading.spin,
-        }),
-        (None, None) => None,
-    };
+    let lead = data.marked.map(|checked| RowLead::Mark { checked });
     let mut attrs = vec![Attribute::new("data-settings-entry", data.id, None, false)];
     if data.cursor {
         attrs.push(Attribute::new("data-settings-cursor", "", None, false));

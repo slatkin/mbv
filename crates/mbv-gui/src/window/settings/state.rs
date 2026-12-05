@@ -17,7 +17,6 @@ use dioxus_native::prelude::*;
 
 use mbv_ui_model::settings::SettingKey;
 
-use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
@@ -34,9 +33,9 @@ use super::pin::PinnedSettings;
 use super::service_setup;
 
 pub use ui::{
-    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FeedFormDraft,
-    FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState,
-    SettingsUiState, feed_kind_at, snapclient_choice_index,
+    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_URL_RULE,
+    FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane,
+    SettingsState, SettingsUiState, feed_kind_at, feed_name_rule, snapclient_choice_index,
 };
 
 mod ui;
@@ -91,7 +90,6 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::Route { id, .. }
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
-        | SettingsEntry::ServiceAction { id, .. }
         | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
@@ -100,9 +98,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::FeedRemove { id, .. }
         | SettingsEntry::KeyTarget { id, .. }
         | SettingsEntry::KeyReset { id, .. }
-        | SettingsEntry::KeyClear { id, .. }
-        | SettingsEntry::Target { id, .. }
-        | SettingsEntry::TargetsRefresh { id } => id.clone(),
+        | SettingsEntry::KeyClear { id, .. } => id.clone(),
     }
 }
 
@@ -249,13 +245,13 @@ impl SettingsState {
         // Emby and Audiobookshelf pages carry their own form's facts (change
         // `per-source-settings-pages`, design D5).
         let emby = settings.content.emby_setup();
-        if self.emby_setup_dirty(&emby.committed_server_url) {
-            self.cancel_emby_setup_form(&emby.committed_server_url);
+        if self.emby_setup_dirty(emby) {
+            self.cancel_emby_setup_form(emby);
             return;
         }
         let audiobookshelf = settings.content.audiobookshelf_setup();
-        if self.audiobookshelf_setup_dirty(&audiobookshelf.committed_server_url) {
-            self.cancel_audiobookshelf_setup_form(&audiobookshelf.committed_server_url);
+        if self.audiobookshelf_setup_dirty(audiobookshelf) {
+            self.cancel_audiobookshelf_setup_form(audiobookshelf);
             return;
         }
         let mut ui = self.ui;
@@ -347,36 +343,20 @@ impl SettingsState {
             .settings(GuiSettingsCommand::ApplyChoices { kind, selected });
     }
 
-    /// Run one Service action (`state.ts`'s `runServiceAction`): a button's
-    /// press or the cursor's activation.
+    /// Run one Service action (`state.ts`'s `runServiceAction`): a footer
+    /// button's act — the Clear buttons' confirmations, which the forms run.
     pub fn run_service_action(&self, intent: GuiServiceActionIntent) {
         self.link
             .settings(GuiSettingsCommand::ServiceAction { action: intent });
     }
 
     /// Turn a Service on or off (`setServiceEnabled`, change
-    /// `per-source-settings-pages`, design D4): the overview row's Enable
+    /// `per-source-settings-pages`, design D4): the Service page's Enable
     /// toggle. The command carries the flag the user asked for, so the core
     /// persists it and the Service's worker follows.
     pub fn set_service_enabled(&self, service: mbv_config::Service, enabled: bool) {
         self.link
             .settings(GuiSettingsCommand::SetServiceEnabled { service, enabled });
-    }
-
-    /// Select a playback target in the Sessions section (`state.ts`'s
-    /// `selectSettingsTarget`): the chooser's own path, so the screen stays
-    /// open (the spec's *Sessions* requirement).
-    pub fn select_settings_target(&self, target: &GuiTargetChoice) {
-        self.link.settings(GuiSettingsCommand::SelectTarget {
-            target: target.key.clone(),
-        });
-    }
-
-    /// Refresh the Sessions section's playback targets: the same session load
-    /// and cast browse the header chooser's Refresh row starts, through the
-    /// `refreshSessions` command. The screen stays open.
-    pub fn refresh_settings_targets(&self) {
-        self.link.settings(GuiSettingsCommand::RefreshSessions);
     }
 
     /// Activate one content entry (`state.ts`'s `activateSettingsEntry`,
@@ -437,13 +417,6 @@ impl SettingsState {
                     });
                 }
             }
-            SettingsEntry::ServiceAction { intent, .. } => {
-                // The one Service action the card paints is Feeds' Manage
-                // feeds, which opens no setup form: no action arms a
-                // text-field hold, because a hold is what a well's own field
-                // entry asks for.
-                self.run_service_action(*intent);
-            }
             SettingsEntry::ServiceToggle {
                 service, enabled, ..
             } => {
@@ -452,9 +425,8 @@ impl SettingsState {
                 self.set_service_enabled(*service, !*enabled);
             }
             SettingsEntry::ServiceFooter { card, action, .. } => {
-                // A button the card paints unavailable refuses its activation,
-                // as the sidebar's disabled section slot does: the same facts
-                // the paint's disabled state reads decide here.
+                // A button the card paints unavailable refuses its activation:
+                // the same facts the paint's disabled state reads decide here.
                 let ui = self.ui.peek().clone();
                 if service_setup::footer_acts(*card, *action, content, &ui) {
                     self.run_service_footer(*card, *action, content);
@@ -481,8 +453,6 @@ impl SettingsState {
                     target: target.clone(),
                 });
             }
-            SettingsEntry::Target { target, .. } => self.select_settings_target(target),
-            SettingsEntry::TargetsRefresh { .. } => self.refresh_settings_targets(),
         }
     }
 

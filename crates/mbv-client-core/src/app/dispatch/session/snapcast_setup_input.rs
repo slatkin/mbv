@@ -1,14 +1,16 @@
 //! The Snapcast setup form's values as a Snapserver connection (change
+//! The Snapcast setup form's values as a Snapserver connection (change
 //! `add-snapcast-wss`, design D2, D4): the one parse both Save and Test run
 //! over the five fields, and the saved setup's endpoint the worker connects
-//! to.
+//! to. A format refusal names its field through the shared rules
+//! ([`SNAPCAST_SETUP_RULES`]), so Save, Test, and the required check all
+//! address the same field.
 
 use std::path::PathBuf;
 
-use mbv_config::{
-    DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCAST_TLS_PORT, SnapcastClientCert, SnapcastSetup,
-    SnapcastTls,
-};
+use mbv_config::{SnapcastClientCert, SnapcastSetup, SnapcastTls};
+
+use crate::forms::{FormRefusal, SNAPCAST_SETUP_RULES};
 
 /// The form field each value lives in, as the form's `fields` index it.
 pub(in crate::app) const HOST_FIELD: usize = 0;
@@ -40,32 +42,18 @@ impl SnapcastSetupInput {
     }
 }
 
-/// A form value the submit refuses: the message the form shows and the field
-/// the focus moves to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::app) struct FormRefusal {
-    pub(in crate::app) message: &'static str,
-    pub(in crate::app) field: usize,
-}
-
-impl FormRefusal {
-    const fn at(field: usize, message: &'static str) -> Self {
-        Self { message, field }
-    }
-}
-
 /// Parse the form's five fields. The host may carry `wss://` (TLS) or
 /// `ws://`; any other scheme, an empty host, a port outside 1–65535,
 /// certificate paths on a plaintext host, a relative path, and half a client
-/// pair are refused. An empty port is 1788 with TLS and 1780 without.
+/// pair are refused, as is an empty host or port.
 pub(in crate::app) fn parse_setup_form(
     fields: &[String; 5],
 ) -> Result<SnapcastSetupInput, FormRefusal> {
     let (host, tls_on) = split_scheme(&fields[HOST_FIELD])?;
     if host.is_empty() {
-        return Err(FormRefusal::at(HOST_FIELD, "Host is required"));
+        return Err(refuse(HOST_FIELD, "Host is required"));
     }
-    let port = parse_port(&fields[PORT_FIELD], tls_on)?;
+    let port = parse_port(&fields[PORT_FIELD])?;
     let ca_file = parse_path(&fields[CA_FILE_FIELD], CA_FILE_FIELD)?;
     let cert_file = parse_path(&fields[CERT_FILE_FIELD], CERT_FILE_FIELD)?;
     let key_file = parse_path(&fields[KEY_FILE_FIELD], KEY_FILE_FIELD)?;
@@ -78,10 +66,7 @@ pub(in crate::app) fn parse_setup_form(
         .into_iter()
         .find_map(|(field, path)| path.is_some().then_some(field))
         {
-            return Err(FormRefusal::at(
-                field,
-                "Certificate files need a wss:// host",
-            ));
+            return Err(refuse(field, "Certificate files need a wss:// host"));
         }
         return Ok(SnapcastSetupInput {
             host,
@@ -96,13 +81,13 @@ pub(in crate::app) fn parse_setup_form(
         }),
         (None, None) => None,
         (Some(_), None) => {
-            return Err(FormRefusal::at(
+            return Err(refuse(
                 KEY_FILE_FIELD,
                 "The client certificate needs its key",
             ));
         }
         (None, Some(_)) => {
-            return Err(FormRefusal::at(
+            return Err(refuse(
                 CERT_FILE_FIELD,
                 "The client key needs its certificate",
             ));
@@ -129,7 +114,7 @@ fn split_scheme(field: &str) -> Result<(String, bool), FormRefusal> {
         return Ok((host.trim().to_owned(), false));
     }
     if text.contains("://") {
-        return Err(FormRefusal::at(
+        return Err(refuse(
             HOST_FIELD,
             "Host takes only a ws:// or wss:// prefix",
         ));
@@ -137,18 +122,14 @@ fn split_scheme(field: &str) -> Result<(String, bool), FormRefusal> {
     Ok((text.to_owned(), false))
 }
 
-fn parse_port(field: &str, tls_on: bool) -> Result<u16, FormRefusal> {
+fn parse_port(field: &str) -> Result<u16, FormRefusal> {
     let text = field.trim();
     if text.is_empty() {
-        return Ok(if tls_on {
-            DEFAULT_SNAPCAST_TLS_PORT
-        } else {
-            DEFAULT_SNAPCAST_PORT
-        });
+        return Err(refuse(PORT_FIELD, "Port is required"));
     }
     match text.parse::<u16>() {
         Ok(port @ 1..) => Ok(port),
-        _ => Err(FormRefusal::at(
+        _ => Err(refuse(
             PORT_FIELD,
             "Port must be a number between 1 and 65535",
         )),
@@ -165,9 +146,16 @@ fn parse_path(field: &str, index: usize) -> Result<Option<PathBuf>, FormRefusal>
     }
     let path = PathBuf::from(text);
     if path.is_relative() {
-        return Err(FormRefusal::at(index, "Certificate paths must be absolute"));
+        return Err(refuse(index, "Certificate paths must be absolute"));
     }
     Ok(Some(path))
+}
+
+/// A format refusal of the field at `index`, naming that field through the
+/// shared rules ([`SNAPCAST_SETUP_RULES`]): the one place an index becomes the
+/// name a refusal carries.
+fn refuse(index: usize, message: &'static str) -> FormRefusal {
+    FormRefusal::at(SNAPCAST_SETUP_RULES[index].name, message)
 }
 
 /// The form's fields for a saved setup: the host carries `wss://` when the

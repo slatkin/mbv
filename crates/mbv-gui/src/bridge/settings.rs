@@ -8,7 +8,6 @@
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::SettingKey;
 
-use crate::bridge::frame::playback::{GuiTargetKey, chooser_target_key};
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
@@ -69,7 +68,7 @@ pub enum GuiSettingsCommand {
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
     /// Turn a Service on or off (change `per-source-settings-pages`, design
-    /// D4): the Sources overview's Enable toggle sends the flag the user asked
+    /// D4): the Service page's Enable toggle sends the flag the user asked
     /// for.
     SetServiceEnabled {
         service: mbv_config::Service,
@@ -77,6 +76,13 @@ pub enum GuiSettingsCommand {
     },
     /// Cancel the named setup form.
     CancelSetup { service: GuiSetupService },
+    /// Drop the named setup form's refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it.
+    ClearSetupRefusal {
+        service: GuiSetupService,
+        field: String,
+    },
     /// Run one Snapcast Service command: the setup form, the remove
     /// confirmation, and the play-here preference with the Snapclient
     /// overrides, as [`SnapcastSettingsCommand`] names them.
@@ -102,11 +108,6 @@ pub enum GuiSettingsCommand {
     KeysReset { action: String },
     /// Clear one prefix-namespace target.
     KeysClear { target: String },
-    /// Select a playback target.
-    SelectTarget { target: GuiTargetKey },
-    /// Refresh the Sessions section's playback targets: the same session load
-    /// and cast browse the header chooser's Refresh row starts.
-    RefreshSessions,
     /// Reset the GUI's UI state.
     ResetUiState,
     /// Step one Panel row by `delta` (`add-gui-pin-window` design D9): `setting`
@@ -266,6 +267,10 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
             service: service.into(),
         },
+        GuiSettingsCommand::ClearSetupRefusal { service, field } => Core::ClearSetupRefusal {
+            service: service.into(),
+            field,
+        },
         GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
         GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },
@@ -276,10 +281,6 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         },
         GuiSettingsCommand::KeysReset { action } => Core::KeysReset { action },
         GuiSettingsCommand::KeysClear { target } => Core::KeysClear { target },
-        GuiSettingsCommand::SelectTarget { target } => Core::SelectTarget {
-            target: chooser_target_key(&target),
-        },
-        GuiSettingsCommand::RefreshSessions => Core::RefreshSessions,
         GuiSettingsCommand::ResetUiState => Core::ResetUiState,
         GuiSettingsCommand::PanelStep { setting, delta } => Core::PanelStep {
             setting: SettingKey::from_name(&setting)?,

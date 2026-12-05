@@ -11,7 +11,7 @@
 //!
 //! Only a form that mounts when it opens uses this: the feed add/edit form,
 //! whose field exists exactly while the form does. A setup well is always
-//! visible (the Sources pane's visible fields), so its fields mount with the
+//! visible (the connection page's visible fields), so its fields mount with the
 //! section and hold no keyboard then. What puts the keyboard in one is the act
 //! that asks for it (`SettingsState::ask_settings_field`, which arms the hold
 //! and the ask together): the content cursor's field entry, run by its press or

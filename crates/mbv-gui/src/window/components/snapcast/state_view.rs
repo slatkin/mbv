@@ -61,7 +61,7 @@ pub(crate) fn SnapcastStatePanel(
         ),
         ServiceState::Disabled => (
             "SNAPCAST IS DISABLED",
-            "Turn Snapcast on from the Sources overview in Settings to manage speakers and streams.",
+            "Turn Snapcast on from its Settings page to manage speakers and streams.",
         ),
         ServiceState::Connecting
         | ServiceState::NeedsAuthentication
@@ -107,7 +107,7 @@ pub(crate) fn SnapcastStatePanel(
                     style: "height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--canvas-accent); color: var(--canvas-ink); font-weight: 600; cursor: pointer;",
                     "data-snapcast-open-setup": "",
                     onclick: move |_| command.call(GuiSnapcastCommand::OpenSetup),
-                    "Set up in Sources"
+                    "Set up Snapcast"
                 }
             }
         }

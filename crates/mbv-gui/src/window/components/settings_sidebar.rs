@@ -14,16 +14,18 @@
 //! reveal, which CONTROL BASE's row control runs: Blitz exposes no descendant
 //! query, so the row that paints the cursor keeps itself in view (D15).
 //!
-//! The Sources row is a group (change `per-source-settings-pages`, design D3,
-//! D6): the four Service pages follow it in the frame's slot list and paint
-//! indented under it (`data-settings-section-parent` names the group row), so
-//! selection and the cursor walk one flat list whose child rows read as the
-//! Sources row's children. The Feeds and Snapcast pages are children only: no
-//! top-level row names either.
+//! The Services heading is a group header (change `per-source-settings-pages`,
+//! design D3, D6): a non-selectable heading the sidebar paints over the four
+//! Service pages, which follow it in the frame's slot list and paint indented
+//! under it (`data-settings-section-parent` names the group). The heading
+//! takes no press and carries no cursor: selection and the cursor walk one
+//! flat list of the selectable rows, and the child rows read as the heading's
+//! children. The Feeds and Snapcast pages are children only: no top-level row
+//! names either.
 //!
 //! The two pressable rows — Back and a section — are CONTROL BASE's row control
 //! (`gui-component-architecture` task 4.13): one press, one hover, and one
-//! cursor look serve them, and the section's icon is the row's leading glyph.
+//! cursor look serve them.
 
 use dioxus_native::prelude::*;
 
@@ -62,6 +64,22 @@ pub fn SettingsSidebar() -> Element {
             div { style: "height: 12px;" }
             div {
                 class: "min-h-0 flex-1 overflow-y-auto",
+                // The Services heading paints before the group's child rows,
+                // which the frame lists first: it is not a slot, so the cursor
+                // and the press never reach it (design D3).
+                if view
+                    .frame
+                    .sections
+                    .first()
+                    .is_some_and(|slot| slot.parent == Some(GuiSettingsSection::Services))
+                {
+                    div {
+                        class: "settings-sidebar-header",
+                        style: "padding: 10px 8px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); user-select: none;",
+                        "data-settings-group-header": "services",
+                        {section_label(GuiSettingsSection::Services)}
+                    }
+                }
                 for (index, slot) in view.frame.sections.iter().enumerate() {
                     {
                         let current = slot.section == view.frame.section;
@@ -70,7 +88,6 @@ pub fn SettingsSidebar() -> Element {
                             && ui.keyboard;
                         let row_settings = press_settings.clone();
                         let pressed_section = slot.section;
-                        let enabled = slot.enabled;
                         let parent = slot.parent;
                         rsx! {
                             SidebarRow {
@@ -78,9 +95,8 @@ pub fn SettingsSidebar() -> Element {
                                 section: pressed_section,
                                 current,
                                 cursor,
-                                enabled,
                                 parent,
-                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section, enabled)),
+                                onpress: Callback::new(move |()| press_section(&row_settings, index, pressed_section)),
                             }
                         }
                     }
@@ -99,9 +115,6 @@ fn SidebarRow(
     section: GuiSettingsSection,
     current: bool,
     cursor: bool,
-    /// Whether the section's content exists: a section the app has not set
-    /// up paints greyed and takes no press (design D3).
-    enabled: bool,
     /// The section this row nests under, `None` for a top-level row: a child
     /// row paints indented under its group's row (change
     /// `per-source-settings-pages`, design D3, D6).
@@ -133,9 +146,8 @@ fn SidebarRow(
             label: section_label(section),
             look: RowLook::Nav,
             state: RowState { current, cursor },
-            disabled: !enabled,
             indent: parent.is_some(),
-            onpress: enabled.then_some(onpress),
+            onpress: Some(onpress),
             attrs,
         }
     }
@@ -144,17 +156,8 @@ fn SidebarRow(
 /// A press on a section row: the cursor
 /// takes the row and the keyboard takes the sidebar, then the open command
 /// the Enter key sends moves the keyboard to the content — in Mini the
-/// content is what then shows (the spec's *Narrow window* requirement). A
-/// disabled section takes no press: its content does not exist yet.
-fn press_section(
-    settings: &SettingsState,
-    index: usize,
-    section: GuiSettingsSection,
-    enabled: bool,
-) {
-    if !enabled {
-        return;
-    }
+/// content is what then shows (the spec's *Narrow window* requirement).
+fn press_section(settings: &SettingsState, index: usize, section: GuiSettingsSection) {
     let mut ui = settings.ui;
     ui.with_mut(|ui| {
         ui.pane = SettingsPane::Sidebar;

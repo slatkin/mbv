@@ -12,6 +12,7 @@
 mod core_api {
     mod client_capabilities;
     mod feeds_manage;
+    mod forms;
     mod library_route;
     mod owner_restart;
     mod queue_view;

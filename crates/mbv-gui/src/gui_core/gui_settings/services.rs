@@ -5,7 +5,7 @@
 
 use mbv_ui_model::settings::ServiceActionIntent;
 
-use super::{GuiSettingsSection, GuiSetupService};
+use super::GuiSetupService;
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
@@ -33,7 +33,7 @@ impl GuiCore {
         self.app.submit_audiobookshelf_setup();
     }
 
-    /// The Sources pane's Emby Test arm: check the typed values against the
+    /// The Emby page's Test arm: check the typed values against the
     /// Service without saving them.
     pub(super) fn apply_gui_settings_emby_setup_test(
         &mut self,
@@ -44,7 +44,7 @@ impl GuiCore {
         self.app.test_emby_setup(server_url, username, password);
     }
 
-    /// The Sources pane's Audiobookshelf Test arm, as
+    /// The Audiobookshelf page's Test arm, as
     /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby.
     pub(super) fn apply_gui_settings_audiobookshelf_setup_test(
         &mut self,
@@ -55,14 +55,11 @@ impl GuiCore {
     }
 
     /// Row 5.2's `serviceAction` arm: run one Service action through the
-    /// shared routing. `ManageFeeds` is the exception (design D5): routing it
-    /// raises the TUI's `OpenFeedsManage` request, which the GUI presents
-    /// nothing for, so it shows the Feeds page instead.
+    /// shared routing. The GUI sends only the setup pages' Remove intents
+    /// (design D5): the overview's Manage feeds action is gone with the
+    /// overview, and a stale frame's `ManageFeeds` reaches the shared routing,
+    /// whose TUI request the GUI drops.
     pub(super) fn apply_gui_settings_service_action(&mut self, action: ServiceActionIntent) {
-        if action == ServiceActionIntent::ManageFeeds {
-            self.select_gui_settings_section(GuiSettingsSection::ServiceFeeds);
-            return;
-        }
         self.app.route_service_action(action);
     }
 
@@ -72,6 +69,21 @@ impl GuiCore {
         match service {
             GuiSetupService::Emby => self.app.cancel_emby_setup(),
             GuiSetupService::Audiobookshelf => self.app.cancel_audiobookshelf_setup(),
+        }
+    }
+
+    /// Drop a setup form's refusal at the refused field's own keystroke
+    /// (change `per-source-settings-pages`, design D11 *Timing*). The core
+    /// keeps the refusal, so it decides that only the field the refusal names
+    /// clears it.
+    pub(super) fn apply_gui_settings_clear_setup_refusal(
+        &mut self,
+        service: GuiSetupService,
+        field: &str,
+    ) {
+        match service {
+            GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
+            GuiSetupService::Audiobookshelf => self.app.clear_audiobookshelf_setup_refusal(field),
         }
     }
 }

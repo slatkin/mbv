@@ -258,7 +258,7 @@ impl EmbyClient {
         clone.token = token;
         mbv_net::bounded::run_with_hard_bound(
             move || {
-                clone
+                let mut resp = clone
                     .get(&format!(
                         "/Users/{}",
                         mbv_net::encode_path_segment(&clone.user_id)
@@ -267,6 +267,13 @@ impl EmbyClient {
                     .map_err(|e| {
                         Self::service_failure("service credential validation failed", &e)
                     })?;
+                // The account's display name rides the validating call, so a
+                // setup saved without one still shows its name.
+                if let Ok(user) = resp.body_mut().read_json::<Value>()
+                    && let Some(name) = user["Name"].as_str().filter(|name| !name.is_empty())
+                {
+                    clone.config.username = name.to_string();
+                }
                 Ok(clone)
             },
             hard_bound,
@@ -322,9 +329,19 @@ impl EmbyClient {
                     .ok_or_else(|| {
                         crate::EmbyError::auth("Emby authentication returned an empty user ID")
                     })?;
+                // The server's own display name for the account, which the
+                // Client reads at connect time and holds in memory for the
+                // session. The typed username stands in when the response
+                // names none.
+                let username = resp["User"]["Name"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map_or_else(|| username.clone(), str::to_owned);
                 Ok(EmbyCredentialExchange {
                     server_url: client.config.server_url,
                     user_id: user_id.to_string(),
+                    username,
                     token: token.to_string(),
                 })
             },
@@ -398,5 +415,8 @@ impl EmbyClient {
 pub struct EmbyCredentialExchange {
     pub server_url: String,
     pub user_id: String,
+    /// The server's own display name for the account, which the Client reads
+    /// at connect time and holds in memory for the session.
+    pub username: String,
     pub token: String,
 }

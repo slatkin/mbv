@@ -88,6 +88,30 @@ impl App {
         tracing::warn!(name: "startup.emby.failed", target: "startup", state = ?state, error = %error, "Emby startup failed");
     }
 
+    /// Drain the account-name worker of an attached launch: the name lands in
+    /// the committed setup when the setup generation still accepts it and the
+    /// setup holds no name yet. Returns whether the worker reported.
+    pub(in crate::app) fn drain_emby_account_name(&mut self) -> bool {
+        let Some(worker) = self.setup.emby_account_name_rx.take() else {
+            return false;
+        };
+        let name = match worker.rx.try_recv() {
+            Ok(name) => name,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.setup.emby_account_name_rx = Some(worker);
+                return false;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        };
+        if let Some(name) = name.filter(|_| self.emby_runtime.accepts(worker.generation))
+            && let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
+            && setup.username.is_empty()
+        {
+            setup.username = name;
+        }
+        true
+    }
+
     /// Applies a successful Emby startup: websocket, client, bootstrap content
     /// and Ready state.
     fn apply_emby_startup(
@@ -95,6 +119,14 @@ impl App {
         startup: crate::app::dispatch::session::service_startup::Startup,
     ) -> HomeContent {
         use crate::app::dispatch::notify::ToastSeverity;
+        // A setup saved without the account's name takes the name the
+        // validating call read. The name stays in memory for this session:
+        // nothing writes it back, so a later launch reads no name again.
+        if let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
+            && setup.username.is_empty()
+        {
+            setup.username.clone_from(&startup.client.config.username);
+        }
         let ws_url = startup.client.ws_url();
         // Capability registration is an HTTP POST. Keep it behind
         // successful authentication, but never make Ready
@@ -164,7 +196,7 @@ impl App {
         );
     }
 
-    /// Apply the setup Test's answer (the Sources pane's Test button): the
+    /// Apply the setup Test's answer (the Service page's Test button): the
     /// form reports the outcome through the shared helper
     /// ([`apply_setup_test_report`]), and the committed record, the worker,
     /// and the Owner signal are untouched.

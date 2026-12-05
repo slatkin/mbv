@@ -79,10 +79,9 @@ impl CoreThread {
             *input_received = true;
             match &request {
                 OverlayRequest::ToggleSidebar(sidebar) => match sidebar {
-                    // F2 toggles the F2 group — every section except the two
-                    // sidebars' own (design D2, the spec's open-action rule) —
-                    // and F3 toggles the Sessions group: the Settings screen's
-                    // own entry owns both rules.
+                    // F2 toggles the Settings screen (design D2, the spec's
+                    // open-action rule). F3's Sessions group is removed
+                    // (revision 2026-12-05): the core logs the toggle.
                     SidebarId::Settings | SidebarId::Sessions => {
                         self.core.apply_gui_settings_overlay(&request);
                     }
@@ -110,8 +109,8 @@ impl CoreThread {
                     // after the queue replaces (design D2): the screen closes,
                     // so the replaced queue shows.
                     SidebarId::Playlists => self.core.close_gui_playlists(),
-                    // The GUI's Sessions and Settings close through the
-                    // screen's own commands, and no Search dismissal exists.
+                    // The GUI's Settings closes through the screen's own
+                    // command, and no Search dismissal exists.
                     SidebarId::Settings | SidebarId::Sessions | SidebarId::Search => {
                         log_undelivered(&request);
                     }

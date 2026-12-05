@@ -112,7 +112,10 @@ fn an_activate_of_mouse_support_changes_nothing() {
 
     let _guard = mbv_config::TestStateDirGuard::new();
     let mut test = test_core_with(stub_app_with_queue(2));
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Services);
+    open_settings_at(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceEmby,
+    );
     let before = test.core.app_mut().settings_config_for_test().mouse_support;
 
     send_settings(
@@ -141,7 +144,10 @@ fn an_activate_of_mouse_support_changes_nothing() {
 fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
     let _guard = mbv_config::TestStateDirGuard::new();
     let mut test = test_core_with(stub_app_with_queue(2));
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Services);
+    open_settings_at(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceEmby,
+    );
 
     send_settings(
         &mut test,
@@ -165,38 +171,9 @@ fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
     );
 }
 
-/// A `serviceAction` of `ManageFeeds` shows the Feeds page and raises no
-/// TUI overlay request (design D5's exception): routing it would raise
-/// `OpenFeedsManage`, which the GUI presents nothing for.
-#[test]
-fn a_service_action_of_manage_feeds_shows_the_feeds_page() {
-    use mbv_ui_model::settings::ServiceActionIntent;
-
-    let _guard = mbv_config::TestStateDirGuard::new();
-    let mut test = test_core_with(stub_app_with_queue(2));
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Services);
-
-    send_settings(
-        &mut test,
-        mbv_gui::gui_core::GuiSettingsCommand::ServiceAction {
-            action: ServiceActionIntent::ManageFeeds,
-        },
-    );
-
-    assert_eq!(
-        test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds),
-        "the screen shows the Feeds page"
-    );
-    assert!(
-        test.core.app_mut().pending_overlay_is_none_for_test(),
-        "no TUI overlay request is left for the GUI to drop"
-    );
-}
-
 /// A `serviceAction` of `RemoveEmby` raises the TUI's removal confirmation
-/// (design D5): the Services section offers every action the TUI offers, so
-/// the Emby row reaches the same confirm the TUI's `d` key does.
+/// (design D5): the Emby page's Clear reaches the same confirm the TUI's `d`
+/// key does.
 #[test]
 fn a_remove_emby_action_raises_the_removal_confirm() {
     use mbv_ui_model::settings::ServiceActionIntent;
@@ -206,7 +183,10 @@ fn a_remove_emby_action_raises_the_removal_confirm() {
     test.core
         .app_mut()
         .set_gui_emby_service_state_for_test(mbv_core::service_runtime::ServiceState::Ready);
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Services);
+    open_settings_at(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceEmby,
+    );
 
     send_settings(
         &mut test,
@@ -373,28 +353,6 @@ fn the_keys_frame_lists_no_tui_only_action() {
     assert!(
         rows.iter().all(|row| row.id != "help_open"),
         "no TUI-only action is listed"
-    );
-}
-
-/// A `selectTarget` command selects through the chooser's path and leaves the
-/// screen open (the spec's *Selecting a cast receiver*).
-#[test]
-fn a_select_target_leaves_the_screen_open() {
-    let _guard = mbv_config::TestStateDirGuard::new();
-    let mut test = test_core_with(stub_app_with_playing_queue(2));
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Sessions);
-
-    send_settings(
-        &mut test,
-        mbv_gui::gui_core::GuiSettingsCommand::SelectTarget {
-            target: mbv_ui_model::panel_targets::ChooserTargetKey::Local,
-        },
-    );
-
-    assert_eq!(
-        test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Sessions),
-        "the screen stays open"
     );
 }
 

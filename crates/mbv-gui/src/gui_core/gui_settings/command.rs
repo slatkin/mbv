@@ -7,7 +7,6 @@
 use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
-use mbv_ui_model::panel_targets::ChooserTargetKey;
 use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::KeyEvent;
 
@@ -110,7 +109,7 @@ pub enum GuiSettingsCommand {
         api_key: SetupSecret,
     },
     /// Test the typed Emby setup against the Service without saving it (the
-    /// Sources pane's Test button): the committed record, the worker, and the
+    /// page's Test button): the committed record, the worker, and the
     /// Owner signal are untouched.
     EmbySetupTest {
         server_url: String,
@@ -125,7 +124,7 @@ pub enum GuiSettingsCommand {
     },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
-    /// Turn a Service on or off from the Sources overview (change
+    /// Turn a Service on or off from its Settings page (change
     /// `per-source-settings-pages`, design D4; row 5.1's toggle). The core
     /// persists the `[services]` flag and then starts or stops the Service's
     /// worker.
@@ -135,6 +134,14 @@ pub enum GuiSettingsCommand {
     },
     /// Cancel the named setup form (row 5.2).
     CancelSetup { service: GuiSetupService },
+    /// Drop the named setup form's refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it, and the core leaves a refusal that names
+    /// another field standing.
+    ClearSetupRefusal {
+        service: GuiSetupService,
+        field: String,
+    },
     /// Run one Snapcast Service command (spec `gui-settings-screen`,
     /// `add-snapcast-service`): its setup form, its remove confirmation, and
     /// its play-here preference with the Snapclient overrides, as
@@ -160,11 +167,6 @@ pub enum GuiSettingsCommand {
     KeysReset { action: String },
     /// Clear one prefix-namespace target (row 5.4).
     KeysClear { target: String },
-    /// Select a playback target (row 5.5).
-    SelectTarget { target: ChooserTargetKey },
-    /// Refresh the playback targets the Sessions section lists — the session
-    /// list and the cast receivers — as the header chooser's Refresh row does.
-    RefreshSessions,
     /// Reset the GUI's UI state (row 5.6, design D10).
     ResetUiState,
     /// Step one Panel row by `delta` through `App::apply_panel_setting` (`add-gui-pin-window`
@@ -261,6 +263,9 @@ impl GuiCore {
             GuiSettingsCommand::CancelSetup { service } => {
                 self.apply_gui_settings_cancel_setup(service);
             }
+            GuiSettingsCommand::ClearSetupRefusal { service, field } => {
+                self.apply_gui_settings_clear_setup_refusal(service, &field);
+            }
             GuiSettingsCommand::Snapcast(command) => {
                 self.apply_gui_settings_snapcast_command(command);
             }
@@ -276,10 +281,6 @@ impl GuiCore {
             }
             GuiSettingsCommand::KeysReset { action } => self.apply_gui_settings_keys_reset(&action),
             GuiSettingsCommand::KeysClear { target } => self.apply_gui_settings_keys_clear(&target),
-            GuiSettingsCommand::SelectTarget { target } => {
-                self.apply_gui_settings_select_target(&target);
-            }
-            GuiSettingsCommand::RefreshSessions => self.refresh_playback_targets(),
             GuiSettingsCommand::PanelStep { setting, delta } => {
                 self.apply_gui_settings_panel_step(setting, delta);
             }

@@ -1,97 +1,13 @@
-//! The Services section's content (`add-gui-settings-screen` design D9):
-//! each Service's state and the actions it offers, and the open setup form's
-//! progress and error. No field carries a password, an API key, or any other
-//! Service credential — the setup form carries the server URL only.
-//!
-//! One row per Service rides the Sources overview (change
-//! `per-source-settings-pages`, design D5): the three `SERVICE_ENTRIES` rows and
-//! the Snapcast row, each with its state and its `[services]` enabled flag, and
-//! none with a setup form. The setup forms belong to the Service pages.
+//! The Service pages' content (`add-gui-settings-screen` design D9): the
+//! setup form's facts each connection page paints, the Service action intents
+//! the Clear and Test buttons run, and the Snapcast page's card facts. No
+//! field carries a password, an API key, or any other Service credential.
 
-use crate::gui_core::{GuiSettingsServiceProjection, GuiSettingsSnapcastProjection};
+use mbv_client_core::forms::FormRefusal;
 
-/// The Snapcast row's name, as the Sources overview lists it (change
-/// `per-source-settings-pages`, design D5). Snapcast is outside the closed
-/// `SERVICE_ENTRIES` row set, so no projection supplies the name.
-pub const SNAPCAST_NAME: &str = "Snapcast";
-
-/// One Service's row in the Sources overview (design D9).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GuiSettingsService {
-    pub entry: GuiServiceEntry,
-    pub name: String,
-    /// The Service's state label, as the TUI paints it.
-    pub state: String,
-    /// The Service's context line (the feed subscription count, or empty).
-    pub context: String,
-    /// Whether the Service is enabled in `[services]` (change
-    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
-    /// paints this flag.
-    pub enabled: bool,
-    /// The actions the TUI offers for the Service's current state, each with
-    /// the intent the `serviceAction` command sends.
-    pub actions: Vec<GuiServiceAction>,
-}
-
-impl GuiSettingsService {
-    /// The one action the Sources overview paints for this row, `None` where it
-    /// paints none (change `per-source-settings-pages`, design D6): the action
-    /// that leads to the Service's page — Feeds' Manage feeds. A disabled
-    /// Service paints its Enable toggle alone, as Emby and Audiobookshelf offer
-    /// no action while Disabled (design D8), so a disabled Feeds offers no
-    /// Manage feeds either. A Service's other state actions belong to its page,
-    /// never to the overview, which carries no form.
-    #[must_use]
-    pub fn overview_action(&self) -> Option<&GuiServiceAction> {
-        if !self.enabled {
-            return None;
-        }
-        self.actions
-            .iter()
-            .find(|action| action.intent == GuiServiceActionIntent::ManageFeeds)
-    }
-
-    /// The Snapcast row the Sources overview lists after the three
-    /// `SERVICE_ENTRIES` rows (change `per-source-settings-pages`, design D5,
-    /// D6): Snapcast's state and enabled flag come from its own projection, and
-    /// the row offers no action — its settings live on its page.
-    #[must_use]
-    pub fn snapcast(snapcast: &GuiSettingsSnapcastProjection) -> Self {
-        Self {
-            entry: GuiServiceEntry::Snapcast,
-            name: SNAPCAST_NAME.to_owned(),
-            state: snapcast.state.to_string(),
-            context: String::new(),
-            enabled: snapcast.enabled,
-            actions: Vec::new(),
-        }
-    }
-}
-
-impl From<&GuiSettingsServiceProjection> for GuiSettingsService {
-    fn from(service: &GuiSettingsServiceProjection) -> Self {
-        Self {
-            entry: GuiServiceEntry::from(service.entry),
-            name: service.name.to_string(),
-            state: service.state.to_string(),
-            context: service.context.clone(),
-            enabled: service.enabled,
-            actions: service
-                .actions
-                .iter()
-                .map(|(intent, label)| GuiServiceAction {
-                    intent: GuiServiceActionIntent::from(*intent),
-                    label: (*label).to_string(),
-                })
-                .collect(),
-        }
-    }
-}
-
-/// One Service entry a row names (design D9): the three `SERVICE_ENTRIES`
-/// rows and Snapcast, which has its own settings path but shares the overview
-/// and the enabled toggle's grammar (change `per-source-settings-pages`,
-/// design D6).
+/// One Service entry a page names (design D9): the three `SERVICE_ENTRIES`
+/// rows and Snapcast, which has its own settings path but shares the enabled
+/// toggle's grammar (change `per-source-settings-pages`, design D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceEntry {
     Emby,
@@ -113,24 +29,6 @@ impl GuiServiceEntry {
             Self::Snapcast => mbv_config::Service::Snapcast,
         }
     }
-}
-
-impl From<mbv_ui_model::settings::ServiceEntry> for GuiServiceEntry {
-    fn from(entry: mbv_ui_model::settings::ServiceEntry) -> Self {
-        match entry {
-            mbv_ui_model::settings::ServiceEntry::Emby => Self::Emby,
-            mbv_ui_model::settings::ServiceEntry::Audiobookshelf => Self::Audiobookshelf,
-            mbv_ui_model::settings::ServiceEntry::Feeds => Self::Feeds,
-        }
-    }
-}
-
-/// One action a Service row offers (design D9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiServiceAction {
-    /// The intent the `serviceAction` command carries.
-    pub intent: GuiServiceActionIntent,
-    pub label: String,
 }
 
 /// One Service action the window content can run (design D5): the wire names
@@ -190,18 +88,67 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
 
 /// One Service page's connection form's facts: whether the Service is enabled
 /// (change `per-source-settings-pages`, design D8: a disabled Service's
-/// connection settings paint inactive and accept no edit), the committed
-/// server URL the fields revert to, whether a saved setup exists (which gates
-/// the Test and Clear buttons), and the attempt's progress, error, and
-/// success. The typed password and API key stay in the window and the core.
+/// connection settings paint inactive and accept no edit),
+/// the committed server URL and username the fields revert to, the
+/// saved-setup fact (which gates the Test and Clear buttons, and which the
+/// password and API key fields show as saved; an empty field keeps it), the
+/// attempt's progress, error, and success, and the required check's refusal.
+/// The typed password and API key stay in the window and the core, and the
+/// saved credential's value never crosses the frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
     pub enabled: bool,
     pub committed_server_url: String,
-    pub configured: bool,
+    pub committed_username: String,
+    pub saved: SavedSetup,
     pub busy: bool,
     pub error: String,
+    /// The required check's refusal, naming the field it paints under. The
+    /// form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
+}
+
+/// The Service's saved-setup fact (design D9): whether a saved setup exists
+/// and whether its credential is in the secret store. `None` gates the Test
+/// and Clear buttons; `WithoutCredential` is the `NeedsAuthentication` state a
+/// saved-but-empty credential store leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SavedSetup {
+    /// No saved setup: every field is the only source.
+    #[default]
+    None,
+    /// A saved setup whose credential is missing.
+    WithoutCredential,
+    /// A saved setup with its credential.
+    WithCredential,
+}
+
+impl SavedSetup {
+    /// Whether a saved setup exists: the fact the Test and Clear buttons and
+    /// the disabled page's read-only values gate on.
+    #[must_use]
+    pub fn configured(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether a saved credential exists: the fact the password and API key
+    /// fields' saved hint and the keep-save gate on.
+    #[must_use]
+    pub fn credential_present(self) -> bool {
+        matches!(self, Self::WithCredential)
+    }
+
+    /// The fact over the two reads: whether a saved setup exists and whether
+    /// its credential is in the secret store.
+    #[must_use]
+    pub fn over(configured: bool, credential_present: bool) -> Self {
+        match (configured, credential_present) {
+            (false, _) => Self::None,
+            (true, false) => Self::WithoutCredential,
+            (true, true) => Self::WithCredential,
+        }
+    }
 }
 
 impl Default for GuiSettingsSetup {
@@ -211,9 +158,11 @@ impl Default for GuiSettingsSetup {
         Self {
             enabled: true,
             committed_server_url: String::new(),
-            configured: false,
+            committed_username: String::new(),
+            saved: SavedSetup::None,
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         }
     }
@@ -227,9 +176,11 @@ impl GuiSettingsSetup {
         Self {
             enabled,
             committed_server_url: projection.committed_server_url.clone(),
-            configured: projection.configured,
+            committed_username: projection.committed_username.clone(),
+            saved: SavedSetup::over(projection.configured, projection.credential_present),
             busy: projection.busy,
             error: projection.error.clone(),
+            refusal: projection.refusal.clone(),
             success: projection.success.clone(),
         }
     }
@@ -302,10 +253,10 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
     }
 }
 
-/// The Snapcast setup form's facts: the typed host and port, the typed
-/// certificate paths, the committed setup as the same five fields (host,
-/// port, CA file, certificate, key), and the attempt's progress, error, and
-/// success.
+/// The Snapcast setup form's facts: the typed host and
+/// port, the typed certificate paths, the committed setup as the same five
+/// fields (host, port, CA file, certificate, key), the attempt's progress,
+/// error, and success, and the required or format check's refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
     pub host: String,
@@ -316,6 +267,9 @@ pub struct GuiSettingsSnapcastSetup {
     pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
+    /// The required or format check's refusal, naming the field it paints
+    /// under. The form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
@@ -330,6 +284,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
             committed: setup.committed.clone(),
             busy: setup.busy,
             error: setup.error.clone(),
+            refusal: setup.refusal.clone(),
             success: setup.success.clone(),
         }
     }

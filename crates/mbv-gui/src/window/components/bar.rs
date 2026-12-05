@@ -47,6 +47,7 @@ mod tests;
 
 pub use paint::{
     BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
+    BarTipped,
 };
 pub use popup::{BarMenu, BarMenuKind, BarSwitcher};
 pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
@@ -92,6 +93,8 @@ pub enum BarSlot {
     Text(BarText),
     /// An icon control: a CONTROL BASE icon button.
     Icon(BarIcon),
+    /// An icon control under a hover tooltip, with a secondary press of its own.
+    Tipped(BarTipped),
     /// A decoration glyph: an icon that takes no press.
     Glyph(BarGlyph),
     /// A CONTROL BASE pill: an action, a nav trigger, a state badge, or a bare

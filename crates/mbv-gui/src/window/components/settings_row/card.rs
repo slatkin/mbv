@@ -1,6 +1,6 @@
 //! The Settings card (`gui-component-architecture` design D1, D2, D10): the
 //! raised box a Settings section groups its rows in — a heading, an optional
-//! trailing count or state badge, and a body of blocks. A card whose body is a
+//! trailing count, and a body of blocks. A card whose body is a
 //! row list paints the canvas's row-list padding, so each row's divider spans
 //! the card's inner width.
 //!
@@ -17,7 +17,7 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::control::button::{Button, ButtonKind};
-use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::components::control::pill::PillTone;
 use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
 use crate::window::components::control::text_button::TextButton;
 use crate::window::components::settings_row::entry::SettingsEntryRow;
@@ -25,20 +25,6 @@ use crate::window::components::settings_row::row::SettingsRow;
 use crate::window::components::settings_row::style::{self, ActionJustify};
 use crate::window::components::settings_row::well::{SettingsWell, SettingsWellData};
 use crate::window::components::settings_row::{SettingsEntryData, SettingsInk, SettingsRowData};
-use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
-
-/// The card's trailing content: a count line or a state badge.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SettingsCardTrail {
-    /// The count line a card's heading paints.
-    Count(SettingsCardCount),
-    /// A Service's state badge.
-    State(SettingsCardState),
-    /// An action button at the heading's end.
-    Action(SettingsActionData),
-    /// Several trailing parts, in paint order: a count and a button.
-    Group(Vec<SettingsCardTrail>),
-}
 
 /// A card's count line.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,29 +60,19 @@ pub struct SettingsCardState {
     pub label: String,
     /// The badge's tone.
     pub tone: PillTone,
-    /// Whether the badge paints its leading dot.
-    pub dot: bool,
     /// The consumer's markers.
     pub attrs: Vec<Attribute>,
 }
 
 impl SettingsCardState {
-    /// The badge at `label` and `tone`, with its dot.
+    /// The badge at `label` and `tone`.
     #[must_use]
     pub fn new(label: impl Into<String>, tone: PillTone) -> Self {
         Self {
             label: label.into(),
             tone,
-            dot: true,
             attrs: Vec::new(),
         }
-    }
-
-    /// The badge without its leading dot.
-    #[must_use]
-    pub fn dot(mut self, dot: bool) -> Self {
-        self.dot = dot;
-        self
     }
 
     /// The badge with its own markers.
@@ -107,38 +83,12 @@ impl SettingsCardState {
     }
 }
 
-impl SettingsCardTrail {
+impl SettingsCardCount {
     fn paint(self) -> Element {
-        match self {
-            Self::Count(count) => {
-                let style = style::card_count_style();
-                let text = count.text;
-                let attrs = count.attrs;
-                rsx! { span { style: "{style}", ..attrs, "{text}" }}
-            }
-            Self::State(state) => rsx! {
-                Pill {
-                    label: state.label,
-                    kind: PillKind::Badge,
-                    tone: state.tone,
-                    dot: state.dot,
-                    attrs: state.attrs,
-                }
-            },
-            Self::Action(action) => action.paint(),
-            Self::Group(trail) => {
-                let style = style::card_trail_style();
-                rsx! {
-                    span {
-                        class: "flex flex-none items-center",
-                        style: "{style}",
-                        for part in trail {
-                            {part.paint()}
-                        }
-                    }
-                }
-            }
-        }
+        let style = style::card_count_style();
+        let text = self.text;
+        let attrs = self.attrs;
+        rsx! { span { style: "{style}", ..attrs, "{text}" }}
     }
 }
 
@@ -425,10 +375,8 @@ pub struct SettingsCardData {
     pub title: Option<String>,
     /// The card's accessible name while it paints no heading.
     pub label: Option<String>,
-    /// The heading's trailing content: a count or a state badge.
-    pub trail: Option<SettingsCardTrail>,
-    /// The Service mark the heading leads with, where the card names a Service.
-    pub mark: Option<ServiceMark>,
+    /// The heading's trailing count line.
+    pub trail: Option<SettingsCardCount>,
     /// Whether the card's body is a row list: the canvas's row-list padding and
     /// no gap.
     pub rows: bool,
@@ -467,9 +415,6 @@ pub fn SettingsCard(props: SettingsCardProps) -> Element {
                     class: "flex items-center justify-between",
                     style: "{head_style}",
                     "data-settings-card-head": "",
-                    if let Some(mark) = data.mark {
-                        ServiceMarkIcon { mark, size: 22 }
-                    }
                     if let Some(title) = data.title {
                         h2 {
                             style: "{heading_style}",

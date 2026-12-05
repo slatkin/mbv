@@ -45,6 +45,63 @@ fn enter() -> KeyEvent {
     KeyEvent::new(Key::Enter, KeyModifiers::NONE)
 }
 
+/// Contract (change `per-source-settings-pages`, design D11): an add that
+/// holds no name stores the fetched feed's title as the subscription's name,
+/// so the GUI form can leave the name optional and the user sees the feed's
+/// own name in the list.
+#[test]
+fn an_add_without_a_name_stores_the_fetched_title() {
+    let popup = popup_waiting_on(
+        1,
+        FeedAddResult {
+            id: 1,
+            name: String::new(),
+            title: "The Whole Feed".into(),
+            url: "https://example.test/feed.xml".into(),
+            kind: FeedKind::Audio,
+            result: Ok(()),
+        },
+    );
+    let mut app = app_with_feed_popup(popup);
+
+    app.drain_feed_add_results();
+
+    let names: Vec<String> = app
+        .configured_feeds()
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    assert_eq!(names, vec!["The Whole Feed"]);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): an add that holds
+/// no name over a document with no title keeps the resolved URL as the name,
+/// because a subscription always shows one.
+#[test]
+fn an_add_without_a_name_or_title_stores_the_url() {
+    let popup = popup_waiting_on(
+        1,
+        FeedAddResult {
+            id: 1,
+            name: String::new(),
+            title: String::new(),
+            url: "https://example.test/feed.xml".into(),
+            kind: FeedKind::Audio,
+            result: Ok(()),
+        },
+    );
+    let mut app = app_with_feed_popup(popup);
+
+    app.drain_feed_add_results();
+
+    let names: Vec<String> = app
+        .configured_feeds()
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    assert_eq!(names, vec!["https://example.test/feed.xml"]);
+}
+
 #[test]
 fn feed_state_transition_is_safe_without_emby() {
     let mut app = app_with_feeds(vec![sub(
@@ -102,6 +159,7 @@ fn stale_add_result_is_dropped() {
         FeedAddResult {
             id: 3,
             name: "Stale".into(),
+            title: String::new(),
             url: "https://stale".into(),
             kind: FeedKind::Video,
             result: Ok(()),
@@ -136,6 +194,7 @@ fn add_fetch_failure_does_not_save() {
         FeedAddResult {
             id: 1,
             name: "Broken".into(),
+            title: String::new(),
             url: "https://broken".into(),
             kind: FeedKind::Video,
             result: Err(mbv_ui_model::UiModelError::operation("connection refused")),

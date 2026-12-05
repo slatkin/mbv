@@ -16,6 +16,7 @@ use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::{HeaderPress, HeaderScreen, LibraryTopBar};
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
 use crate::window::components::playlists::PlaylistsScreen;
+use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The window's global header (design D7): the bar above the panel row, in
@@ -50,23 +51,42 @@ pub(super) fn top_bar(
     }
 }
 
-/// The Library panel's slot (design D8): the Playlists screen while it shows,
-/// the active destination's Library panel while the window holds one, and
-/// nothing otherwise. The Queue divider and the Queue column mount after it.
+/// The screen that takes the Library panel's slot (design D8), `None` while no
+/// screen shows. The two screens never show together, so one value names
+/// whichever shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SlotScreen {
+    /// The Playlists screen.
+    Playlists,
+    /// The Snapcast screen.
+    Snapcast,
+}
+
+/// The Library panel's slot (design D8): the Playlists or Snapcast screen
+/// while one shows, the active destination's Library panel while the window
+/// holds one, and nothing otherwise. The Queue divider and the Queue column
+/// mount after it.
 pub(super) fn library_column(
     visible: bool,
-    playlists_open: bool,
+    screen: Option<SlotScreen>,
     has_library_list: bool,
     arrangement: GuiArrangement,
     widths: PanelWidths,
 ) -> Element {
-    if visible && playlists_open {
+    if visible && screen == Some(SlotScreen::Playlists) {
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its right.
         rsx! {
             PlaylistsScreen {
                 arrangement,
                 list_width: widths.list,
+                library_column: widths.library_column,
+            }
+        }
+    } else if visible && screen == Some(SlotScreen::Snapcast) {
+        // The Snapcast screen takes the same slot, with the Queue to its right.
+        rsx! {
+            SnapcastScreen {
                 library_column: widths.library_column,
             }
         }

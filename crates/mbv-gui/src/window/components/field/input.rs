@@ -1,7 +1,9 @@
-//! The field (`gui-component-architecture` design D1, D2, D10): the frame, the
-//! label above the input, the input itself, and the clear control. The look's
-//! values come from the field tokens (`assets/app.css`), so this component names
-//! no colour, size, or radius.
+//! The field (`gui-component-architecture` design D1, D2, D10, change
+//! `per-source-settings-pages` design D11): the frame, the label above the
+//! input, the input itself, the required mark beside the label, the error line
+//! under the input, and the clear control. The look's values come from the
+//! field tokens (`assets/app.css`), so this component names no colour, size, or
+//! radius.
 //!
 //! The frame is a `label`, as every field's frame is today: a press inside the
 //! frame — on its padding, on the label, or on the clear control's surroundings
@@ -21,7 +23,8 @@ use crate::window::components::field::focus::use_focus_open;
 use crate::window::components::field::keys::take_key;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::field::style::{
-    field_attrs, field_frame_style, field_input_style, field_placeholder_style,
+    field_attrs, field_error_style, field_frame_style, field_input_style,
+    field_invalid_input_style, field_placeholder_style, field_required_style,
 };
 
 /// The props of the field.
@@ -37,6 +40,16 @@ pub struct FieldProps {
     /// The label painted above the input, where the look paints one.
     #[props(default)]
     pub label: Option<String>,
+    /// Whether the field must hold a value before its form submits (change
+    /// `per-source-settings-pages`, design D11): the frame paints the ` *` mark
+    /// after its label, and the input carries `aria-required`.
+    #[props(default)]
+    pub required: bool,
+    /// The refusal this field paints under its input, where its form refused
+    /// the submit (change `per-source-settings-pages`, design D11): the
+    /// refusal's message in the destructive ink, and the input's invalid edge.
+    #[props(default)]
+    pub error: Option<String>,
     /// The input's placeholder, already formatted by the consumer; the label is
     /// the default where the look paints one.
     #[props(default)]
@@ -99,6 +112,8 @@ pub fn Field(props: FieldProps) -> Element {
         placeholder,
         on_input,
         label,
+        required,
+        error,
         open,
         secret,
         clear,
@@ -119,6 +134,16 @@ pub fn Field(props: FieldProps) -> Element {
     if cursor {
         attrs.push(Attribute::new("data-settings-cursor", "", None, false));
     }
+    // A refused field marks its frame, so a consumer or a test finds the field
+    // the refusal names without the error's text (design D11).
+    if error.is_some() {
+        attrs.push(Attribute::new("data-field-invalid", "", None, false));
+    }
+    let input_style = if error.is_some() {
+        format!("{}{}", field_input_style(), field_invalid_input_style())
+    } else {
+        field_input_style().to_owned()
+    };
     let holds_text = !value.is_empty();
     // A Settings field's placeholder names its label, as the field painted
     // before FIELD BASE owned it; a look with no label paints what it is given.
@@ -137,13 +162,29 @@ pub fn Field(props: FieldProps) -> Element {
         label {
             style: field_frame_style(),
             ..attrs,
-            if let Some(label) = label.as_ref() {
-                span { "{label}" }
+            // The label and its required mark are one flex item, so the mark
+            // paints beside the label text and not as a row of its own.
+            if label.is_some() || required {
+                span {
+                    if let Some(label) = label.as_ref() {
+                        "{label}"
+                    }
+                    if required {
+                        span {
+                            "data-field-required": "",
+                            "aria-hidden": "true",
+                            style: field_required_style(),
+                            " *"
+                        }
+                    }
+                }
             }
             input {
                 "type": if secret { "password" } else { "text" },
                 "data-field-input": "",
-                style: field_input_style(),
+                "aria-required": if required { "true" } else { "false" },
+                "aria-invalid": if error.is_some() { "true" } else { "false" },
+                style: "{input_style}",
                 placeholder: placeholder,
                 "aria-label": "{aria_label}",
                 value: "{value}",
@@ -183,6 +224,13 @@ pub fn Field(props: FieldProps) -> Element {
             if holds_text {
                 if let Some(clear) = clear {
                     { paint_clear(clear, on_input, on_cleared) }
+                }
+            }
+            if let Some(error) = error.as_ref() {
+                span {
+                    "data-field-error": "",
+                    style: field_error_style(),
+                    "{error}"
                 }
             }
         }

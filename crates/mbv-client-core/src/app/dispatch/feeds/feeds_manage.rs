@@ -5,18 +5,28 @@ use mbv_queue::FeedKind;
 use mbv_ui_model::feeds_manage::{FeedAddDrain, FeedAddResult};
 use mbv_ui_model::tab_selection::TabSelection;
 
-fn require_feed_entries<T>(
-    result: Result<Vec<T>, mbv_ui_model::UiModelError>,
-) -> Result<(), mbv_ui_model::UiModelError> {
-    result.and_then(|entries| {
-        if entries.is_empty() {
-            Err(mbv_ui_model::UiModelError::operation(
-                "response did not contain any valid RSS or Atom entries",
-            ))
-        } else {
-            Ok(())
-        }
-    })
+fn require_feed_entries<T>(entries: &[T]) -> Result<(), mbv_ui_model::UiModelError> {
+    if entries.is_empty() {
+        Err(mbv_ui_model::UiModelError::operation(
+            "response did not contain any valid RSS or Atom entries",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// The name an applied add stores: the typed `name` while it holds one, else
+/// the fetched feed's `title`, else the resolved URL, because a subscription
+/// always shows a name and a document may carry no title.
+fn added_feed_name(typed: &str, title: &str, resolved_url: &str) -> String {
+    if !typed.is_empty() {
+        return typed.to_string();
+    }
+    let title = title.trim();
+    if title.is_empty() {
+        return resolved_url.to_string();
+    }
+    title.to_string()
 }
 
 impl App {
@@ -24,8 +34,12 @@ impl App {
     /// only a successful result -- matched against the pending id by the
     /// drain -- appends to `config.feeds` and persists. Failure surfaces via
     /// the drain. Returns the pending id when the fetch started, `None` for
-    /// an in-flight add (one at a time), a rejected form, a URL already
+    /// an in-flight add (one at a time), an empty URL, a URL already
     /// subscribed, or no open feed state.
+    ///
+    /// An empty `name` is not a refusal: the fetch reads the feed's own title,
+    /// and [`added_feed_name`] stores it (design D11 of
+    /// `per-source-settings-pages`).
     ///
     /// # Panics
     ///
@@ -40,11 +54,8 @@ impl App {
         }
         let name = name.trim().to_string();
         let url = url.trim().to_string();
-        if name.is_empty() || url.is_empty() {
-            self.flash(
-                "Feed name and URL are required".into(),
-                ToastSeverity::Error,
-            );
+        if url.is_empty() {
+            self.flash("Feed URL is required".into(), ToastSeverity::Error);
             return None;
         }
         // The URL is the subscription list's only stable identity (design
@@ -69,6 +80,7 @@ impl App {
             let _ = popup.add_tx.send(FeedAddResult {
                 id,
                 name,
+                title: String::new(),
                 url,
                 kind,
                 result: Err(mbv_ui_model::UiModelError::operation(
@@ -85,21 +97,27 @@ impl App {
         popup.pending_add = Some(id);
         let tx = popup.add_tx.clone();
         std::thread::spawn(move || {
-            let (resolved_url, result) = match mbv_feed::normalize_feed_url(&url)
+            let (resolved_url, title, result) = match mbv_feed::normalize_feed_url(&url)
                 .map_err(mbv_ui_model::UiModelError::operation_source)
             {
                 Ok(resolved_url) => {
-                    let result = require_feed_entries(
-                        mbv_feed::fetch_and_parse_entries(&resolved_url, kind, &resolved_url)
-                            .map_err(mbv_ui_model::UiModelError::operation_source),
-                    );
-                    (resolved_url, result)
+                    match mbv_feed::fetch_and_parse_feed(&resolved_url, kind, &resolved_url)
+                        .map_err(mbv_ui_model::UiModelError::operation_source)
+                    {
+                        Ok(feed) => (
+                            resolved_url,
+                            feed.title,
+                            require_feed_entries(&feed.entries),
+                        ),
+                        Err(error) => (resolved_url, String::new(), Err(error)),
+                    }
                 }
-                Err(error) => (url, Err(error)),
+                Err(error) => (url, String::new(), Err(error)),
             };
             let _ = tx.send(FeedAddResult {
                 id,
                 name,
+                title,
                 url: resolved_url,
                 kind,
                 result,
@@ -113,6 +131,10 @@ impl App {
     /// unlike add, since the URL (and therefore feed validity) never
     /// changes here. The subscription is addressed by its URL, the config
     /// list's only stable identity. Returns whether the edit applied.
+    ///
+    /// An empty name is refused here as the backstop an edit has: the GUI
+    /// form refuses it first, at the field, so this flash stays unseen from
+    /// there (design D11 of `per-source-settings-pages`).
     ///
     /// # Panics
     ///
@@ -203,18 +225,19 @@ impl App {
         }
         match result.result {
             Ok(()) => {
+                let name = added_feed_name(&result.name, &result.title, &result.url);
                 let feeds = {
                     let c = self.config.lock().unwrap();
                     let mut feeds = c.feeds.clone();
                     feeds.push(FeedSubscription {
-                        name: result.name.clone(),
+                        name: name.clone(),
                         url: result.url,
                         kind: result.kind,
                     });
                     feeds
                 };
                 self.persist_feeds(feeds.clone());
-                self.flash(format!("Added '{}'", result.name), ToastSeverity::Success);
+                self.flash(format!("Added '{name}'"), ToastSeverity::Success);
                 FeedAddDrain::Applied(feeds)
             }
             Err(e) => {

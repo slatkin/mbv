@@ -3,10 +3,10 @@
 //! with their values, and a failed setup carries its error. Split from
 //! `frame.rs` to keep that file under the line limit.
 
+use mbv_client_core::forms::FormRefusal;
 use mbv_gui::bridge::frame::settings::GuiSettingsContent;
 use mbv_gui::bridge::frame::settings::GuiSettingsSection as Wire;
 use mbv_gui::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
-use mbv_gui::bridge::frame::settings::services::GuiServiceEntry;
 use mbv_ui_model::settings::SettingKey;
 
 use super::frame_after_tick;
@@ -116,14 +116,14 @@ fn an_open_f2_section_carries_its_rows_with_values() {
     assert_eq!(owner.value, app.version_row_value(SettingKey::OwnerVersion));
 }
 
-/// The sidebar projection groups the Service pages under Sources (the spec's
-/// *The sidebar groups the Service pages under Sources*): the Sources slot
-/// carries no parent, the four Service pages follow it, each names Sources as
-/// its parent, and no Service page is listed outside that group.
+/// The sidebar projection groups the Service pages under Services (the spec's
+/// *The sidebar groups the Service pages under Services*): the four Service
+/// pages follow the group's first row, each names Services as its parent, and
+/// no Service page is listed outside that group.
 #[test]
-fn the_sidebar_projects_the_service_pages_under_sources() {
+fn the_sidebar_projects_the_service_pages_under_services() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
-    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
 
     let frame = frame_after_tick(&mut app);
     let settings = frame
@@ -136,9 +136,8 @@ fn the_sidebar_projects_the_service_pages_under_sources() {
         .collect();
 
     assert_eq!(
-        &grouped[..5],
+        &grouped[..4],
         &[
-            (Wire::Services, None),
             (Wire::ServiceEmby, Some(Wire::Services)),
             (Wire::ServiceAudiobookshelf, Some(Wire::Services)),
             (Wire::ServiceFeeds, Some(Wire::Services)),
@@ -151,7 +150,13 @@ fn the_sidebar_projects_the_service_pages_under_sources() {
             .filter(|(_, parent)| parent.is_some())
             .count(),
         4,
-        "the four Service pages are listed once, under Sources"
+        "the four Service pages are listed once, under Services"
+    );
+    assert!(
+        !grouped
+            .iter()
+            .any(|(section, _)| *section == Wire::Services),
+        "the Services header is not a slot; the sidebar paints it itself"
     );
 }
 
@@ -198,48 +203,20 @@ fn the_snapcast_page_carries_the_snapcast_content() {
         panic!("the Snapcast page carries the Snapcast card's facts")
     };
     assert!(snapcast.enabled, "a fresh config leaves Snapcast enabled");
-    assert_eq!(
-        settings
-            .sections
-            .iter()
-            .find(|slot| slot.section == Wire::ServiceSnapcast)
-            .map(|slot| slot.enabled),
-        Some(true),
-        "the Snapcast page is selectable without a saved setup"
-    );
 }
 
-/// The Sources overview carries one row per Service, Snapcast included, with
-/// its enabled flag and no setup form (change `per-source-settings-pages`,
-/// design D5): the setup forms live on the Service pages.
+/// The Services header is not a section the screen can open: an open or a
+/// select aimed at it changes nothing (change `per-source-settings-pages`,
+/// design D3).
 #[test]
-fn the_sources_overview_carries_one_enabled_row_per_service() {
+fn the_services_header_is_not_a_selectable_section() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
     open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Services);
 
     let frame = frame_after_tick(&mut app);
-    let settings = frame
-        .settings()
-        .expect("the open screen carries its section");
-
-    let GuiSettingsContent::Services { services } = &settings.content else {
-        panic!("the Sources overview carries the Service rows")
-    };
-    assert_eq!(
-        services
-            .iter()
-            .map(|service| service.entry)
-            .collect::<Vec<_>>(),
-        [
-            GuiServiceEntry::Emby,
-            GuiServiceEntry::Audiobookshelf,
-            GuiServiceEntry::Feeds,
-            GuiServiceEntry::Snapcast,
-        ]
-    );
     assert!(
-        services.iter().all(|service| service.enabled),
-        "a fresh config leaves every Service enabled"
+        frame.settings().is_none(),
+        "the refused open leaves the screen closed"
     );
 }
 
@@ -256,11 +233,15 @@ fn the_connection_pages_carry_their_own_form() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let GuiSettingsContent::ServiceEmby { setup } = &settings.content else {
+    let GuiSettingsContent::ServiceEmby { state, setup } = &settings.content else {
         panic!("the Emby page carries its own content")
     };
-    assert!(!setup.configured, "a fresh config saves no Emby setup");
+    assert!(
+        !setup.saved.configured(),
+        "a fresh config saves no Emby setup"
+    );
     assert!(setup.enabled, "a fresh config leaves Emby enabled");
+    assert_eq!(state, "Not configured");
 
     open_settings_at(
         &mut app,
@@ -270,10 +251,11 @@ fn the_connection_pages_carry_their_own_form() {
     let settings = frame
         .settings()
         .expect("the open screen carries its section");
-    let GuiSettingsContent::ServiceAudiobookshelf { setup } = &settings.content else {
+    let GuiSettingsContent::ServiceAudiobookshelf { state, setup } = &settings.content else {
         panic!("the Audiobookshelf page carries its own content")
     };
-    assert!(!setup.configured);
+    assert!(!setup.saved.configured());
+    assert_eq!(state, "Not configured");
 }
 
 /// The Emby page after a failed setup carries the error and the busy flag
@@ -295,6 +277,37 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     };
     assert_eq!(setup.error, "Invalid username or password");
     assert!(!setup.busy);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): a refused Snapcast
+/// submit puts the field and its message on the frame as the refusal, and the
+/// form-wide error stays empty because no server answered.
+#[test]
+fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    open_settings_at(
+        &mut app,
+        mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
+    );
+    app.fill_snapcast_setup_form(String::new(), String::new());
+    app.submit_snapcast_setup();
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    let GuiSettingsContent::ServiceSnapcast { snapcast } = &settings.content else {
+        panic!("the Snapcast page carries the Snapcast card's facts")
+    };
+
+    assert_eq!(
+        snapcast.setup.refusal,
+        Some(FormRefusal::at("snapcastHost", "Host is required"))
+    );
+    assert!(
+        snapcast.setup.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
 }
 
 /// Contract (change `snapclient-local-options` row 5.3): the Services
@@ -326,6 +339,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
             committed: Default::default(),
             busy: false,
             error: String::new(),
+            refusal: None,
             success: String::new(),
         },
     };

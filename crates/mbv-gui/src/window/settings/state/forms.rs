@@ -6,15 +6,17 @@
 //! [`super::SettingsUiState`]; these methods move them.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{self, FormRefusal};
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
-use crate::bridge::frame::settings::services::GuiServiceActionIntent;
+use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSettingsSetup};
 use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupService};
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
+    AudiobookshelfSetupDraft, EmbySetupDraft, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm,
+    SettingsState, feed_name_rule,
 };
 use crate::window::settings::service_setup::{
     self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft,
@@ -105,6 +107,7 @@ impl SettingsState {
                     url: String::new(),
                     kind: mbv_queue::FeedKind::Audio,
                     kind_menu: None,
+                    refusal: None,
                 },
                 Some(feed) => FeedFormDraft {
                     identity: Some(feed.url.clone()),
@@ -112,6 +115,7 @@ impl SettingsState {
                     url: feed.url.clone(),
                     kind: feed.kind,
                     kind_menu: None,
+                    refusal: None,
                 },
             });
         });
@@ -125,6 +129,17 @@ impl SettingsState {
             if let Some(form) = &mut ui.feed_form {
                 update(form);
             }
+        });
+    }
+
+    /// Change one feed-form field with the field's own keystroke: the value
+    /// lands, and a refusal the draft holds for that same field clears
+    /// (design D11 *Timing*). A keystroke in another field leaves the
+    /// refusal standing.
+    pub fn edit_feed_form(&self, field: &str, update: impl FnOnce(&mut FeedFormDraft)) {
+        self.update_feed_form(|form| {
+            update(form);
+            form.clear_refusal_in(field);
         });
     }
 
@@ -250,6 +265,18 @@ impl SettingsState {
         });
     }
 
+    /// Change one Emby setup field with the field's own keystroke, as
+    /// [`Self::edit_audiobookshelf_setup`] does for Audiobookshelf.
+    pub fn edit_emby_setup(
+        &self,
+        field: &'static str,
+        refused: Option<&str>,
+        update: impl FnOnce(&mut EmbySetupDraft),
+    ) {
+        self.update_emby_setup(update);
+        clear_refused_setup_field(self, GuiSetupService::Emby, field, refused);
+    }
+
     /// Change one Audiobookshelf setup field (`state.ts`'s
     /// `setAudiobookshelfSetupDraft`), as [`Self::update_emby_setup`] does for
     /// Emby.
@@ -263,22 +290,44 @@ impl SettingsState {
         });
     }
 
+    /// Change one Audiobookshelf setup field with the field's own keystroke,
+    /// as [`Self::edit_emby_setup`] does for Emby.
+    pub fn edit_audiobookshelf_setup(
+        &self,
+        field: &'static str,
+        refused: Option<&str>,
+        update: impl FnOnce(&mut AudiobookshelfSetupDraft),
+    ) {
+        self.update_audiobookshelf_setup(update);
+        clear_refused_setup_field(self, GuiSetupService::Audiobookshelf, field, refused);
+    }
+
+    /// Drop a setup form's refusal at the refused field's own keystroke (change
+    /// `per-source-settings-pages`, design D11 *Timing*). The refusal lives in
+    /// the core's form, so only the core can drop it.
+    pub fn clear_setup_refusal(&self, service: GuiSetupService, field: &str) {
+        self.link.settings(GuiSettingsCommand::ClearSetupRefusal {
+            service,
+            field: field.to_owned(),
+        });
+    }
+
     /// Whether the Emby form's draft differs from the committed values (the
-    /// Sources pane's dirty rule, [`service_setup::emby_dirty`]): the fact
+    /// Emby page's dirty rule, [`service_setup::emby_dirty`]): the fact
     /// Save's and Cancel's disabled states read.
     #[must_use]
-    pub fn emby_setup_dirty(&self, committed_server_url: &str) -> bool {
-        service_setup::emby_dirty(&self.ui.peek(), committed_server_url)
+    pub fn emby_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
+        service_setup::emby_dirty(&self.ui.peek(), committed)
     }
 
     /// Whether the Audiobookshelf form's draft differs from the committed
     /// values, as [`Self::emby_setup_dirty`] reads Emby's.
     #[must_use]
-    pub fn audiobookshelf_setup_dirty(&self, committed_server_url: &str) -> bool {
-        service_setup::audiobookshelf_dirty(&self.ui.peek(), committed_server_url)
+    pub fn audiobookshelf_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
+        service_setup::audiobookshelf_dirty(&self.ui.peek(), committed)
     }
 
-    /// Submit the Emby form (the Sources pane's Save button): the draft rides
+    /// Submit the Emby form (the Emby page's Save button): the draft rides
     /// the command and the typed password leaves the draft at once, so no
     /// draft keeps it past the send.
     pub fn submit_emby_setup_form(&self) {
@@ -299,7 +348,7 @@ impl SettingsState {
         });
     }
 
-    /// Submit the Audiobookshelf form (the Sources pane's Save button), as
+    /// Submit the Audiobookshelf form (the Audiobookshelf page's Save button), as
     /// [`Self::submit_emby_setup_form`] does for Emby.
     pub fn submit_audiobookshelf_setup_form(&self) {
         let draft = self.ui.peek().audiobookshelf_setup.clone();
@@ -318,33 +367,33 @@ impl SettingsState {
         });
     }
 
-    /// Cancel the Emby form (the Sources pane's Cancel button and the form's
+    /// Cancel the Emby form (the Emby page's Cancel button and the form's
     /// Esc): the command reverts the core's form, and the draft reverts to the
     /// committed server URL with the typed username and password cleared —
     /// the fields are always visible, so the form closes nowhere to go.
-    pub fn cancel_emby_setup_form(&self, committed_server_url: &str) {
+    pub fn cancel_emby_setup_form(&self, committed: &GuiSettingsSetup) {
         self.link.settings(GuiSettingsCommand::CancelSetup {
             service: GuiSetupService::Emby,
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
-            state.emby_setup = Some(emby_draft(committed_server_url));
+            state.emby_setup = Some(emby_draft(committed));
         });
     }
 
     /// Cancel the Audiobookshelf form, as [`Self::cancel_emby_setup_form`]
     /// does for Emby.
-    pub fn cancel_audiobookshelf_setup_form(&self, committed_server_url: &str) {
+    pub fn cancel_audiobookshelf_setup_form(&self, committed: &GuiSettingsSetup) {
         self.link.settings(GuiSettingsCommand::CancelSetup {
             service: GuiSetupService::Audiobookshelf,
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
-            state.audiobookshelf_setup = Some(audiobookshelf_draft(committed_server_url));
+            state.audiobookshelf_setup = Some(audiobookshelf_draft(committed));
         });
     }
 
-    /// Empty the Emby form's draft (the Sources pane's Clear button, which
+    /// Empty the Emby form's draft (the Emby page's Clear button, which
     /// also raises the removal confirmation): every field goes empty, the
     /// state a removal leaves the committed setup in.
     pub fn clear_emby_setup_draft(&self) {
@@ -393,13 +442,22 @@ impl SettingsState {
         }
     }
 
-    /// Submit the feed form (the Sources pane's Save and the focused field's
-    /// Enter): an add sends `feedAdd`, an edit `feedEdit`, and the form closes
-    /// with the text-field hold, so a movement key reaches the router again.
+    /// Submit the feed form (the Feeds page's Save and the focused field's
+    /// Enter): the core's required check runs first, and a refusal keeps the
+    /// refusal in the draft, the form open, and the keyboard in the refused
+    /// field (design D11). A submit that passes sends `feedAdd` or `feedEdit`
+    /// and closes the form with the text-field hold, so a movement key reaches
+    /// the router again.
     pub fn submit_feed_form(&self) {
         let Some(form) = self.ui.peek().feed_form.clone() else {
             return;
         };
+        if let Err(refusal) = check_feed_form(&form) {
+            let field = refusal.field;
+            self.update_feed_form(move |form| form.refuse(refusal));
+            self.ask_settings_field(SettingsForm::Feed, field);
+            return;
+        }
         match &form.identity {
             None => {
                 self.link.settings(GuiSettingsCommand::FeedAdd {
@@ -435,13 +493,11 @@ impl SettingsState {
         let ui = self.ui.peek().clone();
         match ui.text_field {
             Some(SettingsForm::EmbySetup) => {
-                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
+                self.cancel_emby_setup_form(content.emby_setup());
                 self.blur_settings_field(SettingsForm::EmbySetup);
             }
             Some(SettingsForm::AudiobookshelfSetup) => {
-                self.cancel_audiobookshelf_setup_form(
-                    &content.audiobookshelf_setup().committed_server_url,
-                );
+                self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
                 self.blur_settings_field(SettingsForm::AudiobookshelfSetup);
             }
             Some(SettingsForm::Feed) => {
@@ -501,12 +557,10 @@ impl SettingsState {
     fn cancel_service_footer(&self, card: SetupCard, content: &GuiSettingsContent) {
         match card {
             SetupCard::Emby => {
-                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
+                self.cancel_emby_setup_form(content.emby_setup());
             }
             SetupCard::Audiobookshelf => {
-                self.cancel_audiobookshelf_setup_form(
-                    &content.audiobookshelf_setup().committed_server_url,
-                );
+                self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
             }
             SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
                 SnapcastSettingsCommand::CancelSetup,
@@ -582,6 +636,40 @@ impl SettingsState {
                 ));
             }
         }
+    }
+}
+
+/// Run the core's required check over the fields the feed form paints, in paint
+/// order (design D11 *The rules*): an add's Name and URL, where the URL is
+/// required and the name is optional because the add fetches the feed's title,
+/// and an edit's Name alone, which an edit must hold because it renames the
+/// subscription; an edit's URL is the subscription's identity rather than a
+/// field.
+fn check_feed_form(form: &FeedFormDraft) -> Result<(), FormRefusal> {
+    let adding = form.identity.is_none();
+    let name = feed_name_rule(!adding);
+    if adding {
+        return forms::check_required(
+            &[name, FEED_URL_RULE],
+            &[form.name.clone(), form.url.clone()],
+            false,
+        );
+    }
+    let values = [form.name.clone()];
+    forms::check_required(&[name], &values, false)
+}
+
+/// Drop a setup form's refusal when the keystroke lands in the very field it
+/// names (design D11 *Timing*): a keystroke in another field leaves the refusal
+/// standing. `refused` is the field the shown frame's refusal names.
+fn clear_refused_setup_field(
+    settings: &SettingsState,
+    service: GuiSetupService,
+    field: &str,
+    refused: Option<&str>,
+) {
+    if refused == Some(field) {
+        settings.clear_setup_refusal(service, field);
     }
 }
 

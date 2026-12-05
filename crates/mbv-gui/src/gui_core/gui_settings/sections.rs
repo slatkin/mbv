@@ -66,18 +66,17 @@ impl GuiCore {
             GuiSettingsSection::ServiceSnapcast => {
                 self.app.snapcast_refresh_play_here();
             }
-            GuiSettingsSection::Services
-            | GuiSettingsSection::ServiceEmby
+            GuiSettingsSection::ServiceEmby
             | GuiSettingsSection::ServiceAudiobookshelf
             | GuiSettingsSection::ServiceFeeds
+            | GuiSettingsSection::Services
             | GuiSettingsSection::Display
             | GuiSettingsSection::Panel
             | GuiSettingsSection::Session
             | GuiSettingsSection::Queue
             | GuiSettingsSection::Mpv
             | GuiSettingsSection::Actions
-            | GuiSettingsSection::Keys
-            | GuiSettingsSection::Sessions => {}
+            | GuiSettingsSection::Keys => {}
         }
     }
 

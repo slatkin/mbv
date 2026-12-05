@@ -1,7 +1,7 @@
 //! SETTINGS ROW (`gui-component-architecture` design D1, D2, D10; invariant 38):
 //! the window's one Settings row. Every Settings surface paints its rows through
 //! this level — the F2 pages' setting rows, the action rows, the activatable
-//! entry rows of Sessions, Library, and Feeds, one card of rows, the checkbox
+//! entry rows of Library and Feeds, one card of rows, the checkbox
 //! grid, and the forms' wells — so one row height, one padding, one divider, one
 //! cursor fill, one card chrome, and one well chrome serve them all.
 //!
@@ -16,7 +16,7 @@
 //! own markup.
 //!
 //! The entry row is the level's activatable row: a pressable row with a choice
-//! mark, a leading glyph, and a trailing value, painted through CONTROL BASE's
+//! mark and a trailing value, painted through CONTROL BASE's
 //! row control. The consumers keep the state and the acts (design D11): the
 //! level paints the facts it is given and never reads the Settings store.
 //!
@@ -35,14 +35,14 @@ mod well;
 
 pub use card::{
     SettingsActionData, SettingsActionLook, SettingsCard, SettingsCardBlock, SettingsCardCount,
-    SettingsCardData, SettingsCardState, SettingsCardTrail, SettingsChoice, SettingsChoices,
-    SettingsEntryAction, SettingsNotice,
+    SettingsCardData, SettingsCardState, SettingsChoice, SettingsChoices, SettingsEntryAction,
+    SettingsNotice,
 };
-pub use entry::{SettingsEntryData, SettingsEntryLead, SettingsEntryRow};
-pub use grid::{CheckboxOption, SettingsCheckboxGrid};
+pub use entry::{SettingsEntryData, SettingsEntryRow};
+pub use grid::{CheckboxOption, SettingsCheckboxGrid, SettingsGridData};
 pub use row::{
     SettingsInk, SettingsRow, SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowPick,
-    SettingsRowSlot, SettingsRowSwitch, SettingsRowText, SettingsRowWord,
+    SettingsRowSlot, SettingsRowSwitch, SettingsRowText, SettingsRowWord, pick_entries,
 };
 pub use well::{
     SettingsWell, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,

@@ -5,17 +5,16 @@
 //! paint's controls cannot disagree: the card paints the buttons and fields
 //! this module lists, and the card's entries walk the same lists.
 //!
-//! The enabled facts are the Sources pane's rule: Save and Cancel answer a
+//! The enabled facts are the connection page's rule: Save and Cancel answer a
 //! draft that differs from the saved setup, Test and Clear answer a saved
 //! setup, and Save keeps no fact of its own while an attempt runs. A footer
 //! button that is not enabled is painted unavailable and refuses its
-//! activation, so a disabled control never runs its command (the same refusal
-//! the sidebar's disabled section slot makes).
+//! activation, so a disabled control never runs its command.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
+use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
@@ -25,14 +24,6 @@ use super::state::{
     AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
     SettingsForm, SettingsState, SettingsUiState,
 };
-
-/// The Emby setup well's fields, in paint order: the `data-settings-field`
-/// name of each, which the well paints and the cursor walks. The list is the
-/// one source of both, so a field cannot paint without a cursor stop.
-pub const EMBY_SETUP_FIELDS: [&str; 3] = ["serverUrl", "username", "password"];
-
-/// The Audiobookshelf setup well's fields, in paint order.
-pub const AUDIOBOOKSHELF_SETUP_FIELDS: [&str; 2] = ["serverUrl", "apiKey"];
 
 /// The Snapclient player control's name, as the well's pick and the content
 /// cursor name it (change `snapclient-local-options`): a choice control, which
@@ -70,13 +61,6 @@ impl SnapclientControl {
             Self::Latency => "snapclientLatency",
             Self::Mixer => SNAPCLIENT_MIXER_FIELD,
         }
-    }
-
-    /// Whether the control is a pick rather than a text field: a pick is
-    /// painted and marked by its own choice, never by [`mark_fields`].
-    #[must_use]
-    pub fn is_pick(self) -> bool {
-        matches!(self, Self::Player | Self::Mixer)
     }
 }
 
@@ -141,18 +125,7 @@ pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastS
     }
 }
 
-/// The Snapcast setup well's fields, in paint order: the host (a `wss://`
-/// prefix selects TLS), the port, and the TLS certificate paths (change
-/// `add-snapcast-wss`).
-pub const SNAPCAST_SETUP_FIELDS: [&str; 5] = [
-    "snapcastHost",
-    "snapcastPort",
-    "snapcastCaFile",
-    "snapcastCertFile",
-    "snapcastKeyFile",
-];
-
-/// One Services card that paints the setup footer (the Sources pane's visible
+/// One Service page that paints the setup footer (the page's visible
 /// fields): Emby, Audiobookshelf, and the Snapcast card. Feeds paints no
 /// footer, so it names no setup card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,16 +136,6 @@ pub enum SetupCard {
 }
 
 impl SetupCard {
-    /// The Service's name, as its page titles the card it paints.
-    #[must_use]
-    pub fn service_name(self) -> &'static str {
-        match self {
-            Self::Emby => "Emby",
-            Self::Audiobookshelf => "Audiobookshelf",
-            Self::Snapcast => "Snapcast",
-        }
-    }
-
     /// The card's wire name, as its entry ids name it.
     #[must_use]
     pub fn wire(self) -> &'static str {
@@ -222,7 +185,7 @@ impl FooterAction {
     }
 
     /// The button's painted label. Save paints its progress label while the
-    /// attempt runs, as the Sources pane's Save does.
+    /// attempt runs, as the connection page's Save does.
     #[must_use]
     pub fn label(self, busy: bool) -> &'static str {
         match self {
@@ -288,17 +251,17 @@ pub fn setup_facts(
         SetupCard::Emby => {
             let setup = content.emby_setup();
             SetupFacts {
-                configured: setup.configured,
+                configured: setup.saved.configured(),
                 busy: setup.busy,
-                dirty: emby_dirty(ui, &setup.committed_server_url),
+                dirty: emby_dirty(ui, setup),
             }
         }
         SetupCard::Audiobookshelf => {
             let setup = content.audiobookshelf_setup();
             SetupFacts {
-                configured: setup.configured,
+                configured: setup.saved.configured(),
                 busy: setup.busy,
-                dirty: audiobookshelf_dirty(ui, &setup.committed_server_url),
+                dirty: audiobookshelf_dirty(ui, setup),
             }
         }
         SetupCard::Snapcast => {
@@ -340,11 +303,11 @@ pub fn footer_acts(
 
 /// Mark each of a well's fields with the facts both sides read: the entry id
 /// the content cursor names it by, whether the cursor rests on it, and whether
-/// it is the field the keyboard was asked for. `fields` and `names` are one
-/// well's controls in paint order, and the well builds its fields from the
-/// names it passes here, so a painted field cannot miss its cursor stop. A
-/// control that is not a text field — the Snapclient player and mixer picks —
-/// marks itself, and the pair walk skips it.
+/// it is the field the keyboard was asked for. Each field carries its own name
+/// in its rule (change `per-source-settings-pages`, design D11), and the cursor
+/// walks the painted ids, so a field cannot miss its stop. A control that is not
+/// a text field — the Snapclient player and mixer picks — marks itself, so it
+/// names no field here.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
 /// passes its own form and the ask never derives it from the card (the
@@ -355,18 +318,18 @@ pub fn footer_acts(
 pub fn mark_fields(
     settings: &SettingsState,
     fields: &mut [SettingsWellField],
-    names: &[&str],
     card: SetupCard,
     form: SettingsForm,
     cursor_id: Option<&str>,
 ) {
     let ask = settings.ui.peek().focus_request.clone();
-    for (field, name) in fields.iter_mut().zip(names) {
+    for field in fields {
+        let name = field.rule.name;
         let id = entry_id::service_field(card, name);
         field.cursor = cursor_id == Some(id.as_str());
         field.open = Some(ask.as_ref().is_some_and(|ask| ask.focuses(form, name)));
         let ask_settings = settings.clone();
-        let ask_field = String::from(*name);
+        let ask_field = String::from(name);
         field.on_focus = Some(Callback::new(move |()| {
             ask_settings.ask_settings_field(form, &ask_field);
         }));
@@ -377,16 +340,16 @@ pub fn mark_fields(
 }
 
 /// Whether the Emby form's draft differs from the committed values (the
-/// Sources pane's dirty rule): the server URL differs, or the username or
-/// password the user typed is non-empty — the committed username is not
-/// stored and the committed secret is never in a frame, so a typed secret is
-/// the change.
+/// Emby page's dirty rule): the server URL differs, the username differs
+/// from the committed one, or the password the user typed is non-empty —
+/// the committed username is stored in the setup and compared, while the
+/// committed secret is never in a frame, so a typed secret is the change.
 #[must_use]
-pub fn emby_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
+pub fn emby_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
     match &ui.emby_setup {
         Some(draft) => {
-            draft.server_url != committed_server_url
-                || !draft.username.is_empty()
+            draft.server_url != committed.committed_server_url
+                || draft.username != committed.committed_username
                 || !draft.password.is_empty()
         }
         None => false,
@@ -396,15 +359,17 @@ pub fn emby_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
 /// Whether the Audiobookshelf form's draft differs from the committed values,
 /// as [`emby_dirty`] reads Emby's.
 #[must_use]
-pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
+pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
     match &ui.audiobookshelf_setup {
-        Some(draft) => draft.server_url != committed_server_url || !draft.api_key.is_empty(),
+        Some(draft) => {
+            draft.server_url != committed.committed_server_url || !draft.api_key.is_empty()
+        }
         None => false,
     }
 }
 
 /// Whether the Snapcast form's fields differ from the committed setup (the
-/// Sources pane's dirty rule): any of the five typed fields differs from the
+/// Snapcast page's dirty rule): any of the five typed fields differs from the
 /// committed setup's, where no saved setup commits empty values. The Snapcast
 /// form lives in the core, so its typed values and the committed ones ride
 /// the frame rather than a window draft; both carry a TLS host's `wss://`
@@ -426,20 +391,21 @@ pub fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
 /// The draft a Service form starts from, with the typed username, password,
 /// and API key cleared: the empty Emby form over `server_url`.
 #[must_use]
-pub fn emby_draft(server_url: &str) -> EmbySetupDraft {
+pub fn emby_draft(committed: &GuiSettingsSetup) -> EmbySetupDraft {
     EmbySetupDraft {
-        server_url: server_url.to_owned(),
-        username: String::new(),
+        server_url: committed.committed_server_url.clone(),
+        username: committed.committed_username.clone(),
         password: String::new(),
     }
 }
 
-/// The empty Audiobookshelf form over `server_url`, as [`emby_draft`] builds
-/// Emby's.
+/// The empty Audiobookshelf form over the committed server URL, as
+/// [`emby_draft`] builds Emby's. The API key never seeds: an empty field
+/// keeps the saved key (change `per-source-settings-pages`).
 #[must_use]
-pub fn audiobookshelf_draft(server_url: &str) -> AudiobookshelfSetupDraft {
+pub fn audiobookshelf_draft(committed: &GuiSettingsSetup) -> AudiobookshelfSetupDraft {
     AudiobookshelfSetupDraft {
-        server_url: server_url.to_owned(),
+        server_url: committed.committed_server_url.clone(),
         api_key: String::new(),
     }
 }

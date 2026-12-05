@@ -100,6 +100,7 @@ pub(super) fn ready_emby_runtime_for_test() -> crate::app::state::service_runtim
     client.apply_credential_exchange(&EmbyCredentialExchange {
         server_url: "http://127.0.0.1:1".into(),
         user_id: "user-id".into(),
+        username: "user".into(),
         token: "token".into(),
     });
     crate::app::state::service_runtime::EmbyRuntime::ready(std::sync::Arc::new(

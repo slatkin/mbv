@@ -7,7 +7,7 @@
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px
-//! padding, a 900 px maximum width, an 18 px gap, and the section's name as a
+//! padding, a centered 900 px width, an 18 px gap, and the section's name as a
 //! mono caps title (the Sources mockup, 2026-12-02). The root carries `min-w-0 flex-1`: the window root gives it a row
 //! of a flex container, so without them the screen shrinks to its content
 //! width instead of taking the canvas (live finding, Settings screen).
@@ -30,29 +30,32 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::{GuiArrangement, SETTINGS_SIDEBAR_WIDTH_PX};
+use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
+use crate::window::components::settings_row::{
+    SettingsCard, SettingsCardData, SettingsCheckboxGrid, SettingsGridData,
+};
 use crate::window::components::settings_rows::SettingsRows;
-use crate::window::components::settings_service_pages::SettingsServicePage;
-use crate::window::components::settings_services::SettingsServices;
-use crate::window::components::settings_sessions::SettingsSessions;
+use crate::window::components::settings_service_pages::{SettingsServicePage, section_head};
 use crate::window::components::settings_sidebar::SettingsSidebar;
 use crate::window::components::settings_snapcast::SettingsSnapcast;
 use crate::window::components::settings_status_bar::SettingsStatusBar;
 use crate::window::sections::{SectionRef, Sections};
+use crate::window::service_mark::ServiceMarkIcon;
 use crate::window::settings::entries::SettingsEntry;
 use crate::window::settings::state::{
     SettingsPane, SettingsState, current_settings_entries, cursor_entry_id,
 };
 
-/// Each section's sidebar and title label. The
-/// Services section shows as Sources at the user's choice (design D13, the
-/// *Sources label* bullet): only the label changes.
+/// Each section's sidebar and title label. The Services header labels the
+/// sidebar group and no content title: the header is never the open section
+/// (design D13, the *Services label* bullet).
 #[must_use]
 pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
     match section {
-        GuiSettingsSection::Services => "Sources",
+        GuiSettingsSection::Services => "Services",
         GuiSettingsSection::ServiceEmby => "Emby",
         GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
         GuiSettingsSection::ServiceFeeds => "Feeds",
@@ -66,7 +69,6 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Mpv => "mpv",
         GuiSettingsSection::Actions => "Actions",
         GuiSettingsSection::Keys => "Keys",
-        GuiSettingsSection::Sessions => "Sessions",
     }
 }
 
@@ -89,7 +91,6 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Mpv => "mpv",
         GuiSettingsSection::Actions => "actions",
         GuiSettingsSection::Keys => "keys",
-        GuiSettingsSection::Sessions => "sessions",
     }
 }
 
@@ -110,15 +111,134 @@ pub(crate) struct SettingsSectionView {
     pub cursor_id: Option<String>,
 }
 
-/// The grid every section pane's cards sit in (design D13, the canvas's
-/// Services grid). Its columns are the `--settings-panes-columns` token: two
-/// at a wide window, one in a Mini screen (`assets/app.css`). The Library pane
-/// stacks its own cards in one column, because it paints the Rows pane first.
-pub(crate) const SETTINGS_PANES_GRID_STYLE: &str = concat!(
+/// A page's two-column grid (design D13, the canvas's Services grid). Its
+/// columns are the `--settings-panes-columns` token: two at a wide window, one
+/// in a Mini screen (`assets/app.css`).
+const SETTINGS_PAGE_TWO_COLUMN_STYLE: &str = concat!(
     "grid-template-columns: var(--settings-panes-columns, repeat(2, minmax(0, 1fr))); ",
     "gap: 20px; ",
     "align-items: start;",
 );
+
+/// A page's one-column grid: the item takes the full column, so its width
+/// matches the pages that fill both columns.
+const SETTINGS_PAGE_ONE_COLUMN_STYLE: &str = concat!(
+    "grid-template-columns: minmax(0, 1fr); ",
+    "gap: 20px; ",
+    "align-items: start;",
+);
+
+/// The item that takes a row of its own in a page's grid.
+const SETTINGS_PAGE_FULL_ROW_STYLE: &str = "grid-column: 1 / -1;";
+
+/// How many columns a Settings page's items take (change
+/// `per-source-settings-pages`, design D10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsPageColumns {
+    /// One column: each item fills the canvas width.
+    One,
+    /// Two columns at a wide window and one in a Mini screen, from the
+    /// `--settings-panes-columns` token.
+    Two,
+}
+
+/// One item of a Settings page, in paint order: a card, or a checkbox grid
+/// (change `per-source-settings-pages`, design D10).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SettingsPageItem {
+    /// The key the item's element keeps across repaints. Each item of one page
+    /// carries a different key.
+    key: String,
+    /// Whether the item takes a row of its own: the Library page's routes card
+    /// sits under the choice cards, never beside one.
+    full_row: bool,
+    /// What the item paints.
+    content: SettingsPageItemContent,
+}
+
+/// What one page item paints.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SettingsPageItemContent {
+    /// One Settings card.
+    Card(SettingsCardData),
+    /// One checkbox-grid card.
+    Grid(SettingsGridData),
+}
+
+impl SettingsPageItem {
+    /// The card at `key`.
+    pub(crate) fn card(key: impl Into<String>, data: SettingsCardData) -> Self {
+        Self {
+            key: key.into(),
+            full_row: false,
+            content: SettingsPageItemContent::Card(data),
+        }
+    }
+
+    /// The checkbox grid at `key`.
+    pub(crate) fn grid(key: impl Into<String>, data: SettingsGridData) -> Self {
+        Self {
+            key: key.into(),
+            full_row: false,
+            content: SettingsPageItemContent::Grid(data),
+        }
+    }
+
+    /// The item on a row of its own, under the items before it.
+    #[must_use]
+    pub(crate) fn full_row(mut self) -> Self {
+        self.full_row = true;
+        self
+    }
+}
+
+/// The props of the one page container.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub(crate) struct SettingsPageProps {
+    /// The page's items, in paint order.
+    pub items: Vec<SettingsPageItem>,
+    /// The columns the items take.
+    pub columns: SettingsPageColumns,
+    /// The page's own markers.
+    pub attrs: Vec<Attribute>,
+}
+
+/// The one Settings page container (change `per-source-settings-pages`, design
+/// D10; invariant 38 rule 5): the items as data — cards and checkbox grids —
+/// in the page's columns. Every Settings page paints through it, so no page
+/// composes its own stack.
+#[component]
+pub(crate) fn SettingsPage(props: SettingsPageProps) -> Element {
+    let style = match props.columns {
+        SettingsPageColumns::One => SETTINGS_PAGE_ONE_COLUMN_STYLE,
+        SettingsPageColumns::Two => SETTINGS_PAGE_TWO_COLUMN_STYLE,
+    };
+    rsx! {
+        div {
+            class: "grid",
+            style: "{style}",
+            ..props.attrs,
+            for item in props.items {
+                {
+                    let key = item.key;
+                    let painted = match item.content {
+                        SettingsPageItemContent::Card(data) => rsx! { SettingsCard { key: "{key}", data } },
+                        SettingsPageItemContent::Grid(data) => rsx! {
+                            SettingsCheckboxGrid { key: "{key}", data }
+                        },
+                    };
+                    if item.full_row {
+                        rsx! {
+                            div { style: "{SETTINGS_PAGE_FULL_ROW_STYLE}", {painted} }
+                        }
+                    } else {
+                        painted
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// The prologue every section pane runs (design D13): the two stores it
 /// reads, its shown frame, the press its controls call, and the content
@@ -216,6 +336,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
         return rsx! {};
     };
     let label = section_label(view.frame.section);
+    let head = section_head(&view.frame.content);
     let mini = props.arrangement == GuiArrangement::Mini;
     let pane = settings.ui.cloned().pane;
     let press_settings = settings;
@@ -255,14 +376,30 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                         "data-settings-content": "",
                         div {
                             class: "flex flex-col",
-                            style: "max-width: 900px; gap: 18px;",
-                            h1 {
-                                class: "font-mono",
-                                style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
-                                "data-settings-content-title": "",
-                                "{label}"
+                            style: "width: 100%; max-width: 900px; margin: 0 auto; gap: 18px;",
+                            div {
+                                class: "flex items-center",
+                                style: "gap: 12px;",
+                                if let Some((mark, _)) = &head {
+                                    ServiceMarkIcon { mark: *mark, size: 22 }
+                                }
+                                h1 {
+                                    class: "font-mono",
+                                    style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                                    "data-settings-content-title": "",
+                                    "{label}"
+                                }
+                                if let Some((_, state)) = head {
+                                    Pill {
+                                        label: state.label,
+                                        kind: PillKind::Badge,
+                                        tone: state.tone,
+                                        dot: false,
+                                        attrs: state.attrs,
+                                    }
+                                }
                             }
-                            { content_pane(&view.frame, mini) }
+                            { content_pane(&view.frame) }
                         }
                     }
                 }
@@ -272,20 +409,17 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
     }
 }
 
-/// The shown section's content pane: one section component per content kind, each reading the
-/// section stores itself. `mini` is the screen's arrangement, which the
-/// Snapcast section's measure reads.
-fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
+/// The shown section's content pane: one section component per content kind, each
+/// reading the section stores itself.
+fn content_pane(frame: &GuiSettingsFrame) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
-        GuiSettingsContent::Services { .. } => rsx! { SettingsServices {} },
         GuiSettingsContent::ServiceEmby { .. }
         | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
-        GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
-        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast { mini } },
+        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast {} },
     }
 }
 

@@ -1,4 +1,4 @@
-//! The Services section's window-content state (the Sources pane's visible
+//! The Service pages' window-content state (the connection page's visible
 //! fields, `add-snapcast-service`): the draft edits the always-visible Emby
 //! form keeps, the revert and clear that answer the form's Cancel and Clear,
 //! and the footer's one act — the command Enter on a footer entry sends is the
@@ -7,12 +7,12 @@
 //! the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
+use mbv_client_core::forms::FormRefusal;
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::{
-    GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
-    GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
+    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
@@ -22,7 +22,21 @@ use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, 
 
 use super::{Facts, frame, press, run, settings_commands};
 
-/// Contract (the Sources pane's Clear action): Clear empties the Emby draft's
+/// The empty committed setup the removed state leaves behind.
+fn empty_setup() -> GuiSettingsSetup {
+    GuiSettingsSetup::default()
+}
+
+/// The committed setup at `server_url`, as a saved connection carries it.
+fn committed_setup(server_url: &str) -> GuiSettingsSetup {
+    GuiSettingsSetup {
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        committed_server_url: server_url.to_owned(),
+        ..GuiSettingsSetup::default()
+    }
+}
+
+/// Contract (the Emby page's Clear action): Clear empties the Emby draft's
 /// every field — the state a removal leaves the committed setup in — so the
 /// form matches a removed setup and Save and Cancel grey out until the user
 /// types.
@@ -38,7 +52,7 @@ fn clear_empties_the_emby_draft() {
         let draft = state.ui.peek().emby_setup.clone();
         facts.lock().expect("facts").push(format!(
             "draft={draft:?} dirty={}",
-            state.emby_setup_dirty("")
+            state.emby_setup_dirty(&empty_setup())
         ));
     });
     assert_eq!(
@@ -50,7 +64,7 @@ fn clear_empties_the_emby_draft() {
     );
 }
 
-/// Contract (the Sources pane's Cancel action): Cancel reverts the Emby draft
+/// Contract (the Emby page's Cancel action): Cancel reverts the Emby draft
 /// to the committed server URL with the typed username and password cleared,
 /// and sends the core's own cancel.
 #[test]
@@ -60,11 +74,11 @@ fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
             draft.server_url = "https://typed.example.test".to_owned();
             draft.password = "hunter2".to_owned();
         });
-        state.cancel_emby_setup_form("https://emby.example.test");
+        state.cancel_emby_setup_form(&committed_setup("https://emby.example.test"));
         let draft = state.ui.peek().emby_setup.clone();
         facts.lock().expect("facts").push(format!(
             "draft={draft:?} dirty={}",
-            state.emby_setup_dirty("https://emby.example.test")
+            state.emby_setup_dirty(&committed_setup("https://emby.example.test"))
         ));
     });
 
@@ -233,57 +247,20 @@ fn entry_ids(content: &GuiSettingsContent) -> Vec<String> {
         .collect()
 }
 
-/// One Sources overview row: `entry` with its `[services]` flag and the actions
-/// its head offers.
-fn service_row(
-    entry: GuiServiceEntry,
-    enabled: bool,
-    actions: Vec<GuiServiceAction>,
-) -> GuiSettingsService {
-    GuiSettingsService {
-        entry,
-        name: format!("{entry:?}"),
-        state: "Ready".to_owned(),
-        context: String::new(),
-        enabled,
-        actions,
-    }
-}
-
-/// The one action the overview paints for a Service's head: Feeds' Manage
-/// feeds, which leads to the Feeds page.
-fn manage_feeds() -> GuiServiceAction {
-    GuiServiceAction {
-        intent: GuiServiceActionIntent::ManageFeeds,
-        label: "Manage feeds".to_owned(),
-    }
-}
-
-/// The overview over `services`.
-fn overview(services: Vec<GuiSettingsService>) -> GuiSettingsContent {
-    GuiSettingsContent::Services { services }
-}
-
-/// The four overview rows with `emby` and `feeds`' flags set as given. A
-/// disabled Feeds row still carries its action in the frame, so the entries
-/// builder's own refusal is what the ids show.
-fn overview_rows(emby: bool, feeds: bool) -> Vec<GuiSettingsService> {
-    vec![
-        service_row(GuiServiceEntry::Emby, emby, Vec::new()),
-        service_row(GuiServiceEntry::Audiobookshelf, true, Vec::new()),
-        service_row(GuiServiceEntry::Feeds, feeds, vec![manage_feeds()]),
-        service_row(GuiServiceEntry::Snapcast, true, Vec::new()),
-    ]
-}
-
 /// One connection page's content over `setup`.
 fn connection_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
-    GuiSettingsContent::ServiceEmby { setup }
+    GuiSettingsContent::ServiceEmby {
+        state: "Ready".to_owned(),
+        setup,
+    }
 }
 
 /// The Audiobookshelf page's content over `setup`.
 fn audiobookshelf_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
-    GuiSettingsContent::ServiceAudiobookshelf { setup }
+    GuiSettingsContent::ServiceAudiobookshelf {
+        state: "Ready".to_owned(),
+        setup,
+    }
 }
 
 /// One connection page's form facts, with a saved setup, as `enabled` leaves
@@ -291,7 +268,7 @@ fn audiobookshelf_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
 fn page_setup(enabled: bool) -> GuiSettingsSetup {
     GuiSettingsSetup {
         enabled,
-        configured: true,
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     }
 }
@@ -299,6 +276,7 @@ fn page_setup(enabled: bool) -> GuiSettingsSetup {
 /// The Feeds page over one subscription and `enabled`.
 fn feeds_page(enabled: bool) -> GuiSettingsContent {
     GuiSettingsContent::ServiceFeeds {
+        state: "Ready".to_owned(),
         subscriptions: vec![GuiSettingsFeed {
             name: "News".to_owned(),
             url: "https://example.test/feed".to_owned(),
@@ -323,36 +301,18 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
     }
 }
 
-/// Contract (spec `gui-settings-screen` *The Sources overview toggles enable the
-/// Services* and *Each Service has its own page under Sources*, change
+/// Contract (spec `gui-settings-screen` *Each Service's page toggles its
+/// enablement* and *Each Service has its own page under Services*, change
 /// `per-source-settings-pages` rows 6.2): the content cursor walks exactly the
-/// controls each page paints, in the paint order — a row's head action before
-/// its Enable toggle, a form's fields before its footer buttons, and a disabled
-/// Service's read-only page left with the buttons alone. One `#[case]` per page
-/// and flag.
+/// controls each page paints, in the paint order — the Enable row first, a
+/// form's fields before its footer buttons, and a disabled Service's read-only
+/// page left with its Enable row and the buttons. One `#[case]` per page and
+/// flag.
 #[rstest]
-#[case::overview_enabled(
-    overview(overview_rows(true, true)),
-    vec![
-        entry_id::service_toggle(GuiServiceEntry::Emby),
-        entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
-        entry_id::service_action(GuiServiceEntry::Feeds, GuiServiceActionIntent::ManageFeeds),
-        entry_id::service_toggle(GuiServiceEntry::Feeds),
-        entry_id::service_toggle(GuiServiceEntry::Snapcast),
-    ]
-)]
-#[case::overview_rows_disabled(
-    overview(overview_rows(false, false)),
-    vec![
-        entry_id::service_toggle(GuiServiceEntry::Emby),
-        entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
-        entry_id::service_toggle(GuiServiceEntry::Feeds),
-        entry_id::service_toggle(GuiServiceEntry::Snapcast),
-    ]
-)]
 #[case::connection_page_enabled(
     connection_page(page_setup(true)),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Emby),
         entry_id::service_field(SetupCard::Emby, "serverUrl"),
         entry_id::service_field(SetupCard::Emby, "username"),
         entry_id::service_field(SetupCard::Emby, "password"),
@@ -365,6 +325,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
 #[case::connection_page_disabled(
     connection_page(page_setup(false)),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Emby),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
@@ -374,6 +335,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
 #[case::audiobookshelf_page_enabled(
     audiobookshelf_page(page_setup(true)),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
         entry_id::service_field(SetupCard::Audiobookshelf, "serverUrl"),
         entry_id::service_field(SetupCard::Audiobookshelf, "apiKey"),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
@@ -385,26 +347,31 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
 #[case::feeds_page_enabled(
     feeds_page(true),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Feeds),
         entry_id::feed_add(),
         entry_id::feed("https://example.test/feed"),
         entry_id::feed_remove("https://example.test/feed"),
     ]
 )]
-#[case::feeds_page_disabled(feeds_page(false), Vec::new())]
+#[case::feeds_page_disabled(
+    feeds_page(false),
+    vec![entry_id::service_toggle(GuiServiceEntry::Feeds)]
+)]
 #[case::snapcast_page_enabled(
     snapcast_page(true),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Snapcast),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastHost"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastPort"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastCaFile"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastCertFile"),
+        entry_id::service_field(SetupCard::Snapcast, "snapcastKeyFile"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientHost"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientPort"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientSoundcard"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientLatency"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientMixer"),
-        entry_id::service_field(SetupCard::Snapcast, "snapcastHost"),
-        entry_id::service_field(SetupCard::Snapcast, "snapcastPort"),
-        entry_id::service_field(SetupCard::Snapcast, "snapcastCaFile"),
-        entry_id::service_field(SetupCard::Snapcast, "snapcastCertFile"),
-        entry_id::service_field(SetupCard::Snapcast, "snapcastKeyFile"),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
@@ -414,6 +381,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
 #[case::snapcast_page_disabled(
     snapcast_page(false),
     vec![
+        entry_id::service_toggle(GuiServiceEntry::Snapcast),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
@@ -425,4 +393,170 @@ fn each_page_lists_its_controls_in_paint_order(
     #[case] expected: Vec<String>,
 ) {
     assert_eq!(entry_ids(&content), expected);
+}
+
+/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
+/// *The setup fields show the saved values*): the Emby draft seeds the saved
+/// server URL and username, and only the password stays empty — an empty
+/// password keeps the saved credential, so the draft is not dirty.
+#[test]
+fn the_emby_draft_seeds_the_saved_username() {
+    let committed = GuiSettingsSetup {
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    };
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            GuiSettingsContent::ServiceEmby {
+                state: "Ready".to_owned(),
+                setup: committed.clone(),
+            },
+        )));
+        let draft = state.ui.peek().emby_setup.clone();
+        facts.lock().expect("facts").push(format!(
+            "draft={draft:?} dirty={}",
+            state.emby_setup_dirty(&committed)
+        ));
+    });
+    assert_eq!(
+        facts,
+        vec!["draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"Ada\", password: \"\" }) dirty=false".to_owned()],
+        "the username seeds, the password stays empty, and the page is clean"
+    );
+}
+
+/// Contract: a typed username that differs from the saved one is a change,
+/// while an untouched username is not — the dirty rule counts the field
+/// against the committed username.
+#[test]
+fn the_emby_dirty_rule_counts_a_changed_username() {
+    let committed = GuiSettingsSetup {
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    };
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        // The draft seeds from the committed server URL; only the username moves.
+        state.update_emby_setup(|draft| {
+            draft.server_url = committed.committed_server_url.clone();
+            draft.username = "someone-else".to_owned();
+        });
+        facts
+            .lock()
+            .expect("facts")
+            .push(state.emby_setup_dirty(&committed).to_string());
+        state.update_emby_setup(|draft| draft.username = "Ada".to_owned());
+        facts
+            .lock()
+            .expect("facts")
+            .push(state.emby_setup_dirty(&committed).to_string());
+    });
+    assert_eq!(facts, &["true".to_owned(), "false".to_owned()]);
+}
+
+/// The Emby page's content carrying the refusal its required check raised over
+/// the empty server URL field (design D11).
+fn refused_emby_page() -> GuiSettingsContent {
+    connection_page(GuiSettingsSetup {
+        refusal: Some(FormRefusal::at("serverUrl", "Server URL is required")),
+        ..page_setup(true)
+    })
+}
+
+/// Contract (design D11 *Timing*): a frame that reports a refusal moves the
+/// content cursor and the DOM focus to the field it names.
+#[test]
+fn a_refusal_moves_the_cursor_and_the_focus_to_its_field() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            refused_emby_page(),
+        )));
+        let ui = state.ui.peek();
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", ui.content_cursor));
+        facts.lock().expect("facts").push(format!(
+            "asked={}",
+            ui.focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.focuses(SettingsForm::EmbySetup, "serverUrl"))
+        ));
+        facts.lock().expect("facts").push(format!(
+            "holds={}",
+            ui.text_field == Some(SettingsForm::EmbySetup)
+        ));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "cursor=1".to_owned(),
+            "asked=true".to_owned(),
+            "holds=true".to_owned(),
+        ],
+        "the refused field's entry carries the cursor, and the keyboard is in the field"
+    );
+}
+
+/// Contract (design D11 *Timing*): the move happens once per refusal, so the
+/// frames that keep arriving while the refusal stands leave the user's own
+/// cursor where they put it.
+#[test]
+fn a_reported_refusal_moves_the_cursor_once() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        let content = refused_emby_page();
+        let carried = frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            content.clone(),
+        );
+        state.sync_settings_frame(Some(&carried));
+        cursor_on(
+            state,
+            &content,
+            &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
+        );
+        state.sync_settings_frame(Some(&carried));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", state.ui.peek().content_cursor));
+    });
+
+    assert_eq!(facts, vec!["cursor=4".to_owned()]);
+}
+
+/// Contract (design D11 *Timing*): the refused field's own keystroke asks the
+/// core to drop its refusal, and a keystroke in another field sends nothing —
+/// the refusal lives in the core's form, so the core decides which field clears
+/// it. An empty edit stands for the keystroke: the clear keys on the field's
+/// name.
+#[rstest]
+#[case::another_field("username", "serverUrl", Vec::new())]
+#[case::the_refused_field(
+    "serverUrl",
+    "serverUrl",
+    vec![GuiSettingsCommand::ClearSetupRefusal {
+        service: GuiSetupService::Emby,
+        field: "serverUrl".to_owned(),
+    }]
+)]
+fn a_keystroke_clears_the_setup_refusal_only_in_the_field_it_names(
+    #[case] typed: &'static str,
+    #[case] refused: &'static str,
+    #[case] expected: Vec<GuiSettingsCommand>,
+) {
+    let (_, rx) = run(move |state: &SettingsState, _facts: &Facts| {
+        state.edit_emby_setup(typed, Some(refused), |_draft| {});
+    });
+
+    assert_eq!(settings_commands(&rx), expected);
 }

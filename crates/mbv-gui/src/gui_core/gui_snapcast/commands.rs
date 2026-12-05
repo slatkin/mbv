@@ -24,8 +24,14 @@ impl GuiCore {
         );
         let screen_wide = matches!(
             command,
-            GuiSnapcastCommand::OpenSetup | GuiSnapcastCommand::PlayHere { .. }
+            GuiSnapcastCommand::Toggle
+                | GuiSnapcastCommand::OpenSetup
+                | GuiSnapcastCommand::PlayHere { .. }
         );
+        if !screen_wide && !self.gui.snapcast_screen_open {
+            Self::log_ignored_gui_snapcast_command("stale", "the Snapcast screen is closed");
+            return;
+        }
         if !screen_wide && self.app.snapcast_state() != ServiceState::Ready {
             Self::log_ignored_gui_snapcast_command(
                 "stale",
@@ -34,10 +40,11 @@ impl GuiCore {
             return;
         }
         match command {
+            GuiSnapcastCommand::Toggle => self.toggle_gui_snapcast(),
             GuiSnapcastCommand::OpenSetup => {
                 // The Snapcast Service's settings live on its own page under
-                // the Sources group (change `per-source-settings-pages`, design
-                // D6), so the setup action opens there.
+                // the Services header (change `per-source-settings-pages`,
+                // design D6), so the setup action opens there.
                 self.open_gui_settings_at(GuiSettingsSection::ServiceSnapcast);
             }
             GuiSnapcastCommand::PlayHere { on } => {

@@ -142,6 +142,17 @@ pub fn fetch_and_parse_rss(url: &str) -> Result<Vec<IdleFeedItem>, FeedError> {
     Ok(items)
 }
 
+/// One fetched feed document: the feed's own title, and its playable entries.
+#[derive(Debug)]
+pub struct FetchedFeed {
+    /// The feed's title: the RSS `channel`'s, or the Atom feed's. Empty when
+    /// the document carries none. An add that holds no name stores this as
+    /// the subscription's display name.
+    pub title: String,
+    /// The document's entries, in document order.
+    pub entries: Vec<FeedEntry>,
+}
+
 /// Fetch an RSS/Atom feed and parse each `<item>`/`<entry>` into a
 /// [`FeedEntry`] (guid, title, enclosure URL, MIME type, duration → ticks,
 /// publish date). Sibling of `fetch_and_parse_rss` (#471); the idle-feed
@@ -157,12 +168,35 @@ pub fn fetch_and_parse_entries(
     subscription_kind: FeedKind,
     feed_id: &str,
 ) -> Result<Vec<FeedEntry>, FeedError> {
+    fetch_and_parse_feed(url, subscription_kind, feed_id).map(|feed| feed.entries)
+}
+
+/// Fetch an RSS/Atom feed as [`fetch_and_parse_entries`] does, and read the
+/// feed's own title with the entries. The subscription add reads the title, so
+/// an add with an empty name needs no second request.
+pub fn fetch_and_parse_feed(
+    url: &str,
+    subscription_kind: FeedKind,
+    feed_id: &str,
+) -> Result<FetchedFeed, FeedError> {
     let body = fetch_feed_body(url)?;
     let mut entries = parse_rss_entries(&body, subscription_kind, feed_id);
     if entries.is_empty() {
         entries = parse_atom_entries(&body, subscription_kind, feed_id);
     }
-    Ok(entries)
+    Ok(FetchedFeed {
+        title: parse_feed_title(&body),
+        entries,
+    })
+}
+
+/// The feed's own title: the first `<title>` of the document, which is the
+/// RSS `channel`'s or the Atom feed's, because both precede every entry. Empty
+/// when the document carries none.
+fn parse_feed_title(body: &str) -> String {
+    extract_tag(body, "title")
+        .map(|title| mbv_text::text_safety::strip_emoji(&title))
+        .unwrap_or_default()
 }
 
 fn parse_rss_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) -> Vec<FeedEntry> {

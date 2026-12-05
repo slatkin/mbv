@@ -1,9 +1,9 @@
-//! The GUI Snapcast content's Client-core state (`add-snapcast-service` design
-//! D8): the semantic requests its rows send and the frame section it paints.
-//! The rows paint in the Settings screen's Snapcast section (user decision
-//! 2026-12-02); the window content owns the interaction state (the pick, the
-//! row menus, the rename draft), and the App owns the Snapcast data and its
-//! marks.
+//! The GUI Snapcast screen's Client-core state (`add-snapcast-service` design
+//! D8): whether the screen is open, the semantic requests its rows send, and
+//! the frame section it paints. The screen takes the Library panel's slot
+//! under the top bar, with the Queue to its right (user decision 2026-12-05);
+//! the window content owns the interaction state (the pick, the row menus, the
+//! rename draft), and the App owns the Snapcast data and its marks.
 //!
 //! The bridge's halves live in the children: `commands` holds the screen's
 //! requests, `neutral` the frame it paints, and `resolve` the neutral row acts
@@ -16,7 +16,7 @@ use mbv_client_core::{SnapcastMoveTarget, StreamControlCommand};
 use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
-use crate::gui_core::{GuiCore, GuiSettingsSection};
+use crate::gui_core::GuiCore;
 
 /// The Snapcast screen's requests (window content → core). Identities are
 /// Snapserver ids, never row positions, so a request built from a stale frame
@@ -49,7 +49,11 @@ pub enum GuiSnapcastCommand {
         stream_id: String,
         command: StreamControlCommand,
     },
-    /// Open the Settings screen at the Snapcast Service's page under Sources:
+    /// Open the screen, and close it while it shows: the top bar Snapcast
+    /// icon's right-click.
+    Toggle,
+    /// Open the Settings screen at the Snapcast Service's page under the
+    /// Services header:
     /// the Not-configured screen's setup action.
     OpenSetup,
     /// Save the play-here preference: the header's Play here toggle, which the
@@ -58,19 +62,50 @@ pub enum GuiSnapcastCommand {
 }
 
 impl GuiCore {
-    /// The Snapcast rows' frame: the Service state and the host, and the
-    /// Ready content when the Service is Ready. The Settings screen's
-    /// Snapcast section and the top bar's toggle both read it.
+    /// Whether the Snapcast screen is open: the fact the dismissal reads.
+    #[must_use]
+    pub fn gui_snapcast_is_open(&self) -> bool {
+        self.gui.snapcast_screen_open
+    }
+
+    /// Open the screen. The Snapcast and Playlists screens never show together,
+    /// so the open closes Playlists. The Settings screen opens over the
+    /// Snapcast screen as it opens over the Library panel, so an open leaves it
+    /// alone.
+    pub fn open_gui_snapcast(&mut self) {
+        self.close_gui_playlists();
+        self.gui.snapcast_screen_open = true;
+    }
+
+    /// Close the screen.
+    pub fn close_gui_snapcast(&mut self) {
+        self.gui.snapcast_screen_open = false;
+    }
+
+    /// Open the screen when closed, close it when open.
+    pub fn toggle_gui_snapcast(&mut self) {
+        if self.gui.snapcast_screen_open {
+            self.close_gui_snapcast();
+        } else {
+            self.open_gui_snapcast();
+        }
+    }
+
+    /// The Snapcast frame: the Service state and the host, and the Ready
+    /// content when the Service is Ready, with whether the screen is open. The
+    /// screen and the top bar's toggle both read it.
     #[must_use]
     pub fn gui_snapcast_frame(&self) -> GuiSnapcastFrame {
         let read = self.app.snapcast_service_read();
-        neutral::frame(
+        let mut frame = neutral::frame(
             &self.app.snapcast_view(),
             read.host,
             read.port,
             read.play_here,
             &self.app.snapcast_this_machine_id(),
-        )
+        );
+        frame.screen_open = self.gui.snapcast_screen_open;
+        frame
     }
 
     /// Queue the stream rows' artwork (design D8 of `add-snapcast-service`):
@@ -78,16 +113,10 @@ impl GuiCore {
     /// `snapcast:` cache key the row's image URL names. The section shows all
     /// its streams at once, so no rows-in-view report gates these fetches, and
     /// a key the cache already holds or is fetching is skipped. The fetches
-    /// run while the Settings screen shows the Snapcast page — the place the
-    /// rows paint now — and read the frame the caller adopts.
+    /// run while the Snapcast screen is open, and read the frame the caller
+    /// adopts.
     pub(crate) fn gui_snapcast_request_stream_art(&mut self, frame: &GuiSnapcastFrame) {
-        if !self.gui_settings_is_open()
-            || self
-                .gui
-                .settings_screen
-                .as_ref()
-                .is_none_or(|state| state.section != GuiSettingsSection::ServiceSnapcast)
-        {
+        if !self.gui.snapcast_screen_open {
             return;
         }
         if frame.state != ServiceState::Ready || !self.app.image_cache().protocol_enabled() {

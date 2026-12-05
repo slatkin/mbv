@@ -17,7 +17,6 @@ use rstest::rstest;
 
 use super::{SettingsScreen, screen_press};
 use crate::bridge::frame::settings::services::{
-    GuiServiceAction, GuiServiceActionIntent, GuiServiceEntry, GuiSettingsService,
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{
@@ -112,7 +111,7 @@ impl Fixture {
 }
 
 /// A settings frame over `section`, with that section's name painted.
-/// The enabled slots the frame's sidebar lists, each with the section it
+/// The slots the frame's sidebar lists, each with the section it
 /// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
@@ -120,7 +119,6 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .copied()
         .map(|section| GuiSettingsSectionSlot {
             section,
-            enabled: true,
             parent: crate::gui_core::GuiSettingsSection::from(section)
                 .parent_section()
                 .map(GuiSettingsSection::from),
@@ -254,7 +252,10 @@ fn page_frame(section: GuiSettingsSection, content: GuiSettingsContent) -> GuiSe
 fn emby_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
     page_frame(
         GuiSettingsSection::ServiceEmby,
-        GuiSettingsContent::ServiceEmby { setup },
+        GuiSettingsContent::ServiceEmby {
+            state: "Not configured".to_owned(),
+            setup,
+        },
     )
 }
 
@@ -318,23 +319,6 @@ fn a_field_holds_the_dom_focus(fixture: &Fixture) -> bool {
         .expect("the selector is valid")
         .into_iter()
         .any(|input| Some(input) == field)
-}
-
-/// An Emby card as a Not configured Service carries it: the card paints its
-/// setup well and footer whatever actions the core offers (the core still
-/// offers setup and retry, and the card's painted control is its own footer).
-fn emby_not_configured() -> GuiSettingsService {
-    GuiSettingsService {
-        entry: GuiServiceEntry::Emby,
-        name: "Emby".to_owned(),
-        state: "Not configured".to_owned(),
-        context: String::new(),
-        enabled: true,
-        actions: vec![GuiServiceAction {
-            intent: GuiServiceActionIntent::SetupEmby,
-            label: "Set up Emby".to_owned(),
-        }],
-    }
 }
 
 /// Settle the paint and the DOM events it queued: the focus an ask sets is
@@ -484,6 +468,10 @@ fn enter_on_a_service_field_entry_focuses_that_field() {
         .in_runtime(move || state.switch_settings_pane());
     fixture.poll_until_idle();
 
+    // The Enable row is the page's first entry; the cursor steps onto the
+    // first field's entry under it.
+    let down = press(&mut fixture, &carried, "ArrowDown");
+    assert_eq!(down, KeyOutcome::Handled, "the cursor steps to the field");
     let outcome = press(&mut fixture, &carried, "Enter");
     settle(&mut fixture);
 
@@ -527,6 +515,13 @@ fn the_keyboard_reaches_the_snapcast_host_field() {
         .in_runtime(move || state.switch_settings_pane());
     fixture.poll_until_idle();
 
+    // The Enable row is the page's first entry; two downs land on the host
+    // field, one more on the port field.
+    assert_eq!(
+        press(&mut fixture, &carried, "ArrowDown"),
+        KeyOutcome::Handled,
+        "the cursor walks to the host field"
+    );
     assert_eq!(
         press(&mut fixture, &carried, "ArrowDown"),
         KeyOutcome::Handled,
@@ -576,11 +571,11 @@ fn the_mixer_pick_paints_the_cursor_face(fixture: &Fixture) -> bool {
         == 1
 }
 
-/// Walk the content cursor from the well's first Snapclient field to the
-/// mixer pick: the host, the port, and the player pick come before it under the
-/// Pulse player this frame carries.
+/// Walk the content cursor from the Enable row to the mixer pick: the five
+/// setup fields, then the Snapclient host, port, and player pick come before
+/// it under the Pulse player this frame carries.
 fn walk_to_the_mixer_pick(fixture: &mut Fixture, frame: &GuiSettingsFrame) {
-    for _ in 0..3 {
+    for _ in 0..9 {
         assert_eq!(
             press(fixture, frame, "ArrowDown"),
             KeyOutcome::Handled,
@@ -607,7 +602,7 @@ fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
 
     assert!(
         !the_mixer_pick_paints_the_cursor_face(&fixture),
-        "the cursor starts on the well's first field"
+        "the cursor starts on the page's Enable row"
     );
 
     walk_to_the_mixer_pick(&mut fixture, &carried);

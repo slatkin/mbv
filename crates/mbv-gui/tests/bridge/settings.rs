@@ -5,10 +5,8 @@
 //! their neutral form. The window builds these values as Rust; the wire form
 //! the window sent went at the switch.
 
-use mbv_gui::bridge::frame::playback::GuiTargetKey;
 use mbv_gui::bridge::keys::{DomKey, DomModifiers};
 use mbv_gui::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand, neutral};
-use mbv_ui_model::panel_targets::{ChooserTargetKey, SessionTargetKey};
 use mbv_ui_model::settings::SettingKey;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
@@ -46,31 +44,6 @@ fn an_unknown_setting_name_resolves_to_no_command() {
     };
 
     assert_eq!(neutral(command), None);
-}
-
-/// The nested-target payload shape: `selectTarget` carries the chooser's
-/// stable target key, and the local output is the unit kind inside it.
-#[test]
-fn the_select_target_command_carries_the_nested_target_key() {
-    let command = GuiSettingsCommand::SelectTarget {
-        target: GuiTargetKey::Emby("session-2".to_string()),
-    };
-    assert_eq!(
-        neutral(command),
-        Some(mbv_gui::gui_core::GuiSettingsCommand::SelectTarget {
-            target: ChooserTargetKey::Target(SessionTargetKey::Emby("session-2".to_string()))
-        })
-    );
-
-    let command = GuiSettingsCommand::SelectTarget {
-        target: GuiTargetKey::Local,
-    };
-    assert_eq!(
-        neutral(command),
-        Some(mbv_gui::gui_core::GuiSettingsCommand::SelectTarget {
-            target: ChooserTargetKey::Local
-        })
-    );
 }
 
 /// The `DomKey` payload shape: `keysCapture` carries the raw DOM key, and the

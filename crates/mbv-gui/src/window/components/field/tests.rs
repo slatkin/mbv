@@ -2,7 +2,8 @@
 //! design D1): a bare Enter commits the draft and a bare Esc cancels it where the
 //! consumer names the act, and every other key stays the window's key router's.
 //! The draft, the clear write, and focus-while-open are the consumer's state and
-//! the DOM's, so no test here paints a field, opens a window, or waits.
+//! the DOM's, so no test here paints a field, opens a window, or waits. The
+//! painted structure of a required and a refused field is `tests/paint.rs`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -11,6 +12,8 @@ use dioxus_native::prelude::*;
 use rstest::rstest;
 
 use super::keys::take_key;
+
+mod paint;
 
 /// A `HasKeyboardData` fixture over the fields `take_key` reads.
 struct TestKey {

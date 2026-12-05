@@ -5,6 +5,7 @@ use crate::{
     ServiceKind, TestStateDirGuard, clear_control_credential_result, clear_service_secret,
     control_credential_path, load_control_credential, load_or_create_control_credential,
     load_service_secret, save_control_credential, save_service_secret, service_secret_path,
+    service_secret_saved,
 };
 #[cfg(all(test, unix))]
 use std::os::unix::fs::PermissionsExt;
@@ -37,6 +38,18 @@ fn service_secret_write_failure_is_credentials_error() {
 fn service_secret_read_returns_none_when_absent() {
     let _guard = TestStateDirGuard::new();
     assert_eq!(load_service_secret(ServiceKind::Emby), None);
+}
+/// Owns the presence check the Settings pages read on every repaint (change
+/// `per-source-settings-pages`): a saved secret reports present, a cleared one
+/// reports absent.
+#[test]
+fn service_secret_saved_follows_the_secret_file() {
+    let _guard = TestStateDirGuard::new();
+    assert!(!service_secret_saved(ServiceKind::Emby));
+    save_service_secret(ServiceKind::Emby, "emby-token").unwrap();
+    assert!(service_secret_saved(ServiceKind::Emby));
+    clear_service_secret(ServiceKind::Emby);
+    assert!(!service_secret_saved(ServiceKind::Emby));
 }
 #[test]
 fn service_secret_file_has_correct_name() {

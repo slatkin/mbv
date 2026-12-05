@@ -47,7 +47,6 @@ impl App {
     pub fn set_emby_setup_form_fields(&mut self, fields: [String; 3]) {
         if let Some(form) = self.setup.emby_setup_form.as_mut() {
             form.fields = fields;
-            form.focus = 2;
         }
     }
 
@@ -56,7 +55,6 @@ impl App {
     pub fn set_audiobookshelf_setup_form_fields(&mut self, fields: [String; 2]) {
         if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
             form.fields = fields;
-            form.focus = 1;
         }
     }
 

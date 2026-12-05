@@ -240,7 +240,8 @@ fn commit_emby_setup(
     existing: Option<&config::EmbySetup>,
     exchange: mbv_emby::EmbyCredentialExchange,
 ) -> Result<config::EmbySetup, DaemonError> {
-    let mut setup = config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id);
+    let mut setup = config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id)
+        .with_username(exchange.username);
     setup.revision = match existing.as_ref() {
         None => 1,
         Some(old) => old

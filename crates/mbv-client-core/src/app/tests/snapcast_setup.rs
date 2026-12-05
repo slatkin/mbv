@@ -3,6 +3,7 @@ use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
 };
+use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_snapcast::{SnapState, SnapcastEvent};
 use mbv_ui_model::overlay::OverlayRequest;
@@ -138,7 +139,7 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
     assert!(!app.snapcast_setup_form_present());
 }
 
-/// Owns the cancel contract of a saved setup's form (the Sources pane's
+/// Owns the cancel contract of a saved setup's form (the Snapcast page's
 /// always-visible forms, PR 1091 review 2026-12-03): cancel reverts the typed
 /// fields to the committed values, keeps the form mounted, and does not roll
 /// the Service back — the saved setup owns the connection by then.
@@ -365,7 +366,9 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
 
 /// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
 /// a port of 0 is rejected with the 1-65535 message — `0` parses as a u16
-/// but is not a valid port.
+/// but is not a valid port. The refusal names the port field and carries the
+/// message (change `per-source-settings-pages`, design D11), so the page
+/// paints it under that field and not as the form-wide error.
 #[test]
 fn a_zero_port_is_rejected() {
     let _guard = TestStateDirGuard::new();
@@ -375,13 +378,22 @@ fn a_zero_port_is_rejected() {
     app.submit_snapcast_setup();
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
-    assert_eq!(draft.error, "Port must be a number between 1 and 65535");
-    assert_eq!(draft.focus, 1);
+    assert_eq!(
+        draft.refusal,
+        Some(FormRefusal::at(
+            "snapcastPort",
+            "Port must be a number between 1 and 65535"
+        ))
+    );
+    assert!(
+        draft.error.is_empty(),
+        "the refusal is not the server's answer"
+    );
     assert!(!draft.busy);
     assert!(app.setup.snapcast_setup_rx.is_none(), "no attempt armed");
 }
 
-/// Owns the Test contract (the Sources pane's Test button): a Test checks the
+/// Owns the Test contract (the Service page's Test button): a Test checks the
 /// typed host and port against the Snapserver without writing the committed
 /// record in memory or on disk, without moving the runtime, and without
 /// signalling the local Owner; its answer lands in the form's success line.
@@ -552,5 +564,47 @@ fn readopting_a_worker_forgets_the_attempts_unanswered_requests() {
         app.snapcast_runtime.sliders.effective(&key),
         None,
         "no coalescing slot stays latched"
+    );
+}
+
+/// The Snapcast app whose zero port refused the submit: the form stays open
+/// with the refusal naming the port field (design D11).
+fn app_with_refused_port() -> App {
+    let mut app = tests::make_app_stub();
+    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.submit_snapcast_setup();
+    app
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): the
+/// refused field's own keystroke clears the Snapcast form's refusal, which lives
+/// in the core because the form does.
+#[test]
+fn a_keystroke_in_the_refused_snapcast_field_clears_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_refused_port();
+
+    app.fill_snapcast_setup_port("1780".into());
+
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(draft.refusal, None);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
+/// keystroke in another Snapcast field leaves the refusal standing.
+#[test]
+fn a_keystroke_in_another_snapcast_field_keeps_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_refused_port();
+
+    app.fill_snapcast_setup_host("music.example".into());
+
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(
+        draft.refusal,
+        Some(FormRefusal::at(
+            "snapcastPort",
+            "Port must be a number between 1 and 65535"
+        ))
     );
 }

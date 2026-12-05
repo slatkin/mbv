@@ -30,6 +30,7 @@ impl BarSlot {
         match self {
             Self::Text(text) => text.paint(),
             Self::Icon(icon) => icon.paint(),
+            Self::Tipped(tipped) => tipped.paint(),
             Self::Glyph(glyph) => glyph.paint(),
             Self::Pill(pill) => pill.paint(),
             Self::Hint(hint) => hint.paint(),
@@ -599,6 +600,48 @@ impl BarFilter {
                 attrs,
             };
             control.paint()
+        }
+    }
+}
+
+/// An icon control under a hover tooltip (user request 2026-12-05): the host
+/// span paints the tooltip bubble after the stylesheet's 300 ms hover delay, and
+/// takes a secondary press, which the icon button itself leaves to the surface
+/// behind it. A disabled icon takes neither press (control/style.rs:70), so its
+/// right-click never reaches the handler.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarTipped {
+    /// The icon control.
+    pub icon: BarIcon,
+    /// The tooltip's text.
+    pub tip: String,
+    /// A secondary (right-button) press on the control.
+    pub onsecondary: Option<Callback<()>>,
+}
+
+impl BarTipped {
+    fn paint(self) -> Element {
+        let onsecondary = self.onsecondary.filter(|_| !self.icon.disabled);
+        let tip = self.tip;
+        let icon = self.icon.paint();
+        rsx! {
+            span {
+                "data-tip-host": "",
+                onpointerdown: move |event: PointerEvent| {
+                    if !matches!(
+                        event.data.trigger_button(),
+                        Some(dioxus_html::input_data::MouseButton::Secondary)
+                    ) {
+                        return;
+                    }
+                    event.stop_propagation();
+                    if let Some(press) = onsecondary {
+                        press.call(());
+                    }
+                },
+                {icon}
+                span { "data-tip": "", "{tip}" }
+            }
         }
     }
 }

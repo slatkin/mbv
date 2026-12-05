@@ -89,6 +89,7 @@ fn frame(state: ServiceState) -> GuiSnapcastFrame {
         streams: if ready { streams() } else { Vec::new() },
         play_here: false,
         this_machine: None,
+        screen_open: false,
     }
 }
 
@@ -185,7 +186,7 @@ fn harness(props: Props) -> Element {
         }
         let id = snapcast_list_id();
         lists.select(&id, picked.map(GuiRowKey::new));
-        let answer = route_snapcast_key(&dom(name), &screen, &controls, &lists, anchor, true);
+        let answer = route_snapcast_key(&dom(name), &screen, &controls, &lists, anchor);
         Routed {
             answer,
             facts: observed(&controls, &lists),

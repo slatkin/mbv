@@ -8,28 +8,33 @@ use crate::app::dispatch::session::snapcast_service::{
     SnapclientHostDraft, SnapclientLatencyDraft, SnapclientMixerDraft, SnapclientPortDraft,
     SnapclientSoundcardDraft,
 };
+use crate::forms::FormRefusal;
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
-/// tests read them: the form's own values, its focused field, its busy bit,
-/// and the error it reports. The field count is the form's own (three for
-/// Emby, two for Audiobookshelf), so the type keeps each Service's shape
-/// rather than a length any caller could index past.
+/// tests read them: the form's own values, its busy bit,
+/// the error it reports, and the required check's refusal. The field count is
+/// the form's own (three for Emby, two for Audiobookshelf), so the type keeps
+/// each Service's shape rather than a length any caller could index past.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
         fields: [String; 3],
-        focus: usize,
         busy: bool,
         error: String,
+        /// The required check's refusal, naming the field it paints under.
+        /// The form-wide `error` stays the server's answer (design D11).
+        refusal: Option<FormRefusal>,
         /// The success line a Test left, empty while it reports none.
         success: String,
     },
     Audiobookshelf {
         fields: [String; 2],
-        focus: usize,
         busy: bool,
         error: String,
+        /// The required check's refusal, naming the field it paints under.
+        /// The form-wide `error` stays the server's answer (design D11).
+        refusal: Option<FormRefusal>,
         /// The success line a Test left, empty while it reports none.
         success: String,
     },
@@ -81,21 +86,31 @@ pub struct SnapcastServiceRead {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastSetupDraft {
     pub fields: [String; 5],
-    pub focus: usize,
     pub busy: bool,
     pub error: String,
+    /// The required or format check's refusal, naming the field it paints
+    /// under. The form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     /// The success line a Test left, empty while it reports none.
     pub success: String,
 }
 
 /// The committed facts a Service's always-visible setup form reads (the
-/// Sources pane's visible fields, add-snapcast-service): the server URL its
+/// Service page's visible fields, add-snapcast-service): the server URL its
 /// fields revert to and whether a saved setup exists, which gates the Test
 /// and Clear buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceSetupCommitted {
     pub server_url: String,
     pub configured: bool,
+    /// The saved account's display name, as the settings page's username
+    /// field shows it. Audiobookshelf has none: its credential is an API key.
+    pub username: String,
+    /// Whether a saved Service credential (the password's token or the API
+    /// key) exists in the secret store: the page's secret field shows that a
+    /// credential is saved, and an empty field keeps it (change
+    /// `per-source-settings-pages`).
+    pub credential_present: bool,
 }
 
 impl App {
@@ -109,14 +124,16 @@ impl App {
     /// of it already does.
     #[must_use]
     pub fn emby_setup_committed(&self) -> ServiceSetupCommitted {
-        let config = self.config.lock().unwrap();
+        let (server_url, username) =
+            crate::app::dispatch::session::services_forms::emby_committed_fields(
+                &self.config.lock().unwrap(),
+            );
         ServiceSetupCommitted {
-            server_url: config.emby_setup.as_ref().map_or_else(
-                || config.server_url.trim_end_matches('/').to_string(),
-                |setup| setup.server_url.clone(),
-            ),
+            server_url,
             configured: self.emby_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username,
+            credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Emby),
         }
     }
 
@@ -138,6 +155,10 @@ impl App {
                 .map_or_else(String::new, |setup| setup.server_url.clone()),
             configured: self.audiobookshelf_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username: String::new(),
+            credential_present: mbv_config::service_secret_saved(
+                mbv_queue::ServiceKind::Audiobookshelf,
+            ),
         }
     }
     /// The Snapcast facts the GUI Settings Services section paints.
@@ -221,9 +242,9 @@ impl App {
             .as_ref()
             .map(|form| SnapcastSetupDraft {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                refusal: form.refusal.clone(),
                 success: form.success.clone(),
             })
     }
@@ -258,9 +279,9 @@ impl App {
             .as_ref()
             .map(|form| SetupFormDraft::Emby {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                refusal: form.refusal.clone(),
                 success: form.success.clone(),
             })
     }
@@ -273,9 +294,9 @@ impl App {
             .as_ref()
             .map(|form| SetupFormDraft::Audiobookshelf {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
+                refusal: form.refusal.clone(),
                 success: form.success.clone(),
             })
     }

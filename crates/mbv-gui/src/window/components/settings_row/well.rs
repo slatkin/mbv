@@ -13,6 +13,7 @@
 //! attribute (design D10): the well's own values are `--settings-well-*` tokens.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{FormFieldRule, FormRefusal};
 
 use crate::window::components::control::pick_button::PickLook;
 use crate::window::components::field::input::Field;
@@ -74,10 +75,18 @@ impl SettingsWellText {
     }
 }
 
-/// One field of a form: the label above the input, the input's accessible name,
-/// its placeholder, its secret fact, and the draft's value and write.
+/// One field of a form: the field's rule, the label above the input, the
+/// input's accessible name, its placeholder, its secret fact, and the draft's
+/// value and write.
+///
+/// The rule (change `per-source-settings-pages`, design D11) is the field's one
+/// declaration: its name is the field's `data-settings-field` name, and its
+/// requirement drives the required mark and the check the form runs, so the mark
+/// and the check cannot disagree.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsWellField {
+    /// The field's rule: its name, its refusal label, and its requirement.
+    pub rule: FormFieldRule,
     /// The label above the input.
     pub label: String,
     /// The input's accessible name.
@@ -86,6 +95,13 @@ pub struct SettingsWellField {
     pub placeholder: Option<String>,
     /// Whether the input holds a secret.
     pub secret: bool,
+    /// Whether a saved credential covers a
+    /// `RequiredUnlessSaved` rule, so the field paints no mark
+    /// while it does (spec `gui-settings-screen`).
+    pub saved: bool,
+    /// The refusal this field paints under its input, where the form's refusal
+    /// names it.
+    pub error: Option<String>,
     /// The draft's value.
     pub value: String,
     /// The input's own markers: its `data-settings-field` name.
@@ -107,6 +123,92 @@ pub struct SettingsWellField {
     /// Whether the Settings content cursor rests on this field, as the rows
     /// paint their own cursor fact (the Services wells' fields are entries).
     pub cursor: bool,
+}
+
+impl SettingsWellField {
+    /// The field of `rule` under `label` and `aria_label`, showing `value`,
+    /// whose keystroke runs `on_input`. Every Settings form builds its fields
+    /// here, so the `data-settings-field` attribute cannot drift from the names
+    /// the cursor walks and the check refuses, and the mark follows the same
+    /// rule the check runs (change `per-source-settings-pages`, design D11).
+    #[must_use]
+    pub fn new(
+        rule: FormFieldRule,
+        label: impl Into<String>,
+        aria_label: impl Into<String>,
+        value: impl Into<String>,
+        on_input: Callback<String>,
+    ) -> Self {
+        Self {
+            rule,
+            label: label.into(),
+            aria_label: aria_label.into(),
+            placeholder: None,
+            secret: false,
+            saved: false,
+            error: None,
+            value: value.into(),
+            input_attrs: vec![Attribute::new(
+                "data-settings-field",
+                rule.name,
+                None,
+                false,
+            )],
+            on_input,
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        }
+    }
+
+    /// Whether the field must hold a value to submit, which the frame paints as
+    /// its required mark: a required field, and a credential field while no
+    /// saved credential covers it. A saved credential is not required
+    /// (spec `gui-settings-screen`).
+    #[must_use]
+    pub fn required(&self) -> bool {
+        self.rule.requirement.demands(self.saved)
+    }
+
+    /// Take the refusal this field paints, where the form's `refusal` names it:
+    /// the refusal matches the rule's name, never an index, so a field paints
+    /// only its own (change `per-source-settings-pages`, design D11).
+    pub fn paint_refusal(&mut self, refusal: Option<&FormRefusal>) {
+        self.error = refusal
+            .filter(|refusal| refusal.field == self.rule.name)
+            .map(|refusal| refusal.message.clone());
+    }
+
+    /// The text an empty field shows.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Whether the input holds a secret.
+    #[must_use]
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.secret = secret;
+        self
+    }
+
+    /// Whether a saved credential covers this field, which paints no mark while
+    /// it does.
+    #[must_use]
+    pub fn saved(mut self, saved: bool) -> Self {
+        self.saved = saved;
+        self
+    }
+
+    /// The input's mount event, which the form's first field uses to take the
+    /// keyboard.
+    #[must_use]
+    pub fn mount_focus(mut self, on_mounted: Callback<Event<MountedData>>) -> Self {
+        self.on_mounted = Some(on_mounted);
+        self
+    }
 }
 
 /// A well's read-only value: the caption above the box, and the fact it names.
@@ -211,22 +313,27 @@ impl SettingsWellBlock {
                     }
                 }
             }
-            Self::Field(field) => rsx! {
-                Field {
-                    look: FieldLook::Settings,
-                    label: Some(field.label),
-                    aria_label: field.aria_label,
-                    placeholder: field.placeholder,
-                    secret: field.secret,
-                    value: field.value,
-                    open: field.open,
-                    cursor: field.cursor,
-                    input_attrs: field.input_attrs,
-                    on_input: field.on_input,
-                    on_focus: field.on_focus,
-                    on_mounted: field.on_mounted,
+            Self::Field(field) => {
+                let required = field.required();
+                rsx! {
+                    Field {
+                        look: FieldLook::Settings,
+                        label: Some(field.label),
+                        aria_label: field.aria_label,
+                        placeholder: field.placeholder,
+                        secret: field.secret,
+                        required: required,
+                        error: field.error,
+                        value: field.value,
+                        open: field.open,
+                        cursor: field.cursor,
+                        input_attrs: field.input_attrs,
+                        on_input: field.on_input,
+                        on_focus: field.on_focus,
+                        on_mounted: field.on_mounted,
+                    }
                 }
-            },
+            }
             Self::Grid(blocks) => {
                 let grid = style::well_grid_style();
                 rsx! {

@@ -8,12 +8,13 @@
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::{
-    SERVICE_ENTRIES, ServiceActionIntent, ServiceEntry, SettingKey, SettingValueKind, setting_flag,
-    setting_kind, setting_label, setting_value,
+    ServiceEntry, SettingKey, SettingValueKind, setting_flag, setting_kind, setting_label,
+    setting_value,
 };
 use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
+use mbv_client_core::forms::FormRefusal;
 use mbv_client_core::state::shell_reads::SetupFormDraft;
 use mbv_core::service_runtime::ServiceState;
 
@@ -155,15 +156,6 @@ pub struct GuiSettingsLibraryProjection {
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
 }
 
-/// The Sources overview's content (design D9; change
-/// `per-source-settings-pages`, design D5): each Service's state, with its
-/// enabled flag. The setup forms live on their Service pages, so no form's
-/// facts ride the overview.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GuiSettingsServicesProjection {
-    pub services: Vec<GuiSettingsServiceProjection>,
-}
-
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
 /// Snapclient overrides, and the open setup form's progress and error.
@@ -216,8 +208,9 @@ impl GuiSettingsSnapcastProjection {
 /// The Snapcast setup form's facts (spec `gui-settings-screen`, the
 /// always-visible forms): the typed host and port, the certificate paths
 /// (change `add-snapcast-wss`), no secret, the committed setup as the same
-/// five fields (which the dirty rule compares against), the validation's
-/// progress and error, and the success line a Test left.
+/// five fields (which the dirty rule compares against),
+/// the validation's progress and error, the required check's refusal, and the
+/// success line a Test left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
     pub host: String,
@@ -228,35 +221,44 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub committed: [String; 5],
     pub busy: bool,
     pub error: String,
+    /// The required or format check's refusal, naming the field it paints
+    /// under. The form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
-/// One Service row (design D9).
+/// One Service's facts (design D9): its state and enabled flag, which its
+/// own Settings page paints (change `per-source-settings-pages`, design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsServiceProjection {
     pub entry: ServiceEntry,
-    pub name: &'static str,
     pub state: &'static str,
-    pub context: String,
     /// Whether the Service is enabled in `[services]` (change
-    /// `per-source-settings-pages`, design D5): the overview's Enable toggle
-    /// paints this flag, and a disabled Service carries the `Disabled` state
-    /// label.
+    /// `per-source-settings-pages`, design D5): the Service page's Enable
+    /// toggle paints this flag, and a disabled Service carries the `Disabled`
+    /// state label.
     pub enabled: bool,
-    pub actions: Vec<(ServiceActionIntent, &'static str)>,
 }
 
-/// One Service's always-visible setup form's facts (design D9, the Sources
-/// pane's visible fields): the committed server URL the fields revert to,
-/// whether a saved setup exists (which gates the Test and Clear buttons), the
-/// validation's progress and error, and the success line a Test left. No
-/// secret field exists on it.
+/// One Service's always-visible setup form's facts (design D9, the Service
+/// page's visible fields): the committed server URL and username the fields
+/// revert to, whether a saved setup exists (which gates the Test and Clear
+/// buttons), whether a saved credential exists (which the password and API
+/// key fields show as saved, change `per-source-settings-pages`), the
+/// validation's progress and error, the required check's refusal,
+/// and the success line a Test left. No secret crosses it: the credential's
+/// value never leaves the core.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSetupProjection {
     pub committed_server_url: String,
+    pub committed_username: String,
     pub configured: bool,
+    pub credential_present: bool,
     pub busy: bool,
     pub error: String,
+    /// The required check's refusal, naming the field it paints under. The
+    /// form-wide `error` stays the server's answer (design D11).
+    pub refusal: Option<FormRefusal>,
     pub success: String,
 }
 
@@ -345,35 +347,15 @@ impl GuiCore {
         })
     }
 
-    /// One Service's overview row (design D9): its name, state, context line,
-    /// enabled flag, and the actions the TUI offers for it. No setup form's
-    /// facts ride it (change `per-source-settings-pages`, design D5).
+    /// One Service's facts (design D9): its state and enabled flag. Its
+    /// Settings page paints the state and the Enable toggle (change
+    /// `per-source-settings-pages`, design D5).
     #[must_use]
     pub fn gui_settings_service(&self, entry: ServiceEntry) -> GuiSettingsServiceProjection {
         GuiSettingsServiceProjection {
             entry,
-            name: mbv_client_core::App::service_entry_name(entry),
             state: self.app.service_state_label(entry),
-            context: self.app.service_context(entry),
             enabled: self.app.service_enabled(entry.service()),
-            actions: self
-                .app
-                .service_action_intents(entry)
-                .into_iter()
-                .map(|intent| (intent, intent.label()))
-                .collect(),
-        }
-    }
-
-    /// The Sources overview's content (design D9): one row per Service. The
-    /// setup forms live on their Service pages.
-    #[must_use]
-    pub fn gui_settings_services(&self) -> GuiSettingsServicesProjection {
-        GuiSettingsServicesProjection {
-            services: SERVICE_ENTRIES
-                .iter()
-                .map(|&entry| self.gui_settings_service(entry))
-                .collect(),
         }
     }
 
@@ -401,6 +383,7 @@ impl GuiCore {
             error: draft
                 .as_ref()
                 .map_or_else(String::new, |draft| draft.error.clone()),
+            refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
             success: draft
                 .as_ref()
                 .map_or_else(String::new, |draft| draft.success.clone()),
@@ -429,26 +412,31 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.emby_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            busy: false,
+            error: String::new(),
+            refusal: None,
+            success: String::new(),
+        };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
                 busy,
                 error,
+                refusal,
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
                 busy,
                 error,
+                refusal,
                 success,
+                ..base
             },
-            _ => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
-                busy: false,
-                error: String::new(),
-                success: String::new(),
-            },
+            _ => base,
         }
     }
 
@@ -457,26 +445,31 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.audiobookshelf_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            busy: false,
+            error: String::new(),
+            refusal: None,
+            success: String::new(),
+        };
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {
                 busy,
                 error,
+                refusal,
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
                 busy,
                 error,
+                refusal,
                 success,
+                ..base
             },
-            _ => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
-                busy: false,
-                error: String::new(),
-                success: String::new(),
-            },
+            _ => base,
         }
     }
 

@@ -93,7 +93,7 @@ impl Fixture {
 }
 
 /// A settings frame over the Services section, with three sections listed.
-/// The enabled slots the frame's sidebar lists, each with the section it
+/// The slots the frame's sidebar lists, each with the section it
 /// nests under.
 fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
     sections
@@ -101,7 +101,6 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .copied()
         .map(|section| GuiSettingsSectionSlot {
             section,
-            enabled: true,
             parent: crate::gui_core::GuiSettingsSection::from(section)
                 .parent_section()
                 .map(GuiSettingsSection::from),
@@ -109,14 +108,14 @@ fn slots(sections: &[GuiSettingsSection]) -> Vec<GuiSettingsSectionSlot> {
         .collect()
 }
 
-/// A settings frame over the Sources group: the overview, its four Service
+/// A settings frame over the Services group's Emby page: the four Service
 /// pages, and one top-level row after them (change `per-source-settings-pages`,
-/// design D3).
+/// design D3). The Services header is not a slot; the sidebar paints it over
+/// the pages.
 fn frame() -> GuiSettingsFrame {
     GuiSettingsFrame {
-        section: GuiSettingsSection::Services,
+        section: GuiSettingsSection::ServiceEmby,
         sections: slots(&[
-            GuiSettingsSection::Services,
             GuiSettingsSection::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceFeeds,
@@ -161,9 +160,9 @@ fn built() -> Fixture {
 /// to the content — the same effect Enter on the cursor row has. The press
 /// rides the handler the entry's `onclick` calls.
 #[rstest]
-#[case(GuiSettingsSection::Services, 0)]
-#[case(GuiSettingsSection::ServiceFeeds, 3)]
-#[case(GuiSettingsSection::Keys, 5)]
+#[case(GuiSettingsSection::ServiceEmby, 0)]
+#[case(GuiSettingsSection::ServiceFeeds, 2)]
+#[case(GuiSettingsSection::Keys, 4)]
 fn a_press_on_a_section_entry_selects_it(
     #[case] section: GuiSettingsSection,
     #[case] index: usize,
@@ -174,7 +173,7 @@ fn a_press_on_a_section_entry_selects_it(
     fixture
         .doc
         .vdom
-        .in_runtime(move || press_section(&state, index, section, true));
+        .in_runtime(move || press_section(&state, index, section));
     fixture.poll_until_idle();
 
     assert_eq!(
@@ -211,15 +210,15 @@ fn a_press_on_back_closes_the_screen() {
 }
 
 /// Contract (spec `gui-settings-screen` *The sidebar groups the Service pages
-/// under Sources*): the cursor rests on a Service page's child row and leaves the
-/// group's own row unmarked, so selection and the cursor walk one list whose two
-/// levels paint apart.
+/// under Services*): the cursor rests on a Service page's child row, so
+/// selection and the cursor walk one list whose children paint indented under
+/// the heading.
 #[test]
 fn the_sidebar_paints_the_cursor_on_a_service_page_child() {
     let mut fixture = built();
     let state = fixture.state.clone();
     fixture.doc.vdom.in_runtime(move || {
-        press_section(&state, 3, GuiSettingsSection::ServiceFeeds, true);
+        press_section(&state, 2, GuiSettingsSection::ServiceFeeds);
         state.switch_settings_pane();
         state.show_settings_cursor();
     });
@@ -237,10 +236,49 @@ fn the_sidebar_paints_the_cursor_on_a_service_page_child() {
             .is_some(),
         "the cursor rests on the child row the press moved it to"
     );
+}
+
+/// Contract (spec `gui-settings-screen` *The sidebar groups the Service pages
+/// under Services*, change `per-source-settings-pages` design D3): the Services
+/// heading paints once over the four Service pages, as a heading that takes no
+/// press and carries no cursor — it is not a section row.
+#[test]
+fn the_sidebar_paints_the_services_header_over_the_service_pages() {
+    let mut fixture = built();
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        press_section(&state, 2, GuiSettingsSection::ServiceFeeds);
+        state.switch_settings_pane();
+        state.show_settings_cursor();
+    });
+    fixture.poll_until_idle();
+
+    let dom = fixture.doc.inner();
+    assert_eq!(
+        attribute_values(&fixture.doc, "data-settings-group-header").len(),
+        1,
+        "the Services heading paints once"
+    );
+    assert_eq!(
+        dom.query_selector("[data-settings-group-header]")
+            .expect("the selector is valid")
+            .and_then(|header| dom.get_node(header))
+            .map(|header| header.text_content().trim().to_owned()),
+        Some("Services".to_owned()),
+        "the heading labels the group Services"
+    );
     assert!(
-        dom.query_selector("[data-settings-section=\"services\"][data-settings-cursor]")
+        dom.query_selector("[data-settings-group-header][data-settings-cursor]")
             .expect("the selector is valid")
             .is_none(),
-        "the group's own row paints no cursor"
+        "the heading carries no cursor"
+    );
+    let children = dom
+        .query_selector_all("[data-settings-section-parent=\"services\"]")
+        .expect("the selector is valid");
+    assert_eq!(
+        children.len(),
+        4,
+        "the four Service pages paint indented under the heading"
     );
 }

@@ -9,24 +9,33 @@
 //! routable, so a press on it assigns nothing.
 //!
 //! The rows are SETTINGS ROW entry data and the choice rows its grid; this
-//! component keeps the frame and the press.
+//! component keeps the frame and the press. The rows items come from
+//! `settings_rows::rows_items` — the same function the Playback and Display
+//! panes paint — so this page paints no second copy of them, and the routes
+//! card takes a row of its own under them (change `per-source-settings-pages`,
+//! design D10).
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::window::components::settings_row::{
-    SettingsCard, SettingsCardBlock, SettingsCardData, SettingsEntryAction, SettingsEntryData,
+    SettingsCardBlock, SettingsCardData, SettingsEntryAction, SettingsEntryData,
 };
-use crate::window::components::settings_rows::SettingsRows;
-use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
+use crate::window::components::settings_rows::rows_items;
+use crate::window::components::settings_screen::{
+    SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, section_label,
+    settings_pane,
+};
 use crate::window::settings::entries::entry_id;
 
 /// The one Library pane.
 #[component]
 pub fn SettingsLibrary() -> Element {
     let Some(SettingsPaneScaffold {
+        settings,
         frame,
         onpress,
+        onpress_shifted,
         cursor_id,
         ..
     }) = settings_pane()
@@ -34,14 +43,23 @@ pub fn SettingsLibrary() -> Element {
         return rsx! {};
     };
     let GuiSettingsContent::Library {
+        rows,
         routes,
         selected,
         devices,
-        ..
     } = &frame.content
     else {
         return rsx! {};
     };
+
+    let mut items = rows_items(
+        rows,
+        &settings,
+        onpress,
+        onpress_shifted,
+        cursor_id.as_deref(),
+        section_label(frame.section),
+    );
 
     let mut body: Vec<SettingsCardBlock> = Vec::new();
     if let Some(routes) = routes.as_ref() {
@@ -87,22 +105,26 @@ pub fn SettingsLibrary() -> Element {
         }
     }
 
+    if routes.is_some() {
+        items.push(
+            SettingsPageItem::card(
+                "routes",
+                SettingsCardData {
+                    title: Some("Library routes".to_owned()),
+                    rows: true,
+                    body,
+                    ..SettingsCardData::default()
+                },
+            )
+            .full_row(),
+        );
+    }
+
     rsx! {
-        div {
-            class: "flex flex-col",
-            style: "gap: 20px;",
-            "data-settings-library": "",
-            SettingsRows {}
-            if routes.is_some() {
-                SettingsCard {
-                    data: SettingsCardData {
-                        title: Some("Library routes".to_owned()),
-                        rows: true,
-                        body,
-                        ..SettingsCardData::default()
-                    },
-                }
-            }
+        SettingsPage {
+            items,
+            columns: SettingsPageColumns::Two,
+            attrs: vec![Attribute::new("data-settings-library", "", None, false)],
         }
     }
 }

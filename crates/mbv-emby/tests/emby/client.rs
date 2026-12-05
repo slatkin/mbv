@@ -469,6 +469,44 @@ fn service_setup_validation_uses_setup_url_user_and_token() {
     assert_eq!(authenticated.token, "persisted-token");
 }
 
+/// Contract (change `per-source-settings-pages`): the exchange carries the
+/// server's own display name for the account, which the setup record persists
+/// for the settings page's username field. The typed username stands in when
+/// the response names none.
+#[test]
+fn credential_exchange_carries_the_servers_display_name() {
+    let http = MockHttp::new();
+    let agent = http.agent();
+    http.respond(
+        200,
+        json!({
+            "AccessToken": "token-1",
+            "User": {"Id": "user-42", "Name": "Ada"},
+        })
+        .to_string()
+        .as_str(),
+    );
+    let client = EmbyClient::new(mbv_config::Config::default()).with_test_agent(agent);
+    let exchange = client
+        .exchange_credentials_bounded(TEST_URL, "ada", "secret", std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_eq!(exchange.username, "Ada");
+
+    let http = MockHttp::new();
+    let agent = http.agent();
+    http.respond(
+        200,
+        json!({"AccessToken": "token-1", "User": {"Id": "user-42"}})
+            .to_string()
+            .as_str(),
+    );
+    let client = EmbyClient::new(mbv_config::Config::default()).with_test_agent(agent);
+    let exchange = client
+        .exchange_credentials_bounded(TEST_URL, "ada", "secret", std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_eq!(exchange.username, "ada");
+}
+
 #[test]
 fn credential_exchange_rejection_and_connectivity_commit_nothing() {
     let _guard = mbv_config::TestStateDirGuard::new();

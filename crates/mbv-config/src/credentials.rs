@@ -67,6 +67,16 @@ pub fn load_service_secret(kind: ServiceKind) -> Option<String> {
     Some(token)
 }
 
+/// Whether a Service's secret file is saved, without reading or parsing it: a
+/// presence check for a reader that runs on every repaint. One `stat` answers
+/// it where [`load_service_secret`] reads and parses the file. Every writer
+/// saves a non-empty token atomically, so a present file holds a usable
+/// secret.
+#[must_use]
+pub fn service_secret_saved(kind: ServiceKind) -> bool {
+    service_secret_path(kind).is_file()
+}
+
 /// Remove a Service's secret file. No error if absent.
 pub fn clear_service_secret(kind: ServiceKind) {
     let _ = clear_service_secret_result(kind);

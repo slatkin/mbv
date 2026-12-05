@@ -148,6 +148,7 @@ impl App {
                 }
             }
         }
+        drain.events |= self.drain_emby_account_name();
         if let Some(rx) = self.setup.emby_test_rx.take() {
             match rx.try_recv() {
                 Ok(completion) => {

@@ -12,6 +12,11 @@
 pub struct EmbySetup {
     pub server_url: String,
     pub user_id: String,
+    /// The Emby account's display name, as the server reported it at the
+    /// credential exchange (change `per-source-settings-pages`): the settings
+    /// page's username field shows it. The password is never stored.
+    #[serde(default)]
+    pub username: String,
     #[serde(default = "default_emby_setup_revision")]
     pub revision: u64,
 }
@@ -25,8 +30,17 @@ impl EmbySetup {
         Self {
             server_url: server_url.into().trim().trim_end_matches('/').to_string(),
             user_id: user_id.into().trim().to_string(),
+            username: String::new(),
             revision: default_emby_setup_revision(),
         }
+    }
+
+    /// The setup with `username` as the account's display name, as the
+    /// credential exchange builds it.
+    #[must_use]
+    pub fn with_username(mut self, username: impl Into<String>) -> Self {
+        self.username = username.into().trim().to_string();
+        self
     }
 }
 

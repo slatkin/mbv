@@ -97,6 +97,7 @@ impl GuiCore {
         // The Settings and Playlists screens never show together, so the open
         // closes Settings through the Settings screen's own entry.
         self.close_gui_settings();
+        self.close_gui_snapcast();
         self.gui.playlists_screen_open = true;
         self.app.spawn_load_playlists();
     }

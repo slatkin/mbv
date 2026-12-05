@@ -1,8 +1,7 @@
 //! The Snapcast screen's painted wiring (plan
 //! `2026-12-03-pr1091-review-fixes-and-wiring-hardening.md`, task 6): the
-//! window's screen gate routes the keys, the real Settings screen paints the
-//! Snapcast section's card, and the section drives the row drag its row build
-//! armed. The level's other fixtures mount the view over hand-built controls,
+//! window's screen gate routes the keys, the real Snapcast screen paints the
+//! rows, and the screen drives the row drag its row build armed. The level's other fixtures mount the view over hand-built controls,
 //! so a wiring bug of the PR 1091 class — right logic, dead paint/input
 //! wiring — paints none. These tests drive the real chain headlessly: a
 //! keydown meets the gate and the keys' store, and a pointer drag runs from
@@ -25,9 +24,6 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::SnapcastMoveTarget;
 
 use crate::bridge::frame::list::GuiRowKey;
-use crate::bridge::frame::settings::{
-    GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
-};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::layout::LayoutSize;
@@ -39,8 +35,7 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::RowLayout;
-use crate::window::components::settings_screen::SettingsScreen;
-use crate::window::components::snapcast::SnapcastControls;
+use crate::window::components::snapcast::{SnapcastControls, SnapcastScreen};
 use crate::window::input::KeyOutcome;
 use crate::window::layout::ViewportSize;
 use crate::window::library::keys::core_target;
@@ -71,22 +66,6 @@ fn key_down(name: NamedKey) -> UiEvent {
     })
 }
 
-/// The Settings frame the section card paints under: the Snapcast page shown,
-/// its one sidebar slot, and the Snapcast content.
-fn settings_frame() -> GuiSettingsFrame {
-    GuiSettingsFrame {
-        section: GuiSettingsSection::ServiceSnapcast,
-        sections: vec![GuiSettingsSectionSlot {
-            section: GuiSettingsSection::ServiceSnapcast,
-            enabled: true,
-            parent: Some(GuiSettingsSection::Services),
-        }],
-        content: GuiSettingsContent::ServiceSnapcast {
-            snapcast: Box::default(),
-        },
-    }
-}
-
 /// What the root's test reads back: the section stores, the list states, and
 /// the core link's sender.
 type Out = (
@@ -103,7 +82,7 @@ struct Props {
 
 /// The wired root: the contexts the window root provides, the window's key
 /// handler over the screen gate — the same route App's root runs — and the
-/// real Settings screen over the Snapcast section.
+/// real Snapcast screen.
 fn wiring_root(props: Props) -> Element {
     let Props {
         out: (sections_out, lists_out, sender),
@@ -194,7 +173,7 @@ fn wiring_root(props: Props) -> Element {
                 };
                 crate::window::input::on_keydown(&event, &route, &key_link);
             },
-            SettingsScreen { arrangement: crate::window::arrangement::GuiArrangement::Wide }
+            SnapcastScreen { library_column: 900.0 }
         }
     }
 }
@@ -296,17 +275,17 @@ fn wired(snapcast: GuiSnapcastFrame) -> Wired {
         },
     );
     doc.initial_build();
-    // The core's first batch: the Settings screen's frame and the Snapcast
-    // section's rows, as the drain would write them.
+    // The core's first batch: the Snapcast screen's frame, open, as the drain
+    // would write it.
     let mut sections = sections_out
         .borrow_mut()
         .take()
         .expect("the root handed the section stores over");
     doc.vdom.in_runtime(move || {
-        sections
-            .settings
-            .set(Some(SectionRef::new(settings_frame())));
-        sections.snapcast.set(SectionRef::new(snapcast));
+        sections.snapcast.set(SectionRef::new(GuiSnapcastFrame {
+            screen_open: true,
+            ..snapcast
+        }));
     });
     poll_until_idle(&mut doc);
     // The card's list viewport, as the shell's resize would measure it.

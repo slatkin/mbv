@@ -39,6 +39,10 @@ pub struct GuiSnapcastFrame {
     /// the groups, and the screen shows that it is not connected when the
     /// server lists none.
     pub this_machine: Option<GuiSnapcastThisMachineFrame>,
+    /// Whether the Snapcast screen is open: the window mounts the screen in the
+    /// Library panel's slot while this holds. The top bar reads the rest of the
+    /// frame whether the screen shows or not.
+    pub screen_open: bool,
 }
 
 /// One group row (design D8): its name, its stream, its mute state, its group
@@ -123,6 +127,7 @@ impl GuiSnapcastFrame {
             streams: Vec::new(),
             play_here: false,
             this_machine: None,
+            screen_open: false,
         }
     }
 

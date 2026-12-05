@@ -15,7 +15,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::card::{
     SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
-    SettingsCardTrail, SettingsChoice, SettingsChoices,
+    SettingsChoice, SettingsChoices,
 };
 use crate::window::settings::entries::entry_id;
 
@@ -28,9 +28,10 @@ pub struct CheckboxOption {
     pub label: String,
 }
 
-/// The props of the grid.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub struct SettingsCheckboxGridProps {
+/// One checkbox grid, as data: its heading, its boxes, the ids the window
+/// marks, and the press on a box or on Apply.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsGridData {
     /// The card's heading: the section's name for the list.
     pub title: String,
     /// The row's setting name, which names each box's and Apply's entry.
@@ -46,16 +47,27 @@ pub struct SettingsCheckboxGridProps {
     pub onpress: Callback<String>,
 }
 
+/// The props of the grid.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct SettingsCheckboxGridProps {
+    /// The grid's content.
+    pub data: SettingsGridData,
+}
+
 /// The one checkbox grid.
 #[component]
 pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
-    let row_key = props.row_key;
+    let SettingsGridData {
+        title,
+        row_key,
+        options,
+        selected,
+        cursor_id,
+        onpress,
+    } = props.data;
     let apply_id = entry_id::choices_apply(&row_key);
-    let onpress = props.onpress;
-    let cursor_id = props.cursor_id;
-    let count = props.selected.len();
-    let choices = props
-        .options
+    let count = selected.len();
+    let choices = options
         .iter()
         .map(|option| {
             let id = entry_id::choice(&row_key, &option.id);
@@ -64,7 +76,7 @@ pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
                 value: option.id.clone(),
                 entry: id.clone(),
                 label: option.label.clone(),
-                checked: props.selected.contains(&option.id),
+                checked: selected.contains(&option.id),
                 cursor: cursor_id.as_deref() == Some(id.as_str()),
                 onpress: Callback::new(move |()| onpress.call(press_id.clone())),
             }
@@ -90,10 +102,10 @@ pub fn SettingsCheckboxGrid(props: SettingsCheckboxGridProps) -> Element {
     rsx! {
         SettingsCard {
             data: SettingsCardData {
-                title: Some(props.title),
-                trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(format!(
+                title: Some(title),
+                trail: Some(SettingsCardCount::new(format!(
                     "{count} selected"
-                )))),
+                ))),
                 body: vec![SettingsCardBlock::Choices(SettingsChoices { choices, apply })],
                 ..SettingsCardData::default()
             },

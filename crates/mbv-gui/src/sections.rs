@@ -26,7 +26,6 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use crate::gui_core::GuiCore;
-use mbv_client_core::QueuePlaybackProjection;
 use mbv_surfaces::queue::QueueSurface;
 
 use crate::bridge::frame::GuiAttachState;
@@ -354,11 +353,10 @@ impl SectionLedger {
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
         let SectionSources { core, queue, now } = sources;
         let mut marked = std::mem::take(&mut self.marked);
-        // One playback projection read feeds the playback section, the overlay,
-        // the settings build, and the target-choice compare, so they cannot
-        // disagree.
+        // One playback projection read feeds the playback section and the
+        // overlay, so they cannot disagree.
         let playback = core.app().queue_playback_projection();
-        self.deadlines.sample(core, &playback, now, &mut marked);
+        self.deadlines.sample(core, now, &mut marked);
         // The frame's reset counter is read before the core's longer read
         // borrow, so both borrows stay sequential.
         let reset_epoch = core.gui_ui_reset_epoch();
@@ -422,9 +420,9 @@ impl SectionLedger {
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
         self.snapcast.adopt(snapcast);
-        self.adopt_marked_gated(core, &marked, &playback);
+        self.adopt_marked_gated(core, &marked);
         if self.audit {
-            self.audit_clean_gated(core, &marked, &playback);
+            self.audit_clean_gated(core, &marked);
         }
         self.take_batch()
     }
@@ -433,12 +431,7 @@ impl SectionLedger {
     /// mark this collect) and check that the build equals its last built value.
     /// A mismatch means a source changed with no mark, so the section would stay
     /// stale in production.
-    fn audit_clean_gated(
-        &self,
-        core: &mut GuiCore,
-        marked: &HashSet<Section>,
-        playback: &QueuePlaybackProjection,
-    ) {
+    fn audit_clean_gated(&self, core: &mut GuiCore, marked: &HashSet<Section>) {
         if !marked.contains(&Section::Theme) {
             audit_clean(Section::Theme, &self.theme, &GuiTheme::current());
         }
@@ -452,7 +445,7 @@ impl SectionLedger {
             audit_clean(Section::Search, &self.search, &search);
         }
         if !marked.contains(&Section::Settings) {
-            let settings = GuiSettingsFrame::build(core, playback);
+            let settings = GuiSettingsFrame::build(core);
             audit_clean(Section::Settings, &self.settings, &settings);
         }
         if !marked.contains(&Section::Playlists) {
@@ -463,12 +456,7 @@ impl SectionLedger {
 
     /// Build each gated section that carries a mark (design D2). A mark that
     /// changes nothing sends nothing, because the build compares equal.
-    fn adopt_marked_gated(
-        &mut self,
-        core: &mut GuiCore,
-        marked: &HashSet<Section>,
-        playback: &QueuePlaybackProjection,
-    ) {
+    fn adopt_marked_gated(&mut self, core: &mut GuiCore, marked: &HashSet<Section>) {
         if marked.contains(&Section::Theme) {
             self.theme.adopt(GuiTheme::current());
         }
@@ -488,7 +476,7 @@ impl SectionLedger {
             self.search.adopt(core.gui_search_list_frame());
         }
         if marked.contains(&Section::Settings) {
-            self.settings.adopt(GuiSettingsFrame::build(core, playback));
+            self.settings.adopt(GuiSettingsFrame::build(core));
         }
         if marked.contains(&Section::Playlists) {
             self.playlists.adopt(core.gui_playlists_list_frame());

@@ -8,9 +8,7 @@ use std::path::PathBuf;
 use rstest::rstest;
 
 use super::*;
-use crate::app::dispatch::session::snapcast_setup_input::{
-    CA_FILE_FIELD, CERT_FILE_FIELD, HOST_FIELD, KEY_FILE_FIELD, parse_setup_form,
-};
+use crate::app::dispatch::session::snapcast_setup_input::parse_setup_form;
 
 /// The five form fields: host, port, CA file, certificate, key.
 fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 5] {
@@ -25,15 +23,14 @@ fn ca_only(ca_file: &str) -> mbv_config::SnapcastTls {
     }
 }
 
-/// The accepted forms: the host's scheme selects TLS, and an empty port
-/// resolves to the HTTPS port with TLS and the HTTP port without.
+/// The accepted forms: the host's scheme selects TLS.
 #[rstest]
-#[case::wss_host_defaults_to_the_https_port(
-    fields("wss://music.local", "", "", "", ""),
+#[case::wss_host_is_tls(
+    fields("wss://music.local", "1788", "", "", ""),
     1788,
     Some(mbv_config::SnapcastTls::default())
 )]
-#[case::ws_host_is_plaintext(fields("ws://music.local/", "", "", "", ""), 1780, None)]
+#[case::ws_host_is_plaintext(fields("ws://music.local/", "1780", "", "", ""), 1780, None)]
 #[case::wss_host_with_a_ca_file(
     fields("wss://music.local", "8443", "/etc/snapcast/ca.pem", "", ""),
     8443,
@@ -50,23 +47,28 @@ fn the_form_parse_reads_the_scheme_and_the_port(
     assert_eq!(input.tls, tls);
 }
 
-/// The refused forms, each naming the field the focus moves to.
+/// The refused forms, each naming the field it refuses the way the painted
+/// field is named.
 #[rstest]
-#[case::unknown_scheme(fields("https://music.local", "", "", "", ""), HOST_FIELD)]
-#[case::relative_path(fields("wss://music.local", "", "certs/ca.pem", "", ""), CA_FILE_FIELD)]
+#[case::unknown_scheme(fields("https://music.local", "1780", "", "", ""), "snapcastHost")]
+#[case::empty_port(fields("music.local", "", "", "", ""), "snapcastPort")]
+#[case::relative_path(
+    fields("wss://music.local", "1788", "certs/ca.pem", "", ""),
+    "snapcastCaFile"
+)]
 #[case::certificate_without_key(
-    fields("wss://music.local", "", "", "/etc/snapcast/c.crt", ""),
-    KEY_FILE_FIELD
+    fields("wss://music.local", "1788", "", "/etc/snapcast/c.crt", ""),
+    "snapcastKeyFile"
 )]
 #[case::key_without_certificate(
-    fields("wss://music.local", "", "", "", "/etc/snapcast/c.key"),
-    CERT_FILE_FIELD
+    fields("wss://music.local", "1788", "", "", "/etc/snapcast/c.key"),
+    "snapcastCertFile"
 )]
 #[case::paths_without_tls(
-    fields("music.local", "", "/etc/snapcast/ca.pem", "", ""),
-    CA_FILE_FIELD
+    fields("music.local", "1780", "/etc/snapcast/ca.pem", "", ""),
+    "snapcastCaFile"
 )]
-fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 5], #[case] field: usize) {
+fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 5], #[case] field: &'static str) {
     let refusal = parse_setup_form(&form).expect_err("the form is refused");
     assert_eq!(refusal.field, field);
 }

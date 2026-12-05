@@ -64,7 +64,7 @@ use crate::bridge::settings::GuiSettingsCommand;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
+    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps, BarTipped,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
@@ -92,7 +92,7 @@ pub enum HeaderPress {
 }
 
 /// A screen the window shows in place of the Library panel, which the bar
-/// marks and whose own control it presses. The two never show together, so
+/// marks and whose own control it presses. The screens never show together, so
 /// one fact names both (design D2, D8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderScreen {
@@ -100,6 +100,9 @@ pub enum HeaderScreen {
     Playlists,
     /// The Settings screen, which the Settings control opens and closes.
     Settings,
+    /// The Snapcast screen, which the Snapcast icon's right-click opens and
+    /// closes.
+    Snapcast,
 }
 
 /// The props of the Library top bar (the `LibraryTopBar` props, in
@@ -316,16 +319,23 @@ fn route_icon(
     })
 }
 
+/// The Snapcast icon's hover tooltip: its two functions.
+const SNAPCAST_ICON_TIP: &str = "Left-click: connect to Snapserver · Right-click: Snapcast list";
+
 /// The top bar's Connect-to-Snapserver toggle icon (user decision
 /// 2026-12-02): the same glyph the route icons paint, marked selected while
 /// this machine's Snapclient runs (the toggle's on state), and disabled while
 /// Snapcast has no saved setup or its Service is disabled (change
 /// `per-source-settings-pages`, design D8).
-fn snapcast_toggle_icon(facts: SnapcastToggleFacts, onpress: Callback<()>) -> BarSlot {
-    BarSlot::Icon(BarIcon {
+fn snapcast_toggle_icon(
+    facts: SnapcastToggleFacts,
+    onpress: Callback<()>,
+    onsecondary: Callback<()>,
+) -> BarSlot {
+    let icon = BarIcon {
         glyph: ControlGlyph::Snapcast,
         label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
-        title: Some(CONNECT_TO_SNAPSERVER_LABEL.to_owned()),
+        title: None,
         look: IconButtonLook::TopBar,
         tone: if facts.play_here {
             IconButtonTone::Selected
@@ -336,6 +346,11 @@ fn snapcast_toggle_icon(facts: SnapcastToggleFacts, onpress: Callback<()>) -> Ba
         spin: false,
         onpress: facts.acts().then_some(onpress),
         attrs: vec![Attribute::new("data-library-snapcast", "", None, false)],
+    };
+    BarSlot::Tipped(BarTipped {
+        icon,
+        tip: SNAPCAST_ICON_TIP.to_owned(),
+        onsecondary: facts.acts().then_some(onsecondary),
     })
 }
 
@@ -531,6 +546,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     // right end. Its tone marks the toggle's state, and Snapcast without a
     // saved setup leaves it disabled — there is nothing to connect to yet.
     let snapcast_library = library.clone();
+    let list_library = library.clone();
     let snapcast = snapcast_toggle_icon(
         props.snapcast,
         Callback::new(move |()| {
@@ -539,6 +555,9 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                 .snapcast(GuiSnapcastCommand::PlayHere {
                     on: !props.snapcast.play_here,
                 });
+        }),
+        Callback::new(move |()| {
+            list_library.link.snapcast(GuiSnapcastCommand::Toggle);
         }),
     );
     let settings_library = library.clone();

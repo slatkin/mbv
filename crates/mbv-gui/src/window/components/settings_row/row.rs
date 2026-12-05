@@ -23,7 +23,7 @@ use crate::window::components::control::switch::Switch;
 use crate::window::components::control::text_button::TextButton;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::popup::PopupPlacement;
-use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::settings_row::style::{self, RowAttrs};
 use crate::window::theme::canvas_var;
@@ -452,6 +452,39 @@ impl SettingsRowPick {
             }
         }
     }
+}
+
+/// The entries a pick's values menu paints: `labels` in menu order, the entry
+/// at `chosen` marked as the choice the setting holds, and the entry at
+/// `current` marked as the open menu's cursor.
+///
+/// Every pick in the window builds its menu here (invariant 38, design D10), so
+/// no consumer writes its own entry loop and the two flags mean the same thing
+/// in every menu.
+#[must_use]
+pub fn pick_entries(
+    labels: impl IntoIterator<Item = String>,
+    chosen: Option<usize>,
+    current: Option<usize>,
+) -> Vec<MenuEntry> {
+    labels
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let mut flags = Vec::new();
+            if chosen == Some(index) {
+                flags.push(MenuFlag::Chosen);
+            }
+            if current == Some(index) {
+                flags.push(MenuFlag::Current);
+            }
+            MenuEntry {
+                label,
+                flags,
+                ..MenuEntry::default()
+            }
+        })
+        .collect()
 }
 
 /// The props of the setting row.

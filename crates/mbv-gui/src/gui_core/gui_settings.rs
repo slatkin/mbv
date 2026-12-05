@@ -17,7 +17,6 @@ mod projection;
 mod reset;
 mod sections;
 mod services;
-mod sessions;
 mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
@@ -27,8 +26,7 @@ pub use self::projection::{
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,
     GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
-    GuiSettingsServicesProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
-    GuiSettingsSnapcastSetupProjection,
+    GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 pub use self::snapcast::SnapcastSettingsCommand;
@@ -40,17 +38,20 @@ use mbv_ui_model::settings::{
 
 use crate::gui_core::GuiCore;
 
-/// The one Settings screen's sections (design D1, D3): the Sources overview,
-/// the four Service pages nested under it, and the closed list in the spec's
-/// sidebar order. `Sessions` is the GUI's own sidebar section; the rest map
-/// one-to-one onto the F2 sections of `SETTING_SECTIONS` by name, with the
-/// TUI's `Panel` page absent.
+/// The one Settings screen's sections (design D1, D3): the Services group
+/// header, the four Service pages nested under it, and the closed list in the
+/// spec's sidebar order. The Sessions section is removed (change
+/// `per-source-settings-pages` revision 2026-12-05: the header's playback-
+/// target chooser owns target selection); the rest map one-to-one onto the
+/// F2 sections of `SETTING_SECTIONS` by name, with the TUI's `Panel` page
+/// absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
-    /// The Sources overview (design D1): one row per Service with its state
-    /// and Enable toggle, and no connection form.
+    /// The Services group header (design D1): the sidebar paints it as a
+    /// non-selectable heading over the four Service pages, and it is never
+    /// the open section.
     Services,
-    /// The Emby Service's own page, nested under the Sources overview.
+    /// The Emby Service's own page, nested under the Services header.
     ServiceEmby,
     /// The Audiobookshelf Service's own page, as `ServiceEmby` is for Emby.
     ServiceAudiobookshelf,
@@ -58,7 +59,7 @@ pub enum GuiSettingsSection {
     /// section used to paint top-level.
     ServiceFeeds,
     /// The Snapcast Service's own page: the snapcast section the top bar's
-    /// route used to take, nested under the Sources overview.
+    /// route used to take, nested under the Services header.
     ServiceSnapcast,
     Playback,
     Display,
@@ -69,14 +70,13 @@ pub enum GuiSettingsSection {
     Mpv,
     Actions,
     Keys,
-    Sessions,
 }
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement), with
-    /// the four Service pages absent: they nest under the Sources overview
+    /// the four Service pages absent: they nest under the Services header
     /// (design D3) and [`Self::shown_sections`] places them there.
-    pub const ALL: [GuiSettingsSection; 11] = [
+    pub const ALL: [GuiSettingsSection; 10] = [
         Self::Services,
         Self::Playback,
         Self::Display,
@@ -87,12 +87,11 @@ impl GuiSettingsSection {
         Self::Mpv,
         Self::Actions,
         Self::Keys,
-        Self::Sessions,
     ];
 
     /// The four Service pages in sidebar order (design D3, the spec's *The
-    /// sidebar groups the Service pages under Sources*): the children the
-    /// Sources overview row groups.
+    /// sidebar groups the Service pages under Services*): the children the
+    /// Services header groups.
     pub const SERVICE_PAGES: [GuiSettingsSection; 4] = [
         Self::ServiceEmby,
         Self::ServiceAudiobookshelf,
@@ -101,14 +100,12 @@ impl GuiSettingsSection {
     ];
 
     /// The `SETTING_SECTIONS` entry the section draws its F2 rows from.
-    /// `Sessions` carries no F2 rows: its content is the playback-target
-    /// chooser (design D3). `Panel` carries none either: its `SETTING_SECTIONS`
-    /// entry is the TUI navigation key, so its rows come from
-    /// `PANEL_SETTING_KEYS` in `shown_rows`. The four Service pages carry none
-    /// either: each one's content is its Service's own, never a row list.
+    /// `Panel` carries none: its `SETTING_SECTIONS` entry is the TUI
+    /// navigation key, so its rows come from `PANEL_SETTING_KEYS` in
+    /// `shown_rows`. The four Service pages carry none either: each one's
+    /// content is its Service's own, never a row list.
     fn setting_section(self) -> Option<&'static str> {
         match self {
-            Self::Services => Some("Services"),
             Self::Playback => Some("Playback"),
             Self::Display => Some("Display"),
             Self::Session => Some("Session"),
@@ -118,7 +115,7 @@ impl GuiSettingsSection {
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
             Self::Panel
-            | Self::Sessions
+            | Self::Services
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
             | Self::ServiceFeeds
@@ -129,7 +126,7 @@ impl GuiSettingsSection {
     /// The F2 rows the section shows (design D4): the `SETTING_SECTIONS` rows
     /// of the section's name, filtered to the keys whose scope is
     /// `AllClients`. `Panel` shows the `PANEL_SETTING_KEYS` rows under the same
-    /// scope filter. Empty for `Sessions`.
+    /// scope filter.
     #[must_use]
     pub fn shown_rows(self) -> Vec<SettingKey> {
         if self == Self::Panel {
@@ -153,90 +150,65 @@ impl GuiSettingsSection {
             .unwrap_or_default()
     }
 
-    /// The sections the sidebar lists (design D3): the closed top-level order,
-    /// without a section whose every F2 row the GUI hides, and with the four
-    /// Service pages placed directly after the Sources overview they nest
-    /// under.
+    /// The sections the sidebar lists (design D3): the closed top-level order
+    /// without the Services header — the sidebar paints it itself, over the
+    /// four Service pages — without a section whose every F2 row the GUI
+    /// hides, and with the four Service pages placed directly after the
+    /// header they nest under.
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
         let mut shown = Vec::new();
         for section in Self::ALL {
-            if !matches!(section, Self::Sessions) && section.shown_rows().is_empty() {
+            if section == Self::Services {
+                shown.extend(Self::SERVICE_PAGES);
+                continue;
+            }
+            if section.shown_rows().is_empty() {
                 continue;
             }
             shown.push(section);
-            if section == Self::Services {
-                shown.extend(Self::SERVICE_PAGES);
-            }
         }
         shown
     }
 
     /// The section this one nests under in the sidebar (design D3), or `None`
-    /// for a top-level section: the four Service pages sit under the Sources
-    /// overview. [`Self::SERVICE_PAGES`] is the one list of them.
+    /// for a top-level section: the four Service pages sit under the Services
+    /// header. [`Self::SERVICE_PAGES`] is the one list of them.
     #[must_use]
     pub fn parent_section(self) -> Option<Self> {
         Self::SERVICE_PAGES
             .contains(&self)
             .then_some(Self::Services)
     }
-
-    /// Whether the section is selectable (design D8): every section is. The
-    /// Snapcast page no longer waits for a saved setup — its connection fields
-    /// paint inactive instead — so no section greys itself in the sidebar. The
-    /// match is exhaustive so a new section states its answer.
-    #[must_use]
-    pub fn enabled(self) -> bool {
-        match self {
-            Self::Services
-            | Self::ServiceEmby
-            | Self::ServiceAudiobookshelf
-            | Self::ServiceFeeds
-            | Self::ServiceSnapcast
-            | Self::Playback
-            | Self::Display
-            | Self::Panel
-            | Self::Session
-            | Self::Library
-            | Self::Queue
-            | Self::Mpv
-            | Self::Actions
-            | Self::Keys
-            | Self::Sessions => true,
-        }
-    }
 }
 
-/// The open actions' groups (`add-gui-settings-screen` design D2): the
-/// sections one open action's toggle rule compares. `F2` is the group the
-/// `settings_open` action toggles — every section except `Sessions` (the
-/// spec's open-action rule).
+/// The open actions' group (design D2): the `settings_open` action's F2
+/// group, every section the Settings screen shows. The Sessions group is
+/// removed with its section (change `per-source-settings-pages` revision
+/// 2026-12-05), so the toggle rule is one group's: closed opens at the
+/// Services group's first page, open closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsGroup {
     F2,
-    Sessions,
 }
 
 impl GuiSettingsGroup {
     /// The section the group's open action opens at when the screen is
-    /// closed: `settings_open` at Services, the other at its own
-    /// section (the spec's open-action requirement).
+    /// closed: the Services group's first page (the spec's open-action
+    /// requirement).
     #[must_use]
     pub fn section(self) -> GuiSettingsSection {
         match self {
-            Self::F2 => GuiSettingsSection::Services,
-            Self::Sessions => GuiSettingsSection::Sessions,
+            Self::F2 => GuiSettingsSection::ServiceEmby,
         }
     }
 
     /// Whether the shown section belongs to the group — the "same group
-    /// closes" half of the toggle rule (design D2).
+    /// closes" half of the toggle rule (design D2): every section does.
     #[must_use]
-    pub fn contains(self, section: GuiSettingsSection) -> bool {
+    pub fn contains(self, _section: GuiSettingsSection) -> bool {
         match self {
-            Self::F2 => section != GuiSettingsSection::Sessions,
-            Self::Sessions => section == GuiSettingsSection::Sessions,
+            Self::F2 => true,
         }
     }
 }
@@ -302,18 +274,14 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
-    /// Mount the three setup forms the Sources overview's and the two setup
-    /// pages' fields read: the form facts load from the committed setup when
-    /// the section is shown, so the fields show the saved values and a
-    /// Service's draft starts from them. The Emby and Audiobookshelf pages
-    /// share the Services content, so they mount the forms too. Every other
+    /// Mount the two setup pages' form facts: the form facts load from the
+    /// committed setup when the section is shown, so the fields show the
+    /// saved values and a Service's draft starts from them. Every other
     /// section leaves the forms alone.
     fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
         if matches!(
             section,
-            GuiSettingsSection::Services
-                | GuiSettingsSection::ServiceEmby
-                | GuiSettingsSection::ServiceAudiobookshelf
+            GuiSettingsSection::ServiceEmby | GuiSettingsSection::ServiceAudiobookshelf
         ) {
             self.app.ensure_services_setup_forms();
         }
@@ -343,7 +311,8 @@ impl GuiCore {
 
     /// The `open` command's rule (design D5, design D11 *Mouse-centric*):
     /// open the screen exactly as `settings_open` opens a closed one — at
-    /// Services — and change nothing while it shows. The top bar's Settings
+    /// the Services group's first page — and change nothing while it shows.
+    /// The top bar's Settings
     /// control sends `close` while the screen shows, so this arm never has to
     /// move a screen the pointer can already see.
     pub fn open_gui_settings(&mut self) {
@@ -355,20 +324,26 @@ impl GuiCore {
     }
 
     /// The toggle rule of design D2: with the screen closed, open it at the
-    /// group's section; with the screen showing a section of the same group,
-    /// close it; otherwise show the group's section and stay open.
+    /// group's section; showing any section of the group, close it.
     pub(crate) fn toggle_gui_settings(&mut self, group: GuiSettingsGroup) {
         match self.gui.settings_screen.as_ref() {
-            Some(state) if group.contains(state.section) => self.close_gui_settings(),
-            Some(_) => self.show_gui_settings_section(group.section()),
+            Some(_) => self.close_gui_settings(),
             None => self.open_gui_settings_at(group.section()),
         }
     }
 
     /// Open the screen at `section` (design D2): the `OpenSidebar(Settings)`
-    /// drain arm's open, and the open half of the toggle rule. The section's
-    /// load starts here (design D9).
+    /// drain arm's open, and the open half of the toggle rule. The Services
+    /// header is never a section the screen shows, so a stale frame's open at
+    /// it changes nothing. The section's load starts here (design D9).
     pub fn open_gui_settings_at(&mut self, section: GuiSettingsSection) {
+        if section == GuiSettingsSection::Services {
+            Self::log_ignored_gui_settings_command(
+                "open",
+                "the Services group header is not a section",
+            );
+            return;
+        }
         // The Settings and Playlists screens never show together, so opening
         // Settings closes the Playlists screen.
         self.close_gui_playlists();
@@ -403,7 +378,7 @@ impl GuiCore {
                     mbv_ui_model::settings::SettingsDestination::Services
                     | mbv_ui_model::settings::SettingsDestination::Main
                     | mbv_ui_model::settings::SettingsDestination::Panel => {
-                        GuiSettingsSection::Services
+                        GuiSettingsSection::ServiceEmby
                     }
                 };
                 self.open_gui_settings_at(section);
@@ -411,8 +386,11 @@ impl GuiCore {
             OverlayRequest::ToggleSidebar(SidebarId::Settings) => {
                 self.toggle_gui_settings(GuiSettingsGroup::F2);
             }
+            // The Sessions section is removed (revision 2026-12-05), so F3's
+            // toggle reaches the GUI with no section to show: the header's
+            // playback-target chooser owns target selection.
             OverlayRequest::ToggleSidebar(SidebarId::Sessions) => {
-                self.toggle_gui_settings(GuiSettingsGroup::Sessions);
+                Self::log_ignored_gui_settings_command("toggle", "the Sessions section is removed");
             }
             // Every other request is a shell or TUI overlay the GUI Client does
             // not paint, so this entry has no step for it: the GUI's Settings
@@ -451,8 +429,17 @@ impl GuiCore {
     }
 
     /// Switch the open screen to `section`, keeping the caches the screen owns
-    /// and starting the new section's load (design D9).
+    /// and starting the new section's load (design D9). The Services header
+    /// is never a section the screen shows, so a stale frame's command for it
+    /// changes nothing.
     fn show_gui_settings_section(&mut self, section: GuiSettingsSection) {
+        if section == GuiSettingsSection::Services {
+            Self::log_ignored_gui_settings_command(
+                "selectSection",
+                "the Services group header is not a section",
+            );
+            return;
+        }
         if let Some(state) = self.gui.settings_screen.as_mut() {
             state.section = section;
         }

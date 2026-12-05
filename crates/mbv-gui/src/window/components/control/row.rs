@@ -10,8 +10,7 @@
 //! a colour, size, or radius. The look's own facts — a section row's picked
 //! fill, a choice box's checked fill, an entry row's cursor fill — are state
 //! values of those same tokens. The leading mark paints through
-//! [`RowLead`]: a leaf glyph, an entry row's check mark, or the checkbox grid's
-//! box. The state is data (`current`, `cursor`, `disabled`): the row holds no
+//! [`RowLead`]: an entry row's check mark or the checkbox grid's box. The state is data (`current`, `cursor`, `disabled`): the row holds no
 //! signal of its own.
 //!
 //! A row that paints the Settings cursor reveals itself through
@@ -25,15 +24,9 @@ use crate::window::components::control::style::{ControlFace, control_style, pres
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::truncate::{TextStyle, Truncate};
 
-/// The entry row's mark box and stroke, and the leading glyph's.
+/// The entry row's mark box and stroke.
 const ENTRY_GLYPH: GlyphPaint = GlyphPaint {
     size: 14,
-    stroke: 2.0,
-};
-
-/// A sidebar row's leading glyph box and stroke.
-const NAV_GLYPH: GlyphPaint = GlyphPaint {
-    size: 16,
     stroke: 2.0,
 };
 
@@ -43,10 +36,9 @@ pub enum RowLook {
     /// A bare-word row: the Settings sidebar's Back control.
     #[default]
     Word,
-    /// A sidebar section row: a leading icon, the section's name, and the open
-    /// section's fill.
+    /// A sidebar section row: the section's name and the open section's fill.
     Nav,
-    /// An activatable entry row: a choice mark or a leading glyph, the label,
+    /// An activatable entry row: a choice mark, the label,
     /// and an optional trailing value.
     Entry,
     /// A checkbox grid's choice box: the box, the label, and the checked fill.
@@ -73,26 +65,11 @@ impl RowLook {
             Self::Word | Self::Nav => None,
         }
     }
-
-    /// The leading glyph's box and stroke.
-    fn glyph(self) -> GlyphPaint {
-        match self {
-            Self::Entry | Self::Choice => ENTRY_GLYPH,
-            Self::Word | Self::Nav => NAV_GLYPH,
-        }
-    }
 }
 
 /// The row's leading mark, as data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowLead {
-    /// A leaf glyph: a sidebar section's icon or an entry row's control mark.
-    Glyph {
-        /// The glyph.
-        glyph: ControlGlyph,
-        /// Whether the glyph spins: a refresh in flight.
-        spin: bool,
-    },
     /// An entry row's choice mark: the check while the entry is marked.
     Mark {
         /// Whether the entry is marked.
@@ -161,7 +138,7 @@ pub fn Row(props: RowProps) -> Element {
     let disabled = props.disabled;
     let cursor = props.state.cursor;
     let onpress = props.onpress;
-    let lead = props.lead.map(|lead| lead_box(look, lead));
+    let lead = props.lead.map(lead_box);
     let label = props.label;
     let trailing = props.trailing;
     // The row that paints the cursor reveals itself, as every cursor row does.
@@ -212,20 +189,9 @@ pub fn Row(props: RowProps) -> Element {
     }
 }
 
-/// The row's leading mark, in the box its look gives it.
-fn lead_box(look: RowLook, lead: RowLead) -> Element {
+/// The row's leading mark, in its box.
+fn lead_box(lead: RowLead) -> Element {
     match lead {
-        RowLead::Glyph { glyph, spin } => {
-            let class = if spin { "animate-spin" } else { "" };
-            let glyph = glyph.paint(look.glyph(), class);
-            rsx! {
-                span {
-                    "data-control-glyph": "",
-                    "aria-hidden": "true",
-                    {glyph}
-                }
-            }
-        }
         RowLead::Mark { checked } => {
             let check = checked.then(|| glyph_box(ControlGlyph::Check.paint(ENTRY_GLYPH, "")));
             rsx! {

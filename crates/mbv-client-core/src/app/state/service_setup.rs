@@ -1,8 +1,9 @@
 use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
-    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
-    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, SetupCompletion,
-    SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup, StartupReceiver,
+    AccountNameReceiver, AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver,
+    AudiobookshelfPendingReplacement, AudiobookshelfSetupCompletion,
+    AudiobookshelfSetupTestCompletion, AudiobookshelfStartupReceiver, EmbySetupTestCompletion,
+    SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup,
+    StartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
@@ -21,6 +22,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) emby_startup_rx: Option<StartupReceiver>,
     /// Config and generation queued for Emby startup.
     pub(in crate::app) emby_startup_request: Option<StartupRequest>,
+    /// Worker reading the saved account's name for a launch that attached
+    /// with a cached Emby client and so ran no startup worker.
+    pub(in crate::app) emby_account_name_rx: Option<AccountNameReceiver>,
     /// Worker for an Audiobookshelf startup attempt, initial or retried.
     pub(in crate::app) audiobookshelf_startup_rx: Option<AudiobookshelfStartupReceiver>,
     /// Config and generation queued for Audiobookshelf startup.
@@ -31,7 +35,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_mark_rx: Option<AudiobookshelfMarkReceiver>,
     /// Result channel for testing Audiobookshelf credentials.
     pub(in crate::app) audiobookshelf_test_rx: Option<AudiobookshelfStartupReceiver>,
-    /// Result channel for an Audiobookshelf setup Test (the Sources pane's
+    /// Result channel for an Audiobookshelf setup Test (the Service page's
     /// Test button), whose typed values are checked without a save.
     pub(in crate::app) audiobookshelf_test_setup_rx:
         Option<mpsc::Receiver<AudiobookshelfSetupTestCompletion>>,
@@ -44,7 +48,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_setup_form: Option<AudiobookshelfSetupForm>,
     /// Result channel for completing Emby setup.
     pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<SetupCompletion>>,
-    /// Result channel for an Emby setup Test (the Sources pane's Test
+    /// Result channel for an Emby setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
     /// Validated Emby setup awaiting replacement confirmation.
@@ -55,7 +59,7 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
     /// Result channel for validating Snapcast setup.
     pub(in crate::app) snapcast_setup_rx: Option<mpsc::Receiver<SnapcastSetupCompletion>>,
-    /// Result channel for a Snapcast setup Test (the Sources pane's Test
+    /// Result channel for a Snapcast setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
 }
@@ -65,6 +69,7 @@ impl ServiceSetup {
         Self {
             emby_startup_rx: None,
             emby_startup_request: None,
+            emby_account_name_rx: None,
             audiobookshelf_startup_rx: None,
             audiobookshelf_startup_request: None,
             audiobookshelf_catalog_rx: None,
