@@ -1,8 +1,9 @@
 //! The Snapcast Service's page card (spec `gui-settings-screen`,
-//! `add-snapcast-service`): its state badge, its Enable row, its Snapclient
-//! fields, its always-visible setup form, and the form's four footer actions.
-//! The card is SETTINGS ROW data built here, while the parent owns the pane
-//! and the other Service pages.
+//! `add-snapcast-service`, change `per-source-settings-pages` design D10): the
+//! one Service card, painted with its Enable row, its Snapclient fields, its
+//! always-visible setup form, and the form's four footer actions. The card is
+//! SETTINGS ROW data built here, while the parent owns the pane and the card
+//! itself.
 //!
 //! Every field, the Enable row, and every footer button is a content entry, in
 //! paint order (`settings::entries` walks the same lists), and Enter on a field
@@ -22,7 +23,7 @@ use crate::window::components::settings_row::{
     SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::components::settings_service_pages::{
-    disabled_line, disabled_value, enable_row, form_actions,
+    ServiceCard, disabled_line, disabled_value, form_actions, service_card,
 };
 use crate::window::sections::SectionRef;
 use crate::window::settings::entries::entry_id;
@@ -39,13 +40,14 @@ mod setup;
 use setup::snapcast_setup_well;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
-/// `add-snapcast-service`): its state badge, its Enable row, and — while it is
-/// configured — the Snapclient preference fields (the host and port overrides
-/// and the player and mixer picks, plus the soundcard and the local latency
-/// that the ALSA player alone applies), whose empty fields name the values
-/// they default to, and its always-visible setup fields, which carry the saved
-/// setup (the page's visible fields, so no entry button opens a form). Its
-/// footer carries the form's four actions.
+/// `add-snapcast-service`, change `per-source-settings-pages` design D10): the
+/// one Service card, painted with its Enable row and — while it is configured —
+/// the Snapclient preference fields (the host and port overrides and the player
+/// and mixer picks, plus the soundcard and the local latency that the ALSA
+/// player alone applies), whose empty fields name the values they default to,
+/// and its always-visible setup fields, which carry the saved setup (the page's
+/// visible fields, so no entry button opens a form). Its footer carries the
+/// form's four actions.
 ///
 /// A disabled Service's card paints its saved connection read-only over the
 /// line that names the Enable row where the Service turns back on, and no
@@ -60,43 +62,40 @@ pub(crate) fn snapcast_card(
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
     let snapcast = frame.content.snapcast();
-    let mut body = vec![SettingsCardBlock::Row(enable_row(
-        GuiServiceEntry::Snapcast,
-        "Snapcast",
-        snapcast.enabled,
-        onpress,
-        cursor_id,
-    ))];
-    if snapcast.enabled {
-        body.push(SettingsCardBlock::Well(snapcast_setup_well(
+    let enabled = snapcast.enabled;
+    let settings_blocks = if enabled {
+        let mut blocks = vec![SettingsCardBlock::Well(snapcast_setup_well(
             settings, snapcast, cursor_id,
-        )));
+        ))];
         if snapcast.configured() {
-            body.push(SettingsCardBlock::Well(snapcast_preferences_well(
+            blocks.push(SettingsCardBlock::Well(snapcast_preferences_well(
                 settings, snapcast, cursor_id,
             )));
         }
+        blocks
     } else {
-        body.push(SettingsCardBlock::Well(disabled_setup_well(snapcast)));
-    }
-    body.push(SettingsCardBlock::Footer(form_actions(
-        settings,
-        frame,
-        SetupCard::Snapcast,
+        Vec::new()
+    };
+    service_card(ServiceCard {
+        entry: GuiServiceEntry::Snapcast,
+        enabled,
+        settings: settings_blocks,
+        disabled: if enabled {
+            Vec::new()
+        } else {
+            vec![SettingsCardBlock::Well(disabled_setup_well(snapcast))]
+        },
+        trail: None,
+        actions: form_actions(settings, frame, SetupCard::Snapcast, cursor_id),
+        onpress: *onpress,
         cursor_id,
-    )));
-    SettingsCardData {
-        title: Some("Snapcast".to_owned()),
-        label: Some("Snapcast".to_owned()),
-        body,
         attrs: vec![Attribute::new(
             "data-settings-service",
             "snapcast",
             None,
             false,
         )],
-        ..SettingsCardData::default()
-    }
+    })
 }
 
 /// A disabled Service's connection well (change `per-source-settings-pages`,

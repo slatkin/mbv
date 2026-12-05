@@ -1,8 +1,9 @@
 //! The Feeds section (`replace-tauri-with-blitz` task 8.4, the port of
 //! `SettingsFeeds`; add-gui-settings-screen design D9, D13; `gui-component-
-//! architecture` task 4.13): the feed subscriptions in a card of their own, the
-//! add control above them, and the add/edit form as a card beside the list — a
-//! recessed well of labelled mono fields with Cancel and the primary submit. A
+//! architecture` task 4.13): the feed subscriptions in the Service's own card
+//! (change `per-source-settings-pages`, design D10), the add control above
+//! them, and the add/edit form as a card beside the list — a recessed well of
+//! labelled mono fields with Cancel and the primary submit. A
 //! subscription's only stable identity is its URL — the edit and the remove
 //! address it — so the form's edit mode keeps the URL read-only and sends it
 //! back as the identity. While a fetch runs the frame's `adding` flag shows the
@@ -56,7 +57,7 @@ use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::components::settings_service_pages::{
-    disabled_line, disabled_value, enable_row,
+    ServiceCard, disabled_line, disabled_value, service_card,
 };
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
@@ -87,103 +88,18 @@ pub fn SettingsFeeds() -> Element {
         return rsx! {};
     };
     let enabled = *enabled;
-    let adding = *adding;
-    let ui = settings.ui.cloned();
-    let enable = enable_row(
-        GuiServiceEntry::Feeds,
-        "Feeds",
+    let card = feeds_card(
+        subscriptions,
+        *adding,
         enabled,
         &onpress,
         cursor_id.as_deref(),
     );
-
-    // The count line the card's header paints.
-    let count = subscriptions.len();
-    let count_label = format!("{count} subscription{}", if count == 1 { "" } else { "s" });
-
-    let add_id = entry_id::feed_add();
-    let add = SettingsActionData::new(
-        "Add feed",
-        ButtonKind::Secondary,
-        Callback::new({
-            let id = add_id.clone();
-            move |()| onpress.call(id.clone())
-        }),
-    )
-    .cursor(cursor_id.as_deref() == Some(add_id.as_str()))
-    .attrs(vec![Attribute::new(
-        "data-settings-entry",
-        add_id,
-        None,
-        false,
-    )]);
-
-    // A disabled Service's page paints no action and no form (change
-    // `per-source-settings-pages`, design D8): its subscriptions read as
-    // read-only values under the line that names where Feeds turns back on, and
-    // no control sends a command.
-    let mut body = vec![SettingsCardBlock::Row(enable)];
-    let mut entries: Vec<SettingsEntryAction> = Vec::new();
-    if enabled {
-        body.push(SettingsCardBlock::Actions(vec![add]));
-        // The subscription rows are one packed block: the card spaces the
-        // block, never the single rows.
-        if adding {
-            body.push(SettingsCardBlock::Notice(
-                SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
-                    "data-settings-feed-adding",
-                    "",
-                    None,
-                    false,
-                )]),
-            ));
-        }
-        for feed in subscriptions {
-            let feed_id = entry_id::feed(&feed.url);
-            let remove_id = entry_id::feed_remove(&feed.url);
-            let remove = SettingsActionData::new(
-                "Remove",
-                ButtonKind::Destructive,
-                Callback::new({
-                    let id = remove_id.clone();
-                    move |()| onpress.call(id.clone())
-                }),
-            )
-            .cursor(cursor_id.as_deref() == Some(remove_id.as_str()))
-            .attrs(vec![Attribute::new(
-                "data-settings-entry",
-                remove_id,
-                None,
-                false,
-            )]);
-            let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), onpress)
-                .trailing(feed.kind.as_str())
-                .cursor(cursor_id.as_deref() == Some(feed_id.as_str()));
-            entries.push(SettingsEntryAction {
-                entry,
-                action: Some(remove),
-            });
-        }
-        if !entries.is_empty() {
-            body.push(SettingsCardBlock::Entries(entries));
-        }
-    } else {
-        body.push(SettingsCardBlock::Well(disabled_feeds_well(subscriptions)));
-    }
+    let ui = settings.ui.cloned();
     // A disabled Service opens no add or edit form.
     let form = if enabled { ui.feed_form.as_ref() } else { None };
 
-    let mut items = vec![SettingsPageItem::card(
-        "subscriptions",
-        SettingsCardData {
-            title: Some("Subscriptions".to_owned()),
-            trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(
-                count_label,
-            ))),
-            body,
-            ..SettingsCardData::default()
-        },
-    )];
+    let mut items = vec![SettingsPageItem::card("service", card)];
     if let Some(form) = form {
         items.push(SettingsPageItem::card(
             "form",
@@ -218,6 +134,125 @@ pub fn SettingsFeeds() -> Element {
             columns,
             attrs: vec![Attribute::new("data-settings-feeds", "", None, false)],
         }
+    }
+}
+
+/// The Feeds page's Service card (change `per-source-settings-pages`, design
+/// D10): the one Service card, painted with the Enable row, then the add
+/// control and the subscription rows — or the read-only list a disabled
+/// Service paints — and the subscription count as the card head's trail. The
+/// Enable row is the card's own, so no subscription card carries it.
+pub(in crate::window::components) fn feeds_card(
+    subscriptions: &[GuiSettingsFeed],
+    adding: bool,
+    enabled: bool,
+    onpress: &Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsCardData {
+    let count = subscriptions.len();
+    let count_label = format!("{count} subscription{}", if count == 1 { "" } else { "s" });
+    service_card(ServiceCard {
+        entry: GuiServiceEntry::Feeds,
+        enabled,
+        settings: if enabled {
+            feed_blocks(subscriptions, adding, onpress, cursor_id)
+        } else {
+            Vec::new()
+        },
+        disabled: if enabled {
+            Vec::new()
+        } else {
+            vec![SettingsCardBlock::Well(disabled_feeds_well(subscriptions))]
+        },
+        trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(
+            count_label,
+        ))),
+        actions: Vec::new(),
+        onpress: *onpress,
+        cursor_id,
+        attrs: Vec::new(),
+    })
+}
+
+/// The blocks an enabled Feeds page paints under its Enable row: the add
+/// control the page's actions hold (the card paints no footer, so the add
+/// control leads the settings and stays the Enable row's next cursor stop), the
+/// add's progress line, and the subscription rows as one packed block.
+fn feed_blocks(
+    subscriptions: &[GuiSettingsFeed],
+    adding: bool,
+    onpress: &Callback<String>,
+    cursor_id: Option<&str>,
+) -> Vec<SettingsCardBlock> {
+    let add_id = entry_id::feed_add();
+    let add = SettingsActionData::new(
+        "Add feed",
+        ButtonKind::Secondary,
+        Callback::new({
+            let id = add_id.clone();
+            let onpress = *onpress;
+            move |()| onpress.call(id.clone())
+        }),
+    )
+    .cursor(cursor_id == Some(add_id.as_str()))
+    .attrs(vec![Attribute::new(
+        "data-settings-entry",
+        add_id,
+        None,
+        false,
+    )]);
+    let mut blocks = vec![SettingsCardBlock::Actions(vec![add])];
+    if adding {
+        blocks.push(SettingsCardBlock::Notice(
+            SettingsNotice::new("Adding…", SettingsInk::Muted).attrs(vec![Attribute::new(
+                "data-settings-feed-adding",
+                "",
+                None,
+                false,
+            )]),
+        ));
+    }
+    let entries: Vec<SettingsEntryAction> = subscriptions
+        .iter()
+        .map(|feed| feed_entry(feed, onpress, cursor_id))
+        .collect();
+    if !entries.is_empty() {
+        blocks.push(SettingsCardBlock::Entries(entries));
+    }
+    blocks
+}
+
+/// One subscription row and its remove control, in the card's paint order: the
+/// row's own entry, then the remove the cursor reaches after it.
+fn feed_entry(
+    feed: &GuiSettingsFeed,
+    onpress: &Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsEntryAction {
+    let feed_id = entry_id::feed(&feed.url);
+    let remove_id = entry_id::feed_remove(&feed.url);
+    let remove = SettingsActionData::new(
+        "Remove",
+        ButtonKind::Destructive,
+        Callback::new({
+            let id = remove_id.clone();
+            let onpress = *onpress;
+            move |()| onpress.call(id.clone())
+        }),
+    )
+    .cursor(cursor_id == Some(remove_id.as_str()))
+    .attrs(vec![Attribute::new(
+        "data-settings-entry",
+        remove_id,
+        None,
+        false,
+    )]);
+    let entry = SettingsEntryData::new(feed_id.clone(), feed.name.clone(), *onpress)
+        .trailing(feed.kind.as_str())
+        .cursor(cursor_id == Some(feed_id.as_str()));
+    SettingsEntryAction {
+        entry,
+        action: Some(remove),
     }
 }
 

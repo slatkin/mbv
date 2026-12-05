@@ -1,10 +1,11 @@
 //! The Emby and Audiobookshelf Service pages (change
 //! `per-source-settings-pages`, design D6): each Services page under the
 //! sidebar's Services header carries that Service's Enable toggle and its
-//! connection settings. The page paints one card with the Service's state
-//! badge, its Enable row, its setup well — the server URL and the credential
-//! fields it edits — and the form's four actions, Save, Cancel, Test, and
-//! Clear.
+//! connection settings. The page paints one card, [`service_card`], with its
+//! Enable row, its setup well — the server URL and the credential fields it
+//! edits — and the form's four actions, Save, Cancel, Test, and Clear. All four
+//! Service pages paint that one card (design D10), so a page differs in its
+//! data and never in its shape.
 //!
 //! A disabled Service's page paints its settings inactive (design D8): the
 //! saved values read as read-only boxes over a line that names the Enable row
@@ -37,9 +38,9 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardState, SettingsInk,
-    SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch, SettingsWellBlock,
-    SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardState, SettingsCardTrail,
+    SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch,
+    SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
@@ -151,8 +152,9 @@ fn connection_form(
     }
 }
 
-/// One connection page's card: its Enable row, its well — the form's fields, or the read-only values a
-/// disabled Service paints — and the form's four actions.
+/// One connection page's card: its Enable row, its well — the form's fields, or
+/// the read-only values a disabled Service paints — and the form's four
+/// actions.
 fn connection_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
@@ -162,37 +164,113 @@ fn connection_card(
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
-    let well = if setup.enabled {
-        setup_well(settings, &frame.content, card, cursor_id)
-    } else {
-        disabled_well(card, setup)
-    };
-    SettingsCardData {
-        label: Some(card.service_name().to_owned()),
-        body: vec![
-            SettingsCardBlock::Row(enable_row(
-                entry,
-                card.service_name(),
-                setup.enabled,
-                onpress,
+    let enabled = setup.enabled;
+    service_card(ServiceCard {
+        entry,
+        enabled,
+        settings: if enabled {
+            vec![SettingsCardBlock::Well(setup_well(
+                settings,
+                &frame.content,
+                card,
                 cursor_id,
-            )),
-            SettingsCardBlock::Well(well),
-            SettingsCardBlock::Footer(form_actions(settings, frame, card, cursor_id)),
-        ],
+            ))]
+        } else {
+            Vec::new()
+        },
+        disabled: if enabled {
+            Vec::new()
+        } else {
+            vec![SettingsCardBlock::Well(disabled_well(card, setup))]
+        },
+        trail: None,
+        actions: form_actions(settings, frame, card, cursor_id),
+        onpress: *onpress,
+        cursor_id,
+        attrs: Vec::new(),
+    })
+}
+
+/// One Service page's card, as [`service_card`] reads it (change
+/// `per-source-settings-pages`, design D10; invariant 38 rule 5): the Service,
+/// its enabled fact, the blocks its settings paint, the blocks its disabled
+/// view paints, its optional trail, and its actions.
+#[derive(Debug)]
+pub(in crate::window::components) struct ServiceCard<'a> {
+    /// The page's Service: its Enable row's entry, and the card's name.
+    pub entry: GuiServiceEntry,
+    /// Whether the Service's `[services]` flag is on.
+    pub enabled: bool,
+    /// The blocks an enabled Service paints under its Enable row, in paint
+    /// order.
+    pub settings: Vec<SettingsCardBlock>,
+    /// The read-only blocks a disabled Service paints instead of its settings.
+    pub disabled: Vec<SettingsCardBlock>,
+    /// The card head's trailing content: the Feeds subscription count.
+    pub trail: Option<SettingsCardTrail>,
+    /// The page's actions, in the card's footer.
+    pub actions: Vec<SettingsActionData>,
+    /// A control's press: the entry's activation through the page's entry list.
+    pub onpress: Callback<String>,
+    /// The entry id the content cursor rests on.
+    pub cursor_id: Option<&'a str>,
+    /// The card's own markers.
+    pub attrs: Vec<Attribute>,
+}
+
+/// The one card every Service page paints (change `per-source-settings-pages`,
+/// design D10): the Enable row, then the settings or the read-only view a
+/// disabled Service paints, then the page's actions. The card paints no title,
+/// because the page's head already carries the Service's mark and state badge.
+/// A page with no action paints no footer.
+pub(in crate::window::components) fn service_card(card: ServiceCard<'_>) -> SettingsCardData {
+    let ServiceCard {
+        entry,
+        enabled,
+        settings,
+        disabled,
+        trail,
+        actions,
+        onpress,
+        cursor_id,
+        attrs,
+    } = card;
+    let mut body = vec![SettingsCardBlock::Row(enable_row(
+        entry, enabled, &onpress, cursor_id,
+    ))];
+    body.extend(if enabled { settings } else { disabled });
+    if !actions.is_empty() {
+        body.push(SettingsCardBlock::Footer(actions));
+    }
+    SettingsCardData {
+        label: Some(service_name(entry).to_owned()),
+        trail,
+        body,
+        attrs,
         ..SettingsCardData::default()
     }
 }
 
+/// A Service's painted name: the card's accessible name, and the name its
+/// Enable row's switch carries.
+fn service_name(entry: GuiServiceEntry) -> &'static str {
+    match entry {
+        GuiServiceEntry::Emby => "Emby",
+        GuiServiceEntry::Audiobookshelf => "Audiobookshelf",
+        GuiServiceEntry::Feeds => "Feeds",
+        GuiServiceEntry::Snapcast => "Snapcast",
+    }
+}
+
 /// One Service page's Enable row (change `per-source-settings-pages`, design
-/// D6): the row's label, the switch that shows the Service's `[services]`
-/// flag, and the row's cursor fact. The switch's press runs the row's entry
+/// D6): the row's label, the switch that shows the Service's `[services]` flag,
+/// and the row's cursor fact. The Service names the row and its switch, so the
+/// row takes no second name. The switch's press runs the row's entry
 /// activation, so a press and Enter send the same command. Every Service page
 /// paints it first, and a disabled Service's page keeps it live — the way the
 /// keyboard turns the Service back on.
 pub(crate) fn enable_row(
     entry: GuiServiceEntry,
-    name: &str,
     enabled: bool,
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
@@ -204,7 +282,7 @@ pub(crate) fn enable_row(
         .cursor(cursor_id == Some(id.as_str()))
         .divider(false)
         .slot(SettingsRowSlot::Switch(SettingsRowSwitch {
-            label: format!("Enable {name}"),
+            label: format!("Enable {}", service_name(entry)),
             checked: enabled,
             onpress: Callback::new(move |()| press.call(press_id.clone())),
             attrs: vec![

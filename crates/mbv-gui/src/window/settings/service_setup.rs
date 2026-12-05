@@ -163,16 +163,6 @@ pub enum SetupCard {
 }
 
 impl SetupCard {
-    /// The Service's name, as its page titles the card it paints.
-    #[must_use]
-    pub fn service_name(self) -> &'static str {
-        match self {
-            Self::Emby => "Emby",
-            Self::Audiobookshelf => "Audiobookshelf",
-            Self::Snapcast => "Snapcast",
-        }
-    }
-
     /// The card's wire name, as its entry ids name it.
     #[must_use]
     pub fn wire(self) -> &'static str {

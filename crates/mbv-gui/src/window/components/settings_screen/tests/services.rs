@@ -269,6 +269,11 @@ fn the_snapcast_page_paints_the_card_while_not_configured() {
     };
 
     assert_eq!(painted("[data-settings-card]"), 1, "one Snapcast card");
+    assert_eq!(
+        painted("[data-settings-card-heading]"),
+        0,
+        "the page head names the Service, so the card paints no title"
+    );
     assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
     assert_eq!(painted("[data-settings-play-here]"), 0);
@@ -352,6 +357,58 @@ fn feeds_frame(enabled: bool) -> GuiSettingsFrame {
             enabled,
         },
     )
+}
+
+/// Contract (change `per-source-settings-pages` design D10; invariant 38 rule
+/// 5): the Feeds page paints its one Service card — the Enable row, the add
+/// control, and the subscription rows — whose head carries the subscription
+/// count and no title, so the Enable row no longer heads a subscription card of
+/// its own.
+#[test]
+fn the_feeds_page_paints_one_service_card_under_its_count() {
+    let mut fixture = built(GuiSettingsSection::ServiceFeeds, GuiArrangement::Wide);
+    let carried = feeds_frame(true);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let painted = |selector: &str| {
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .len()
+    };
+
+    assert_eq!(
+        painted("[data-settings-card]"),
+        1,
+        "the page paints its one Service card"
+    );
+    assert_eq!(
+        painted("[data-settings-card-heading]"),
+        0,
+        "the page head names the Service, so the card paints no title"
+    );
+    assert_eq!(
+        painted(r#"[data-settings-card] [data-settings-entry="service:feeds:enabled"]"#),
+        1,
+        "the Enable row is the Service card's own row"
+    );
+    let dom = fixture.doc.inner();
+    let head: Vec<String> = dom
+        .query_selector_all("[data-settings-card-head]")
+        .expect("the selector is valid")
+        .into_iter()
+        .filter_map(|id| {
+            dom.get_node(id)
+                .map(|node| node.text_content().trim().to_owned())
+        })
+        .collect();
+    assert_eq!(
+        head,
+        vec!["1 subscription".to_owned()],
+        "the card head carries the count"
+    );
 }
 
 /// Contract (spec `service-enablement` *The enabled flag gates the Service
