@@ -7,8 +7,9 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::window::components::settings_row::SettingsCard;
-use crate::window::components::settings_screen::settings_pane;
+use crate::window::components::settings_screen::{
+    SettingsPage, SettingsPageColumns, SettingsPageItem, settings_pane,
+};
 use crate::window::components::settings_service_pages::snapcast::snapcast_card;
 
 /// The Settings screen's Snapcast page.
@@ -27,11 +28,10 @@ pub fn SettingsSnapcast() -> Element {
         scaffold.cursor_id.as_deref(),
     );
     rsx! {
-        div {
-            class: "flex flex-col",
-            style: "gap: 18px;",
-            "data-settings-snapcast-page": "",
-            SettingsCard { data: card }
+        SettingsPage {
+            items: vec![SettingsPageItem::card("snapcast", card)],
+            columns: SettingsPageColumns::One,
+            attrs: vec![Attribute::new("data-settings-snapcast-page", "", None, false)],
         }
     }
 }

@@ -39,7 +39,7 @@ pub use card::{
     SettingsEntryAction, SettingsNotice,
 };
 pub use entry::{SettingsEntryData, SettingsEntryLead, SettingsEntryRow};
-pub use grid::{CheckboxOption, SettingsCheckboxGrid};
+pub use grid::{CheckboxOption, SettingsCheckboxGrid, SettingsGridData};
 pub use row::{
     SettingsInk, SettingsRow, SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowPick,
     SettingsRowSlot, SettingsRowSwitch, SettingsRowText, SettingsRowWord,

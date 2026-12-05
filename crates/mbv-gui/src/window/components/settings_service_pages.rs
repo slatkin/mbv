@@ -37,11 +37,13 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsCardState,
-    SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch,
-    SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsCardState, SettingsInk,
+    SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch, SettingsWellBlock,
+    SettingsWellData, SettingsWellField, SettingsWellValue,
 };
-use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
+use crate::window::components::settings_screen::{
+    SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
+};
 use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
@@ -52,9 +54,6 @@ use crate::window::settings::service_setup::{
 use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
 
 pub(crate) mod snapcast;
-
-/// The one column a connection page stacks its card in (the Sources mockup).
-const CONNECTION_STACK_STYLE: &str = "display: flex; flex-direction: column; gap: 18px;";
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
@@ -121,11 +120,15 @@ pub fn SettingsServicePage() -> Element {
     );
 
     rsx! {
-        div {
-            class: "flex flex-col",
-            style: CONNECTION_STACK_STYLE,
-            "data-settings-service-page": card.wire(),
-            SettingsCard { data }
+        SettingsPage {
+            items: vec![SettingsPageItem::card(card.wire(), data)],
+            columns: SettingsPageColumns::One,
+            attrs: vec![Attribute::new(
+                "data-settings-service-page",
+                card.wire(),
+                None,
+                false,
+            )],
         }
     }
 }

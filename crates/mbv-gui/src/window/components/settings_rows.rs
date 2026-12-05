@@ -12,11 +12,12 @@
 //! canvas's two-column grid, which leaves a single-card section inside the
 //! canvas's 560 px.
 //!
-//! The Library section reuses this component for its choice rows: the content's
-//! rows paint whichever kind the frame carried, and the section's full entry
-//! list keeps the cursor index the screen's own (design D11). This component
-//! keeps the stores and the acts; the row, the card, and the grid paint the
-//! facts it hands them.
+//! The Library section reuses the rows-to-items function for its choice rows:
+//! the content's rows paint whichever kind the frame carried, and the section's
+//! full entry list keeps the cursor index the screen's own (design D11). This
+//! component keeps the stores and the acts; the page container, the row, the
+//! card, and the grid paint the facts it hands them (change
+//! `per-source-settings-pages`, design D10).
 
 use dioxus_native::prelude::*;
 
@@ -25,12 +26,13 @@ use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
-    CheckboxOption, SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData,
-    SettingsCheckboxGrid, SettingsInk, SettingsRowButton, SettingsRowData, SettingsRowPick,
-    SettingsRowSlot, SettingsRowSwitch, SettingsRowText,
+    CheckboxOption, SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsGridData,
+    SettingsInk, SettingsRowButton, SettingsRowData, SettingsRowPick, SettingsRowSlot,
+    SettingsRowSwitch, SettingsRowText,
 };
 use crate::window::components::settings_screen::{
-    SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, section_label, settings_pane,
+    SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, section_label,
+    settings_pane,
 };
 use crate::window::settings::entries::{StepDirection, entry_id};
 use crate::window::settings::pick_menu::{PickMenuState, pick_value_label};
@@ -50,9 +52,35 @@ pub fn SettingsRows() -> Element {
     else {
         return rsx! {};
     };
-    let rows = content_rows(&frame.content);
-    let label = section_label(frame.section);
+    let items = rows_items(
+        content_rows(&frame.content),
+        &settings,
+        onpress,
+        onpress_shifted,
+        cursor_id.as_deref(),
+        section_label(frame.section),
+    );
+    rsx! {
+        SettingsPage {
+            items,
+            columns: SettingsPageColumns::Two,
+            attrs: vec![Attribute::new("data-settings-rows", "", None, false)],
+        }
+    }
+}
 
+/// The page items of one rows content (change `per-source-settings-pages`,
+/// design D10): the setting and action cards, then one checkbox-grid card per
+/// choice row, in paint order. The Library page composes the same items, so it
+/// paints no second copy of this pane.
+pub(crate) fn rows_items(
+    rows: &[GuiSettingRow],
+    settings: &SettingsState,
+    onpress: Callback<String>,
+    onpress_shifted: Callback<(String, bool)>,
+    cursor_id: Option<&str>,
+    label: &str,
+) -> Vec<SettingsPageItem> {
     // The rows one card holds as setting rows: a toggle, a cycle, a pick, or
     // an info row; the action rows, which the canvas paints as buttons; and
     // the choice-list rows, one checkbox-grid card each.
@@ -80,12 +108,52 @@ pub fn SettingsRows() -> Element {
 
     // The open pick menu, while one is open: the cursor and the values live in
     // one fact, and the row that names the setting paints them.
+    let setting_body =
+        setting_card_body(&setting_rows, settings, onpress, onpress_shifted, cursor_id);
+    let action_body = action_card_actions(&action_rows, onpress);
+
+    let mut items = Vec::new();
+    if !setting_body.is_empty() {
+        items.push(SettingsPageItem::card(
+            "settings",
+            SettingsCardData {
+                label: Some(label.to_owned()),
+                rows: true,
+                body: setting_body,
+                ..SettingsCardData::default()
+            },
+        ));
+    }
+    if !action_body.is_empty() {
+        items.push(SettingsPageItem::card(
+            "actions",
+            SettingsCardData {
+                label: Some(label.to_owned()),
+                body: vec![SettingsCardBlock::Actions(action_body)],
+                ..SettingsCardData::default()
+            },
+        ));
+    }
+    for row in &choice_rows {
+        items.push(choice_grid_item(row, settings, onpress, cursor_id));
+    }
+    items
+}
+
+/// The setting card's rows (design D9): each row's label, its cursor fact, its
+/// divider, and the slots its kind paints.
+fn setting_card_body(
+    setting_rows: &[&GuiSettingRow],
+    settings: &SettingsState,
+    onpress: Callback<String>,
+    onpress_shifted: Callback<(String, bool)>,
+    cursor_id: Option<&str>,
+) -> Vec<SettingsCardBlock> {
     let pick_menu = settings.pick_menu.cloned();
-    let card_label = label.to_owned();
-    let mut setting_body = Vec::new();
+    let mut body = Vec::new();
     for (index, row) in setting_rows.iter().enumerate() {
         let id = entry_id::setting(&row.key);
-        let row_cursor = cursor_id.as_deref() == Some(id.as_str());
+        let row_cursor = cursor_id == Some(id.as_str());
         let slots = match row.kind {
             GuiSettingRowKind::Toggle => {
                 vec![SettingsRowSlot::Switch(toggle_slot(row, &id, onpress))]
@@ -95,10 +163,10 @@ pub fn SettingsRows() -> Element {
                 row,
                 &id,
                 onpress,
-                &settings,
+                settings,
                 pick_menu.as_ref(),
             ))],
-            GuiSettingRowKind::Stepper => stepper_slots(row, cursor_id.as_deref(), onpress_shifted),
+            GuiSettingRowKind::Stepper => stepper_slots(row, cursor_id, onpress_shifted),
             _ => vec![SettingsRowSlot::Button(SettingsRowButton::new(
                 row.value.clone(),
                 ButtonKind::Secondary,
@@ -114,10 +182,17 @@ pub fn SettingsRows() -> Element {
         for slot in slots {
             data = data.slot(slot);
         }
-        setting_body.push(SettingsCardBlock::Row(data));
+        body.push(SettingsCardBlock::Row(data));
     }
+    body
+}
 
-    let action_body: Vec<SettingsActionData> = action_rows
+/// The action card's buttons, each running its row's own entry.
+fn action_card_actions(
+    action_rows: &[&GuiSettingRow],
+    onpress: Callback<String>,
+) -> Vec<SettingsActionData> {
+    action_rows
         .iter()
         .map(|row| {
             let action_id = entry_id::setting(&row.key);
@@ -127,59 +202,38 @@ pub fn SettingsRows() -> Element {
                 Callback::new(move |()| onpress.call(action_id.clone())),
             )
         })
-        .collect();
+        .collect()
+}
 
-    rsx! {
-        div {
-            class: "grid",
-            style: SETTINGS_PANES_GRID_STYLE,
-            "data-settings-rows": "",
-            if !setting_body.is_empty() {
-                SettingsCard {
-                    data: SettingsCardData {
-                        label: Some(card_label.clone()),
-                        rows: true,
-                        body: setting_body,
-                        ..SettingsCardData::default()
-                    },
-                }
-            }
-            if !action_body.is_empty() {
-                SettingsCard {
-                    data: SettingsCardData {
-                        label: Some(card_label),
-                        body: vec![SettingsCardBlock::Actions(action_body)],
-                        ..SettingsCardData::default()
-                    },
-                }
-            }
-            for row in &choice_rows {
-                {
-                    let options = row
-                        .choices
-                        .iter()
-                        .flatten()
-                        .map(|choice| CheckboxOption {
-                            id: choice.id.clone(),
-                            label: choice.label.clone(),
-                        })
-                        .collect();
-                    let selected = settings.marked_choices(&row.key, row.choices.as_deref());
-                    rsx! {
-                        SettingsCheckboxGrid {
-                            key: "{row.key}",
-                            title: row.label.clone(),
-                            row_key: row.key.clone(),
-                            options,
-                            selected,
-                            cursor_id: cursor_id.clone(),
-                            onpress,
-                        }
-                    }
-                }
-            }
-        }
-    }
+/// One choice row's checkbox-grid card: its boxes, the ids the window marks,
+/// and the press that runs each box's entry.
+fn choice_grid_item(
+    row: &GuiSettingRow,
+    settings: &SettingsState,
+    onpress: Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsPageItem {
+    let options = row
+        .choices
+        .iter()
+        .flatten()
+        .map(|choice| CheckboxOption {
+            id: choice.id.clone(),
+            label: choice.label.clone(),
+        })
+        .collect();
+    let selected = settings.marked_choices(&row.key, row.choices.as_deref());
+    SettingsPageItem::grid(
+        row.key.clone(),
+        SettingsGridData {
+            title: row.label.clone(),
+            row_key: row.key.clone(),
+            options,
+            selected,
+            cursor_id: cursor_id.map(str::to_owned),
+            onpress,
+        },
+    )
 }
 
 /// A stepper row's trailing slots (design D9): the minus control, the value,

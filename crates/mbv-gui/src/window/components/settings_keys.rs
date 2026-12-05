@@ -17,11 +17,11 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::{
-    SettingsCard, SettingsCardBlock, SettingsCardData, SettingsInk, SettingsNotice,
-    SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowSlot, SettingsRowWord,
+    SettingsCardBlock, SettingsCardData, SettingsInk, SettingsNotice, SettingsRowButton,
+    SettingsRowData, SettingsRowLook, SettingsRowSlot, SettingsRowWord,
 };
 use crate::window::components::settings_screen::{
-    SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
+    SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::state::Capture;
@@ -62,103 +62,99 @@ pub fn SettingsKeys() -> Element {
 
     // The prefix chord's own row: its capture target and its clear control.
     let mut prefix_rows = Vec::new();
-    {
-        let target_id = entry_id::key_target("prefix");
-        let chord = SettingsRowSlot::Button(
+    let target_id = entry_id::key_target("prefix");
+    let chord = SettingsRowSlot::Button(
+        SettingsRowButton::new(
+            target_text(
+                capture.as_ref(),
+                "prefix",
+                prefix.as_deref().unwrap_or("none"),
+            ),
+            ButtonKind::Chord,
+            Callback::new({
+                let id = target_id.clone();
+                move |()| onpress.call(id.clone())
+            }),
+        )
+        .cursor(cursor_id.as_deref() == Some(target_id.as_str()))
+        .attrs(vec![Attribute::new(
+            "data-settings-entry",
+            target_id,
+            None,
+            false,
+        )]),
+    );
+    let mut row = SettingsRowData::new("Assigned")
+        .look(SettingsRowLook::Key)
+        .divider(false)
+        .attrs(vec![Attribute::new(
+            "data-settings-key-row",
+            "prefix",
+            None,
+            false,
+        )])
+        .slot(chord);
+    if prefix.is_some() {
+        let clear_id = entry_id::key_clear("prefix");
+        row = row.slot(SettingsRowSlot::Button(
             SettingsRowButton::new(
-                target_text(
-                    capture.as_ref(),
-                    "prefix",
-                    prefix.as_deref().unwrap_or("none"),
-                ),
-                ButtonKind::Chord,
+                "✕",
+                ButtonKind::Destructive,
                 Callback::new({
-                    let id = target_id.clone();
+                    let id = clear_id.clone();
                     move |()| onpress.call(id.clone())
                 }),
             )
-            .cursor(cursor_id.as_deref() == Some(target_id.as_str()))
-            .attrs(vec![Attribute::new(
-                "data-settings-entry",
-                target_id,
-                None,
-                false,
-            )]),
-        );
-        let mut row = SettingsRowData::new("Assigned")
-            .look(SettingsRowLook::Key)
-            .divider(false)
-            .attrs(vec![Attribute::new(
-                "data-settings-key-row",
-                "prefix",
-                None,
-                false,
-            )])
-            .slot(chord);
-        if prefix.is_some() {
-            let clear_id = entry_id::key_clear("prefix");
-            row = row.slot(SettingsRowSlot::Button(
-                SettingsRowButton::new(
-                    "✕",
-                    ButtonKind::Destructive,
-                    Callback::new({
-                        let id = clear_id.clone();
-                        move |()| onpress.call(id.clone())
-                    }),
-                )
-                .cursor(cursor_id.as_deref() == Some(clear_id.as_str()))
-                .attrs(vec![
-                    Attribute::new("data-settings-entry", clear_id, None, false),
-                    Attribute::new("aria-label", "Clear the prefix chord", None, false),
-                ]),
-            ));
+            .cursor(cursor_id.as_deref() == Some(clear_id.as_str()))
+            .attrs(vec![
+                Attribute::new("data-settings-entry", clear_id, None, false),
+                Attribute::new("aria-label", "Clear the prefix chord", None, false),
+            ]),
+        ));
+    }
+    prefix_rows.push(SettingsCardBlock::Row(row));
+    if let Some(notice) = refusal_line(refusal.as_ref(), "prefix") {
+        prefix_rows.push(notice);
+    }
+
+    let mut items = vec![SettingsPageItem::card(
+        "prefix",
+        SettingsCardData {
+            title: Some("Prefix chord".to_owned()),
+            rows: true,
+            body: prefix_rows,
+            ..SettingsCardData::default()
+        },
+    )];
+    for (group_section, group_rows) in &groups {
+        let mut body = Vec::new();
+        for row in group_rows {
+            body.push(SettingsCardBlock::Row(key_row(
+                row,
+                capture.as_ref(),
+                cursor_id.as_deref(),
+                onpress,
+            )));
+            if let Some(notice) = refusal_line(refusal.as_ref(), &row.id) {
+                body.push(notice);
+            }
         }
-        prefix_rows.push(SettingsCardBlock::Row(row));
-        if let Some(notice) = refusal_line(refusal.as_ref(), "prefix") {
-            prefix_rows.push(notice);
-        }
+        items.push(SettingsPageItem::card(
+            *group_section,
+            SettingsCardData {
+                title: Some((*group_section).to_owned()),
+                rows: true,
+                body,
+                ..SettingsCardData::default()
+            },
+        ));
     }
 
     rsx! {
-        div {
-            class: "grid",
-            style: SETTINGS_PANES_GRID_STYLE,
-            "data-settings-keys": "",
-            SettingsCard {
-                data: SettingsCardData {
-                    title: Some("Prefix chord".to_owned()),
-                    rows: true,
-                    body: prefix_rows,
-                    ..SettingsCardData::default()
-                },
-            }
-            for (group_section, group_rows) in &groups {
-                {
-                    let mut body = Vec::new();
-                    for row in group_rows {
-                        body.push(SettingsCardBlock::Row(key_row(
-                            row,
-                            capture.as_ref(),
-                            cursor_id.as_deref(),
-                            onpress,
-                        )));
-                        if let Some(notice) = refusal_line(refusal.as_ref(), &row.id) {
-                            body.push(notice);
-                        }
-                    }
-                    rsx! {
-                        SettingsCard {
-                            key: "{group_section}",
-                            data: SettingsCardData {
-                                title: Some((*group_section).to_owned()),
-                                rows: true,
-                                body,
-                                ..SettingsCardData::default()
-                            },
-                        }
-                    }
-                }
-            }
+        SettingsPage {
+            items,
+            columns: SettingsPageColumns::Two,
+            attrs: vec![Attribute::new("data-settings-keys", "", None, false)],
         }
     }
 }

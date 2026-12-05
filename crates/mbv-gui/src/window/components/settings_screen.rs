@@ -34,6 +34,9 @@ use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
+use crate::window::components::settings_row::{
+    SettingsCard, SettingsCardData, SettingsCheckboxGrid, SettingsGridData,
+};
 use crate::window::components::settings_rows::SettingsRows;
 use crate::window::components::settings_service_pages::{SettingsServicePage, section_head};
 use crate::window::components::settings_sidebar::SettingsSidebar;
@@ -108,23 +111,134 @@ pub(crate) struct SettingsSectionView {
     pub cursor_id: Option<String>,
 }
 
-/// The grid every section pane's cards sit in (design D13, the canvas's
-/// Services grid). Its columns are the `--settings-panes-columns` token: two
-/// at a wide window, one in a Mini screen (`assets/app.css`). The Library pane
-/// stacks its own cards in one column, because it paints the Rows pane first.
-pub(crate) const SETTINGS_PANES_GRID_STYLE: &str = concat!(
+/// A page's two-column grid (design D13, the canvas's Services grid). Its
+/// columns are the `--settings-panes-columns` token: two at a wide window, one
+/// in a Mini screen (`assets/app.css`).
+const SETTINGS_PAGE_TWO_COLUMN_STYLE: &str = concat!(
     "grid-template-columns: var(--settings-panes-columns, repeat(2, minmax(0, 1fr))); ",
     "gap: 20px; ",
     "align-items: start;",
 );
 
-/// The grid of a pane that paints one card: the card takes the full column, so
-/// its width matches the panes that fill both columns.
-pub(crate) const SETTINGS_PANES_SINGLE_STYLE: &str = concat!(
+/// A page's one-column grid: the item takes the full column, so its width
+/// matches the pages that fill both columns.
+const SETTINGS_PAGE_ONE_COLUMN_STYLE: &str = concat!(
     "grid-template-columns: minmax(0, 1fr); ",
     "gap: 20px; ",
     "align-items: start;",
 );
+
+/// The item that takes a row of its own in a page's grid.
+const SETTINGS_PAGE_FULL_ROW_STYLE: &str = "grid-column: 1 / -1;";
+
+/// How many columns a Settings page's items take (change
+/// `per-source-settings-pages`, design D10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsPageColumns {
+    /// One column: each item fills the canvas width.
+    One,
+    /// Two columns at a wide window and one in a Mini screen, from the
+    /// `--settings-panes-columns` token.
+    Two,
+}
+
+/// One item of a Settings page, in paint order: a card, or a checkbox grid
+/// (change `per-source-settings-pages`, design D10).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SettingsPageItem {
+    /// The key the item's element keeps across repaints. Each item of one page
+    /// carries a different key.
+    key: String,
+    /// Whether the item takes a row of its own: the Library page's routes card
+    /// sits under the choice cards, never beside one.
+    full_row: bool,
+    /// What the item paints.
+    content: SettingsPageItemContent,
+}
+
+/// What one page item paints.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SettingsPageItemContent {
+    /// One Settings card.
+    Card(SettingsCardData),
+    /// One checkbox-grid card.
+    Grid(SettingsGridData),
+}
+
+impl SettingsPageItem {
+    /// The card at `key`.
+    pub(crate) fn card(key: impl Into<String>, data: SettingsCardData) -> Self {
+        Self {
+            key: key.into(),
+            full_row: false,
+            content: SettingsPageItemContent::Card(data),
+        }
+    }
+
+    /// The checkbox grid at `key`.
+    pub(crate) fn grid(key: impl Into<String>, data: SettingsGridData) -> Self {
+        Self {
+            key: key.into(),
+            full_row: false,
+            content: SettingsPageItemContent::Grid(data),
+        }
+    }
+
+    /// The item on a row of its own, under the items before it.
+    #[must_use]
+    pub(crate) fn full_row(mut self) -> Self {
+        self.full_row = true;
+        self
+    }
+}
+
+/// The props of the one page container.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub(crate) struct SettingsPageProps {
+    /// The page's items, in paint order.
+    pub items: Vec<SettingsPageItem>,
+    /// The columns the items take.
+    pub columns: SettingsPageColumns,
+    /// The page's own markers.
+    pub attrs: Vec<Attribute>,
+}
+
+/// The one Settings page container (change `per-source-settings-pages`, design
+/// D10; invariant 38 rule 5): the items as data — cards and checkbox grids —
+/// in the page's columns. Every Settings page paints through it, so no page
+/// composes its own stack.
+#[component]
+pub(crate) fn SettingsPage(props: SettingsPageProps) -> Element {
+    let style = match props.columns {
+        SettingsPageColumns::One => SETTINGS_PAGE_ONE_COLUMN_STYLE,
+        SettingsPageColumns::Two => SETTINGS_PAGE_TWO_COLUMN_STYLE,
+    };
+    rsx! {
+        div {
+            class: "grid",
+            style: "{style}",
+            ..props.attrs,
+            for item in props.items {
+                {
+                    let key = item.key;
+                    let painted = match item.content {
+                        SettingsPageItemContent::Card(data) => rsx! { SettingsCard { key: "{key}", data } },
+                        SettingsPageItemContent::Grid(data) => rsx! {
+                            SettingsCheckboxGrid { key: "{key}", data }
+                        },
+                    };
+                    if item.full_row {
+                        rsx! {
+                            div { style: "{SETTINGS_PAGE_FULL_ROW_STYLE}", {painted} }
+                        }
+                    } else {
+                        painted
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// The prologue every section pane runs (design D13): the two stores it
 /// reads, its shown frame, the press its controls call, and the content

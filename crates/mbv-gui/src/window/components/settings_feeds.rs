@@ -48,13 +48,12 @@ use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
-    SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardCount, SettingsCardData,
-    SettingsCardTrail, SettingsEntryAction, SettingsEntryData, SettingsInk, SettingsNotice,
-    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,
-    SettingsWellText,
+    SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardTrail,
+    SettingsEntryAction, SettingsEntryData, SettingsInk, SettingsNotice, SettingsRowPick,
+    SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::components::settings_screen::{
-    SETTINGS_PANES_GRID_STYLE, SETTINGS_PANES_SINGLE_STYLE, SettingsPaneScaffold, settings_pane,
+    SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::components::settings_service_pages::{
     disabled_line, disabled_value, enable_row,
@@ -174,39 +173,50 @@ pub fn SettingsFeeds() -> Element {
     // A disabled Service opens no add or edit form.
     let form = if enabled { ui.feed_form.as_ref() } else { None };
 
-    rsx! {
-        div {
-            class: "grid",
-            style: if form.is_some() { SETTINGS_PANES_GRID_STYLE } else { SETTINGS_PANES_SINGLE_STYLE },
-            "data-settings-feeds": "",
-            SettingsCard {
-                data: SettingsCardData {
-                    title: Some("Subscriptions".to_owned()),
-                    trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(count_label))),
-                    body,
-                    ..SettingsCardData::default()
-                },
-            }
-            if let Some(form) = form {
-                {
-                    let form_settings = settings.clone();
-                    let form_sections = sections.clone();
-                    rsx! {
-                        SettingsCard {
-                            data: SettingsCardData {
-                                title: Some(if form.identity.is_none() { "Add feed" } else { "Edit feed" }.to_owned()),
-                                body: vec![SettingsCardBlock::Well(feed_form(
-                                    &form_settings,
-                                    &form_sections,
-                                    &frame.content,
-                                    form,
-                                ))],
-                                ..SettingsCardData::default()
-                            },
-                        }
+    let mut items = vec![SettingsPageItem::card(
+        "subscriptions",
+        SettingsCardData {
+            title: Some("Subscriptions".to_owned()),
+            trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(
+                count_label,
+            ))),
+            body,
+            ..SettingsCardData::default()
+        },
+    )];
+    if let Some(form) = form {
+        items.push(SettingsPageItem::card(
+            "form",
+            SettingsCardData {
+                title: Some(
+                    if form.identity.is_none() {
+                        "Add feed"
+                    } else {
+                        "Edit feed"
                     }
-                }
-            }
+                    .to_owned(),
+                ),
+                body: vec![SettingsCardBlock::Well(feed_form(
+                    &settings,
+                    &sections,
+                    &frame.content,
+                    form,
+                ))],
+                ..SettingsCardData::default()
+            },
+        ));
+    }
+    let columns = if form.is_some() {
+        SettingsPageColumns::Two
+    } else {
+        SettingsPageColumns::One
+    };
+
+    rsx! {
+        SettingsPage {
+            items,
+            columns,
+            attrs: vec![Attribute::new("data-settings-feeds", "", None, false)],
         }
     }
 }
