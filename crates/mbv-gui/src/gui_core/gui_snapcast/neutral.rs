@@ -48,6 +48,7 @@ pub(crate) fn frame(
             id: this_machine.to_owned(),
             connected: connected_under(view, this_machine),
         }),
+        screen_open: false,
     }
 }
 

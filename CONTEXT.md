@@ -68,9 +68,9 @@ Snapcast Service:
 The Management Service that connects mbv to one Snapserver for multi-room audio control.
 _Avoid_: sync service, snap server (write Snapserver)
 
-Snapcast section:
-The GUI Client Settings screen's Snapcast section: the rows that show the Snapserver's groups, Snapclients, and streams and carry their controls. The sidebar row reads Snapcast and greys out while Snapcast has no saved setup; the top bar's Connect-to-Snapserver shortcut toggles this machine's connection.
-_Avoid_: Snapcast screen, Snapcast tab, Snapcast page
+Snapcast screen:
+The GUI Client screen that shows the Snapserver's groups, Snapclients, and streams and carries their controls. It takes the Library panel's slot, with the Queue still visible. The top bar's Snapcast icon opens and closes it on a right-click; a left-click on the icon toggles this machine's connection (the Connect-to-Snapserver shortcut). The Service's own settings sit on its page under the Services heading of the Settings screen.
+_Avoid_: Snapcast section, Snapcast tab, Snapcast list screen
 
 Snapcast group:
 A Snapserver group of Snapclients playing one stream together. Volume follows the group's members proportionally.

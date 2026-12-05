@@ -209,7 +209,7 @@ fn the_header_paints_no_pin_control_without_a_panel_host() {
 #[test]
 fn the_snapcast_route_sits_immediately_left_of_settings() {
     let (doc, _receiver) = built(false);
-    let snapcast = trail_position(&doc, "data-library-snapcast");
+    let snapcast = trail_position(&doc, "data-tip-host");
     let settings = trail_position(&doc, "data-library-settings");
     assert_eq!(
         snapcast.map(|position| position + 1),

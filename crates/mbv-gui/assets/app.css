@@ -2710,3 +2710,38 @@ button:disabled {
 * {
 	border-color: transparent;
 }
+
+/* An icon control's hover tooltip (user request 2026-12-05): the bubble hides
+   until the host has been hovered for 300 ms. Blitz runs the delayed
+   transition; no script times it. */
+[data-tip-host] {
+	position: relative;
+	display: inline-flex;
+}
+
+[data-tip-host] > [data-tip] {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	z-index: 50;
+	margin-top: 6px;
+	padding: 6px 10px;
+	border: 1px solid var(--canvas-menu-border);
+	border-radius: 8px;
+	background: var(--canvas-menu);
+	box-shadow: var(--canvas-menu-shadow);
+	color: var(--canvas-heading);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+	pointer-events: none;
+	visibility: hidden;
+	opacity: 0;
+	transition: opacity 0s linear 0s, visibility 0s linear 0s;
+}
+
+[data-tip-host]:hover > [data-tip] {
+	visibility: visible;
+	opacity: 1;
+	transition-delay: 300ms;
+}

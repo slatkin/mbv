@@ -7,7 +7,7 @@
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px
-//! padding, a 900 px maximum width, an 18 px gap, and the section's name as a
+//! padding, a centered 900 px width, an 18 px gap, and the section's name as a
 //! mono caps title (the Sources mockup, 2026-12-02). The root carries `min-w-0 flex-1`: the window root gives it a row
 //! of a flex container, so without them the screen shrinks to its content
 //! width instead of taking the canvas (live finding, Settings screen).
@@ -112,6 +112,14 @@ pub(crate) struct SettingsSectionView {
 /// stacks its own cards in one column, because it paints the Rows pane first.
 pub(crate) const SETTINGS_PANES_GRID_STYLE: &str = concat!(
     "grid-template-columns: var(--settings-panes-columns, repeat(2, minmax(0, 1fr))); ",
+    "gap: 20px; ",
+    "align-items: start;",
+);
+
+/// The grid of a pane that paints one card: the card takes the full column, so
+/// its width matches the panes that fill both columns.
+pub(crate) const SETTINGS_PANES_SINGLE_STYLE: &str = concat!(
+    "grid-template-columns: minmax(0, 1fr); ",
     "gap: 20px; ",
     "align-items: start;",
 );
@@ -251,14 +259,14 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                         "data-settings-content": "",
                         div {
                             class: "flex flex-col",
-                            style: "max-width: 900px; gap: 18px;",
+                            style: "width: 100%; max-width: 900px; margin: 0 auto; gap: 18px;",
                             h1 {
                                 class: "font-mono",
                                 style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
                                 "data-settings-content-title": "",
                                 "{label}"
                             }
-                            { content_pane(&view.frame, mini) }
+                            { content_pane(&view.frame) }
                         }
                     }
                 }
@@ -268,10 +276,9 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
     }
 }
 
-/// The shown section's content pane: one section component per content kind, each reading the
-/// section stores itself. `mini` is the screen's arrangement, which the
-/// Snapcast section's measure reads.
-fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
+/// The shown section's content pane: one section component per content kind, each
+/// reading the section stores itself.
+fn content_pane(frame: &GuiSettingsFrame) -> Element {
     match &frame.content {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
@@ -279,7 +286,7 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
         | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
-        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast { mini } },
+        GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast {} },
     }
 }
 

@@ -1809,17 +1809,19 @@ Its `snapcast` command carries `playHere` (`on`),
 `setGroupStream` (`group_id`, `stream_id`), `renameClient` (`id`, `name`),
 `renameGroup` (`group_id`, `name`), `setLatency` (`id`, `ms`), `moveClients`
 (`ids`, and the target group or each client's own group), `streamControl`
-(`stream_id` and the control), and `openSetup`. `playHere` saves the local
+(`stream_id` and the control), `openSetup`, and `toggle`. `playHere` saves the local
 Snapclient's setting through the one App intent, so the rows' Connect to
 Snapserver toggle, the Services card, and the top bar's shortcut agree;
 `openSetup` opens the Settings screen at the Snapcast page under the Services
-heading.
+heading; `toggle` opens the Snapcast screen in the Library panel's slot, with
+the Queue visible, and closes it while it shows. The top bar's Snapcast icon
+sends it on a right-click, and a left-click on the icon keeps `playHere`. A CSS
+tooltip names both after 300 ms. The frame's `screen_open` fact tells the
+window to mount the screen; opening Playlists or a destination closes it.
 
 The rows' keys are window-local and not rebindable
 (`src/window/components/snapcast/keys.rs`, routed by
-`src/window/screen_gate.rs` ahead of the Settings screen's steps while the
-Snapcast section shows, and only while the content pane holds the keyboard —
-the sidebar pane's movements walk the sidebar). One pick covers a group head
+`src/window/screen_gate.rs` while the Snapcast screen shows). One pick covers a group head
 only where it paints, its Snapclients, and the streams: Up and Down move the
 pick, `m` toggles the picked group's or Snapclient's mute, `s` opens the
 stream pick of the picked group — or of a lone Snapclient's group, which

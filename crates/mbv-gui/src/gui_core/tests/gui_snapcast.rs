@@ -192,3 +192,21 @@ fn the_setup_action_opens_settings_at_the_snapcast_page() {
         Some(GuiSettingsSection::ServiceSnapcast)
     );
 }
+
+/// Contract: the Snapcast icon's right-click opens the Snapcast screen, and a
+/// second one closes it; Playlists opening closes it (change
+/// `per-source-settings-pages`, revision 2026-12-05).
+#[test]
+fn the_toggle_command_opens_and_closes_the_snapcast_screen() {
+    let mut core = crate::gui_core::GuiCore::new(make_app_stub());
+
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Toggle);
+    assert!(core.gui_snapcast_frame().screen_open);
+
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Toggle);
+    assert!(!core.gui_snapcast_frame().screen_open);
+
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Toggle);
+    core.open_gui_playlists();
+    assert!(!core.gui_snapcast_frame().screen_open);
+}

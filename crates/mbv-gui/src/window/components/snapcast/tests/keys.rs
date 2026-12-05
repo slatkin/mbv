@@ -89,6 +89,7 @@ fn frame(state: ServiceState) -> GuiSnapcastFrame {
         streams: if ready { streams() } else { Vec::new() },
         play_here: false,
         this_machine: None,
+        screen_open: false,
     }
 }
 

@@ -13,15 +13,21 @@ use crate::window::pin::state::{PinState, pinned_destination_view};
 use crate::window::sections::Sections;
 
 /// The screen the window shows in place of the Library panel (design D2, D8):
-/// the Playlists screen while it shows, the Settings screen while it shows, and
-/// none otherwise. The core closes one when the other opens, so the two never
-/// show together.
+/// the Playlists screen, the Settings screen, or the Snapcast screen while it
+/// shows, and none otherwise. The core closes one when another opens, except
+/// that Settings opens over the Snapcast screen.
 #[must_use]
-pub(crate) fn header_screen(playlists_open: bool, settings_open: bool) -> Option<HeaderScreen> {
+pub(crate) fn header_screen(
+    playlists_open: bool,
+    settings_open: bool,
+    snapcast_open: bool,
+) -> Option<HeaderScreen> {
     if playlists_open {
         Some(HeaderScreen::Playlists)
     } else if settings_open {
         Some(HeaderScreen::Settings)
+    } else if snapcast_open {
+        Some(HeaderScreen::Snapcast)
     } else {
         None
     }

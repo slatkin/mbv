@@ -54,7 +54,7 @@ use crate::window::components::settings_row::{
     SettingsWellText,
 };
 use crate::window::components::settings_screen::{
-    SETTINGS_PANES_GRID_STYLE, SettingsPaneScaffold, settings_pane,
+    SETTINGS_PANES_GRID_STYLE, SETTINGS_PANES_SINGLE_STYLE, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::components::settings_service_pages::{
     disabled_line, disabled_value, enable_row, service_mark, service_state,
@@ -178,7 +178,7 @@ pub fn SettingsFeeds() -> Element {
     rsx! {
         div {
             class: "grid",
-            style: SETTINGS_PANES_GRID_STYLE,
+            style: if form.is_some() { SETTINGS_PANES_GRID_STYLE } else { SETTINGS_PANES_SINGLE_STYLE },
             "data-settings-feeds": "",
             SettingsCard {
                 data: SettingsCardData {

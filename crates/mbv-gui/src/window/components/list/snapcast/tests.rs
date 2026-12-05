@@ -416,6 +416,7 @@ fn frame() -> GuiSnapcastFrame {
             id: "living".to_owned(),
             connected: true,
         }),
+        screen_open: false,
     }
 }
 
