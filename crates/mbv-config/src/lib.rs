@@ -103,7 +103,7 @@ pub use credentials::{
     clear_control_credential, clear_control_credential_result, clear_service_secret,
     clear_service_secret_result, control_credential_path, load_control_credential,
     load_or_create_control_credential, load_service_secret, save_control_credential,
-    save_service_secret, service_secret_path,
+    save_service_secret, service_secret_path, service_secret_saved,
 };
 mod emby_admin;
 #[cfg(test)]

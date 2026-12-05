@@ -133,8 +133,7 @@ impl App {
             configured: self.emby_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
             username,
-            credential_present: mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby)
-                .is_some(),
+            credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Emby),
         }
     }
 
@@ -157,10 +156,9 @@ impl App {
             configured: self.audiobookshelf_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
             username: String::new(),
-            credential_present: mbv_config::load_service_secret(
+            credential_present: mbv_config::service_secret_saved(
                 mbv_queue::ServiceKind::Audiobookshelf,
-            )
-            .is_some(),
+            ),
         }
     }
     /// The Snapcast facts the GUI Settings Services section paints.
