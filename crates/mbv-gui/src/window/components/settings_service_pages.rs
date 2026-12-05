@@ -549,67 +549,36 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
         .clone()
         .unwrap_or_else(EmbySetupDraft::empty);
     vec![
-        SettingsWellField {
-            label: "Server URL".to_owned(),
-            aria_label: "Emby server URL".to_owned(),
-            placeholder: Some("http://emby:8096".to_owned()),
-            secret: false,
-            value: draft.server_url.clone(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "serverUrl",
-                None,
-                false,
-            )],
-            on_input: Callback::new(move |server_url: String| {
+        SettingsWellField::new(
+            "Server URL",
+            "Emby server URL",
+            "serverUrl",
+            draft.server_url.clone(),
+            Callback::new(move |server_url: String| {
                 url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
-        SettingsWellField {
-            label: "Username".to_owned(),
-            aria_label: "Emby username".to_owned(),
-            placeholder: None,
-            secret: false,
-            value: draft.username.clone(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "username",
-                None,
-                false,
-            )],
-            on_input: Callback::new(move |username: String| {
+        )
+        .placeholder("http://emby:8096"),
+        SettingsWellField::new(
+            "Username",
+            "Emby username",
+            "username",
+            draft.username.clone(),
+            Callback::new(move |username: String| {
                 username_settings.update_emby_setup(move |draft| draft.username = username);
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
-        SettingsWellField {
-            label: "Password".to_owned(),
-            aria_label: "Emby password".to_owned(),
-            placeholder: None,
-            secret: true,
-            value: secret_shown(&draft.password, credential_present),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "password",
-                None,
-                false,
-            )],
-            on_input: Callback::new(move |password: String| {
+        ),
+        SettingsWellField::new(
+            "Password",
+            "Emby password",
+            "password",
+            secret_shown(&draft.password, credential_present),
+            Callback::new(move |password: String| {
                 let password = secret_typed(password);
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
+        )
+        .secret(true),
     ]
 }
 
@@ -629,43 +598,28 @@ fn audiobookshelf_setup_fields(
         .clone()
         .unwrap_or_else(AudiobookshelfSetupDraft::empty);
     vec![
-        SettingsWellField {
-            label: "Server URL".to_owned(),
-            aria_label: "Audiobookshelf server URL".to_owned(),
-            placeholder: Some("http://audiobookshelf:13378".to_owned()),
-            secret: false,
-            value: draft.server_url.clone(),
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                "serverUrl",
-                None,
-                false,
-            )],
-            on_input: Callback::new(move |server_url: String| {
+        SettingsWellField::new(
+            "Server URL",
+            "Audiobookshelf server URL",
+            "serverUrl",
+            draft.server_url.clone(),
+            Callback::new(move |server_url: String| {
                 url_settings
                     .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
-        SettingsWellField {
-            label: "API key".to_owned(),
-            aria_label: "Audiobookshelf API key".to_owned(),
-            placeholder: None,
-            secret: true,
-            value: secret_shown(&draft.api_key, credential_present),
-            input_attrs: vec![Attribute::new("data-settings-field", "apiKey", None, false)],
-            on_input: Callback::new(move |api_key: String| {
+        )
+        .placeholder("http://audiobookshelf:13378"),
+        SettingsWellField::new(
+            "API key",
+            "Audiobookshelf API key",
+            "apiKey",
+            secret_shown(&draft.api_key, credential_present),
+            Callback::new(move |api_key: String| {
                 let api_key = secret_typed(api_key);
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        },
+        )
+        .secret(true),
     ]
 }
 

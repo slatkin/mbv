@@ -232,24 +232,25 @@ fn snapclient_field(
         .unwrap_or_else(|| "Snapcast host".to_owned());
     let link = settings.clone();
     let field = match control {
-        SnapclientControl::Host => PreferenceField {
-            label: "Snapclient host",
-            name: control.wire(),
-            placeholder: format!("{host_default} (default)"),
-            value: snapcast.snapclient_host.clone().unwrap_or_default(),
-            on_input: Callback::new(move |host: String| {
+        SnapclientControl::Host => SettingsWellField::new(
+            "Snapclient host",
+            "Snapclient host",
+            control.wire(),
+            snapcast.snapclient_host.clone().unwrap_or_default(),
+            Callback::new(move |host: String| {
                 send_snapclient(&link, SnapcastSettingsCommand::SnapclientHost { host });
             }),
-        },
-        SnapclientControl::Port => PreferenceField {
-            label: "Snapclient port",
-            name: control.wire(),
-            placeholder: format!("{} (default)", snapclient_default_port(snapcast)),
-            value: snapcast
+        )
+        .placeholder(format!("{host_default} (default)")),
+        SnapclientControl::Port => SettingsWellField::new(
+            "Snapclient port",
+            "Snapclient port",
+            control.wire(),
+            snapcast
                 .snapclient_port
                 .map(|port| port.to_string())
                 .unwrap_or_default(),
-            on_input: Callback::new(move |port: String| {
+            Callback::new(move |port: String| {
                 send_snapclient(
                     &link,
                     SnapcastSettingsCommand::SnapclientPort {
@@ -257,28 +258,30 @@ fn snapclient_field(
                     },
                 );
             }),
-        },
-        SnapclientControl::Soundcard => PreferenceField {
-            label: "Snapclient soundcard",
-            name: control.wire(),
-            placeholder: "Default device".to_owned(),
-            value: snapcast.snapclient_soundcard.clone().unwrap_or_default(),
-            on_input: Callback::new(move |soundcard: String| {
+        )
+        .placeholder(format!("{} (default)", snapclient_default_port(snapcast))),
+        SnapclientControl::Soundcard => SettingsWellField::new(
+            "Snapclient soundcard",
+            "Snapclient soundcard",
+            control.wire(),
+            snapcast.snapclient_soundcard.clone().unwrap_or_default(),
+            Callback::new(move |soundcard: String| {
                 send_snapclient(
                     &link,
                     SnapcastSettingsCommand::SnapclientSoundcard { soundcard },
                 );
             }),
-        },
-        SnapclientControl::Latency => PreferenceField {
-            label: "Snapclient latency",
-            name: control.wire(),
-            placeholder: "Default latency (ms)".to_owned(),
-            value: snapcast
+        )
+        .placeholder("Default device"),
+        SnapclientControl::Latency => SettingsWellField::new(
+            "Snapclient latency",
+            "Snapclient latency",
+            control.wire(),
+            snapcast
                 .snapclient_latency_ms
                 .map(|latency| latency.to_string())
                 .unwrap_or_default(),
-            on_input: Callback::new(move |latency: String| {
+            Callback::new(move |latency: String| {
                 let latency_ms = match latency_edit(&latency) {
                     LatencyEdit::Clear => Some(None),
                     LatencyEdit::Set(latency_ms) => Some(Some(latency_ms)),
@@ -291,10 +294,11 @@ fn snapclient_field(
                     );
                 }
             }),
-        },
+        )
+        .placeholder("Default latency (ms)"),
         SnapclientControl::Player | SnapclientControl::Mixer => return None,
     };
-    Some(field.paint())
+    Some(field)
 }
 
 /// Send one Snapclient preference command through the card's link: the one path
@@ -303,43 +307,6 @@ fn send_snapclient(settings: &SettingsState, command: SnapcastSettingsCommand) {
     settings
         .link
         .settings(GuiSettingsCommand::Snapcast(command));
-}
-
-/// One field of the Snapclient preference well: its caption, the
-/// `data-settings-field` name (`SnapclientControl::wire` names the same one, so
-/// the cursor walks it), the text an empty field shows, the saved value it
-/// paints, and the command its keystroke sends.
-struct PreferenceField {
-    label: &'static str,
-    name: &'static str,
-    placeholder: String,
-    value: String,
-    on_input: Callback<String>,
-}
-
-impl PreferenceField {
-    /// The field the well paints. `mark_fields` adds the cursor, the ask, and
-    /// the entry id once the well lists all of its fields.
-    fn paint(self) -> SettingsWellField {
-        SettingsWellField {
-            label: self.label.to_owned(),
-            aria_label: self.label.to_owned(),
-            placeholder: Some(self.placeholder),
-            secret: false,
-            value: self.value,
-            input_attrs: vec![Attribute::new(
-                "data-settings-field",
-                self.name,
-                None,
-                false,
-            )],
-            on_input: self.on_input,
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        }
-    }
 }
 
 /// The preference well's help line (change `snapclient-local-options`): the

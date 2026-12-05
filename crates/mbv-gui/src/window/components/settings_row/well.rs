@@ -109,6 +109,58 @@ pub struct SettingsWellField {
     pub cursor: bool,
 }
 
+impl SettingsWellField {
+    /// The field under `label` and `aria_label`, named `name` for
+    /// `mark_fields` and the content cursor, showing `value`, whose keystroke
+    /// runs `on_input`. Every Settings form builds its fields here, so the
+    /// `data-settings-field` attribute cannot drift from the names the cursor
+    /// walks.
+    #[must_use]
+    pub fn new(
+        label: impl Into<String>,
+        aria_label: impl Into<String>,
+        name: &str,
+        value: impl Into<String>,
+        on_input: Callback<String>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            aria_label: aria_label.into(),
+            placeholder: None,
+            secret: false,
+            value: value.into(),
+            input_attrs: vec![Attribute::new("data-settings-field", name, None, false)],
+            on_input,
+            open: None,
+            on_focus: None,
+            on_mounted: None,
+            cursor: false,
+        }
+    }
+
+    /// The text an empty field shows.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Whether the input holds a secret.
+    #[must_use]
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.secret = secret;
+        self
+    }
+
+    /// The input's mount event, which the form's first field uses to take the
+    /// keyboard.
+    #[must_use]
+    pub fn mount_focus(mut self, on_mounted: Callback<Event<MountedData>>) -> Self {
+        self.on_mounted = Some(on_mounted);
+        self
+    }
+}
+
 /// A well's read-only value: the caption above the box, and the fact it names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsWellValue {

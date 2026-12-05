@@ -302,39 +302,33 @@ fn feed_form(
             SettingsInk::Muted,
         )));
     }
-    blocks.push(SettingsWellBlock::Field(SettingsWellField {
-        label: "Name".to_owned(),
-        aria_label: "Feed name".to_owned(),
-        placeholder: None,
-        secret: false,
-        value: form.name.clone(),
-        input_attrs: vec![Attribute::new("data-settings-field", "name", None, false)],
-        on_input: Callback::new(move |name: String| {
-            name_settings.update_feed_form(move |form| form.name = name);
-        }),
-        open: None,
-        on_focus: None,
-        on_mounted: Some(Callback::new(move |event: Event<MountedData>| {
+    blocks.push(SettingsWellBlock::Field(
+        SettingsWellField::new(
+            "Name",
+            "Feed name",
+            "name",
+            form.name.clone(),
+            Callback::new(move |name: String| {
+                name_settings.update_feed_form(move |form| form.name = name);
+            }),
+        )
+        .mount_focus(Callback::new(move |event: Event<MountedData>| {
             focus_on_mount(event, &arm_settings, SettingsForm::Feed);
         })),
-        cursor: false,
-    }));
+    ));
     if !editing {
-        blocks.push(SettingsWellBlock::Field(SettingsWellField {
-            label: "Feed URL".to_owned(),
-            aria_label: "Feed URL".to_owned(),
-            placeholder: Some("https://example.com/feed.xml".to_owned()),
-            secret: false,
-            value: form.url.clone(),
-            input_attrs: vec![Attribute::new("data-settings-field", "url", None, false)],
-            on_input: Callback::new(move |url: String| {
-                url_settings.update_feed_form(move |form| form.url = url);
-            }),
-            open: None,
-            on_focus: None,
-            cursor: false,
-            on_mounted: None,
-        }));
+        blocks.push(SettingsWellBlock::Field(
+            SettingsWellField::new(
+                "Feed URL",
+                "Feed URL",
+                "url",
+                form.url.clone(),
+                Callback::new(move |url: String| {
+                    url_settings.update_feed_form(move |form| form.url = url);
+                }),
+            )
+            .placeholder("https://example.com/feed.xml"),
+        ));
     }
     blocks.push(SettingsWellBlock::Choice(SettingsWellChoice {
         caption: "Kind".to_owned(),

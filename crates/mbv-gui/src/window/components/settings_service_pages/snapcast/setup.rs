@@ -22,83 +22,75 @@ pub(super) fn snapcast_setup_fields(
     snapcast: &GuiSettingsSnapcast,
 ) -> Vec<SettingsWellField> {
     let setup = &snapcast.setup;
-    [
-        SetupField {
-            label: "Snapserver Host",
-            aria_label: "Snapcast host",
-            placeholder: "music.local or wss://music.local",
-            value: &setup.host,
-            command: |host| SnapcastSettingsCommand::SetupHost { host },
-        },
-        SetupField {
-            label: "Port",
-            aria_label: "Snapcast port",
-            placeholder: "1780, or 1788 with wss://",
-            value: &setup.port,
-            command: |port| SnapcastSettingsCommand::SetupPort { port },
-        },
-        SetupField {
-            label: "CA certificate",
-            aria_label: "Snapcast CA certificate file",
-            placeholder: "System certificates",
-            value: &setup.ca_file,
-            command: |path| SnapcastSettingsCommand::SetupCaFile { path },
-        },
-        SetupField {
-            label: "Client certificate",
-            aria_label: "Snapcast client certificate file",
-            placeholder: "None",
-            value: &setup.cert_file,
-            command: |path| SnapcastSettingsCommand::SetupCertFile { path },
-        },
-        SetupField {
-            label: "Client key",
-            aria_label: "Snapcast client key file",
-            placeholder: "None",
-            value: &setup.key_file,
-            command: |path| SnapcastSettingsCommand::SetupKeyFile { path },
-        },
-    ]
-    .into_iter()
-    .zip(SNAPCAST_SETUP_FIELDS)
-    .map(|(field, name)| field.paint(settings, name))
-    .collect()
-}
-
-/// One field of the setup well: its caption, its accessible name, the text
-/// an empty field shows, the typed value it paints, and the command its
-/// keystroke sends.
-struct SetupField<'a> {
-    label: &'static str,
-    aria_label: &'static str,
-    placeholder: &'static str,
-    value: &'a str,
-    command: fn(String) -> SnapcastSettingsCommand,
-}
-
-impl SetupField<'_> {
-    /// The field the well paints under its `data-settings-field` `name`.
-    /// `mark_fields` adds the cursor, the ask, and the entry id once the well
-    /// lists all of its fields.
-    fn paint(self, settings: &SettingsState, name: &str) -> SettingsWellField {
-        let input_settings = settings.clone();
-        let command = self.command;
-        SettingsWellField {
-            label: self.label.to_owned(),
-            aria_label: self.aria_label.to_owned(),
-            placeholder: Some(self.placeholder.to_owned()),
-            secret: false,
-            value: self.value.to_owned(),
-            input_attrs: vec![Attribute::new("data-settings-field", name, None, false)],
-            on_input: Callback::new(move |value: String| {
-                input_settings
-                    .link
-                    .settings(GuiSettingsCommand::Snapcast(command(value)));
+    let host_settings = settings.clone();
+    let port_settings = settings.clone();
+    let ca_settings = settings.clone();
+    let cert_settings = settings.clone();
+    let key_settings = settings.clone();
+    vec![
+        SettingsWellField::new(
+            "Snapserver Host",
+            "Snapcast host",
+            SNAPCAST_SETUP_FIELDS[0],
+            setup.host.as_str(),
+            Callback::new(move |host: String| {
+                send(&host_settings, SnapcastSettingsCommand::SetupHost { host });
             }),
-            open: None,
-            on_focus: None,
-            on_mounted: None,
-            cursor: false,
-        }
-    }
+        )
+        .placeholder("music.local or wss://music.local"),
+        SettingsWellField::new(
+            "Port",
+            "Snapcast port",
+            SNAPCAST_SETUP_FIELDS[1],
+            setup.port.as_str(),
+            Callback::new(move |port: String| {
+                send(&port_settings, SnapcastSettingsCommand::SetupPort { port });
+            }),
+        )
+        .placeholder("1780, or 1788 with wss://"),
+        SettingsWellField::new(
+            "CA certificate",
+            "Snapcast CA certificate file",
+            SNAPCAST_SETUP_FIELDS[2],
+            setup.ca_file.as_str(),
+            Callback::new(move |path: String| {
+                send(&ca_settings, SnapcastSettingsCommand::SetupCaFile { path });
+            }),
+        )
+        .placeholder("System certificates"),
+        SettingsWellField::new(
+            "Client certificate",
+            "Snapcast client certificate file",
+            SNAPCAST_SETUP_FIELDS[3],
+            setup.cert_file.as_str(),
+            Callback::new(move |path: String| {
+                send(
+                    &cert_settings,
+                    SnapcastSettingsCommand::SetupCertFile { path },
+                );
+            }),
+        )
+        .placeholder("None"),
+        SettingsWellField::new(
+            "Client key",
+            "Snapcast client key file",
+            SNAPCAST_SETUP_FIELDS[4],
+            setup.key_file.as_str(),
+            Callback::new(move |path: String| {
+                send(
+                    &key_settings,
+                    SnapcastSettingsCommand::SetupKeyFile { path },
+                );
+            }),
+        )
+        .placeholder("None"),
+    ]
+}
+
+/// Send one Snapcast setup command through the card's link: the one path every
+/// field's keystroke takes.
+fn send(settings: &SettingsState, command: SnapcastSettingsCommand) {
+    settings
+        .link
+        .settings(GuiSettingsCommand::Snapcast(command));
 }
