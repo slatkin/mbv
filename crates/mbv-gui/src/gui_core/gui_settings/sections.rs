@@ -76,8 +76,7 @@ impl GuiCore {
             | GuiSettingsSection::Queue
             | GuiSettingsSection::Mpv
             | GuiSettingsSection::Actions
-            | GuiSettingsSection::Keys
-            | GuiSettingsSection::Sessions => {}
+            | GuiSettingsSection::Keys => {}
         }
     }
 

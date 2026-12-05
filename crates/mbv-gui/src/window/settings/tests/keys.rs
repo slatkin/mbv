@@ -54,7 +54,6 @@ fn settings() -> GuiSettingsFrame {
             GuiSettingsSection::Queue,
             GuiSettingsSection::Actions,
             GuiSettingsSection::Keys,
-            GuiSettingsSection::Sessions,
         ],
         GuiSettingsContent::Rows {
             rows: vec![

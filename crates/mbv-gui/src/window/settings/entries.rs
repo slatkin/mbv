@@ -12,7 +12,6 @@
 //! footer buttons ([`super::service_setup`] owns both lists), never a Service
 //! action the card stopped painting (PR 1091 review, 2026-12-03).
 
-use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
@@ -163,19 +162,6 @@ pub mod entry_id {
     pub fn key_clear(target: &str) -> String {
         format!("keyClear:{target}")
     }
-
-    /// One playback target of the Sessions section.
-    #[must_use]
-    pub fn target(index: usize) -> String {
-        format!("target:{index}")
-    }
-
-    /// The Sessions section's Refresh control: below the targets, it asks the
-    /// core for a new session list and cast browse.
-    #[must_use]
-    pub fn targets_refresh() -> String {
-        "targetsRefresh".to_owned()
-    }
 }
 
 /// One activatable control of the content pane (`entries.ts`'s
@@ -263,10 +249,6 @@ pub enum SettingsEntry {
     /// One prefix-namespace clear control (a prefix assignment or the
     /// prefix chord).
     KeyClear { id: String, target: String },
-    /// One playback target of the Sessions section.
-    Target { id: String, target: GuiTargetChoice },
-    /// The Sessions section's Refresh control.
-    TargetsRefresh { id: String },
 }
 
 /// The marked ids a row's choice list holds, seeded from the frame's
@@ -425,17 +407,6 @@ pub fn settings_entries(
             .collect(),
         ),
         GuiSettingsContent::Keys { prefix, rows, .. } => keys_entries(prefix.as_deref(), rows),
-        GuiSettingsContent::Sessions { targets, .. } => targets
-            .iter()
-            .enumerate()
-            .map(|(index, target)| SettingsEntry::Target {
-                id: entry_id::target(index),
-                target: target.clone(),
-            })
-            .chain(std::iter::once(SettingsEntry::TargetsRefresh {
-                id: entry_id::targets_refresh(),
-            }))
-            .collect(),
     }
 }
 

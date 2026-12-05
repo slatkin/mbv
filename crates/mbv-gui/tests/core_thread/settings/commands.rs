@@ -356,28 +356,6 @@ fn the_keys_frame_lists_no_tui_only_action() {
     );
 }
 
-/// A `selectTarget` command selects through the chooser's path and leaves the
-/// screen open (the spec's *Selecting a cast receiver*).
-#[test]
-fn a_select_target_leaves_the_screen_open() {
-    let _guard = mbv_config::TestStateDirGuard::new();
-    let mut test = test_core_with(stub_app_with_playing_queue(2));
-    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Sessions);
-
-    send_settings(
-        &mut test,
-        mbv_gui::gui_core::GuiSettingsCommand::SelectTarget {
-            target: mbv_ui_model::panel_targets::ChooserTargetKey::Local,
-        },
-    );
-
-    assert_eq!(
-        test.core.gui_settings_section_for_test(),
-        Some(mbv_gui::gui_core::GuiSettingsSection::Sessions),
-        "the screen stays open"
-    );
-}
-
 /// A playlists `Action` of play replaces the empty queue with the playlist's
 /// items, and the drained `DismissSidebar(Playlists)` closes the screen so the
 /// replaced queue shows.

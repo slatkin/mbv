@@ -7,7 +7,6 @@
 use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
-use mbv_ui_model::panel_targets::ChooserTargetKey;
 use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::KeyEvent;
 
@@ -160,11 +159,6 @@ pub enum GuiSettingsCommand {
     KeysReset { action: String },
     /// Clear one prefix-namespace target (row 5.4).
     KeysClear { target: String },
-    /// Select a playback target (row 5.5).
-    SelectTarget { target: ChooserTargetKey },
-    /// Refresh the playback targets the Sessions section lists — the session
-    /// list and the cast receivers — as the header chooser's Refresh row does.
-    RefreshSessions,
     /// Reset the GUI's UI state (row 5.6, design D10).
     ResetUiState,
     /// Step one Panel row by `delta` through `App::apply_panel_setting` (`add-gui-pin-window`
@@ -276,10 +270,6 @@ impl GuiCore {
             }
             GuiSettingsCommand::KeysReset { action } => self.apply_gui_settings_keys_reset(&action),
             GuiSettingsCommand::KeysClear { target } => self.apply_gui_settings_keys_clear(&target),
-            GuiSettingsCommand::SelectTarget { target } => {
-                self.apply_gui_settings_select_target(&target);
-            }
-            GuiSettingsCommand::RefreshSessions => self.refresh_playback_targets(),
             GuiSettingsCommand::PanelStep { setting, delta } => {
                 self.apply_gui_settings_panel_step(setting, delta);
             }

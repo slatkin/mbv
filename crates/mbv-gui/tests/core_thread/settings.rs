@@ -30,20 +30,25 @@ fn press(key: Key, modifiers: KeyModifiers) -> CoreInput {
 }
 
 /// The open action each function key carries: F2 opens the Settings screen's
-/// F2 group, F3 its Sessions section (the spec's open-action requirement).
+/// F2 group (the spec's open-action requirement). F3's Sessions section is
+/// removed (revision 2026-12-05), so F3 raises no Settings section: the
+/// header's playback-target chooser owns target selection.
 #[rstest]
-#[case::f2(Key::Function(2), mbv_gui::gui_core::GuiSettingsSection::ServiceEmby)]
-#[case::f3(Key::Function(3), mbv_gui::gui_core::GuiSettingsSection::Sessions)]
-fn a_function_key_opens_the_screen_at_its_section(
+#[case::f2(
+    Key::Function(2),
+    Some(mbv_gui::gui_core::GuiSettingsSection::ServiceEmby)
+)]
+#[case::f3(Key::Function(3), None)]
+fn a_function_key_opens_what_its_action_opens(
     #[case] key: Key,
-    #[case] section: mbv_gui::gui_core::GuiSettingsSection,
+    #[case] section: Option<mbv_gui::gui_core::GuiSettingsSection>,
 ) {
     let mut test = test_core_with(stub_app_with_queue(2));
 
     test.tx.send(press(key, KeyModifiers::NONE)).unwrap();
     assert!(test.core.step());
 
-    assert_eq!(test.core.gui_settings_section_for_test(), Some(section));
+    assert_eq!(test.core.gui_settings_section_for_test(), section);
 }
 
 /// F4 toggles the Playlists screen, which is its own screen and no Settings

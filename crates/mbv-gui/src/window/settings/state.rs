@@ -17,7 +17,6 @@ use dioxus_native::prelude::*;
 
 use mbv_ui_model::settings::SettingKey;
 
-use crate::bridge::frame::playback::GuiTargetChoice;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
@@ -99,9 +98,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::FeedRemove { id, .. }
         | SettingsEntry::KeyTarget { id, .. }
         | SettingsEntry::KeyReset { id, .. }
-        | SettingsEntry::KeyClear { id, .. }
-        | SettingsEntry::Target { id, .. }
-        | SettingsEntry::TargetsRefresh { id } => id.clone(),
+        | SettingsEntry::KeyClear { id, .. } => id.clone(),
     }
 }
 
@@ -362,22 +359,6 @@ impl SettingsState {
             .settings(GuiSettingsCommand::SetServiceEnabled { service, enabled });
     }
 
-    /// Select a playback target in the Sessions section (`state.ts`'s
-    /// `selectSettingsTarget`): the chooser's own path, so the screen stays
-    /// open (the spec's *Sessions* requirement).
-    pub fn select_settings_target(&self, target: &GuiTargetChoice) {
-        self.link.settings(GuiSettingsCommand::SelectTarget {
-            target: target.key.clone(),
-        });
-    }
-
-    /// Refresh the Sessions section's playback targets: the same session load
-    /// and cast browse the header chooser's Refresh row starts, through the
-    /// `refreshSessions` command. The screen stays open.
-    pub fn refresh_settings_targets(&self) {
-        self.link.settings(GuiSettingsCommand::RefreshSessions);
-    }
-
     /// Activate one content entry (`state.ts`'s `activateSettingsEntry`,
     /// design D11's Enter, and Space on a toggle or a choice mark): the
     /// cursor row's own command, or the edit the row opens. `content` is the
@@ -473,8 +454,6 @@ impl SettingsState {
                     target: target.clone(),
                 });
             }
-            SettingsEntry::Target { target, .. } => self.select_settings_target(target),
-            SettingsEntry::TargetsRefresh { .. } => self.refresh_settings_targets(),
         }
     }
 

@@ -8,7 +8,6 @@
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::settings::SettingKey;
 
-use crate::bridge::frame::playback::{GuiTargetKey, chooser_target_key};
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
@@ -102,11 +101,6 @@ pub enum GuiSettingsCommand {
     KeysReset { action: String },
     /// Clear one prefix-namespace target.
     KeysClear { target: String },
-    /// Select a playback target.
-    SelectTarget { target: GuiTargetKey },
-    /// Refresh the Sessions section's playback targets: the same session load
-    /// and cast browse the header chooser's Refresh row starts.
-    RefreshSessions,
     /// Reset the GUI's UI state.
     ResetUiState,
     /// Step one Panel row by `delta` (`add-gui-pin-window` design D9): `setting`
@@ -276,10 +270,6 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         },
         GuiSettingsCommand::KeysReset { action } => Core::KeysReset { action },
         GuiSettingsCommand::KeysClear { target } => Core::KeysClear { target },
-        GuiSettingsCommand::SelectTarget { target } => Core::SelectTarget {
-            target: chooser_target_key(&target),
-        },
-        GuiSettingsCommand::RefreshSessions => Core::RefreshSessions,
         GuiSettingsCommand::ResetUiState => Core::ResetUiState,
         GuiSettingsCommand::PanelStep { setting, delta } => Core::PanelStep {
             setting: SettingKey::from_name(&setting)?,

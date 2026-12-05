@@ -1889,8 +1889,7 @@ Service page's content carries that Service's state and enabled flag — its
 Enable row — and its settings' facts (the setup form's progress and error on
 the Emby and Audiobookshelf pages); the Keys
 content the prefix chord, one row per `AllClients` action, and the last
-refusal; the Sessions content the same playback-target choices the footer's
-chooser lists; and the Playlists content the saved list, the open playlist, and
+refusal; and the Playlists content the saved list, the open playlist, and
 the loading flags. No variant carries a password, an API key, or any other
 Service credential. The `settings` section is absent while the screen is
 closed,
@@ -1901,7 +1900,8 @@ The sidebar requests reach the GUI through one per-tick drain
 `ClientTickHost` gets no new hook: after input routing the core takes
 `App::pending_overlay` once and matches it exhaustively — one documented arm
 per variant, no wildcard. `ToggleSidebar(Settings)` toggles the F2 group,
-`ToggleSidebar(Sessions)` and `ToggleSidebar(Playlists)` toggle their own
+`ToggleSidebar(Sessions)` is logged as undelivered, `ToggleSidebar(Playlists)`
+toggles its own
 sections, and the toggle rule is the spec's: closed opens at the action's
 section, the action's own group closes, and any other section switches.
 `OpenSidebar(Settings)` opens the screen at the section `settings_destination`

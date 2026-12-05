@@ -21,7 +21,7 @@ pub(super) struct DeadlineMarks {
     art_retry_checked: Instant,
     /// The playing track and book at the last sample.
     playhead: GuiPlayheadMarks,
-    /// The playback target choices at the last sample; the Sessions section
+    /// The playback target choices at the last sample; the header's
     /// reads them.
     target_choices: Vec<PlaybackTargetChoice>,
 }

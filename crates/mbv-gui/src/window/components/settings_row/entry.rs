@@ -18,7 +18,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
 
-/// A leading glyph on an entry row: the Sessions Refresh icon.
+/// A leading glyph on an entry row, with an optional spin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsEntryLead {
     /// The glyph.

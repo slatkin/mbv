@@ -35,7 +35,6 @@ use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_rows::SettingsRows;
 use crate::window::components::settings_service_pages::SettingsServicePage;
-use crate::window::components::settings_sessions::SettingsSessions;
 use crate::window::components::settings_sidebar::SettingsSidebar;
 use crate::window::components::settings_snapcast::SettingsSnapcast;
 use crate::window::components::settings_status_bar::SettingsStatusBar;
@@ -65,7 +64,6 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Mpv => "mpv",
         GuiSettingsSection::Actions => "Actions",
         GuiSettingsSection::Keys => "Keys",
-        GuiSettingsSection::Sessions => "Sessions",
     }
 }
 
@@ -88,7 +86,6 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Mpv => "mpv",
         GuiSettingsSection::Actions => "actions",
         GuiSettingsSection::Keys => "keys",
-        GuiSettingsSection::Sessions => "sessions",
     }
 }
 
@@ -282,7 +279,6 @@ fn content_pane(frame: &GuiSettingsFrame, mini: bool) -> Element {
         | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
-        GuiSettingsContent::Sessions { .. } => rsx! { SettingsSessions {} },
         GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast { mini } },
     }
 }

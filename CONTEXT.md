@@ -520,7 +520,7 @@ The GUI Client's Library panel, beside its Queue panel. The design canvas specif
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 
 Settings screen:
-The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Sessions, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router.
+The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router.
 _Avoid_: Settings sidebar (for the GUI's), settings overlay, F2 screen, settings page, Sources
 
 Aggregate destination:
@@ -804,7 +804,7 @@ _Avoid_: episode, post, feed item, rss item
 A client can also reach playback on another device. It is found through Emby and not through the Owner process. The Owner process is never a remote session. This relation differs from Attach above, even though both involve one process that reaches a Player owner over a socket.
 
 Session:
-An Emby-tracked record that some device plays something. It exists apart from mbv, including for non-mbv devices. It is what the playback-target chooser and the Settings screen's Sessions section list. Emby Sessions can advertise a private-LAN control port in `supported_commands` (`mbv-direct-tcp-port`).
+An Emby-tracked record that some device plays something. It exists apart from mbv, including for non-mbv devices. It is what the playback-target chooser lists. Emby Sessions can advertise a private-LAN control port in `supported_commands` (`mbv-direct-tcp-port`).
 _Avoid_: connection, stream, remote instance
 
 Session watch:

@@ -17,7 +17,6 @@ mod projection;
 mod reset;
 mod sections;
 mod services;
-mod sessions;
 mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
@@ -41,9 +40,11 @@ use crate::gui_core::GuiCore;
 
 /// The one Settings screen's sections (design D1, D3): the Services group
 /// header, the four Service pages nested under it, and the closed list in the
-/// spec's sidebar order. `Sessions` is the GUI's own sidebar section; the rest map
-/// one-to-one onto the F2 sections of `SETTING_SECTIONS` by name, with the
-/// TUI's `Panel` page absent.
+/// spec's sidebar order. The Sessions section is removed (change
+/// `per-source-settings-pages` revision 2026-12-05: the header's playback-
+/// target chooser owns target selection); the rest map one-to-one onto the
+/// F2 sections of `SETTING_SECTIONS` by name, with the TUI's `Panel` page
+/// absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     /// The Services group header (design D1): the sidebar paints it as a
@@ -69,14 +70,13 @@ pub enum GuiSettingsSection {
     Mpv,
     Actions,
     Keys,
-    Sessions,
 }
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement), with
     /// the four Service pages absent: they nest under the Services header
     /// (design D3) and [`Self::shown_sections`] places them there.
-    pub const ALL: [GuiSettingsSection; 11] = [
+    pub const ALL: [GuiSettingsSection; 10] = [
         Self::Services,
         Self::Playback,
         Self::Display,
@@ -87,7 +87,6 @@ impl GuiSettingsSection {
         Self::Mpv,
         Self::Actions,
         Self::Keys,
-        Self::Sessions,
     ];
 
     /// The four Service pages in sidebar order (design D3, the spec's *The
@@ -101,11 +100,10 @@ impl GuiSettingsSection {
     ];
 
     /// The `SETTING_SECTIONS` entry the section draws its F2 rows from.
-    /// `Sessions` carries no F2 rows: its content is the playback-target
-    /// chooser (design D3). `Panel` carries none either: its `SETTING_SECTIONS`
-    /// entry is the TUI navigation key, so its rows come from
-    /// `PANEL_SETTING_KEYS` in `shown_rows`. The four Service pages carry none
-    /// either: each one's content is its Service's own, never a row list.
+    /// `Panel` carries none: its `SETTING_SECTIONS` entry is the TUI
+    /// navigation key, so its rows come from `PANEL_SETTING_KEYS` in
+    /// `shown_rows`. The four Service pages carry none either: each one's
+    /// content is its Service's own, never a row list.
     fn setting_section(self) -> Option<&'static str> {
         match self {
             Self::Playback => Some("Playback"),
@@ -117,7 +115,6 @@ impl GuiSettingsSection {
             Self::Actions => Some("Actions"),
             Self::Keys => Some("Keys"),
             Self::Panel
-            | Self::Sessions
             | Self::Services
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
@@ -129,7 +126,7 @@ impl GuiSettingsSection {
     /// The F2 rows the section shows (design D4): the `SETTING_SECTIONS` rows
     /// of the section's name, filtered to the keys whose scope is
     /// `AllClients`. `Panel` shows the `PANEL_SETTING_KEYS` rows under the same
-    /// scope filter. Empty for `Sessions`.
+    /// scope filter.
     #[must_use]
     pub fn shown_rows(self) -> Vec<SettingKey> {
         if self == Self::Panel {
@@ -166,7 +163,7 @@ impl GuiSettingsSection {
                 shown.extend(Self::SERVICE_PAGES);
                 continue;
             }
-            if !matches!(section, Self::Sessions) && section.shown_rows().is_empty() {
+            if section.shown_rows().is_empty() {
                 continue;
             }
             shown.push(section);
@@ -205,42 +202,39 @@ impl GuiSettingsSection {
             | Self::Queue
             | Self::Mpv
             | Self::Actions
-            | Self::Keys
-            | Self::Sessions => true,
+            | Self::Keys => true,
             Self::Services => false,
         }
     }
 }
 
-/// The open actions' groups (`add-gui-settings-screen` design D2): the
-/// sections one open action's toggle rule compares. `F2` is the group the
-/// `settings_open` action toggles — every section except `Sessions` (the
-/// spec's open-action rule).
+/// The open actions' group (design D2): the `settings_open` action's F2
+/// group, every section the Settings screen shows. The Sessions group is
+/// removed with its section (change `per-source-settings-pages` revision
+/// 2026-12-05), so the toggle rule is one group's: closed opens at the
+/// Services group's first page, open closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsGroup {
     F2,
-    Sessions,
 }
 
 impl GuiSettingsGroup {
     /// The section the group's open action opens at when the screen is
-    /// closed: `settings_open` at the Services group's first page (Emby),
-    /// the other at its own section (the spec's open-action requirement).
+    /// closed: the Services group's first page (the spec's open-action
+    /// requirement).
     #[must_use]
     pub fn section(self) -> GuiSettingsSection {
         match self {
             Self::F2 => GuiSettingsSection::ServiceEmby,
-            Self::Sessions => GuiSettingsSection::Sessions,
         }
     }
 
     /// Whether the shown section belongs to the group — the "same group
-    /// closes" half of the toggle rule (design D2).
+    /// closes" half of the toggle rule (design D2): every section does.
     #[must_use]
-    pub fn contains(self, section: GuiSettingsSection) -> bool {
+    pub fn contains(self, _section: GuiSettingsSection) -> bool {
         match self {
-            Self::F2 => section != GuiSettingsSection::Sessions,
-            Self::Sessions => section == GuiSettingsSection::Sessions,
+            Self::F2 => true,
         }
     }
 }
@@ -356,12 +350,10 @@ impl GuiCore {
     }
 
     /// The toggle rule of design D2: with the screen closed, open it at the
-    /// group's section; with the screen showing a section of the same group,
-    /// close it; otherwise show the group's section and stay open.
+    /// group's section; showing any section of the group, close it.
     pub(crate) fn toggle_gui_settings(&mut self, group: GuiSettingsGroup) {
         match self.gui.settings_screen.as_ref() {
-            Some(state) if group.contains(state.section) => self.close_gui_settings(),
-            Some(_) => self.show_gui_settings_section(group.section()),
+            Some(_) => self.close_gui_settings(),
             None => self.open_gui_settings_at(group.section()),
         }
     }
@@ -420,8 +412,11 @@ impl GuiCore {
             OverlayRequest::ToggleSidebar(SidebarId::Settings) => {
                 self.toggle_gui_settings(GuiSettingsGroup::F2);
             }
+            // The Sessions section is removed (revision 2026-12-05), so F3's
+            // toggle reaches the GUI with no section to show: the header's
+            // playback-target chooser owns target selection.
             OverlayRequest::ToggleSidebar(SidebarId::Sessions) => {
-                self.toggle_gui_settings(GuiSettingsGroup::Sessions);
+                Self::log_ignored_gui_settings_command("toggle", "the Sessions section is removed");
             }
             // Every other request is a shell or TUI overlay the GUI Client does
             // not paint, so this entry has no step for it: the GUI's Settings

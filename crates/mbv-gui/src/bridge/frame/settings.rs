@@ -12,10 +12,8 @@ pub mod keys;
 pub mod library;
 pub mod rows;
 pub mod services;
-pub mod sessions;
 
 use crate::gui_core::{GuiCore, GuiSettingsSection as CoreSettingsSection};
-use mbv_client_core::QueuePlaybackProjection;
 use mbv_ui_model::settings::ServiceEntry;
 
 use self::feeds::GuiSettingsFeed;
@@ -23,7 +21,6 @@ use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
 use self::services::{GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup};
-use crate::bridge::frame::playback::GuiTargetChoice;
 
 /// The Settings screen's section value (design D9). `None` while the screen is
 /// closed.
@@ -46,7 +43,7 @@ impl GuiSettingsFrame {
     /// playback projection the same tick already read, so the Settings
     /// chooser's targets and the header's chooser targets are one read.
     #[must_use]
-    pub fn build(core: &GuiCore, playback: &QueuePlaybackProjection) -> Option<GuiSettingsFrame> {
+    pub fn build(core: &GuiCore) -> Option<GuiSettingsFrame> {
         let state = core.gui_settings()?;
         Some(Self {
             section: state.section.into(),
@@ -58,7 +55,7 @@ impl GuiSettingsFrame {
                     parent: section.parent_section().map(GuiSettingsSection::from),
                 })
                 .collect(),
-            content: GuiSettingsContent::for_section(core, playback, state.section),
+            content: GuiSettingsContent::for_section(core, state.section),
         })
     }
 }
@@ -102,7 +99,6 @@ pub enum GuiSettingsSection {
     Mpv,
     Actions,
     Keys,
-    Sessions,
 }
 
 impl From<CoreSettingsSection> for GuiSettingsSection {
@@ -122,7 +118,6 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::Mpv => Self::Mpv,
             CoreSettingsSection::Actions => Self::Actions,
             CoreSettingsSection::Keys => Self::Keys,
-            CoreSettingsSection::Sessions => Self::Sessions,
         }
     }
 }
@@ -144,7 +139,6 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::Mpv => Self::Mpv,
             GuiSettingsSection::Actions => Self::Actions,
             GuiSettingsSection::Keys => Self::Keys,
-            GuiSettingsSection::Sessions => Self::Sessions,
         }
     }
 }
@@ -196,12 +190,6 @@ pub enum GuiSettingsContent {
         prefix: Option<String>,
         rows: Vec<GuiSettingsKeyRow>,
         refusal: Option<GuiSettingsKeyRefusal>,
-    },
-    /// The playback targets the chooser lists, and whether a refresh of them
-    /// is in flight.
-    Sessions {
-        targets: Vec<GuiTargetChoice>,
-        refreshing: bool,
     },
 }
 
@@ -285,11 +273,7 @@ impl GuiSettingsContent {
     /// reads the tick's one playback projection. Each Service page carries
     /// its own Service's facts (design D5). The Services header never opens
     /// (the core refuses it), so its arm shares the rows arm.
-    fn for_section(
-        core: &GuiCore,
-        playback: &QueuePlaybackProjection,
-        section: CoreSettingsSection,
-    ) -> Self {
+    fn for_section(core: &GuiCore, section: CoreSettingsSection) -> Self {
         match section {
             CoreSettingsSection::ServiceEmby => Self::service_emby(core),
             CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
@@ -297,10 +281,6 @@ impl GuiSettingsContent {
             CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
             CoreSettingsSection::Library => Self::library(core),
             CoreSettingsSection::Keys => Self::keys(core),
-            CoreSettingsSection::Sessions => Self::Sessions {
-                targets: sessions::targets(&playback.target_choices),
-                refreshing: core.gui_playback_target_refresh_busy(),
-            },
             CoreSettingsSection::Services
             | CoreSettingsSection::Playback
             | CoreSettingsSection::Display

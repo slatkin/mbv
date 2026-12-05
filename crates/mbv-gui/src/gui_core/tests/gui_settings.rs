@@ -15,11 +15,6 @@ use rstest::rstest;
 #[rstest]
 #[case::open_from_closed(None, GuiSettingsGroup::F2, Some(GuiSettingsSection::ServiceEmby))]
 #[case::the_same_group_closes(Some(GuiSettingsSection::Keys), GuiSettingsGroup::F2, None)]
-#[case::another_group_switches(
-    Some(GuiSettingsSection::ServiceEmby),
-    GuiSettingsGroup::Sessions,
-    Some(GuiSettingsSection::Sessions)
-)]
 fn the_open_actions_follow_the_toggle_rule(
     #[case] shown: Option<GuiSettingsSection>,
     #[case] group: GuiSettingsGroup,

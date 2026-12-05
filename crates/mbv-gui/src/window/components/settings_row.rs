@@ -1,7 +1,7 @@
 //! SETTINGS ROW (`gui-component-architecture` design D1, D2, D10; invariant 38):
 //! the window's one Settings row. Every Settings surface paints its rows through
 //! this level — the F2 pages' setting rows, the action rows, the activatable
-//! entry rows of Sessions, Library, and Feeds, one card of rows, the checkbox
+//! entry rows of Library and Feeds, one card of rows, the checkbox
 //! grid, and the forms' wells — so one row height, one padding, one divider, one
 //! cursor fill, one card chrome, and one well chrome serve them all.
 //!
