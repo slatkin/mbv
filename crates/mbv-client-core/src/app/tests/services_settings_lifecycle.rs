@@ -115,6 +115,16 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
     );
 }
 
+/// The committed Emby setup at the measurement address, naming `username` where
+/// the record holds one: a legacy record holds none.
+fn committed_emby_setup(username: &str) -> EmbySetup {
+    let setup = EmbySetup::new("http://127.0.0.1:1", "user-id");
+    if username.is_empty() {
+        return setup;
+    }
+    setup.with_username(username)
+}
+
 /// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
 /// *The setup fields show the saved values*): a Save whose password field the
 /// user left empty revalidates the saved credential instead of demanding a
@@ -123,8 +133,7 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
 fn a_save_with_an_empty_password_revalidates_the_saved_credential() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.config.lock().unwrap().emby_setup =
-        Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
+    app.config.lock().unwrap().emby_setup = Some(committed_emby_setup("ada"));
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
@@ -139,6 +148,32 @@ fn a_save_with_an_empty_password_revalidates_the_saved_credential() {
     assert!(app.setup.emby_setup_rx.is_some(), "the keep-save validates");
     assert_eq!(app.emby_runtime.state, ServiceState::Connecting);
     assert!(app.setup.emby_setup_form.as_ref().unwrap().busy);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): a typed account
+/// name beside a legacy Emby record that holds none is a changed identity, so
+/// the saved credential stops covering the password field and the Save refuses
+/// instead of validating the committed setup and dropping the typed name.
+#[test]
+fn a_typed_name_over_a_legacy_record_demands_the_password() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup = Some(committed_emby_setup(""));
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
+    app.emby_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    let state_before = app.emby_runtime.state;
+    if let Some(form) = app.setup.emby_setup_form.as_mut() {
+        form.fields[1] = "ada".to_owned();
+    }
+
+    app.submit_emby_setup();
+
+    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
+    assert_eq!(app.emby_runtime.state, state_before);
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert_eq!(form.refusal, Some(password_required()));
 }
 
 /// Contract: a changed server URL or username is a new connection the saved

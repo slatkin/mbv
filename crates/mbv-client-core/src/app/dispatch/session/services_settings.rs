@@ -683,8 +683,8 @@ fn service_state_label(state: ServiceState) -> &'static str {
 
 /// Whether the saved Emby credential covers the connection the form submits:
 /// a credential exists and the committed setup still names that connection
-/// (design D11). A legacy setup whose record holds no username keeps any
-/// account name, as the identity guard does.
+/// (design D11). A legacy setup whose record holds no username covers an empty
+/// typed name only, as the identity guard answers.
 fn emby_credential_covers(
     config: &crate::app::config::Config,
     server_url: &str,

@@ -66,8 +66,10 @@ fn an_empty_optional_field_is_not_refused() {
 /// Contract (spec `gui-settings-screen` *Required fields are marked*, change
 /// `per-source-settings-pages` design D11): a saved credential covers a
 /// `RequiredUnlessSaved` field only while the committed setup still names the
-/// connection the form submits, after the trim a submit applies; a legacy Emby
-/// record that holds no account name keeps any typed one.
+/// connection the form submits, after the trim a submit applies. A legacy Emby
+/// record that holds no account name covers an empty typed name only: a typed
+/// name beside it is a changed identity, so the saved credential no longer
+/// covers the field.
 #[rstest]
 #[case::the_saved_connection("https://emby.example", "ada", "https://emby.example", "ada", true)]
 #[case::a_changed_server(
@@ -78,12 +80,19 @@ fn an_empty_optional_field_is_not_refused() {
     false
 )]
 #[case::a_changed_account("https://emby.example", "ada", "https://emby.example", "grace", false)]
-#[case::a_legacy_record_without_a_name(
+#[case::a_legacy_record_and_no_typed_name(
+    "https://emby.example",
+    "",
+    "https://emby.example",
+    "",
+    true
+)]
+#[case::a_legacy_record_with_a_typed_name(
     "https://emby.example",
     "",
     "https://emby.example",
     "ada",
-    true
+    false
 )]
 fn the_credential_covers_only_the_connection_the_setup_names(
     #[case] committed_server_url: &str,

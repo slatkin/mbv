@@ -123,9 +123,11 @@ pub fn check_required<const N: usize>(
 /// paints and the check its submit runs read this one answer.
 ///
 /// The server URL matches the committed one after the trim a submit applies to
-/// it. The account name matches too, where an empty committed name keeps any
-/// typed one — a legacy Emby record holds no name, and Audiobookshelf holds
-/// none at all, so its caller passes an empty name on both sides.
+/// it. The account name matches too, exactly: an empty committed name covers an
+/// empty typed name only — a legacy Emby record holds no name, and a typed name
+/// beside it is a connection the saved credential cannot cover, so the form
+/// demands the password. Audiobookshelf holds no name at all, so its caller
+/// passes an empty name on both sides.
 #[must_use]
 pub fn identity_unchanged(
     committed_server_url: &str,
@@ -134,7 +136,7 @@ pub fn identity_unchanged(
     username: &str,
 ) -> bool {
     server_url.trim().trim_end_matches('/') == committed_server_url
-        && (committed_username.is_empty() || committed_username == username.trim())
+        && committed_username == username.trim()
 }
 
 /// The Emby setup form's fields, in paint order: the server URL, the
