@@ -175,7 +175,11 @@ fn connection_card(
                 SetupWell {
                     card,
                     form: card.form(),
-                    fields: emby_setup_fields(settings, setup.saved.credential_present()),
+                    fields: emby_setup_fields(
+                        settings,
+                        setup.saved.credential_present(),
+                        refused_field(setup.refusal.as_ref()),
+                    ),
                     error: &setup.error,
                     refusal: setup.refusal.as_ref(),
                     success: &setup.success,
@@ -190,7 +194,11 @@ fn connection_card(
                 SetupWell {
                     card,
                     form: card.form(),
-                    fields: audiobookshelf_setup_fields(settings, setup.saved.credential_present()),
+                    fields: audiobookshelf_setup_fields(
+                        settings,
+                        setup.saved.credential_present(),
+                        refused_field(setup.refusal.as_ref()),
+                    ),
                     error: &setup.error,
                     refusal: setup.refusal.as_ref(),
                     success: &setup.success,
@@ -542,12 +550,24 @@ fn secret_typed(input: String) -> String {
     }
 }
 
+/// The field a form's refusal names, or `None` while the form reports none: the
+/// one field whose next keystroke clears the refusal (change
+/// `per-source-settings-pages`, design D11 *Timing*).
+fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
+    refusal.map(|refusal| refusal.field)
+}
+
 /// The Emby setup form's fields, over its draft, in [`EMBY_SETUP_RULES`] order.
 /// The password field never seeds: an empty draft keeps the saved credential,
 /// which the field shows as the mask while `credential_present`, and which
 /// covers the field's requirement while it applies (change
-/// `per-source-settings-pages`).
-fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<SettingsWellField> {
+/// `per-source-settings-pages`). `refused` is the field the form's refusal
+/// names, whose next keystroke clears it (design D11 *Timing*).
+fn emby_setup_fields(
+    settings: &SettingsState,
+    credential_present: bool,
+    refused: Option<&'static str>,
+) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
@@ -564,7 +584,9 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
             "Emby server URL",
             draft.server_url.clone(),
             Callback::new(move |server_url: String| {
-                url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
+                url_settings.edit_emby_setup(EMBY_SETUP_RULES[0].name, refused, move |draft| {
+                    draft.server_url = server_url;
+                });
             }),
         )
         .placeholder("http://emby:8096"),
@@ -574,7 +596,11 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
             "Emby username",
             draft.username.clone(),
             Callback::new(move |username: String| {
-                username_settings.update_emby_setup(move |draft| draft.username = username);
+                username_settings.edit_emby_setup(
+                    EMBY_SETUP_RULES[1].name,
+                    refused,
+                    move |draft| draft.username = username,
+                );
             }),
         ),
         SettingsWellField::new(
@@ -584,7 +610,11 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
             secret_shown(&draft.password, credential_present),
             Callback::new(move |password: String| {
                 let password = secret_typed(password);
-                password_settings.update_emby_setup(move |draft| draft.password = password);
+                password_settings.edit_emby_setup(
+                    EMBY_SETUP_RULES[2].name,
+                    refused,
+                    move |draft| draft.password = password,
+                );
             }),
         )
         .secret(true)
@@ -596,10 +626,12 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
 /// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field never seeds: an empty
 /// draft keeps the saved key, which the field shows as the mask while
 /// `credential_present`, and which covers the field's requirement while it
-/// applies (change `per-source-settings-pages`).
+/// applies (change `per-source-settings-pages`). `refused` is the field the
+/// form's refusal names, whose next keystroke clears it (design D11 *Timing*).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     credential_present: bool,
+    refused: Option<&'static str>,
 ) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let key_settings = settings.clone();
@@ -616,8 +648,11 @@ fn audiobookshelf_setup_fields(
             "Audiobookshelf server URL",
             draft.server_url.clone(),
             Callback::new(move |server_url: String| {
-                url_settings
-                    .update_audiobookshelf_setup(move |draft| draft.server_url = server_url);
+                url_settings.edit_audiobookshelf_setup(
+                    AUDIOBOOKSHELF_SETUP_RULES[0].name,
+                    refused,
+                    move |draft| draft.server_url = server_url,
+                );
             }),
         )
         .placeholder("http://audiobookshelf:13378"),
@@ -628,7 +663,11 @@ fn audiobookshelf_setup_fields(
             secret_shown(&draft.api_key, credential_present),
             Callback::new(move |api_key: String| {
                 let api_key = secret_typed(api_key);
-                key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
+                key_settings.edit_audiobookshelf_setup(
+                    AUDIOBOOKSHELF_SETUP_RULES[1].name,
+                    refused,
+                    move |draft| draft.api_key = api_key,
+                );
             }),
         )
         .secret(true)

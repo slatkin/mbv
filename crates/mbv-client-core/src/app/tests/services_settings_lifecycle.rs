@@ -285,3 +285,42 @@ fn a_renamed_account_is_not_a_replacement() {
         &EmbySetup::new("https://other.example", "user-1")
     ));
 }
+
+/// The Emby app whose empty password field refused the save: no saved
+/// credential, so the password field is the only source (design D11).
+fn refused_emby_app() -> App {
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup =
+        Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
+    app.emby_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    app.submit_emby_setup();
+    app
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): the
+/// refused field's own keystroke clears the form's refusal.
+#[test]
+fn a_keystroke_in_the_refused_emby_field_clears_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = refused_emby_app();
+
+    app.clear_emby_setup_refusal("password");
+
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert_eq!(form.refusal, None);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
+/// keystroke in another field leaves the refusal standing.
+#[test]
+fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = refused_emby_app();
+
+    app.clear_emby_setup_refusal("username");
+
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert_eq!(form.refusal, Some(password_required()));
+}

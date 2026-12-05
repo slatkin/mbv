@@ -4,13 +4,17 @@
 //! D10).
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::FormRefusal;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
-use crate::window::settings::service_setup::{audiobookshelf_draft, emby_draft};
+use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::service_setup::{SetupCard, audiobookshelf_draft, emby_draft};
 
-use super::{SettingsForm, SettingsPane, SettingsState, SettingsUiState};
+use super::{
+    FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
+};
 
 impl SettingsState {
     /// Fold one arriving frame's Settings section into the interaction state
@@ -86,6 +90,9 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     if next.capture.as_ref().is_some_and(|capture| capture.sent) {
         next.capture = None;
     }
+    // A refusal the form reports moves the content cursor and the keyboard to
+    // the field it names, once per refusal (design D11 *Timing*).
+    next = move_to_refusal(next, settings);
     if !hosts_setup_well(&settings.content) {
         // Another page shows: no setup field holds the keyboard.
         if matches!(
@@ -126,6 +133,54 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         ));
     }
     next
+}
+
+/// Move the content cursor and the keyboard to the first refused field, once per
+/// refusal (design D11 *Timing*): the content cursor rests on the field's entry,
+/// and the DOM focus follows the ask the cursor's own field entry sets. A frame
+/// that carries the refusal again leaves both where the user put them, and a
+/// form that reports no refusal clears the fact for the next one.
+#[must_use]
+fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiState {
+    let Some((card, refusal)) = frame_refusal(&settings.content) else {
+        next.focused_refusal = None;
+        return next;
+    };
+    if next.focused_refusal.as_ref() == Some(refusal) {
+        return next;
+    }
+    let wanted = entry_id::service_field(card, refusal.field);
+    if let Some(index) = settings_entries(&settings.content, &next.choice_marks)
+        .iter()
+        .position(|entry| entry_id_string(entry) == wanted)
+    {
+        next.content_cursor = index;
+    }
+    next.text_field = Some(card.form());
+    next.focus_request = Some(FieldAsk::new(card.form(), refusal.field));
+    next.focused_refusal = Some(refusal.clone());
+    next
+}
+
+/// The refusal a setup form reports, with the card whose well paints it: the
+/// field the content cursor and the keyboard move to (design D11 *Timing*).
+fn frame_refusal(content: &GuiSettingsContent) -> Option<(SetupCard, &FormRefusal)> {
+    match content {
+        GuiSettingsContent::ServiceEmby { setup, .. } => setup
+            .refusal
+            .as_ref()
+            .map(|refusal| (SetupCard::Emby, refusal)),
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => setup
+            .refusal
+            .as_ref()
+            .map(|refusal| (SetupCard::Audiobookshelf, refusal)),
+        GuiSettingsContent::ServiceSnapcast { snapcast } => snapcast
+            .setup
+            .refusal
+            .as_ref()
+            .map(|refusal| (SetupCard::Snapcast, refusal)),
+        _ => None,
+    }
 }
 
 /// Whether `content` paints a setup well, whose text field the keyboard can

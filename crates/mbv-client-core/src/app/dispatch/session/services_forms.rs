@@ -80,6 +80,20 @@ impl<const N: usize> SetupForm<N> {
         self.refusal = None;
     }
 
+    /// Drop the refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it, and a keystroke in another field leaves it
+    /// standing.
+    pub(in crate::app) fn clear_refusal_in(&mut self, field: &str) {
+        if self
+            .refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.field == field)
+        {
+            self.refusal = None;
+        }
+    }
+
     /// Whether a mounted form keeps its fields against a re-seed: a running
     /// validation, an armed attempt, a saved setup it keeps open, or a
     /// failure, refusal, or success line it still reports.

@@ -265,6 +265,11 @@ pub struct SettingsUiState {
     pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
+    /// The refusal a setup form reported and the content cursor and the DOM
+    /// focus have moved to (design D11 *Timing*). The frame carries the same
+    /// refusal until its field takes a keystroke, so this fact keeps the move
+    /// to once per refusal; a frame that reports none clears it.
+    pub focused_refusal: Option<FormRefusal>,
     /// The open Snapclient pick menu, or `None` while both are closed (change
     /// `snapclient-local-options`): the mixer and the player picks. A pick's
     /// value is the frame's; only the open fact and its cursor live here.
@@ -289,6 +294,7 @@ impl SettingsUiState {
             emby_setup: None,
             audiobookshelf_setup: None,
             feed_form: None,
+            focused_refusal: None,
             snapclient_choice_menu: None,
         }
     }

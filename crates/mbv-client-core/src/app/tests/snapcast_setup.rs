@@ -566,3 +566,45 @@ fn readopting_a_worker_forgets_the_attempts_unanswered_requests() {
         "no coalescing slot stays latched"
     );
 }
+
+/// The Snapcast app whose zero port refused the submit: the form stays open
+/// with the refusal naming the port field (design D11).
+fn app_with_refused_port() -> App {
+    let mut app = tests::make_app_stub();
+    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.submit_snapcast_setup();
+    app
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): the
+/// refused field's own keystroke clears the Snapcast form's refusal, which lives
+/// in the core because the form does.
+#[test]
+fn a_keystroke_in_the_refused_snapcast_field_clears_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_refused_port();
+
+    app.fill_snapcast_setup_port("1780".into());
+
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(draft.refusal, None);
+}
+
+/// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
+/// keystroke in another Snapcast field leaves the refusal standing.
+#[test]
+fn a_keystroke_in_another_snapcast_field_keeps_the_refusal() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_refused_port();
+
+    app.fill_snapcast_setup_host("music.example".into());
+
+    let draft = app.snapcast_setup_draft().expect("the form stays open");
+    assert_eq!(
+        draft.refusal,
+        Some(FormRefusal::at(
+            "snapcastPort",
+            "Port must be a number between 1 and 65535"
+        ))
+    );
+}

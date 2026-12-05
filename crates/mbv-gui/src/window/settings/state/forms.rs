@@ -265,6 +265,18 @@ impl SettingsState {
         });
     }
 
+    /// Change one Emby setup field with the field's own keystroke, as
+    /// [`Self::edit_audiobookshelf_setup`] does for Audiobookshelf.
+    pub fn edit_emby_setup(
+        &self,
+        field: &'static str,
+        refused: Option<&str>,
+        update: impl FnOnce(&mut EmbySetupDraft),
+    ) {
+        self.update_emby_setup(update);
+        clear_refused_setup_field(self, GuiSetupService::Emby, field, refused);
+    }
+
     /// Change one Audiobookshelf setup field (`state.ts`'s
     /// `setAudiobookshelfSetupDraft`), as [`Self::update_emby_setup`] does for
     /// Emby.
@@ -275,6 +287,28 @@ impl SettingsState {
                 ui.audiobookshelf_setup
                     .get_or_insert_with(AudiobookshelfSetupDraft::empty),
             );
+        });
+    }
+
+    /// Change one Audiobookshelf setup field with the field's own keystroke,
+    /// as [`Self::edit_emby_setup`] does for Emby.
+    pub fn edit_audiobookshelf_setup(
+        &self,
+        field: &'static str,
+        refused: Option<&str>,
+        update: impl FnOnce(&mut AudiobookshelfSetupDraft),
+    ) {
+        self.update_audiobookshelf_setup(update);
+        clear_refused_setup_field(self, GuiSetupService::Audiobookshelf, field, refused);
+    }
+
+    /// Drop a setup form's refusal at the refused field's own keystroke (change
+    /// `per-source-settings-pages`, design D11 *Timing*). The refusal lives in
+    /// the core's form, so only the core can drop it.
+    pub fn clear_setup_refusal(&self, service: GuiSetupService, field: &str) {
+        self.link.settings(GuiSettingsCommand::ClearSetupRefusal {
+            service,
+            field: field.to_owned(),
         });
     }
 
@@ -620,6 +654,20 @@ fn check_feed_form(form: &FeedFormDraft) -> Result<(), FormRefusal> {
     }
     let values = [form.name.clone()];
     forms::check_required(&[FEED_NAME_RULE], &values, false)
+}
+
+/// Drop a setup form's refusal when the keystroke lands in the very field it
+/// names (design D11 *Timing*): a keystroke in another field leaves the refusal
+/// standing. `refused` is the field the shown frame's refusal names.
+fn clear_refused_setup_field(
+    settings: &SettingsState,
+    service: GuiSetupService,
+    field: &str,
+    refused: Option<&str>,
+) {
+    if refused == Some(field) {
+        settings.clear_setup_refusal(service, field);
+    }
 }
 
 /// Whether the named setup form is busy (`state.ts`'s `setupBusy`), so a

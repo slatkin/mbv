@@ -71,4 +71,19 @@ impl GuiCore {
             GuiSetupService::Audiobookshelf => self.app.cancel_audiobookshelf_setup(),
         }
     }
+
+    /// Drop a setup form's refusal at the refused field's own keystroke
+    /// (change `per-source-settings-pages`, design D11 *Timing*). The core
+    /// keeps the refusal, so it decides that only the field the refusal names
+    /// clears it.
+    pub(super) fn apply_gui_settings_clear_setup_refusal(
+        &mut self,
+        service: GuiSetupService,
+        field: &str,
+    ) {
+        match service {
+            GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
+            GuiSetupService::Audiobookshelf => self.app.clear_audiobookshelf_setup_refusal(field),
+        }
+    }
 }

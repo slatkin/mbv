@@ -162,13 +162,34 @@ impl App {
     }
 
     /// Change one Snapcast setup form field, opening the form while it is
-    /// closed: only that field changes.
+    /// closed: only that field changes, and a refusal the form holds for this
+    /// field clears with the keystroke (change `per-source-settings-pages`,
+    /// design D11 *Timing*).
     fn fill_snapcast_setup_field(&mut self, field: usize, value: String) {
         if self.setup.snapcast_setup_form.is_none() {
             self.open_snapcast_setup();
         }
         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
             form.fields[field] = value;
+            form.clear_refusal_in(forms::SNAPCAST_SETUP_RULES[field].name);
+        }
+    }
+
+    /// Drop the Emby form's refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it, and a keystroke in another field leaves it
+    /// standing.
+    pub fn clear_emby_setup_refusal(&mut self, field: &str) {
+        if let Some(form) = self.setup.emby_setup_form.as_mut() {
+            form.clear_refusal_in(field);
+        }
+    }
+
+    /// Drop the Audiobookshelf form's refusal when it names `field`, as
+    /// [`Self::clear_emby_setup_refusal`] does for Emby.
+    pub fn clear_audiobookshelf_setup_refusal(&mut self, field: &str) {
+        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
+            form.clear_refusal_in(field);
         }
     }
 

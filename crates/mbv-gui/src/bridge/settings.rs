@@ -76,6 +76,13 @@ pub enum GuiSettingsCommand {
     },
     /// Cancel the named setup form.
     CancelSetup { service: GuiSetupService },
+    /// Drop the named setup form's refusal when it names `field` (change
+    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
+    /// own keystroke clears it.
+    ClearSetupRefusal {
+        service: GuiSetupService,
+        field: String,
+    },
     /// Run one Snapcast Service command: the setup form, the remove
     /// confirmation, and the play-here preference with the Snapclient
     /// overrides, as [`SnapcastSettingsCommand`] names them.
@@ -259,6 +266,10 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         }
         GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
             service: service.into(),
+        },
+        GuiSettingsCommand::ClearSetupRefusal { service, field } => Core::ClearSetupRefusal {
+            service: service.into(),
+            field,
         },
         GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },

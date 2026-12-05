@@ -7,6 +7,7 @@
 //! the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
+use mbv_client_core::forms::FormRefusal;
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
@@ -456,4 +457,106 @@ fn the_emby_dirty_rule_counts_a_changed_username() {
             .push(state.emby_setup_dirty(&committed).to_string());
     });
     assert_eq!(facts, &["true".to_owned(), "false".to_owned()]);
+}
+
+/// The Emby page's content carrying the refusal its required check raised over
+/// the empty server URL field (design D11).
+fn refused_emby_page() -> GuiSettingsContent {
+    connection_page(GuiSettingsSetup {
+        refusal: Some(FormRefusal::at("serverUrl", "Server URL is required")),
+        ..page_setup(true)
+    })
+}
+
+/// Contract (design D11 *Timing*): a frame that reports a refusal moves the
+/// content cursor and the DOM focus to the field it names.
+#[test]
+fn a_refusal_moves_the_cursor_and_the_focus_to_its_field() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            refused_emby_page(),
+        )));
+        let ui = state.ui.peek();
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", ui.content_cursor));
+        facts.lock().expect("facts").push(format!(
+            "asked={}",
+            ui.focus_request
+                .as_ref()
+                .is_some_and(|ask| ask.focuses(SettingsForm::EmbySetup, "serverUrl"))
+        ));
+        facts.lock().expect("facts").push(format!(
+            "holds={}",
+            ui.text_field == Some(SettingsForm::EmbySetup)
+        ));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "cursor=1".to_owned(),
+            "asked=true".to_owned(),
+            "holds=true".to_owned(),
+        ],
+        "the refused field's entry carries the cursor, and the keyboard is in the field"
+    );
+}
+
+/// Contract (design D11 *Timing*): the move happens once per refusal, so the
+/// frames that keep arriving while the refusal stands leave the user's own
+/// cursor where they put it.
+#[test]
+fn a_reported_refusal_moves_the_cursor_once() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        let content = refused_emby_page();
+        let carried = frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            content.clone(),
+        );
+        state.sync_settings_frame(Some(&carried));
+        cursor_on(
+            state,
+            &content,
+            &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
+        );
+        state.sync_settings_frame(Some(&carried));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("cursor={}", state.ui.peek().content_cursor));
+    });
+
+    assert_eq!(facts, vec!["cursor=4".to_owned()]);
+}
+
+/// Contract (design D11 *Timing*): the refused field's own keystroke asks the
+/// core to drop its refusal, and a keystroke in another field sends nothing —
+/// the refusal lives in the core's form, so the core decides which field clears
+/// it. An empty edit stands for the keystroke: the clear keys on the field's
+/// name.
+#[rstest]
+#[case::another_field("username", "serverUrl", Vec::new())]
+#[case::the_refused_field(
+    "serverUrl",
+    "serverUrl",
+    vec![GuiSettingsCommand::ClearSetupRefusal {
+        service: GuiSetupService::Emby,
+        field: "serverUrl".to_owned(),
+    }]
+)]
+fn a_keystroke_clears_the_setup_refusal_only_in_the_field_it_names(
+    #[case] typed: &'static str,
+    #[case] refused: &'static str,
+    #[case] expected: Vec<GuiSettingsCommand>,
+) {
+    let (_, rx) = run(move |state: &SettingsState, _facts: &Facts| {
+        state.edit_emby_setup(typed, Some(refused), |_draft| {});
+    });
+
+    assert_eq!(settings_commands(&rx), expected);
 }
