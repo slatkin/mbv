@@ -13,7 +13,6 @@ use mbv_core::service_runtime::ServiceState;
 /// submit validates them.
 pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) fields: [String; N],
-    pub(in crate::app) focus: usize,
     pub(in crate::app) busy: bool,
     pub(in crate::app) error: String,
     /// The required check's refusal, naming the field it paints under. A
@@ -47,16 +46,11 @@ pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 pub(in crate::app) type SnapcastSetupForm = SetupForm<5>;
 
 impl<const N: usize> SetupForm<N> {
-    /// A fresh form seeded with `fields` and `focus`, no attempt armed and
+    /// A fresh form seeded with `fields`, no attempt armed and
     /// nothing reported.
-    pub(in crate::app) fn fresh(
-        fields: [String; N],
-        focus: usize,
-        previous_state: ServiceState,
-    ) -> Self {
+    pub(in crate::app) fn fresh(fields: [String; N], previous_state: ServiceState) -> Self {
         Self {
             fields,
-            focus,
             busy: false,
             error: String::new(),
             refusal: None,
@@ -104,16 +98,15 @@ impl<const N: usize> SetupForm<N> {
 impl EmbySetupForm {
     /// The Emby form the Settings screen opens with: the committed server
     /// URL and the committed username (else the legacy server URL and an
-    /// empty username), and the password empty with the focus on the
-    /// username. The password never seeds: the saved credential is a secret
-    /// the form does not hold, and an empty password field keeps it (change
-    /// `per-source-settings-pages`).
+    /// empty username), and the password empty. The password never seeds: the
+    /// saved credential is a secret the form does not hold, and an empty
+    /// password field keeps it (change `per-source-settings-pages`).
     pub(in crate::app) fn new(
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> Self {
         let (server_url, username) = emby_committed_fields(config);
-        Self::fresh([server_url, username, String::new()], 1, previous_state)
+        Self::fresh([server_url, username, String::new()], previous_state)
     }
 }
 

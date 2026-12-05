@@ -74,7 +74,6 @@ impl App {
     ) -> SnapcastSetupForm {
         SnapcastSetupForm::fresh(
             snapcast_setup_input::setup_form_fields(config.snapcast_setup.as_ref()),
-            0,
             previous_state,
         )
     }
@@ -291,7 +290,6 @@ impl App {
                     .map_or_else(String::new, |s| s.server_url.clone()),
                 String::new(),
             ],
-            1,
             self.audiobookshelf_runtime.state,
         ));
     }

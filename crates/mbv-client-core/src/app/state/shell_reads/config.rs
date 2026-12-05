@@ -12,7 +12,7 @@ use crate::forms::FormRefusal;
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
-/// tests read them: the form's own values, its focused field, its busy bit,
+/// tests read them: the form's own values, its busy bit,
 /// the error it reports, and the required check's refusal. The field count is
 /// the form's own (three for Emby, two for Audiobookshelf), so the type keeps
 /// each Service's shape rather than a length any caller could index past.
@@ -20,7 +20,6 @@ use mbv_ui_model::settings::SettingsDestination;
 pub enum SetupFormDraft {
     Emby {
         fields: [String; 3],
-        focus: usize,
         busy: bool,
         error: String,
         /// The required check's refusal, naming the field it paints under.
@@ -31,7 +30,6 @@ pub enum SetupFormDraft {
     },
     Audiobookshelf {
         fields: [String; 2],
-        focus: usize,
         busy: bool,
         error: String,
         /// The required check's refusal, naming the field it paints under.
@@ -88,7 +86,6 @@ pub struct SnapcastServiceRead {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastSetupDraft {
     pub fields: [String; 5],
-    pub focus: usize,
     pub busy: bool,
     pub error: String,
     /// The required or format check's refusal, naming the field it paints
@@ -247,7 +244,6 @@ impl App {
             .as_ref()
             .map(|form| SnapcastSetupDraft {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
                 refusal: form.refusal.clone(),
@@ -285,7 +281,6 @@ impl App {
             .as_ref()
             .map(|form| SetupFormDraft::Emby {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
                 refusal: form.refusal.clone(),
@@ -301,7 +296,6 @@ impl App {
             .as_ref()
             .map(|form| SetupFormDraft::Audiobookshelf {
                 fields: form.fields.clone(),
-                focus: form.focus,
                 busy: form.busy,
                 error: form.error.clone(),
                 refusal: form.refusal.clone(),

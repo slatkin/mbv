@@ -573,7 +573,6 @@ pub fn stub_app_with_failed_emby_setup_form() -> App {
             "viewer".to_string(),
             "hunter2".to_string(),
         ],
-        2,
         ServiceState::NotConfigured,
     );
     form.error = "Invalid username or password".to_string();
