@@ -47,11 +47,11 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::window::components::control::button::ButtonKind;
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardTrail,
     SettingsEntryAction, SettingsEntryData, SettingsInk, SettingsNotice, SettingsRowPick,
     SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
+    pick_entries,
 };
 use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
@@ -380,19 +380,13 @@ fn feed_kind_pick(settings: &SettingsState, kind: FeedKind) -> SettingsRowPick {
     let toggle = settings.clone();
     let choose = settings.clone();
     let inside = settings.clone();
-    let entries: Vec<MenuEntry> = FEED_KINDS
-        .iter()
-        .enumerate()
-        .map(|(index, candidate)| MenuEntry {
-            label: feed_kind_label(*candidate).to_owned(),
-            flags: if Some(index) == menu {
-                vec![MenuFlag::Current]
-            } else {
-                Vec::new()
-            },
-            ..MenuEntry::default()
-        })
-        .collect();
+    let entries = pick_entries(
+        FEED_KINDS
+            .iter()
+            .map(|candidate| feed_kind_label(*candidate).to_owned()),
+        None,
+        menu,
+    );
     SettingsRowPick {
         setting: "feedKind".to_owned(),
         label: "Feed kind".to_owned(),

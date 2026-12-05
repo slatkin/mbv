@@ -24,11 +24,10 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use crate::window::components::control::button::ButtonKind;
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
     CheckboxOption, SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsGridData,
     SettingsInk, SettingsRowButton, SettingsRowData, SettingsRowPick, SettingsRowSlot,
-    SettingsRowSwitch, SettingsRowText,
+    SettingsRowSwitch, SettingsRowText, pick_entries,
 };
 use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, section_label,
@@ -329,21 +328,15 @@ fn pick_slot(
     pick_menu: Option<&PickMenuState>,
 ) -> SettingsRowPick {
     let menu = pick_menu.filter(|menu| menu.setting == row.key);
-    let entries: Vec<MenuEntry> = menu
+    let entries = menu
         .map(|menu| {
-            menu.values
-                .iter()
-                .enumerate()
-                .map(|(index, candidate)| MenuEntry {
-                    label: pick_value_label(candidate).to_owned(),
-                    flags: if Some(index) == Some(menu.cursor) {
-                        vec![MenuFlag::Current]
-                    } else {
-                        Vec::new()
-                    },
-                    ..MenuEntry::default()
-                })
-                .collect()
+            pick_entries(
+                menu.values
+                    .iter()
+                    .map(|candidate| pick_value_label(candidate).to_owned()),
+                None,
+                Some(menu.cursor),
+            )
         })
         .unwrap_or_default();
     let press_id = id.to_owned();

@@ -17,10 +17,9 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsInk, SettingsRowPick, SettingsWellBlock,
-    SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
+    SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText, pick_entries,
 };
 use crate::window::components::settings_service_pages::{
     ServiceCard, SetupWell, disabled_value, disabled_well, form_actions, service_card, setup_well,
@@ -371,22 +370,15 @@ fn snapclient_pick_choice(
     let choose = settings.clone();
     let inside = settings.clone();
     let menu_snapcast = snapcast.clone();
-    let entries: Vec<MenuEntry> = labels
-        .iter()
-        .enumerate()
-        .map(|(index, label)| MenuEntry {
-            label: label.clone(),
-            flags: choice_entry_flags(index, chosen, open),
-            ..MenuEntry::default()
-        })
-        .collect();
+    let value = labels.get(chosen).cloned().unwrap_or_default();
+    let entries = pick_entries(labels, Some(chosen), open);
     SettingsWellChoice {
         caption: caption.to_owned(),
         help: help.map(str::to_owned),
         pick: SettingsRowPick {
             setting: field.to_owned(),
             label: caption.to_owned(),
-            value: labels.get(chosen).cloned().unwrap_or_default(),
+            value,
             menu_label: caption.to_owned(),
             expanded: open.is_some(),
             cursor,
@@ -454,19 +446,6 @@ fn snapclient_mixer_choice(
         },
         cursor_id,
     )
-}
-
-/// The flags one pick entry paints: the entry the pick shows now is the chosen
-/// one, and the entry the open menu's cursor rests on is the current one.
-fn choice_entry_flags(index: usize, chosen: usize, open: Option<usize>) -> Vec<MenuFlag> {
-    let mut flags = Vec::new();
-    if index == chosen {
-        flags.push(MenuFlag::Chosen);
-    }
-    if open == Some(index) {
-        flags.push(MenuFlag::Current);
-    }
-    flags
 }
 
 /// The painted name of one mixer row, against [`Mixer::as_str`]'s argument
