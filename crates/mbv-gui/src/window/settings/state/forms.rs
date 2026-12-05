@@ -9,7 +9,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
-use crate::bridge::frame::settings::services::GuiServiceActionIntent;
+use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSettingsSetup};
 use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupService};
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
@@ -267,15 +267,15 @@ impl SettingsState {
     /// Emby page's dirty rule, [`service_setup::emby_dirty`]): the fact
     /// Save's and Cancel's disabled states read.
     #[must_use]
-    pub fn emby_setup_dirty(&self, committed_server_url: &str) -> bool {
-        service_setup::emby_dirty(&self.ui.peek(), committed_server_url)
+    pub fn emby_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
+        service_setup::emby_dirty(&self.ui.peek(), committed)
     }
 
     /// Whether the Audiobookshelf form's draft differs from the committed
     /// values, as [`Self::emby_setup_dirty`] reads Emby's.
     #[must_use]
-    pub fn audiobookshelf_setup_dirty(&self, committed_server_url: &str) -> bool {
-        service_setup::audiobookshelf_dirty(&self.ui.peek(), committed_server_url)
+    pub fn audiobookshelf_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
+        service_setup::audiobookshelf_dirty(&self.ui.peek(), committed)
     }
 
     /// Submit the Emby form (the Emby page's Save button): the draft rides
@@ -322,25 +322,25 @@ impl SettingsState {
     /// Esc): the command reverts the core's form, and the draft reverts to the
     /// committed server URL with the typed username and password cleared —
     /// the fields are always visible, so the form closes nowhere to go.
-    pub fn cancel_emby_setup_form(&self, committed_server_url: &str) {
+    pub fn cancel_emby_setup_form(&self, committed: &GuiSettingsSetup) {
         self.link.settings(GuiSettingsCommand::CancelSetup {
             service: GuiSetupService::Emby,
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
-            state.emby_setup = Some(emby_draft(committed_server_url));
+            state.emby_setup = Some(emby_draft(committed));
         });
     }
 
     /// Cancel the Audiobookshelf form, as [`Self::cancel_emby_setup_form`]
     /// does for Emby.
-    pub fn cancel_audiobookshelf_setup_form(&self, committed_server_url: &str) {
+    pub fn cancel_audiobookshelf_setup_form(&self, committed: &GuiSettingsSetup) {
         self.link.settings(GuiSettingsCommand::CancelSetup {
             service: GuiSetupService::Audiobookshelf,
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
-            state.audiobookshelf_setup = Some(audiobookshelf_draft(committed_server_url));
+            state.audiobookshelf_setup = Some(audiobookshelf_draft(committed));
         });
     }
 
@@ -435,13 +435,11 @@ impl SettingsState {
         let ui = self.ui.peek().clone();
         match ui.text_field {
             Some(SettingsForm::EmbySetup) => {
-                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
+                self.cancel_emby_setup_form(content.emby_setup());
                 self.blur_settings_field(SettingsForm::EmbySetup);
             }
             Some(SettingsForm::AudiobookshelfSetup) => {
-                self.cancel_audiobookshelf_setup_form(
-                    &content.audiobookshelf_setup().committed_server_url,
-                );
+                self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
                 self.blur_settings_field(SettingsForm::AudiobookshelfSetup);
             }
             Some(SettingsForm::Feed) => {
@@ -501,12 +499,10 @@ impl SettingsState {
     fn cancel_service_footer(&self, card: SetupCard, content: &GuiSettingsContent) {
         match card {
             SetupCard::Emby => {
-                self.cancel_emby_setup_form(&content.emby_setup().committed_server_url);
+                self.cancel_emby_setup_form(content.emby_setup());
             }
             SetupCard::Audiobookshelf => {
-                self.cancel_audiobookshelf_setup_form(
-                    &content.audiobookshelf_setup().committed_server_url,
-                );
+                self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
             }
             SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
                 SnapcastSettingsCommand::CancelSetup,

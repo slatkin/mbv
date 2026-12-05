@@ -108,13 +108,11 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         return next;
     }
     if next.emby_setup.is_none() {
-        next.emby_setup = Some(emby_draft(
-            &settings.content.emby_setup().committed_server_url,
-        ));
+        next.emby_setup = Some(emby_draft(settings.content.emby_setup()));
     }
     if next.audiobookshelf_setup.is_none() {
         next.audiobookshelf_setup = Some(audiobookshelf_draft(
-            &settings.content.audiobookshelf_setup().committed_server_url,
+            settings.content.audiobookshelf_setup(),
         ));
     }
     next

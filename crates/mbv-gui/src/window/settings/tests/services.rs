@@ -21,6 +21,20 @@ use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, 
 
 use super::{Facts, frame, press, run, settings_commands};
 
+/// The empty committed setup the removed state leaves behind.
+fn empty_setup() -> GuiSettingsSetup {
+    GuiSettingsSetup::default()
+}
+
+/// The committed setup at `server_url`, as a saved connection carries it.
+fn committed_setup(server_url: &str) -> GuiSettingsSetup {
+    GuiSettingsSetup {
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        committed_server_url: server_url.to_owned(),
+        ..GuiSettingsSetup::default()
+    }
+}
+
 /// Contract (the Emby page's Clear action): Clear empties the Emby draft's
 /// every field — the state a removal leaves the committed setup in — so the
 /// form matches a removed setup and Save and Cancel grey out until the user
@@ -37,7 +51,7 @@ fn clear_empties_the_emby_draft() {
         let draft = state.ui.peek().emby_setup.clone();
         facts.lock().expect("facts").push(format!(
             "draft={draft:?} dirty={}",
-            state.emby_setup_dirty("")
+            state.emby_setup_dirty(&empty_setup())
         ));
     });
     assert_eq!(
@@ -59,11 +73,11 @@ fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
             draft.server_url = "https://typed.example.test".to_owned();
             draft.password = "hunter2".to_owned();
         });
-        state.cancel_emby_setup_form("https://emby.example.test");
+        state.cancel_emby_setup_form(&committed_setup("https://emby.example.test"));
         let draft = state.ui.peek().emby_setup.clone();
         facts.lock().expect("facts").push(format!(
             "draft={draft:?} dirty={}",
-            state.emby_setup_dirty("https://emby.example.test")
+            state.emby_setup_dirty(&committed_setup("https://emby.example.test"))
         ));
     });
 
@@ -253,7 +267,7 @@ fn audiobookshelf_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
 fn page_setup(enabled: bool) -> GuiSettingsSetup {
     GuiSettingsSetup {
         enabled,
-        configured: true,
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     }
 }
@@ -378,4 +392,68 @@ fn each_page_lists_its_controls_in_paint_order(
     #[case] expected: Vec<String>,
 ) {
     assert_eq!(entry_ids(&content), expected);
+}
+
+/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
+/// *The setup fields show the saved values*): the Emby draft seeds the saved
+/// server URL and username, and only the password stays empty — an empty
+/// password keeps the saved credential, so the draft is not dirty.
+#[test]
+fn the_emby_draft_seeds_the_saved_username() {
+    let committed = GuiSettingsSetup {
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    };
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&frame(
+            GuiSettingsSection::ServiceEmby,
+            &[GuiSettingsSection::ServiceEmby],
+            GuiSettingsContent::ServiceEmby {
+                state: "Ready".to_owned(),
+                setup: committed.clone(),
+            },
+        )));
+        let draft = state.ui.peek().emby_setup.clone();
+        facts.lock().expect("facts").push(format!(
+            "draft={draft:?} dirty={}",
+            state.emby_setup_dirty(&committed)
+        ));
+    });
+    assert_eq!(
+        facts,
+        vec!["draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"Ada\", password: \"\" }) dirty=false".to_owned()],
+        "the username seeds, the password stays empty, and the page is clean"
+    );
+}
+
+/// Contract: a typed username that differs from the saved one is a change,
+/// while an untouched username is not — the dirty rule counts the field
+/// against the committed username.
+#[test]
+fn the_emby_dirty_rule_counts_a_changed_username() {
+    let committed = GuiSettingsSetup {
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    };
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        // The draft seeds from the committed server URL; only the username moves.
+        state.update_emby_setup(|draft| {
+            draft.server_url = committed.committed_server_url.clone();
+            draft.username = "someone-else".to_owned();
+        });
+        facts
+            .lock()
+            .expect("facts")
+            .push(state.emby_setup_dirty(&committed).to_string());
+        state.update_emby_setup(|draft| draft.username = "Ada".to_owned());
+        facts
+            .lock()
+            .expect("facts")
+            .push(state.emby_setup_dirty(&committed).to_string());
+    });
+    assert_eq!(facts, &["true".to_owned(), "false".to_owned()]);
 }

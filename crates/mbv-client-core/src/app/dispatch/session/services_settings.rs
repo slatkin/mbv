@@ -314,14 +314,33 @@ impl App {
             return;
         }
         let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        if server_url.is_empty() || form.fields[1].trim().is_empty() {
-            form.error = "Server URL and API key are required".into();
-            form.fields[1].clear();
-            form.focus = usize::from(!server_url.is_empty());
+        if server_url.is_empty() {
+            form.error = "Server URL is required".into();
+            form.focus = 0;
             return;
         }
+        // An empty API key keeps the saved one: the worker validates it
+        // against the typed server URL, so a Save the user made to move the
+        // server (or to refresh the connection) does not demand a key they
+        // have only in the server's admin UI (change
+        // `per-source-settings-pages`). With no saved key the field is the
+        // only source, so it stays required.
+        let saved_key = if form.fields[1].trim().is_empty() {
+            if let Some(key) =
+                mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
+            {
+                Some(key)
+            } else {
+                form.error = "Server URL and API key are required".into();
+                form.fields[1].clear();
+                form.focus = 1;
+                return;
+            }
+        } else {
+            None
+        };
         form.fields[0].clone_from(&server_url);
-        let api_key = std::mem::take(&mut form.fields[1]);
+        let api_key = saved_key.unwrap_or_else(|| std::mem::take(&mut form.fields[1]));
         // The rollback target is the Service state as of this submit, as the
         // Snapcast submit captures it: the always-mounted form outlives the
         // state it was seeded from.
@@ -359,14 +378,36 @@ impl App {
         };
         let server_url = server_url.trim().trim_end_matches('/').to_string();
         let username = username.trim().to_string();
-        if server_url.is_empty() || username.is_empty() || password.is_empty() {
+        if server_url.is_empty() || username.is_empty() {
             form.success.clear();
-            form.error = "Server URL, username, and password are required".into();
+            form.error = "Server URL and username are required".into();
             return;
         }
         form.success.clear();
         form.error = "Testing Emby connection…".into();
         let config = self.config.lock().unwrap().clone();
+        // An empty password tests the saved credential against the committed
+        // setup, as the keep-save does; a typed password tests the typed
+        // values. A saved credential cannot cover a changed connection, so an
+        // empty field over a changed identity is a refusal.
+        if password.is_empty() {
+            let identity_unchanged = config.emby_setup.as_ref().is_some_and(|setup| {
+                setup.server_url == server_url
+                    && (setup.username.is_empty() || setup.username == username)
+            });
+            let credential_saved =
+                mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
+            if identity_unchanged && credential_saved {
+                self.setup.emby_test_rx = Some(
+                    crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
+                        config,
+                    ),
+                );
+                return;
+            }
+            form.error = "Enter the password to test the Emby connection".into();
+            return;
+        }
         self.setup.emby_test_rx = Some((self.emby_setup_test)(
             config,
             server_url,
@@ -382,17 +423,30 @@ impl App {
             return;
         };
         let server_url = server_url.trim().trim_end_matches('/').to_string();
-        if server_url.is_empty() || api_key.trim().is_empty() {
+        if server_url.is_empty() {
             form.success.clear();
-            form.error = "Server URL and API key are required".into();
+            form.error = "Server URL is required".into();
             return;
         }
+        // An empty API key tests the saved one against the typed server URL,
+        // as the keep-save validates it.
+        let api_key = if api_key.trim().is_empty() {
+            if let Some(key) =
+                mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
+            {
+                key
+            } else {
+                form.success.clear();
+                form.error = "Server URL and API key are required".into();
+                return;
+            }
+        } else {
+            api_key.trim().to_string()
+        };
         form.success.clear();
         form.error = "Testing Audiobookshelf connection…".into();
-        self.setup.audiobookshelf_test_setup_rx = Some((self.audiobookshelf_setup_test)(
-            server_url,
-            api_key.to_string(),
-        ));
+        self.setup.audiobookshelf_test_setup_rx =
+            Some((self.audiobookshelf_setup_test)(server_url, api_key));
     }
 
     /// Test the typed Snapcast setup against its Snapserver, as
@@ -449,21 +503,34 @@ impl App {
         }
         let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
         let username = form.fields[1].trim().to_string();
-        if server_url.is_empty() || username.is_empty() || form.fields[2].is_empty() {
-            form.error = "Server URL, username, and password are required".into();
-            form.fields[2].clear();
-            form.focus = if server_url.is_empty() {
-                0
-            } else if username.is_empty() {
-                1
-            } else {
-                2
-            };
+        if server_url.is_empty() || username.is_empty() {
+            form.error = "Server URL and username are required".into();
+            form.focus = usize::from(server_url.is_empty());
             return;
+        }
+        // An empty password keeps the saved credential: the worker revalidates
+        // it against the committed setup, so a Save the user made to rename
+        // nothing (or to refresh the connection) does not demand a password
+        // they have long stopped remembering (change
+        // `per-source-settings-pages`). A changed server URL or username is a
+        // new connection, and the saved credential cannot cover it.
+        let config = self.config.lock().unwrap().clone();
+        let password_kept = form.fields[2].is_empty();
+        if password_kept {
+            let identity_unchanged = config.emby_setup.as_ref().is_some_and(|setup| {
+                setup.server_url == server_url
+                    && (setup.username.is_empty() || setup.username == username)
+            });
+            let credential_saved =
+                mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some();
+            if !identity_unchanged || !credential_saved {
+                form.error = "Enter the password to connect to Emby".into();
+                form.focus = 2;
+                return;
+            }
         }
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
-        let password = std::mem::take(&mut form.fields[2]);
         // The rollback target is the Service state as of this submit, as the
         // Snapcast submit captures it: the always-mounted form outlives the
         // state it was seeded from.
@@ -476,7 +543,15 @@ impl App {
         form.success.clear();
         form.error = "Validating Emby setup…".into();
         let previous = form.previous_state;
-        let config = self.config.lock().unwrap().clone();
+        if password_kept {
+            self.setup.emby_setup_rx = Some(
+                crate::app::dispatch::session::service_startup::start_saved_credential_setup(
+                    config, generation, previous,
+                ),
+            );
+            return;
+        }
+        let password = std::mem::take(&mut form.fields[2]);
         self.setup.emby_setup_rx =
             Some(crate::app::dispatch::session::service_startup::start_setup(
                 config, server_url, username, password, generation, previous,

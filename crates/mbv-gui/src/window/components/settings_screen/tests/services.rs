@@ -459,3 +459,57 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
         "the Enable row is the page's first stop"
     );
 }
+
+/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
+/// *The setup fields show the saved values*): a saved credential paints its
+/// field's saved hint while the field is empty — the obscured stand-in that
+/// says an empty field keeps it — and no hint paints when no credential is
+/// saved.
+#[test]
+fn a_saved_credential_paints_its_hint() {
+    use crate::bridge::frame::settings::services::{GuiSettingsSetup, SavedSetup};
+
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let saved = GuiSettingsSetup {
+        saved: SavedSetup::WithCredential,
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        ..GuiSettingsSetup::default()
+    };
+    let carried = emby_frame(saved);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    let hint = {
+        let dom = fixture.doc.inner();
+        dom.query_selector("[data-field-placeholder]")
+            .expect("the selector is valid")
+            .and_then(|node| dom.get_node(node).map(blitz_dom::Node::text_content))
+    };
+    assert_eq!(
+        hint.as_deref(),
+        Some("•••••••• (saved — leave empty to keep)"),
+        "the password field's hint names the saved credential"
+    );
+
+    let unsaved = GuiSettingsSetup {
+        saved: SavedSetup::None,
+        committed_server_url: "https://emby.example.test".to_owned(),
+        ..GuiSettingsSetup::default()
+    };
+    let carried = emby_frame(unsaved);
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let hints: Vec<String> = {
+        let dom = fixture.doc.inner();
+        dom.query_selector_all("[data-field-placeholder]")
+            .expect("the selector is valid")
+            .into_iter()
+            .filter_map(|node| dom.get_node(node).map(blitz_dom::Node::text_content))
+            .collect()
+    };
+    assert!(
+        !hints.iter().any(|hint| hint.contains("saved")),
+        "no saved credential, no saved hint: {hints:?}"
+    );
+}

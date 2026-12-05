@@ -76,8 +76,11 @@ impl<const N: usize> SetupForm<N> {
 
 impl EmbySetupForm {
     /// The Emby form the Settings screen opens with: the committed server
-    /// URL (else the configured one), and the credential fields empty with
-    /// the focus on the username.
+    /// URL and the committed username (else the legacy server URL and an
+    /// empty username), and the password empty with the focus on the
+    /// username. The password never seeds: the saved credential is a secret
+    /// the form does not hold, and an empty password field keeps it (change
+    /// `per-source-settings-pages`).
     pub(in crate::app) fn new(
         config: &crate::app::config::Config,
         previous_state: ServiceState,
@@ -88,7 +91,10 @@ impl EmbySetupForm {
                     || config.server_url.trim_end_matches('/').to_string(),
                     |setup| setup.server_url.clone(),
                 ),
-                String::new(),
+                config
+                    .emby_setup
+                    .as_ref()
+                    .map_or_else(String::new, |setup| setup.username.clone()),
                 String::new(),
             ],
             1,

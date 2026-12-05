@@ -23,6 +23,7 @@ fn unroutable_emby_runtime() -> crate::app::state::service_runtime::EmbyRuntime 
     client.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
         server_url: "http://127.0.0.1:1".into(),
         user_id: "user-id".into(),
+        username: "user".into(),
         token: "token".into(),
     });
     crate::app::state::service_runtime::EmbyRuntime::ready(std::sync::Arc::new(

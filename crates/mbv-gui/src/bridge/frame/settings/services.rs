@@ -98,17 +98,63 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
 /// One Service page's connection form's facts: whether the Service is enabled
 /// (change `per-source-settings-pages`, design D8: a disabled Service's
 /// connection settings paint inactive and accept no edit), the committed
-/// server URL the fields revert to, whether a saved setup exists (which gates
-/// the Test and Clear buttons), and the attempt's progress, error, and
-/// success. The typed password and API key stay in the window and the core.
+/// server URL and username the fields revert to, the saved-setup fact (which
+/// gates the Test and Clear buttons, and which the password and API key
+/// fields show as saved; an empty field keeps it), and the attempt's
+/// progress, error, and success. The typed password and API key stay in the
+/// window and the core, and the saved credential's value never crosses the
+/// frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
     pub enabled: bool,
     pub committed_server_url: String,
-    pub configured: bool,
+    pub committed_username: String,
+    pub saved: SavedSetup,
     pub busy: bool,
     pub error: String,
     pub success: String,
+}
+
+/// The Service's saved-setup fact (design D9): whether a saved setup exists
+/// and whether its credential is in the secret store. `None` gates the Test
+/// and Clear buttons; `WithoutCredential` is the `NeedsAuthentication` state a
+/// saved-but-empty credential store leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SavedSetup {
+    /// No saved setup: every field is the only source.
+    #[default]
+    None,
+    /// A saved setup whose credential is missing.
+    WithoutCredential,
+    /// A saved setup with its credential.
+    WithCredential,
+}
+
+impl SavedSetup {
+    /// Whether a saved setup exists: the fact the Test and Clear buttons and
+    /// the disabled page's read-only values gate on.
+    #[must_use]
+    pub fn configured(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether a saved credential exists: the fact the password and API key
+    /// fields' saved hint and the keep-save gate on.
+    #[must_use]
+    pub fn credential_present(self) -> bool {
+        matches!(self, Self::WithCredential)
+    }
+
+    /// The fact over the two reads: whether a saved setup exists and whether
+    /// its credential is in the secret store.
+    #[must_use]
+    pub fn over(configured: bool, credential_present: bool) -> Self {
+        match (configured, credential_present) {
+            (false, _) => Self::None,
+            (true, false) => Self::WithoutCredential,
+            (true, true) => Self::WithCredential,
+        }
+    }
 }
 
 impl Default for GuiSettingsSetup {
@@ -118,7 +164,8 @@ impl Default for GuiSettingsSetup {
         Self {
             enabled: true,
             committed_server_url: String::new(),
-            configured: false,
+            committed_username: String::new(),
+            saved: SavedSetup::None,
             busy: false,
             error: String::new(),
             success: String::new(),
@@ -134,7 +181,8 @@ impl GuiSettingsSetup {
         Self {
             enabled,
             committed_server_url: projection.committed_server_url.clone(),
-            configured: projection.configured,
+            committed_username: projection.committed_username.clone(),
+            saved: SavedSetup::over(projection.configured, projection.credential_present),
             busy: projection.busy,
             error: projection.error.clone(),
             success: projection.success.clone(),

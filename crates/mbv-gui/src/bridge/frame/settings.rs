@@ -22,7 +22,7 @@ use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
-use self::services::{GuiSettingsSetup, GuiSettingsSnapcast};
+use self::services::{GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup};
 use crate::bridge::frame::playback::GuiTargetChoice;
 
 /// The Settings screen's section value (design D9). `None` while the screen is
@@ -214,7 +214,8 @@ impl GuiSettingsContent {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
             enabled: false,
             committed_server_url: String::new(),
-            configured: false,
+            committed_username: String::new(),
+            saved: SavedSetup::None,
             busy: false,
             error: String::new(),
             success: String::new(),
@@ -232,7 +233,8 @@ impl GuiSettingsContent {
         static EMPTY: GuiSettingsSetup = GuiSettingsSetup {
             enabled: false,
             committed_server_url: String::new(),
-            configured: false,
+            committed_username: String::new(),
+            saved: SavedSetup::None,
             busy: false,
             error: String::new(),
             success: String::new(),

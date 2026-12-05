@@ -260,18 +260,24 @@ fn setup_well(
     cursor_id: Option<&str>,
 ) -> SettingsWellData {
     let (setup, names, mut fields) = match card {
-        SetupCard::Emby => (
-            content.emby_setup(),
-            &EMBY_SETUP_FIELDS[..],
-            emby_setup_fields(settings),
-        ),
-        SetupCard::Audiobookshelf => (
-            content.audiobookshelf_setup(),
-            &AUDIOBOOKSHELF_SETUP_FIELDS[..],
-            audiobookshelf_setup_fields(settings),
-        ),
+        SetupCard::Emby => {
+            let setup = content.emby_setup();
+            (
+                setup,
+                &EMBY_SETUP_FIELDS[..],
+                emby_setup_fields(settings, setup.saved.credential_present()),
+            )
+        }
+        SetupCard::Audiobookshelf => {
+            let setup = content.audiobookshelf_setup();
+            (
+                setup,
+                &AUDIOBOOKSHELF_SETUP_FIELDS[..],
+                audiobookshelf_setup_fields(settings, setup.saved.credential_present()),
+            )
+        }
         // The Snapcast Service paints its own card on its page
-        // (`settings_services::snapcast`), never this one.
+        // (`settings_service_pages::snapcast`), never this one.
         SetupCard::Snapcast => return SettingsWellData::default(),
     };
     let form = card.form();
@@ -321,15 +327,25 @@ fn setup_well(
 /// read-only boxes over the line that names where the Service turns back on.
 /// Nothing here accepts an edit, so the page offers no field entry.
 fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData {
+    let mut blocks = vec![
+        disabled_line(),
+        disabled_value(
+            "Server URL",
+            setup.committed_server_url.clone(),
+            "serverUrl",
+        ),
+    ];
+    // The Emby record carries the account's display name; Audiobookshelf has
+    // none (its credential is an API key).
+    if !setup.committed_username.is_empty() {
+        blocks.push(disabled_value(
+            "Username",
+            setup.committed_username.clone(),
+            "username",
+        ));
+    }
     SettingsWellData {
-        blocks: vec![
-            disabled_line(),
-            disabled_value(
-                "Server URL",
-                setup.committed_server_url.clone(),
-                "serverUrl",
-            ),
-        ],
+        blocks,
         attrs: vec![Attribute::new(
             "data-settings-setup",
             card.wire(),
@@ -340,8 +356,15 @@ fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData 
     }
 }
 
-/// The Emby setup form's fields, over its draft.
-fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
+/// The stand-in a saved credential's field paints while it is empty: the
+/// obscured dots name the saved credential, and the line under it says what an
+/// empty field does at Save (change `per-source-settings-pages`).
+const SAVED_CREDENTIAL_PLACEHOLDER: &str = "•••••••• (saved — leave empty to keep)";
+
+/// The Emby setup form's fields, over its draft. The password field never
+/// seeds: an empty field keeps the saved credential, which the placeholder
+/// shows while `credential_present` (change `per-source-settings-pages`).
+fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
@@ -395,7 +418,7 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
         SettingsWellField {
             label: "Password".to_owned(),
             aria_label: "Emby password".to_owned(),
-            placeholder: None,
+            placeholder: credential_present.then(|| SAVED_CREDENTIAL_PLACEHOLDER.to_owned()),
             secret: true,
             value: draft.password.clone(),
             input_attrs: vec![Attribute::new(
@@ -415,8 +438,13 @@ fn emby_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
     ]
 }
 
-/// The Audiobookshelf setup form's fields, over its draft.
-fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellField> {
+/// The Audiobookshelf setup form's fields, over its draft. The API key field
+/// never seeds: an empty field keeps the saved key, which the placeholder
+/// shows while `credential_present` (change `per-source-settings-pages`).
+fn audiobookshelf_setup_fields(
+    settings: &SettingsState,
+    credential_present: bool,
+) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let key_settings = settings.clone();
     let draft = settings
@@ -450,7 +478,7 @@ fn audiobookshelf_setup_fields(settings: &SettingsState) -> Vec<SettingsWellFiel
         SettingsWellField {
             label: "API key".to_owned(),
             aria_label: "Audiobookshelf API key".to_owned(),
-            placeholder: None,
+            placeholder: credential_present.then(|| SAVED_CREDENTIAL_PLACEHOLDER.to_owned()),
             secret: true,
             value: draft.api_key.clone(),
             input_attrs: vec![Attribute::new("data-settings-field", "apiKey", None, false)],

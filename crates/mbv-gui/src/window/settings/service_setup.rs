@@ -15,7 +15,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
+use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
 use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
@@ -288,17 +288,17 @@ pub fn setup_facts(
         SetupCard::Emby => {
             let setup = content.emby_setup();
             SetupFacts {
-                configured: setup.configured,
+                configured: setup.saved.configured(),
                 busy: setup.busy,
-                dirty: emby_dirty(ui, &setup.committed_server_url),
+                dirty: emby_dirty(ui, setup),
             }
         }
         SetupCard::Audiobookshelf => {
             let setup = content.audiobookshelf_setup();
             SetupFacts {
-                configured: setup.configured,
+                configured: setup.saved.configured(),
                 busy: setup.busy,
-                dirty: audiobookshelf_dirty(ui, &setup.committed_server_url),
+                dirty: audiobookshelf_dirty(ui, setup),
             }
         }
         SetupCard::Snapcast => {
@@ -382,11 +382,11 @@ pub fn mark_fields(
 /// stored and the committed secret is never in a frame, so a typed secret is
 /// the change.
 #[must_use]
-pub fn emby_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
+pub fn emby_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
     match &ui.emby_setup {
         Some(draft) => {
-            draft.server_url != committed_server_url
-                || !draft.username.is_empty()
+            draft.server_url != committed.committed_server_url
+                || draft.username != committed.committed_username
                 || !draft.password.is_empty()
         }
         None => false,
@@ -396,9 +396,11 @@ pub fn emby_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
 /// Whether the Audiobookshelf form's draft differs from the committed values,
 /// as [`emby_dirty`] reads Emby's.
 #[must_use]
-pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed_server_url: &str) -> bool {
+pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
     match &ui.audiobookshelf_setup {
-        Some(draft) => draft.server_url != committed_server_url || !draft.api_key.is_empty(),
+        Some(draft) => {
+            draft.server_url != committed.committed_server_url || !draft.api_key.is_empty()
+        }
         None => false,
     }
 }
@@ -426,20 +428,21 @@ pub fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
 /// The draft a Service form starts from, with the typed username, password,
 /// and API key cleared: the empty Emby form over `server_url`.
 #[must_use]
-pub fn emby_draft(server_url: &str) -> EmbySetupDraft {
+pub fn emby_draft(committed: &GuiSettingsSetup) -> EmbySetupDraft {
     EmbySetupDraft {
-        server_url: server_url.to_owned(),
-        username: String::new(),
+        server_url: committed.committed_server_url.clone(),
+        username: committed.committed_username.clone(),
         password: String::new(),
     }
 }
 
-/// The empty Audiobookshelf form over `server_url`, as [`emby_draft`] builds
-/// Emby's.
+/// The empty Audiobookshelf form over the committed server URL, as
+/// [`emby_draft`] builds Emby's. The API key never seeds: an empty field
+/// keeps the saved key (change `per-source-settings-pages`).
 #[must_use]
-pub fn audiobookshelf_draft(server_url: &str) -> AudiobookshelfSetupDraft {
+pub fn audiobookshelf_draft(committed: &GuiSettingsSetup) -> AudiobookshelfSetupDraft {
     AudiobookshelfSetupDraft {
-        server_url: server_url.to_owned(),
+        server_url: committed.committed_server_url.clone(),
         api_key: String::new(),
     }
 }

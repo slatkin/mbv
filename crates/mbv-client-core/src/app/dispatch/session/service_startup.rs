@@ -530,7 +530,8 @@ pub(in crate::app) fn start_setup(
                 &password,
                 EmbyClient::AUTHENTICATE_HARD_BOUND,
             )?;
-            let setup = EmbySetup::new(&exchange.server_url, &exchange.user_id);
+            let setup = EmbySetup::new(&exchange.server_url, &exchange.user_id)
+                .with_username(&exchange.username);
             let mut client = EmbyClient::new(config);
             client.apply_credential_exchange(&exchange);
             let bootstrap =
@@ -550,11 +551,79 @@ pub(in crate::app) fn start_setup(
     rx
 }
 
+/// The provider identity the commit guard compares: the server and the user
+/// record, not the whole record — the username is the server's own display
+/// name, which an admin rename may change without the identity changing.
+/// The Emby setup worker an empty password field arms (change
+/// `per-source-settings-pages`): the saved credential is the secret the user
+/// kept, so the worker validates it against the committed setup instead of
+/// exchanging a fresh password, and reports what a typed save reports. It
+/// saves nothing: the completion arm decides, as a typed save's does.
+pub(in crate::app) fn start_saved_credential_setup(
+    config: crate::app::config::Config,
+    generation: SetupGeneration,
+    previous_state: ServiceState,
+) -> mpsc::Receiver<SetupCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = config
+            .emby_setup
+            .as_ref()
+            .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))
+            .and_then(|setup| {
+                load_service_secret(ServiceKind::Emby)
+                    .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))
+                    .and_then(|token| authenticate(config.clone(), setup.clone(), token))
+            })
+            .map_err(mbv_emby::EmbyError::from);
+        let _ = tx.send(SetupCompletion {
+            generation,
+            previous_state,
+            result,
+        });
+    });
+    rx
+}
+
+/// The Emby setup Test an empty password field arms (change
+/// `per-source-settings-pages`): the saved credential is checked against the
+/// committed setup with nothing saved, as a typed Test checks the typed
+/// values. The result lands in the form's success or error line.
+pub(in crate::app) fn start_emby_saved_credential_test(
+    config: crate::app::config::Config,
+) -> mpsc::Receiver<EmbySetupTestCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = check_saved_emby_credential(config).map_err(mbv_emby::EmbyError::from);
+        let _ = tx.send(EmbySetupTestCompletion { result });
+    });
+    rx
+}
+
+/// Validate the saved Emby credential against the committed setup, with
+/// nothing saved.
+fn check_saved_emby_credential(config: crate::app::config::Config) -> Result<(), EmbyFailure> {
+    let setup = config
+        .emby_setup
+        .clone()
+        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service setup"))?;
+    let token = load_service_secret(ServiceKind::Emby)
+        .ok_or_else(|| EmbyFailure::unavailable("missing Emby Service credential"))?;
+    EmbyClient::new(config).authenticate_service_setup_bounded(
+        token,
+        &setup,
+        EmbyClient::AUTHENTICATE_HARD_BOUND,
+    )?;
+    Ok(())
+}
+
 pub(in crate::app) fn setup_identity_allows_commit(
     existing: Option<&EmbySetup>,
     candidate: &EmbySetup,
 ) -> bool {
-    existing.is_none_or(|existing| existing == candidate)
+    existing.is_none_or(|existing| {
+        existing.server_url == candidate.server_url && existing.user_id == candidate.user_id
+    })
 }
 
 pub(in crate::app) struct StartupReceiver {

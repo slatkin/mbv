@@ -58,6 +58,7 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
     candidate.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
         server_url: "https://new.example".into(),
         user_id: "new-user".into(),
+        username: "new-user".into(),
         token: "new-token".into(),
     });
     // A rejected identity lands in `pending_emby_replacement` (no Home
@@ -99,4 +100,137 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
         mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby),
         Some("old-token".into())
     );
+}
+
+/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
+/// *The setup fields show the saved values*): a Save whose password field the
+/// user left empty revalidates the saved credential instead of demanding a
+/// password, over an unchanged server URL and username.
+#[test]
+fn a_save_with_an_empty_password_revalidates_the_saved_credential() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup =
+        Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
+    app.emby_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    // The form seeds from the committed setup; the password stays empty.
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert_eq!(form.fields[1], "ada");
+    assert_eq!(form.fields[2], "");
+
+    app.submit_emby_setup();
+
+    assert!(app.setup.emby_setup_rx.is_some(), "the keep-save validates");
+    assert_eq!(app.emby_runtime.state, ServiceState::Connecting);
+    assert!(app.setup.emby_setup_form.as_ref().unwrap().busy);
+}
+
+/// Contract: a changed server URL or username is a new connection the saved
+/// credential cannot cover, so an empty password refuses the save and names
+/// the field the user must fill.
+#[test]
+fn an_empty_password_over_a_changed_identity_refuses_the_save() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup =
+        Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
+    app.emby_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    let state_before = app.emby_runtime.state;
+    if let Some(form) = app.setup.emby_setup_form.as_mut() {
+        form.fields[1] = "someone-else".to_owned();
+    }
+
+    app.submit_emby_setup();
+
+    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
+    assert_eq!(app.emby_runtime.state, state_before);
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert!(!form.busy);
+    assert_eq!(form.error, "Enter the password to connect to Emby");
+}
+
+/// Contract: with no saved credential the password field is the only source,
+/// so an empty password refuses the save.
+#[test]
+fn an_empty_password_with_no_saved_credential_refuses_the_save() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup =
+        Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
+    app.emby_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+
+    app.submit_emby_setup();
+
+    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
+    let form = app.setup.emby_setup_form.as_ref().unwrap();
+    assert!(!form.busy);
+    assert_eq!(form.error, "Enter the password to connect to Emby");
+}
+
+/// Contract: a Save whose API key field the user left empty revalidates the
+/// saved key against the typed server URL.
+#[test]
+fn an_audiobookshelf_save_with_an_empty_key_revalidates_the_saved_key() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().audiobookshelf_setup =
+        Some(mbv_config::AudiobookshelfSetup::new("http://127.0.0.1:1"));
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "key").unwrap();
+    app.audiobookshelf_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
+    assert_eq!(form.fields[1], "");
+
+    app.submit_audiobookshelf_setup();
+
+    assert!(
+        app.setup.audiobookshelf_setup_rx.is_some(),
+        "the keep-save validates"
+    );
+    assert_eq!(app.audiobookshelf_runtime.state, ServiceState::Connecting);
+}
+
+/// Contract: with no saved key the API key field is the only source, so an
+/// empty field refuses the save.
+#[test]
+fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().audiobookshelf_setup =
+        Some(mbv_config::AudiobookshelfSetup::new("http://127.0.0.1:1"));
+    app.audiobookshelf_runtime.state = ServiceState::Ready;
+    app.open_services_settings();
+    app.ensure_services_setup_forms();
+
+    app.submit_audiobookshelf_setup();
+
+    assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
+    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
+    assert!(!form.busy);
+    assert_eq!(form.error, "Server URL and API key are required");
+}
+
+/// Contract: the identity guard compares the server and the user record, not
+/// the whole record — the username is the server's own display name, which an
+/// admin rename may change without the identity changing.
+#[test]
+fn a_renamed_account_is_not_a_replacement() {
+    use crate::app::dispatch::session::service_startup::setup_identity_allows_commit;
+    let existing = EmbySetup::new("https://emby.example", "user-1").with_username("Ada");
+    let candidate = EmbySetup::new("https://emby.example", "user-1").with_username("Ada Lovelace");
+
+    assert!(setup_identity_allows_commit(Some(&existing), &candidate));
+    assert!(!setup_identity_allows_commit(
+        Some(&existing),
+        &EmbySetup::new("https://other.example", "user-1")
+    ));
 }

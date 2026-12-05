@@ -236,14 +236,18 @@ pub struct GuiSettingsServiceProjection {
 }
 
 /// One Service's always-visible setup form's facts (design D9, the Service
-/// page's visible fields): the committed server URL the fields revert to,
-/// whether a saved setup exists (which gates the Test and Clear buttons), the
+/// page's visible fields): the committed server URL and username the fields
+/// revert to, whether a saved setup exists (which gates the Test and Clear
+/// buttons), whether a saved credential exists (which the password and API
+/// key fields show as saved, change `per-source-settings-pages`), the
 /// validation's progress and error, and the success line a Test left. No
-/// secret field exists on it.
+/// secret crosses it: the credential's value never leaves the core.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSetupProjection {
     pub committed_server_url: String,
+    pub committed_username: String,
     pub configured: bool,
+    pub credential_present: bool,
     pub busy: bool,
     pub error: String,
     pub success: String,
@@ -398,6 +402,15 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.emby_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
                 busy,
@@ -405,19 +418,12 @@ impl GuiCore {
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
                 busy,
                 error,
                 success,
+                ..base
             },
-            _ => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
-                busy: false,
-                error: String::new(),
-                success: String::new(),
-            },
+            _ => base,
         }
     }
 
@@ -426,6 +432,15 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.audiobookshelf_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            busy: false,
+            error: String::new(),
+            success: String::new(),
+        };
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {
                 busy,
@@ -433,19 +448,12 @@ impl GuiCore {
                 success,
                 ..
             }) => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
                 busy,
                 error,
                 success,
+                ..base
             },
-            _ => GuiSettingsSetupProjection {
-                committed_server_url: committed.server_url,
-                configured: committed.configured,
-                busy: false,
-                error: String::new(),
-                success: String::new(),
-            },
+            _ => base,
         }
     }
 

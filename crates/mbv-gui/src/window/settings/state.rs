@@ -248,13 +248,13 @@ impl SettingsState {
         // Emby and Audiobookshelf pages carry their own form's facts (change
         // `per-source-settings-pages`, design D5).
         let emby = settings.content.emby_setup();
-        if self.emby_setup_dirty(&emby.committed_server_url) {
-            self.cancel_emby_setup_form(&emby.committed_server_url);
+        if self.emby_setup_dirty(emby) {
+            self.cancel_emby_setup_form(emby);
             return;
         }
         let audiobookshelf = settings.content.audiobookshelf_setup();
-        if self.audiobookshelf_setup_dirty(&audiobookshelf.committed_server_url) {
-            self.cancel_audiobookshelf_setup_form(&audiobookshelf.committed_server_url);
+        if self.audiobookshelf_setup_dirty(audiobookshelf) {
+            self.cancel_audiobookshelf_setup_form(audiobookshelf);
             return;
         }
         let mut ui = self.ui;

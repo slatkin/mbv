@@ -96,6 +96,14 @@ pub struct SnapcastSetupDraft {
 pub struct ServiceSetupCommitted {
     pub server_url: String,
     pub configured: bool,
+    /// The saved account's display name, as the settings page's username
+    /// field shows it. Audiobookshelf has none: its credential is an API key.
+    pub username: String,
+    /// Whether a saved Service credential (the password's token or the API
+    /// key) exists in the secret store: the page's secret field shows that a
+    /// credential is saved, and an empty field keeps it (change
+    /// `per-source-settings-pages`).
+    pub credential_present: bool,
 }
 
 impl App {
@@ -117,6 +125,12 @@ impl App {
             ),
             configured: self.emby_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username: config
+                .emby_setup
+                .as_ref()
+                .map_or_else(String::new, |setup| setup.username.clone()),
+            credential_present: mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby)
+                .is_some(),
         }
     }
 
@@ -138,6 +152,11 @@ impl App {
                 .map_or_else(String::new, |setup| setup.server_url.clone()),
             configured: self.audiobookshelf_runtime.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username: String::new(),
+            credential_present: mbv_config::load_service_secret(
+                mbv_queue::ServiceKind::Audiobookshelf,
+            )
+            .is_some(),
         }
     }
     /// The Snapcast facts the GUI Settings Services section paints.
