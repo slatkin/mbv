@@ -173,6 +173,41 @@ pub(in crate::app) fn start(
     StartupReceiver { generation, rx }
 }
 
+/// The worker that reads the saved account's display name for a launch that
+/// attached with a cached Emby client. That launch marks Emby Ready from the
+/// saved credential and runs no startup worker, so nothing else asks the server
+/// for the name the settings page's username field shows.
+pub(in crate::app) struct AccountNameReceiver {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) rx: mpsc::Receiver<Option<String>>,
+}
+
+/// Read the account name the server gives for the saved user ID. The worker
+/// sends `None` when the setup, the credential, or the request fails.
+pub(in crate::app) fn start_account_name(
+    config: crate::app::config::Config,
+    generation: SetupGeneration,
+) -> AccountNameReceiver {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let name = saved_setup_and_token(&config)
+            .ok()
+            .and_then(|(setup, token)| {
+                EmbyClient::new(config)
+                    .authenticate_service_setup_bounded(
+                        token,
+                        &setup,
+                        EmbyClient::AUTHENTICATE_HARD_BOUND,
+                    )
+                    .ok()
+            })
+            .map(|client| client.config.username)
+            .filter(|name| !name.is_empty());
+        let _ = tx.send(name);
+    });
+    AccountNameReceiver { generation, rx }
+}
+
 pub(in crate::app) fn initial_state(configured: bool, credential_present: bool) -> ServiceState {
     match (configured, credential_present) {
         (false, _) => ServiceState::NotConfigured,

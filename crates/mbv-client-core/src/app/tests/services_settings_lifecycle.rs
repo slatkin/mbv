@@ -359,3 +359,25 @@ fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
     let form = app.setup.emby_setup_form.as_ref().unwrap();
     assert_eq!(form.refusal, Some(password_required()));
 }
+
+/// An attached launch marks Emby Ready from the saved credential and runs no
+/// startup worker, so the settings page's username field stayed blank (user
+/// report 2026-12-05). The account-name worker's answer fills the committed
+/// setup's name.
+#[test]
+fn an_attached_launch_fills_the_account_name_from_the_server() {
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup = Some(committed_emby_setup(""));
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(Some("ada".to_string())).unwrap();
+    app.setup.emby_account_name_rx = Some(
+        crate::app::dispatch::session::service_startup::AccountNameReceiver {
+            generation: app.emby_runtime.generation(),
+            rx,
+        },
+    );
+
+    assert!(app.drain_startup_workers().events);
+
+    assert_eq!(app.emby_setup_committed().username, "ada");
+}

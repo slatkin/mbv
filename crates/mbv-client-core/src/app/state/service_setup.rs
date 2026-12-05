@@ -1,8 +1,9 @@
 use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
-    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
-    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, SetupCompletion,
-    SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup, StartupReceiver,
+    AccountNameReceiver, AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver,
+    AudiobookshelfPendingReplacement, AudiobookshelfSetupCompletion,
+    AudiobookshelfSetupTestCompletion, AudiobookshelfStartupReceiver, EmbySetupTestCompletion,
+    SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup,
+    StartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
@@ -21,6 +22,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) emby_startup_rx: Option<StartupReceiver>,
     /// Config and generation queued for Emby startup.
     pub(in crate::app) emby_startup_request: Option<StartupRequest>,
+    /// Worker reading the saved account's name for a launch that attached
+    /// with a cached Emby client and so ran no startup worker.
+    pub(in crate::app) emby_account_name_rx: Option<AccountNameReceiver>,
     /// Worker for an Audiobookshelf startup attempt, initial or retried.
     pub(in crate::app) audiobookshelf_startup_rx: Option<AudiobookshelfStartupReceiver>,
     /// Config and generation queued for Audiobookshelf startup.
@@ -65,6 +69,7 @@ impl ServiceSetup {
         Self {
             emby_startup_rx: None,
             emby_startup_request: None,
+            emby_account_name_rx: None,
             audiobookshelf_startup_rx: None,
             audiobookshelf_startup_request: None,
             audiobookshelf_catalog_rx: None,
