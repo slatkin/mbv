@@ -1736,11 +1736,12 @@ button[data-control] {
 	border-radius: 0;
 }
 
-/* The field's look tokens (gui-component-architecture design D10, D1): one
-   name per repeated text-field mechanic, so FIELD BASE paints one frame, one
-   input, one empty-field hint, one clear control, and one focus rule for every
-   text field in the window, and each look sets only these values at its own
-   root. The defaults
+/* The field's look tokens (gui-component-architecture design D10, D1; change
+   per-source-settings-pages design D11): one name per repeated text-field
+   mechanic, so FIELD BASE paints one frame, one input, one empty-field hint,
+   one clear control, one required mark, one error line, and one focus rule for
+   every text field in the window, and each look sets only these values at its
+   own root. The defaults
    are the Library list's `/` filter — the bordered box under a list heading —
    and the `search`, `menu`, and `settings` looks below override them. The
    field's inline styles (`field/style.rs`) name no colour, size, or radius of
@@ -1779,6 +1780,10 @@ button[data-control] {
 	--field-placeholder-display: flex; /* the empty field's hint */
 	--field-placeholder-inset: 10px; /* the hint's left inset, inside the frame's border */
 	--field-placeholder-ink: var(--canvas-muted); /* the hint's colour */
+	--field-required-ink: var(--canvas-destructive); /* the required mark's ink, after the label */
+	--field-invalid-ink: var(--canvas-destructive); /* a refused field's error line */
+	--field-invalid-border: 1px solid var(--canvas-destructive-border); /* a refused field's input edge */
+	--field-error-font-size: 11px; /* a refused field's error line's size */
 }
 
 /* The Search field: the top bar's smaller box, with its clear control overlaid

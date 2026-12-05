@@ -1,7 +1,8 @@
-//! The field's shared paint (`gui-component-architecture` design D10): the
-//! inline styles the frame, the input, and the clear control's slot read, and
-//! the attribute that keys the look in the stylesheet. Every value is one of the
-//! field tokens `assets/app.css` sets at the field's root, so no style here
+//! The field's shared paint (`gui-component-architecture` design D10, change
+//! `per-source-settings-pages` design D11): the inline styles the frame, the
+//! input, the clear control's slot, the required mark, and the error line read,
+//! and the attribute that keys the look in the stylesheet. Every value is one of
+//! the field tokens `assets/app.css` sets at the field's root, so no style here
 //! names a colour, size, or radius of its own, and only this level paints them.
 
 use dioxus_native::prelude::*;
@@ -52,6 +53,33 @@ pub(super) fn field_input_style() -> &'static str {
         "color: var(--field-input-ink); ",
         "font-family: var(--field-input-font-family); ",
         "font-size: var(--field-input-font-size); ",
+    )
+}
+
+/// A required field's mark: the ` *` after the label, in the required mark's
+/// own ink. The mark takes no press, so a press on it reaches the field's frame
+/// and hands the input the focus.
+pub(super) fn field_required_style() -> &'static str {
+    concat!(
+        "pointer-events: none; ",
+        "color: var(--field-required-ink); ",
+    )
+}
+
+/// A refused field's input edge: the invalid border token, appended to the
+/// look's own input style, so the refusal paints over whatever edge the look
+/// paints.
+pub(super) fn field_invalid_input_style() -> &'static str {
+    "border: var(--field-invalid-border); "
+}
+
+/// A refused field's error line: the refusal's message under the input, in the
+/// destructive ink.
+pub(super) fn field_error_style() -> &'static str {
+    concat!(
+        "line-height: 1.35; ",
+        "color: var(--field-invalid-ink); ",
+        "font-size: var(--field-error-font-size); ",
     )
 }
 
