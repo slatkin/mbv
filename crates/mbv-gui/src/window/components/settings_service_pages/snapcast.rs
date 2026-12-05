@@ -18,11 +18,11 @@ use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::settings_row::{
-    SettingsCardBlock, SettingsCardData, SettingsCardTrail, SettingsInk, SettingsRowPick,
-    SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
+    SettingsCardBlock, SettingsCardData, SettingsInk, SettingsRowPick, SettingsWellBlock,
+    SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText,
 };
 use crate::window::components::settings_service_pages::{
-    disabled_line, disabled_value, enable_row, form_actions, service_mark, service_state,
+    disabled_line, disabled_value, enable_row, form_actions,
 };
 use crate::window::sections::SectionRef;
 use crate::window::settings::entries::entry_id;
@@ -68,14 +68,14 @@ pub(crate) fn snapcast_card(
         cursor_id,
     ))];
     if snapcast.enabled {
+        body.push(SettingsCardBlock::Well(snapcast_setup_well(
+            settings, snapcast, cursor_id,
+        )));
         if snapcast.configured() {
             body.push(SettingsCardBlock::Well(snapcast_preferences_well(
                 settings, snapcast, cursor_id,
             )));
         }
-        body.push(SettingsCardBlock::Well(snapcast_setup_well(
-            settings, snapcast, cursor_id,
-        )));
     } else {
         body.push(SettingsCardBlock::Well(disabled_setup_well(snapcast)));
     }
@@ -88,8 +88,6 @@ pub(crate) fn snapcast_card(
     SettingsCardData {
         title: Some("Snapcast".to_owned()),
         label: Some("Snapcast".to_owned()),
-        mark: Some(service_mark(GuiServiceEntry::Snapcast)),
-        trail: Some(SettingsCardTrail::State(service_state(&snapcast.state))),
         body,
         attrs: vec![Attribute::new(
             "data-settings-service",
@@ -111,7 +109,7 @@ fn disabled_setup_well(snapcast: &GuiSettingsSnapcast) -> SettingsWellData {
         blocks: vec![
             disabled_line(),
             disabled_value(
-                "Host",
+                "Snapserver Host",
                 snapcast.host.clone().unwrap_or_default(),
                 "snapcastHost",
             ),

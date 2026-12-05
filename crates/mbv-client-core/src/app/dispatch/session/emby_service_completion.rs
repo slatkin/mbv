@@ -95,6 +95,13 @@ impl App {
         startup: crate::app::dispatch::session::service_startup::Startup,
     ) -> HomeContent {
         use crate::app::dispatch::notify::ToastSeverity;
+        // A setup saved without the account's name takes the name the
+        // validating call read, so the settings page shows it.
+        if let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
+            && setup.username.is_empty()
+        {
+            setup.username.clone_from(&startup.client.config.username);
+        }
         let ws_url = startup.client.ws_url();
         // Capability registration is an HTTP POST. Keep it behind
         // successful authentication, but never make Ready

@@ -429,14 +429,6 @@ fn service_page_entries(
     .collect()
 }
 
-/// One setup card's entries, in the card's paint order: its well's fields,
-/// then its footer's four buttons.
-fn setup_card_entries(card: SetupCard, fields: &[&str]) -> Vec<SettingsEntry> {
-    let mut entries = field_entries(card, card.form(), fields);
-    entries.extend(footer_entries(card));
-    entries
-}
-
 /// One connection page's entries (change `per-source-settings-pages`, design
 /// D6, D8): its form's fields while the Service is enabled, then its footer's
 /// four buttons. A disabled Service's page paints its values read-only, so it
@@ -455,9 +447,9 @@ fn connection_page_entries(
     entries
 }
 
-/// The Snapcast card's entries, in the card's paint order: its Snapclient
-/// preference controls while it has a saved setup, then its setup well's
-/// fields, then its footer's four buttons. A disabled Service paints its saved
+/// The Snapcast card's entries, in the card's paint order: its setup well's
+/// fields, then its Snapclient preference controls while it has a saved
+/// setup, then its footer's four buttons. A disabled Service paints its saved
 /// connection read-only and no preference field (change
 /// `per-source-settings-pages`, design D8), so only the footer's buttons remain
 /// — each of them painted unavailable.
@@ -465,14 +457,15 @@ fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let mut entries = Vec::new();
+    let mut entries = field_entries(
+        SetupCard::Snapcast,
+        SetupCard::Snapcast.form(),
+        &SNAPCAST_SETUP_FIELDS,
+    );
     if snapcast.configured() {
         entries.extend(snapclient_entries(snapcast));
     }
-    entries.extend(setup_card_entries(
-        SetupCard::Snapcast,
-        &SNAPCAST_SETUP_FIELDS,
-    ));
+    entries.extend(footer_entries(SetupCard::Snapcast));
     entries
 }
 

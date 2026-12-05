@@ -572,11 +572,11 @@ fn the_mixer_pick_paints_the_cursor_face(fixture: &Fixture) -> bool {
         == 1
 }
 
-/// Walk the content cursor from the Enable row to the mixer pick: the host,
-/// the port, and the player pick come before it under the Pulse player this
-/// frame carries.
+/// Walk the content cursor from the Enable row to the mixer pick: the five
+/// setup fields, then the Snapclient host, port, and player pick come before
+/// it under the Pulse player this frame carries.
 fn walk_to_the_mixer_pick(fixture: &mut Fixture, frame: &GuiSettingsFrame) {
-    for _ in 0..4 {
+    for _ in 0..9 {
         assert_eq!(
             press(fixture, frame, "ArrowDown"),
             KeyOutcome::Handled,

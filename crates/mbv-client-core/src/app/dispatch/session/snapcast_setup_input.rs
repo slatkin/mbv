@@ -5,10 +5,7 @@
 
 use std::path::PathBuf;
 
-use mbv_config::{
-    DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCAST_TLS_PORT, SnapcastClientCert, SnapcastSetup,
-    SnapcastTls,
-};
+use mbv_config::{SnapcastClientCert, SnapcastSetup, SnapcastTls};
 
 /// The form field each value lives in, as the form's `fields` index it.
 pub(in crate::app) const HOST_FIELD: usize = 0;
@@ -57,7 +54,7 @@ impl FormRefusal {
 /// Parse the form's five fields. The host may carry `wss://` (TLS) or
 /// `ws://`; any other scheme, an empty host, a port outside 1–65535,
 /// certificate paths on a plaintext host, a relative path, and half a client
-/// pair are refused. An empty port is 1788 with TLS and 1780 without.
+/// pair are refused, as is an empty host or port.
 pub(in crate::app) fn parse_setup_form(
     fields: &[String; 5],
 ) -> Result<SnapcastSetupInput, FormRefusal> {
@@ -65,7 +62,7 @@ pub(in crate::app) fn parse_setup_form(
     if host.is_empty() {
         return Err(FormRefusal::at(HOST_FIELD, "Host is required"));
     }
-    let port = parse_port(&fields[PORT_FIELD], tls_on)?;
+    let port = parse_port(&fields[PORT_FIELD])?;
     let ca_file = parse_path(&fields[CA_FILE_FIELD], CA_FILE_FIELD)?;
     let cert_file = parse_path(&fields[CERT_FILE_FIELD], CERT_FILE_FIELD)?;
     let key_file = parse_path(&fields[KEY_FILE_FIELD], KEY_FILE_FIELD)?;
@@ -137,14 +134,10 @@ fn split_scheme(field: &str) -> Result<(String, bool), FormRefusal> {
     Ok((text.to_owned(), false))
 }
 
-fn parse_port(field: &str, tls_on: bool) -> Result<u16, FormRefusal> {
+fn parse_port(field: &str) -> Result<u16, FormRefusal> {
     let text = field.trim();
     if text.is_empty() {
-        return Ok(if tls_on {
-            DEFAULT_SNAPCAST_TLS_PORT
-        } else {
-            DEFAULT_SNAPCAST_PORT
-        });
+        return Err(FormRefusal::at(PORT_FIELD, "Port is required"));
     }
     match text.parse::<u16>() {
         Ok(port @ 1..) => Ok(port),

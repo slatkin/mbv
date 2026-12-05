@@ -57,7 +57,7 @@ use crate::window::components::settings_screen::{
     SETTINGS_PANES_GRID_STYLE, SETTINGS_PANES_SINGLE_STYLE, SettingsPaneScaffold, settings_pane,
 };
 use crate::window::components::settings_service_pages::{
-    disabled_line, disabled_value, enable_row, service_mark, service_state,
+    disabled_line, disabled_value, enable_row,
 };
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
@@ -79,15 +79,14 @@ pub fn SettingsFeeds() -> Element {
         return rsx! {};
     };
     let GuiSettingsContent::ServiceFeeds {
-        state,
         subscriptions,
         adding,
         enabled,
+        ..
     } = &frame.content
     else {
         return rsx! {};
     };
-    let state = state.clone();
     let enabled = *enabled;
     let adding = *adding;
     let ui = settings.ui.cloned();
@@ -183,11 +182,7 @@ pub fn SettingsFeeds() -> Element {
             SettingsCard {
                 data: SettingsCardData {
                     title: Some("Subscriptions".to_owned()),
-                    mark: Some(service_mark(GuiServiceEntry::Feeds)),
-                    trail: Some(SettingsCardTrail::Group(vec![
-                        SettingsCardTrail::Count(SettingsCardCount::new(count_label)),
-                        SettingsCardTrail::State(service_state(&state)),
-                    ])),
+                    trail: Some(SettingsCardTrail::Count(SettingsCardCount::new(count_label))),
                     body,
                     ..SettingsCardData::default()
                 },

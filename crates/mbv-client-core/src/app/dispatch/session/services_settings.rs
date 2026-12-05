@@ -633,7 +633,7 @@ impl App {
             // reports the same state a disabled worker would.
             ServiceEntry::Feeds => {
                 if self.service_enabled(entry.service()) {
-                    "Always present"
+                    service_state_label(ServiceState::Ready)
                 } else {
                     service_state_label(ServiceState::Disabled)
                 }

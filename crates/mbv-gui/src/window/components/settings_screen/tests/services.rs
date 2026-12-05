@@ -461,12 +461,10 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
 }
 
 /// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
-/// *The setup fields show the saved values*): a saved credential paints its
-/// field's saved hint while the field is empty — the obscured stand-in that
-/// says an empty field keeps it — and no hint paints when no credential is
-/// saved.
+/// *The setup fields show the saved values*): a saved credential's field
+/// holds a value while nothing is typed, and an unsaved one holds none.
 #[test]
-fn a_saved_credential_paints_its_hint() {
+fn a_saved_credential_field_holds_a_value() {
     use crate::bridge::frame::settings::services::{GuiSettingsSetup, SavedSetup};
 
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
@@ -480,16 +478,17 @@ fn a_saved_credential_paints_its_hint() {
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
 
-    let hint = {
+    let value = |fixture: &Fixture| {
         let dom = fixture.doc.inner();
-        dom.query_selector("[data-field-placeholder]")
+        dom.query_selector("[data-settings-field=\"password\"]")
             .expect("the selector is valid")
-            .and_then(|node| dom.get_node(node).map(blitz_dom::Node::text_content))
+            .and_then(|node| dom.get_node(node))
+            .and_then(|node| node.attr("value".into()).map(str::to_owned))
+            .unwrap_or_default()
     };
-    assert_eq!(
-        hint.as_deref(),
-        Some("•••••••• (saved — leave empty to keep)"),
-        "the password field's hint names the saved credential"
+    assert!(
+        !value(&fixture).is_empty(),
+        "a saved credential's field holds a value"
     );
 
     let unsaved = GuiSettingsSetup {
@@ -500,16 +499,5 @@ fn a_saved_credential_paints_its_hint() {
     let carried = emby_frame(unsaved);
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
-    let hints: Vec<String> = {
-        let dom = fixture.doc.inner();
-        dom.query_selector_all("[data-field-placeholder]")
-            .expect("the selector is valid")
-            .into_iter()
-            .filter_map(|node| dom.get_node(node).map(blitz_dom::Node::text_content))
-            .collect()
-    };
-    assert!(
-        !hints.iter().any(|hint| hint.contains("saved")),
-        "no saved credential, no saved hint: {hints:?}"
-    );
+    assert!(value(&fixture).is_empty(), "no saved credential, no value");
 }

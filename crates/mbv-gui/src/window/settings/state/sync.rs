@@ -110,6 +110,16 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     if next.emby_setup.is_none() {
         next.emby_setup = Some(emby_draft(settings.content.emby_setup()));
     }
+    // A saved username that arrives after the draft was seeded (Emby's
+    // connect reads it) fills the empty field while the keyboard is not in it.
+    if next.text_field != Some(SettingsForm::EmbySetup)
+        && let Some(draft) = &mut next.emby_setup
+        && draft.username.is_empty()
+    {
+        draft
+            .username
+            .clone_from(&settings.content.emby_setup().committed_username);
+    }
     if next.audiobookshelf_setup.is_none() {
         next.audiobookshelf_setup = Some(audiobookshelf_draft(
             settings.content.audiobookshelf_setup(),

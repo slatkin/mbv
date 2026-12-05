@@ -258,7 +258,7 @@ impl EmbyClient {
         clone.token = token;
         mbv_net::bounded::run_with_hard_bound(
             move || {
-                clone
+                let mut resp = clone
                     .get(&format!(
                         "/Users/{}",
                         mbv_net::encode_path_segment(&clone.user_id)
@@ -267,6 +267,13 @@ impl EmbyClient {
                     .map_err(|e| {
                         Self::service_failure("service credential validation failed", &e)
                     })?;
+                // The account's display name rides the validating call, so a
+                // setup saved without one still shows its name.
+                if let Ok(user) = resp.body_mut().read_json::<Value>()
+                    && let Some(name) = user["Name"].as_str().filter(|name| !name.is_empty())
+                {
+                    clone.config.username = name.to_string();
+                }
                 Ok(clone)
             },
             hard_bound,

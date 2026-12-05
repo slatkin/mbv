@@ -32,7 +32,7 @@ pub(super) fn snapcast_setup_well(
     // window used to revert it (PR 1091 review, 2026-12-03).
     let mut fields: Vec<SettingsWellField> = [
         SetupField {
-            label: "Host",
+            label: "Snapserver Host",
             aria_label: "Snapcast host",
             placeholder: "music.local or wss://music.local",
             value: &setup.host,
@@ -41,7 +41,7 @@ pub(super) fn snapcast_setup_well(
         SetupField {
             label: "Port",
             aria_label: "Snapcast port",
-            placeholder: "1780, or 1788 with wss:// (default)",
+            placeholder: "1780, or 1788 with wss://",
             value: &setup.port,
             command: |port| SnapcastSettingsCommand::SetupPort { port },
         },

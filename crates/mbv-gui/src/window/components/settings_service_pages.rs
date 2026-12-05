@@ -38,8 +38,8 @@ use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCard, SettingsCardBlock, SettingsCardData, SettingsCardState,
-    SettingsCardTrail, SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot,
-    SettingsRowSwitch, SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch,
+    SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::components::settings_screen::{SettingsPaneScaffold, settings_pane};
 use crate::window::sections::SectionRef;
@@ -107,7 +107,7 @@ pub fn SettingsServicePage() -> Element {
     else {
         return rsx! {};
     };
-    let Some((card, entry, state, setup)) = connection_form(&frame.content) else {
+    let Some((card, entry, setup)) = connection_form(&frame.content) else {
         return rsx! {};
     };
     let data = connection_card(
@@ -115,7 +115,6 @@ pub fn SettingsServicePage() -> Element {
         &frame,
         card,
         entry,
-        state,
         setup,
         &onpress,
         cursor_id.as_deref(),
@@ -135,30 +134,27 @@ pub fn SettingsServicePage() -> Element {
 /// shows, `None` for a section that carries no connection form.
 fn connection_form(
     content: &GuiSettingsContent,
-) -> Option<(SetupCard, GuiServiceEntry, &str, &GuiSettingsSetup)> {
+) -> Option<(SetupCard, GuiServiceEntry, &GuiSettingsSetup)> {
     match content {
-        GuiSettingsContent::ServiceEmby { state, setup } => {
-            Some((SetupCard::Emby, GuiServiceEntry::Emby, state, setup))
+        GuiSettingsContent::ServiceEmby { setup, .. } => {
+            Some((SetupCard::Emby, GuiServiceEntry::Emby, setup))
         }
-        GuiSettingsContent::ServiceAudiobookshelf { state, setup } => Some((
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => Some((
             SetupCard::Audiobookshelf,
             GuiServiceEntry::Audiobookshelf,
-            state,
             setup,
         )),
         _ => None,
     }
 }
 
-/// One connection page's card: its head — the Service's name and state badge —
-/// its Enable row, its well — the form's fields, or the read-only values a
+/// One connection page's card: its Enable row, its well — the form's fields, or the read-only values a
 /// disabled Service paints — and the form's four actions.
 fn connection_card(
     settings: &SettingsState,
     frame: &SectionRef<GuiSettingsFrame>,
     card: SetupCard,
     entry: GuiServiceEntry,
-    state: &str,
     setup: &GuiSettingsSetup,
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
@@ -170,8 +166,6 @@ fn connection_card(
     };
     SettingsCardData {
         label: Some(card.service_name().to_owned()),
-        mark: Some(service_mark(entry)),
-        trail: Some(SettingsCardTrail::State(service_state(state))),
         body: vec![
             SettingsCardBlock::Row(enable_row(
                 entry,
@@ -215,6 +209,30 @@ pub(crate) fn enable_row(
                 Attribute::new("data-settings-entry", id, None, false),
             ],
         }))
+}
+
+/// The mark and state badge a Service section's title carries, `None` for a
+/// section that is no Service's page.
+pub(crate) fn section_head(
+    content: &GuiSettingsContent,
+) -> Option<(ServiceMark, SettingsCardState)> {
+    match content {
+        GuiSettingsContent::ServiceEmby { state, .. } => {
+            Some((service_mark(GuiServiceEntry::Emby), service_state(state)))
+        }
+        GuiSettingsContent::ServiceAudiobookshelf { state, .. } => Some((
+            service_mark(GuiServiceEntry::Audiobookshelf),
+            service_state(state),
+        )),
+        GuiSettingsContent::ServiceFeeds { state, .. } => {
+            Some((service_mark(GuiServiceEntry::Feeds), service_state(state)))
+        }
+        GuiSettingsContent::ServiceSnapcast { snapcast } => Some((
+            service_mark(GuiServiceEntry::Snapcast),
+            service_state(&snapcast.state),
+        )),
+        _ => None,
+    }
 }
 
 /// A Service's state badge (the canvas state pill): the state's label in a 24 px
@@ -356,14 +374,37 @@ fn disabled_well(card: SetupCard, setup: &GuiSettingsSetup) -> SettingsWellData 
     }
 }
 
-/// The stand-in a saved credential's field paints while it is empty: the
-/// obscured dots name the saved credential, and the line under it says what an
-/// empty field does at Save (change `per-source-settings-pages`).
-const SAVED_CREDENTIAL_PLACEHOLDER: &str = "•••••••• (saved — leave empty to keep)";
+/// The value a saved credential's field shows while nothing is typed. The
+/// field is a password input, so it paints as hidden dots. The draft stays
+/// empty, and an empty draft keeps the saved credential at Save (change
+/// `per-source-settings-pages`).
+const SAVED_CREDENTIAL_MASK: &str = "********";
+
+/// The text a secret field shows: the mask while a credential is saved and
+/// nothing is typed, else the typed text.
+fn secret_shown(typed: &str, credential_present: bool) -> String {
+    if typed.is_empty() && credential_present {
+        SAVED_CREDENTIAL_MASK.to_owned()
+    } else {
+        typed.to_owned()
+    }
+}
+
+/// The typed text an input event leaves in the draft: the mask is not typed
+/// text, so an edit of the mask keeps only what the user added.
+fn secret_typed(input: String) -> String {
+    if SAVED_CREDENTIAL_MASK.starts_with(&input) {
+        return String::new();
+    }
+    match input.strip_prefix(SAVED_CREDENTIAL_MASK) {
+        Some(rest) => rest.to_owned(),
+        None => input,
+    }
+}
 
 /// The Emby setup form's fields, over its draft. The password field never
-/// seeds: an empty field keeps the saved credential, which the placeholder
-/// shows while `credential_present` (change `per-source-settings-pages`).
+/// seeds: an empty draft keeps the saved credential, which the field shows as
+/// the mask while `credential_present` (change `per-source-settings-pages`).
 fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
@@ -418,9 +459,9 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
         SettingsWellField {
             label: "Password".to_owned(),
             aria_label: "Emby password".to_owned(),
-            placeholder: credential_present.then(|| SAVED_CREDENTIAL_PLACEHOLDER.to_owned()),
+            placeholder: None,
             secret: true,
-            value: draft.password.clone(),
+            value: secret_shown(&draft.password, credential_present),
             input_attrs: vec![Attribute::new(
                 "data-settings-field",
                 "password",
@@ -428,6 +469,7 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
                 false,
             )],
             on_input: Callback::new(move |password: String| {
+                let password = secret_typed(password);
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
             open: None,
@@ -439,8 +481,8 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
 }
 
 /// The Audiobookshelf setup form's fields, over its draft. The API key field
-/// never seeds: an empty field keeps the saved key, which the placeholder
-/// shows while `credential_present` (change `per-source-settings-pages`).
+/// never seeds: an empty draft keeps the saved key, which the field shows as
+/// the mask while `credential_present` (change `per-source-settings-pages`).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     credential_present: bool,
@@ -478,11 +520,12 @@ fn audiobookshelf_setup_fields(
         SettingsWellField {
             label: "API key".to_owned(),
             aria_label: "Audiobookshelf API key".to_owned(),
-            placeholder: credential_present.then(|| SAVED_CREDENTIAL_PLACEHOLDER.to_owned()),
+            placeholder: None,
             secret: true,
-            value: draft.api_key.clone(),
+            value: secret_shown(&draft.api_key, credential_present),
             input_attrs: vec![Attribute::new("data-settings-field", "apiKey", None, false)],
             on_input: Callback::new(move |api_key: String| {
+                let api_key = secret_typed(api_key);
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
             open: None,

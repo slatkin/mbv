@@ -30,15 +30,17 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::{GuiArrangement, SETTINGS_SIDEBAR_WIDTH_PX};
+use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_rows::SettingsRows;
-use crate::window::components::settings_service_pages::SettingsServicePage;
+use crate::window::components::settings_service_pages::{SettingsServicePage, section_head};
 use crate::window::components::settings_sidebar::SettingsSidebar;
 use crate::window::components::settings_snapcast::SettingsSnapcast;
 use crate::window::components::settings_status_bar::SettingsStatusBar;
 use crate::window::sections::{SectionRef, Sections};
+use crate::window::service_mark::ServiceMarkIcon;
 use crate::window::settings::entries::SettingsEntry;
 use crate::window::settings::state::{
     SettingsPane, SettingsState, current_settings_entries, cursor_entry_id,
@@ -220,6 +222,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
         return rsx! {};
     };
     let label = section_label(view.frame.section);
+    let head = section_head(&view.frame.content);
     let mini = props.arrangement == GuiArrangement::Mini;
     let pane = settings.ui.cloned().pane;
     let press_settings = settings;
@@ -260,11 +263,27 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                         div {
                             class: "flex flex-col",
                             style: "width: 100%; max-width: 900px; margin: 0 auto; gap: 18px;",
-                            h1 {
-                                class: "font-mono",
-                                style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
-                                "data-settings-content-title": "",
-                                "{label}"
+                            div {
+                                class: "flex items-center",
+                                style: "gap: 12px;",
+                                if let Some((mark, _)) = &head {
+                                    ServiceMarkIcon { mark: *mark, size: 22 }
+                                }
+                                h1 {
+                                    class: "font-mono",
+                                    style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                                    "data-settings-content-title": "",
+                                    "{label}"
+                                }
+                                if let Some((_, state)) = head {
+                                    Pill {
+                                        label: state.label,
+                                        kind: PillKind::Badge,
+                                        tone: state.tone,
+                                        dot: state.dot,
+                                        attrs: state.attrs,
+                                    }
+                                }
                             }
                             { content_pane(&view.frame) }
                         }
