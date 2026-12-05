@@ -479,10 +479,12 @@ fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
 /// `per-source-settings-pages`).
 const SAVED_CREDENTIAL_MASK: &str = "********";
 
-/// The text a secret field shows: the mask while a credential is saved and
-/// nothing is typed, else the typed text.
-fn secret_shown(typed: &str, credential_present: bool) -> String {
-    if typed.is_empty() && credential_present {
+/// The text a secret field shows: the mask while a saved credential covers the
+/// connection and nothing is typed, else the typed text — so a field over a
+/// changed connection paints empty beside its required mark, the two facts the
+/// form's check reads.
+fn secret_shown(typed: &str, covers: bool) -> String {
+    if typed.is_empty() && covers {
         SAVED_CREDENTIAL_MASK.to_owned()
     } else {
         typed.to_owned()
@@ -510,7 +512,7 @@ fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
 
 /// The Emby setup form's fields, over its draft, in [`EMBY_SETUP_RULES`] order.
 /// The password field never seeds: an empty draft keeps the saved credential,
-/// which the field shows as the mask while the setup holds one, and which
+/// which the field shows as the mask while it covers the connection, and which
 /// covers the field's requirement only while the draft still names the
 /// committed connection — the fact the core's check reads (change
 /// `per-source-settings-pages`, design D11). `refused` is the field the form's
@@ -567,7 +569,7 @@ fn emby_setup_fields(
             EMBY_SETUP_RULES[2],
             "Password",
             "Emby password",
-            secret_shown(&draft.password, credential_present),
+            secret_shown(&draft.password, saved),
             Callback::new(move |password: String| {
                 let password = secret_typed(password);
                 password_settings.edit_emby_setup(
@@ -584,8 +586,8 @@ fn emby_setup_fields(
 
 /// The Audiobookshelf setup form's fields, over its draft, in
 /// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field never seeds: an empty
-/// draft keeps the saved key, which the field shows as the mask while the setup
-/// holds one, and which covers the field's requirement only while the draft
+/// draft keeps the saved key, which the field shows as the mask while it covers
+/// the connection, and which covers the field's requirement only while the draft
 /// still names the committed server — the fact the core's check reads (change
 /// `per-source-settings-pages`, design D11). `refused` is the field the form's
 /// refusal names, whose next keystroke clears it (design D11 *Timing*).
@@ -624,7 +626,7 @@ fn audiobookshelf_setup_fields(
             AUDIOBOOKSHELF_SETUP_RULES[1],
             "API key",
             "Audiobookshelf API key",
-            secret_shown(&draft.api_key, credential_present),
+            secret_shown(&draft.api_key, saved),
             Callback::new(move |api_key: String| {
                 let api_key = secret_typed(api_key);
                 key_settings.edit_audiobookshelf_setup(

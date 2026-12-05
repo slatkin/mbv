@@ -739,3 +739,50 @@ fn a_refusal_paints_under_the_field_it_names() {
         "the refused field paints the refusal's message"
     );
 }
+
+/// The painted value of the one input named `name`.
+fn field_value(fixture: &Fixture, name: &str) -> String {
+    let dom = fixture.doc.inner();
+    let inputs = dom
+        .query_selector_all(&format!("[data-settings-field=\"{name}\"]"))
+        .expect("the selector is valid");
+    assert_eq!(inputs.len(), 1, "the page paints the field once");
+    dom.get_node(inputs[0])
+        .and_then(|node| node.attr("value".into()))
+        .map(str::to_owned)
+        .unwrap_or_default()
+}
+
+/// Contract (change `per-source-settings-pages`, design D11): the credential
+/// field paints the saved-credential mask only while that credential covers the
+/// connection the draft names, so a changed connection paints an empty field
+/// beside the required mark the same fact drives.
+#[rstest]
+#[case::the_saved_connection("https://emby.example", "ada", "********")]
+#[case::a_changed_server("https://emby.example:8920", "ada", "")]
+#[case::a_changed_account("https://emby.example", "grace", "")]
+fn the_credential_mask_follows_the_covering_fact(
+    #[case] typed_url: &'static str,
+    #[case] typed_name: &'static str,
+    #[case] shown: &'static str,
+) {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup {
+        saved: SavedSetup::WithCredential,
+        committed_server_url: "https://emby.example".to_owned(),
+        committed_username: "ada".to_owned(),
+        ..GuiSettingsSetup::default()
+    });
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        state.update_emby_setup(|draft| {
+            draft.server_url = typed_url.to_owned();
+            draft.username = typed_name.to_owned();
+        });
+    });
+    fixture.poll_until_idle();
+
+    assert_eq!(field_value(&fixture, "password"), shown);
+}
