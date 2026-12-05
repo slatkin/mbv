@@ -14,7 +14,10 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
-use super::{HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press};
+use super::{
+    BarSlot, HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press,
+    snapcast_toggle_icon,
+};
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
 use crate::window::app::SnapcastToggleFacts;
@@ -247,6 +250,47 @@ fn the_snapcast_shortcut_paints_disabled_without_an_enabled_configured_service(
 ) {
     let (doc, _receiver) = built_with_snapcast(facts);
     assert_eq!(presents(&doc, "[data-library-snapcast]:disabled"), disabled);
+}
+
+/// Whether the shortcut answers a right-click over `facts`. The shortcut builds
+/// its callbacks, so the test asks from a component of its own inside a running
+/// Dioxus runtime and sends the answer back.
+fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
+    let (tx, rx) = mpsc::channel::<bool>();
+    let mut vdom = VirtualDom::new_with_props(
+        |(facts, tx): ((bool, bool), mpsc::Sender<bool>)| {
+            let (enabled, configured) = facts;
+            let slot = snapcast_toggle_icon(
+                SnapcastToggleFacts {
+                    enabled,
+                    configured,
+                    play_here: false,
+                },
+                Callback::new(|()| {}),
+                Callback::new(|()| {}),
+            );
+            let answers = matches!(slot, BarSlot::Tipped(tipped) if tipped.onsecondary.is_some());
+            let _ = tx.send(answers);
+            rsx! {}
+        },
+        (facts, tx),
+    );
+    vdom.rebuild_in_place();
+    rx.try_recv().unwrap_or(false)
+}
+
+/// Contract (change `per-source-settings-pages`, design D8): the shortcut's
+/// right-click opens the Snapcast list only while the shortcut acts, the same
+/// fact its disabled paint and its left-click read.
+#[rstest]
+#[case::not_configured((true, false), false)]
+#[case::disabled_with_a_setup((false, true), false)]
+#[case::enabled_with_a_setup((true, true), true)]
+fn the_snapcast_shortcut_takes_no_right_click_while_disabled(
+    #[case] facts: (bool, bool),
+    #[case] right_click: bool,
+) {
+    assert_eq!(shortcut_answers_right_click(facts), right_click);
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the host half): with

@@ -350,7 +350,7 @@ fn snapcast_toggle_icon(
     BarSlot::Tipped(BarTipped {
         icon,
         tip: SNAPCAST_ICON_TIP.to_owned(),
-        onsecondary: Some(onsecondary),
+        onsecondary: facts.acts().then_some(onsecondary),
     })
 }
 
