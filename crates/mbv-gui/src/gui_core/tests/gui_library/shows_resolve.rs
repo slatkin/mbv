@@ -6,8 +6,9 @@
 //! seeded `App` data alone, so no Service, worker, or mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::GuiListAct;
+use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use mbv_queue::TvContentMode;
 use rstest::rstest;
 
@@ -148,5 +149,24 @@ fn an_upcoming_row_resolves_no_act() {
         ),
         None,
         "an Upcoming row's play control plays nothing"
+    );
+}
+
+/// Contract (Hero look audit): the series Hero's Shuffle runs the shuffle of
+/// the Hero's selected season, the same entry the season row's menu carries.
+#[test]
+fn the_series_heros_shuffle_shuffles_its_selected_season() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_hero(&GuiHeroAct::Action(GuiHeroActionId::new("shuffle")))
+    });
+
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::Shuffle {
+            row: GuiLibraryMenuRow::Emby("season-1".into()),
+        })
     );
 }

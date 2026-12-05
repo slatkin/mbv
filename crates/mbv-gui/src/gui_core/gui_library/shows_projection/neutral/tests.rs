@@ -172,3 +172,20 @@ fn the_workspace_marks_the_playing_episode_row() {
         "the playing episode's row alone carries the mark"
     );
 }
+
+/// Contract (Hero look audit): a series Hero, which holds a Workspace of many
+/// episodes, paints Shuffle between Play and Enqueue.
+#[test]
+fn the_series_hero_offers_shuffle_between_play_and_enqueue() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let hero = section_of(&mut app).hero.expect("the series Hero paints");
+
+    let ids: Vec<&str> = hero
+        .actions
+        .iter()
+        .map(|action| action.id.as_str())
+        .collect();
+    assert_eq!(ids, ["play", "shuffle", "enqueue"]);
+}

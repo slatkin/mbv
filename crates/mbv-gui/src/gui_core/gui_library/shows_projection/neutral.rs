@@ -84,7 +84,7 @@
 //! | `selected` | the body list's `GuiListId`, `shows-hero:{series_id}`: the Episodes list is one instance per series |
 //! | `workspace_loading` | the body's notice, `Loading` with `Loading episodes…`, and an empty season pill |
 //! | `playing_episode_id` | `playing` on the body row whose episode id it names: the playing Workspace row keeps its own mark |
-//! | the action row | `Play` and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
+//! | the action row | `Play` and `Enqueue` on an episode Hero, and `Play`, `Shuffle`, and `Enqueue` on a series Hero (the one with a Workspace), as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast | none on Shows: empty |
 //!
@@ -160,11 +160,20 @@ const NO_SEASON_LABEL: &str = "Season";
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
 pub(super) const HERO_PLAY: &str = "play";
+pub(super) const HERO_SHUFFLE: &str = "shuffle";
 pub(super) const HERO_ENQUEUE: &str = "enqueue";
 
-/// The Hero's actions, in paint order (design D5): the stable id the core
-/// resolves and the label the control paints.
+/// The episode Hero's actions, in paint order (design D5): the stable id the
+/// core resolves and the label the control paints.
 const HERO_ACTIONS: [(&str, &str); 2] = [(HERO_PLAY, "Play"), (HERO_ENQUEUE, "Enqueue")];
+
+/// The series Hero's actions, in paint order: a series holds many episodes, so
+/// it adds Shuffle between Play and Enqueue.
+const WORKSPACE_HERO_ACTIONS: [(&str, &str); 3] = [
+    (HERO_PLAY, "Play"),
+    (HERO_SHUFFLE, "Shuffle"),
+    (HERO_ENQUEUE, "Enqueue"),
+];
 
 /// The word the body list's header names (design D4): the table's accessible
 /// name today.
@@ -270,7 +279,7 @@ fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame> {
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
         cast: Vec::new(),
-        actions: hero_actions(),
+        actions: hero_actions(hero),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
         body: hero_body(hero, projection),
@@ -701,9 +710,15 @@ fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> 
     }]
 }
 
-/// The Hero's action row (design D5): Play, then Enqueue, in paint order.
-fn hero_actions() -> Vec<GuiHeroActionFrame> {
-    actions_of(&HERO_ACTIONS)
+/// The Hero's action row (design D5), in paint order: Play, Shuffle, and
+/// Enqueue on a series Hero (the Hero with a Workspace), and Play and Enqueue on
+/// an episode Hero.
+fn hero_actions(hero: &GuiShowsHero) -> Vec<GuiHeroActionFrame> {
+    if hero.workspace.is_some() {
+        actions_of(&WORKSPACE_HERO_ACTIONS)
+    } else {
+        actions_of(&HERO_ACTIONS)
+    }
 }
 
 /// The Hero's favourite heart (design D5): the item the toggle addresses and

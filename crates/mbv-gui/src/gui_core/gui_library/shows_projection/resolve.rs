@@ -33,7 +33,7 @@ use crate::gui_core::{
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::neutral::{
-    COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, SEASONS_CHOICE_ID, VIEW_CHOICE_ID,
+    COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE, SEASONS_CHOICE_ID, VIEW_CHOICE_ID,
 };
 use super::{season_row_id, series_row_id};
 
@@ -389,8 +389,9 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     }
 }
 
-/// The Hero's action row (design D12): Play and Enqueue act on the item the Hero
-/// names.
+/// The Hero's action row (design D12): Play, Shuffle, and Enqueue act on the
+/// item the Hero names. Shuffle rides a series Hero alone, whose target is a
+/// season (a collection), so it runs the season's own shuffle.
 fn hero_action(
     lib_idx: usize,
     hero: Option<&GuiShowsHero>,
@@ -400,6 +401,11 @@ fn hero_action(
     let item_id = action_target(hero, selected)?;
     match id.as_str() {
         HERO_PLAY => Some(play(lib_idx, &item_id)),
+        HERO_SHUFFLE if hero.is_some_and(|hero| hero.workspace.is_some()) => {
+            Some(GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Emby(item_id),
+            })
+        }
         HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
         _ => None,
     }
