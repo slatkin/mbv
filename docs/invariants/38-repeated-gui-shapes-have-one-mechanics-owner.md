@@ -98,11 +98,11 @@ own rsx to a shared part. Every earlier partial migration passed through an
     Keys, Library, Feeds, Snapcast, and the Emby and Audiobookshelf pages
     paint through it.
   - **Service-page card**: `settings_service_pages.rs`'s `service_card` takes
-    the Service, its enabled fact, its settings blocks, its disabled values,
-    its optional trail, and its actions. The order is fixed: the Enable row,
-    then the settings or the disabled view, then the actions. Emby,
-    Audiobookshelf, Snapcast, and Feeds use it, and `enable_row` takes the
-    Service only.
+    the Service, its enabled fact, the body blocks its page paints (an enabled
+    Service's settings, or a disabled Service's read-only well the caller
+    builds), its optional trail, and its actions. The order is fixed: the
+    Enable row, then the body blocks, then the actions. Emby, Audiobookshelf,
+    Snapcast, and Feeds use it, and `enable_row` takes the Service only.
   - **Setup well and disabled view**: the same module holds the one
     `setup_well`, which Emby, Audiobookshelf, and Snapcast paint, and the one
     `disabled_well`, which paints every disabled Service page's saved values.

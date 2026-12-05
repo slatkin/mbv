@@ -41,13 +41,13 @@ use setup::snapcast_setup_fields;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`, change `per-source-settings-pages` design D10): the
-/// one Service card, painted with its Enable row and — while it is configured —
-/// the Snapclient preference fields (the host and port overrides and the player
-/// and mixer picks, plus the soundcard and the local latency that the ALSA
-/// player alone applies), whose empty fields name the values they default to,
-/// and its always-visible setup fields, which carry the saved setup (the page's
-/// visible fields, so no entry button opens a form). Its footer carries the
-/// form's four actions.
+/// one Service card, painted with its Enable row, then its always-visible
+/// setup fields, which carry the saved setup (the page's visible fields, so no
+/// entry button opens a form), and — while it is configured — the Snapclient
+/// preference fields (the host and port overrides and the player and mixer
+/// picks, plus the soundcard and the local latency that the ALSA player alone
+/// applies), whose empty fields name the values they default to. Its footer
+/// carries the form's four actions.
 ///
 /// A disabled Service's card paints its saved connection read-only over the
 /// line that names the Enable row where the Service turns back on, and no

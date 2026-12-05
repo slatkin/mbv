@@ -340,10 +340,10 @@ pub fn mark_fields(
 }
 
 /// Whether the Emby form's draft differs from the committed values (the
-/// Emby page's dirty rule): the server URL differs, or the username or
-/// password the user typed is non-empty — the committed username is not
-/// stored and the committed secret is never in a frame, so a typed secret is
-/// the change.
+/// Emby page's dirty rule): the server URL differs, the username differs
+/// from the committed one, or the password the user typed is non-empty —
+/// the committed username is stored in the setup and compared, while the
+/// committed secret is never in a frame, so a typed secret is the change.
 #[must_use]
 pub fn emby_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
     match &ui.emby_setup {

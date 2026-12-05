@@ -1878,8 +1878,8 @@ and scroll, the form drafts, the capture, and the Mini pane (ADR 0037). The
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
 sidebar lists (the four Service pages, each naming the Services heading it
 nests under, then the other sections; the heading itself is not a slot), and
-`content`, a tagged union with `rows` (an F2 page's rows), a page per Service
-(`emby`, `audiobookshelf`, `feeds`, `snapcast`), `keys`, and `sessions`. Each F2 row carries
+`content`, a tagged union with `rows` (an F2 page's rows), `library`, a page
+per Service (`emby`, `audiobookshelf`, `feeds`, `snapcast`), and `keys`. Each F2 row carries
 its stable setting name, its label, its kind (toggle, cycle, pick with its value list, choice list,
 action, or info), its value text, its toggle flag, and its choices once the section's
 load lands. The `info` kind is the read-only row: the Session section's
