@@ -330,11 +330,11 @@ pub fn footer_acts(
 
 /// Mark each of a well's fields with the facts both sides read: the entry id
 /// the content cursor names it by, whether the cursor rests on it, and whether
-/// it is the field the keyboard was asked for. `fields` and `names` are one
-/// well's controls in paint order, and the well builds its fields from the
-/// names it passes here, so a painted field cannot miss its cursor stop. A
-/// control that is not a text field — the Snapclient player and mixer picks —
-/// marks itself, and the pair walk skips it.
+/// it is the field the keyboard was asked for. Each field carries its own name
+/// in its rule (change `per-source-settings-pages`, design D11), and the cursor
+/// walks the painted ids, so a field cannot miss its stop. A control that is not
+/// a text field — the Snapclient player and mixer picks — marks itself, so it
+/// names no field here.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
 /// passes its own form and the ask never derives it from the card (the
@@ -345,18 +345,18 @@ pub fn footer_acts(
 pub fn mark_fields(
     settings: &SettingsState,
     fields: &mut [SettingsWellField],
-    names: &[&str],
     card: SetupCard,
     form: SettingsForm,
     cursor_id: Option<&str>,
 ) {
     let ask = settings.ui.peek().focus_request.clone();
-    for (field, name) in fields.iter_mut().zip(names) {
+    for field in fields {
+        let name = field.rule.name;
         let id = entry_id::service_field(card, name);
         field.cursor = cursor_id == Some(id.as_str());
         field.open = Some(ask.as_ref().is_some_and(|ask| ask.focuses(form, name)));
         let ask_settings = settings.clone();
-        let ask_field = String::from(*name);
+        let ask_field = String::from(name);
         field.on_focus = Some(Callback::new(move |()| {
             ask_settings.ask_settings_field(form, &ask_field);
         }));

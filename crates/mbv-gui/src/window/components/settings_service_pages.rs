@@ -32,6 +32,7 @@
 //! form ends it.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal};
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
@@ -49,8 +50,7 @@ use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    AUDIOBOOKSHELF_SETUP_FIELDS, EMBY_SETUP_FIELDS, FOOTER_ACTIONS, SetupCard, footer_acts,
-    mark_fields, setup_facts,
+    FOOTER_ACTIONS, SetupCard, footer_acts, mark_fields, setup_facts,
 };
 use crate::window::settings::state::{
     AudiobookshelfSetupDraft, EmbySetupDraft, SettingsForm, SettingsState,
@@ -175,9 +175,9 @@ fn connection_card(
                 SetupWell {
                     card,
                     form: card.form(),
-                    names: &EMBY_SETUP_FIELDS,
                     fields: emby_setup_fields(settings, setup.saved.credential_present()),
                     error: &setup.error,
+                    refusal: setup.refusal.as_ref(),
                     success: &setup.success,
                     cursor_id,
                 },
@@ -190,9 +190,9 @@ fn connection_card(
                 SetupWell {
                     card,
                     form: card.form(),
-                    names: &AUDIOBOOKSHELF_SETUP_FIELDS,
                     fields: audiobookshelf_setup_fields(settings, setup.saved.credential_present()),
                     error: &setup.error,
+                    refusal: setup.refusal.as_ref(),
                     success: &setup.success,
                     cursor_id,
                 },
@@ -382,22 +382,23 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
 }
 
 /// One setup form's well (change `per-source-settings-pages`, design D10): the
-/// card whose form it edits, the form the focus hold names, the field names in
-/// paint order, the fields over the Service's draft, the attempt's error and
-/// success lines, and the entry id the content cursor rests on. Emby,
-/// Audiobookshelf, and Snapcast paint every setup form through [`setup_well`].
+/// card whose form it edits, the form the focus hold names, the fields over the
+/// Service's draft, the attempt's error and success lines, the required check's
+/// refusal, and the entry id the content cursor rests on. Emby, Audiobookshelf,
+/// and Snapcast paint every setup form through [`setup_well`].
 pub(in crate::window::components) struct SetupWell<'a> {
     /// The card whose form the well edits: its wire name marks the well, and it
     /// names the entry ids [`mark_fields`] gives the fields.
     pub card: SetupCard,
     /// The form the well's focus hold arms and drops.
     pub form: SettingsForm,
-    /// The `data-settings-field` names of the fields, in paint order.
-    pub names: &'a [&'a str],
     /// The form's fields, in paint order, before `mark_fields` marks them.
     pub fields: Vec<SettingsWellField>,
     /// The attempt's error line, empty for none.
     pub error: &'a str,
+    /// The required check's refusal, which paints under the field it names
+    /// (design D11).
+    pub refusal: Option<&'a FormRefusal>,
     /// The attempt's success line, empty for none.
     pub success: &'a str,
     /// The entry id the content cursor rests on.
@@ -411,6 +412,9 @@ pub(in crate::window::components) struct SetupWell<'a> {
 /// asked field takes the DOM focus while the content cursor's field entry has
 /// asked for it (`focus_request`), and the field's own focus — a click into it
 /// or a Tab onto it — asks for the keyboard with the hold (`mark_fields`).
+///
+/// The required check's refusal paints under the field whose rule name it
+/// carries, and no other field paints it (design D11).
 pub(in crate::window::components) fn setup_well(
     settings: &SettingsState,
     well: SetupWell<'_>,
@@ -418,13 +422,16 @@ pub(in crate::window::components) fn setup_well(
     let SetupWell {
         card,
         form,
-        names,
         mut fields,
         error,
+        refusal,
         success,
         cursor_id,
     } = well;
-    mark_fields(settings, &mut fields, names, card, form, cursor_id);
+    mark_fields(settings, &mut fields, card, form, cursor_id);
+    for field in &mut fields {
+        field.paint_refusal(refusal);
+    }
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
@@ -535,9 +542,11 @@ fn secret_typed(input: String) -> String {
     }
 }
 
-/// The Emby setup form's fields, over its draft. The password field never
-/// seeds: an empty draft keeps the saved credential, which the field shows as
-/// the mask while `credential_present` (change `per-source-settings-pages`).
+/// The Emby setup form's fields, over its draft, in [`EMBY_SETUP_RULES`] order.
+/// The password field never seeds: an empty draft keeps the saved credential,
+/// which the field shows as the mask while `credential_present`, and which
+/// covers the field's requirement while it applies (change
+/// `per-source-settings-pages`).
 fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let username_settings = settings.clone();
@@ -550,9 +559,9 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
         .unwrap_or_else(EmbySetupDraft::empty);
     vec![
         SettingsWellField::new(
+            EMBY_SETUP_RULES[0],
             "Server URL",
             "Emby server URL",
-            "serverUrl",
             draft.server_url.clone(),
             Callback::new(move |server_url: String| {
                 url_settings.update_emby_setup(move |draft| draft.server_url = server_url);
@@ -560,31 +569,34 @@ fn emby_setup_fields(settings: &SettingsState, credential_present: bool) -> Vec<
         )
         .placeholder("http://emby:8096"),
         SettingsWellField::new(
+            EMBY_SETUP_RULES[1],
             "Username",
             "Emby username",
-            "username",
             draft.username.clone(),
             Callback::new(move |username: String| {
                 username_settings.update_emby_setup(move |draft| draft.username = username);
             }),
         ),
         SettingsWellField::new(
+            EMBY_SETUP_RULES[2],
             "Password",
             "Emby password",
-            "password",
             secret_shown(&draft.password, credential_present),
             Callback::new(move |password: String| {
                 let password = secret_typed(password);
                 password_settings.update_emby_setup(move |draft| draft.password = password);
             }),
         )
-        .secret(true),
+        .secret(true)
+        .saved(credential_present),
     ]
 }
 
-/// The Audiobookshelf setup form's fields, over its draft. The API key field
-/// never seeds: an empty draft keeps the saved key, which the field shows as
-/// the mask while `credential_present` (change `per-source-settings-pages`).
+/// The Audiobookshelf setup form's fields, over its draft, in
+/// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field never seeds: an empty
+/// draft keeps the saved key, which the field shows as the mask while
+/// `credential_present`, and which covers the field's requirement while it
+/// applies (change `per-source-settings-pages`).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     credential_present: bool,
@@ -599,9 +611,9 @@ fn audiobookshelf_setup_fields(
         .unwrap_or_else(AudiobookshelfSetupDraft::empty);
     vec![
         SettingsWellField::new(
+            AUDIOBOOKSHELF_SETUP_RULES[0],
             "Server URL",
             "Audiobookshelf server URL",
-            "serverUrl",
             draft.server_url.clone(),
             Callback::new(move |server_url: String| {
                 url_settings
@@ -610,16 +622,17 @@ fn audiobookshelf_setup_fields(
         )
         .placeholder("http://audiobookshelf:13378"),
         SettingsWellField::new(
+            AUDIOBOOKSHELF_SETUP_RULES[1],
             "API key",
             "Audiobookshelf API key",
-            "apiKey",
             secret_shown(&draft.api_key, credential_present),
             Callback::new(move |api_key: String| {
                 let api_key = secret_typed(api_key);
                 key_settings.update_audiobookshelf_setup(move |draft| draft.api_key = api_key);
             }),
         )
-        .secret(true),
+        .secret(true)
+        .saved(credential_present),
     ]
 }
 

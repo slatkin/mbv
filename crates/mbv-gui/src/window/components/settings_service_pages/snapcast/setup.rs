@@ -5,14 +5,14 @@
 //! and success lines and the focus facts the keyboard hold reads.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::SNAPCAST_SETUP_RULES;
 
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::settings_row::SettingsWellField;
-use crate::window::settings::service_setup::SNAPCAST_SETUP_FIELDS;
 use crate::window::settings::state::SettingsState;
 
-/// The Snapcast setup form's fields, in [`SNAPCAST_SETUP_FIELDS`] order. Each
+/// The Snapcast setup form's fields, in [`SNAPCAST_SETUP_RULES`] order. Each
 /// field sends only itself (as the preferences well sends each override
 /// field), so a keystroke never carries another field's value captured at a
 /// stale render — a cross-field keystroke inside one frame window used to
@@ -29,9 +29,9 @@ pub(super) fn snapcast_setup_fields(
     let key_settings = settings.clone();
     vec![
         SettingsWellField::new(
+            SNAPCAST_SETUP_RULES[0],
             "Snapserver Host",
             "Snapcast host",
-            SNAPCAST_SETUP_FIELDS[0],
             setup.host.as_str(),
             Callback::new(move |host: String| {
                 send(&host_settings, SnapcastSettingsCommand::SetupHost { host });
@@ -39,9 +39,9 @@ pub(super) fn snapcast_setup_fields(
         )
         .placeholder("music.local or wss://music.local"),
         SettingsWellField::new(
+            SNAPCAST_SETUP_RULES[1],
             "Port",
             "Snapcast port",
-            SNAPCAST_SETUP_FIELDS[1],
             setup.port.as_str(),
             Callback::new(move |port: String| {
                 send(&port_settings, SnapcastSettingsCommand::SetupPort { port });
@@ -49,9 +49,9 @@ pub(super) fn snapcast_setup_fields(
         )
         .placeholder("1780, or 1788 with wss://"),
         SettingsWellField::new(
+            SNAPCAST_SETUP_RULES[2],
             "CA certificate",
             "Snapcast CA certificate file",
-            SNAPCAST_SETUP_FIELDS[2],
             setup.ca_file.as_str(),
             Callback::new(move |path: String| {
                 send(&ca_settings, SnapcastSettingsCommand::SetupCaFile { path });
@@ -59,9 +59,9 @@ pub(super) fn snapcast_setup_fields(
         )
         .placeholder("System certificates"),
         SettingsWellField::new(
+            SNAPCAST_SETUP_RULES[3],
             "Client certificate",
             "Snapcast client certificate file",
-            SNAPCAST_SETUP_FIELDS[3],
             setup.cert_file.as_str(),
             Callback::new(move |path: String| {
                 send(
@@ -72,9 +72,9 @@ pub(super) fn snapcast_setup_fields(
         )
         .placeholder("None"),
         SettingsWellField::new(
+            SNAPCAST_SETUP_RULES[4],
             "Client key",
             "Snapcast client key file",
-            SNAPCAST_SETUP_FIELDS[4],
             setup.key_file.as_str(),
             Callback::new(move |path: String| {
                 send(

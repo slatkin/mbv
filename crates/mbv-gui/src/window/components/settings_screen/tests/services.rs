@@ -5,11 +5,12 @@
 //! do; the fixtures are the parent module's.
 
 use blitz_dom::Document as _;
+use mbv_client_core::forms::FormRefusal;
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::{
-    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast,
+    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::GuiArrangement;
@@ -20,8 +21,7 @@ use crate::window::settings::state::entry_id_string;
 use super::{Fixture, built, emby_frame, page_frame, snapcast, snapcast_frame};
 
 /// A frame over one connection page, carrying that page's form's facts.
-fn connection_frame(section: GuiSettingsSection) -> GuiSettingsFrame {
-    let setup = GuiSettingsSetup::default();
+fn connection_frame(section: GuiSettingsSection, setup: GuiSettingsSetup) -> GuiSettingsFrame {
     let content = match section {
         GuiSettingsSection::ServiceAudiobookshelf => GuiSettingsContent::ServiceAudiobookshelf {
             state: "Not configured".to_owned(),
@@ -64,6 +64,48 @@ fn painted_and_walked(
     (painted, walked)
 }
 
+/// The nearest node at or above `id` that carries `attr`.
+fn ancestor_with(
+    dom: &blitz_dom::BaseDocument,
+    id: blitz_dom::NodeId,
+    attr: &str,
+) -> Option<blitz_dom::NodeId> {
+    let mut current = Some(id);
+    while let Some(node_id) = current {
+        let node = dom.get_node(node_id)?;
+        if node.attr(attr.into()).is_some() {
+            return Some(node_id);
+        }
+        current = node.parent;
+    }
+    None
+}
+
+/// The `data-settings-field` name of the input inside the frame `id`.
+fn field_name_in(dom: &blitz_dom::BaseDocument, id: blitz_dom::NodeId) -> Option<String> {
+    let mut stack = dom.get_node(id)?.children.to_vec();
+    while let Some(node_id) = stack.pop() {
+        let node = dom.get_node(node_id)?;
+        if let Some(name) = node.attr("data-settings-field".into()) {
+            return Some(name.to_owned());
+        }
+        stack.extend(node.children.iter().copied());
+    }
+    None
+}
+
+/// The fields that paint `marker`, in paint order: each mark sits inside the
+/// frame of the field it belongs to, so the field's own input names it.
+fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
+    let dom = fixture.doc.inner();
+    dom.query_selector_all(&format!("[{marker}]"))
+        .expect("the selector is valid")
+        .into_iter()
+        .filter_map(|mark| ancestor_with(&dom, mark, "data-field"))
+        .filter_map(|frame| field_name_in(&dom, frame))
+        .collect()
+}
+
 /// Contract (PR 1091 review, the page's keyboard path; change
 /// `per-source-settings-pages` design D6): the content cursor visits exactly
 /// the controls the page paints, in paint order — the Enable row first, then
@@ -83,7 +125,7 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
     #[case] fields: &[&str],
 ) {
     let mut fixture = built(section, GuiArrangement::Wide);
-    let carried = connection_frame(section);
+    let carried = connection_frame(section, GuiSettingsSetup::default());
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
 
@@ -125,7 +167,7 @@ fn a_connection_page_paints_its_own_form(
     #[case] other: &str,
 ) {
     let mut fixture = built(section, GuiArrangement::Wide);
-    let carried = connection_frame(section);
+    let carried = connection_frame(section, GuiSettingsSetup::default());
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let painted = |selector: String| {
@@ -163,7 +205,7 @@ fn a_connection_page_paints_its_own_form(
 #[test]
 fn a_page_toggle_press_sends_the_other_flag() {
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
-    let carried = connection_frame(GuiSettingsSection::ServiceEmby);
+    let carried = connection_frame(GuiSettingsSection::ServiceEmby, GuiSettingsSetup::default());
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
@@ -557,4 +599,99 @@ fn a_saved_credential_field_holds_a_value() {
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     assert!(value(&fixture).is_empty(), "no saved credential, no value");
+}
+
+/// Contract (spec `gui-settings-screen` *Required fields are marked*, change
+/// `per-source-settings-pages` design D11): each connection page marks the
+/// fields its Service's rules require, and a credential field that a saved
+/// credential covers paints no mark.
+#[rstest]
+#[case::emby_unsaved(GuiSettingsSection::ServiceEmby, SavedSetup::None, &["serverUrl", "username", "password"][..])]
+#[case::emby_saved(
+    GuiSettingsSection::ServiceEmby,
+    SavedSetup::WithCredential,
+    &["serverUrl", "username"][..]
+)]
+#[case::audiobookshelf_unsaved(
+    GuiSettingsSection::ServiceAudiobookshelf,
+    SavedSetup::None,
+    &["serverUrl", "apiKey"][..]
+)]
+#[case::audiobookshelf_saved(
+    GuiSettingsSection::ServiceAudiobookshelf,
+    SavedSetup::WithCredential,
+    &["serverUrl"][..]
+)]
+fn a_connection_page_marks_the_fields_its_rules_require(
+    #[case] section: GuiSettingsSection,
+    #[case] saved: SavedSetup,
+    #[case] marked: &[&str],
+) {
+    let mut fixture = built(section, GuiArrangement::Wide);
+    let carried = connection_frame(
+        section,
+        GuiSettingsSetup {
+            saved,
+            ..GuiSettingsSetup::default()
+        },
+    );
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    assert_eq!(
+        marked_fields(&fixture, "data-field-required"),
+        marked,
+        "the marks are the rules' required fields, in paint order"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *Required fields are marked*, change
+/// `per-source-settings-pages` design D11): the Snapcast setup form marks its
+/// required host and port and none of the three optional certificate paths.
+#[test]
+fn the_snapcast_page_marks_the_host_and_its_port() {
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(snapcast("Not configured", None));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    assert_eq!(
+        marked_fields(&fixture, "data-field-required"),
+        ["snapcastHost", "snapcastPort"],
+        "the required setup fields are the host and the port"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *A submit checks the required fields*,
+/// change `per-source-settings-pages` design D11): a refused submit's message
+/// paints under the field its refusal names, and no other field paints it.
+#[test]
+fn a_refusal_paints_under_the_field_it_names() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = connection_frame(
+        GuiSettingsSection::ServiceEmby,
+        GuiSettingsSetup {
+            refusal: Some(FormRefusal::at("username", "Username is required")),
+            ..GuiSettingsSetup::default()
+        },
+    );
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    assert_eq!(
+        marked_fields(&fixture, "data-field-error"),
+        ["username"],
+        "the refused field alone paints the message"
+    );
+    let dom = fixture.doc.inner();
+    let line = dom
+        .query_selector("[data-field-error]")
+        .expect("the selector is valid")
+        .and_then(|node| dom.get_node(node))
+        .map(blitz_dom::Node::text_content);
+    assert_eq!(
+        line.as_deref(),
+        Some("Username is required"),
+        "the refused field paints the refusal's message"
+    );
 }

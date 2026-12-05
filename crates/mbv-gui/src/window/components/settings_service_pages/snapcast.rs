@@ -11,6 +11,7 @@
 //! paints.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{FormFieldRule, Requirement};
 use mbv_config::Mixer;
 
 use crate::bridge::frame::settings::GuiSettingsFrame;
@@ -27,8 +28,8 @@ use crate::window::components::settings_service_pages::{
 use crate::window::sections::SectionRef;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCAST_SETUP_FIELDS, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
-    SnapclientControl, mark_fields, snapclient_controls,
+    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
+    snapclient_controls,
 };
 use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
@@ -68,9 +69,9 @@ pub(crate) fn snapcast_card(
             SetupWell {
                 card: SetupCard::Snapcast,
                 form: SetupCard::Snapcast.form(),
-                names: &SNAPCAST_SETUP_FIELDS,
                 fields: snapcast_setup_fields(settings, snapcast),
                 error: &snapcast.setup.error,
+                refusal: snapcast.setup.refusal.as_ref(),
                 success: &snapcast.setup.success,
                 cursor_id,
             },
@@ -148,7 +149,6 @@ fn snapcast_preferences_well(
     mark_fields(
         settings,
         &mut fields,
-        &snapclient_field_names(&controls),
         SetupCard::Snapcast,
         SettingsForm::SnapcastPreferences,
         cursor_id,
@@ -193,20 +193,11 @@ fn snapcast_preferences_well(
     }
 }
 
-/// The text-field names of `controls`, in paint order: the names [`mark_fields`]
-/// pairs with the fields [`snapclient_fields`] builds from the same list. A
-/// pick marks itself, so it is not in this list.
-fn snapclient_field_names(controls: &[SnapclientControl]) -> Vec<&'static str> {
-    controls
-        .iter()
-        .filter(|control| !control.is_pick())
-        .map(|control| control.wire())
-        .collect()
-}
-
 /// The Snapclient preference well's text fields, in paint order, from the same
 /// control list the well paints: the host and port overrides, then — under the
-/// ALSA player only — the soundcard and the latency.
+/// ALSA player only — the soundcard and the latency. Each saves at its
+/// keystroke and the well has no submit, so every one is optional (change
+/// `per-source-settings-pages`, design D11).
 fn snapclient_fields(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
@@ -216,6 +207,12 @@ fn snapclient_fields(
         .iter()
         .filter_map(|control| snapclient_field(settings, snapcast, *control))
         .collect()
+}
+
+/// The rule of one Snapclient preference field: its control names it, and no
+/// submit demands it, so it is optional.
+fn snapclient_rule(control: SnapclientControl, label: &'static str) -> FormFieldRule {
+    FormFieldRule::new(control.wire(), label, Requirement::Optional)
 }
 
 /// One Snapclient preference text field, or `None` for a pick: a pick paints
@@ -232,9 +229,9 @@ fn snapclient_field(
     let link = settings.clone();
     let field = match control {
         SnapclientControl::Host => SettingsWellField::new(
+            snapclient_rule(control, "Snapclient host"),
             "Snapclient host",
             "Snapclient host",
-            control.wire(),
             snapcast.snapclient_host.clone().unwrap_or_default(),
             Callback::new(move |host: String| {
                 send_snapclient(&link, SnapcastSettingsCommand::SnapclientHost { host });
@@ -242,9 +239,9 @@ fn snapclient_field(
         )
         .placeholder(format!("{host_default} (default)")),
         SnapclientControl::Port => SettingsWellField::new(
+            snapclient_rule(control, "Snapclient port"),
             "Snapclient port",
             "Snapclient port",
-            control.wire(),
             snapcast
                 .snapclient_port
                 .map(|port| port.to_string())
@@ -260,9 +257,9 @@ fn snapclient_field(
         )
         .placeholder(format!("{} (default)", snapclient_default_port(snapcast))),
         SnapclientControl::Soundcard => SettingsWellField::new(
+            snapclient_rule(control, "Snapclient soundcard"),
             "Snapclient soundcard",
             "Snapclient soundcard",
-            control.wire(),
             snapcast.snapclient_soundcard.clone().unwrap_or_default(),
             Callback::new(move |soundcard: String| {
                 send_snapclient(
@@ -273,9 +270,9 @@ fn snapclient_field(
         )
         .placeholder("Default device"),
         SnapclientControl::Latency => SettingsWellField::new(
+            snapclient_rule(control, "Snapclient latency"),
             "Snapclient latency",
             "Snapclient latency",
-            control.wire(),
             snapcast
                 .snapclient_latency_ms
                 .map(|latency| latency.to_string())

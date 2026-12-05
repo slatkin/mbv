@@ -41,6 +41,7 @@
 //! Service back on.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{FormFieldRule, Requirement};
 use mbv_queue::FeedKind;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -275,6 +276,14 @@ fn disabled_feed_values(subscriptions: &[GuiSettingsFeed]) -> Vec<SettingsWellBl
         .collect()
 }
 
+/// The feed form's fields, in paint order (change `per-source-settings-pages`,
+/// design D11): the name, which only an add fetches and which may be empty, and
+/// the URL, which an add must hold. The core holds no feed rules — the draft
+/// lives in the GUI — so the form declares them here and runs the core's check
+/// over this pair.
+const FEED_NAME_RULE: FormFieldRule = FormFieldRule::new("name", "Name", Requirement::Optional);
+const FEED_URL_RULE: FormFieldRule = FormFieldRule::new("url", "URL", Requirement::Required);
+
 /// The add/edit form's well: the edit's identity line, the name and URL fields,
 /// the kind control, and the form's actions.
 fn feed_form(
@@ -304,9 +313,9 @@ fn feed_form(
     }
     blocks.push(SettingsWellBlock::Field(
         SettingsWellField::new(
+            FEED_NAME_RULE,
             "Name",
             "Feed name",
-            "name",
             form.name.clone(),
             Callback::new(move |name: String| {
                 name_settings.update_feed_form(move |form| form.name = name);
@@ -319,9 +328,9 @@ fn feed_form(
     if !editing {
         blocks.push(SettingsWellBlock::Field(
             SettingsWellField::new(
+                FEED_URL_RULE,
                 "Feed URL",
                 "Feed URL",
-                "url",
                 form.url.clone(),
                 Callback::new(move |url: String| {
                     url_settings.update_feed_form(move |form| form.url = url);
