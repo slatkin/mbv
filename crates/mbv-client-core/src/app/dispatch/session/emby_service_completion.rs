@@ -96,7 +96,8 @@ impl App {
     ) -> HomeContent {
         use crate::app::dispatch::notify::ToastSeverity;
         // A setup saved without the account's name takes the name the
-        // validating call read, so the settings page shows it.
+        // validating call read. The name stays in memory for this session:
+        // nothing writes it back, so a later launch reads no name again.
         if let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
             && setup.username.is_empty()
         {

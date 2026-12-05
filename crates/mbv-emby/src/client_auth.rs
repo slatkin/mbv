@@ -330,8 +330,9 @@ impl EmbyClient {
                         crate::EmbyError::auth("Emby authentication returned an empty user ID")
                     })?;
                 // The server's own display name for the account, which the
-                // settings page's username field shows after the save. The
-                // typed username stands in when the response names none.
+                // Client reads at connect time and holds in memory for the
+                // session. The typed username stands in when the response
+                // names none.
                 let username = resp["User"]["Name"]
                     .as_str()
                     .map(str::trim)
@@ -414,8 +415,8 @@ impl EmbyClient {
 pub struct EmbyCredentialExchange {
     pub server_url: String,
     pub user_id: String,
-    /// The server's own display name for the account, which the setup record
-    /// persists for the settings page's username field.
+    /// The server's own display name for the account, which the Client reads
+    /// at connect time and holds in memory for the session.
     pub username: String,
     pub token: String,
 }
