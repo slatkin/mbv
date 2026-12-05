@@ -5,6 +5,7 @@
 //! [`super`], so a reader finds the state here and its behaviour there.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{FormFieldRule, FormRefusal, Requirement};
 
 use crate::window::channel::CoreLink;
 use crate::window::settings::pick_menu::PickMenuState;
@@ -115,7 +116,40 @@ pub struct FeedFormDraft {
     /// so the port keeps the menu's one UI fact beside the draft it edits
     /// and lets it die with the form.
     pub kind_menu: Option<usize>,
+    /// The submit's refusal, naming the field it paints under; `None` while
+    /// the form reports none (change `per-source-settings-pages`, design D11).
+    /// The draft lives in the GUI, so the refusal does too.
+    pub refusal: Option<FormRefusal>,
 }
+
+impl FeedFormDraft {
+    /// Keep `refusal` as the form's report: the field it names paints the
+    /// message, and the form stays open (design D11).
+    pub fn refuse(&mut self, refusal: FormRefusal) {
+        self.refusal = Some(refusal);
+    }
+
+    /// Drop the refusal when it names `field` (design D11 *Timing*): the
+    /// field's own keystroke clears it, and a keystroke in another field
+    /// leaves it standing.
+    pub fn clear_refusal_in(&mut self, field: &str) {
+        if self
+            .refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.field == field)
+        {
+            self.refusal = None;
+        }
+    }
+}
+
+/// The feed form's fields, in paint order (change `per-source-settings-pages`,
+/// design D11): the name, which only an add fetches and which may be empty, and
+/// the URL, which an add must hold. The core holds no feed rules — the draft
+/// lives in the GUI — so the form declares them here, and its paint, its
+/// submit, and its refusal all read this one pair.
+pub const FEED_NAME_RULE: FormFieldRule = FormFieldRule::new("name", "Name", Requirement::Optional);
+pub const FEED_URL_RULE: FormFieldRule = FormFieldRule::new("url", "URL", Requirement::Required);
 
 /// The kinds the feed form offers, in the former client `<select>`'s option order.
 pub const FEED_KINDS: [mbv_queue::FeedKind; 2] =

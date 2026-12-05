@@ -41,7 +41,6 @@
 //! Service back on.
 
 use dioxus_native::prelude::*;
-use mbv_client_core::forms::{FormFieldRule, Requirement};
 use mbv_queue::FeedKind;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -63,7 +62,9 @@ use crate::window::components::settings_service_pages::{
 use crate::window::sections::Sections;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::focus::focus_on_mount;
-use crate::window::settings::state::{FEED_KINDS, FeedFormDraft, SettingsForm, SettingsState};
+use crate::window::settings::state::{
+    FEED_KINDS, FEED_NAME_RULE, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
+};
 
 /// The one Feeds pane.
 #[component]
@@ -276,16 +277,10 @@ fn disabled_feed_values(subscriptions: &[GuiSettingsFeed]) -> Vec<SettingsWellBl
         .collect()
 }
 
-/// The feed form's fields, in paint order (change `per-source-settings-pages`,
-/// design D11): the name, which only an add fetches and which may be empty, and
-/// the URL, which an add must hold. The core holds no feed rules — the draft
-/// lives in the GUI — so the form declares them here and runs the core's check
-/// over this pair.
-const FEED_NAME_RULE: FormFieldRule = FormFieldRule::new("name", "Name", Requirement::Optional);
-const FEED_URL_RULE: FormFieldRule = FormFieldRule::new("url", "URL", Requirement::Required);
-
 /// The add/edit form's well: the edit's identity line, the name and URL fields,
-/// the kind control, and the form's actions.
+/// the kind control, and the form's actions. Each field paints the draft's
+/// refusal where it names the field, and the field the keyboard was asked for
+/// takes the DOM focus (change `per-source-settings-pages`, design D11).
 fn feed_form(
     settings: &SettingsState,
     _sections: &Sections,
@@ -304,6 +299,7 @@ fn feed_form(
         GuiSettingsContent::ServiceFeeds { adding: true, .. }
     );
     let editing = form.identity.is_some();
+    let ask = settings.ui.peek().focus_request.clone();
     let mut blocks = Vec::new();
     if let Some(identity) = form.identity.as_ref() {
         blocks.push(SettingsWellBlock::Text(SettingsWellText::new(
@@ -311,33 +307,35 @@ fn feed_form(
             SettingsInk::Muted,
         )));
     }
-    blocks.push(SettingsWellBlock::Field(
-        SettingsWellField::new(
-            FEED_NAME_RULE,
-            "Name",
-            "Feed name",
-            form.name.clone(),
-            Callback::new(move |name: String| {
-                name_settings.update_feed_form(move |form| form.name = name);
+    let mut name = SettingsWellField::new(
+        FEED_NAME_RULE,
+        "Name",
+        "Feed name",
+        form.name.clone(),
+        Callback::new(move |name: String| {
+            name_settings.edit_feed_form(FEED_NAME_RULE.name, move |form| form.name = name);
+        }),
+    )
+    .mount_focus(Callback::new(move |event: Event<MountedData>| {
+        focus_on_mount(event, &arm_settings, SettingsForm::Feed);
+    }));
+    name.paint_refusal(form.refusal.as_ref());
+    name.open = asked_field(ask.as_ref(), FEED_NAME_RULE.name);
+    blocks.push(SettingsWellBlock::Field(name));
+    if !editing {
+        let mut url = SettingsWellField::new(
+            FEED_URL_RULE,
+            "Feed URL",
+            "Feed URL",
+            form.url.clone(),
+            Callback::new(move |url: String| {
+                url_settings.edit_feed_form(FEED_URL_RULE.name, move |form| form.url = url);
             }),
         )
-        .mount_focus(Callback::new(move |event: Event<MountedData>| {
-            focus_on_mount(event, &arm_settings, SettingsForm::Feed);
-        })),
-    ));
-    if !editing {
-        blocks.push(SettingsWellBlock::Field(
-            SettingsWellField::new(
-                FEED_URL_RULE,
-                "Feed URL",
-                "Feed URL",
-                form.url.clone(),
-                Callback::new(move |url: String| {
-                    url_settings.update_feed_form(move |form| form.url = url);
-                }),
-            )
-            .placeholder("https://example.com/feed.xml"),
-        ));
+        .placeholder("https://example.com/feed.xml");
+        url.paint_refusal(form.refusal.as_ref());
+        url.open = asked_field(ask.as_ref(), FEED_URL_RULE.name);
+        blocks.push(SettingsWellBlock::Field(url));
     }
     blocks.push(SettingsWellBlock::Choice(SettingsWellChoice {
         caption: "Kind".to_owned(),
@@ -372,6 +370,15 @@ fn feed_form(
         })),
         attrs: vec![Attribute::new("data-settings-feed-form", "", None, false)],
     }
+}
+
+/// Whether the keyboard was asked for the feed form's `field` (change
+/// `per-source-settings-pages`, design D11 *Timing*): the refused field takes
+/// the DOM focus on the submit that refused it. A field nothing asked for
+/// reports `None`, not `Some(false)`, so the form's mount focus stands.
+fn asked_field(ask: Option<&FieldAsk>, field: &str) -> Option<bool> {
+    ask.filter(|ask| ask.focuses(SettingsForm::Feed, field))
+        .map(|_| true)
 }
 
 /// The kind control (the port's stand-in for the former client `<select>`, see the

@@ -6,6 +6,7 @@
 //! [`super::SettingsUiState`]; these methods move them.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::forms::{self, FormRefusal};
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
@@ -14,7 +15,8 @@ use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupServ
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, FeedFormDraft, FieldAsk, SettingsForm, SettingsState,
+    AudiobookshelfSetupDraft, EmbySetupDraft, FEED_NAME_RULE, FEED_URL_RULE, FeedFormDraft,
+    FieldAsk, SettingsForm, SettingsState,
 };
 use crate::window::settings::service_setup::{
     self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft,
@@ -105,6 +107,7 @@ impl SettingsState {
                     url: String::new(),
                     kind: mbv_queue::FeedKind::Audio,
                     kind_menu: None,
+                    refusal: None,
                 },
                 Some(feed) => FeedFormDraft {
                     identity: Some(feed.url.clone()),
@@ -112,6 +115,7 @@ impl SettingsState {
                     url: feed.url.clone(),
                     kind: feed.kind,
                     kind_menu: None,
+                    refusal: None,
                 },
             });
         });
@@ -125,6 +129,17 @@ impl SettingsState {
             if let Some(form) = &mut ui.feed_form {
                 update(form);
             }
+        });
+    }
+
+    /// Change one feed-form field with the field's own keystroke: the value
+    /// lands, and a refusal the draft holds for that same field clears
+    /// (design D11 *Timing*). A keystroke in another field leaves the
+    /// refusal standing.
+    pub fn edit_feed_form(&self, field: &str, update: impl FnOnce(&mut FeedFormDraft)) {
+        self.update_feed_form(|form| {
+            update(form);
+            form.clear_refusal_in(field);
         });
     }
 
@@ -394,12 +409,21 @@ impl SettingsState {
     }
 
     /// Submit the feed form (the Feeds page's Save and the focused field's
-    /// Enter): an add sends `feedAdd`, an edit `feedEdit`, and the form closes
-    /// with the text-field hold, so a movement key reaches the router again.
+    /// Enter): the core's required check runs first, and a refusal keeps the
+    /// refusal in the draft, the form open, and the keyboard in the refused
+    /// field (design D11). A submit that passes sends `feedAdd` or `feedEdit`
+    /// and closes the form with the text-field hold, so a movement key reaches
+    /// the router again.
     pub fn submit_feed_form(&self) {
         let Some(form) = self.ui.peek().feed_form.clone() else {
             return;
         };
+        if let Err(refusal) = check_feed_form(&form) {
+            let field = refusal.field;
+            self.update_feed_form(move |form| form.refuse(refusal));
+            self.ask_settings_field(SettingsForm::Feed, field);
+            return;
+        }
         match &form.identity {
             None => {
                 self.link.settings(GuiSettingsCommand::FeedAdd {
@@ -579,6 +603,23 @@ impl SettingsState {
             }
         }
     }
+}
+
+/// Run the core's required check over the fields the feed form paints, in paint
+/// order (design D11 *The rules*): an add's Name and URL, where the URL is
+/// required and the name is optional because the add fetches the feed's title,
+/// and an edit's Name alone, because an edit's URL is the subscription's
+/// identity rather than a field.
+fn check_feed_form(form: &FeedFormDraft) -> Result<(), FormRefusal> {
+    if form.identity.is_none() {
+        return forms::check_required(
+            &[FEED_NAME_RULE, FEED_URL_RULE],
+            &[form.name.clone(), form.url.clone()],
+            false,
+        );
+    }
+    let values = [form.name.clone()];
+    forms::check_required(&[FEED_NAME_RULE], &values, false)
 }
 
 /// Whether the named setup form is busy (`state.ts`'s `setupBusy`), so a
