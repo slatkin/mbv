@@ -91,6 +91,30 @@ own rsx to a shared part. Every earlier partial migration passed through an
   paints QUEUE, and the Hero bands and the Music artist page paint
   WORKSPACE bodies inside HERO BASE, and the LIBRARY composite puts the
   bar, list, hero, and bar levels together.
+- The Settings page shapes have one owner each (change
+  `per-source-settings-pages`, design D10):
+  - **Page container**: `settings_screen.rs`'s `SettingsPage` takes the items
+    as data (cards and checkbox grids) and a one- or two-column count. Rows,
+    Keys, Library, Feeds, Snapcast, and the Emby and Audiobookshelf pages
+    paint through it.
+  - **Service-page card**: `settings_service_pages.rs`'s `service_card` takes
+    the Service, its enabled fact, its settings blocks, its disabled values,
+    its optional trail, and its actions. The order is fixed: the Enable row,
+    then the settings or the disabled view, then the actions. Emby,
+    Audiobookshelf, Snapcast, and Feeds use it, and `enable_row` takes the
+    Service only.
+  - **Setup well and disabled view**: the same module holds the one
+    `setup_well`, which Emby, Audiobookshelf, and Snapcast paint, and the one
+    `disabled_well`, which paints every disabled Service page's saved values.
+  - **Field constructor**: `settings_row/well.rs`'s `SettingsWellField::new`
+    builds every Settings form field, with `placeholder`, `secret`, and
+    `mount_focus` chained onto it.
+  - **Pick-menu entries**: `settings_row/row.rs`'s `pick_entries` builds every
+    pick's values menu from its labels, the entry the setting holds (`Chosen`),
+    and the entry the open menu's cursor rests on (`Current`). The Feeds kind
+    pick, the two Snapclient picks, and the Rows pick use it.
+  - **Rows to items**: `settings_rows.rs`'s `rows_items` builds the Rows
+    sections' items and the Library section's.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
   mark), `RowHoverActions`, `TreeRail`, and `toast_stack`.
