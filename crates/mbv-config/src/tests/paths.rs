@@ -89,6 +89,15 @@ fn emby_setup_persistence_removes_legacy_credentials_and_preserves_unrelated_tom
     for key in ["username", "password", "api_key"] {
         assert!(!server.contains_key(key), "legacy key remained: {key}");
     }
+    persist_emby_setup_and_secret(
+        &EmbySetup::new("https://new/", "new-user").with_username("Alice"),
+        "new-token",
+    )
+    .unwrap();
+    let doc: toml::Value =
+        toml::from_str(&std::fs::read_to_string(config_path()).unwrap()).unwrap();
+    // The saved account name survives a reload: the settings page shows it.
+    assert_eq!(doc["server"]["username"].as_str(), Some("Alice"));
     assert_eq!(doc["general"]["keep"].as_bool(), Some(true));
     assert_eq!(
         load_service_secret(ServiceKind::Emby).as_deref(),

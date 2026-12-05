@@ -96,12 +96,23 @@ impl App {
     ) -> HomeContent {
         use crate::app::dispatch::notify::ToastSeverity;
         // A setup saved without the account's name takes the name the
-        // validating call read. The name stays in memory for this session:
-        // nothing writes it back, so a later launch reads no name again.
-        if let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
-            && setup.username.is_empty()
+        // validating call read, and the record keeps it, so the settings page
+        // shows it on every later launch.
+        let named = {
+            let mut config = self.config.lock().unwrap();
+            config.emby_setup.as_mut().and_then(|setup| {
+                (setup.username.is_empty() && !startup.client.config.username.is_empty()).then(
+                    || {
+                        setup.username.clone_from(&startup.client.config.username);
+                        setup.clone()
+                    },
+                )
+            })
+        };
+        if let Some(setup) = named
+            && let Err(error) = mbv_config::save_emby_setup(&setup)
         {
-            setup.username.clone_from(&startup.client.config.username);
+            tracing::warn!(name: "startup.emby.username_save_failed", target: "startup", error = %error, "could not save the Emby account name");
         }
         let ws_url = startup.client.ws_url();
         // Capability registration is an HTTP POST. Keep it behind

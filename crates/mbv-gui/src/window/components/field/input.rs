@@ -162,15 +162,21 @@ pub fn Field(props: FieldProps) -> Element {
         label {
             style: field_frame_style(),
             ..attrs,
-            if let Some(label) = label.as_ref() {
-                span { "{label}" }
-            }
-            if required {
+            // The label and its required mark are one flex item, so the mark
+            // paints beside the label text and not as a row of its own.
+            if label.is_some() || required {
                 span {
-                    "data-field-required": "",
-                    "aria-hidden": "true",
-                    style: field_required_style(),
-                    " *"
+                    if let Some(label) = label.as_ref() {
+                        "{label}"
+                    }
+                    if required {
+                        span {
+                            "data-field-required": "",
+                            "aria-hidden": "true",
+                            style: field_required_style(),
+                            " *"
+                        }
+                    }
                 }
             }
             input {

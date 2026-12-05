@@ -386,9 +386,22 @@ pub(in crate::window::components) fn setup_well(
     }
     let focus_settings = settings.clone();
     let blur_settings = settings.clone();
+    let any_required = fields.iter().any(SettingsWellField::required);
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),
     )];
+    // The legend of the required mark, under the fields, as a web form paints
+    // it.
+    if any_required {
+        blocks.push(SettingsWellBlock::Notice(
+            SettingsNotice::new("* Required", SettingsInk::Muted).attrs(vec![Attribute::new(
+                "data-settings-required-legend",
+                "",
+                None,
+                false,
+            )]),
+        ));
+    }
     if !error.is_empty() {
         blocks.push(SettingsWellBlock::Notice(
             SettingsNotice::new(error, SettingsInk::Destructive)
