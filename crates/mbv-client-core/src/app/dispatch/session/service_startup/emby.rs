@@ -222,7 +222,7 @@ fn authenticate_saved(config: &crate::app::config::Config) -> Result<Startup, Em
 
 fn authenticate(
     config: crate::app::config::Config,
-    setup: EmbySetup,
+    mut setup: EmbySetup,
     token: String,
 ) -> Result<Startup, EmbyFailure> {
     let client = EmbyClient::new(config);
@@ -231,6 +231,12 @@ fn authenticate(
         &setup,
         EmbyClient::AUTHENTICATE_HARD_BOUND,
     )?;
+    // The account name is never stored. The server gives it for the saved
+    // user ID, and the setup carries it for the settings page's username
+    // field, on every path that validates the saved credential.
+    if !client.config.username.is_empty() {
+        setup.username.clone_from(&client.config.username);
+    }
     let bootstrap = client.load_startup_data_bounded(EmbyClient::AUTHENTICATE_HARD_BOUND)?;
     Ok(Startup {
         client,

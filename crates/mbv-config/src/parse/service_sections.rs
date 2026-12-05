@@ -28,8 +28,7 @@ pub(super) fn parse_server_section(server: Option<&toml::Value>) -> (String, Opt
         .to_string();
     let user_id = server.map(|s| get_str(s, "user_id")).unwrap_or_default();
     let emby_setup = (!server_url.is_empty() && !user_id.is_empty()).then(|| {
-        let mut setup = EmbySetup::new(&server_url, user_id)
-            .with_username(server.map(|s| get_str(s, "username")).unwrap_or_default());
+        let mut setup = EmbySetup::new(&server_url, user_id);
         setup.revision = server
             .and_then(|s| s.get("revision"))
             .and_then(toml::Value::as_integer)

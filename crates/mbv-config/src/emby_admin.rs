@@ -280,18 +280,8 @@ pub(super) fn save_emby_setup_unlocked_at(
         "revision".to_string(),
         toml::Value::Integer(i64::try_from(setup.revision).unwrap_or(i64::MAX)),
     );
-    for key in ["password", "api_key"] {
+    for key in ["username", "password", "api_key"] {
         server.remove(key);
-    }
-    // The account's display name is the one Service-owned fact besides the
-    // URL the settings page shows, so the record keeps it.
-    if setup.username.trim().is_empty() {
-        server.remove("username");
-    } else {
-        server.insert(
-            "username".to_string(),
-            toml::Value::String(setup.username.trim().to_string()),
-        );
     }
     write_emby_setup_doc(&doc, path)
 }
