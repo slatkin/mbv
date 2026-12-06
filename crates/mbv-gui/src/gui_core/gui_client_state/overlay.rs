@@ -13,7 +13,7 @@ use super::confirm::confirm_button_key;
 use super::daemon_lost::daemon_lost_entry_index;
 use super::popover::track_popover_choices;
 use super::projection::QueueChooserEntryProjection;
-use super::speaker::{SpeakerRow, speaker_rows};
+use super::speaker::{SpeakerRow, device_part_enabled, speaker_rows};
 use crate::gui_core::GuiCore;
 
 /// The open queue row's menu, held by the Client core while it is up. The
@@ -180,12 +180,14 @@ pub(super) enum OverlayKeyOutcome {
 /// What the open overlay's key rules read from the `App` and the GUI state
 /// before the overlay borrow: the live choice count the cursor clamps
 /// against, the Queue chooser's live entry list, the daemon-lost dialog's
-/// chord entry, and the Speaker dropdown's live rows and volume.
+/// chord entry, and the Speaker dropdown's live rows, its device part's
+/// reach, and its volume.
 struct OverlayKeyFacts {
     choices: usize,
     queue_entries: Vec<QueueChooserEntryProjection>,
     daemon_lost_entry: Option<usize>,
     speaker_rows: Vec<SpeakerRow>,
+    speaker_device_part: bool,
     volume: i64,
 }
 
@@ -420,9 +422,12 @@ impl GuiCore {
             GuiOverlay::TargetChooser(chooser) => {
                 apply_overlay_list_key(&mut chooser.cursor, key, facts.choices)
             }
-            GuiOverlay::SpeakerDropdown(dropdown) => {
-                dropdown.apply_key(key, &facts.speaker_rows, facts.volume)
-            }
+            GuiOverlay::SpeakerDropdown(dropdown) => dropdown.apply_key(
+                key,
+                &facts.speaker_rows,
+                facts.speaker_device_part,
+                facts.volume,
+            ),
             GuiOverlay::QueueChooser(chooser) => chooser.apply_key(key, &facts.queue_entries),
             // The shared confirmation modal's key rules: Enter accepts and
             // Esc cancels — the TUI's Confirm component (`confirm_intent_for_key`)
@@ -505,6 +510,7 @@ impl GuiCore {
             queue_entries: Vec::new(),
             daemon_lost_entry: None,
             speaker_rows: Vec::new(),
+            speaker_device_part: false,
             volume: 0,
         };
         match overlay {
@@ -521,10 +527,9 @@ impl GuiCore {
                 facts.choices = self.app.playback_target_choices().len();
             }
             GuiOverlay::SpeakerDropdown(_) => {
-                facts.speaker_rows = speaker_rows(
-                    &self.app.audio_output_availability(),
-                    self.app.audio_output_snapshot(),
-                );
+                let availability = self.app.audio_output_availability();
+                facts.speaker_device_part = device_part_enabled(&availability);
+                facts.speaker_rows = speaker_rows(self.app.audio_output_snapshot());
                 facts.volume = self.app.shown_playback_status().volume;
             }
             GuiOverlay::QueueChooser(_) => {

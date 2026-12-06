@@ -11,7 +11,7 @@ use mbv_audio_output::AudioOutputSnapshot;
 use mbv_client_core::{AudioOutputAvailability, LocalPlaybackTarget};
 use mbv_ui_msg::{Key, KeyEvent};
 
-use super::overlay::{GuiOverlay, GuiSpeakerDropdown, OverlayKeyOutcome, move_overlay_cursor};
+use super::overlay::{GuiOverlay, GuiSpeakerDropdown, OverlayKeyOutcome};
 use crate::bridge::frame::speaker::{GuiSpeaker, GuiSpeakerRow, GuiSpeakerRowKind};
 use crate::gui_core::GuiCore;
 
@@ -32,19 +32,17 @@ pub(crate) enum SpeakerRow {
     Device(String),
 }
 
-/// The dropdown's logical rows for one availability and snapshot: the volume
-/// and mute rows always, and the system default row and each live sink only
-/// while the device part is enabled, so a disabled device row never takes the
-/// cursor.
-pub(super) fn speaker_rows(
-    availability: &AudioOutputAvailability,
-    snapshot: Option<&AudioOutputSnapshot>,
-) -> Vec<SpeakerRow> {
-    let mut rows = vec![SpeakerRow::Volume, SpeakerRow::Mute];
-    if !matches!(availability, AudioOutputAvailability::Local { .. }) {
-        return rows;
-    }
-    rows.push(SpeakerRow::SystemDefault);
+/// The dropdown's logical rows for one snapshot: the volume and mute rows, the
+/// system default row, and each live sink. The device rows paint in every
+/// availability — a disabled device part paints them dimmed and takes no press
+/// — so the list always names this machine's devices; [`row_takes_cursor`]
+/// decides which rows the cursor and Enter reach.
+pub(super) fn speaker_rows(snapshot: Option<&AudioOutputSnapshot>) -> Vec<SpeakerRow> {
+    let mut rows = vec![
+        SpeakerRow::Volume,
+        SpeakerRow::Mute,
+        SpeakerRow::SystemDefault,
+    ];
     if let Some(snapshot) = snapshot {
         rows.extend(
             snapshot
@@ -54,6 +52,50 @@ pub(super) fn speaker_rows(
         );
     }
     rows
+}
+
+/// Whether the device part takes a press here: only while mbv's audio is local,
+/// so a Cast receiver, an Emby Session, a remote Player owner, and an
+/// unreachable `PipeWire` leave the device rows disabled (spec
+/// `local-audio-output` "The device part is disabled when the audio is not
+/// local" and "An unreachable `PipeWire` disables the device part").
+pub(super) fn device_part_enabled(availability: &AudioOutputAvailability) -> bool {
+    matches!(availability, AudioOutputAvailability::Local { .. })
+}
+
+/// Whether `row` takes the cursor: the volume and mute rows always, and the
+/// device rows only while the device part is enabled, so a disabled row never
+/// takes the cursor or an Enter.
+fn row_takes_cursor(row: &SpeakerRow, device_part: bool) -> bool {
+    device_part || matches!(row, SpeakerRow::Volume | SpeakerRow::Mute)
+}
+
+/// Move the cursor one row the dropdown paints, wrapping, and skipping every
+/// row that takes no press. A cursor left on a row that no longer takes one —
+/// the availability changed under an open dropdown — starts from its own place
+/// or the next row after it.
+fn move_speaker_cursor(cursor: &mut usize, down: bool, rows: &[SpeakerRow], device_part: bool) {
+    let reachable: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row_takes_cursor(row, device_part))
+        .map(|(index, _)| index)
+        .collect();
+    let count = reachable.len();
+    if count == 0 {
+        return;
+    }
+    let place = reachable
+        .iter()
+        .position(|index| *index == *cursor)
+        .or_else(|| reachable.iter().position(|index| *index >= *cursor))
+        .unwrap_or(0);
+    let next = if down {
+        (place + 1) % count
+    } else {
+        (place + count - 1) % count
+    };
+    *cursor = reachable[next];
 }
 
 /// The index of the checked row, where the dropdown opens with local audio:
@@ -74,11 +116,15 @@ fn checked_row(snapshot: Option<&AudioOutputSnapshot>, rows: &[SpeakerRow]) -> O
 }
 
 /// One logical row as the frame carries it: the row, its device description,
-/// and the two marks the dropdown paints (design D8 of `local-audio-output`).
-/// The checked row is the one mbv's streams use — the chosen sink's, or the
-/// system default row while mbv has made no choice — and the system default
-/// mark names the sink the streams follow with no choice.
-fn speaker_frame_row(row: SpeakerRow, snapshot: Option<&AudioOutputSnapshot>) -> GuiSpeakerRow {
+/// the two marks the dropdown paints, and whether it takes a press (design D8
+/// of `local-audio-output`). The checked row is the one mbv's streams use — the
+/// chosen sink's, or the system default row while mbv has made no choice — and
+/// the system default mark names the sink the streams follow with no choice.
+fn speaker_frame_row(
+    row: SpeakerRow,
+    snapshot: Option<&AudioOutputSnapshot>,
+    device_part: bool,
+) -> GuiSpeakerRow {
     let chosen = snapshot.and_then(|snapshot| snapshot.chosen.as_deref());
     match row {
         SpeakerRow::Volume => GuiSpeakerRow {
@@ -86,18 +132,21 @@ fn speaker_frame_row(row: SpeakerRow, snapshot: Option<&AudioOutputSnapshot>) ->
             label: None,
             checked: false,
             system_default: false,
+            disabled: false,
         },
         SpeakerRow::Mute => GuiSpeakerRow {
             row: GuiSpeakerRowKind::Mute,
             label: None,
             checked: false,
             system_default: false,
+            disabled: false,
         },
         SpeakerRow::SystemDefault => GuiSpeakerRow {
             row: GuiSpeakerRowKind::SystemDefault,
             label: None,
             checked: chosen.is_none(),
             system_default: false,
+            disabled: !device_part,
         },
         SpeakerRow::Device(name) => {
             let default_sink = snapshot.and_then(|snapshot| snapshot.default_sink.as_deref());
@@ -118,6 +167,7 @@ fn speaker_frame_row(row: SpeakerRow, snapshot: Option<&AudioOutputSnapshot>) ->
                 label: Some(label),
                 checked: chosen == Some(name.as_str()),
                 system_default: default_sink == Some(name.as_str()),
+                disabled: !device_part,
             }
         }
     }
@@ -126,27 +176,29 @@ fn speaker_frame_row(row: SpeakerRow, snapshot: Option<&AudioOutputSnapshot>) ->
 impl GuiSpeakerDropdown {
     /// The Speaker dropdown's key rules (spec `local-audio-output` "Every
     /// Speaker control action has key and pointer paths"): unmodified Up and
-    /// Down move the wrapping cursor over the focusable logical rows, Left and
+    /// Down move the wrapping cursor over the rows that take a press, Left and
     /// Right step the volume by [`VOLUME_STEP`] percentage points through the
     /// clamped absolute intent, `m` toggles the shown Player owner's mute,
     /// Enter chooses a device row, Esc closes, and every other chord is
     /// dropped — the overlay owns the keyboard while it is open. The rows and
     /// the volume are read once before the borrow, so a sink that left the
-    /// list since the last frame redirects neither the cursor nor Enter.
+    /// list since the last frame redirects neither the cursor nor Enter, and a
+    /// disabled device row takes neither.
     pub(super) fn apply_key(
         &mut self,
         key: KeyEvent,
         rows: &[SpeakerRow],
+        device_part: bool,
         volume: i64,
     ) -> OverlayKeyOutcome {
         self.cursor = self.cursor.min(rows.len().saturating_sub(1));
         match key.code {
             Key::Up if key.modifiers.is_empty() => {
-                move_overlay_cursor(&mut self.cursor, false, rows.len());
+                move_speaker_cursor(&mut self.cursor, false, rows, device_part);
                 OverlayKeyOutcome::Consumed
             }
             Key::Down if key.modifiers.is_empty() => {
-                move_overlay_cursor(&mut self.cursor, true, rows.len());
+                move_speaker_cursor(&mut self.cursor, true, rows, device_part);
                 OverlayKeyOutcome::Consumed
             }
             Key::Left if key.modifiers.is_empty() => {
@@ -186,8 +238,13 @@ impl GuiCore {
             return;
         }
         let snapshot = self.app.audio_output_snapshot();
-        let rows = speaker_rows(&self.app.audio_output_availability(), snapshot);
-        let cursor = checked_row(snapshot, &rows).unwrap_or(0);
+        let availability = self.app.audio_output_availability();
+        let rows = speaker_rows(snapshot);
+        let cursor = if device_part_enabled(&availability) {
+            checked_row(snapshot, &rows).unwrap_or(0)
+        } else {
+            0
+        };
         self.gui.overlay = Some(GuiOverlay::SpeakerDropdown(GuiSpeakerDropdown { cursor }));
     }
 
@@ -204,9 +261,10 @@ impl GuiCore {
         };
         let snapshot = self.app.audio_output_snapshot();
         let availability = self.app.audio_output_availability();
-        let rows: Vec<GuiSpeakerRow> = speaker_rows(&availability, snapshot)
+        let device_part = device_part_enabled(&availability);
+        let rows: Vec<GuiSpeakerRow> = speaker_rows(snapshot)
             .into_iter()
-            .map(|row| speaker_frame_row(row, snapshot))
+            .map(|row| speaker_frame_row(row, snapshot, device_part))
             .collect();
         Some(GuiSpeaker {
             // The list is live, so a sink that left since the last frame can

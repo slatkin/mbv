@@ -250,11 +250,11 @@ pub fn Pill(props: PillProps) -> Element {
             span { "data-control-count": "", "{count}" }
         }
     });
-    let target = props.target;
+    let target = props.target.clone();
     // The press a pill with a target sends (design D8): the act naming what it
     // painted. A tree with no link — a headless test paints none — sends
     // nothing.
-    let act = target.zip(try_consume_context::<CoreLink>());
+    let act = target.clone().zip(try_consume_context::<CoreLink>());
     let onpress = props.press;
     // A pill that takes a press paints a button, and so do a trigger the core
     // resolves from the pointer path alone and a pill that sends its own act:
@@ -282,7 +282,7 @@ pub fn Pill(props: PillProps) -> Element {
                     if let Some((target, link)) = &act {
                         event.stop_propagation();
                         link.pointer_act(GuiPointerAct {
-                            target: *target,
+                            target: target.clone(),
                             gesture: GuiPointerGesture::Press,
                         });
                     }

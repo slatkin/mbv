@@ -15,6 +15,7 @@
 
 use dioxus_native::prelude::*;
 
+use mbv_client_core::AudioOutputAvailability;
 use mbv_client_core::NowPlayingMediaKind;
 
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
@@ -27,6 +28,7 @@ use crate::bridge::frame::playback::{
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
+use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::frame::theme::{GuiRole, GuiTheme};
 use crate::bridge::frame::{GuiAttachState, GuiPanelToggles};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
@@ -67,6 +69,11 @@ pub struct Sections {
     pub footer: Signal<GuiQueueFooter>,
     /// The Status bar projection.
     pub status: Signal<GuiStatusBar>,
+    /// The Speaker control's own facts (`local-audio-output` design D8): what
+    /// its dropdown's device part can do here, and where the audio plays
+    /// otherwise. The status row's control reads them for its tooltip while
+    /// the dropdown is closed.
+    pub speaker: Signal<GuiSpeakerControl>,
     /// The live toasts the toast stack paints as floating cards, oldest
     /// first (design D6 of `gui-floating-toasts`).
     pub toasts: Signal<GuiToasts>,
@@ -122,6 +129,7 @@ struct Held {
     playback: Option<u64>,
     footer: Option<u64>,
     status: Option<u64>,
+    speaker: Option<u64>,
     toasts: Option<u64>,
     library: Option<u64>,
     row_menu: Option<u64>,
@@ -173,6 +181,7 @@ impl Sections {
             playback: Signal::new(fresh_playback()),
             footer: Signal::new(fresh_footer()),
             status: Signal::new(fresh_status()),
+            speaker: Signal::new(fresh_speaker()),
             toasts: Signal::new(fresh_toasts()),
             library: Signal::new(None),
             row_menu: Signal::new(None),
@@ -211,6 +220,7 @@ impl Sections {
             playback,
             footer,
             status,
+            speaker,
             toasts,
             library,
             row_menu,
@@ -233,6 +243,7 @@ impl Sections {
         write(playback.as_ref(), &mut held.playback, self.playback);
         write(footer.as_ref(), &mut held.footer, self.footer);
         write(status.as_ref(), &mut held.status, self.status);
+        write(speaker.as_ref(), &mut held.speaker, self.speaker);
         write(toasts.as_ref(), &mut held.toasts, self.toasts);
         write_shared(
             library.as_ref(),
@@ -386,6 +397,15 @@ fn fresh_footer() -> GuiQueueFooter {
 fn fresh_status() -> GuiStatusBar {
     GuiStatusBar {
         prefix_armed: false,
+    }
+}
+
+/// The fresh Speaker control: `PipeWire`'s state is unknown before the first
+/// batch, so the control paints as unavailable until the core names one. No
+/// device name is claimed that the core has not read.
+fn fresh_speaker() -> GuiSpeakerControl {
+    GuiSpeakerControl {
+        availability: AudioOutputAvailability::Unavailable,
     }
 }
 

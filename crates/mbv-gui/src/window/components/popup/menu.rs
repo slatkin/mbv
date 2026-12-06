@@ -41,7 +41,7 @@ use crate::window::components::popup::style::card_style;
 pub mod entry;
 pub mod range;
 
-use entry::{MenuEntry, MenuTone};
+use entry::{MenuEntry, MenuFlag, MenuTone};
 pub use range::MenuRange;
 
 /// One menu's look: the card and entry values the stylesheet sets at the card's
@@ -140,12 +140,20 @@ pub struct MenuProps {
     /// The card's accessible name, when the consumer gives it one.
     #[props(default)]
     pub label: Option<String>,
+    /// The line the card carries above its range and entries: a non-interactive
+    /// heading that names what the menu shows (the Speaker dropdown's output
+    /// or the place the audio plays, design D8 of `local-audio-output`). It
+    /// takes no press and no cursor.
+    #[props(default)]
+    pub heading: Option<String>,
     /// The entries, in paint order.
     #[props(default)]
     pub entries: Vec<MenuEntry>,
     /// The target each painted row sends its press as, in paint order (design
     /// D8). A row with a target sends its act instead of the consumer's
-    /// `on_select`, and reports no region.
+    /// `on_select`, and reports no region. An entry that carries its own
+    /// [`MenuEntry::target`] sends that one, so a row whose act belongs to the
+    /// row rather than to a position needs no list here.
     #[props(default)]
     pub row_targets: Vec<RegionTarget>,
     /// The filter row a dropdown paints above its entries.
@@ -236,6 +244,9 @@ pub fn Menu(props: MenuProps) -> Element {
                 }
             },
             ..attrs,
+            if let Some(heading) = props.heading.as_ref() {
+                div { "data-menu-heading": "", "{heading}" }
+            }
             if let Some(filter) = props.filter.as_ref() {
                 { paint_filter(filter) }
             }
@@ -245,7 +256,9 @@ pub fn Menu(props: MenuProps) -> Element {
             div {
                 "data-menu-list": "",
                 for (position, entry) in props.entries.iter().enumerate() {
-                    if entry.tone == MenuTone::Destructive {
+                    if entry.tone == MenuTone::Destructive
+                        || entry.flags.contains(&MenuFlag::SeparatorBefore)
+                    {
                         div { "data-menu-divider": "", }
                     }
                     {
@@ -253,10 +266,11 @@ pub fn Menu(props: MenuProps) -> Element {
                             look,
                             entry,
                             position,
-                            props
-                                .row_targets
-                                .get(position)
-                                .and_then(|target| press_act(link.clone(), *target)),
+                            entry
+                                .target
+                                .clone()
+                                .or_else(|| props.row_targets.get(position).cloned())
+                                .and_then(|target| press_act(link.clone(), target)),
                             props.on_select,
                         )
                     }

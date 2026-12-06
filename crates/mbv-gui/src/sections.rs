@@ -40,6 +40,7 @@ use crate::bridge::frame::playback::{
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
+use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 
@@ -58,6 +59,7 @@ pub enum Section {
     Playback,
     Footer,
     Status,
+    Speaker,
     Toasts,
     Library,
     Search,
@@ -195,6 +197,10 @@ pub struct SectionLedger {
     playback: Slot<GuiQueuePlayback>,
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
+    /// The Speaker control's own facts (`local-audio-output` design D8): the
+    /// status row's control reads them while its dropdown is closed, so its
+    /// tooltip names the device before any press.
+    speaker: Slot<GuiSpeakerControl>,
     toasts: Slot<GuiToasts>,
     /// The Library section (design D6): the shown list and Hero, the
     /// destination tabs, and the Status bar's location. One gated Library pass
@@ -244,6 +250,7 @@ impl Default for SectionLedger {
             playback: Slot::default(),
             footer: Slot::default(),
             status: Slot::default(),
+            speaker: Slot::default(),
             toasts: Slot::default(),
             library: Slot::default(),
             row_menu: Slot::default(),
@@ -336,6 +343,7 @@ impl SectionLedger {
         self.playback.release();
         self.footer.release();
         self.status.release();
+        self.speaker.release();
         self.toasts.release();
         self.library.release();
         self.row_menu.release();
@@ -410,6 +418,12 @@ impl SectionLedger {
             .adopt(GuiQueueFooter::from(&app.queue_footer_projection()));
         self.status
             .adopt(GuiStatusBar::from(&app.status_bar_projection()));
+        // The Speaker control's own facts (`local-audio-output` design D8): the
+        // availability decides its tooltip while the dropdown is closed, and the
+        // same read feeds the open dropdown's frame in this collect.
+        self.speaker.adopt(GuiSpeakerControl {
+            availability: app.audio_output_availability(),
+        });
         // The toast cards the window's stack paints (design D6). The section
         // is compared, so a toast that expires leaves on the next build with
         // no deadline of its own.
@@ -496,6 +510,7 @@ impl SectionLedger {
             playback: self.playback.take(),
             footer: self.footer.take(),
             status: self.status.take(),
+            speaker: self.speaker.take(),
             toasts: self.toasts.take(),
             library: self.library.take(),
             row_menu: self.row_menu.take(),

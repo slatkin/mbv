@@ -7,8 +7,23 @@
 //! snapshot and the availability, so a sink that appears or leaves is visible
 //! without a reopen. The separator between the volume and the device parts is
 //! the window's: it is no row and takes no cursor.
+//!
+//! The device rows paint in every availability: a row the core disables paints
+//! dimmed and takes no press, so the list never hides the devices of the
+//! machine the user reads it from.
 
 use mbv_client_core::AudioOutputAvailability;
+
+/// The Speaker control's own facts while its dropdown is closed (design D8 of
+/// `local-audio-output`): what the device part can do here, and where the audio
+/// plays while it is not local. The control's tooltip and its dropdown's
+/// heading read it; the open dropdown carries the same value on
+/// [`GuiSpeaker`](super::speaker::GuiSpeaker).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSpeakerControl {
+    /// What the device part can do here, and where the audio plays otherwise.
+    pub availability: AudioOutputAvailability,
+}
 
 /// The open Speaker dropdown, as the window paints it (design D8 of
 /// `local-audio-output`). The overlay frame carries it only while the dropdown
@@ -28,8 +43,12 @@ pub struct GuiSpeaker {
     /// — where it plays instead. The header and the control's tooltip read it.
     pub availability: AudioOutputAvailability,
     /// The dropdown's logical rows in paint order: the volume row, the mute
-    /// row, then — while the device part is enabled — the system default row
-    /// and each live sink of this machine.
+    /// row, the system default row, and each live sink of this machine. A row
+    /// of a disabled device part paints too, carrying
+    /// [`disabled`](GuiSpeakerRow::disabled), so the window shows this
+    /// machine's devices and takes no press on them. The volume and mute rows
+    /// always take their keys and presses: the shown Player owner's volume
+    /// works for every attach.
     pub rows: Vec<GuiSpeakerRow>,
 }
 
@@ -47,6 +66,10 @@ pub struct GuiSpeakerRow {
     /// Whether this row is the system default sink: the second mark a device
     /// row paints, so the sink the streams follow with no choice is visible.
     pub system_default: bool,
+    /// Whether the row takes no press: the device part is disabled while
+    /// mbv's audio is not local, and while `PipeWire` is unreachable. The row
+    /// still paints, so the list names this machine's devices.
+    pub disabled: bool,
 }
 
 /// What one Speaker dropdown row is (design D8 of `local-audio-output`).

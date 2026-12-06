@@ -198,21 +198,34 @@ fn the_default_sink_row_carries_the_default_mark_and_its_description() {
 }
 
 /// Specs "The device part is disabled when the audio is not local" and "An
-/// unreachable `PipeWire` disables the device part": the availability decides
-/// whether the device rows are painted at all, and names what the frame
-/// reports instead.
+/// unreachable `PipeWire` disables the device part": the device rows paint in
+/// every availability — the window shows this machine's devices and takes no
+/// press on them — and the availability decides which rows are disabled and
+/// what the frame reports instead.
 #[rstest]
-#[case(Output::Local, 5)]
-#[case(Output::Cast, 2)]
-#[case(Output::Unavailable, 2)]
-fn the_availability_decides_the_device_rows(#[case] output: Output, #[case] rows: usize) {
+#[case(Output::Local, false)]
+#[case(Output::Cast, true)]
+#[case(Output::Unavailable, true)]
+fn the_availability_decides_which_device_rows_take_a_press(
+    #[case] output: Output,
+    #[case] disabled: bool,
+) {
     let mut app = stub_app_with_queue(1);
     output.seed(&mut app);
     let mut core = GuiCore::new(app);
 
     let speaker = open_speaker(&mut core);
 
-    assert_eq!(speaker.rows.len(), rows);
+    assert_eq!(speaker.rows.len(), 5, "the device rows paint in every form");
+    assert!(!speaker.rows[0].disabled, "the volume row always acts");
+    assert!(!speaker.rows[1].disabled, "the mute row always acts");
+    for row in &speaker.rows[2..] {
+        assert_eq!(
+            row.disabled, disabled,
+            "the row {:?} takes a press only while the audio is local",
+            row.row
+        );
+    }
     match (output, &speaker.availability) {
         (Output::Local, AudioOutputAvailability::Local { current_device }) => {
             assert_eq!(
@@ -227,6 +240,20 @@ fn the_availability_decides_the_device_rows(#[case] output: Output, #[case] rows
         (Output::Unavailable, AudioOutputAvailability::Unavailable) => {}
         (_, other) => panic!("the availability is not the seeded one: {other:?}"),
     }
+}
+
+/// Spec "The device part is disabled when the audio is not local": the cursor
+/// opens on the volume row while the device rows take no press, so a key
+/// reaches only a row that acts.
+#[test]
+fn the_cursor_opens_on_the_volume_row_while_the_device_part_is_disabled() {
+    let mut app = stub_app_with_queue(1);
+    Output::Cast.seed(&mut app);
+    let mut core = GuiCore::new(app);
+
+    let speaker = open_speaker(&mut core);
+
+    assert_eq!(speaker.cursor, 0, "the volume row takes the cursor");
 }
 
 /// Spec "The dropdown controls the player volume and mute": the frame carries

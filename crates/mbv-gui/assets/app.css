@@ -1314,9 +1314,15 @@ button[data-control] {
 	--bar-trail-gap: 12px;
 }
 
-[data-bar="library-status"] > [data-bar-lead],
-[data-bar="library-status"] > [data-bar-trail] {
+[data-bar="library-status"] > [data-bar-lead] {
 	overflow: hidden;
+}
+
+/* The trailing group holds the Speaker control, whose card opens above the
+   band (`local-audio-output` design D8): the group clips nothing, and the
+   location text keeps its own `overflow: hidden` class. */
+[data-bar="library-status"] > [data-bar-trail] {
+	overflow: visible;
 }
 
 /* The Settings screen's status line: the canvas's smaller status band. */
@@ -1351,6 +1357,12 @@ button[data-control] {
 	--bar-title-justify: center;
 	--bar-title-padding: 0 16px;
 	position: relative;
+}
+
+/* The band's leading content clips its own long source, and the band itself
+   clips nothing: its trailing group holds the Speaker control, whose card opens
+   above the band (`local-audio-output` design D8). */
+[data-bar="queue-footer"] > [data-bar-lead] {
 	overflow: hidden;
 }
 
@@ -1955,6 +1967,8 @@ button[data-control] {
 	--menu-entry-ink-destructive: var(--canvas-destructive); /* a destructive row's ink */
 	--menu-entry-ink-busy: inherit; /* a busy row's ink */
 	--menu-entry-opacity-busy: 1; /* a busy row's opacity */
+	--menu-entry-ink-disabled: var(--canvas-muted); /* a disabled row's ink */
+	--menu-entry-opacity-disabled: 0.55; /* a disabled row's opacity */
 	--menu-entry-space-below: 8px; /* a row's extra space below */
 	--menu-entry-label-overflow: visible; /* the label box's overflow */
 	--menu-entry-label-wrap: normal; /* the label box's wrapping */
@@ -2032,6 +2046,26 @@ button[data-control] {
 	opacity: var(--menu-entry-opacity-busy);
 }
 
+/* A disabled row: it paints dimmed and takes no press, so a reader sees the
+   row and cannot choose it (the Speaker dropdown's device part while mbv's
+   audio is not local, `local-audio-output`). */
+[data-menu-row][data-menu-entry-disabled] {
+	color: var(--menu-entry-ink-disabled);
+	opacity: var(--menu-entry-opacity-disabled);
+	cursor: default;
+}
+
+/* A menu's heading: the line above its range and rows that names what the menu
+   shows. It takes no press and no cursor (the Speaker dropdown's output or the
+   place the audio plays). */
+[data-menu-heading] {
+	padding: 4px 10px 6px;
+	font-size: var(--menu-entry-tag-size);
+	color: var(--menu-entry-tag-ink);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
 [data-menu-row][data-menu-entry-space-below] {
 	margin-bottom: var(--menu-entry-space-below);
 }
@@ -2077,6 +2111,37 @@ button[data-control] {
 	flex: none;
 	margin-left: 6px;
 	font-family: var(--font-mono);
+	font-size: var(--menu-entry-tag-size);
+	color: var(--menu-entry-tag-ink);
+}
+
+/* A row whose entry carries a subtitle: the label stacks in two lines and the
+   row grows to hold them (the playback-target chooser's local row names the
+   output device under its label, design D9 of `local-audio-output`). */
+[data-menu-row][data-menu-entry-subtitle] {
+	height: auto;
+	min-height: var(--menu-entry-height);
+}
+
+[data-menu-row][data-menu-entry-subtitle] [data-menu-label] {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 0;
+}
+
+[data-menu-label-line] {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	max-width: 100%;
+}
+
+[data-menu-subtitle] {
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
 	font-size: var(--menu-entry-tag-size);
 	color: var(--menu-entry-tag-ink);
 }

@@ -36,7 +36,7 @@ fn a_bar_press_sends_the_act_of_the_target_it_painted() {
     let (sender, receiver) = channel();
     let target = RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse);
 
-    press_once(sender, target);
+    press_once(sender, target.clone());
 
     let CoreInput::PointerAct(act) = receiver.try_recv().expect("the press reaches the core")
     else {
