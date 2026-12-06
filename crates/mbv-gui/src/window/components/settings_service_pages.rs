@@ -292,13 +292,10 @@ pub(crate) fn enable_row(
 }
 
 /// The mark and state badge a Service section's title carries, `None` for a
-/// section that is no Service's page. The mark is `None` for a Service whose
-/// brand mark the window has not drawn yet (the Subsonic page until change
-/// `add-subsonic-service`'s mark lands), so the page still paints its state
-/// badge.
+/// section that is no Service's page.
 pub(crate) fn section_head(
     content: &GuiSettingsContent,
-) -> Option<(Option<ServiceMark>, SettingsCardState)> {
+) -> Option<(ServiceMark, SettingsCardState)> {
     match content {
         GuiSettingsContent::ServiceEmby { state, .. } => {
             Some((service_mark(GuiServiceEntry::Emby), service_state(state)))
@@ -340,16 +337,14 @@ pub(crate) fn service_state(state: &str) -> SettingsCardState {
     )])
 }
 
-/// A Service's mark in its card head: the closing brace's real Service marks.
-/// `None` for a Service whose brand mark the window has not drawn yet — the
-/// Subsonic page's, until change `add-subsonic-service`'s mark task lands.
-pub(crate) fn service_mark(entry: GuiServiceEntry) -> Option<ServiceMark> {
+/// A Service's mark in its card head: each Service's own brand mark.
+pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
     match entry {
-        GuiServiceEntry::Emby => Some(ServiceMark::Emby),
-        GuiServiceEntry::Audiobookshelf => Some(ServiceMark::Audiobookshelf),
-        GuiServiceEntry::Feeds => Some(ServiceMark::Rss),
-        GuiServiceEntry::Snapcast => Some(ServiceMark::Snapcast),
-        GuiServiceEntry::Subsonic => None,
+        GuiServiceEntry::Emby => ServiceMark::Emby,
+        GuiServiceEntry::Audiobookshelf => ServiceMark::Audiobookshelf,
+        GuiServiceEntry::Feeds => ServiceMark::Rss,
+        GuiServiceEntry::Snapcast => ServiceMark::Snapcast,
+        GuiServiceEntry::Subsonic => ServiceMark::Subsonic,
     }
 }
 

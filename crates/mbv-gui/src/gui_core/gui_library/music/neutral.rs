@@ -80,6 +80,7 @@ use crate::gui_core::{
     GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
     MusicDestination, MusicRowTarget,
 };
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::super::music::{album_row_id, artist_row_id, track_row_id};
@@ -161,7 +162,7 @@ fn list_frame(dest: MusicDestination, projection: &GuiMusicProjection) -> GuiLis
         id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(&projection.collections)),
+        header: Box::new(list_header(dest.service, &projection.collections)),
         rows: Arc::from(list_rows(&projection.artists)),
         letters: Some(list_letters(&projection.artists)),
         notice: list_notice(projection),
@@ -215,13 +216,14 @@ fn picked_name(hero: &GuiMusicHero) -> String {
     }
 }
 
-/// The list header's facts (design D6): the Emby mark, the collection
-/// dropdown, the refresh control, a tree list's Expand all and Collapse all
-/// controls, and the `/` filter field, whose placeholder names the selection
-/// the filter narrows. Music sorts by name, so it carries no sort control.
-fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
+/// The list header's facts (design D6): the owning Service's mark, the
+/// collection dropdown, the refresh control, a tree list's Expand all and
+/// Collapse all controls, and the `/` filter field, whose placeholder names the
+/// selection the filter narrows. Music sorts by name, so it carries no sort
+/// control.
+fn list_header(service: ServiceKind, collections: &GuiCollections) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: GuiListHeadingFrame::Mark(service_mark(service)),
         sort: None,
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
@@ -231,6 +233,20 @@ fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
         refresh: GuiListRefreshFrame::Idle,
         expand_all: true,
         collapse_all: true,
+    }
+}
+
+/// The destination's Service mark (design D6; change `add-subsonic-service`
+/// design D13): the mark of the Service that owns the library, so an Emby
+/// destination paints the Emby mark and a Subsonic destination the Subsonic
+/// one.
+fn service_mark(service: ServiceKind) -> GuiServiceMarkFrame {
+    match service {
+        ServiceKind::Emby => GuiServiceMarkFrame::Emby,
+        ServiceKind::Subsonic => GuiServiceMarkFrame::Subsonic,
+        // The Audiobookshelf Service holds books and podcasts, never Music, so
+        // no Music destination of its kind reaches this header.
+        ServiceKind::Audiobookshelf => GuiServiceMarkFrame::Audiobookshelf,
     }
 }
 

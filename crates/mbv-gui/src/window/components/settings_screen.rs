@@ -382,7 +382,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                             div {
                                 class: "flex items-center",
                                 style: "gap: 12px;",
-                                if let Some((Some(mark), _)) = &head {
+                                if let Some((mark, _)) = &head {
                                     ServiceMarkIcon { mark: *mark, size: 22 }
                                 }
                                 h1 {
