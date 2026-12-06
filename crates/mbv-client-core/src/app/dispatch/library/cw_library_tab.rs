@@ -23,13 +23,19 @@ impl App {
     /// Normalizes a selected Service library index that no longer exists.
     ///
     /// A `TabSelection::EmbyLibrary(index)` with `index >= self.libs.len()`,
-    /// or a `TabSelection::AudiobookshelfLibrary(index)` with `index >=
-    /// self.audiobookshelf_libraries.len()`, selects Home and returns
+    /// a `TabSelection::AudiobookshelfLibrary(index)` with `index >=
+    /// self.audiobookshelf_libraries.len()`, or a
+    /// `TabSelection::SubsonicLibrary(index)` with `index >=
+    /// self.subsonic_runtime.folders.len()`, selects Home and returns
     /// `true`: the caller must stop the triggering destination-specific
     /// operation (no further destination mutation). Any other tab is left
     /// unchanged and returns `false`. This owns asynchronous Service
     /// removal/replacement invalidation; downstream Service helpers may
     /// still bounds-check defensively, but never choose another destination.
+    ///
+    /// A Subsonic folder id is the server's own id, so a re-listed server can
+    /// drop one: the folder it no longer lists restores Home
+    /// (change `add-subsonic-service`, spec `subsonic-music-library`).
     pub fn normalize_stale_browse_destination(&mut self) -> bool {
         if let Some(index) = self.tab.emby_library_index()
             && index >= self.libs.len()
@@ -39,6 +45,12 @@ impl App {
         }
         if let Some(index) = self.tab.audiobookshelf_index()
             && index >= self.audiobookshelf_libraries.len()
+        {
+            self.tab = TabSelection::Home;
+            return true;
+        }
+        if let Some(index) = self.tab.subsonic_index()
+            && index >= self.subsonic_runtime.folders.len()
         {
             self.tab = TabSelection::Home;
             return true;
@@ -66,6 +78,9 @@ impl App {
             pos,
             self.libs.len(),
             self.audiobookshelf_libraries.len(),
+            // No Subsonic Music folder takes a strip slot until its
+            // destination lands (design D13).
+            0,
             self.has_feeds_subscriptions(),
         ));
     }
@@ -96,7 +111,10 @@ impl App {
                 self.activate_audiobookshelf_position(index);
                 self.activate_audiobookshelf_book_position(index);
             }
-            TabSelection::Feeds => {
+            // A Subsonic Music folder owns its own browse state, which lands
+            // with its destination (design D13), so it settles focus alone as
+            // Feeds does.
+            TabSelection::Feeds | TabSelection::SubsonicLibrary(_) => {
                 self.set_panel_focus(PanelFocus::Library);
             }
         }
@@ -119,9 +137,11 @@ impl App {
     /// Advance the left-panel tab (wrapping); load the library if needed.
     pub(in crate::app) fn library_tab_next(&mut self) {
         let n = self.tab_count();
-        let pos = self
-            .tab
-            .to_position_with_counts(self.libs.len(), self.feeds_tab_pos());
+        let pos = self.tab.to_position_with_counts(
+            self.libs.len(),
+            self.audiobookshelf_libraries.len(),
+            self.feeds_tab_pos(),
+        );
         let new_pos = (pos + 1) % n;
         self.apply_tab_position(new_pos);
     }
@@ -129,9 +149,11 @@ impl App {
     /// Retreat the left-panel tab (wrapping); load the library if needed.
     pub(in crate::app) fn library_tab_prev(&mut self) {
         let n = self.tab_count();
-        let pos = self
-            .tab
-            .to_position_with_counts(self.libs.len(), self.feeds_tab_pos());
+        let pos = self.tab.to_position_with_counts(
+            self.libs.len(),
+            self.audiobookshelf_libraries.len(),
+            self.feeds_tab_pos(),
+        );
         let new_pos = (pos + n - 1) % n;
         self.apply_tab_position(new_pos);
     }

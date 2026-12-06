@@ -237,8 +237,11 @@ impl GuiCore {
         {
             return;
         }
-        let position = TabSelection::EmbyLibrary(lib_idx)
-            .to_position_with_counts(self.app.emby_library_count(), self.app.feeds_tab_pos());
+        let position = TabSelection::EmbyLibrary(lib_idx).to_position_with_counts(
+            self.app.emby_library_count(),
+            self.app.audiobookshelf_libraries().len(),
+            self.app.feeds_tab_pos(),
+        );
         let presented = presented_tab_positions(&self.app);
         let landing = presented
             .iter()
@@ -280,7 +283,14 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
                 None => None,
             }
         }
-        _ => None,
+        // A guarded destination whose guard fails names no destination: a
+        // Feeds tab without subscriptions, and an Emby or Audiobookshelf index
+        // the counted libraries no longer hold. A Subsonic Music destination
+        // is presented once its own browse state lands (design D13).
+        TabSelection::Feeds
+        | TabSelection::EmbyLibrary(_)
+        | TabSelection::AudiobookshelfLibrary(_)
+        | TabSelection::SubsonicLibrary(_) => None,
     }
 }
 
@@ -292,8 +302,11 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
 #[must_use]
 pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Option<usize> {
     let emby_position = |lib_idx: usize| {
-        TabSelection::EmbyLibrary(lib_idx)
-            .to_position_with_counts(app.emby_library_count(), app.feeds_tab_pos())
+        TabSelection::EmbyLibrary(lib_idx).to_position_with_counts(
+            app.emby_library_count(),
+            app.audiobookshelf_libraries().len(),
+            app.feeds_tab_pos(),
+        )
     };
     match kind {
         GuiDestinationKind::Home => None,
@@ -307,8 +320,11 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
         }
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
             Some(
-                TabSelection::AudiobookshelfLibrary(lib_idx)
-                    .to_position_with_counts(app.emby_library_count(), app.feeds_tab_pos()),
+                TabSelection::AudiobookshelfLibrary(lib_idx).to_position_with_counts(
+                    app.emby_library_count(),
+                    app.audiobookshelf_libraries().len(),
+                    app.feeds_tab_pos(),
+                ),
             )
         }
     }

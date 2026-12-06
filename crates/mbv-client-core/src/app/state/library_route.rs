@@ -251,7 +251,7 @@ impl App {
         item: &mbv_emby_model::EmbyItem,
         origin_lib: PlayOrigin,
     ) -> Option<(String, mbv_remote_player::DaemonEndpoint)> {
-        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.feeds_tab_pos()), "route resolution");
+        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.audiobookshelf_libraries.len(), self.feeds_tab_pos()), "route resolution");
         if let PlayOrigin::Library(lib_idx) = origin_lib {
             return self.resolve_library_play_route(item, lib_idx);
         }

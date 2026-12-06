@@ -109,6 +109,21 @@ mod library_kind_tests {
                 library_id: "abs-lib".to_string(),
             }
         );
+        // A Subsonic Music folder is a Service library like the others: its
+        // folder id is the library id and its Music kind the browse kind
+        // (change `add-subsonic-service`, design D13).
+        assert_eq!(
+            LibraryKey::Service {
+                service: ServiceKind::Subsonic,
+                library_id: "2".to_string(),
+                kind: LibraryKind::Music,
+            }
+            .tab_identity(),
+            TabIdentity::ServiceLibrary {
+                kind: ServiceKind::Subsonic,
+                library_id: "2".to_string(),
+            }
+        );
     }
 }
 

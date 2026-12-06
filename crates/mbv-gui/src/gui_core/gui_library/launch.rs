@@ -247,7 +247,10 @@ impl GuiCore {
     /// carries it: a stable Service library id, never a tab position.
     fn gui_launch_destination(&self) -> TabIdentity {
         match self.app.active_tab() {
-            TabSelection::Home => TabIdentity::Home,
+            // Home names no Service library, and neither does a Subsonic Music
+            // folder until its destination reads the server folder id it is
+            // named by (change `add-subsonic-service`, design D13).
+            TabSelection::Home | TabSelection::SubsonicLibrary(_) => TabIdentity::Home,
             TabSelection::Feeds => TabIdentity::Feeds,
             // An aggregate destination is named by its lead member's library
             // id (design D5), so a core navigation that landed on a non-lead
