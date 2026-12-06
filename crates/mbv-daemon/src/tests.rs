@@ -14,7 +14,8 @@ use mbv_emby_model::EmbyItem;
 use mbv_net::mock_http::MockHttp;
 use mbv_net::stream::SocketStream;
 use mbv_player::{
-    AudiobookshelfBookProgressUpdate, AudiobookshelfProgressUpdate, Player, PlayerOwnerState,
+    AudiobookshelfBookProgressUpdate, AudiobookshelfProgressUpdate, PlaybackEnd, Player,
+    PlayerOwnerState,
 };
 use mbv_queue::QueueSource;
 use mbv_queue::{

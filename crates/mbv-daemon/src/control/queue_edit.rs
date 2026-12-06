@@ -386,6 +386,7 @@ pub(super) fn handle_queue_play_slot(
             ctrl_clients: ctx.ctrl_clients,
             merged_tx: ctx.merged_tx,
             audiobookshelf: ctx.audiobookshelf,
+            subsonic: ctx.subsonic,
         },
         super::super::core::JumpOrigin::Ctrl(ctx.client_id),
         mbv_player::transition::Transition::new(request_id, generation, sid),

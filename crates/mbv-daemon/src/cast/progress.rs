@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use mbv_ctrl::player::PlayerStatus;
 use mbv_ids::ItemId;
+use mbv_player::PlaybackEnd;
 use mbv_queue::{AudiobookshelfItem, QueueItem, QueueSlotId};
 
 use super::super::DaemonLoop;
@@ -36,8 +37,11 @@ pub(crate) trait CastProgressReporting: Send {
     fn report_start(&self);
     /// Reports the loaded item's presented position (design D9).
     fn report_progress(&self);
-    /// Reports the stop of the loaded item at `position_ticks` (design D9).
-    fn report_stop(&self, position_ticks: i64);
+    /// Reports the stop of the loaded item at `position_ticks` (design D9),
+    /// after playback ended for `end`. Only a Subsonic track judges `end`
+    /// (design D11); every other provider's session closes at its own
+    /// position.
+    fn report_stop(&self, position_ticks: i64, end: PlaybackEnd);
 }
 
 /// The real reporter: the player's `SessionReporter` the local path already
@@ -56,7 +60,7 @@ impl CastProgressReporting for EmbySessionReporter {
         self.reporter.report_output_progress("timeupdate");
     }
 
-    fn report_stop(&self, position_ticks: i64) {
+    fn report_stop(&self, position_ticks: i64, _end: PlaybackEnd) {
         self.reporter.report_output_stop(position_ticks);
     }
 }
@@ -101,8 +105,32 @@ impl CastProgressReporting for AudiobookshelfEpisodeReporter {
         lifecycle.sync(position_ticks, now, false);
     }
 
-    fn report_stop(&self, position_ticks: i64) {
+    fn report_stop(&self, position_ticks: i64, _end: PlaybackEnd) {
         self.lifecycle.lock().unwrap().close(position_ticks);
+    }
+}
+
+/// The real Subsonic reporter: the player's `ScrobbleReporter` (design D11),
+/// which sends the now-playing report at the start and the one submission the
+/// completion verdict allows at the close. Every report leaves on the
+/// reporter's own worker with its 5 second bound, so the event loop never
+/// waits on the server. The mutex holds the reporter because the seam reports
+/// from `&self`.
+struct SubsonicTrackReporter {
+    reporter: Mutex<mbv_player::ScrobbleReporter>,
+}
+
+impl CastProgressReporting for SubsonicTrackReporter {
+    fn report_start(&self) {
+        self.reporter.lock().unwrap().start();
+    }
+
+    /// A track keeps no server progress position (design D11): only the start
+    /// and the completion are reported.
+    fn report_progress(&self) {}
+
+    fn report_stop(&self, position_ticks: i64, end: PlaybackEnd) {
+        self.reporter.lock().unwrap().close(position_ticks, end);
     }
 }
 
@@ -152,9 +180,39 @@ pub(crate) fn build_progress_reporting(
             session_id,
             duration_seconds,
         } => build_abs_episode_reporting(daemon, slot, session_id, *duration_seconds, start_ticks),
+        crate::cast_resolve::CastProgressTarget::Subsonic => build_subsonic_reporting(daemon, slot),
         // The Feed `PlayerEvent`s are this row's third piece.
         crate::cast_resolve::CastProgressTarget::Feed { .. } => None,
     }
+}
+
+/// Builds the track reporter the loaded Subsonic slot drives (design D11): the
+/// owner runtime's setup and the Service secret give the client that sends the
+/// scrobbles, and the loaded slot's item is the track whose start and
+/// completion are reported. The construction is local (no network). `None`
+/// when the runtime, the Service secret, or the slot's track shape is gone —
+/// the Service was disconnected under the load — so the track plays
+/// unreported rather than reporting through a stale setup.
+fn build_subsonic_reporting(
+    daemon: &DaemonLoop,
+    slot: QueueSlotId,
+) -> Option<Box<dyn CastProgressReporting>> {
+    let runtime = daemon.subsonic_runtime.as_ref()?;
+    let credential = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)?;
+    let slot = daemon.owner.core.queue.slot(slot)?;
+    let QueueItem::Subsonic(track) = &slot.item else {
+        return None;
+    };
+    let client = mbv_subsonic::SubsonicClient::new(
+        &runtime.setup.server_url,
+        &runtime.setup.username,
+        credential,
+    )
+    .ok()?;
+    let reporter = mbv_player::ScrobbleReporter::new(client, track)?;
+    Some(Box::new(SubsonicTrackReporter {
+        reporter: Mutex::new(reporter),
+    }))
 }
 
 /// Builds the episode lifecycle the loaded ABS item drives (design D9): the
@@ -228,10 +286,11 @@ pub(super) fn report_presenting_status(daemon: &mut DaemonLoop) {
 /// Reports the stop of the loaded item and drops its reporting (design D9):
 /// the position is the presented position — read before the presentation is
 /// replaced — and the report goes out only for a started session, so a
-/// receiver that never confirmed the load leaves no session trail. Called
-/// ahead of every step that ends the loaded item's session: the advance's
-/// next load, a user stop, and (from its own piece) an output change.
-pub(crate) fn stop_loaded_reporting(daemon: &mut DaemonLoop) {
+/// receiver that never confirmed the load leaves no session trail. `end` is
+/// why playback ended, which only a Subsonic track's verdict reads (design
+/// D11). Called ahead of every step that ends the loaded item's session: the
+/// advance's next load, a natural end, a user stop, and an output change.
+pub(crate) fn stop_loaded_reporting(daemon: &mut DaemonLoop, end: PlaybackEnd) {
     let PlaybackOutput::Cast(cast) = &mut daemon.owner.output else {
         return;
     };
@@ -242,6 +301,6 @@ pub(crate) fn stop_loaded_reporting(daemon: &mut DaemonLoop) {
     if loaded.start_reported
         && let Some(reporting) = loaded.reporting.take()
     {
-        reporting.report_stop(position_ticks);
+        reporting.report_stop(position_ticks, end);
     }
 }

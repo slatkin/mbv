@@ -209,6 +209,7 @@ fn active_file_jump_to_observed_slot_advances_when_the_run_confirms_via_track_ch
                     ctrl_clients: &registry,
                     merged_tx: &dummy_merged_tx,
                     audiobookshelf: None,
+                    subsonic: None,
                 },
                 request_id,
                 resolved,

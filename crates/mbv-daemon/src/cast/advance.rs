@@ -1,5 +1,6 @@
 use mbv_cast::client::{CastIdleReason, CastPlaybackState};
 use mbv_ctrl::CtrlEvent;
+use mbv_player::PlaybackEnd;
 
 use super::super::DaemonLoop;
 use super::PlaybackOutput;
@@ -11,9 +12,10 @@ use super::PlaybackOutput;
 const NEAR_END_SECONDS: f32 = 15.0;
 
 /// What the freshly stored status's end report asks the Owner to do (the Cast
-/// end table of design D7).
+/// end table of design D7). A step names why the item ended, which only a
+/// Subsonic track's completion verdict reads (design D11).
 enum EndReport {
-    Step,
+    Step(PlaybackEnd),
     ReportError,
 }
 
@@ -41,7 +43,7 @@ pub(super) fn apply_end_report(daemon: &mut DaemonLoop) {
         match status.idle_reason {
             Some(CastIdleReason::Finished) => {
                 loaded.end_handled = true;
-                Some(EndReport::Step)
+                Some(EndReport::Step(PlaybackEnd::EndOfFile))
             }
             Some(CastIdleReason::Error) => {
                 loaded.end_handled = true;
@@ -50,7 +52,7 @@ pub(super) fn apply_end_report(daemon: &mut DaemonLoop) {
                     .zip(status.duration_seconds)
                     .is_some_and(|(position, duration)| duration - position <= NEAR_END_SECONDS);
                 Some(if near_end {
-                    EndReport::Step
+                    EndReport::Step(PlaybackEnd::Interrupted)
                 } else {
                     EndReport::ReportError
                 })
@@ -62,14 +64,14 @@ pub(super) fn apply_end_report(daemon: &mut DaemonLoop) {
         }
     };
     match report {
-        Some(EndReport::Step) => {
+        Some(EndReport::Step(end)) => {
             // The ended item's session reports its stop before the step's
             // load can report the next item's start.
-            super::progress::stop_loaded_reporting(daemon);
+            super::progress::stop_loaded_reporting(daemon, end);
             crate::output::advance::begin_advance(daemon);
         }
         Some(EndReport::ReportError) => {
-            super::progress::stop_loaded_reporting(daemon);
+            super::progress::stop_loaded_reporting(daemon, PlaybackEnd::Interrupted);
             report_receiver_error(daemon);
         }
         None => {}

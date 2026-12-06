@@ -289,6 +289,7 @@ fn reconcile_abs_with_queue(
             ctrl_clients: &clients,
             merged_tx: &merged_tx,
             audiobookshelf: None,
+            subsonic: None,
         },
     );
     *queue = owner.core.queue;

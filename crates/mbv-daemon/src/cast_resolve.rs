@@ -16,7 +16,10 @@ use mbv_ctrl::PlaybackGeneration;
 use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
 use mbv_ids::{EmbySessionId, MediaSourceId};
-use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem, QueueSlotId};
+use mbv_queue::{
+    AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem, QueueSlotId,
+    SubsonicQueueItem,
+};
 
 use super::DaemonEvent;
 use super::DaemonLoop;
@@ -52,6 +55,11 @@ pub enum CastProgressTarget {
         session_id: String,
         duration_seconds: f64,
     },
+    /// A Subsonic track's completion is judged by the player's one scrobble
+    /// verdict (design D11), so the target names no ids: the loaded slot's
+    /// item, the owner's setup, and the Service secret give the reporter
+    /// everything it reports.
+    Subsonic,
 }
 
 /// One item's resolved Cast source (design D6): the media the receiver is
@@ -98,6 +106,25 @@ impl fmt::Debug for AbsCastContext {
     }
 }
 
+/// What one Subsonic track's resolve needs: the owner's setup and the Service
+/// secret, enough to build the track's stream URL. The credential builds a URL
+/// and nothing more: it never reaches a log, a ctrl frame, or the queue.
+pub struct SubsonicCastContext {
+    pub server_url: String,
+    pub username: String,
+    pub credential: String,
+}
+
+impl fmt::Debug for SubsonicCastContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SubsonicCastContext")
+            .field("server_url", &self.server_url)
+            .field("username", &self.username)
+            .field("credential", &"<redacted>")
+            .finish()
+    }
+}
+
 /// The service contexts one resolve runs against (design D6). A missing
 /// service context leaves that provider's arm unavailable; resolving an item
 /// of that kind then reports the service as unconnected.
@@ -105,6 +132,7 @@ impl fmt::Debug for AbsCastContext {
 pub struct CastResolveContext {
     pub emby: Option<EmbyClient>,
     pub abs: Option<AbsCastContext>,
+    pub subsonic: Option<SubsonicCastContext>,
 }
 
 impl fmt::Debug for CastResolveContext {
@@ -112,6 +140,7 @@ impl fmt::Debug for CastResolveContext {
         f.debug_struct("CastResolveContext")
             .field("emby", &self.emby.is_some())
             .field("abs", &self.abs)
+            .field("subsonic", &self.subsonic)
             .finish()
     }
 }
@@ -119,7 +148,8 @@ impl fmt::Debug for CastResolveContext {
 /// Resolves `item`'s Cast source (design D6): Emby through a cast device
 /// profile and `PlaybackInfo`, a feed entry through its enclosure URL, an
 /// Audiobookshelf episode through a bounded session open that stays open for
-/// progress reporting, and an Audiobookshelf book as uncastable outright.
+/// progress reporting, a Subsonic track through its own stream URL, and an
+/// Audiobookshelf book as uncastable outright.
 /// Network-touching: run it through [`spawn_cast_resolve`], never on the
 /// event-loop thread.
 pub fn prepare_cast_source(
@@ -147,13 +177,8 @@ pub fn prepare_cast_source(
             &name,
             &CastError::twitch_page_url(&item.title),
         )),
-        // A track's stream URL and receiver content type come from the owner's
-        // Subsonic setup, which the Cast resolve gains in task 7.4. Until then
-        // the item is explicitly uncastable.
-        QueueItem::Subsonic(item) => Err(Uncastable::for_item(
-            &name,
-            &CastError::subsonic_unavailable(&item.title),
-        )),
+        QueueItem::Subsonic(track) => resolve_subsonic_cast_item(track, ctx)
+            .map_err(|error| Uncastable::for_item(&name, &error)),
     }
 }
 
@@ -219,6 +244,33 @@ fn resolve_abs_episode_cast_item(
     })
 }
 
+/// A Subsonic track's Cast source (design D11): the owner builds the stream
+/// request from its own setup with a fresh salt, and labels it with the
+/// receiver content type of the file's suffix — `CastMediaItem` requires one,
+/// and a receiver's LOAD can refuse a mislabelled file. The resolve is local:
+/// the receiver fetches the stream itself.
+fn resolve_subsonic_cast_item(
+    track: &SubsonicQueueItem,
+    ctx: &CastResolveContext,
+) -> Result<CastSource, CastError> {
+    let Some(subsonic) = ctx.subsonic.as_ref() else {
+        return Err(CastError::subsonic_unavailable(&track.title));
+    };
+    let url = mbv_subsonic::stream_url(
+        &subsonic.server_url,
+        &subsonic.username,
+        &subsonic.credential,
+        &track.track_id,
+    );
+    Ok(CastSource {
+        media: CastMediaItem {
+            url,
+            content_type: mbv_subsonic::suffix_content_type(track.suffix.as_deref()).to_string(),
+        },
+        progress: CastProgressTarget::Subsonic,
+    })
+}
+
 /// The Audiobookshelf context one bounded-session call needs, built from the
 /// owner runtime: the runtime's client and the Service secret. Shared by the
 /// resolve (`owner_resolve_context`) and the loaded item's progress reporting
@@ -236,18 +288,35 @@ pub(crate) fn abs_cast_context(
     })
 }
 
+/// The Subsonic context one track's resolve needs, built from the owner
+/// runtime: the runtime's setup and the Service secret. `None` when the secret
+/// is unavailable, which makes a track uncastable rather than loading a stream
+/// with a stale or missing credential.
+pub(crate) fn subsonic_cast_context(
+    runtime: &super::SubsonicOwnerContext,
+) -> Option<SubsonicCastContext> {
+    let credential = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)?;
+    Some(SubsonicCastContext {
+        server_url: runtime.setup.server_url.clone(),
+        username: runtime.setup.username.clone(),
+        credential,
+    })
+}
+
 /// The resolve context a dispatch on the event-loop thread builds (design
-/// D4/D6): the owner's Emby client, and — when the Audiobookshelf runtime is
-/// connected — the bounded-session context an episode resolve needs. Both
-/// constructions are local (no network): the resolve thread does the network
+/// D4/D6): the owner's Emby client, and — when a Service runtime is
+/// connected — the context that Service's items need to resolve. Every
+/// construction is local (no network): the resolve thread does the network
 /// work.
 pub(crate) fn owner_resolve_context(
     client: &std::sync::Arc<std::sync::Mutex<EmbyClient>>,
     audiobookshelf: Option<&super::AudiobookshelfOwnerContext>,
+    subsonic: Option<&super::SubsonicOwnerContext>,
 ) -> CastResolveContext {
     CastResolveContext {
         emby: Some(client.lock().unwrap().clone()),
         abs: audiobookshelf.and_then(abs_cast_context),
+        subsonic: subsonic.and_then(subsonic_cast_context),
     }
 }
 
@@ -396,7 +465,7 @@ fn load_resolved_source(
     start_ticks: i64,
     source: CastSource,
 ) {
-    crate::cast::progress::stop_loaded_reporting(daemon);
+    crate::cast::progress::stop_loaded_reporting(daemon, mbv_player::PlaybackEnd::Interrupted);
     let reporting = crate::cast::progress::build_progress_reporting(
         daemon,
         slot,

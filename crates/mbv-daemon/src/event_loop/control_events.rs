@@ -147,6 +147,7 @@ impl DaemonLoop {
                         ctrl_clients: &self.ctrl_clients,
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                        subsonic: self.subsonic_runtime.as_ref(),
                     },
                 ),
                 mbv_queue::ServiceKind::Audiobookshelf => reconcile_packaged_audiobookshelf(
@@ -164,6 +165,7 @@ impl DaemonLoop {
                         ctrl_clients: &self.ctrl_clients,
                         merged_tx: &self.merged_tx,
                         audiobookshelf: None,
+                        subsonic: self.subsonic_runtime.as_ref(),
                     },
                 ),
                 // The context gates Subsonic item admission only; the
@@ -302,6 +304,7 @@ impl DaemonLoop {
                     ctrl_clients: &self.ctrl_clients,
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                    subsonic: self.subsonic_runtime.as_ref(),
                 },
                 fetched_items,
                 start_idx,

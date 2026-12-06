@@ -52,8 +52,8 @@ mod emby_session;
 mod output;
 #[doc(inline)]
 pub use cast_resolve::{
-    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, Uncastable,
-    prepare_cast_source, spawn_cast_resolve,
+    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, SubsonicCastContext,
+    Uncastable, prepare_cast_source, spawn_cast_resolve,
 };
 mod owner_lock;
 #[doc(inline)]

@@ -435,6 +435,7 @@ fn start_current_queue(ctx: &mut CtrlContext<'_>, start: QueueSlotId) {
             ctrl_clients: ctx.ctrl_clients,
             merged_tx: ctx.merged_tx,
             audiobookshelf: ctx.audiobookshelf,
+            subsonic: ctx.subsonic,
         },
         JumpOrigin::Ctrl(ctx.client_id),
         mbv_player::transition::Transition::new(request_id, generation, start),

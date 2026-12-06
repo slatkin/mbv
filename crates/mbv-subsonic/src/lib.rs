@@ -9,6 +9,7 @@
 
 mod auth;
 mod client;
+mod content_type;
 mod dto;
 mod error;
 mod music;
@@ -18,6 +19,7 @@ pub use auth::{
     API_VERSION, CLIENT_NAME, JSON_FORMAT, common_query_pairs, media_query_pairs, salt, token,
 };
 pub use client::{MINIMUM_API_VERSION, SubsonicClient};
+pub use content_type::suffix_content_type;
 pub use dto::{
     Directory, DirectoryChild, IndexChild, IndexSection, Indexes, MusicFolder, MusicFolders,
     Response, ResponseError, SubsonicResponse, parse_response,
