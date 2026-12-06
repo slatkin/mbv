@@ -1,11 +1,12 @@
-//! The Emby and Audiobookshelf Service pages (change
-//! `per-source-settings-pages`, design D6): each Services page under the
-//! sidebar's Services header carries that Service's Enable toggle and its
+//! The Emby, Audiobookshelf, and Subsonic Service pages (change
+//! `per-source-settings-pages`, design D6; change `add-subsonic-service`,
+//! design D9 adds the third): each Services page under the sidebar's Services
+//! header carries that Service's Enable toggle and its
 //! connection settings. The page paints one card, [`service_card`], with its
 //! Enable row, its setup well — the server URL and the credential fields it
-//! edits — and the form's four actions, Save, Cancel, Test, and Clear. All four
-//! Service pages paint that one card (design D10), so a page differs in its
-//! data and never in its shape.
+//! edits — and the form's four actions, Save, Cancel, Test, and Clear. All
+//! these Service pages paint that one card (design D10), so a page differs in
+//! its data and never in its shape.
 //!
 //! A disabled Service's page paints its settings inactive (design D8): the
 //! saved values read as read-only boxes over a line that names the Enable row
@@ -33,7 +34,8 @@
 
 use dioxus_native::prelude::*;
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal, identity_unchanged,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal, SUBSONIC_SETUP_RULES,
+    identity_unchanged,
 };
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -54,7 +56,9 @@ use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     FOOTER_ACTIONS, SetupCard, footer_acts, mark_fields, setup_facts,
 };
-use crate::window::settings::state::{AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState};
+use crate::window::settings::state::{
+    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState, SubsonicSetupDraft,
+};
 
 pub(crate) mod snapcast;
 
@@ -135,6 +139,9 @@ fn connection_form(
             GuiServiceEntry::Audiobookshelf,
             setup,
         )),
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => {
+            Some((SetupCard::Subsonic, GuiServiceEntry::Subsonic, setup))
+        }
         _ => None,
     }
 }
@@ -156,10 +163,10 @@ fn connection_card(
         let refused = refused_field(setup.refusal.as_ref());
         // The Snapcast Service paints its own card on its page
         // (`settings_service_pages::snapcast`), never this one.
-        let fields = if card == SetupCard::Audiobookshelf {
-            audiobookshelf_setup_fields(settings, setup, refused)
-        } else {
-            emby_setup_fields(settings, setup, refused)
+        let fields = match card {
+            SetupCard::Audiobookshelf => audiobookshelf_setup_fields(settings, setup, refused),
+            SetupCard::Subsonic => subsonic_setup_fields(settings, setup, refused),
+            SetupCard::Emby | SetupCard::Snapcast => emby_setup_fields(settings, setup, refused),
         };
         setup_well(
             settings,
@@ -248,6 +255,7 @@ fn service_name(entry: GuiServiceEntry) -> &'static str {
     match entry {
         GuiServiceEntry::Emby => "Emby",
         GuiServiceEntry::Audiobookshelf => "Audiobookshelf",
+        GuiServiceEntry::Subsonic => "Subsonic",
         GuiServiceEntry::Feeds => "Feeds",
         GuiServiceEntry::Snapcast => "Snapcast",
     }
@@ -284,16 +292,23 @@ pub(crate) fn enable_row(
 }
 
 /// The mark and state badge a Service section's title carries, `None` for a
-/// section that is no Service's page.
+/// section that is no Service's page. The mark is `None` for a Service whose
+/// brand mark the window has not drawn yet (the Subsonic page until change
+/// `add-subsonic-service`'s mark lands), so the page still paints its state
+/// badge.
 pub(crate) fn section_head(
     content: &GuiSettingsContent,
-) -> Option<(ServiceMark, SettingsCardState)> {
+) -> Option<(Option<ServiceMark>, SettingsCardState)> {
     match content {
         GuiSettingsContent::ServiceEmby { state, .. } => {
             Some((service_mark(GuiServiceEntry::Emby), service_state(state)))
         }
         GuiSettingsContent::ServiceAudiobookshelf { state, .. } => Some((
             service_mark(GuiServiceEntry::Audiobookshelf),
+            service_state(state),
+        )),
+        GuiSettingsContent::ServiceSubsonic { state, .. } => Some((
+            service_mark(GuiServiceEntry::Subsonic),
             service_state(state),
         )),
         GuiSettingsContent::ServiceFeeds { state, .. } => {
@@ -326,12 +341,15 @@ pub(crate) fn service_state(state: &str) -> SettingsCardState {
 }
 
 /// A Service's mark in its card head: the closing brace's real Service marks.
-pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
+/// `None` for a Service whose brand mark the window has not drawn yet — the
+/// Subsonic page's, until change `add-subsonic-service`'s mark task lands.
+pub(crate) fn service_mark(entry: GuiServiceEntry) -> Option<ServiceMark> {
     match entry {
-        GuiServiceEntry::Emby => ServiceMark::Emby,
-        GuiServiceEntry::Audiobookshelf => ServiceMark::Audiobookshelf,
-        GuiServiceEntry::Feeds => ServiceMark::Rss,
-        GuiServiceEntry::Snapcast => ServiceMark::Snapcast,
+        GuiServiceEntry::Emby => Some(ServiceMark::Emby),
+        GuiServiceEntry::Audiobookshelf => Some(ServiceMark::Audiobookshelf),
+        GuiServiceEntry::Feeds => Some(ServiceMark::Rss),
+        GuiServiceEntry::Snapcast => Some(ServiceMark::Snapcast),
+        GuiServiceEntry::Subsonic => None,
     }
 }
 
@@ -466,10 +484,10 @@ pub(in crate::window::components) fn disabled_well(
     }
 }
 
-/// The read-only values a disabled Emby or Audiobookshelf page paints: the
-/// saved server URL, then the saved username where the record carries one (the
-/// Emby record carries the account's display name; Audiobookshelf has none,
-/// because its credential is an API key).
+/// The read-only values a disabled Emby, Audiobookshelf, or Subsonic page
+/// paints: the saved server URL, then the saved username where the record
+/// carries one (the Emby and Subsonic records carry the account's name;
+/// Audiobookshelf has none, because its credential is an API key).
 fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
     let mut values = vec![disabled_value(
         "Server URL",
@@ -646,6 +664,85 @@ fn audiobookshelf_setup_fields(
                     AUDIOBOOKSHELF_SETUP_RULES[1].name,
                     refused,
                     move |draft| draft.api_key = api_key,
+                );
+            }),
+        )
+        .secret(true)
+        .saved(saved),
+    ]
+}
+
+/// The Subsonic setup form's fields, over its draft, in
+/// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
+/// The form is Emby's shape: a server URL, an account name, and a password. The
+/// password field never seeds: an empty draft keeps the saved credential, which
+/// the field shows as the mask while it covers the connection — the fact the
+/// core's check reads (change `per-source-settings-pages`, design D11).
+/// `refused` is the field the form's refusal names, whose next keystroke clears
+/// it (design D11 *Timing*).
+fn subsonic_setup_fields(
+    settings: &SettingsState,
+    committed: &GuiSettingsSetup,
+    refused: Option<&'static str>,
+) -> Vec<SettingsWellField> {
+    let url_settings = settings.clone();
+    let username_settings = settings.clone();
+    let password_settings = settings.clone();
+    let draft = settings
+        .ui
+        .peek()
+        .subsonic_setup
+        .clone()
+        .unwrap_or_else(SubsonicSetupDraft::empty);
+    let credential_present = committed.saved.credential_present();
+    let saved = credential_present
+        && identity_unchanged(
+            &committed.committed_server_url,
+            &committed.committed_username,
+            &draft.server_url,
+            &draft.username,
+        );
+    vec![
+        SettingsWellField::new(
+            SUBSONIC_SETUP_RULES[0],
+            "Server URL",
+            "Subsonic server URL",
+            draft.server_url.clone(),
+            Callback::new(move |server_url: String| {
+                url_settings.edit_subsonic_setup(
+                    SUBSONIC_SETUP_RULES[0].name,
+                    refused,
+                    move |draft| {
+                        draft.server_url = server_url;
+                    },
+                );
+            }),
+        )
+        .placeholder("https://music.example.com"),
+        SettingsWellField::new(
+            SUBSONIC_SETUP_RULES[1],
+            "Username",
+            "Subsonic username",
+            draft.username.clone(),
+            Callback::new(move |username: String| {
+                username_settings.edit_subsonic_setup(
+                    SUBSONIC_SETUP_RULES[1].name,
+                    refused,
+                    move |draft| draft.username = username,
+                );
+            }),
+        ),
+        SettingsWellField::new(
+            SUBSONIC_SETUP_RULES[2],
+            "Password",
+            "Subsonic password",
+            secret_shown(&draft.password, saved),
+            Callback::new(move |password: String| {
+                let password = secret_typed(password);
+                password_settings.edit_subsonic_setup(
+                    SUBSONIC_SETUP_RULES[2].name,
+                    refused,
+                    move |draft| draft.password = password,
                 );
             }),
         )

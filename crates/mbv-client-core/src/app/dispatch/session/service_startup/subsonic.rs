@@ -49,16 +49,29 @@ pub(in crate::app) struct SubsonicSetupCompletion {
     pub(in crate::app) result: Result<SubsonicValidatedCandidate, SubsonicError>,
 }
 
-/// Validate `server_url`, `username`, and `password` with one bounded `ping`
-/// and hand back the candidate a commit stores. An empty value fails as a
-/// malformed request without a request being sent.
+/// The candidate a setup submit hands the validation: the typed values, the
+/// attempt generation, and the state the attempt rolls back to.
+pub(in crate::app) struct SubsonicSetupRequest {
+    pub(in crate::app) server_url: String,
+    pub(in crate::app) username: String,
+    pub(in crate::app) password: String,
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) previous_state: ServiceState,
+}
+
+/// Validate the request's server, account, and password with one bounded
+/// `ping` and hand back the candidate a commit stores. An empty value fails as
+/// a malformed request without a request being sent.
 pub(in crate::app) fn start_subsonic_setup(
-    server_url: String,
-    username: String,
-    password: String,
-    generation: SetupGeneration,
-    previous_state: ServiceState,
+    request: SubsonicSetupRequest,
 ) -> mpsc::Receiver<SubsonicSetupCompletion> {
+    let SubsonicSetupRequest {
+        server_url,
+        username,
+        password,
+        generation,
+        previous_state,
+    } = request;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = SubsonicClient::new(&server_url, &username, &password).and_then(|client| {
@@ -74,6 +87,33 @@ pub(in crate::app) fn start_subsonic_setup(
             previous_state,
             result,
         });
+    });
+    rx
+}
+
+/// The answer of a Subsonic setup Test (the Service page's Test button): the
+/// typed values checked against the server with nothing saved.
+#[derive(Debug)]
+pub(in crate::app) struct SubsonicSetupTestCompletion {
+    pub(in crate::app) result: Result<(), SubsonicError>,
+}
+
+/// Test `server_url`, `username`, and `password` with one bounded `ping` and
+/// save nothing: the answer lands in the form's success or error line. The
+/// worker always sends one completion before it exits.
+pub(in crate::app) fn start_subsonic_setup_test(
+    server_url: String,
+    username: String,
+    password: String,
+) -> mpsc::Receiver<SubsonicSetupTestCompletion> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = SubsonicClient::new(&server_url, &username, &password).and_then(|client| {
+            client
+                .validate_setup_bounded(SubsonicClient::REQUEST_HARD_BOUND)
+                .map(drop)
+        });
+        let _ = tx.send(SubsonicSetupTestCompletion { result });
     });
     rx
 }

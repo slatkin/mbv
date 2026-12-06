@@ -6,8 +6,8 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
-    classify_subsonic_failure, subsonic_initial_state,
+    SubsonicSetupCompletion, SubsonicSetupTestCompletion, SubsonicStartupCompletion,
+    SubsonicValidatedCandidate, classify_subsonic_failure, subsonic_initial_state,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 
@@ -136,6 +136,24 @@ impl App {
                 );
             }
         }
+    }
+
+    /// Apply the setup Test's answer (the Service page's Test button, task
+    /// 8.3): the form reports the outcome through the shared helper
+    /// ([`apply_setup_test_report`]), and the committed record, the worker,
+    /// and the Owner signal are untouched.
+    pub(in crate::app) fn apply_subsonic_setup_test_completion(
+        &mut self,
+        completion: SubsonicSetupTestCompletion,
+    ) {
+        let Some(form) = self.setup.subsonic_setup_form.as_mut() else {
+            return;
+        };
+        crate::app::dispatch::session::services_forms::apply_setup_test_report(
+            form,
+            "Subsonic setup checks out",
+            completion.result.map_err(|error| error.to_string()),
+        );
     }
 
     /// Report a startup worker that stopped without answering: the Service

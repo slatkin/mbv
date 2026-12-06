@@ -588,6 +588,7 @@ impl App {
             }
             ServiceActionIntent::TestAudiobookshelf => self.test_audiobookshelf_connection(),
             ServiceActionIntent::RemoveAudiobookshelf => self.request_audiobookshelf_removal(),
+            ServiceActionIntent::RemoveSubsonic => self.request_subsonic_removal(),
             ServiceActionIntent::SetupEmby | ServiceActionIntent::RepairEmby => {
                 self.open_emby_setup();
             }
@@ -638,6 +639,7 @@ impl App {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),
             ServiceEntry::Audiobookshelf => service_state_label(self.audiobookshelf_runtime.state),
+            ServiceEntry::Subsonic => service_state_label(self.subsonic_runtime.state),
             // Feeds holds no runtime state of its own, so the enabled flag is
             // the one fact that can disable it: a disabled Feeds Service
             // reports the same state a disabled worker would.

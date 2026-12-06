@@ -5,13 +5,16 @@
 
 use mbv_client_core::forms::FormRefusal;
 
-/// One Service entry a page names (design D9): the three `SERVICE_ENTRIES`
-/// rows and Snapcast, which has its own settings path but shares the enabled
-/// toggle's grammar (change `per-source-settings-pages`, design D6).
+/// One Service entry a page names (design D9): the `SERVICE_ENTRIES` rows the
+/// Service pages and the Sources overview paint, and Snapcast, which has its
+/// own settings path but shares the enabled toggle's grammar (change
+/// `per-source-settings-pages`, design D6; change `add-subsonic-service`,
+/// design D9 adds Subsonic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceEntry {
     Emby,
     Audiobookshelf,
+    Subsonic,
     Feeds,
     Snapcast,
 }
@@ -19,12 +22,13 @@ pub enum GuiServiceEntry {
 impl GuiServiceEntry {
     /// The `mbv-config` Service this row names (change
     /// `per-source-settings-pages`, design D2): the enabled flag lives in the
-    /// `[services]` table, keyed by the four Service kinds.
+    /// `[services]` table, keyed by the Service kinds.
     #[must_use]
     pub const fn service(self) -> mbv_config::Service {
         match self {
             Self::Emby => mbv_config::Service::Emby,
             Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
+            Self::Subsonic => mbv_config::Service::Subsonic,
             Self::Feeds => mbv_config::Service::Feeds,
             Self::Snapcast => mbv_config::Service::Snapcast,
         }
@@ -43,6 +47,7 @@ pub enum GuiServiceActionIntent {
     TestAudiobookshelf,
     RemoveAudiobookshelf,
     ReplaceAudiobookshelf,
+    RemoveSubsonic,
     ManageFeeds,
 }
 
@@ -66,6 +71,7 @@ impl From<mbv_ui_model::settings::ServiceActionIntent> for GuiServiceActionInten
                 Self::ReplaceAudiobookshelf
             }
             mbv_ui_model::settings::ServiceActionIntent::ManageFeeds => Self::ManageFeeds,
+            mbv_ui_model::settings::ServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
         }
     }
 }
@@ -82,6 +88,7 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
             GuiServiceActionIntent::RemoveAudiobookshelf => Self::RemoveAudiobookshelf,
             GuiServiceActionIntent::ReplaceAudiobookshelf => Self::ReplaceAudiobookshelf,
             GuiServiceActionIntent::ManageFeeds => Self::ManageFeeds,
+            GuiServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
         }
     }
 }
@@ -295,6 +302,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
+    Subsonic,
 }
 
 impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
@@ -302,6 +310,7 @@ impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
         match service {
             crate::gui_core::GuiSetupService::Emby => Self::Emby,
             crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
+            crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
         }
     }
 }
@@ -311,6 +320,7 @@ impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
         match service {
             GuiSetupService::Emby => Self::Emby,
             GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
+            GuiSetupService::Subsonic => Self::Subsonic,
         }
     }
 }

@@ -33,6 +33,20 @@ impl GuiCore {
         self.app.submit_audiobookshelf_setup();
     }
 
+    /// The Subsonic page's Save arm (change `add-subsonic-service`, row 8.3):
+    /// fill the Subsonic setup form with the command's fields and submit it
+    /// through the shared validation.
+    pub(super) fn apply_gui_settings_subsonic_setup(
+        &mut self,
+        server_url: String,
+        username: String,
+        password: String,
+    ) {
+        self.app
+            .fill_subsonic_setup_form(server_url, username, password);
+        self.app.submit_subsonic_setup();
+    }
+
     /// The Emby page's Test arm: check the typed values against the
     /// Service without saving them.
     pub(super) fn apply_gui_settings_emby_setup_test(
@@ -54,6 +68,17 @@ impl GuiCore {
         self.app.test_audiobookshelf_setup(server_url, api_key);
     }
 
+    /// The Subsonic page's Test arm, as
+    /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby.
+    pub(super) fn apply_gui_settings_subsonic_setup_test(
+        &mut self,
+        server_url: &str,
+        username: &str,
+        password: &str,
+    ) {
+        self.app.test_subsonic_setup(server_url, username, password);
+    }
+
     /// Row 5.2's `serviceAction` arm: run one Service action through the
     /// shared routing. The GUI sends only the setup pages' Remove intents
     /// (design D5): the overview's Manage feeds action is gone with the
@@ -69,6 +94,7 @@ impl GuiCore {
         match service {
             GuiSetupService::Emby => self.app.cancel_emby_setup(),
             GuiSetupService::Audiobookshelf => self.app.cancel_audiobookshelf_setup(),
+            GuiSetupService::Subsonic => self.app.cancel_subsonic_setup(),
         }
     }
 
@@ -84,6 +110,7 @@ impl GuiCore {
         match service {
             GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
             GuiSetupService::Audiobookshelf => self.app.clear_audiobookshelf_setup_refusal(field),
+            GuiSetupService::Subsonic => self.app.clear_subsonic_setup_refusal(field),
         }
     }
 }

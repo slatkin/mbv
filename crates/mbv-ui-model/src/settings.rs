@@ -267,12 +267,14 @@ pub enum SettingsDestination {
 pub enum ServiceEntry {
     Emby,
     Audiobookshelf,
+    Subsonic,
     Feeds,
 }
 
-pub const SERVICE_ENTRIES: [ServiceEntry; 3] = [
+pub const SERVICE_ENTRIES: [ServiceEntry; 4] = [
     ServiceEntry::Emby,
     ServiceEntry::Audiobookshelf,
+    ServiceEntry::Subsonic,
     ServiceEntry::Feeds,
 ];
 
@@ -281,13 +283,15 @@ impl ServiceEntry {
     /// `per-source-settings-pages`, design D2): the enabled flag lives in the
     /// `[services]` table, keyed by the four Service kinds, so a row reads
     /// its flag through this mapping instead of a second row-shaped table.
-    /// The row set stays closed at three — Snapcast has its own settings path
-    /// and names its flag by kind.
+    /// Snapcast has its own settings path and names its flag by kind, so it
+    /// holds no row here (change `add-subsonic-service`, design D9 adds
+    /// Subsonic's).
     #[must_use]
     pub const fn service(self) -> mbv_config::Service {
         match self {
             Self::Emby => mbv_config::Service::Emby,
             Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
+            Self::Subsonic => mbv_config::Service::Subsonic,
             Self::Feeds => mbv_config::Service::Feeds,
         }
     }
@@ -303,6 +307,9 @@ pub enum ServiceActionIntent {
     TestAudiobookshelf,
     RemoveAudiobookshelf,
     ReplaceAudiobookshelf,
+    /// Remove the Subsonic setup after its confirmation (change
+    /// `add-subsonic-service`, design D9: the page's Clear action).
+    RemoveSubsonic,
     ManageFeeds,
 }
 
@@ -317,7 +324,7 @@ impl ServiceActionIntent {
             Self::SetupEmby => "Set up Emby",
             Self::RetryEmby => "Retry connection",
             Self::RepairEmby => "Repair",
-            Self::RemoveEmby | Self::RemoveAudiobookshelf => "Remove",
+            Self::RemoveEmby | Self::RemoveAudiobookshelf | Self::RemoveSubsonic => "Remove",
             Self::SetupAudiobookshelf => "Set up Audiobookshelf",
             Self::TestAudiobookshelf => "Test connection",
             Self::ReplaceAudiobookshelf => "Replace",

@@ -153,6 +153,16 @@ fn apply_app_stub_defaults(app: &mut App) {
         drop(tx);
         rx
     });
+    app.subsonic_setup_validation = Box::new(|_request| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.subsonic_setup_test = Box::new(|_server_url, _username, _password| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(

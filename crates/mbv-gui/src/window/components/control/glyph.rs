@@ -235,6 +235,9 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::ServiceAudiobookshelf => {
             rsx! { Server { size, stroke_width: stroke, class } }
         }
+        GuiSettingsSection::ServiceSubsonic => {
+            rsx! { AudioLines { size, stroke_width: stroke, class } }
+        }
         GuiSettingsSection::ServiceFeeds => rsx! { Rss { size, stroke_width: stroke, class } },
         GuiSettingsSection::ServiceSnapcast => rsx! { SnapcastGlyph { size } },
         GuiSettingsSection::Playback => rsx! { Play { size, stroke_width: stroke, class } },

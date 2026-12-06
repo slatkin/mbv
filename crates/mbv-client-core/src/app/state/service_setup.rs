@@ -3,7 +3,8 @@ use crate::app::dispatch::session::service_startup::{
     AudiobookshelfPendingReplacement, AudiobookshelfSetupCompletion,
     AudiobookshelfSetupTestCompletion, AudiobookshelfStartupReceiver, EmbySetupTestCompletion,
     SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup,
-    StartupReceiver, SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicStartupReceiver,
+    StartupReceiver, SubsonicPendingReplacement, SubsonicSetupCompletion,
+    SubsonicSetupTestCompletion, SubsonicStartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm, SubsonicSetupForm,
@@ -15,6 +16,32 @@ pub(in crate::app) struct StartupRequest {
     pub(in crate::app) config: crate::app::config::Config,
     pub(in crate::app) generation: mbv_core::service_runtime::SetupGeneration,
 }
+
+/// The Subsonic setup validation seam (change `add-subsonic-service`, task
+/// 8.3): a submit hands it the typed values, the attempt generation, and the
+/// rollback target, and it validates the connection off the core thread.
+/// Production builds it over `service_startup::start_subsonic_setup`; a test
+/// installs its own stub, so no test opens a real connection to the server a
+/// form names.
+pub(in crate::app) type SubsonicSetupValidation = Box<
+    dyn Fn(
+            crate::app::dispatch::session::service_startup::SubsonicSetupRequest,
+        ) -> std::sync::mpsc::Receiver<
+            crate::app::dispatch::session::service_startup::SubsonicSetupCompletion,
+        > + Send,
+>;
+
+/// The Subsonic setup Test seam (the Service page's Test button), as
+/// [`App::emby_setup_test`] is for Emby.
+pub(in crate::app) type SubsonicSetupTest = Box<
+    dyn Fn(
+            String,
+            String,
+            String,
+        ) -> std::sync::mpsc::Receiver<
+            crate::app::dispatch::session::service_startup::SubsonicSetupTestCompletion,
+        > + Send,
+>;
 
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
@@ -57,6 +84,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) pending_audiobookshelf_replacement: Option<AudiobookshelfPendingReplacement>,
     /// Result channel for a Subsonic setup validation.
     pub(in crate::app) subsonic_setup_rx: Option<mpsc::Receiver<SubsonicSetupCompletion>>,
+    /// Result channel for a Subsonic setup Test (the Service page's Test
+    /// button, task 8.3), whose typed values are checked without a save.
+    pub(in crate::app) subsonic_test_rx: Option<mpsc::Receiver<SubsonicSetupTestCompletion>>,
     /// Worker for a Subsonic startup attempt.
     pub(in crate::app) subsonic_startup_rx: Option<SubsonicStartupReceiver>,
     /// Config and generation queued for Subsonic startup.
@@ -94,6 +124,7 @@ impl ServiceSetup {
             pending_emby_replacement: None,
             pending_audiobookshelf_replacement: None,
             subsonic_setup_rx: None,
+            subsonic_test_rx: None,
             subsonic_startup_rx: None,
             subsonic_startup_request: None,
             subsonic_setup_form: None,

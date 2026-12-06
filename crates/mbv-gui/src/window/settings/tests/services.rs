@@ -263,6 +263,15 @@ fn audiobookshelf_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
     }
 }
 
+/// The Subsonic page's content over `setup` (change `add-subsonic-service`,
+/// design D9).
+fn subsonic_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceSubsonic {
+        state: "Ready".to_owned(),
+        setup,
+    }
+}
+
 /// One connection page's form facts, with a saved setup, as `enabled` leaves
 /// them.
 fn page_setup(enabled: bool) -> GuiSettingsSetup {
@@ -342,6 +351,29 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Test),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Clear),
+    ]
+)]
+#[case::subsonic_page_enabled(
+    subsonic_page(page_setup(true)),
+    vec![
+        entry_id::service_toggle(GuiServiceEntry::Subsonic),
+        entry_id::service_field(SetupCard::Subsonic, "serverUrl"),
+        entry_id::service_field(SetupCard::Subsonic, "username"),
+        entry_id::service_field(SetupCard::Subsonic, "password"),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
+    ]
+)]
+#[case::subsonic_page_disabled(
+    subsonic_page(page_setup(false)),
+    vec![
+        entry_id::service_toggle(GuiServiceEntry::Subsonic),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
     ]
 )]
 #[case::feeds_page_enabled(

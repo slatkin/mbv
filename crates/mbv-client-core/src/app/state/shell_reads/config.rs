@@ -14,8 +14,9 @@ use mbv_ui_model::settings::SettingsDestination;
 /// The fields a mounted setup form carries, as the Settings screen and its
 /// tests read them: the form's own values, its busy bit,
 /// the error it reports, and the required check's refusal. The field count is
-/// the form's own (three for Emby, two for Audiobookshelf), so the type keeps
-/// each Service's shape rather than a length any caller could index past.
+/// the form's own (three for Emby, two for Audiobookshelf, three for
+/// Subsonic), so the type keeps each Service's shape rather than a length any
+/// caller could index past.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
@@ -38,6 +39,16 @@ pub enum SetupFormDraft {
         /// The success line a Test left, empty while it reports none.
         success: String,
     },
+    Subsonic {
+        fields: [String; 3],
+        busy: bool,
+        error: String,
+        /// The required check's refusal, naming the field it paints under.
+        /// The form-wide `error` stays the server's answer (design D11).
+        refusal: Option<FormRefusal>,
+        /// The success line a Test left, empty while it reports none.
+        success: String,
+    },
 }
 
 impl SetupFormDraft {
@@ -45,9 +56,9 @@ impl SetupFormDraft {
     #[must_use]
     pub fn error(&self) -> &str {
         match self {
-            SetupFormDraft::Emby { error, .. } | SetupFormDraft::Audiobookshelf { error, .. } => {
-                error
-            }
+            SetupFormDraft::Emby { error, .. }
+            | SetupFormDraft::Audiobookshelf { error, .. }
+            | SetupFormDraft::Subsonic { error, .. } => error,
         }
     }
 }
@@ -159,6 +170,26 @@ impl App {
             credential_present: mbv_config::service_secret_saved(
                 mbv_queue::ServiceKind::Audiobookshelf,
             ),
+        }
+    }
+    /// The committed Subsonic setup facts, as
+    /// [`Self::emby_setup_committed`] is for Emby. An unconfigured Subsonic
+    /// carries empty fields.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn subsonic_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        let setup = config.subsonic_setup.as_ref();
+        ServiceSetupCommitted {
+            server_url: setup.map_or_else(String::new, |setup| setup.server_url.clone()),
+            configured: self.subsonic_runtime.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username: setup.map_or_else(String::new, |setup| setup.username.clone()),
+            credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Subsonic),
         }
     }
     /// The Snapcast facts the GUI Settings Services section paints.
@@ -301,6 +332,21 @@ impl App {
             })
     }
 
+    /// The Subsonic setup form's draft, while Settings shows one.
+    #[must_use]
+    pub fn subsonic_setup_draft(&self) -> Option<SetupFormDraft> {
+        self.setup
+            .subsonic_setup_form
+            .as_ref()
+            .map(|form| SetupFormDraft::Subsonic {
+                fields: form.fields.clone(),
+                busy: form.busy,
+                error: form.error.clone(),
+                refusal: form.refusal.clone(),
+                success: form.success.clone(),
+            })
+    }
+
     /// The Settings screen's destination: which pane it shows.
     #[must_use]
     pub fn settings_destination(&self) -> SettingsDestination {
@@ -317,6 +363,12 @@ impl App {
     #[must_use]
     pub fn audiobookshelf_setup_form_present(&self) -> bool {
         self.setup.audiobookshelf_setup_form.is_some()
+    }
+
+    /// The mounted Subsonic setup form, while Settings shows it.
+    #[must_use]
+    pub fn subsonic_setup_form_present(&self) -> bool {
+        self.setup.subsonic_setup_form.is_some()
     }
 
     /// The configured feed subscriptions.

@@ -21,6 +21,7 @@ use crate::bridge::settings::GuiChoicesKind;
 
 use mbv_client_core::forms::{
     AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    SUBSONIC_SETUP_RULES,
 };
 
 use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_controls};
@@ -55,6 +56,7 @@ pub mod entry_id {
         match entry {
             GuiServiceEntry::Emby => "emby",
             GuiServiceEntry::Audiobookshelf => "audiobookshelf",
+            GuiServiceEntry::Subsonic => "subsonic",
             GuiServiceEntry::Feeds => "feeds",
             GuiServiceEntry::Snapcast => "snapcast",
         }
@@ -352,6 +354,11 @@ pub fn settings_entries(
                 setup.enabled,
             );
             service_page_entries(GuiServiceEntry::Audiobookshelf, setup.enabled, rest)
+        }
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => {
+            let rest =
+                connection_page_entries(SetupCard::Subsonic, &SUBSONIC_SETUP_RULES, setup.enabled);
+            service_page_entries(GuiServiceEntry::Subsonic, setup.enabled, rest)
         }
         // The Snapcast page paints its Enable row, then its Snapclient
         // preference well while it has a saved setup, then its setup well,

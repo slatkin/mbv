@@ -58,6 +58,7 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Services => "Services",
         GuiSettingsSection::ServiceEmby => "Emby",
         GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
+        GuiSettingsSection::ServiceSubsonic => "Subsonic",
         GuiSettingsSection::ServiceFeeds => "Feeds",
         GuiSettingsSection::ServiceSnapcast => "Snapcast",
         GuiSettingsSection::Playback => "Playback",
@@ -80,6 +81,7 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::Services => "services",
         GuiSettingsSection::ServiceEmby => "service-emby",
         GuiSettingsSection::ServiceAudiobookshelf => "service-audiobookshelf",
+        GuiSettingsSection::ServiceSubsonic => "service-subsonic",
         GuiSettingsSection::ServiceFeeds => "service-feeds",
         GuiSettingsSection::ServiceSnapcast => "service-snapcast",
         GuiSettingsSection::Playback => "playback",
@@ -380,7 +382,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                             div {
                                 class: "flex items-center",
                                 style: "gap: 12px;",
-                                if let Some((mark, _)) = &head {
+                                if let Some((Some(mark), _)) = &head {
                                     ServiceMarkIcon { mark: *mark, size: 22 }
                                 }
                                 h1 {
@@ -416,7 +418,8 @@ fn content_pane(frame: &GuiSettingsFrame) -> Element {
         GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
         GuiSettingsContent::ServiceEmby { .. }
-        | GuiSettingsContent::ServiceAudiobookshelf { .. } => rsx! { SettingsServicePage {} },
+        | GuiSettingsContent::ServiceAudiobookshelf { .. }
+        | GuiSettingsContent::ServiceSubsonic { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast {} },

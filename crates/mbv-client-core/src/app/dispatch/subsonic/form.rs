@@ -1,14 +1,15 @@
 //! The Subsonic setup form's intents (change `add-subsonic-service`, task
-//! 8.1): the fields it mounts, the Save attempt it arms, and the cancel that
-//! reverts them. The shape is the Audiobookshelf form's
-//! (`dispatch/session/services_settings.rs`), extended as Emby's is by the
-//! password the form keeps instead of demanding (design D8 *repair*).
+//! 8.1, and its Test action in task 8.3): the fields it mounts, the Save and
+//! Test attempts it arms, and the cancel that reverts them. The shape is the
+//! Audiobookshelf form's (`dispatch/session/services_settings.rs`), extended as
+//! Emby's is by the password the form keeps instead of demanding (design D8
+//! *repair*).
 //!
 //! The submit validates off the core thread; [`super::service_completion`]
 //! owns what the answer commits.
 
 use crate::app::App;
-use crate::app::dispatch::session::service_startup::start_subsonic_setup;
+use crate::app::dispatch::session::service_startup::SubsonicSetupRequest;
 use crate::app::dispatch::session::services_forms::{SetupForm, SubsonicSetupForm};
 use crate::forms;
 
@@ -147,13 +148,66 @@ impl App {
         form.success.clear();
         form.error = "Validating Subsonic setup…".into();
         let previous_state = form.previous_state;
-        self.setup.subsonic_setup_rx = Some(start_subsonic_setup(
-            server_url,
-            username,
-            password,
-            generation,
-            previous_state,
-        ));
+        self.setup.subsonic_setup_rx =
+            Some((self.subsonic_setup_validation)(SubsonicSetupRequest {
+                server_url,
+                username,
+                password,
+                generation,
+                previous_state,
+            }));
+    }
+
+    /// Test the typed Subsonic setup against its server (the Service page's
+    /// Test button, task 8.3), as [`Self::test_audiobookshelf_setup`] does for
+    /// Audiobookshelf: the typed values are pinged without saving them, and
+    /// nothing of the committed record, the worker, or the Owner signal
+    /// changes. The result lands in the form's success or error line.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub fn test_subsonic_setup(&mut self, server_url: &str, username: &str, password: &str) {
+        let Some(form) = self.setup.subsonic_setup_form.as_mut() else {
+            return;
+        };
+        let server_url = server_url.trim().trim_end_matches('/').to_string();
+        let username = username.trim().to_string();
+        let config = self.config.lock().unwrap().clone();
+        // An empty password tests the saved credential against the typed
+        // connection, as the keep-save does; a typed password tests the typed
+        // values. The saved credential cannot cover another connection, so the
+        // check refuses an empty field over a changed identity (design D11).
+        let saved_password = config
+            .subsonic_setup
+            .as_ref()
+            .filter(|setup| {
+                forms::identity_unchanged(
+                    &setup.server_url,
+                    &setup.username,
+                    &server_url,
+                    &username,
+                )
+            })
+            .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
+        let saved = saved_password.is_some();
+        let typed = password.trim().to_owned();
+        let values = [server_url.clone(), username.clone(), typed.clone()];
+        if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
+            form.success.clear();
+            form.refuse(refusal);
+            return;
+        }
+        form.clear_refusal();
+        let password = match saved_password {
+            Some(saved) if typed.is_empty() => saved,
+            _ => typed,
+        };
+        form.success.clear();
+        form.error = "Testing Subsonic connection…".into();
+        self.setup.subsonic_test_rx =
+            Some((self.subsonic_setup_test)(server_url, username, password));
     }
 }
 

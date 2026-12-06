@@ -188,15 +188,37 @@ impl App {
                 }
             }
         }
+        drain.events |= self.drain_subsonic_workers();
+        drain
+    }
+
+    /// Drain the three Subsonic Service channels (change
+    /// `add-subsonic-service`: the setup validation, the setup Test, and the
+    /// startup worker), answering whether one of them produced work.
+    fn drain_subsonic_workers(&mut self) -> bool {
+        let mut produced = false;
+        if let Some(rx) = self.setup.subsonic_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    produced = true;
+                    self.apply_subsonic_setup_test_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.subsonic_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    produced = true;
+                    self.setup.subsonic_test_rx = None;
+                }
+            }
+        }
         if let Some(rx) = self.setup.subsonic_setup_rx.take() {
             match rx.try_recv() {
                 Ok(completion) => {
-                    drain.events = true;
+                    produced = true;
                     self.apply_subsonic_setup_completion(completion);
                 }
                 Err(TryRecvError::Empty) => self.setup.subsonic_setup_rx = Some(rx),
                 Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
+                    produced = true;
                     self.handle_subsonic_setup_worker_disconnect();
                 }
             }
@@ -204,17 +226,17 @@ impl App {
         if let Some(rx) = self.setup.subsonic_startup_rx.take() {
             match rx.rx.try_recv() {
                 Ok(completion) => {
-                    drain.events = true;
+                    produced = true;
                     self.apply_subsonic_startup_completion(completion);
                 }
                 Err(TryRecvError::Empty) => self.setup.subsonic_startup_rx = Some(rx),
                 Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
+                    produced = true;
                     self.handle_subsonic_startup_worker_disconnect(rx.generation);
                 }
             }
         }
-        drain
+        produced
     }
 
     /// Drain one event from the suspended home link. It has no tick of its own,

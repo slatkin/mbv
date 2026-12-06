@@ -12,6 +12,7 @@ use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
 use crate::gui_core::GuiSettingsCommand as Core;
+use crate::gui_core::SetupSecret;
 use crate::gui_core::SnapcastSettingsCommand as CoreSnapcast;
 
 /// One request from the Settings screen's window content (design D5). The
@@ -55,6 +56,13 @@ pub enum GuiSettingsCommand {
     },
     /// Fill the Audiobookshelf setup form and submit it.
     AudiobookshelfSetup { server_url: String, api_key: String },
+    /// Fill the Subsonic setup form and submit it (change
+    /// `add-subsonic-service`, design D9).
+    SubsonicSetup {
+        server_url: String,
+        username: String,
+        password: String,
+    },
     /// Test the typed Emby setup against the Service without saving it: the
     /// committed record, the worker, and the Owner signal are untouched.
     EmbySetupTest {
@@ -65,6 +73,12 @@ pub enum GuiSettingsCommand {
     /// Test the typed Audiobookshelf setup against the Service without
     /// saving it.
     AudiobookshelfSetupTest { server_url: String, api_key: String },
+    /// Test the typed Subsonic setup against its server without saving it.
+    SubsonicSetupTest {
+        server_url: String,
+        username: String,
+        password: String,
+    },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
     /// Turn a Service on or off (change `per-source-settings-pages`, design
@@ -230,34 +244,40 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             server_url,
             username,
             password,
-        } => Core::EmbySetup {
-            server_url,
-            username,
-            password: crate::gui_core::SetupSecret::new(password),
-        },
+        } => neutral_setup(SetupForm::Emby, server_url, username, password),
         GuiSettingsCommand::AudiobookshelfSetup {
             server_url,
             api_key,
-        } => Core::AudiobookshelfSetup {
+        } => neutral_setup(
+            SetupForm::Audiobookshelf,
             server_url,
-            api_key: crate::gui_core::SetupSecret::new(api_key),
-        },
+            String::new(),
+            api_key,
+        ),
+        GuiSettingsCommand::SubsonicSetup {
+            server_url,
+            username,
+            password,
+        } => neutral_setup(SetupForm::Subsonic, server_url, username, password),
         GuiSettingsCommand::EmbySetupTest {
             server_url,
             username,
             password,
-        } => Core::EmbySetupTest {
-            server_url,
-            username,
-            password: crate::gui_core::SetupSecret::new(password),
-        },
+        } => neutral_setup(SetupForm::EmbyTest, server_url, username, password),
         GuiSettingsCommand::AudiobookshelfSetupTest {
             server_url,
             api_key,
-        } => Core::AudiobookshelfSetupTest {
+        } => neutral_setup(
+            SetupForm::AudiobookshelfTest,
             server_url,
-            api_key: crate::gui_core::SetupSecret::new(api_key),
-        },
+            String::new(),
+            api_key,
+        ),
+        GuiSettingsCommand::SubsonicSetupTest {
+            server_url,
+            username,
+            password,
+        } => neutral_setup(SetupForm::SubsonicTest, server_url, username, password),
         GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
             action: action.into(),
         },
@@ -291,6 +311,56 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             config,
         },
     })
+}
+
+/// One setup form a secret-carrying command names (design D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SetupForm {
+    Emby,
+    Audiobookshelf,
+    Subsonic,
+    EmbyTest,
+    AudiobookshelfTest,
+    SubsonicTest,
+}
+
+/// One setup form's request as a neutral command: its secret becomes a
+/// [`SetupSecret`], whose `Debug` masks it, so no log line carries a typed
+/// password or API key (design D9). `account` is empty for Audiobookshelf,
+/// whose credential is its API key.
+#[must_use]
+fn neutral_setup(form: SetupForm, server_url: String, account: String, secret: String) -> Core {
+    let password = SetupSecret::new(secret);
+    match form {
+        SetupForm::Emby => Core::EmbySetup {
+            server_url,
+            username: account,
+            password,
+        },
+        SetupForm::EmbyTest => Core::EmbySetupTest {
+            server_url,
+            username: account,
+            password,
+        },
+        SetupForm::Audiobookshelf => Core::AudiobookshelfSetup {
+            server_url,
+            api_key: password,
+        },
+        SetupForm::AudiobookshelfTest => Core::AudiobookshelfSetupTest {
+            server_url,
+            api_key: password,
+        },
+        SetupForm::Subsonic => Core::SubsonicSetup {
+            server_url,
+            username: account,
+            password,
+        },
+        SetupForm::SubsonicTest => Core::SubsonicSetupTest {
+            server_url,
+            username: account,
+            password,
+        },
+    }
 }
 
 /// Translate one Snapcast Service command into its neutral form (design D5).

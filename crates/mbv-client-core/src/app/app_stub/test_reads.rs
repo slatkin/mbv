@@ -81,6 +81,10 @@ mod search;
 /// 3.3) sit in their own child module for the same reason.
 mod settings;
 
+/// The Subsonic Service's setup answers (`add-subsonic-service` row 8.3) sit in
+/// their own child module for the same reason.
+mod subsonic;
+
 /// The visual slot's test facts and seeds (`split-tui-gui-clients` design
 /// D4b rule 5) sit in their own child module for the same reason.
 mod visualizer;

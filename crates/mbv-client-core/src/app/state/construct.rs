@@ -105,6 +105,12 @@ impl App {
                 )
                 .map_err(|error| error.to_string())
             }),
+            subsonic_setup_validation: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_setup,
+            ),
+            subsonic_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_setup_test,
+            ),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),

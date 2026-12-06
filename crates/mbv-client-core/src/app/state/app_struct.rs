@@ -684,6 +684,14 @@ pub struct App {
     /// test installs its own recording closure, so no test touches a real
     /// socket.
     pub(in crate::app) subsonic_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Subsonic setup validation seam (change `add-subsonic-service`, task
+    /// 8.3), whose shape is [`SubsonicSetupValidation`]: a submit validates the
+    /// typed values off the core thread, so no test opens a real connection.
+    pub(in crate::app) subsonic_setup_validation:
+        crate::app::state::service_setup::SubsonicSetupValidation,
+    /// The Subsonic setup Test seam (the Service page's Test button), as
+    /// [`App::emby_setup_test`] is for Emby.
+    pub(in crate::app) subsonic_setup_test: crate::app::state::service_setup::SubsonicSetupTest,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
     /// calls this with the parsed form (host, port, and TLS), the attempt
     /// generation, and the rollback target the submit captured, and it

@@ -39,7 +39,7 @@ use mbv_ui_model::settings::{
 use crate::gui_core::GuiCore;
 
 /// The one Settings screen's sections (design D1, D3): the Services group
-/// header, the four Service pages nested under it, and the closed list in the
+/// header, the five Service pages nested under it, and the closed list in the
 /// spec's sidebar order. The Sessions section is removed (change
 /// `per-source-settings-pages` revision 2026-12-05: the header's playback-
 /// target chooser owns target selection); the rest map one-to-one onto the
@@ -48,13 +48,16 @@ use crate::gui_core::GuiCore;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSettingsSection {
     /// The Services group header (design D1): the sidebar paints it as a
-    /// non-selectable heading over the four Service pages, and it is never
+    /// non-selectable heading over the Service pages, and it is never
     /// the open section.
     Services,
     /// The Emby Service's own page, nested under the Services header.
     ServiceEmby,
     /// The Audiobookshelf Service's own page, as `ServiceEmby` is for Emby.
     ServiceAudiobookshelf,
+    /// The Subsonic Service's own page, as `ServiceEmby` is for Emby (change
+    /// `add-subsonic-service`, design D9).
+    ServiceSubsonic,
     /// The Feeds Service's own page: the subscription management the Feeds
     /// section used to paint top-level.
     ServiceFeeds,
@@ -74,7 +77,7 @@ pub enum GuiSettingsSection {
 
 impl GuiSettingsSection {
     /// The closed sidebar order (the spec's sidebar-list requirement), with
-    /// the four Service pages absent: they nest under the Services header
+    /// the Service pages absent: they nest under the Services header
     /// (design D3) and [`Self::shown_sections`] places them there.
     pub const ALL: [GuiSettingsSection; 10] = [
         Self::Services,
@@ -89,12 +92,13 @@ impl GuiSettingsSection {
         Self::Keys,
     ];
 
-    /// The four Service pages in sidebar order (design D3, the spec's *The
+    /// The Service pages in sidebar order (design D3, the spec's *The
     /// sidebar groups the Service pages under Services*): the children the
     /// Services header groups.
-    pub const SERVICE_PAGES: [GuiSettingsSection; 4] = [
+    pub const SERVICE_PAGES: [GuiSettingsSection; 5] = [
         Self::ServiceEmby,
         Self::ServiceAudiobookshelf,
+        Self::ServiceSubsonic,
         Self::ServiceFeeds,
         Self::ServiceSnapcast,
     ];
@@ -102,7 +106,7 @@ impl GuiSettingsSection {
     /// The `SETTING_SECTIONS` entry the section draws its F2 rows from.
     /// `Panel` carries none: its `SETTING_SECTIONS` entry is the TUI
     /// navigation key, so its rows come from `PANEL_SETTING_KEYS` in
-    /// `shown_rows`. The four Service pages carry none either: each one's
+    /// `shown_rows`. The Service pages carry none either: each one's
     /// content is its Service's own, never a row list.
     fn setting_section(self) -> Option<&'static str> {
         match self {
@@ -118,6 +122,7 @@ impl GuiSettingsSection {
             | Self::Services
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
+            | Self::ServiceSubsonic
             | Self::ServiceFeeds
             | Self::ServiceSnapcast => None,
         }
@@ -152,8 +157,8 @@ impl GuiSettingsSection {
 
     /// The sections the sidebar lists (design D3): the closed top-level order
     /// without the Services header — the sidebar paints it itself, over the
-    /// four Service pages — without a section whose every F2 row the GUI
-    /// hides, and with the four Service pages placed directly after the
+    /// Service pages — without a section whose every F2 row the GUI
+    /// hides, and with the Service pages placed directly after the
     /// header they nest under.
     #[must_use]
     pub fn shown_sections() -> Vec<Self> {
@@ -172,7 +177,7 @@ impl GuiSettingsSection {
     }
 
     /// The section this one nests under in the sidebar (design D3), or `None`
-    /// for a top-level section: the four Service pages sit under the Services
+    /// for a top-level section: the Service pages sit under the Services
     /// header. [`Self::SERVICE_PAGES`] is the one list of them.
     #[must_use]
     pub fn parent_section(self) -> Option<Self> {
@@ -274,14 +279,16 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
-    /// Mount the two setup pages' form facts: the form facts load from the
+    /// Mount the setup pages' form facts: the form facts load from the
     /// committed setup when the section is shown, so the fields show the
     /// saved values and a Service's draft starts from them. Every other
     /// section leaves the forms alone.
     fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
         if matches!(
             section,
-            GuiSettingsSection::ServiceEmby | GuiSettingsSection::ServiceAudiobookshelf
+            GuiSettingsSection::ServiceEmby
+                | GuiSettingsSection::ServiceAudiobookshelf
+                | GuiSettingsSection::ServiceSubsonic
         ) {
             self.app.ensure_services_setup_forms();
         }
