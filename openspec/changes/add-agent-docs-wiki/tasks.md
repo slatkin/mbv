@@ -46,7 +46,7 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
   `make docs-links` exits 0.
 - [x] 4.2 Do the same in `docs/invariants/`. Verify: `rg -n 'ADR 0\d{3}' docs/invariants`
   matches only text inside link labels, and `make docs-links` exits 0.
-- [ ] 4.3 Do the same in `docs/architecture/`, `docs/recipes.md`, and `CONTEXT.md` (including the
+- [x] 4.3 Do the same in `docs/architecture/`, `docs/recipes.md`, and `CONTEXT.md` (including the
   archive citations at `CONTEXT.md:118` and `docs/architecture/gui-client.md:770`), and in the
   `interactive-component-framework` spec's ADR 0022 mention. Verify: `rg -n 'openspec/changes'
   CONTEXT.md docs/architecture docs/recipes.md openspec/specs` prints nothing, and
