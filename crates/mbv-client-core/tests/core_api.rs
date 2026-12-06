@@ -15,6 +15,7 @@ mod core_api {
     mod forms;
     mod library_route;
     mod owner_restart;
+    mod player_volume;
     mod queue_view;
     mod user_play_epoch;
 }

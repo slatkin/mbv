@@ -88,6 +88,19 @@ impl LocalPlaybackTarget {
             .send_command(PlayerCommand::SetAudio(next_id));
     }
 
+    /// The absolute counterpart of [`LocalPlaybackTarget::adjust_volume`]
+    /// (design D5 of `local-audio-output`): set the shown Player owner's
+    /// volume to `percent`, clamped to the shown status's `0..=volume_max`.
+    pub(in crate::app) fn set_volume(app: &mut App, percent: i64) {
+        let volume_max = app.shown_playback_status().volume_max;
+        let volume = u8::try_from(percent.clamp(0, volume_max)).unwrap_or(u8::MAX);
+        let _ = app
+            .shown_queue_owner_player()
+            .send_command(PlayerCommand::SetVolume(i64::from(volume)));
+        app.ui_volume = volume;
+        app.save_prefs();
+    }
+
     pub(in crate::app) fn adjust_volume(app: &mut App, delta: i64) {
         let st = app.shown_playback_status();
         if st.active {
