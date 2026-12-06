@@ -55,7 +55,7 @@ pub enum RegionTarget {
     Queue(QueueTargetId),
     /// A Queue playback region.
     QueuePlayback(QueuePlaybackTargetId),
-    /// A Speaker control region: the status row's icon and the open
+    /// A Speaker control region: the Queue header bar's icon and the open
     /// dropdown's rows (design D8 of `local-audio-output`).
     Speaker(SpeakerTargetId),
     /// The confirm overlay's button: the press answers the modal through the
@@ -120,11 +120,11 @@ impl RegionTarget {
     }
 }
 
-/// A Speaker control target (design D8 of `local-audio-output`): the status
-/// row's icon, or one row of its open dropdown. A device row names the sink it
-/// painted by its stable `node.name`, so a sink that left the list between the
-/// paint and the press applies nothing instead of the row its position now
-/// holds.
+/// A Speaker control target (design D8 of `local-audio-output`): the Queue
+/// header bar's icon, or one row of its open dropdown. A device row names the
+/// sink it painted by its stable `node.name`, so a sink that left the list
+/// between the paint and the press applies nothing instead of the row its
+/// position now holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpeakerTargetId {
     /// The status row's icon: a press opens the dropdown, and a second press

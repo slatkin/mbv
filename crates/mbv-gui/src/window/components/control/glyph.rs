@@ -108,7 +108,8 @@ pub enum ControlGlyph {
     ClosedCaption,
     /// The local playback target's monitor.
     Monitor,
-    /// The status row's Speaker control (design D8 of `local-audio-output`).
+    /// The Queue header's Speaker control (design D8 of
+    /// `local-audio-output`).
     Speaker,
     /// A playback target's brand mark.
     Brand(TargetBrand),

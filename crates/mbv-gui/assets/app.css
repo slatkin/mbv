@@ -1314,15 +1314,9 @@ button[data-control] {
 	--bar-trail-gap: 12px;
 }
 
-[data-bar="library-status"] > [data-bar-lead] {
-	overflow: hidden;
-}
-
-/* The trailing group holds the Speaker control, whose card opens above the
-   band (`local-audio-output` design D8): the group clips nothing, and the
-   location text keeps its own `overflow: hidden` class. */
+[data-bar="library-status"] > [data-bar-lead],
 [data-bar="library-status"] > [data-bar-trail] {
-	overflow: visible;
+	overflow: hidden;
 }
 
 /* The Settings screen's status line: the canvas's smaller status band. */
@@ -1357,13 +1351,6 @@ button[data-control] {
 	--bar-title-justify: center;
 	--bar-title-padding: 0 16px;
 	position: relative;
-}
-
-/* The band's leading content clips its own long source, and the band itself
-   clips nothing: its trailing group holds the Speaker control, whose card opens
-   above the band (`local-audio-output` design D8). */
-[data-bar="queue-footer"] > [data-bar-lead] {
-	overflow: hidden;
 }
 
 /* The Queue header's switcher box: the dropdown's own anchor, so the open

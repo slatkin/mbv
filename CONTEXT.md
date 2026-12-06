@@ -508,11 +508,11 @@ The root-composed Panel that paints tab selection and overflow controls for the 
 _Avoid_: tab bar
 
 Status bar panel:
-The root-composed Panel that paints the status row. It carries the *Speaker control* at its right end: on the *Library Status bar* while the Library panel shows, and on the Queue footer line while it does not. The two forms never paint it together, so the row carries exactly one.
+The root-composed Panel that paints the status row.
 _Avoid_: status bar
 
 Speaker control:
-The GUI Client's control for the player volume, the mute, and the *Output device* of mbv's audio. It paints the Lucide `speaker` icon alone on the *Status bar panel*, so it carries no text. Its tooltip names the current *Output device* while mbv's audio is local, and the place where the audio plays otherwise. A press opens its dropdown, and a second press or Esc closes it. The dropdown carries a volume slider with its percentage, a mute toggle, and, while the audio is local, the "System default" row and one row per *Output device* of this machine. The volume and the mute go to the shown Player owner over the ctrl `SetVolume` and `SetMute` commands, so they work alike with the local Owner and a remote Player owner. Its dropdown is the Client's blocking overlay: the *Client core* holds the open fact, the cursor, and its key rules. It changes no *Playback output*, and it writes no choice to `config.toml`. It differs from the playback-target chooser, which names where the audio plays.
+The GUI Client's control for the player volume, the mute, and the *Output device* of mbv's audio. It paints the Lucide `speaker` icon alone at the trailing edge of the Queue header bar, after the filter, so it carries no text. Its tooltip names the current *Output device* while mbv's audio is local, and the place where the audio plays otherwise. A press opens its dropdown below the icon, and a second press or Esc closes it. The dropdown carries a volume slider with its percentage, a mute toggle, and, while the audio is local, the "System default" row and one row per *Output device* of this machine. The volume and the mute go to the shown Player owner over the ctrl `SetVolume` and `SetMute` commands, so they work alike with the local Owner and a remote Player owner. Its dropdown is the Client's blocking overlay: the *Client core* holds the open fact, the cursor, and its key rules. It changes no *Playback output*, and it writes no choice to `config.toml`. It differs from the playback-target chooser, which names where the audio plays.
 _Avoid_: mixer, sound menu, output target
 
 Output device:

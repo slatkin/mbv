@@ -1,10 +1,10 @@
-//! Headless painted-structure tests of the status row's Speaker control and its
-//! dropdown (task 5.1 and 5.2 of `local-audio-output`, design D8): the icon on
-//! both status row forms with its availability's tooltip, and the card's
-//! heading, volume range row, mute row, separator, and device rows with their
-//! checked, system-default, cursor, and disabled facts. The fixture mounts the
-//! real bars under a window root of the window's own press, so one test presses
-//! the value field and the rest read the painted tree. No test opens a window or
+//! Headless painted-structure tests of the Queue header's Speaker control and
+//! its dropdown (task 5.1 and 5.2 of `local-audio-output`, design D8): the icon
+//! on the header bar with its availability's tooltip, and the card's heading,
+//! volume range row, mute row, separator, and device rows with their checked,
+//! system-default, cursor, and disabled facts. The fixture mounts the real Queue
+//! header under a window root of the window's own press, so one test presses the
+//! value field and the rest read the painted tree. No test opens a window or
 //! reaches `PipeWire`.
 
 use std::cell::RefCell;
@@ -17,26 +17,26 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::AudioOutputAvailability;
 
-use crate::bridge::frame::chrome::GuiStatusBar;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
+use crate::bridge::frame::queue::{GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::speaker::{
     GuiSpeaker, GuiSpeakerControl, GuiSpeakerRow, GuiSpeakerRowKind,
 };
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
-use crate::window::components::library_status_bar::LibraryStatusBar;
-use crate::window::components::queue_footer::QueueFooter;
+use crate::window::components::queue_header::QueueHeader;
 use crate::window::input::f32_from_f64;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// The fixture stylesheet: the popup card's real placement mechanics from
 /// `assets/app.css` — `[data-popup]` consumes all four edges from the look's
-/// tokens, and the chooser look sets `--popup-top`/`--popup-left` — so the
-/// card's computed box is the real one and the geometry test reads where the
-/// placement lands it. The 200 px min-width stands in for the chooser's 260 px
-/// and gives the one press test a box to land in; no synthetic min-height
-/// papers over the card's real sizing.
+/// tokens, the chooser look sets `--popup-top` and `--popup-left`, and the
+/// placement's own inline properties win over both — so the card's computed box
+/// is the real one and the geometry test reads where the placement lands it.
+/// The 200 px min-width stands in for the chooser's 260 px and gives the one
+/// press test a box to land in; no synthetic min-height papers over the card's
+/// real sizing.
 const FIXTURE_CSS: &str = concat!(
     ":root { --popup-position: absolute; --popup-height: auto; }",
     "[data-popup] { position: var(--popup-position); top: var(--popup-top); ",
@@ -49,33 +49,17 @@ const FIIO: &str = "alsa_output.usb-fiio";
 const BUILT_IN: &str = "alsa_output.pci-built-in";
 const HEADSET: &str = "bluez_output.headset";
 
-/// The status row form the fixture mounts: the Library Status bar, the Queue
-/// footer while the Library panel is hidden, or the Queue footer beside that
-/// panel.
-#[derive(Clone, Copy)]
-enum Form {
-    Library,
-    FooterAlone,
-    FooterBeside,
-}
-
-/// The fixture root's props: the mock core pair's sender, the handle the
-/// contexts leave through, and the form to paint.
+/// The fixture root's props: the mock core pair's sender and the handle the
+/// contexts leave through.
 #[derive(Clone)]
 struct FixtureProps {
     sender: Sender<CoreInput>,
     handle: Rc<RefCell<Option<Sections>>>,
-    form: Form,
 }
 
-/// The root: the section stores and the link, around the status row `form`
-/// names.
-fn status_row_app(props: FixtureProps) -> Element {
-    let FixtureProps {
-        sender,
-        handle,
-        form,
-    } = props;
+/// The root: the section stores and the link, around the Queue header.
+fn header_app(props: FixtureProps) -> Element {
+    let FixtureProps { sender, handle } = props;
     let link = CoreLink::new(sender);
     provide_context(link.clone());
     let sections = use_hook(Sections::new);
@@ -84,38 +68,48 @@ fn status_row_app(props: FixtureProps) -> Element {
     rsx! {
         // The window root's press (`gui-component-architecture` design D9): a
         // press no control claimed sends the outside press that closes the open
-        // overlay. The size and the padding give the bar a laid-out box with
-        // room above it, so the card that opens upward lands inside the window.
+        // overlay. The size gives the header, at the column's top, the free
+        // space below it that the card needs, so the card that opens downward
+        // lands inside the window.
         div {
-            style: "width: 900px; height: 700px; padding-top: 400px;",
+            style: "width: 900px; height: 700px;",
             onpointerdown: move |_event: PointerEvent| link.outside_press(),
-            { status_row(form) }
+            QueueHeader {
+                summary: summary(),
+                chooser_open: false,
+                close_enabled: false,
+                rename_enabled: false,
+                chooser_state: None,
+                chooser_targets: Vec::new(),
+            }
         }
     }
 }
 
-/// The status row `form` names.
-fn status_row(form: Form) -> Element {
-    match form {
-        Form::Library => rsx! {
-            LibraryStatusBar {
-                status: GuiStatusBar {
-                    prefix_armed: false,
-                },
-            }
-        },
-        Form::FooterAlone => rsx! {
-            QueueFooter {}
-        },
-        Form::FooterBeside => rsx! {
-            QueueFooter {
-                library_visible: true,
-            }
+/// The queue summary the header reads: `Default` with two slots left. The
+/// Speaker control reads none of it, and the header's other controls need
+/// facts, never a live queue.
+fn summary() -> GuiQueueSummary {
+    GuiQueueSummary {
+        remaining: 2,
+        next_title: None,
+        tail_secs: Some(43 * 60),
+        filter: String::new(),
+        filter_active: false,
+        total_secs: 9 * 60 * 60,
+        total_partial: false,
+        marked_secs: None,
+        marked_partial: false,
+        header: GuiQueueHeaderFacts {
+            shown_name: "Default".to_owned(),
+            shown_len: 26,
+            close_disabled: true,
+            rename_disabled: true,
         },
     }
 }
 
-/// A mounted status row over the mock core.
+/// A mounted Queue header over the mock core.
 struct Fixture {
     doc: DioxusDocument,
     /// What the root's press and the controls' acts sent: the press path a
@@ -126,18 +120,17 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// The mounted status row of `form`, with no dropdown open and `PipeWire`
+    /// The mounted Queue header, with no dropdown open and `PipeWire`
     /// reporting `availability`.
-    fn new(form: Form, availability: AudioOutputAvailability) -> Self {
+    fn new(availability: AudioOutputAvailability) -> Self {
         let (sender, receiver) = channel();
         let handle: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
-                status_row_app,
+                header_app,
                 FixtureProps {
                     sender,
                     handle: Rc::clone(&handle),
-                    form,
                 },
             ),
             // A laid-out window: the card's placement and the press a test
@@ -347,30 +340,23 @@ fn remote_speaker() -> GuiSpeaker {
     }
 }
 
-/// Spec "The status row carries the Speaker control": the icon paints on the
-/// Library Status bar's right end, and on the Queue footer line while the
-/// Library panel is hidden — never on the footer beside that panel, which owns
-/// its own bar's control.
+/// Spec "The Queue header carries the Speaker control": the header paints
+/// exactly one control, at its trailing edge, and no other bar paints one.
 #[test]
-fn the_control_paints_on_both_status_row_forms() {
-    let availability = AudioOutputAvailability::Local {
+fn the_queue_header_paints_one_speaker_control() {
+    let fixture = Fixture::new(AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
-    };
-    let library = Fixture::new(Form::Library, availability.clone());
-    let footer = Fixture::new(Form::FooterAlone, availability.clone());
-    let beside = Fixture::new(Form::FooterBeside, availability);
+    });
 
-    assert!(
-        library.presents("[data-library-status] [data-speaker-control]"),
-        "the Library Status bar carries the control"
+    assert_eq!(
+        fixture.count("[data-queue-header] [data-bar-trail] [data-speaker-control]"),
+        1,
+        "the header's trailing edge carries the control"
     );
-    assert!(
-        footer.presents("[data-footer-line] [data-speaker-control]"),
-        "the footer line carries the control while the Library panel is hidden"
-    );
-    assert!(
-        !beside.presents("[data-speaker-control]"),
-        "the footer beside the Library panel paints no second control"
+    assert_eq!(
+        fixture.count("[data-speaker-control]"),
+        1,
+        "the header paints the window's only control"
     );
 }
 
@@ -404,7 +390,7 @@ fn the_tooltip_names_the_device_or_where_the_audio_plays() {
         ),
     ];
     for (availability, expected) in cases {
-        let fixture = Fixture::new(Form::Library, availability);
+        let fixture = Fixture::new(availability);
         assert_eq!(
             fixture
                 .attr_of("[data-speaker-control]", "title")
@@ -421,12 +407,9 @@ fn the_tooltip_names_the_device_or_where_the_audio_plays() {
 /// checked, system-default, and cursor marks.
 #[test]
 fn the_local_dropdown_paints_its_heading_volume_mute_and_device_rows() {
-    let mut fixture = Fixture::new(
-        Form::Library,
-        AudioOutputAvailability::Local {
-            current_device: Some("FiiO K7".to_owned()),
-        },
-    );
+    let mut fixture = Fixture::new(AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    });
     fixture.show(
         GuiSpeakerControl {
             availability: AudioOutputAvailability::Local {
@@ -491,12 +474,9 @@ fn the_local_dropdown_paints_its_heading_volume_mute_and_device_rows() {
 /// and the core's cursor row the current mark.
 #[test]
 fn the_local_dropdown_marks_the_checked_device_the_default_and_the_cursor() {
-    let mut fixture = Fixture::new(
-        Form::Library,
-        AudioOutputAvailability::Local {
-            current_device: Some("FiiO K7".to_owned()),
-        },
-    );
+    let mut fixture = Fixture::new(AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    });
     fixture.show(
         GuiSpeakerControl {
             availability: AudioOutputAvailability::Local {
@@ -540,7 +520,7 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
     let availability = AudioOutputAvailability::Remote {
         where_label: "Living Room".to_owned(),
     };
-    let mut fixture = Fixture::new(Form::Library, availability.clone());
+    let mut fixture = Fixture::new(availability.clone());
     fixture.show(
         GuiSpeakerControl {
             availability: availability.clone(),
@@ -581,30 +561,30 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
     }
 }
 
-/// Review defect of PR 1097: the chooser look sets `--popup-top: calc(100% +
-/// 4px)` and `--popup-left: 0`, and `[data-popup]` consumes all four edges, so
-/// a placement that measures only `bottom` and `right` over-constrains the
-/// card — zero height below the anchor, and `left: 0` + `min-width` ignoring
-/// `right` in LTR, overflowing the window's right edge. The placement resets
-/// `top` and `left` to `auto`, so the card's computed box lies above the
-/// anchor with its trailing edge at the control.
+/// Review defect of PR 1097, and the Queue header decision of 2026-12-06: the
+/// chooser look sets `--popup-top: calc(100% + 4px)` and `--popup-left: 0`, and
+/// `[data-popup]` consumes all four edges, so a placement must name each edge
+/// it wants. The placement puts the card's top one gap below the anchor, resets
+/// `left` to `auto` so the measured `right` wins, and resets `bottom` to `auto`
+/// so the card sizes to its rows. The card then lies below the anchor with its
+/// trailing edge at the control, inside the window.
 #[test]
-fn the_card_opens_above_the_control_within_the_window() {
+fn the_card_opens_below_the_control_within_the_window() {
     let availability = AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
     };
-    let mut fixture = Fixture::new(Form::Library, availability.clone());
+    let mut fixture = Fixture::new(availability.clone());
     fixture.show(
         GuiSpeakerControl { availability },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
-    let (menu_x, menu_y, menu_w, menu_h) = fixture.rect_of("[data-speaker-menu]");
-    let (anchor_x, anchor_y, anchor_w, _) = fixture.rect_of("[data-speaker-anchor]");
+    let (menu_x, menu_y, menu_w, _) = fixture.rect_of("[data-speaker-menu]");
+    let (anchor_x, anchor_y, anchor_w, anchor_h) = fixture.rect_of("[data-speaker-anchor]");
 
     assert!(
-        menu_y + menu_h <= anchor_y + 0.5,
-        "the card's bottom edge ({menu_y} + {menu_h}) must sit at or above the anchor's top ({anchor_y})"
+        menu_y >= anchor_y + anchor_h - 0.5,
+        "the card's top edge ({menu_y}) must sit at or below the anchor's bottom ({anchor_y} + {anchor_h})"
     );
     assert!(
         (menu_x + menu_w - (anchor_x + anchor_w)).abs() <= 0.5,
@@ -622,7 +602,7 @@ fn a_press_on_the_value_field_does_not_dismiss_the_dropdown() {
     let availability = AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
     };
-    let mut fixture = Fixture::new(Form::Library, availability.clone());
+    let mut fixture = Fixture::new(availability.clone());
     fixture.show(
         GuiSpeakerControl { availability },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),

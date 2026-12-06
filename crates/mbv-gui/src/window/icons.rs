@@ -458,8 +458,8 @@ lucide_icons! {
         path { d: "M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" }
     }
 
-    /// The Lucide `speaker` icon: the status row's Speaker control (design D8
-    /// of `local-audio-output`). A hand addition (2026-12-06), from
+    /// The Lucide `speaker` icon: the Queue header's Speaker control (design
+    /// D8 of `local-audio-output`). A hand addition (2026-12-06), from
     /// `@lucide/svelte` 1.70.0's `icons/speaker.svg`.
     Speaker("speaker") {
         rect { width: "16", height: "20", x: "4", y: "2", rx: "2" }

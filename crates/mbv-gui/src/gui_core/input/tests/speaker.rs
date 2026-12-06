@@ -107,7 +107,7 @@ fn choices(commands: &Arc<Mutex<Vec<AudioOutputCommand>>>) -> Vec<Option<String>
         .collect()
 }
 
-// Spec "The status row carries the Speaker control": a press opens the
+// Spec "The Queue header carries the Speaker control": a press opens the
 // dropdown, and a second press closes it.
 #[test]
 fn the_icon_press_toggles_the_dropdown() {

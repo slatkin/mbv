@@ -1,17 +1,18 @@
-//! The Speaker control of the status row (design D8 of `local-audio-output`):
+//! The Speaker control of the Queue header (design D8 of `local-audio-output`):
 //! the volume and mute of the shown Player owner, and the move of mbv's own
 //! audio streams to another output device of this machine.
 //!
-//! The row carries the icon alone, at the right end of the Library Status bar
-//! and on the Queue footer line while the Library panel is hidden, so the
-//! control is always on the status row. Its tooltip names the current output
-//! device while mbv's audio is local and the place where the audio plays
-//! otherwise; an unreachable `PipeWire` paints as unavailable. The facts come
-//! from the `speaker` section while the dropdown is closed and from the open
-//! dropdown's own frame while it is up, so the two cannot disagree.
+//! The icon paints alone, at the trailing edge of the Queue header bar, after
+//! the filter, so the control sits on the bar over the queue rows. Its tooltip
+//! names the current output device while mbv's audio is local and the place
+//! where the audio plays otherwise; an unreachable `PipeWire` paints as
+//! unavailable. The facts come from the `speaker` section while the dropdown is
+//! closed and from the open dropdown's own frame while it is up, so the two
+//! cannot disagree.
 //!
-//! The dropdown hangs above its control, because both status rows sit at the
-//! window's bottom, in MENU's chooser look. Its rows are the frame's live list:
+//! The dropdown hangs below its control, because the header sits at the
+//! column's top and the room a card needs is under it, in MENU's chooser look.
+//! Its rows are the frame's live list:
 //! the volume range row, the mute row, a paint-only separator, the "System
 //! default" row, and one row per sink of this machine with the checked and
 //! system-default marks. Each row sends its own `GuiPointerAct` — a device row
@@ -34,10 +35,10 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMar
 use crate::window::components::popup::menu::{Menu, MenuLook, MenuRange};
 use crate::window::sections::Sections;
 
-/// The card's bottom edge: one gap above the control it is anchored to. Both
-/// status row forms sit at the window's bottom, so the card always opens
-/// upward.
-const CARD_ABOVE: &str = "calc(100% + 4px)";
+/// The card's top edge: one gap below the control it is anchored to. The
+/// Queue header sits at the column's top, so the card always opens downward
+/// over the queue rows.
+const CARD_BELOW: &str = "calc(100% + 4px)";
 
 /// The control's accessible name, which its glyph carries.
 const CONTROL_LABEL: &str = "Audio output";
@@ -45,7 +46,7 @@ const CONTROL_LABEL: &str = "Audio output";
 /// The tooltip the control paints for `availability`: the current output
 /// device while mbv's audio is local, the place where it plays otherwise, and
 /// a plain statement while `PipeWire` is unreachable (spec `local-audio-output`
-/// "The status row carries the Speaker control").
+/// "The Queue header carries the Speaker control").
 fn speaker_tooltip(availability: &AudioOutputAvailability) -> String {
     match availability {
         AudioOutputAvailability::Local {
@@ -168,8 +169,8 @@ fn dropdown_entries(speaker: &GuiSpeaker) -> Vec<MenuEntry> {
     entries
 }
 
-/// The Speaker control: the status row's icon and, while the core holds it
-/// open, its dropdown above the icon.
+/// The Speaker control: the Queue header bar's icon and, while the core holds
+/// it open, its dropdown below the icon.
 #[component]
 pub fn SpeakerControl() -> Element {
     let sections = consume_context::<Sections>();
@@ -222,7 +223,7 @@ fn availability_token(availability: &AudioOutputAvailability) -> &'static str {
     }
 }
 
-/// The open dropdown: MENU's card above the control, with the heading, the
+/// The open dropdown: MENU's card below the control, with the heading, the
 /// volume range row, and the mute and device rows.
 fn speaker_dropdown(speaker: &GuiSpeaker, link: Option<CoreLink>) -> Element {
     let heading = speaker_heading(&speaker.availability);
@@ -231,16 +232,19 @@ fn speaker_dropdown(speaker: &GuiSpeaker, link: Option<CoreLink>) -> Element {
     rsx! {
         Menu {
             look: MenuLook::Chooser,
-            // The card's trailing edge is the control's, because the control
-            // is the status row's last one, and it opens upward. The chooser
-            // look's `--popup-top`/`--popup-left` would otherwise constrain
-            // the card against the measured `bottom`/`right` (zero height
-            // below the anchor, overflowing the window's right edge), so the
-            // placement resets those two edges to `auto`.
+            // The card's trailing edge is the control's, because the control is
+            // the header's last one, and it opens downward. `[data-popup]`
+            // consumes all four edges, so the placement names each one: `top`
+            // is the gap below the anchor, which is also the chooser look's own
+            // `--popup-top`. It resets `left` to `auto`, because the look's
+            // `--popup-left: 0` would pin the card's leading edge and ignore the
+            // measured `right`, and `bottom` to `auto`, because a card pinned at
+            // both its top and its bottom would size to the space left under
+            // the anchor instead of to its rows.
             placement: PopupPlacement {
-                top: Some("auto".to_owned()),
+                top: Some(CARD_BELOW.to_owned()),
+                bottom: Some("auto".to_owned()),
                 left: Some("auto".to_owned()),
-                bottom: Some(CARD_ABOVE.to_owned()),
                 right: Some("0".to_owned()),
                 ..PopupPlacement::default()
             },

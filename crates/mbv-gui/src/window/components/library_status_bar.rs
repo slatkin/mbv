@@ -83,15 +83,14 @@ pub fn LibraryStatusBar(props: LibraryStatusBarProps) -> Element {
         Vec::new()
     };
     let lead = vec![BarSlot::Group(BarGroup::new(prefix, BarGap::Md))];
-    // The location, then the Speaker control at the bar's right end (design D8
-    // of `local-audio-output`): the status row carries its one control there.
-    let trail = vec![
-        BarSlot::Text(BarText::ink(location, BarInk::Muted).attrs(vec![
+    // The location alone, at the bar's right end: the bar carries the location
+    // and no control.
+    let trail = vec![BarSlot::Text(BarText::ink(location, BarInk::Muted).attrs(
+        vec![
             Attribute::new("class", "overflow-hidden", None, false),
             Attribute::new("data-library-status-location", "", None, false),
-        ])),
-        BarSlot::Speaker,
-    ];
+        ],
+    ))];
     rsx! {
         Bar {
             look: BarLook::LibraryStatus,

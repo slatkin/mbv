@@ -2,19 +2,19 @@
 
 ## Purpose
 
-The local audio output capability gives the GUI Client one Speaker control on its status row. The control shows and changes the player volume and mute, and it moves mbv's own audio streams to another output device of this machine, so the user never leaves mbv to switch to a device that connected while mbv plays.
+The local audio output capability gives the GUI Client one Speaker control on its Queue header bar. The control shows and changes the player volume and mute, and it moves mbv's own audio streams to another output device of this machine, so the user never leaves mbv to switch to a device that connected while mbv plays.
 
 ## ADDED Requirements
 
-### Requirement: The status row carries the Speaker control
+### Requirement: The Queue header carries the Speaker control
 
-The GUI Client SHALL paint a Speaker control (the Lucide `speaker` icon, with no text) on its status row: on the Library Status bar while the Library panel shows, and on the Queue footer line while it does not. The control's tooltip SHALL name the current output device while mbv's audio is local, and the place where the audio plays otherwise. A press on the control SHALL open its dropdown, and a second press or Esc SHALL close it.
+The GUI Client SHALL paint a Speaker control (the Lucide `speaker` icon, with no text) at the trailing edge of the Queue header bar, after the filter, on every window. It SHALL paint it on no other bar. The control's tooltip SHALL name the current output device while mbv's audio is local, and the place where the audio plays otherwise. A press on the control SHALL open its dropdown below the icon, and a second press or Esc SHALL close it.
 
 #### Scenario: Opening the dropdown
 
-- **GIVEN** the Library panel shows
-- **WHEN** the user presses the Speaker icon on the Library Status bar
-- **THEN** the dropdown opens with its volume part and its output-device part
+- **GIVEN** the window shows
+- **WHEN** the user presses the Speaker icon on the Queue header bar
+- **THEN** the dropdown opens below the icon with its volume part and its output-device part
 
 #### Scenario: The tooltip names the device
 
