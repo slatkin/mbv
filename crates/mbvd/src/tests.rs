@@ -1,7 +1,12 @@
 use super::*;
+use crate::reconcile::{
+    reconcile_event_outcome, send_reconcile_request, wait_for_reconcile_outcome,
+};
 use mbv_config::TestStateDirGuard;
 use mbv_net::mock_http::MockHttp;
 use mbv_subsonic::{SubsonicClient, SubsonicError};
+use std::io::{BufRead, BufReader};
+use std::os::unix::net::UnixStream;
 
 /// The password the Subsonic tests authenticate with and commit. It reaches no
 /// assertion except the ones that require its presence in the secret file.
@@ -243,11 +248,16 @@ fn service_administration_selectors_are_parsed_and_validated() {
         parse_action(&["--disconnect".into(), "abs".into()]).unwrap(),
         Action::DisconnectAbs
     );
+    assert_eq!(
+        parse_action(&["--disconnect".into(), "subsonic".into()]).unwrap(),
+        Action::DisconnectSubsonic
+    );
     for args in [
         vec!["--connect".into()],
         vec!["--connect".into(), "audiobookshelf".into()],
         vec!["--disconnect".into()],
         vec!["--disconnect".into(), "emby".into()],
+        vec!["--disconnect".into(), "audiobookshelf".into()],
         vec!["--connect".into(), "emby".into(), "--quit".into()],
         vec!["--connect".into(), "emby".into(), "--audio-only".into()],
         vec!["--connect".into(), "abs".into(), "--audio-only".into()],
@@ -259,7 +269,19 @@ fn service_administration_selectors_are_parsed_and_validated() {
             "--disconnect".into(),
             "abs".into(),
         ],
+        vec![
+            "--connect".into(),
+            "subsonic".into(),
+            "--disconnect".into(),
+            "subsonic".into(),
+        ],
         vec!["--disconnect".into(), "abs".into(), "--quit".into()],
+        vec![
+            "--disconnect".into(),
+            "subsonic".into(),
+            "--audio-only".into(),
+        ],
+        vec!["--disconnect".into(), "subsonic".into(), "--quit".into()],
     ] {
         assert!(
             parse_action(&args).is_err(),
@@ -365,6 +387,122 @@ fn disconnect_abs_rejects_non_interactive_terminal_without_touching_state() {
     );
 }
 
+/// Contract (spec `mbvd-service-administration` *mbvd disconnect removes
+/// Subsonic without confirmation*): a non-interactive invocation exits `2`
+/// without changing state.
+#[test]
+fn disconnect_subsonic_rejects_non_interactive_terminal_without_touching_state() {
+    if interactive_terminal() {
+        return;
+    }
+    let error = disconnect_subsonic().unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "mbvd: --disconnect subsonic requires an interactive terminal"
+    );
+    assert_eq!(exit_code_for_error(&error), 2);
+}
+
+/// Contract (spec *Administrator disconnects Subsonic*): the removal asks for
+/// nothing and clears the setup, the password, and the queue items the setup
+/// owned, while another Service's items stay.
+#[test]
+fn subsonic_removal_clears_the_setup_the_password_and_the_owned_queue_state() {
+    let _state_dir = TestStateDirGuard::new();
+    config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new(SERVER_A, "ada"),
+        SUBSONIC_PASSWORD,
+    )
+    .expect("the installed setup");
+    config::save_queue_state(&queue_of(vec![
+        feed_slot("entry-1"),
+        subsonic_slot("track-1"),
+    ]))
+    .expect("the previous queue");
+
+    let was_installed = remove_subsonic_setup_and_owned_state().expect("the removal");
+
+    assert!(was_installed);
+    assert_eq!(committed_subsonic_revision(), None);
+    assert_eq!(
+        config::load_service_secret(mbv_queue::ServiceKind::Subsonic),
+        None
+    );
+    let items = config::load_queue_state()
+        .expect("the queue state persists")
+        .items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id(), "entry-1");
+}
+
+/// Contract (spec *No Subsonic setup exists*): a removal with nothing installed
+/// reports the absent state and does not treat the missing files as an error.
+#[test]
+fn subsonic_removal_reports_an_absent_setup_without_an_error() {
+    let _state_dir = TestStateDirGuard::new();
+
+    let was_installed = remove_subsonic_setup_and_owned_state().expect("the removal");
+
+    assert!(!was_installed);
+    assert_eq!(committed_subsonic_revision(), None);
+}
+
+/// Contract (spec *Subsonic administration reconciles a running owner*): the
+/// reconcile names the Subsonic kind with the removal revision, and the owner's
+/// acknowledgement resolves it.
+#[test]
+fn subsonic_reconcile_requests_the_removal_and_accepts_the_acknowledgement() {
+    let (mut administration, mut owner) = UnixStream::pair().expect("a socket pair");
+    let mut owner_reader = BufReader::new(owner.try_clone().expect("a socket clone"));
+    let administration_reader = BufReader::new(administration.try_clone().expect("a clone"));
+    send_reconcile_request(&mut administration, mbv_queue::ServiceKind::Subsonic, 0)
+        .expect("the reconcile request sends");
+    let hello = read_ctrl_command(&mut owner_reader);
+    assert!(matches!(hello, mbv_ctrl::CtrlCmd::Hello(_)));
+    let request = read_ctrl_command(&mut owner_reader);
+
+    assert!(matches!(
+        request,
+        mbv_ctrl::CtrlCmd::ApplyServiceSetup {
+            kind: mbv_queue::ServiceKind::Subsonic,
+            revision: 0,
+        }
+    ));
+
+    let acknowledgement = serde_json::to_string(&mbv_ctrl::CtrlEvent::ServiceSetupApplied {
+        kind: mbv_queue::ServiceKind::Subsonic,
+        revision: 0,
+    })
+    .expect("the acknowledgement serializes");
+    writeln!(owner, "{acknowledgement}").expect("the acknowledgement sends");
+
+    wait_for_reconcile_outcome(administration_reader)
+        .expect("the acknowledgement resolves the reconcile");
+}
+
+/// The ctrl command of the next line of `reader`.
+fn read_ctrl_command(reader: &mut BufReader<UnixStream>) -> mbv_ctrl::CtrlCmd {
+    let mut line = String::new();
+    reader.read_line(&mut line).expect("a ctrl line arrives");
+    serde_json::from_str(&line).expect("the line holds a ctrl command")
+}
+
+/// Contract (spec *Live reconciliation is unavailable*): a durable removal whose
+/// live reconcile fails keeps its files removed and reports that a restart is
+/// required, because the running process may still hold the deleted key.
+#[test]
+fn a_failed_removal_reconcile_reports_a_restart_required() {
+    let error = removal_reconcile_error(&DaemonError::failure(
+        "mbvd: restart required (ctrl unavailable)",
+    ));
+
+    assert_eq!(
+        error.to_string(),
+        "mbvd: restart required (ctrl unavailable); the running process may retain the deleted key in memory"
+    );
+    assert_eq!(exit_code_for_error(&error), 3);
+}
+
 #[test]
 fn reconcile_outcome_distinguishes_applied_rejected_and_unrelated_events() {
     use mbv_ctrl::{CtrlEvent, ServiceSetupRejection};
@@ -444,8 +582,8 @@ fn exit_codes_derive_from_kinds_and_preserve_matched_messages() {
         1,
     );
     assert_exit_code(
-        &DaemonError::usage("mbvd: unsupported Service; supported Services: abs"),
-        "mbvd: unsupported Service; supported Services: abs",
+        &DaemonError::usage("mbvd: unsupported Service; supported Services: abs, subsonic"),
+        "mbvd: unsupported Service; supported Services: abs, subsonic",
         2,
     );
     assert_exit_code(
