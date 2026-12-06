@@ -1,6 +1,11 @@
 use super::*;
+use crate::library_hero::{ArtworkShape, ArtworkSource};
 use crate::meta::meta_rows_text;
+use crate::meta::{MetaKind, MetaSegment};
 use mbv_emby_model::test_support::make_item;
+use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
 use rstest::rstest;
 
 const MINUTE: i64 = 60 * TICKS_PER_SECOND;
