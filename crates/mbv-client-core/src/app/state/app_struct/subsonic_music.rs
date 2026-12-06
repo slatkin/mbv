@@ -8,12 +8,14 @@
 //! client of the cache ever sees a Subsonic DTO it did not fetch.
 
 use indexmap::IndexMap;
+use mbv_music_model::MusicAlbum;
 use mbv_subsonic::{IndexChild, SubsonicTrack};
 
 use super::fill_state::{MAX_ALBUM_TRACKS_CACHE, insert_capped};
 
 /// The Subsonic Music cache: one music folder's `getIndexes` listing per
-/// library, and one assembled track listing per album.
+/// library, one assembled track listing per album, and the album rows of each
+/// album-level listing the Client read.
 #[derive(Debug, Default)]
 pub(in crate::app) struct SubsonicMusicCache {
     /// Each music folder's `getIndexes` listing, keyed by the server's folder
@@ -24,6 +26,12 @@ pub(in crate::app) struct SubsonicMusicCache {
     /// holds disc sub-folders, so these lists are the heaviest rows the
     /// Service caches.
     albums: IndexMap<String, Vec<SubsonicTrack>>,
+    /// The album rows of each album-level listing the Client read, keyed by the
+    /// group the listing was read for, and by `""` in the album-only shape,
+    /// which has no group level. A queue item carries the album's name and
+    /// cover, which only the folder entry that listed the album names (design
+    /// D6, D12).
+    groups: std::collections::HashMap<String, Vec<MusicAlbum>>,
     /// Albums whose listing is in flight, so a per-frame load starts no second
     /// request for the same album.
     loading: std::collections::HashSet<String>,
@@ -52,6 +60,30 @@ impl SubsonicMusicCache {
         insert_capped(&mut self.albums, MAX_ALBUM_TRACKS_CACHE, album_id, tracks);
     }
 
+    /// `album_id`'s album row and the group it was listed under -- the empty
+    /// string in the album-only shape: the folder entry that named the album.
+    /// `None` while no listing named the album, so a caller that needs the name
+    /// falls back to the facts it holds.
+    #[must_use]
+    pub(in crate::app) fn album_row(&self, album_id: &str) -> Option<(&str, &MusicAlbum)> {
+        self.groups.iter().find_map(|(group, rows)| {
+            rows.iter()
+                .find(|row| row.id == album_id)
+                .map(|row| (group.as_str(), row))
+        })
+    }
+
+    /// Take `rows` as the album rows of one listing: a row replaces the one the
+    /// same album had, and `group` is the group the listing was read for,
+    /// absent in the album-only shape.
+    pub(in crate::app) fn store_album_rows(
+        &mut self,
+        group: Option<String>,
+        rows: Vec<MusicAlbum>,
+    ) {
+        self.groups.insert(group.unwrap_or_default(), rows);
+    }
+
     /// Whether a listing of `album_id` is in flight.
     #[must_use]
     pub(in crate::app) fn is_loading(&self, album_id: &str) -> bool {
@@ -69,12 +101,13 @@ impl SubsonicMusicCache {
         self.loading.remove(album_id);
     }
 
-    /// Drop every folder listing and album listing this Service fetched: a
-    /// replacement or a removal runs this, so no row of the old server
-    /// survives the swap.
+    /// Drop every folder listing, album listing, and album row this Service
+    /// fetched: a replacement or a removal runs this, so no row of the old
+    /// server survives the swap.
     pub(in crate::app) fn clear(&mut self) {
         self.roots.clear();
         self.albums.clear();
+        self.groups.clear();
         self.loading.clear();
     }
 }

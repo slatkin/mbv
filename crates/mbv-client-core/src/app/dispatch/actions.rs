@@ -240,7 +240,7 @@ impl App {
     /// The queue-view tail the library play paths share: the played link
     /// becomes the viewed one, and focus moves to the queue unless the play
     /// started in the library.
-    fn adopt_played_queue_view(&mut self) {
+    pub(in crate::app) fn adopt_played_queue_view(&mut self) {
         if !matches!(self.effective_panel_focus(), PanelFocus::Library) {
             self.set_panel_focus(PanelFocus::Queue);
         }

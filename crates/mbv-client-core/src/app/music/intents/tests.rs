@@ -2,6 +2,8 @@
 //! queues the items and takes the route the GUI's old entry points take, and a
 //! stale library ref plays nothing.
 
+mod subsonic;
+
 use super::MusicTarget;
 use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
 use crate::app::tests::install_test_emby;

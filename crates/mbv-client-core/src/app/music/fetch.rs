@@ -217,8 +217,20 @@ impl App {
         let library = library.clone();
         let group_id = group.to_owned();
         let album_only = self.subsonic_album_only();
+        let generation = self.subsonic_runtime.generation();
+        let lib_tx = self.channels.lib_tx.clone();
         std::thread::spawn(move || {
             let result = subsonic_group_albums(&client, &library, &group_id, album_only);
+            if let Ok(albums) = &result {
+                // A play or an enqueue names an album from the row the same
+                // listing gave it (design D12), so the rows land in the core's
+                // cache as well as on the Client's own fetch channel.
+                let _ = lib_tx.send(LibEvent::Music(MusicEvent::SubsonicAlbumRowsFetched {
+                    generation,
+                    group: (!album_only).then(|| group_id.clone()),
+                    albums: albums.clone(),
+                }));
+            }
             let result = result.map_err(MusicFetchError::Subsonic);
             tx.send(group_albums_rows_event(lib_idx, library, group_id, result));
         });

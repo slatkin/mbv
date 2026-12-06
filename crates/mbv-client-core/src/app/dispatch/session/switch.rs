@@ -422,8 +422,29 @@ impl App {
         origin_lib: PlayOrigin,
     ) {
         match self.resolve_route_for_play(item, origin_lib) {
-            Some((name, endpoint)) => self.apply_resolved_playback_route(item, &name, &endpoint),
-            None => self.clear_unresolved_playback_route(item),
+            Some((name, endpoint)) => {
+                self.apply_resolved_playback_route(&item.id, &name, &endpoint);
+            }
+            None => self.clear_unresolved_playback_route(&item.id),
+        }
+    }
+
+    /// Applies the route a Service resolves from a library's own name, for a
+    /// Music target that names no Emby item (the Subsonic arm, design D12 of
+    /// `add-subsonic-service`). `target` is the id the log line reports, and
+    /// `library_name` is the folder's name the route table is read with: no
+    /// network call, and a Subsonic item never asks an Emby server for an
+    /// ancestor chain.
+    pub(in crate::app) fn apply_route_for_library_name(
+        &mut self,
+        target: &str,
+        library_name: &str,
+    ) {
+        match self.resolve_route_for_library(library_name) {
+            Some((name, endpoint)) => {
+                self.apply_resolved_playback_route(target, &name, &endpoint);
+            }
+            None => self.clear_unresolved_playback_route(target),
         }
     }
 
@@ -431,12 +452,12 @@ impl App {
     /// connect it.
     fn apply_resolved_playback_route(
         &mut self,
-        item: &mbv_emby_model::EmbyItem,
+        target: &str,
         name: &str,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         if self.active_route.as_deref() == Some(name) {
-            tracing::info!(name: "library_route.playback_route.already_active", target: "library_route", route = %name, item = %item.id, "playback route already active");
+            tracing::info!(name: "library_route.playback_route.already_active", target: "library_route", route = %name, item = %target, "playback route already active");
             return;
         }
         let was_routed = self.active_route.is_some();
@@ -474,14 +495,14 @@ impl App {
 
     /// No route resolved: restore local playback when one was active, otherwise
     /// stay local.
-    fn clear_unresolved_playback_route(&mut self, item: &mbv_emby_model::EmbyItem) {
+    fn clear_unresolved_playback_route(&mut self, target: &str) {
         match self.active_route.clone() {
             Some(current) => {
-                tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", current_route = %current, item = %item.id, "no route resolved while routed; restoring local");
+                tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", current_route = %current, item = %target, "no route resolved while routed; restoring local");
                 self.restore_local_mode("Local playback restored");
             }
             None => {
-                tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", item = %item.id, "no route resolved while local; staying local");
+                tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", item = %target, "no route resolved while local; staying local");
             }
         }
     }

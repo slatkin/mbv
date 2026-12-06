@@ -240,6 +240,17 @@ pub enum MusicEvent {
         album_id: String,
         result: Result<Vec<mbv_subsonic::SubsonicTrack>, mbv_subsonic::SubsonicError>,
     },
+    /// One Subsonic album-level listing's rows landed (design D12): the album
+    /// folders of a group, or the library folder's own entries in the
+    /// album-only shape. The cache keys each row by its album folder id, so a
+    /// play or an enqueue names the album its queue items carry; `group` is the
+    /// group the listing was read for, absent in the album-only shape, and
+    /// `generation` drops a listing the replaced setup outlived.
+    SubsonicAlbumRowsFetched {
+        generation: SetupGeneration,
+        group: Option<String>,
+        albums: Vec<mbv_music_model::MusicAlbum>,
+    },
 }
 
 #[derive(Debug)]

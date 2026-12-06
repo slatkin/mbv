@@ -42,6 +42,32 @@ impl SetupAnswer {
 }
 
 impl App {
+    /// Set the Owner's Subsonic queue admission (task 9.4 of
+    /// `add-subsonic-service`): the play and enqueue arms submit a Subsonic item
+    /// only to an Owner that advertises `subsonic-queue`, and a Client's test
+    /// has no live Owner. The stub owner's ctrl compatibility carries the gate,
+    /// so the player proxy is rebuilt over a stub remote with the requested
+    /// capability, and the commands the stub Owner receives come back as the
+    /// receiver a test reads.
+    #[cfg(any(test, feature = "test"))]
+    pub fn set_subsonic_admission_for_test(
+        &mut self,
+        admitted: bool,
+    ) -> std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd> {
+        let (mut remote, player_rx, command_rx) =
+            mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+        let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+        compatibility.supports_subsonic_queue = admitted;
+        remote.set_ctrl_compatibility_for_test(compatibility);
+        let always_play_next = self.player.always_play_next;
+        self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
+        self.player_rx = player_rx;
+        // The construction's own preference sync lands on the channel before
+        // the caller starts, as `stub_app_with_queue_and_cmd_rx` drains it.
+        while command_rx.try_recv().is_ok() {}
+        command_rx
+    }
+
     /// Answer the next Subsonic setup Save as a server that accepts the typed
     /// values does: the validation seam builds the candidate, and the submit,
     /// the drain, and the commit run as production runs them, with no request
