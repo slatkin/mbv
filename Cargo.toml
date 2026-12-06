@@ -2,10 +2,10 @@
 # The workspace has no root package, so it states the resolver its edition-2024
 # members imply explicitly; the default would otherwise drop to version 1.
 resolver = "3"
-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-gui"]
+members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-gui"]
 # mbv-gui is a member but not a default member, so default builds and nextest
 # runs skip its Dioxus Native and Blitz window stack.
-default-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner"]
+default-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner"]
 
 [workspace.package]
 version = "0.31.1"
@@ -60,6 +60,11 @@ ab_glyph = "0.2"
 num-traits = "0.2"
 criterion = "0.8"
 foldhash = "0.2"
+# Subsonic token authentication (the MD5 of the password plus the salt). The
+# `alloc` and `oid` default features are off: a one-shot digest needs neither,
+# and the dependency stays limited to `digest` 0.11, which the lockfile already
+# carries through `sha1`.
+md-5 = { version = "0.11", default-features = false }
 
 [workspace.lints.clippy]
 mod_module_files = "deny"

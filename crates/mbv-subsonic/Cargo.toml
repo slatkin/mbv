@@ -1,0 +1,27 @@
+[package]
+name = "mbv-subsonic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Subsonic Service protocol client and DTOs for mbv."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+md-5 = { workspace = true }
+mbv-config = { path = "../mbv-config" }
+mbv-music-model = { path = "../mbv-music-model" }
+mbv-net = { path = "../mbv-net" }
+mbv-queue = { path = "../mbv-queue" }
+percent-encoding.workspace = true
+rand.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tracing.workspace = true
+ureq.workspace = true
