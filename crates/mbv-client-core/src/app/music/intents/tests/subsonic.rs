@@ -141,12 +141,14 @@ fn subsonic_app(
 }
 
 /// Land the album-level listing's row for [`ALBUM`], as the group album fetch
-/// lands it in the album-only shape.
+/// lands it in the album-only shape: the rows are keyed by the library folder,
+/// and the queue items carry no group.
 fn land_album_row(app: &mut App) {
     let generation = app.subsonic_runtime.generation();
     app.handle_lib_event(
         LibEvent::Music(MusicEvent::SubsonicAlbumRowsFetched {
             generation,
+            listing: FOLDER_ID.into(),
             group: None,
             albums: vec![MusicAlbum {
                 id: ALBUM.into(),

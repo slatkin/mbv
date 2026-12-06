@@ -414,8 +414,10 @@ fn emby_music_root(
 /// design D13): an aggregate's member folders take the album-only shape, and a
 /// single folder in the group shape starts its own `getIndexes` read, which
 /// names the groups the selection lists. The album-only shape's one group is
-/// the folder itself, so the read never runs for it. The core's own in-flight
-/// mark makes the start one request per folder.
+/// the folder itself, so the read never runs for it. The core owns both marks
+/// the step reads: a landed listing — a folder the server reports no group for
+/// included — is settled, and the core's in-flight mark makes the start one
+/// request per folder.
 fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     let Some(library) = dest.library_ref(app) else {
         return GuiStepOutcome::Continue;
@@ -428,7 +430,7 @@ fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome 
         }
         return GuiStepOutcome::Continue;
     }
-    if !app.music_groups(&library).is_empty() {
+    if app.music_groups_landed(&library) {
         return GuiStepOutcome::Continue;
     }
     app.music_fetch_groups(&library);

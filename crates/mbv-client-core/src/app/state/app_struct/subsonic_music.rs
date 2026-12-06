@@ -19,19 +19,22 @@ use super::fill_state::{MAX_ALBUM_TRACKS_CACHE, insert_capped};
 #[derive(Debug, Default)]
 pub(in crate::app) struct SubsonicMusicCache {
     /// Each music folder's `getIndexes` listing, keyed by the server's folder
-    /// id: the collection selector's rows in the `["group", "album"]` shape.
+    /// id: the collection selector's rows in the `["group", "album"]` shape. An
+    /// entry is the folder's landed listing, so an empty one still says the
+    /// folder's listing arrived.
     roots: std::collections::HashMap<String, Vec<IndexChild>>,
     /// Each album's assembled track listing, keyed by the album folder id and
     /// bounded at `MAX_ALBUM_TRACKS_CACHE` as Emby's cache is: an album folder
     /// holds disc sub-folders, so these lists are the heaviest rows the
     /// Service caches.
     albums: IndexMap<String, Vec<SubsonicTrack>>,
-    /// The album rows of each album-level listing the Client read, keyed by the
-    /// group the listing was read for, and by `""` in the album-only shape,
-    /// which has no group level. A queue item carries the album's name and
-    /// cover, which only the folder entry that listed the album names (design
-    /// D6, D12).
-    groups: std::collections::HashMap<String, Vec<MusicAlbum>>,
+    /// One album-level listing's album rows, keyed by the listing's own key: the
+    /// group id in the `["group", "album"]` shape, and the library folder id in
+    /// the album-only shape, whose one implicit group is the folder itself, so
+    /// the album rows of two folders never overwrite each other. A queue item
+    /// carries the album's name and cover, which only the folder entry that
+    /// listed the album names (design D6, D12).
+    groups: std::collections::HashMap<String, AlbumRowListing>,
     /// Albums whose listing is in flight, so a per-frame load starts no second
     /// request for the same album.
     loading: std::collections::HashSet<String>,
@@ -42,6 +45,17 @@ pub(in crate::app) struct SubsonicMusicCache {
     /// only a refresh clears the mark, so a hard failure never retries on
     /// every paint.
     roots_failed: std::collections::HashSet<String>,
+}
+
+/// One album-level listing the Client read: the rows it gave, and the group its
+/// queue items name.
+#[derive(Debug)]
+struct AlbumRowListing {
+    /// The group the listing was read for, absent in the album-only shape,
+    /// whose queue items carry no group.
+    group: Option<String>,
+    /// The album folders the listing gave, each by its own folder id.
+    rows: Vec<MusicAlbum>,
 }
 
 impl SubsonicMusicCache {
@@ -92,6 +106,15 @@ impl SubsonicMusicCache {
         self.roots.insert(folder_id, roots);
     }
 
+    /// Whether `folder_id`'s `getIndexes` listing has landed, a listing that
+    /// named no group included: the cache holds an entry for the folder from
+    /// then on, so a per-frame load starts no second request for it and a
+    /// refresh replaces the entry.
+    #[must_use]
+    pub(in crate::app) fn roots_landed(&self, folder_id: &str) -> bool {
+        self.roots.contains_key(folder_id)
+    }
+
     /// `album_id`'s assembled tracks, while the cache holds them.
     #[must_use]
     pub(in crate::app) fn album_tracks(&self, album_id: &str) -> Option<&[SubsonicTrack]> {
@@ -103,28 +126,31 @@ impl SubsonicMusicCache {
         insert_capped(&mut self.albums, MAX_ALBUM_TRACKS_CACHE, album_id, tracks);
     }
 
-    /// `album_id`'s album row and the group it was listed under -- the empty
-    /// string in the album-only shape: the folder entry that named the album.
-    /// `None` while no listing named the album, so a caller that needs the name
-    /// falls back to the facts it holds.
+    /// `album_id`'s album row and the group its queue items name -- absent in
+    /// the album-only shape: the folder entry that named the album. `None`
+    /// while no listing named the album, so a caller that needs the name falls
+    /// back to the facts it holds.
     #[must_use]
-    pub(in crate::app) fn album_row(&self, album_id: &str) -> Option<(&str, &MusicAlbum)> {
-        self.groups.iter().find_map(|(group, rows)| {
-            rows.iter()
+    pub(in crate::app) fn album_row(&self, album_id: &str) -> Option<(Option<&str>, &MusicAlbum)> {
+        self.groups.values().find_map(|listing| {
+            listing
+                .rows
+                .iter()
                 .find(|row| row.id == album_id)
-                .map(|row| (group.as_str(), row))
+                .map(|row| (listing.group.as_deref(), row))
         })
     }
 
-    /// Take `rows` as the album rows of one listing: a row replaces the one the
-    /// same album had, and `group` is the group the listing was read for,
-    /// absent in the album-only shape.
+    /// Take `rows` as the album rows of the listing keyed `listing`: a row
+    /// replaces the one the same album had, and `group` is the group the
+    /// listing's queue items name, absent in the album-only shape.
     pub(in crate::app) fn store_album_rows(
         &mut self,
+        listing: String,
         group: Option<String>,
         rows: Vec<MusicAlbum>,
     ) {
-        self.groups.insert(group.unwrap_or_default(), rows);
+        self.groups.insert(listing, AlbumRowListing { group, rows });
     }
 
     /// Whether a listing of `album_id` is in flight.

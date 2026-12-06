@@ -235,6 +235,14 @@ impl App {
         let album_only = self.subsonic_album_only_for(&library.library_id);
         let generation = self.subsonic_runtime.generation();
         let lib_tx = self.channels.lib_tx.clone();
+        // The album-only shape's one implicit group is the library folder, so
+        // its rows are keyed by the folder and never by the absent group: two
+        // folders of the shape keep their own rows.
+        let listing = if album_only {
+            library.library_id.clone()
+        } else {
+            group_id.clone()
+        };
         std::thread::spawn(move || {
             let result = subsonic_group_albums(&client, &library, &group_id, album_only);
             if let Ok(albums) = &result {
@@ -243,6 +251,7 @@ impl App {
                 // cache as well as on the Client's own fetch channel.
                 let _ = lib_tx.send(LibEvent::Music(MusicEvent::SubsonicAlbumRowsFetched {
                     generation,
+                    listing,
                     group: (!album_only).then(|| group_id.clone()),
                     albums: albums.clone(),
                 }));
@@ -256,12 +265,15 @@ impl App {
     /// `getIndexes` listing, which the collection selector shows in the
     /// `["group", "album"]` shape. The landing caches the listing under the
     /// folder id, so the read answers it from the next frame on. A listing
-    /// already in flight, and one that failed, starts nothing, so a per-frame
-    /// ensure issues one request and a hard failure never retries on every
-    /// paint; a refresh of the destination clears the failure.
+    /// already landed -- a listing that named no group included -- one already
+    /// in flight, and one that failed all start nothing, so a per-frame ensure
+    /// issues one request and a hard failure never retries on every paint; a
+    /// refresh of the destination clears the failure and reloads a landed
+    /// listing.
     fn subsonic_fetch_groups(&mut self, library: &MusicLibraryRef) {
         if self.subsonic_music.is_loading_roots(&library.library_id)
             || self.subsonic_music.is_roots_failed(&library.library_id)
+            || self.subsonic_music.roots_landed(&library.library_id)
         {
             return;
         }

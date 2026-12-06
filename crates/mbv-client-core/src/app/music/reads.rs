@@ -52,6 +52,24 @@ impl App {
         }
     }
 
+    /// Whether `library`'s group listing has landed, so a per-frame load starts
+    /// no request for it: an Emby library's groups arrive with its own library
+    /// load and an Audiobookshelf library holds none, so both are settled; a
+    /// Subsonic library reads its folder's `getIndexes` listing in the
+    /// `["group", "album"]` shape, and a listing that named no group has landed
+    /// just as a full one has. The album-only shape's one implicit group is the
+    /// library folder itself, so it is settled with the folder.
+    #[must_use]
+    pub fn music_groups_landed(&self, library: &MusicLibraryRef) -> bool {
+        match library.service {
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => true,
+            ServiceKind::Subsonic => {
+                self.subsonic_album_only_for(&library.library_id)
+                    || self.subsonic_music.roots_landed(&library.library_id)
+            }
+        }
+    }
+
     fn emby_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
         let Some(lib_idx) = self.emby_library_index_of(&library.library_id) else {
             return Vec::new();
@@ -87,6 +105,7 @@ impl App {
         }
         self.album_artist_cache
             .iter()
+            .filter(|(key, _)| key.service == ServiceKind::Emby)
             .map(|(key, artist)| (key.id.clone(), artist.clone()))
             .collect()
     }

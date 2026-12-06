@@ -17,16 +17,22 @@ impl App {
     /// the collection selector's rows in the `["group", "album"]` shape. A
     /// failed listing caches nothing, so the next load asks again, and a result
     /// the replaced setup outlived lands nothing.
+    ///
+    /// The in-flight mark retires before the generation check: a listing the
+    /// replacement outlived (a setup submit or cancel bumps the generation
+    /// without clearing the catalog) would otherwise leave the folder marked
+    /// loading for the rest of the session, and every later load would wait on
+    /// a landing that already arrived.
     pub(in crate::app) fn handle_subsonic_groups_fetched(
         &mut self,
         generation: SetupGeneration,
         library: &MusicLibraryRef,
         result: Result<Vec<mbv_subsonic::IndexChild>, mbv_subsonic::SubsonicError>,
     ) {
+        self.subsonic_music.clear_loading_roots(&library.library_id);
         if !self.subsonic_runtime.accepts(generation) {
             return;
         }
-        self.subsonic_music.clear_loading_roots(&library.library_id);
         match result {
             Ok(roots) => {
                 self.subsonic_music.clear_roots_failed(&library.library_id);
@@ -72,17 +78,19 @@ impl App {
 
     /// Land one Subsonic album listing (design D6): the assembled tracks, in
     /// disc and track order. A failed listing keeps the tracks the cache holds
-    /// and frees the in-flight mark, so a later load may ask again.
+    /// and frees the in-flight mark, so a later load may ask again. The mark
+    /// retires before the generation check, for the reason the folder landing
+    /// states: a stale album landing must never leave the album marked loading.
     pub(in crate::app) fn handle_subsonic_album_tracks_fetched(
         &mut self,
         generation: SetupGeneration,
         album_id: &str,
         result: Result<Vec<mbv_subsonic::SubsonicTrack>, mbv_subsonic::SubsonicError>,
     ) {
+        self.subsonic_music.clear_loading(album_id);
         if !self.subsonic_runtime.accepts(generation) {
             return;
         }
-        self.subsonic_music.clear_loading(album_id);
         match result {
             Ok(tracks) => self.subsonic_music.store_album(album_id.to_owned(), tracks),
             Err(error) => tracing::info!(
@@ -98,18 +106,20 @@ impl App {
     /// Land one Subsonic album-level listing's rows (design D12): the album
     /// folders of a group, or the library folder's own entries in the
     /// album-only shape. The cache keys each row by its album folder id, so a
-    /// play or an enqueue names the album its queue items carry, and `group` is
-    /// the group the listing was read for, absent in the album-only shape. A
-    /// listing the replaced setup outlived lands nothing.
+    /// play or an enqueue names the album its queue items carry. `listing` is
+    /// the key the cache files the rows under, and `group` is the group the
+    /// listing's queue items name, absent in the album-only shape. A listing
+    /// the replaced setup outlived lands nothing.
     pub(in crate::app) fn handle_subsonic_album_rows_fetched(
         &mut self,
         generation: SetupGeneration,
+        listing: String,
         group: Option<String>,
         albums: Vec<mbv_music_model::MusicAlbum>,
     ) {
         if !self.subsonic_runtime.accepts(generation) {
             return;
         }
-        self.subsonic_music.store_album_rows(group, albums);
+        self.subsonic_music.store_album_rows(listing, group, albums);
     }
 }

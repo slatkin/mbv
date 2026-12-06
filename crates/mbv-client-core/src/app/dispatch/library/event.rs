@@ -156,9 +156,10 @@ impl App {
             } => self.handle_subsonic_album_tracks_fetched(generation, &album_id, result),
             MusicEvent::SubsonicAlbumRowsFetched {
                 generation,
+                listing,
                 group,
                 albums,
-            } => self.handle_subsonic_album_rows_fetched(generation, group, albums),
+            } => self.handle_subsonic_album_rows_fetched(generation, listing, group, albums),
         }
     }
 

@@ -397,12 +397,13 @@ impl App {
     }
 
     /// The album row and group one Subsonic queue item carries (design D12, D6):
-    /// the row the album-level listing that named the album cached. An album no
-    /// listing named keeps an empty name, no cover, and the album-only shape's
-    /// absent group, so its tracks still play.
+    /// the row the album-level listing that named the album cached. The group is
+    /// the listing's own, so it is empty in the album-only shape, whose queue
+    /// items carry none. An album no listing named keeps an empty name, no
+    /// cover, and no group, so its tracks still play.
     fn subsonic_album_row(&self, album_id: &str) -> (String, MusicAlbum) {
         if let Some((group, row)) = self.subsonic_music.album_row(album_id) {
-            return (group.to_owned(), row.clone());
+            return (group.unwrap_or_default().to_owned(), row.clone());
         }
         tracing::info!(
             name: "music.subsonic_album_row.missing",

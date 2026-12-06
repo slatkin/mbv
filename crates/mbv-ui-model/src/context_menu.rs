@@ -95,6 +95,12 @@ pub enum ContextAction {
     PlayQueue(usize),
     PlayFolder(String),
     ShuffleFolder(String),
+    /// Shuffle the Music row the menu belongs to (change
+    /// `add-subsonic-service` design D3, D12): an album of the shared Music
+    /// flow, or the artist an artist row groups. The row's own
+    /// `MusicRowTarget` names what plays, so the entry carries no folder id and
+    /// the seam's executor runs it.
+    ShuffleMusicRow,
     Enqueue,
     EnqueueFolder(Box<EmbyItem>),
     MarkPlayed(String),
@@ -166,6 +172,7 @@ impl ContextAction {
         match self {
             Self::ShuffleSelection(_)
             | Self::ShuffleFolder(_)
+            | Self::ShuffleMusicRow
             | Self::FeedsShuffle(_)
             | Self::AudiobookshelfShuffle(_) => true,
             Self::Play

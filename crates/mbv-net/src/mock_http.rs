@@ -173,6 +173,32 @@ impl MockHttp {
         !result.timed_out()
     }
 
+    /// Blocks until every needle of `needles` appears in a recorded request, or
+    /// until `timeout` passes. Returns whether every needle was seen.
+    ///
+    /// A test with concurrent fetch workers waits for the requests it expects,
+    /// not for a count of them: the workers' interleaving decides which request
+    /// is the third, but not whether the ones the test names were sent.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `requests` mutex is poisoned: a previous holder panicked
+    /// while holding the lock.
+    #[must_use]
+    pub fn wait_for_requests_containing(&self, needles: &[&str], timeout: Duration) -> bool {
+        let requests = self.shared.requests.lock().unwrap();
+        let (_requests, result) = self
+            .shared
+            .requests_changed
+            .wait_timeout_while(requests, timeout, |requests| {
+                !needles
+                    .iter()
+                    .all(|needle| requests.iter().any(|request| request.contains(needle)))
+            })
+            .unwrap();
+        !result.timed_out()
+    }
+
     fn push(&self, scripted: Scripted) {
         self.shared.script.lock().unwrap().push_back(scripted);
     }

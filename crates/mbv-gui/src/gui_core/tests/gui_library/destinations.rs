@@ -501,10 +501,10 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     assert!(!labels.iter().any(|label| label.contains("Mark")));
     // A Grouped Music library's rows offer no favourites entry either
     // (emby-favourites design D11): the destination is excluded from
-    // favourites everywhere. Shuffle sits between Play and Enqueue, where the
-    // album row's menu carried `ShuffleFolder` before the Music seam
-    // (add-subsonic-service task 3.6).
-    assert_eq!(labels, ["Play", "Shuffle", "Enqueue"]);
+    // favourites everywhere. Shuffle sits between Play and Enqueue, and the
+    // album's Play keeps the label the pre-seam album menu carried (change
+    // `add-subsonic-service` design D3): Play All, Shuffle, Enqueue.
+    assert_eq!(labels, ["Play All", "Shuffle", "Enqueue"]);
 }
 
 /// A destination row's menu resolves through the provider that painted the

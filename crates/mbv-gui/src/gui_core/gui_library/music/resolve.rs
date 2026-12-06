@@ -222,9 +222,8 @@ fn toggle(
 }
 
 /// The context menu's press: the core builds the row's entries, and the window
-/// keeps the position it paints the menu at. A row that names no Music target —
-/// a fallback artist, a letter heading, or an artist row, whose menu is not
-/// ported (add-subsonic-service task 3.9) — opens no menu.
+/// keeps the position it paints the menu at. A letter heading, and an artist row
+/// whose union holds no album, names no Music target and opens no menu.
 fn menu(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -235,10 +234,10 @@ fn menu(
     })
 }
 
-/// The Music target a row names (add-subsonic-service design D3): an album, or
-/// a track of one. An artist row names no target of its own, so its menu, play,
-/// enqueue, and shuffle stay documented no-ops until the artist row gets its
-/// own command.
+/// The Music target a row names (add-subsonic-service design D3): an album, a
+/// track of one, or the albums an artist row groups. A letter heading, and an
+/// artist row whose union holds no album, names no target, so the row offers no
+/// menu, play, enqueue, or shuffle.
 fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
     match row {
         MusicListRow::Album(album) => Some(MusicRowTarget::Album(album.album_id.clone())),
@@ -246,7 +245,14 @@ fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
             album_id: album.album_id.clone(),
             track_id: track.track_id.clone(),
         }),
-        MusicListRow::Artist(_) => None,
+        MusicListRow::Artist(artist) => {
+            let album_ids: Vec<String> = artist
+                .albums
+                .iter()
+                .map(|album| album.album_id.clone())
+                .collect();
+            (!album_ids.is_empty()).then_some(MusicRowTarget::Artist(album_ids))
+        }
     }
 }
 
@@ -266,9 +272,11 @@ fn row_action(
         GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic { dest, target }),
         GuiRowActionId::Shuffle => match target {
-            MusicRowTarget::Album(_) => Some(GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Music { dest, target },
-            }),
+            MusicRowTarget::Album(_) | MusicRowTarget::Artist(_) => {
+                Some(GuiLibraryCommand::Shuffle {
+                    row: GuiLibraryMenuRow::Music { dest, target },
+                })
+            }
             MusicRowTarget::Track { .. } => None,
         },
         // Music offers no delete control on a row.

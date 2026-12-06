@@ -481,6 +481,7 @@ impl App {
                 | ContextAction::PlayQueue(_)
                 | ContextAction::PlayFolder(_)
                 | ContextAction::ShuffleFolder(_)
+                | ContextAction::ShuffleMusicRow
                 | ContextAction::Enqueue
                 | ContextAction::EnqueueFolder(_)
                 | ContextAction::MarkPlayed(_)

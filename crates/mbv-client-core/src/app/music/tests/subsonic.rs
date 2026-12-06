@@ -422,7 +422,8 @@ const GROUP_ALBUM_TRACKS: &str = r#"{
 
 /// Contract (design D7 of `add-subsonic-service`): the group shape warms up one
 /// level fill per group folder the library lists, and a folder that reports no
-/// child folder is not a group.
+/// child folder is not a group. The fills run concurrently, so the test waits
+/// for the two folders' own requests rather than for a count of them.
 #[test]
 fn the_group_shape_warm_up_fills_each_group_folder() {
     let http = MockHttp::new();
@@ -434,17 +435,12 @@ fn the_group_shape_warm_up_fills_each_group_folder() {
 
     app.spawn_subsonic_music_group_warmup();
     land_music_event(&mut app);
-    let filled = http.wait_for_requests(3, Duration::from_secs(5));
+    let filled = http.wait_for_requests_containing(&["id=al-1", "id=al-2"], Duration::from_secs(5));
     let requests = http.requests();
 
     assert!(
         filled,
-        "the folder listing and the two group fills request their own paths: {requests:?}"
-    );
-    assert!(
-        requests.iter().any(|request| request.contains("id=al-1"))
-            && requests.iter().any(|request| request.contains("id=al-2")),
-        "each group folder is its own level: {requests:?}"
+        "each group folder is its own level fill: {requests:?}"
     );
     assert!(
         !requests.iter().any(|request| request.contains("id=loose")),
@@ -568,5 +564,152 @@ fn a_level_fill_never_keeps_more_listings_in_flight_than_the_bound() {
         peak.load(Ordering::SeqCst),
         cap,
         "the fill keeps the bounded number of listings in flight and no more"
+    );
+}
+
+/// A `getIndexes` answer whose one entry reports no child folder, so the folder
+/// names no group at all.
+const GROUP_FREE_INDEXES: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "indexes": {
+            "index": [
+                {
+                    "name": "L",
+                    "artist": [
+                        {"id": "loose", "name": "Loose Tracks", "albumCount": 0}
+                    ]
+                }
+            ]
+        }
+    }
+}"#;
+
+/// One album row of an album-level listing, by its folder id and its name.
+fn album_row(id: &str, name: &str) -> MusicAlbum {
+    MusicAlbum {
+        id: id.into(),
+        name: name.into(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    }
+}
+
+/// Contract (spec `subsonic-music-library`, *Refresh reloads the shown
+/// content*): a folder listing a setup submit or cancel outlived still retires
+/// the folder's in-flight mark. A landing that dropped with its mark set would
+/// leave the collection selector waiting on a listing that already arrived, and
+/// every later load would start nothing.
+#[test]
+fn a_stale_folder_listing_frees_its_in_flight_mark() {
+    let http = MockHttp::new();
+    let mut app = subsonic_app(&http, &["group", "album"]);
+    app.subsonic_music.mark_loading_roots(FOLDER_ID);
+    let stale = app.subsonic_runtime.generation();
+    assert!(
+        app.subsonic_runtime
+            .cancel_setup(stale, ServiceState::Ready),
+        "a setup submit replaces the running generation"
+    );
+
+    app.handle_subsonic_groups_fetched(stale, &library(), Ok(Vec::new()));
+
+    assert!(
+        !app.subsonic_music.is_loading_roots(FOLDER_ID),
+        "the dropped landing still retires the folder's in-flight mark"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Refresh reloads the shown
+/// content*): an album listing a setup submit or cancel outlived retires the
+/// album's in-flight mark for the reason the folder landing does.
+#[test]
+fn a_stale_album_listing_frees_its_in_flight_mark() {
+    let http = MockHttp::new();
+    let mut app = subsonic_app(&http, &["album"]);
+    app.subsonic_music.mark_loading("al-1");
+    let stale = app.subsonic_runtime.generation();
+    assert!(
+        app.subsonic_runtime
+            .cancel_setup(stale, ServiceState::Ready),
+        "a setup submit replaces the running generation"
+    );
+
+    app.handle_subsonic_album_tracks_fetched(stale, "al-1", Ok(Vec::new()));
+
+    assert!(
+        !app.subsonic_music.is_loading("al-1"),
+        "the dropped landing still retires the album's in-flight mark"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *The folder shape comes from the
+/// Subsonic levels setting*, scenario *Album-only shape*): each folder's
+/// album-only rows are keyed by the folder that listed them, so two music
+/// folders keep their own rows and an album of one never answers with the
+/// other's facts.
+#[test]
+fn two_album_only_folders_keep_their_own_album_rows() {
+    let http = MockHttp::new();
+    let mut app = subsonic_app(&http, &["album"]);
+    let generation = app.subsonic_runtime.generation();
+
+    app.handle_subsonic_album_rows_fetched(
+        generation,
+        "folder-1".into(),
+        None,
+        vec![album_row("al-1", "First Album")],
+    );
+    app.handle_subsonic_album_rows_fetched(
+        generation,
+        "folder-2".into(),
+        None,
+        vec![album_row("al-2", "Second Album")],
+    );
+
+    let first = app.subsonic_music.album_row("al-1");
+    let second = app.subsonic_music.album_row("al-2");
+    assert_eq!(
+        (
+            first.map(|(_, row)| row.name.as_str()),
+            second.map(|(_, row)| row.name.as_str())
+        ),
+        (Some("First Album"), Some("Second Album")),
+        "the second folder's rows leave the first folder's own in place"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *The folder shape comes from the
+/// Subsonic levels setting*; change `add-subsonic-service` design D13): a
+/// folder listing that names no group has landed, so a per-frame load starts no
+/// second request for it, while a refresh still reloads it.
+#[test]
+fn a_folder_listing_that_names_no_group_is_settled() {
+    let http = MockHttp::new();
+    http.respond_when("getIndexes", 200, GROUP_FREE_INDEXES);
+    let mut app = subsonic_app(&http, &["group", "album"]);
+
+    app.music_fetch_groups(&library());
+    land_music_event(&mut app);
+    app.music_fetch_groups(&library());
+
+    assert!(
+        app.music_groups(&library()).is_empty(),
+        "the folder reports no group"
+    );
+    assert_eq!(
+        http.request_count(),
+        1,
+        "the landed listing starts no second request for the folder"
+    );
+
+    app.music_refetch_groups(&library());
+    assert!(
+        http.wait_for_requests(2, Duration::from_secs(5)),
+        "a refresh reloads the folder's listing"
     );
 }

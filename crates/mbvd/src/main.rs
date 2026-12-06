@@ -481,8 +481,23 @@ fn validate_and_commit_subsonic(
         password,
         clear_subsonic_owned_state,
         move || {
-            if let Some(old) = old_queue.as_ref() {
-                let _ = config::save_queue_state(old);
+            let Some(old) = old_queue.as_ref() else {
+                return;
+            };
+            if let Err(error) = config::save_queue_state(old) {
+                // The setup replace failed after the previous queue state was
+                // cleared, and restoring it failed too: the operator has to
+                // know the queue they had is gone (the app log is not open yet
+                // on this pre-startup path, so stderr carries it as well).
+                tracing::warn!(
+                    name: "mbvd.subsonic.rollback.failed",
+                    target: "subsonic",
+                    error = %error,
+                    "could not restore the queue state the replaced Subsonic setup owned"
+                );
+                eprintln!(
+                    "mbvd: could not restore the queue state after the failed Subsonic replace: {error}"
+                );
             }
         },
     )

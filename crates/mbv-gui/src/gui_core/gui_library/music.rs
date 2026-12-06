@@ -10,10 +10,11 @@ pub(super) mod neutral;
 pub(super) mod resolve;
 
 /// What a Music row's play, enqueue, or menu addresses inside its library
-/// (add-subsonic-service design D3, D12): one album, or one track of one
-/// album, each by its own Service id. A Music row is a neutral row, so the
-/// target holds no `EmbyItem` and names no Service by itself: the command
-/// carries the `MusicDestination` the row belongs to beside it.
+/// (add-subsonic-service design D3, D12): one album, one track of one album, or
+/// the albums an artist row groups, each by its own Service id. A Music row is a
+/// neutral row, so the target holds no `EmbyItem` and names no Service by
+/// itself: the command carries the `MusicDestination` the row belongs to
+/// beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MusicRowTarget {
     /// The album a Music album row names, by its bare Service id.
@@ -21,15 +22,32 @@ pub enum MusicRowTarget {
     /// One track of an album, by the album's and the track's bare Service
     /// ids. A play starts at the track, and an enqueue appends it.
     Track { album_id: String, track_id: String },
+    /// The albums an artist row groups, in the union's order: the row is a
+    /// grouping over albums and no Service item, so Play, Shuffle, and Enqueue
+    /// fan out over the whole list exactly as the artist page's own controls
+    /// do (gui-music-artist-page design D2).
+    Artist(Vec<String>),
 }
 
 impl MusicRowTarget {
-    /// The album id the target names, which is the row's own id for an album
-    /// and the track's album for a track.
+    /// The album ids the target plays, appends, or shuffles: the album itself,
+    /// the track's album, or every album of the artist row.
+    #[must_use]
+    pub fn album_ids(&self) -> Vec<&str> {
+        match self {
+            Self::Album(album_id) | Self::Track { album_id, .. } => vec![album_id.as_str()],
+            Self::Artist(album_ids) => album_ids.iter().map(String::as_str).collect(),
+        }
+    }
+
+    /// The first album id the target names, which is the row's own id for an
+    /// album or a track, and the artist row's first album. The target always
+    /// names one album, because an artist row with no album names no target.
     #[must_use]
     pub fn album_id(&self) -> &str {
         match self {
             Self::Album(album_id) | Self::Track { album_id, .. } => album_id,
+            Self::Artist(album_ids) => album_ids.first().map_or("", String::as_str),
         }
     }
 }

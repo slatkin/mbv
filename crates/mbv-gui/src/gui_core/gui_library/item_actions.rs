@@ -401,13 +401,14 @@ fn music_library(
 }
 
 /// The seam target a Music row names (add-subsonic-service design D12): an
-/// album by its id, or the track sequence the row plays. A track of an Emby
-/// destination resolves through the album's cached playable tracklist — the
-/// whole album from the track on when the library playback policy's autoload
-/// rule is on, and the one track otherwise — and a track of a Subsonic
-/// destination names its album and start track, because its queue items are
-/// built from the album's folder listing rather than from a cached `EmbyItem`
-/// list. A track whose album the cache does not hold logs and answers nothing.
+/// album by its id, the artist row's albums in their order, or the track
+/// sequence the row plays. A track of an Emby destination resolves through the
+/// album's cached playable tracklist — the whole album from the track on when
+/// the library playback policy's autoload rule is on, and the one track
+/// otherwise — and a track of a Subsonic destination names its album and start
+/// track, because its queue items are built from the album's folder listing
+/// rather than from a cached `EmbyItem` list. A track whose album the cache
+/// does not hold logs and answers nothing.
 fn intent_target(
     app: &App,
     dest: MusicDestination,
@@ -416,6 +417,9 @@ fn intent_target(
 ) -> Option<MusicTarget> {
     match target {
         MusicRowTarget::Album(album_id) => Some(MusicTarget::Albums(vec![album_id.clone()])),
+        // An artist row fans out over its albums, as the artist page's own
+        // Play, Shuffle, and Enqueue do (gui-music-artist-page design D2).
+        MusicRowTarget::Artist(album_ids) => Some(MusicTarget::Albums(album_ids.clone())),
         // A Subsonic track row plays its album from the named track (design
         // D12), so no cached tracklist is needed.
         MusicRowTarget::Track { album_id, track_id } if dest.service == ServiceKind::Subsonic => {
@@ -717,15 +721,17 @@ fn album_member_library(app: &App, gui: &GuiClientState, album_id: &str) -> Opti
     })
 }
 
-/// Whether the destination's own album store holds the album `target` names
-/// (add-subsonic-service design D3): a row a repaint dropped names nothing,
-/// so its menu, play, and enqueue change nothing.
+/// Whether the destination's own album store holds an album `target` names
+/// (add-subsonic-service design D3): a row a repaint dropped names nothing, so
+/// its menu, play, and enqueue change nothing. An artist row names every album
+/// it groups, so the store settling it on one of them is enough.
 pub(in crate::gui_core::gui_library) fn music_row_known(
     gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) -> bool {
-    stored_albums(gui, dest).any(|album| album.id == target.album_id())
+    let album_ids = target.album_ids();
+    stored_albums(gui, dest).any(|album| album_ids.iter().any(|id| *id == album.id))
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`
