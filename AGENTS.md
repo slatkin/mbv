@@ -81,18 +81,18 @@ upstream, never here.
 
 | When working on...                                         | Read...                                                                                                                  |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Naming any domain concept                                  | `CONTEXT.md`                                                                                                             |
-| Accepted decisions (the why)                               | `docs/adr/` (read `docs/adr/README.md` before you write or amend an ADR)                                                 |
-| The shared core and the crate boundary                     | ADR 0042, ADR 0043                                                                                                       |
+| Naming any domain concept                                  | [CONTEXT.md](CONTEXT.md)                                                                                                 |
+| Accepted decisions (the why)                               | `docs/adr/` (read [docs/adr/README.md](docs/adr/README.md) before you write or amend an ADR)                             |
+| The shared core and the crate boundary                     | [ADR 0042](docs/adr/0042-the-client-core-names-no-client.md), [ADR 0043](docs/adr/0043-clients-are-separate-crates-over-one-client-core.md) |
 | Current behavior                                           | `openspec/specs/`                                                                                                        |
 | In-progress work                                           | The full `openspec/changes/<name>/` directory                                                                            |
 | Queue, progress, or playback-lifecycle state               | `docs/invariants/`                                                                                                       |
-| A ctrl protocol variant, a keybind action, a Service capability | `docs/recipes.md`                                                                                                   |
-| mpv-owned playback prompts                                 | `docs/architecture/mpv-owned-playback-prompts.md`                                                                        |
-| Owner and Client operation split                           | `docs/architecture/owner-client-operation-split.md`                                                                      |
-| Performance                                                | `docs/architecture/performance.md`                                                                                       |
-| The GUI Client                                             | `crates/mbv-gui/AGENTS.md`, then `docs/architecture/gui-client.md`                                                       |
-| Coding standards                                           | `docs/standards/README.md`                                                                                               |
+| A ctrl protocol variant, a keybind action, a Service capability | [docs/recipes.md](docs/recipes.md)                                                                                  |
+| mpv-owned playback prompts                                 | [docs/architecture/mpv-owned-playback-prompts.md](docs/architecture/mpv-owned-playback-prompts.md)                       |
+| Owner and Client operation split                           | [docs/architecture/owner-client-operation-split.md](docs/architecture/owner-client-operation-split.md)                   |
+| Performance                                                | [docs/architecture/performance.md](docs/architecture/performance.md)                                                     |
+| The GUI Client                                             | [crates/mbv-gui/AGENTS.md](crates/mbv-gui/AGENTS.md), then [docs/architecture/gui-client.md](docs/architecture/gui-client.md) |
+| Coding standards                                           | [docs/standards/README.md](docs/standards/README.md)                                                                     |
 | Dated plans / cross-session handoffs                       | `docs/plans/` / `openspec/handoffs/`                                                                                     |
 
 For docs and concept discovery (ADRs, openspec, `CONTEXT.md`), run `qmd query "..."` (collection `mbv`). Use `rg` only for exact strings.

@@ -9,6 +9,7 @@ language already answers.
 ## Related
 
 - [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [ADR 0031: UI Style Preferences Are Not Specs](../../../docs/adr/0031-ui-style-preferences-are-not-specs.md)
 - [Policy](../../../CONTEXT.md#policy)
 - [Variant](../../../CONTEXT.md#variant)
 - [pill-selector-presentation](../pill-selector-presentation/spec.md)

@@ -25,6 +25,7 @@ up", an alphabet range, or the whole library instead of only an alphabet split.
 - [library-panel](../library-panel/spec.md)
 - [tv-letter-filtering](../tv-letter-filtering/spec.md)
 - [tv-tree-browsing](../tv-tree-browsing/spec.md)
+- [19 A root level's fetch fields stay aligned with the fetch armed to fill it](../../../docs/invariants/19-root-fetch-fields-stay-aligned-with-armed-fetch.md)
 
 ## Requirements
 

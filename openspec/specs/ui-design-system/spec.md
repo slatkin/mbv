@@ -13,6 +13,7 @@ change's `ledger.md`; that list may only shrink.
 
 - [ADR 0024: Mouse Events Through Component Subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
 - [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [ADR 0031: UI Style Preferences Are Not Specs](../../../docs/adr/0031-ui-style-preferences-are-not-specs.md)
 - [Policy](../../../CONTEXT.md#policy)
 - [Variant](../../../CONTEXT.md#variant)
 - [interactive-component-framework](../interactive-component-framework/spec.md)

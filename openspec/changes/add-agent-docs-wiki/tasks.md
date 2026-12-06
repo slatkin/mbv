@@ -68,7 +68,7 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
   and `headless-playback-memory-footprint`.
 - [x] 5.3 Specs `queue-*`, `named-queues`, `unified-playback-queue`, `playback-*`,
   `canonical-media-lists`, `non-audio-fall-through`, `enqueue-feedback`, and `playlist-management`.
-- [ ] 5.4 Specs `gui-*`, `ui-design-*`, `pill-selector-presentation`, `toast-notification-semantics`,
+- [x] 5.4 Specs `gui-*`, `ui-design-*`, `pill-selector-presentation`, `toast-notification-semantics`,
   `panel-mode`, `pin-swap`, `pinned-launch`, and `right-panel-arrangements`.
 - [x] 5.5 Specs `library-*`, `music-library-hero`, `grouped-music-tree-browser`,
   `stable-music-library-grouping`, `tv-*`, `item-library-navigation`, `inline-library-search`,
