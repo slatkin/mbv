@@ -1,5 +1,8 @@
 use super::*;
 use crate::app::MusicEvent;
+use crate::app::music::music_level_key;
+use mbv_music_model::MusicLibraryRef;
+use mbv_queue::ServiceKind;
 
 #[test]
 fn start_or_supersede_creates_candidate_for_music_group_level() {
@@ -220,7 +223,12 @@ fn level_event_empty_artists_marks_failed_without_filling() {
 #[test]
 fn service_reset_clears_album_artist_state() {
     let mut app = make_music_app(vec![]);
-    app.seed_album_artist_state_for_test(&[("album-1", "A")], "level-1", "level-2", "level-3");
+    app.seed_album_artist_state_for_test(
+        &[("album-1", "A")],
+        "level-1",
+        ("lib-music", "level-2"),
+        "level-3",
+    );
 
     app.remove_emby_confirmed_for_test();
 
@@ -390,5 +398,42 @@ fn orphan_risk_filled_level_with_no_unresolved_items_does_not_upgrade() {
             .expect("grouping state")
             .candidate
             .is_none()
+    );
+}
+
+/// add-subsonic-service row 3.4 (design D3): the fill state keys by the
+/// library's Service, so two Services' equal level ids never share one entry.
+#[test]
+fn equal_level_ids_of_two_services_keep_separate_fill_state() {
+    let mut app = make_music_app(vec![make_untagged_album("album-1")]);
+    let emby = app.emby_music_library_ref(0).expect("music tab");
+    let books = MusicLibraryRef {
+        service: ServiceKind::Audiobookshelf,
+        library_id: "lib-books".into(),
+    };
+    assert_ne!(
+        music_level_key(&emby, "group-0"),
+        music_level_key(&books, "group-0")
+    );
+
+    // The Emby fill writes only its own Service's key. The test stub has no
+    // client, so the request lands as a retryable `Failed`.
+    app.music_fill_level(&emby, "group-0");
+    assert_eq!(
+        app.album_artist_level_fill_for_test("group-0"),
+        Some(LevelFillState::Failed)
+    );
+
+    // Audiobookshelf holds no Music, so its fill is a no-op: its equal level
+    // id gains no state and the Emby state is untouched.
+    app.music_fill_level(&books, "group-0");
+    assert_eq!(
+        app.album_artist_levels
+            .get(&music_level_key(&books, "group-0")),
+        None
+    );
+    assert_eq!(
+        app.album_artist_level_fill_for_test("group-0"),
+        Some(LevelFillState::Failed)
     );
 }

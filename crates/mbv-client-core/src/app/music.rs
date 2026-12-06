@@ -9,6 +9,7 @@
 //! Service added later must state what each read answers.
 
 pub(crate) mod fetch;
+mod fill;
 mod reads;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,16 @@ pub(in crate::app) fn emby_music_key(id: &str) -> MusicKey {
     MusicKey {
         service: ServiceKind::Emby,
         id: id.to_owned(),
+    }
+}
+
+/// The neutral key of the fill of `level` in `library`: the Service that owns
+/// the library qualifies the key, so equal level ids of two Services never
+/// share one fill state, queued warm-up, or in-flight slot (design D3).
+pub(in crate::app) fn music_level_key(library: &MusicLibraryRef, level: &str) -> MusicKey {
+    MusicKey {
+        service: library.service,
+        id: level.to_owned(),
     }
 }
 

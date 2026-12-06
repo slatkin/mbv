@@ -164,7 +164,7 @@ fn attribute_by_path<'a>(
     }
 }
 
-/// Pure parse+bucket+vote pipeline behind `spawn_level_artist_fetch`
+/// Pure parse+bucket+vote pipeline behind the Emby arm of `music_fill_level`
 /// (design D1–D3): buckets the level's Audio rows per album (by track
 /// `ParentId` verbatim) and majority-votes each bucket's artist.
 /// `albums` (the listing items already in hand) drive orphan-`Path`

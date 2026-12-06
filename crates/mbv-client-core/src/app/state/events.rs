@@ -1,6 +1,7 @@
 use crate::app::state::playback::{DestinationLatestSource, HomeContent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicLibraryRef;
 use mbv_queue::QueueItem;
 use mbv_ui_model::browse::{AlbumPathPart, AlbumSearchEntry, BrowseLevel};
 
@@ -182,12 +183,14 @@ pub enum MusicEvent {
     /// a music library's group-level listing (its root children), fetched in
     /// the background once the Service became Ready. The handler queues one
     /// level fill per listed child and drains the bounded warm-up scheduler,
-    /// deduped through the shared level-fill state. Not presentation-affecting
-    /// (no shell arm): it only mutates App
+    /// deduped through the shared level-fill state; `library` names the
+    /// library that read the listing, so each level keys by its own Service.
+    /// Not presentation-affecting (no shell arm): it only mutates App
     /// caches, and failures arrive as empty `AlbumArtistLevelFetched`
     /// artists that merely mark the level `Failed`.
     GroupWarmupListed {
         generation: SetupGeneration,
+        library: MusicLibraryRef,
         groups: Vec<EmbyItem>,
     },
     /// Track list for the album currently highlighted in the

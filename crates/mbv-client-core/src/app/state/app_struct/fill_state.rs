@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 /// retries, and unresolved albums settle via `SETTLE_WINDOW` regardless.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LevelFillState {
-    /// A level fill is in flight. Set by `spawn_level_artist_fetch`.
+    /// A level fill is in flight. Set by `music_fill_level`.
     /// `orphan_risk` is true for a warm-up fill that lacked the level's album
     /// paths, so a later browse can perform one path-aware upgrade.
     Loading { orphan_risk: bool },
@@ -49,7 +49,7 @@ pub(in crate::app) fn insert_capped<V>(
 
 /// The single "should a level fill start?" decision both fill entry points
 /// consume — `start_or_supersede_music_grouping`'s dedupe and
-/// `spawn_level_artist_fetch`'s guard — so the two interpretations of a
+/// `music_fill_level`'s guard — so the two interpretations of a
 /// `LevelFillState` can never diverge again.
 pub(in crate::app) enum LevelFillAction {
     /// A fill is already in flight or has completed for this level.

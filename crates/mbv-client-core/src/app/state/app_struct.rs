@@ -564,10 +564,11 @@ pub struct App {
     /// warm-up dedupe on this state.
     pub(in crate::app) album_artist_levels:
         std::collections::HashMap<mbv_music_model::MusicKey, LevelFillState>,
-    /// Group-level artist fills waiting for one of the bounded warm-up slots,
-    /// keyed by the level's `MusicKey` (design D3).
+    /// Group-level artist fills waiting for one of the bounded warm-up slots:
+    /// each names the library that owns the level and the level id, and the
+    /// level's `MusicKey` derives from both (design D3).
     pub(in crate::app) pending_level_artist_warmups:
-        std::collections::VecDeque<mbv_music_model::MusicKey>,
+        std::collections::VecDeque<(mbv_music_model::MusicLibraryRef, String)>,
     /// Group-level artist fills currently occupying warm-up slots, keyed by the
     /// level's `MusicKey` (design D3). Candidate requests share the level state
     /// but do not consume these slots.

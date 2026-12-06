@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use super::super::App;
 use crate::app::music::emby_music_key;
-use mbv_queue::FeedEntry;
+use mbv_music_model::MusicLibraryRef;
+use mbv_queue::{FeedEntry, ServiceKind};
 
 impl App {
     /// Take the launched GUI Client core's capability gate into this `App`, as the
@@ -158,13 +159,13 @@ impl App {
     }
 
     /// Seed the album-artist caches and the queued warm-ups a Service removal
-    /// clears.
+    /// clears. `queued_warmup` is the queued level's library id and level id.
     #[cfg(any(test, feature = "test"))]
     pub fn seed_album_artist_state_for_test(
         &mut self,
         cached: &[(&str, &str)],
         filled_level: &str,
-        queued_warmup: &str,
+        queued_warmup: (&str, &str),
         in_flight_warmup: &str,
     ) {
         for (album_id, artist) in cached {
@@ -172,8 +173,13 @@ impl App {
                 .insert(emby_music_key(album_id), (*artist).to_string());
         }
         self.mark_album_artist_level_filled_for_test(filled_level, false);
-        self.pending_level_artist_warmups
-            .push_back(emby_music_key(queued_warmup));
+        self.pending_level_artist_warmups.push_back((
+            MusicLibraryRef {
+                service: ServiceKind::Emby,
+                library_id: queued_warmup.0.to_owned(),
+            },
+            queued_warmup.1.to_owned(),
+        ));
         self.level_artist_warmups_in_flight
             .insert(emby_music_key(in_flight_warmup));
     }

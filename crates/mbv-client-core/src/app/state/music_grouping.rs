@@ -1,7 +1,6 @@
 use crate::app::App;
 use crate::app::music::emby_music_key;
 use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
-use mbv_emby_model::EmbyItem;
 use mbv_ui_model::music_grouping::{
     MusicGroupCandidate, MusicGroupingState, build_grouped_album_catalog,
 };
@@ -22,7 +21,7 @@ impl App {
         if !self.is_music_group_view(lib_idx) {
             return;
         }
-        let (needs_fetch, level_request): (bool, Option<(String, Vec<EmbyItem>)>) = {
+        let (needs_fetch, level_request): (bool, Option<String>) = {
             let lib = &mut self.libs[lib_idx];
             let Some(level) = lib.nav_stack.last_mut() else {
                 return;
@@ -65,7 +64,7 @@ impl App {
                 let level_state = self.album_artist_levels.get(&level_key);
                 match LevelFillState::action_for(level_state) {
                     LevelFillAction::Request => {
-                        level_request = Some((candidate.parent_id.clone(), level.items.clone()));
+                        level_request = Some(candidate.parent_id.clone());
                     }
                     LevelFillAction::NoWork => match level_state {
                         // Warm-up had no album paths, so one browse-triggered
@@ -73,8 +72,7 @@ impl App {
                         // buckets. Keep the candidate unresolved while that
                         // fill runs; its arrival can resolve every album.
                         Some(LevelFillState::Filled { orphan_risk: true }) => {
-                            level_request =
-                                Some((candidate.parent_id.clone(), level.items.clone()));
+                            level_request = Some(candidate.parent_id.clone());
                         }
                         // A candidate-driven fill already had the level's
                         // album paths and is terminal, preserving the
@@ -97,8 +95,8 @@ impl App {
             self.commit_music_grouping_candidate(lib_idx);
             return;
         }
-        if let Some((level_id, albums)) = level_request {
-            self.spawn_level_artist_fetch(level_id, albums);
+        if let Some((level_id, library)) = level_request.zip(self.emby_music_library_ref(lib_idx)) {
+            self.music_fill_level(&library, &level_id);
         }
     }
 

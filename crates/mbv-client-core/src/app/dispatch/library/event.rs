@@ -125,9 +125,11 @@ impl App {
                     &[ClientLibraryEffect::RowArtSourcesChanged],
                 );
             }
-            MusicEvent::GroupWarmupListed { generation, groups } => {
-                self.handle_music_group_warmup_listed(generation, groups);
-            }
+            MusicEvent::GroupWarmupListed {
+                generation,
+                library,
+                groups,
+            } => self.handle_music_group_warmup_listed(generation, &library, groups),
             MusicEvent::AlbumTracksFetched { album_id, tracks } => {
                 self.handle_album_tracks_fetched(album_id, tracks);
             }
@@ -325,13 +327,14 @@ impl App {
     fn handle_music_group_warmup_listed(
         &mut self,
         generation: mbv_core::service_runtime::SetupGeneration,
+        library: &mbv_music_model::MusicLibraryRef,
         groups: Vec<mbv_emby_model::EmbyItem>,
     ) {
         // One level fill per group-level child (design D5), deduped through
         // the same `LevelFillState::action_for` decision candidate creation
-        // uses (`spawn_level_artist_fetch`'s guard). `albums` stays empty:
-        // warm-up holds only the group listing, so orphan-`Path` attribution
-        // (design D3) has no in-hand album paths. A successful warm-up is
+        // uses (`music_fill_level`'s guard). The level has no album items in
+        // hand: warm-up holds only the group listing, so orphan-`Path`
+        // attribution (design D3) has no album paths. A successful warm-up is
         // marked with orphan risk and receives one path-aware upgrade when
         // that level is later browsed. A fill failure arrives as an empty
         // `AlbumArtistLevelFetched`, marking the level `Failed` (retryable)
@@ -340,7 +343,7 @@ impl App {
             return;
         }
         for group in groups {
-            self.enqueue_level_artist_warmup(&group.id);
+            self.enqueue_level_artist_warmup(library, &group.id);
         }
     }
 
