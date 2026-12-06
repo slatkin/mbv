@@ -10,6 +10,7 @@
 
 pub(crate) mod fetch;
 mod fill;
+pub(crate) mod intents;
 mod reads;
 #[cfg(test)]
 mod tests;

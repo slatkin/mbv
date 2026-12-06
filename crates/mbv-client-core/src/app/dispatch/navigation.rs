@@ -405,7 +405,7 @@ impl App {
         self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx))
     }
 
-    fn play_artist_tracks_routed(
+    pub(in crate::app) fn play_artist_tracks_routed(
         &mut self,
         tracks: Vec<EmbyItem>,
         start_idx: usize,

@@ -1,0 +1,257 @@
+//! The Music intents' own tests (add-subsonic-service row 3.5): the Emby arm
+//! queues the items and takes the route the GUI's old entry points take, and a
+//! stale library ref plays nothing.
+
+use super::MusicTarget;
+use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
+use crate::app::tests::install_test_emby;
+use crate::app::{App, LibraryTab, stub_app_with_queue_and_cmd_rx};
+use mbv_ctrl::CtrlCmd;
+use mbv_emby_model::EmbyItem;
+use mbv_emby_model::test_support::make_item;
+use mbv_music_model::MusicLibraryRef;
+use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
+use mbv_ui_model::tab_selection::TabSelection;
+
+/// The library ids the two Music tabs hold: index 0 is the destination's lead,
+/// index 1 the member every intent here addresses.
+const MUSIC_A: &str = "lib-a";
+const MUSIC_B: &str = "lib-b";
+
+/// The album the intents play, and its two tracks in reverse name order, so
+/// the fan-out's own natural ordering is visible in the result.
+const ALBUM_B: &str = "alb-b";
+const ALBUM_TRACKS: &str = r#"{"Items":[
+    {"Id":"trk-2","Name":"Track 2","Type":"Audio","MediaType":"Audio"},
+    {"Id":"trk-1","Name":"Track 1","Type":"Audio","MediaType":"Audio"}
+]}"#;
+
+/// The endpoints a route test's connect seam was asked for, so the test reads
+/// the chosen route without a live daemon.
+static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A route connect seam that records the endpoint and answers with a stub
+/// owner.
+fn record_route_connect(
+    endpoint: &mbv_remote_player::DaemonEndpoint,
+) -> (
+    mbv_remote_player::RemotePlayer,
+    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+) {
+    CONNECTED_ENDPOINTS
+        .lock()
+        .unwrap()
+        .push(endpoint.to_string());
+    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+}
+
+/// A stub App whose Owner records the queue ops it receives, over two Music
+/// libraries on the mock Emby transport.
+fn music_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
+    let (mut app, command_rx) = stub_app_with_queue_and_cmd_rx(0);
+    for (name, id) in [("Music A", MUSIC_A), ("Music B", MUSIC_B)] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "music".into();
+        app.libs.push(LibraryTab::new(library));
+    }
+    app.tab = TabSelection::EmbyLibrary(0);
+    let mut config = app.config.lock().unwrap().clone();
+    config.server_url = "http://127.0.0.1:1".into();
+    install_test_emby(&mut app, config);
+    let client = app
+        .emby_runtime
+        .client
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .clone()
+        .with_test_agent(http.agent());
+    app.emby_runtime = crate::app::state::service_runtime::EmbyRuntime::ready(std::sync::Arc::new(
+        std::sync::Mutex::new(client),
+    ));
+    (app, command_rx)
+}
+
+/// The library ref of one of the two Music tabs.
+fn music_ref(library_id: &str) -> MusicLibraryRef {
+    MusicLibraryRef {
+        service: ServiceKind::Emby,
+        library_id: library_id.into(),
+    }
+}
+
+/// The album row a Client resolves for `ALBUM_B`, as the GUI's store hands it
+/// to the old entry points.
+fn album_row() -> EmbyItem {
+    let mut album = make_item("Album B", "MusicAlbum");
+    album.id = ALBUM_B.into();
+    album.is_folder = true;
+    album
+}
+
+/// The item ids and start index of the last `UnifiedQueueReplace` the owner
+/// received.
+fn last_replacement(
+    command_rx: &std::sync::mpsc::Receiver<CtrlCmd>,
+) -> Option<(Vec<String>, Option<usize>)> {
+    command_rx
+        .try_iter()
+        .fold(None, |last, command| match command {
+            CtrlCmd::UnifiedQueueReplace {
+                slots, start_idx, ..
+            } => Some((
+                slots
+                    .into_iter()
+                    .map(|slot| slot.item.id().to_string())
+                    .collect(),
+                start_idx,
+            )),
+            _ => last,
+        })
+}
+
+/// The item ids of the last `UnifiedQueueAppend` the owner received.
+fn last_append(command_rx: &std::sync::mpsc::Receiver<CtrlCmd>) -> Option<Vec<String>> {
+    command_rx
+        .try_iter()
+        .fold(None, |last, command| match command {
+            CtrlCmd::UnifiedQueueAppend { items, .. } => {
+                Some(items.iter().map(|item| item.id().to_string()).collect())
+            }
+            _ => last,
+        })
+}
+
+/// The album target the intents address.
+fn album_target() -> MusicTarget {
+    MusicTarget::Albums(vec![ALBUM_B.into()])
+}
+
+#[test]
+fn music_album_play_queues_the_items_the_old_entry_point_queues() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let old_http = MockHttp::new();
+    old_http.respond(200, ALBUM_TRACKS);
+    let (mut old, old_rx) = music_app(&old_http);
+    old.play_music_albums_in_library(1, vec![album_row()], false);
+    let old_queued = last_replacement(&old_rx);
+
+    let new_http = MockHttp::new();
+    new_http.respond(200, ALBUM_TRACKS);
+    let (mut new, new_rx) = music_app(&new_http);
+    new.play_music(&music_ref(MUSIC_B), album_target(), false);
+    let new_queued = last_replacement(&new_rx);
+
+    assert_eq!(
+        old_queued,
+        Some((vec!["trk-1".into(), "trk-2".into()], Some(0)))
+    );
+    assert_eq!(new_queued, old_queued);
+}
+
+#[test]
+fn music_album_play_takes_the_route_the_old_entry_point_takes() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(record_route_connect);
+
+    let old_http = MockHttp::new();
+    old_http.respond(200, ALBUM_TRACKS);
+    let (mut old, _old_rx) = music_app(&old_http);
+    old.library_routes
+        .insert("music b".into(), "tcp://127.0.0.1:9200".into());
+    old.play_music_albums_in_library(1, vec![album_row()], false);
+    let old_route = connected_endpoints();
+
+    CONNECTED_ENDPOINTS.lock().unwrap().clear();
+    let new_http = MockHttp::new();
+    new_http.respond(200, ALBUM_TRACKS);
+    let (mut new, _new_rx) = music_app(&new_http);
+    new.library_routes
+        .insert("music b".into(), "tcp://127.0.0.1:9200".into());
+    new.play_music(&music_ref(MUSIC_B), album_target(), false);
+    let new_route = connected_endpoints();
+
+    *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = None;
+    assert_eq!(old_route, vec!["tcp://127.0.0.1:9200".to_string()]);
+    assert_eq!(new_route, old_route);
+}
+
+/// The endpoints the connect seam was asked for.
+fn connected_endpoints() -> Vec<String> {
+    CONNECTED_ENDPOINTS.lock().unwrap().clone()
+}
+
+#[test]
+fn music_artist_track_play_starts_at_the_targets_slot() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut old, old_rx) = music_app(&MockHttp::new());
+    old.play_artist_tracks_in_library(1, artist_tracks(), 1);
+    let old_queued = last_replacement(&old_rx);
+
+    let (mut new, new_rx) = music_app(&MockHttp::new());
+    let target = MusicTarget::Tracks {
+        tracks: artist_tracks(),
+        start_idx: 1,
+    };
+    new.play_music(&music_ref(MUSIC_B), target, false);
+    let new_queued = last_replacement(&new_rx);
+
+    assert_eq!(
+        old_queued,
+        Some((vec!["trk-1".into(), "trk-2".into()], Some(1)))
+    );
+    assert_eq!(new_queued, old_queued);
+}
+
+/// One artist's two tracks in album, disc, and track order, as the caller's
+/// own fetch resolves them.
+fn artist_tracks() -> Vec<EmbyItem> {
+    ["trk-1", "trk-2"]
+        .into_iter()
+        .map(|id| {
+            let mut track = make_item(id, "Audio");
+            track.id = id.into();
+            track
+        })
+        .collect()
+}
+
+#[test]
+fn music_album_enqueue_appends_the_items_the_album_row_appends() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let old_http = MockHttp::new();
+    old_http.respond(200, ALBUM_TRACKS);
+    let (mut old, old_rx) = music_app(&old_http);
+    old.enqueue_lib_item(1, album_row());
+    let old_appended = last_append(&old_rx);
+
+    let new_http = MockHttp::new();
+    new_http.respond(200, ALBUM_TRACKS);
+    let (mut new, new_rx) = music_app(&new_http);
+    new.enqueue_music(&music_ref(MUSIC_B), album_target(), false);
+    let new_appended = last_append(&new_rx);
+
+    assert_eq!(old_appended, Some(vec!["trk-1".into(), "trk-2".into()]));
+    assert_eq!(new_appended, old_appended);
+}
+
+#[test]
+fn a_stale_music_library_ref_plays_nothing() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond(200, ALBUM_TRACKS);
+    let (mut app, command_rx) = music_app(&http);
+
+    app.play_music(&music_ref("lib-gone"), album_target(), false);
+
+    assert_eq!(last_replacement(&command_rx), None);
+    assert!(
+        http.requests().is_empty(),
+        "a stale ref fetches nothing: {:?}",
+        http.requests()
+    );
+}

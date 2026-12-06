@@ -10,6 +10,33 @@ fn sort_playable_items(items: &mut Vec<EmbyItem>) {
     items.sort_by_key(|item| natural_sort_key(item.sort_key()));
 }
 
+/// The bare album ids of the rows a Client resolved: the album fan-out
+/// addresses each album by its id alone.
+fn album_ids(albums: Vec<EmbyItem>) -> Vec<String> {
+    albums.into_iter().map(|album| album.id).collect()
+}
+
+/// The playable items of `album_ids`, each album in its own non-folder,
+/// natural track order and concatenated in the caller's album order: the
+/// fan-out the album play and the album enqueue both run. An album the fetch
+/// fails on answers its error, and the caller reports it.
+///
+/// # Panics
+///
+/// Panics when the Emby client lock is poisoned.
+pub(in crate::app) fn album_track_items(
+    client: &mbv_emby::EmbyClient,
+    album_ids: &[String],
+) -> Result<Vec<EmbyItem>, mbv_emby::EmbyError> {
+    let mut items = Vec::new();
+    for album_id in album_ids {
+        let mut album_items = client.get_all_playable_recursive(album_id)?;
+        sort_playable_items(&mut album_items);
+        items.extend(album_items);
+    }
+    Ok(items)
+}
+
 impl App {
     /// Shuffle from the generic Emby browser's component-resolved selected
     /// item (task 5.3d, Emby browser shuffle decoupling). `EmbyLibraryContent`
@@ -67,25 +94,35 @@ impl App {
     ///
     /// Panics when the Emby client lock is poisoned.
     pub fn play_music_albums(&mut self, albums: Vec<EmbyItem>, shuffle: bool) {
-        self.play_music_albums_routed(albums, shuffle, PlayOrigin::NavContext);
+        self.play_music_albums_routed(&album_ids(albums), shuffle, PlayOrigin::NavContext);
     }
 
     /// [`App::play_music_albums`] for an aggregate destination
     /// (`aggregate-libraries` design D7): `lib_idx` is the member library the
     /// sequence's first album belongs to, so the album fan-out takes that
     /// member's route, never the destination lead's.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the Emby client lock is poisoned.
     pub fn play_music_albums_in_library(
         &mut self,
         lib_idx: usize,
         albums: Vec<EmbyItem>,
         shuffle: bool,
     ) {
-        self.play_music_albums_routed(albums, shuffle, PlayOrigin::Library(lib_idx));
+        self.play_music_albums_routed(&album_ids(albums), shuffle, PlayOrigin::Library(lib_idx));
     }
 
-    fn play_music_albums_routed(
+    /// The album fan-out both album play entry points and the Music seam's
+    /// album target run: every album's playable tracks in one replacement.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the Emby client lock is poisoned.
+    pub(in crate::app) fn play_music_albums_routed(
         &mut self,
-        albums: Vec<EmbyItem>,
+        album_ids: &[String],
         shuffle: bool,
         origin_lib: PlayOrigin,
     ) {
@@ -96,22 +133,17 @@ impl App {
             );
             return;
         };
-        let client = client.lock().unwrap();
-        let mut items = Vec::new();
-        for album in albums {
-            match client.get_all_playable_recursive(&album.id) {
-                Ok(mut album_items) => {
-                    sort_playable_items(&mut album_items);
-                    items.extend(album_items);
-                }
-                Err(e) => {
-                    drop(client);
-                    self.flash(format!("Couldn't load folder: {e}"), ToastSeverity::Error);
-                    return;
-                }
+        let fetched = {
+            let client = client.lock().unwrap();
+            album_track_items(&client, album_ids)
+        };
+        let mut items = match fetched {
+            Ok(items) => items,
+            Err(e) => {
+                self.flash(format!("Couldn't load folder: {e}"), ToastSeverity::Error);
+                return;
             }
-        }
-        drop(client);
+        };
         if items.is_empty() {
             self.flash(
                 if shuffle {
