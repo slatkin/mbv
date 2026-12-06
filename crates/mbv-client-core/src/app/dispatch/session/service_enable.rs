@@ -141,6 +141,7 @@ impl App {
                 // feed it already holds, so this never discards loaded items.
                 self.init_idle_feed();
             }
+            Service::Subsonic => {}
         }
     }
 
@@ -173,6 +174,7 @@ impl App {
                 // with the fetches. Enabling builds a fresh one.
                 self.idle_feed = None;
             }
+            Service::Subsonic => {}
         }
     }
 
@@ -206,6 +208,7 @@ const fn service_name(service: Service) -> &'static str {
     match service {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",
+        Service::Subsonic => "Subsonic",
         Service::Feeds => "Feeds",
         Service::Snapcast => "Snapcast",
     }

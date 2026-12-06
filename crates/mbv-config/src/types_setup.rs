@@ -75,6 +75,43 @@ impl AudiobookshelfSetup {
     }
 }
 
+/// Subsonic-specific setup persisted in config.toml `[subsonic]` (change
+/// `add-subsonic-service`, design D8). The password is a Service secret and is
+/// deliberately not part of this record: every request rebuilds its token from
+/// that secret and a fresh salt.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SubsonicSetup {
+    pub server_url: String,
+    /// The Subsonic account name every request carries beside the token.
+    pub username: String,
+    #[serde(default = "default_subsonic_setup_revision")]
+    pub revision: u64,
+}
+
+const fn default_subsonic_setup_revision() -> u64 {
+    1
+}
+
+impl Default for SubsonicSetup {
+    fn default() -> Self {
+        Self {
+            server_url: String::new(),
+            username: String::new(),
+            revision: default_subsonic_setup_revision(),
+        }
+    }
+}
+
+impl SubsonicSetup {
+    pub fn new(server_url: impl Into<String>, username: impl Into<String>) -> Self {
+        Self {
+            server_url: server_url.into().trim().trim_end_matches('/').to_string(),
+            username: username.into().trim().to_string(),
+            revision: default_subsonic_setup_revision(),
+        }
+    }
+}
+
 /// The Snapcast control port a setup form leaves empty resolves to.
 pub const DEFAULT_SNAPCAST_PORT: u16 = 1780;
 

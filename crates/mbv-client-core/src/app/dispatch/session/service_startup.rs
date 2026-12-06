@@ -85,6 +85,12 @@ mod tests {
                     "https://abs.example.test",
                 ));
             }
+            Service::Subsonic => {
+                config.subsonic_setup = Some(mbv_config::SubsonicSetup::new(
+                    "https://music.example.test",
+                    "alice",
+                ));
+            }
             Service::Feeds | Service::Snapcast => {}
         }
         config.set_service_enabled(service, enabled);

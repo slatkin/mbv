@@ -295,22 +295,23 @@ fn parse_invalid_toml_errors() {
 /// parses as all-enabled, and an absent or non-boolean key leaves its Service
 /// on. `Config::service_enabled` answers for each Service kind.
 #[rstest]
-#[case::absent_table("", [true, true, true, true])]
-#[case::one_explicit_false("[services]\nfeeds = false", [true, true, false, true])]
+#[case::absent_table("", [true, true, true, true, true])]
+#[case::one_explicit_false("[services]\nfeeds = false", [true, true, true, false, true])]
 #[case::absent_keys_keep_the_others_on(
     "[services]\nemby = true\nsnapcast = false",
-    [true, true, true, false]
+    [true, true, true, true, false]
 )]
 #[case::all_explicit_false(
-    "[services]\nemby = false\naudiobookshelf = false\nfeeds = false\nsnapcast = false",
-    [false, false, false, false]
+    "[services]\nemby = false\naudiobookshelf = false\nsubsonic = false\nfeeds = false\nsnapcast = false",
+    [false, false, false, false, false]
 )]
-#[case::a_non_boolean_key_is_on("[services]\nsnapcast = 1", [true, true, true, true])]
-fn parse_services_enabled_flags(#[case] body: &str, #[case] expected: [bool; 4]) {
+#[case::a_non_boolean_key_is_on("[services]\nsnapcast = 1", [true, true, true, true, true])]
+fn parse_services_enabled_flags(#[case] body: &str, #[case] expected: [bool; 5]) {
     let cfg = parse_config(body).unwrap();
     let enabled = [
         Service::Emby,
         Service::Audiobookshelf,
+        Service::Subsonic,
         Service::Feeds,
         Service::Snapcast,
     ]
