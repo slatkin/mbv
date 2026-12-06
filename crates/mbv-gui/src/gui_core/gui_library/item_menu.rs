@@ -107,7 +107,7 @@ impl GuiCore {
         {
             return Vec::new();
         }
-        Self::gui_library_menu_items(music_entries())
+        Self::gui_library_menu_items(music_entries(target))
     }
 
     /// The right-click item menu for the frame's `rowMenu` section: the
@@ -201,15 +201,20 @@ fn run_library_menu_entry(
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Library { item, .. }) => {
             super::item_actions::add_library_item(app, gui, &item.id);
         }
-        // A Music row's two entries run the Music seam's own intents
+        // A Music row's entries run the Music seam's own intents
         // (add-subsonic-service design D12): the album or track the row names,
-        // inside the library its destination names, and never the Emby item
-        // stores.
+        // inside its own member library, and never the Emby item stores.
         (Some(ContextAction::Play), GuiLibraryMenuTarget::Music { dest, target }) => {
-            super::item_actions::play_music_row(app, *dest, target, false);
+            super::item_actions::play_music_row(app, gui, *dest, target, false);
+        }
+        // An album row's Shuffle runs the same seam play with shuffle on, which
+        // is the entry its hover Shuffle control and the Hero's Shuffle button
+        // both find (gui-row-hover-actions design D4).
+        (Some(ContextAction::ShuffleFolder(_)), GuiLibraryMenuTarget::Music { dest, target }) => {
+            super::item_actions::play_music_row(app, gui, *dest, target, true);
         }
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Music { dest, target }) => {
-            super::item_actions::enqueue_music_row(app, *dest, target);
+            super::item_actions::enqueue_music_row(app, gui, *dest, target);
         }
         // A Music row offers no other entry: it carries no played state, no
         // favourite flag, and no folder of its own, so the shared executor's
@@ -300,22 +305,30 @@ fn library_menu_entries(
             Some(App::build_feeds_menu_entries(std::slice::from_ref(entry)))
         }
         // A Music row is a neutral row, so the Emby builder cannot build its
-        // menu: the seam's own two actions are its whole entry set
+        // menu: the seam's own actions are its whole entry set
         // (add-subsonic-service design D3, D12).
-        GuiLibraryMenuTarget::Music { .. } => Some(music_entries()),
+        GuiLibraryMenuTarget::Music { target, .. } => Some(music_entries(target)),
     }
 }
 
-/// The Music row's entries (add-subsonic-service design D3, D12): the two
-/// actions the Music seam answers for a neutral row, Play and Enqueue. Music
-/// ignores its played state everywhere, so no mark entry applies, and a
-/// Grouped Music destination is excluded from favourites everywhere
-/// (emby-favourites design D11), so no favourites entry applies either.
-fn music_entries() -> Vec<ContextMenuEntry> {
-    vec![
-        music_entry("Play", ContextAction::Play),
-        music_entry("Enqueue", ContextAction::Enqueue),
-    ]
+/// The Music row's entries (add-subsonic-service design D3, D12): the actions
+/// the Music seam answers for a neutral row. An album adds Shuffle between Play
+/// and Enqueue, where the pre-seam album menu carried `ShuffleFolder`, so the
+/// album row's hover Shuffle control and the Hero's Shuffle button find their
+/// entry; a track is no collection, so it offers Play and Enqueue alone. Music
+/// ignores its played state everywhere, so no mark entry applies, and a Grouped
+/// Music destination is excluded from favourites everywhere (emby-favourites
+/// design D11), so no favourites entry applies either.
+fn music_entries(target: &MusicRowTarget) -> Vec<ContextMenuEntry> {
+    let mut entries = vec![music_entry("Play", ContextAction::Play)];
+    if let MusicRowTarget::Album(album_id) = target {
+        entries.push(music_entry(
+            "Shuffle",
+            ContextAction::ShuffleFolder(album_id.clone()),
+        ));
+    }
+    entries.push(music_entry("Enqueue", ContextAction::Enqueue));
+    entries
 }
 
 /// One Music menu entry: the label the row menu paints, and the seam action a

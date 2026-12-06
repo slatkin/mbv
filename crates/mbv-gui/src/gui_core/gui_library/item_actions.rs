@@ -83,7 +83,7 @@ impl GuiCore {
         album_ids: &[String],
         shuffle: bool,
     ) {
-        play_artist(&mut self.app, dest, album_ids, shuffle);
+        play_artist(&mut self.app, &self.gui, dest, album_ids, shuffle);
     }
 
     /// Show the artist's page in the Hero (gui-music-artist-page design D1,
@@ -108,14 +108,25 @@ impl GuiCore {
     /// (gui-music-artist-page design D2): the Music seam's album append, which
     /// concatenates each album's playable tracks in the caller's order.
     pub(super) fn enqueue_gui_artist(&mut self, dest: MusicDestination, album_ids: &[String]) {
-        enqueue_artist(&mut self.app, dest, album_ids);
+        enqueue_artist(&mut self.app, &self.gui, dest, album_ids);
+    }
+
+    /// Play the artist page's track `track_id` (gui-music-artist-page design
+    /// D4), inside the first album's own member library.
+    pub(super) fn play_gui_artist_track(
+        &mut self,
+        dest: MusicDestination,
+        album_ids: &[String],
+        track_id: &str,
+    ) {
+        play_artist_track(&mut self.app, &self.gui, dest, album_ids, track_id);
     }
 
     /// Play the Music row `target` of `dest` (add-subsonic-service design D2,
     /// D12): the album fan-out or the row's track through `App::play_music`,
-    /// inside the library the destination names.
+    /// inside the album's own member library.
     pub(super) fn play_gui_music_row(&mut self, dest: MusicDestination, target: &MusicRowTarget) {
-        play_music_row(&mut self.app, dest, target, false);
+        play_music_row(&mut self.app, &self.gui, dest, target, false);
     }
 
     /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
@@ -125,7 +136,7 @@ impl GuiCore {
         dest: MusicDestination,
         target: &MusicRowTarget,
     ) {
-        enqueue_music_row(&mut self.app, dest, target);
+        enqueue_music_row(&mut self.app, &self.gui, dest, target);
     }
 
     /// Play the item (design D8), as the GUI Library's explicit play: the
@@ -213,12 +224,19 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
 /// Play the artist whose albums are `album_ids` (design D8;
 /// gui-music-artist-page design D2): the albums in the caller's order, through
 /// the Music seam's album fan-out, shuffled when `shuffle` is set.
-fn play_artist(app: &mut App, dest: MusicDestination, album_ids: &[String], shuffle: bool) {
+fn play_artist(
+    app: &mut App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+    shuffle: bool,
+) {
     let command = if shuffle {
         "shuffleArtist"
     } else {
         "playArtist"
     };
+    let dest = artist_destination(app, gui, dest, album_ids);
     let Some(library) = music_library(app, dest, command) else {
         return;
     };
@@ -235,7 +253,13 @@ fn play_artist(app: &mut App, dest: MusicDestination, album_ids: &[String], shuf
 /// Add the artist whose albums are `album_ids` to the queue
 /// (gui-music-artist-page design D2): the albums in the caller's order, through
 /// the Music seam's album append.
-fn enqueue_artist(app: &mut App, dest: MusicDestination, album_ids: &[String]) {
+fn enqueue_artist(
+    app: &mut App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+) {
+    let dest = artist_destination(app, gui, dest, album_ids);
     let Some(library) = music_library(app, dest, "addArtistToQueue") else {
         return;
     };
@@ -251,14 +275,16 @@ fn enqueue_artist(app: &mut App, dest: MusicDestination, album_ids: &[String]) {
 
 /// Play the Music row `target` of `dest` (add-subsonic-service design D12):
 /// the album fan-out, or the row's track, through `App::play_music` inside the
-/// library the destination names. `shuffle` reorders an album fan-out only, as
+/// album's own member library. `shuffle` reorders an album fan-out only, as
 /// the intent's own contract states.
 pub(in crate::gui_core::gui_library) fn play_music_row(
     app: &mut App,
+    gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
     shuffle: bool,
 ) {
+    let dest = music_row_destination(app, gui, dest, target);
     let Some(library) = music_library(app, dest, "play") else {
         return;
     };
@@ -269,13 +295,15 @@ pub(in crate::gui_core::gui_library) fn play_music_row(
 }
 
 /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
-/// design D12), through `App::enqueue_music` inside the library the
-/// destination names.
+/// design D12), through `App::enqueue_music` inside the album's own member
+/// library.
 pub(in crate::gui_core::gui_library) fn enqueue_music_row(
     app: &mut App,
+    gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) {
+    let dest = music_row_destination(app, gui, dest, target);
     let Some(library) = music_library(app, dest, "addToQueue") else {
         return;
     };
@@ -283,6 +311,52 @@ pub(in crate::gui_core::gui_library) fn enqueue_music_row(
         return;
     };
     app.enqueue_music(&library, target, false);
+}
+
+/// The destination a Music row plays inside (add-subsonic-service design D3;
+/// `aggregate-libraries` design D7): the member library whose album store
+/// holds the row's album, so an aggregate destination's lead never decides the
+/// route. A row whose album no store holds keeps `dest`, and the row lookup
+/// then reports the staleness.
+pub(crate) fn music_row_destination(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> MusicDestination {
+    stored_album_destination(app, gui, dest, target.album_id()).unwrap_or(dest)
+}
+
+/// The destination an artist's album list plays inside (design D7): the first
+/// album's own member library, which is where the fan-out's sequence starts,
+/// so an aggregate destination's lead never decides the route. A list no store
+/// holds keeps `dest`.
+fn artist_destination(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+) -> MusicDestination {
+    album_ids
+        .iter()
+        .find_map(|album_id| stored_album_destination(app, gui, dest, album_id))
+        .unwrap_or(dest)
+}
+
+/// The member library whose album store holds `album_id`, as the destination
+/// the row's play or add routes through (`aggregate-libraries` design D7): the
+/// store keys every album under its own member, so the album's entry names the
+/// library. `None` when no member of `dest` holds the album.
+fn stored_album_destination(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_id: &str,
+) -> Option<MusicDestination> {
+    super::aggregate::members(app, dest.lib_idx)
+        .iter()
+        .map(|&lib_idx| dest.with_library_index(lib_idx))
+        .find(|member| stored_albums(gui, *member).any(|album| album.id == album_id))
 }
 
 /// The library the Music destination names, or `None` when its Service's
@@ -339,16 +413,19 @@ fn intent_target(app: &App, target: &MusicRowTarget, command: &'static str) -> O
 /// Play the artist page's track `track_id` (gui-music-artist-page design
 /// D4): the sequence is each album's cached playable tracks in `album_ids`
 /// order, every album sorted in disc and track order, concatenated, and
-/// playback starts at the track through the shared artist-tracks play path.
-/// An album the cache does not hold yet adds nothing to the sequence — its
-/// miss logs and the concatenation continues; only a `track_id` the
-/// sequence does not hold logs and plays nothing.
-pub(in crate::gui_core::gui_library) fn play_gui_artist_track(
+/// playback starts at the track through the shared artist-tracks play path,
+/// inside the first album's own member library. An album the cache does not
+/// hold yet adds nothing to the sequence — its miss logs and the
+/// concatenation continues; only a `track_id` the sequence does not hold logs
+/// and plays nothing.
+pub(in crate::gui_core::gui_library) fn play_artist_track(
     app: &mut App,
+    gui: &GuiClientState,
     dest: MusicDestination,
     album_ids: &[String],
     track_id: &str,
 ) {
+    let dest = artist_destination(app, gui, dest, album_ids);
     let Some(library) = music_library(app, dest, "playArtistTrack") else {
         return;
     };

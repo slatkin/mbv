@@ -96,7 +96,7 @@ pub use self::home::{
     GuiHomeRowId, GuiHomeRowKind,
 };
 #[cfg(test)]
-pub(crate) use self::item_actions::library_item;
+pub(crate) use self::item_actions::{library_item, music_row_destination};
 pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu};
 pub use self::launch::GuiLaunchOpen;
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
@@ -527,7 +527,7 @@ impl GuiCore {
                 album_ids,
                 track_id,
             } => {
-                item_actions::play_gui_artist_track(&mut self.app, dest, &album_ids, &track_id);
+                self.play_gui_artist_track(dest, &album_ids, &track_id);
             }
             // Row 3.6 runs the menu entry the frame carried through the shared
             // context-action executor.

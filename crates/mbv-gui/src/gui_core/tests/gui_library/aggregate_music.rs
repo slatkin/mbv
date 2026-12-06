@@ -556,3 +556,37 @@ fn pressing_a_non_lead_members_album_heroes_it() {
         });
     assert_eq!(picked, Some("alb-b".to_string()));
 }
+
+/// An album row plays and adds inside the member library that holds the album
+/// (change `aggregate-libraries` "Playback routes follow the item's own
+/// library"): the destination's lead decides nothing, so the second member's
+/// album routes with the second member's library index — the index the
+/// playback route and the `PlayOrigin` carry.
+#[test]
+fn a_non_lead_members_album_routes_in_its_own_member_library() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let app = app_with_aggregate_albums(
+        vec![stored_album(
+            "alb-ill",
+            "Licensed to Ill",
+            "Beastie Boys",
+            1986,
+        )],
+        vec![stored_album("alb-b", "Member B Album", "Artist B", 1990)],
+    );
+
+    let routed = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::music_row_destination(
+            &app,
+            gui,
+            MusicDestination::emby(0),
+            &MusicRowTarget::Album("alb-b".into()),
+        )
+    });
+
+    assert_eq!(
+        routed,
+        MusicDestination::emby(1),
+        "the album's own member library routes its play, not the destination lead"
+    );
+}
