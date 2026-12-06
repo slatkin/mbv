@@ -94,7 +94,8 @@ impl GuiHomeRowId {
 
 /// The content id's provider and value parts as the row key carries them (the
 /// wire form's `provider` and `value`): a scalar value as itself, and a struct
-/// value as its field list.
+/// value as its field list, its library id length-prefixed so that two field
+/// lists cannot join into the same text.
 fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
     match id {
         QueueItemContentId::Emby(value) => ("Emby", value.clone()),
@@ -102,7 +103,10 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
         QueueItemContentId::Audiobookshelf {
             library_item_id,
             episode_id,
-        } => ("Audiobookshelf", format!("{library_item_id}:{episode_id}")),
+        } => (
+            "Audiobookshelf",
+            format!("{}:{library_item_id}:{episode_id}", library_item_id.len()),
+        ),
         QueueItemContentId::AudiobookshelfBook { library_item_id } => {
             ("AudiobookshelfBook", library_item_id.clone())
         }
@@ -110,7 +114,10 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
         QueueItemContentId::Subsonic {
             library_id,
             track_id,
-        } => ("Subsonic", format!("{library_id}:{track_id}")),
+        } => (
+            "Subsonic",
+            format!("{}:{library_id}:{track_id}", library_id.len()),
+        ),
     }
 }
 
