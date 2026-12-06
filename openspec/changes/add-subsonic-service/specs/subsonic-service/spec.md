@@ -28,7 +28,7 @@ Subsonic SHALL have an enabled flag persisted as `subsonic` in the `[services]` 
 #### Scenario: Subsonic is the only Service
 - **GIVEN** the only configured Service is an enabled Subsonic and Feeds has no subscriptions
 - **WHEN** the GUI Client starts
-- **THEN** the Settings screen does not open at the Services group's first page
+- **THEN** the Settings screen does not open at Sources
 
 ### Requirement: Setup validates before commit
 mbv SHALL accept a server URL, a username, and a password, and SHALL commit the setup only after a `ping` request authenticated with those values returns status `ok` and a Subsonic API version of 1.13.0 or later. A rejected, unreachable, or too-old candidate SHALL leave the previous setup, credential, and Service-owned state unchanged.

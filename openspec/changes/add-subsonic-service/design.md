@@ -249,17 +249,12 @@ setup generation changes.
   and the folder list. Setup, startup, repair, replacement, and removal follow
   `dispatch/audiobookshelf/service.rs`, `service_completion.rs`, and `session/service_startup.rs`.
   Startup runs `ping`, then `getMusicFolders`, after the first frame.
-- The GUI Settings get `GuiSettingsSection::ServiceSubsonic`, a child page beneath the
-  non-selectable Services heading, between `ServiceAudiobookshelf` and `ServiceFeeds`. The page
-  follows the Emby and Audiobookshelf pages: the Service state, the Enable toggle, and the
-  connection form (URL, username, and password, with Save, Cancel, Test, and Clear). While
-  Subsonic is disabled, the toggle stays active and the form paints inactive (`service_enabled` in
-  `window/settings/service_setup.rs`). The sites are `gui_core/gui_settings/services.rs`,
-  `SetupCard::Subsonic`, `GuiSetupService::Subsonic` (core and bridge), `GuiServiceEntry::Subsonic`,
-  and `window/components/settings_service_pages.rs`. `ServiceEntry::Subsonic` joins
-  `SERVICE_ENTRIES`, so the page's toggle reads its flag through `ServiceEntry::service()`. The
-  Services heading has no overview page: change `per-source-settings-pages` removed it. The
-  password goes to the core only on submit.
+- The GUI Settings get `GuiSettingsSection::ServiceSubsonic`, a child page under the Services group
+  between `ServiceAudiobookshelf` and `ServiceFeeds`. The page has only the connection form: URL,
+  username, and password, with Save, Cancel, Test, and Clear. It follows the Emby and
+  Audiobookshelf pages (`gui_core/gui_settings/services.rs`, `window/settings/service_setup.rs`,
+  `GuiSetupService::Subsonic`). The Sources overview gets a Subsonic row (`ServiceEntry::Subsonic`)
+  with its state and Enable toggle, and no form. The password goes to the core only on submit.
 - Enablement: startup starts Subsonic only when its setup is present and
   `service_enabled(Service::Subsonic)` is true; otherwise its state is `Disabled`.
   `App::set_service_enabled` stops or starts the Subsonic runtime as it does for Audiobookshelf.
@@ -380,8 +375,7 @@ named.
   password. The URL is built in the Owner just in time and is never stored, serialized, or logged.
   mpv receives it as the Emby URL with `api_key` is received today.
 - [`add-snapcast-service` also edits the Settings Services section and `ctrl-protocol`] → The deltas
-  touch different requirements. The code overlap is the Services heading's page list (`ServiceEntry`,
-  `GuiSettingsSection`), so whichever lands second
+  touch different requirements. The code overlap is the Sources row list, so whichever lands second
   adds its row beside the first.
 - [An old mbv binary reads a config that this change saved] → It ignores the new tables and takes
   its defaults for the Emby library settings. The fallback read covers the other direction.
