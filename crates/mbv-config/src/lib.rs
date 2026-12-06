@@ -146,6 +146,14 @@ pub use audiobookshelf_lifecycle::{
     remove_audiobookshelf_setup_and_secret_with_owned_state,
     replace_audiobookshelf_setup_and_secret,
 };
+mod subsonic_lifecycle;
+#[doc(inline)]
+pub use subsonic_lifecycle::{
+    persist_subsonic_setup_and_secret, remove_subsonic_setup_and_secret,
+    remove_subsonic_setup_and_secret_with_owned_state, replace_subsonic_setup_and_secret,
+};
+#[cfg(test)]
+pub(crate) use subsonic_lifecycle::{save_subsonic_setup_unlocked_at, subsonic_transaction};
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{

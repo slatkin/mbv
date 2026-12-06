@@ -91,7 +91,12 @@ pub(super) fn clear_audiobookshelf_setup_unlocked_at(
     write_config_text_at(path, &text)
 }
 
-fn snapshot_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, ConfigError> {
+/// Snapshot one file's bytes for a rollback. Shared with
+/// [`subsonic_lifecycle`](super::subsonic_lifecycle): both transactions
+/// restore the whole `config.toml` and the whole secret file they
+/// snapshotted, so one copy of the bytes-and-permissions handling serves
+/// both.
+pub(super) fn snapshot_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, ConfigError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -129,7 +134,10 @@ fn restore_file(
     }
 }
 
-fn rollback(
+/// Restore both snapshot files, keeping the reason the operation failed.
+/// Shared with the Subsonic transaction, which snapshots the same two files
+/// (its own `config.toml` and its own secret).
+pub(super) fn rollback(
     config: &std::path::Path,
     old_config: Option<&[u8]>,
     secret: &std::path::Path,

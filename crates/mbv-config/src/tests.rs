@@ -7,6 +7,8 @@ mod services_enabled;
 mod settings;
 #[cfg(test)]
 mod subsonic;
+#[cfg(test)]
+mod subsonic_lifecycle;
 pub use paths_env::SYS_ENV_LOCK;
 mod credentials;
 mod emby_admin;
