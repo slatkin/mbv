@@ -19,6 +19,7 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         config: Config::default(),
         emby: None,
         audiobookshelf: None,
+        subsonic: None,
     };
     let error = run_local_with_options(
         startup,

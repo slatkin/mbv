@@ -59,6 +59,7 @@ fn apply_snapclient_setup(
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: Some(snapclient),
             merged_tx: &merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),

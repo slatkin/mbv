@@ -23,7 +23,10 @@ mod context;
 mod error;
 mod owner_settings;
 #[doc(inline)]
-pub use context::{AudiobookshelfOwnerContext, DaemonRole, DaemonStartupContext, EmbyOwnerContext};
+pub use context::{
+    AudiobookshelfOwnerContext, DaemonRole, DaemonStartupContext, EmbyOwnerContext,
+    SubsonicOwnerContext,
+};
 #[doc(inline)]
 pub use error::{DaemonLibError, LocalStartupError};
 #[cfg(test)]
@@ -104,7 +107,9 @@ mod reconciliation;
 pub use reconciliation::{
     ABS_REPLACEMENT_FINALIZE_HARD_BOUND, EMBY_REPLACEMENT_FINALIZE_HARD_BOUND,
 };
-pub(crate) use reconciliation::{reconcile_packaged_audiobookshelf, reconcile_packaged_emby};
+pub(crate) use reconciliation::{
+    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+};
 
 #[cfg(test)]
 mod tests;

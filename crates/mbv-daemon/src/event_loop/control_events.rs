@@ -5,7 +5,7 @@ use super::super::{
     CtrlClientId, CtrlContext, CtrlSender, DaemonLoop, DaemonOwnerContext, DaemonRole,
     audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
     owner_admin_transport_allowed, play_resolved_items, reconcile_packaged_audiobookshelf,
-    reconcile_packaged_emby, reset_slot_jumps, send_to,
+    reconcile_packaged_emby, reconcile_packaged_subsonic, reset_slot_jumps, send_to,
 };
 use super::EventOutcome;
 use crate::control::intent_span;
@@ -100,6 +100,7 @@ impl DaemonLoop {
                 shared_queue: &self.shared_queue,
                 ctrl_clients: &self.ctrl_clients,
                 audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                subsonic: self.subsonic_runtime.as_ref(),
                 snapclient: self.snapclient.as_deref(),
                 merged_tx: &self.merged_tx,
                 owner_settings: Arc::clone(&self.owner_settings),
@@ -164,11 +165,12 @@ impl DaemonLoop {
                         audiobookshelf: None,
                     },
                 ),
-                // The Owner has no Subsonic runtime to reread yet; its
-                // `SubsonicOwnerContext` and the reconcile arrive in task
-                // 7.1 of add-subsonic-service.
+                // The context gates Subsonic item admission only; the
+                // `subsonic-queue` capability is advertised either way, so a
+                // fresh Owner with no stored setup receives this first
+                // `ApplyServiceSetup` (add-subsonic-service design D10).
                 mbv_queue::ServiceKind::Subsonic => {
-                    Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService)
+                    reconcile_packaged_subsonic(revision, &mut self.subsonic_runtime)
                 }
             }
         } else {

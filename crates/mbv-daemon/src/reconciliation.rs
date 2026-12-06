@@ -1,6 +1,6 @@
 use super::{
     AudiobookshelfOwnerContext, DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner,
-    EmbyOwnerContext, broadcast_queue_state, submit_queue_slots_for_replace,
+    EmbyOwnerContext, SubsonicOwnerContext, broadcast_queue_state, submit_queue_slots_for_replace,
 };
 use mbv_config::EmbySetup;
 use mbv_ctrl::ServiceSetupRejection;
@@ -289,6 +289,45 @@ fn same_audiobookshelf_server(
     new_setup: &mbv_config::AudiobookshelfSetup,
 ) -> bool {
     normalized_server_url(&old.setup.server_url) == normalized_server_url(&new_setup.server_url)
+}
+
+/// Reconcile owner-local Subsonic state by rereading owner storage. A removal
+/// (no persisted setup) drops the context, and the capability stays
+/// advertised, so a later first setup still arrives. A matching revision
+/// installs a fresh context with an advanced generation; a mismatched
+/// revision or unreadable storage rejects without changing the runtime. The
+/// context gates item admission only (add-subsonic-service design D10);
+/// purging Subsonic Bound slots on a different-server replacement and on a
+/// removal is task 7.5.
+pub(super) fn reconcile_packaged_subsonic(
+    requested_revision: u64,
+    current: &mut Option<SubsonicOwnerContext>,
+) -> Result<(), ServiceSetupRejection> {
+    let owner_config = mbv_config::load_config().map_err(|error| {
+        tracing::warn!(name: "daemon.owner_config_load.failed", target: "daemon", error = %error, "failed to load owner config during reconciliation");
+        ServiceSetupRejection::StorageUnavailable
+    })?;
+    let Some(setup) = owner_config.subsonic_setup.as_ref() else {
+        *current = None;
+        return Ok(());
+    };
+    if setup.revision != requested_revision {
+        return Err(ServiceSetupRejection::RevisionMismatch);
+    }
+    let next = SubsonicOwnerContext::from_packaged_storage_result(&owner_config).map_err(
+        |error| {
+            tracing::warn!(name: "daemon.subsonic_context_load.failed", target: "daemon", error = %error, "failed to load Subsonic owner context");
+            ServiceSetupRejection::StorageUnavailable
+        },
+    )?;
+    let generation = current
+        .as_ref()
+        .map(|old| mbv_core::service_runtime::SetupGeneration::new(old.generation.value() + 1))
+        .unwrap_or_default();
+    let mut next = next;
+    next.generation = generation;
+    *current = Some(next);
+    Ok(())
 }
 
 /// Finalize any live active Audiobookshelf session within the teardown budget

@@ -244,8 +244,7 @@ fn admission_verdict(daemon: &DaemonLoop, candidate: &QueueItem) -> AdmissionVer
             services: crate::control_queue::OwnerServices {
                 emby: crate::control::has_emby(&daemon.client),
                 audiobookshelf: daemon.audiobookshelf_runtime.is_some(),
-                // The Owner holds no Subsonic runtime yet (task 7.1).
-                subsonic: false,
+                subsonic: daemon.subsonic_runtime.is_some(),
             },
         },
     );

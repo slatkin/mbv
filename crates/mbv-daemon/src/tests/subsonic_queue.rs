@@ -1,8 +1,12 @@
 // The `subsonic-queue` transport gates (add-subsonic-service task 6.4, spec
 // `ctrl-protocol` *Subsonic item transport is additively negotiated*): which
 // peers receive a Subsonic slot, which peers may submit one, and the daemon
-// Hello a Client reads the capability off.
+// Hello a Client reads the capability off. The owner-service reconciliation
+// tests (task 7.1, spec *Subsonic owner-service reconciliation is
+// capability-gated* and *Packaged owner-service reconciliation is local-only*)
+// follow the transport ones.
 
+use super::r#loop::{TestLoop, test_loop_with_queue};
 use super::*;
 
 /// One unified-queue projection of `queue` for a peer with `queue_transport`.
@@ -145,6 +149,7 @@ fn an_incapable_peer_submitting_a_subsonic_item_is_transport_rejected() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -169,5 +174,167 @@ fn an_incapable_peer_submitting_a_subsonic_item_is_transport_rejected() {
     assert!(
         old_rx.try_recv().is_err(),
         "old peer must not receive a broadcast when transport rejection fires"
+    );
+}
+
+/// Dispatches one `CtrlCmd::ApplyServiceSetup` through the event loop as the
+/// client `client_id`, where the loop's own `ApplyServiceSetup` arm runs.
+fn apply_service_setup(
+    t: &mut TestLoop,
+    client_id: u64,
+    kind: mbv_queue::ServiceKind,
+    revision: u64,
+    reply_tx: CtrlSender,
+) {
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        CtrlCmd::ApplyServiceSetup { kind, revision },
+        client_id,
+        reply_tx,
+    ));
+}
+
+/// Submits one Subsonic track through the append path, whose admission is the
+/// owner's. The append is admitted on the same terms as any other queue
+/// entry, so the queue holds the slot only when the owner admits it.
+fn append_subsonic_track(t: &mut TestLoop, client_id: u64) {
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        CtrlCmd::UnifiedQueueAppend {
+            items: vec![subsonic_qi("track-1")],
+            before: None,
+            op: None,
+            queue: None,
+        },
+        client_id,
+        mpsc::channel().0,
+    ));
+}
+
+/// Contract: add-subsonic-service task 7.1 and spec *Packaged owner-service
+/// reconciliation is local-only* — an `ApplyServiceSetup` for the Subsonic
+/// kind rereads owner storage, answers applied, and installs the context that
+/// then admits a Subsonic item.
+#[test]
+fn a_subsonic_setup_applies_and_admits_the_item() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let revision = mbv_config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://music.example.test", "alice"),
+        "owner-secret",
+    )
+    .expect("the Subsonic setup saves");
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    apply_service_setup(
+        &mut t,
+        client_id,
+        mbv_queue::ServiceKind::Subsonic,
+        revision,
+        reply_tx,
+    );
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::ServiceSetupApplied {
+            kind,
+            revision: applied,
+        } => {
+            assert_eq!(kind, mbv_queue::ServiceKind::Subsonic);
+            assert_eq!(applied, revision);
+        }
+        other => panic!("expected the setup applied answer, got {other:?}"),
+    }
+    assert!(
+        t.event_loop.subsonic_runtime.is_some(),
+        "an applied setup installs the Subsonic owner context"
+    );
+
+    append_subsonic_track(&mut t, client_id);
+    assert_eq!(
+        t.event_loop.owner.core.queue.len(),
+        1,
+        "the installed context admits the Subsonic item"
+    );
+}
+
+/// Contract: add-subsonic-service task 7.1 — a command whose revision is not
+/// the committed setup's revision is a stale reread: rejected
+/// `RevisionMismatch` and the owner context is not installed, so the item is
+/// still refused.
+#[test]
+fn a_stale_subsonic_setup_revision_is_rejected_without_installing() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let revision = mbv_config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://music.example.test", "alice"),
+        "owner-secret",
+    )
+    .expect("the Subsonic setup saves");
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    apply_service_setup(
+        &mut t,
+        client_id,
+        mbv_queue::ServiceKind::Subsonic,
+        revision + 1,
+        reply_tx,
+    );
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::ServiceSetupRejected {
+            kind,
+            revision: rejected,
+            reason,
+        } => {
+            assert_eq!(kind, mbv_queue::ServiceKind::Subsonic);
+            assert_eq!(rejected, revision + 1);
+            assert_eq!(reason, mbv_ctrl::ServiceSetupRejection::RevisionMismatch);
+        }
+        other => panic!("expected a revision-mismatch rejection, got {other:?}"),
+    }
+    assert!(
+        t.event_loop.subsonic_runtime.is_none(),
+        "a rejected reread installs no context"
+    );
+
+    append_subsonic_track(&mut t, client_id);
+    assert!(
+        t.event_loop.owner.core.queue.is_empty(),
+        "without a context the Subsonic item is not admitted"
+    );
+}
+
+/// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
+/// transport capability, so a Local owner with no stored setup still passes a
+/// capable peer's item at the transport gate and refuses it at admission,
+/// which keeps the first `ApplyServiceSetup` reachable.
+#[test]
+fn a_local_owner_without_a_subsonic_setup_refuses_the_item_at_admission() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    assert!(
+        DaemonStartupContext::new(Config::default(), crate::DaemonRole::Local)
+            .subsonic
+            .is_none(),
+        "a fresh owner startup loads no Subsonic setup"
+    );
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+
+    assert!(
+        crate::control_queue::subsonic_queue_transport_rejection(
+            &[subsonic_qi("track-1")],
+            QueueTransport {
+                subsonic: SubsonicQueueTransport::Supported,
+                ..Default::default()
+            },
+        )
+        .is_none(),
+        "the capability is advertised with no stored setup"
+    );
+
+    append_subsonic_track(&mut t, client_id);
+    assert!(
+        t.event_loop.owner.core.queue.is_empty(),
+        "no stored setup admits no Subsonic slot"
     );
 }

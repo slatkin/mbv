@@ -81,6 +81,10 @@ pub(super) struct CtrlContext<'a> {
     pub(super) shared_queue: &'a SharedQueueState,
     pub(super) ctrl_clients: &'a ClientRegistry,
     pub(super) audiobookshelf: Option<&'a crate::AudiobookshelfOwnerContext>,
+    /// Owner-local Subsonic state (add-subsonic-service design D10). It gates
+    /// item admission only; `None` still leaves the `subsonic-queue`
+    /// capability advertised.
+    pub(super) subsonic: Option<&'a crate::SubsonicOwnerContext>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D12); `None` on the packaged role and in direct-caller tests
     /// that never send `ApplySnapclientSetup`.
@@ -106,10 +110,7 @@ impl CtrlContext<'_> {
             services: OwnerServices {
                 emby: self.has_emby(),
                 audiobookshelf: self.audiobookshelf.is_some(),
-                // The Owner holds no Subsonic runtime yet: `SubsonicOwnerContext`
-                // and its reconcile arrive in task 7.1, which reads the loaded
-                // context here.
-                subsonic: false,
+                subsonic: self.subsonic.is_some(),
             },
         }
     }
@@ -612,7 +613,10 @@ pub(crate) fn owner_admin_transport_allowed(
     kind: mbv_queue::ServiceKind,
     transport: Option<CtrlTransport>,
 ) -> bool {
-    let role_allowed =
-        role == crate::DaemonRole::Packaged || kind == mbv_queue::ServiceKind::Audiobookshelf;
+    let role_allowed = role == crate::DaemonRole::Packaged
+        || matches!(
+            kind,
+            mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
+        );
     role_allowed && transport == Some(CtrlTransport::Local)
 }
