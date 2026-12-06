@@ -24,6 +24,9 @@ mbv-client-core = { path = "../mbv-client-core" }
 # projections read the provider's book and show types directly, as the GUI
 # modules did inside the root package before the split.
 mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
+# The Speaker dropdown's device rows read the live output snapshot the core
+# holds (`local-audio-output` design D8), so the control names its sink list.
+mbv-audio-output = { path = "../mbv-audio-output" }
 mbv-config = { path = "../mbv-config" }
 mbv-core = { path = "../mbv-core" }
 # The queue-control store names the owner protocol's queue operation id, and

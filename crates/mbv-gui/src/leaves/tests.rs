@@ -4,7 +4,7 @@
 
 use super::{PaintedChoices, PlaybackLeaf, QueueLeaf, TransportAvailability};
 use crate::bridge::intent::GuiPointerGesture;
-use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
+use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget, SpeakerTargetId};
 use mbv_queue::NamedQueueId;
 use mbv_ui_msg::{Msg, PlaybackRequest, ShellRequest};
 use rstest::rstest;
@@ -18,7 +18,7 @@ enum Leaf {
 
 /// The `Msg` `leaf` emits for `gesture` on `target`: every transport control is
 /// available and the choice lists hold nothing.
-fn emitted(leaf: Leaf, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+fn emitted(leaf: Leaf, target: &RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
     let painted = PaintedChoices::default();
     match leaf {
         Leaf::Queue => QueueLeaf::act(target, gesture),
@@ -67,13 +67,45 @@ fn emitted(leaf: Leaf, target: RegionTarget, gesture: GuiPointerGesture) -> Opti
     GuiPointerGesture::Seek(0.25),
     Msg::Playback(PlaybackRequest::SeekTo(0.25))
 )]
+#[case::speaker_control(
+    Leaf::Playback,
+    RegionTarget::Speaker(SpeakerTargetId::Control),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ToggleSpeakerDropdown)
+)]
+#[case::speaker_mute(
+    Leaf::Playback,
+    RegionTarget::Speaker(SpeakerTargetId::Mute),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ToggleMute)
+)]
+#[case::speaker_system_default(
+    Leaf::Playback,
+    RegionTarget::Speaker(SpeakerTargetId::SystemDefault),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ChooseAudioOutput(None))
+)]
+#[case::speaker_device_by_name(
+    Leaf::Playback,
+    RegionTarget::Speaker(SpeakerTargetId::Device("bluez_output.headset".to_owned())),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ChooseAudioOutput(Some(
+        "bluez_output.headset".to_owned()
+    )))
+)]
+#[case::speaker_volume_slide(
+    Leaf::Playback,
+    RegionTarget::Speaker(SpeakerTargetId::Volume),
+    GuiPointerGesture::Slide(70),
+    Msg::Playback(PlaybackRequest::SetPlayerVolume(70))
+)]
 fn a_painted_target_emits_its_leafs_msg(
     #[case] leaf: Leaf,
     #[case] target: RegionTarget,
     #[case] gesture: GuiPointerGesture,
     #[case] expected: Msg,
 ) {
-    assert_eq!(emitted(leaf, target, gesture), Some(expected));
+    assert_eq!(emitted(leaf, &target, gesture), Some(expected));
 }
 
 /// Contract (design D5): a press on the Stop target emits `PlaybackRequest::Stop`
@@ -94,7 +126,7 @@ fn a_stop_press_emits_stop_only_while_available(
     let mut leaf = PlaybackLeaf::new(availability, &painted);
     assert_eq!(
         leaf.act(
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
+            &RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
             GuiPointerGesture::Press,
         ),
         expected
@@ -118,7 +150,7 @@ fn a_press_on_the_player_menu_entry_selects_it() {
     );
     assert_eq!(
         leaf.act(
-            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry),
+            &RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry),
             GuiPointerGesture::Press,
         ),
         Some(Msg::Playback(PlaybackRequest::PlayerMenuSelect))
@@ -131,7 +163,7 @@ fn a_press_on_the_player_menu_entry_selects_it() {
 fn a_double_click_on_a_painted_queue_target_activates_nothing() {
     assert_eq!(
         QueueLeaf::act(
-            RegionTarget::Queue(QueueTargetId::Filter),
+            &RegionTarget::Queue(QueueTargetId::Filter),
             GuiPointerGesture::DoubleClick,
         ),
         None

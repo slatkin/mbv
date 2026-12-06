@@ -205,7 +205,7 @@ fn latency_range(controls: &SnapcastControls, client: &GuiSnapcastClientFrame) -
         ),
         unit: "ms".to_owned(),
         on_slide,
-        on_input,
+        on_input: Some(on_input),
         on_commit: Some(on_commit),
         on_cancel: Some(on_cancel),
     }

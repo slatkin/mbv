@@ -18,6 +18,7 @@ use super::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use super::frame::queue::{GuiQueue, GuiQueueSummary};
 use super::frame::settings::GuiSettingsFrame;
 use super::frame::snapcast::GuiSnapcastFrame;
+use super::frame::speaker::GuiSpeakerControl;
 use super::frame::theme::GuiTheme;
 
 /// One section's content and the revision it carries (design D1). The window
@@ -59,6 +60,11 @@ pub struct GuiSectionBatch {
     pub footer: Option<GuiSection<GuiQueueFooter>>,
     /// The Status bar projection.
     pub status: Option<GuiSection<GuiStatusBar>>,
+    /// The Speaker control's own facts, `local-audio-output` design D8: what
+    /// the device part can do here and where the audio plays otherwise. The
+    /// Queue header bar's control reads them while its dropdown is closed; the
+    /// open dropdown's rows ride the `overlay` section.
+    pub speaker: Option<GuiSection<GuiSpeakerControl>>,
     /// The live toasts the window paints as floating cards, oldest first
     /// (design D6 of `gui-floating-toasts`).
     pub toasts: Option<GuiSection<GuiToasts>>,

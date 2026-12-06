@@ -163,6 +163,15 @@ fn apply_app_stub_defaults(app: &mut App) {
         drop(tx);
         rx
     });
+    // The PipeWire output worker never starts in a stub: a test that drives a
+    // start or a runtime failure installs its own seam, and every other
+    // stubbed tick must not open a real PipeWire connection
+    // (local-audio-output row 3.1).
+    app.audio_output_start = Box::new(|| {
+        Err(mbv_audio_output::AudioOutputError::from(
+            std::sync::mpsc::RecvTimeoutError::Timeout,
+        ))
+    });
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(

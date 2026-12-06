@@ -115,6 +115,7 @@
 
 mod hero;
 mod list;
+mod rows;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::gui_core::gui_library::list_notice::NoticeTexts;

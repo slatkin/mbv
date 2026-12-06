@@ -1,4 +1,4 @@
-use super::LocalPlaybackTarget;
+use super::{IDLE_VOLUME_MAX, LocalPlaybackTarget};
 use crate::app::{App, QueueLink, QueueTarget};
 use mbv_ctrl::player::PlayerCommand;
 use mbv_remote_player::QueueOp;
@@ -88,6 +88,29 @@ impl LocalPlaybackTarget {
             .send_command(PlayerCommand::SetAudio(next_id));
     }
 
+    /// The absolute counterpart of [`LocalPlaybackTarget::adjust_volume`]
+    /// (design D5 of `local-audio-output`): set the shown Player owner's
+    /// volume to `percent`. Like `adjust_volume`, an active Player owner gets
+    /// a `SetVolume` clamped to the shown status's `0..=volume_max`, and an
+    /// idle one only updates `ui_volume`, clamped to `0..=IDLE_VOLUME_MAX`.
+    pub(in crate::app) fn set_volume(app: &mut App, percent: i64) {
+        let st = app.shown_playback_status();
+        if st.active {
+            // `volume_max` can exceed `u8`'s range; the command carries a
+            // `u8`, so the clamp stops at 255 rather than wrapping to u8::MAX.
+            let volume_max = st.volume_max.min(i64::from(u8::MAX));
+            let volume = u8::try_from(percent.clamp(0, volume_max)).unwrap_or(u8::MAX);
+            let _ = app
+                .shown_queue_owner_player()
+                .send_command(PlayerCommand::SetVolume(i64::from(volume)));
+            app.ui_volume = volume;
+        } else {
+            app.ui_volume =
+                u8::try_from(percent.clamp(0, IDLE_VOLUME_MAX)).expect("clamped volume fits in u8");
+        }
+        app.save_prefs();
+    }
+
     pub(in crate::app) fn adjust_volume(app: &mut App, delta: i64) {
         let st = app.shown_playback_status();
         if st.active {
@@ -97,8 +120,9 @@ impl LocalPlaybackTarget {
                 .send_command(PlayerCommand::SetVolume(i64::from(v)));
             app.ui_volume = v;
         } else {
-            app.ui_volume = u8::try_from((i64::from(app.ui_volume) + delta).clamp(0, 200))
-                .expect("clamped volume fits in u8");
+            app.ui_volume =
+                u8::try_from((i64::from(app.ui_volume) + delta).clamp(0, IDLE_VOLUME_MAX))
+                    .expect("clamped volume fits in u8");
         }
         app.save_prefs();
     }
@@ -122,6 +146,24 @@ impl LocalPlaybackTarget {
             .shown_queue_owner_player()
             .send_command(PlayerCommand::SetSub(next_id));
         app.save_prefs();
+    }
+
+    /// The volume level the Speaker dropdown paints and steps from.
+    ///
+    /// This is the shown Player owner's reported volume while it is active and
+    /// the stored preference while it is not, and it ignores the mute: the
+    /// dropdown carries the mute in its own row, and its Left and Right steps
+    /// stay the ones the volume keys take (spec `local-audio-output` "The
+    /// dropdown controls the player volume and mute"). A muted owner therefore
+    /// paints its level, where [`LocalPlaybackTarget::displayed_volume`] reads
+    /// 0 so the status indicator agrees with the mute it shows.
+    pub fn volume_level(app: &App) -> i64 {
+        let s = app.shown_playback_status();
+        if s.active {
+            s.volume
+        } else {
+            i64::from(app.ui_volume)
+        }
     }
 
     pub fn displayed_volume(app: &App) -> i64 {

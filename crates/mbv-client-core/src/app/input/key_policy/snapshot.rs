@@ -42,6 +42,12 @@ pub enum OverlayFocus {
     /// The context menu is open (it is a blocking overlay the policy names
     /// explicitly, so the `ClearQueuePrompt` gate can read it directly).
     ContextMenu,
+    /// The Speaker dropdown is open (`local-audio-output` design D8): a
+    /// blocking overlay the policy names explicitly, because the volume and
+    /// mute bindings stay router commands while it holds the keyboard — its
+    /// rows and those keys take one path. Every other blocking overlay keeps
+    /// those bindings closed. The TUI Client never produces it.
+    SpeakerDropdown,
     /// A Client surface of its own fills the frame and holds the keyboard over
     /// the panels (`add-gui-settings-screen` design D2): the window Client's
     /// Settings screen, whose queue keys stay behind it while the global and
@@ -54,7 +60,10 @@ pub enum OverlayFocus {
 impl OverlayFocus {
     /// Whether a blocking overlay is mounted.
     pub(in crate::app) fn blocking(self) -> bool {
-        matches!(self, Self::Blocking | Self::ContextMenu)
+        matches!(
+            self,
+            Self::Blocking | Self::ContextMenu | Self::SpeakerDropdown
+        )
     }
 
     /// Whether any overlay/sidebar/modal holds `TuiRealm` focus.
@@ -65,6 +74,11 @@ impl OverlayFocus {
     /// Whether the context menu is open.
     pub(in crate::app) fn context_menu(self) -> bool {
         matches!(self, Self::ContextMenu)
+    }
+
+    /// Whether the Speaker dropdown is the open overlay.
+    pub(in crate::app) fn speaker_dropdown(self) -> bool {
+        matches!(self, Self::SpeakerDropdown)
     }
 
     /// Whether a Client surface of its own fills the frame and holds the

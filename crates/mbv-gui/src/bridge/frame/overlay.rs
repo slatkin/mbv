@@ -1,6 +1,7 @@
 //! The open overlay's section (add-tauri-gui-client rows 6.2 and
 //! 6.4, design D4): the row menu with its key hints, a track chip's popover
-//! with its choices, or the playback-target chooser with its choices. Each
+//! with its choices, the playback-target chooser with its choices, or the
+//! Speaker dropdown with its rows (design D8 of `local-audio-output`). Each
 //! field mirrors one fact of the library's `GuiOverlayProjection`, built
 //! from the same playback projection read in the same tick, so the
 //! popover's choices and the track chips, and the chooser's choices and the
@@ -13,6 +14,7 @@ use crate::gui_core::{
 use mbv_ui_msg::TrackChipKind;
 
 use super::playback::GuiTargetChoice;
+use super::speaker::GuiSpeaker;
 
 /// The open menu or popover the window paints. `None` in the section while no
 /// overlay is open. The player menu's anchor carries CSS pixels, so the
@@ -64,6 +66,11 @@ pub enum GuiOverlayFrame {
         entries: Vec<GuiQueueChooserEntry>,
         renaming: Option<GuiQueueChooserRename>,
     },
+    /// The Speaker dropdown (design D8 of `local-audio-output`): its whole
+    /// frame part — the cursor, the volume facts, the availability, and the
+    /// device rows with their marks. The variant's presence is the dropdown's
+    /// open fact.
+    SpeakerDropdown(GuiSpeaker),
     /// The shared confirmation modal the App raised: the message and the
     /// button row, each with the key hint inside its pill and the tone the
     /// canvas paints it in. The action stays in the core's held state, so a
@@ -135,9 +142,18 @@ impl From<&GuiOverlayProjection> for GuiOverlayFrame {
                 cursor,
                 choices,
                 refreshing,
+                local_subtitle,
             } => Self::TargetChooser {
                 cursor: *cursor,
-                choices: choices.iter().map(GuiTargetChoice::from).collect(),
+                // The local row names the device mbv's audio plays through on
+                // this machine (design D9 of `local-audio-output`); a remote
+                // target never carries the fact.
+                choices: choices
+                    .iter()
+                    .map(|choice| {
+                        GuiTargetChoice::from(choice).with_local_subtitle(local_subtitle.as_deref())
+                    })
+                    .collect(),
                 refreshing: *refreshing,
             },
             GuiOverlayProjection::QueueChooser {
@@ -149,6 +165,11 @@ impl From<&GuiOverlayProjection> for GuiOverlayFrame {
                 entries: entries.iter().map(GuiQueueChooserEntry::from).collect(),
                 renaming: renaming.as_ref().map(GuiQueueChooserRename::from),
             },
+            // The Speaker dropdown's part is built whole in the core, so the
+            // frame carries it unchanged.
+            GuiOverlayProjection::SpeakerDropdown(speaker) => {
+                Self::SpeakerDropdown(speaker.clone())
+            }
             GuiOverlayProjection::Confirm { message, buttons } => Self::Confirm {
                 message: message.clone(),
                 buttons: buttons

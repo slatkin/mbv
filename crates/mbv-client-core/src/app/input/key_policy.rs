@@ -195,10 +195,20 @@ pub(in crate::app) enum KeyPolicyGate {
     /// each split action carries the condition its key had before the
     /// bucket split.
     Playback,
-    /// Transport keys with no session/activity condition (`z`, `m`, `-`,
-    /// `+`/`=` today). Modifier exclusions are structural: exact-chord
-    /// matching makes Ctrl+chords inert.
+    /// Transport keys with no session/activity condition (`z`, `c` today).
+    /// Modifier exclusions are structural: exact-chord matching makes
+    /// Ctrl+chords inert.
     PlaybackUngated,
+    /// The Speaker control's keys (`local-audio-output` design D8): volume
+    /// down, volume up, and mute resolve as router commands under the plain
+    /// `PlaybackUngated` condition — no blocking overlay, no focused text
+    /// entry — and keep resolving while the Speaker dropdown is open,
+    /// because every Client's Speaker dropdown paints those same rows and the
+    /// one Keyboard Router is their key path — the dropdown's own key rules
+    /// never duplicate them. Any other blocking overlay (a modal, the
+    /// daemon-lost dialog, a row menu) keeps them closed, and a focused text
+    /// entry still keeps the letters as typed input.
+    SpeakerControlKeys,
     /// The idle-feed link shortcut (`o`): its own availability condition,
     /// owned by `idle_feed_command_for_key`.
     IdleFeedLink,
@@ -246,6 +256,14 @@ impl KeyPolicyGate {
             Self::Playback => playback_allowed(snapshot),
             Self::PlaybackUngated | Self::PrefixArming => {
                 !snapshot.overlays.focus.blocking() && !snapshot.overlays.text_entry_focused
+            }
+            Self::SpeakerControlKeys => {
+                // The old `PlaybackUngated` condition, plus the Speaker
+                // dropdown itself: the keys resolve with it closed (plain
+                // playback state) and while it holds the keyboard, and any
+                // other blocking overlay keeps them closed.
+                (!snapshot.overlays.focus.blocking() || snapshot.overlays.focus.speaker_dropdown())
+                    && !snapshot.overlays.text_entry_focused
             }
             Self::IdleFeedLink => idle_feed_link_allowed(chord, snapshot),
             Self::TransportChipKeys => {
@@ -606,21 +624,21 @@ pub(in crate::app) const KEY_POLICY: &[KeyPolicyEntry] = &[
         name: "volume_down",
         global: false,
         binding: KeyPolicyBinding::VolumeDown,
-        gate: KeyPolicyGate::PlaybackUngated,
+        gate: KeyPolicyGate::SpeakerControlKeys,
         blocking: false,
     },
     KeyPolicyEntry {
         name: "volume_up",
         global: false,
         binding: KeyPolicyBinding::VolumeUp,
-        gate: KeyPolicyGate::PlaybackUngated,
+        gate: KeyPolicyGate::SpeakerControlKeys,
         blocking: false,
     },
     KeyPolicyEntry {
         name: "toggle_mute",
         global: false,
         binding: KeyPolicyBinding::ToggleMute,
-        gate: KeyPolicyGate::PlaybackUngated,
+        gate: KeyPolicyGate::SpeakerControlKeys,
         blocking: false,
     },
     KeyPolicyEntry {

@@ -3250,6 +3250,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mbv-audio-output"
+version = "0.31.1"
+dependencies = [
+ "pipewire",
+ "tracing",
+]
+
+[[package]]
 name = "mbv-audiobookshelf"
 version = "0.31.1"
 dependencies = [
@@ -3288,6 +3296,7 @@ dependencies = [
  "image",
  "indexmap",
  "libc",
+ "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
  "mbv-client-core",
@@ -3489,6 +3498,7 @@ dependencies = [
  "futures-util",
  "image",
  "kurbo",
+ "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
  "mbv-client-core",

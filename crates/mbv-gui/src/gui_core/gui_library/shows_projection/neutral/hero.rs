@@ -18,7 +18,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWorkspace};
 
-use super::list::workspace_episode_row;
+use super::rows::workspace_episode_row;
 use super::{
     EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HEADING,
     WORKSPACE_HERO_ACTIONS,

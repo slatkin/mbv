@@ -186,6 +186,10 @@ fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
                 mark: Some(MenuMark::Check(choice.is_active)),
                 icon: Some(MenuIcon::new(target_glyph(choice), 14)),
                 flags,
+                // The local row names mbv's current output device under its
+                // label (design D9 of `local-audio-output`); the line takes no
+                // press of its own, and no other row carries one.
+                subtitle: choice.subtitle.clone(),
                 ..MenuEntry::default()
             }
         })
@@ -218,3 +222,6 @@ fn TargetChooserPopover(props: TargetChooserPopoverProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

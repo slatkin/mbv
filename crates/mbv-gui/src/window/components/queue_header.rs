@@ -3,9 +3,10 @@
 //! `gui-component-architecture` task 4.12): the 48 px bar over the Queue rows.
 //! It paints one row of controls in the design's order — the playback target
 //! control (user request 2026-11-20), the Queue switcher, the
-//! new-queue control, the close control, a spacer, and the filter control at
-//! the trailing edge — and nothing else (spec
-//! `gui-queue-chooser` "The queue header holds the chooser and its controls").
+//! new-queue control, the close control, a spacer, and, at the trailing edge,
+//! the filter control and then the Speaker control (user decision 2026-12-06)
+//! — and nothing else (spec `gui-queue-chooser` "The queue header holds the
+//! chooser and its controls").
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
@@ -28,6 +29,11 @@
 //! and passes them as this component's data, so the header carries no chooser
 //! facts of its own. The title keeps its own clipping, so a long name still
 //! cannot push the controls.
+//!
+//! The Speaker control's card hangs below the band too (design D8 of
+//! `local-audio-output`, spec "The Queue header carries the Speaker control"):
+//! the header sits at the column's top, so the room a card needs is under it,
+//! and the card paints over the queue rows.
 //!
 //! Each control carries a pointer target, and the control and the matching
 //! GUI-only chord run one path. The filter, the new-queue control, the close
@@ -87,8 +93,8 @@ pub struct QueueHeaderProps {
 }
 
 /// The Queue header: the playback target and the switcher on the leading edge,
-/// the new-queue, close, and rename controls beside it, and the filter at the
-/// trailing edge.
+/// the new-queue, close, and rename controls beside it, and the filter and the
+/// Speaker control at the trailing edge.
 #[component]
 pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     // The window's link, the edge a control's press leaves through (design
@@ -188,7 +194,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 rename,
             ],
             spacer: true,
-            trail: vec![filter],
+            trail: vec![filter, BarSlot::Speaker],
             attrs: vec![Attribute::new("data-queue-header", "", None, false)],
         }
     }

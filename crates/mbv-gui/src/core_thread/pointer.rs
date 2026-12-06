@@ -35,7 +35,7 @@ impl CoreThread {
                 act.gesture,
                 GuiPointerGesture::Context | GuiPointerGesture::Seek(_)
             );
-        if dismisses && self.target_outside_open_overlay(act.target) {
+        if dismisses && self.target_outside_open_overlay(&act.target) {
             // A seek marks no section, but the dismissal it runs changes the
             // overlay's, so a dismissing seek marks them as a press does.
             self.ledger.mark_all_gated();
@@ -43,13 +43,13 @@ impl CoreThread {
             return false;
         }
         let target = act.target;
-        match target {
+        match &target {
             RegionTarget::Queue(_) => {
-                if let Some(msg) = QueueLeaf::act(target, act.gesture) {
+                if let Some(msg) = QueueLeaf::act(&target, act.gesture) {
                     self.core.handle_gui_surface_msg(msg);
                 }
             }
-            RegionTarget::QueuePlayback(_) => {
+            RegionTarget::QueuePlayback(_) | RegionTarget::Speaker(_) => {
                 // The projection's availability gates the transport: the
                 // window paints an unavailable control dimmed and still
                 // reports its target.
@@ -64,7 +64,7 @@ impl CoreThread {
                     },
                     painted,
                 );
-                if let Some(msg) = leaf.act(target, act.gesture) {
+                if let Some(msg) = leaf.act(&target, act.gesture) {
                     core.handle_gui_surface_msg(msg);
                 }
             }
@@ -72,10 +72,10 @@ impl CoreThread {
             // the modal through the same execution the button's key hint
             // applies.
             RegionTarget::Confirm(ConfirmTargetId::Button(index)) => {
-                self.confirm_button_press(press, index);
+                self.confirm_button_press(press, *index);
             }
             RegionTarget::DaemonLost(DaemonLostTargetId::Button(index)) => {
-                return self.daemon_lost_button_press(press, index);
+                return self.daemon_lost_button_press(press, *index);
             }
         }
         false

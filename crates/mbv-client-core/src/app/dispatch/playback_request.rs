@@ -86,17 +86,19 @@ impl App {
             // A track popover row's press (add-tauri-gui-client rows 6.4 and
             // 6.5), the canvas header's collapse and queue-fold controls (row
             // 6.4), the player panel's right-click menu open and its entry
-            // press (gui-player-overlay-menu), and one Queue chooser entry's
-            // press (task 8.3 of `gui-named-queues`). Each is GUI presentation,
-            // so its core half is the documented no-op of design D4a (a): the
-            // GUI Client applies it after the core at its own entry
-            // (`input/gui.rs`). No TUI leaf produces any of them.
+            // press (gui-player-overlay-menu), one Queue chooser entry's press
+            // (task 8.3 of `gui-named-queues`), and the Speaker control's open
+            // toggle (design D8 of `local-audio-output`). Each is GUI
+            // presentation, so its core half is the documented no-op of design
+            // D4a (a): the GUI Client applies it after the core at its own
+            // entry (`input/gui.rs`). No TUI leaf produces any of them.
             PlaybackRequest::TrackPopoverSelect(_)
             | PlaybackRequest::TogglePanelCollapse
             | PlaybackRequest::ToggleQueueFold
             | PlaybackRequest::OpenPlayerMenu { .. }
             | PlaybackRequest::PlayerMenuSelect
-            | PlaybackRequest::QueueChooserEntry(_) => {}
+            | PlaybackRequest::QueueChooserEntry(_)
+            | PlaybackRequest::ToggleSpeakerDropdown => {}
             // The canvas queue header's filter control (row 6.5): the same
             // effect the `/` chord dispatches, so the header control and the
             // chord run one path.
@@ -112,6 +114,15 @@ impl App {
             PlaybackRequest::NewQueue => self.dispatch_panel(PanelIntent::RequestNewQueue),
             PlaybackRequest::RenameQueue => self.dispatch_panel(PanelIntent::RequestRenameQueue),
             PlaybackRequest::CloseQueue => self.dispatch_panel(PanelIntent::RequestCloseQueue),
+            // The Speaker dropdown's volume and device rows (design D5 and D8 of
+            // `local-audio-output`): each runs the App intent its own key rule
+            // runs, so the row's press and the chord reach one path. The volume
+            // goes to the shown Player owner with `SetVolume`, and a device
+            // choice is resolved against the live snapshot by the App itself.
+            PlaybackRequest::SetPlayerVolume(percent) => self.set_player_volume(*percent),
+            PlaybackRequest::ChooseAudioOutput(sink_name) => {
+                self.choose_audio_output(sink_name.clone());
+            }
         }
     }
 

@@ -1,3 +1,5 @@
+pub(in crate::app) mod audio_output;
+
 pub(crate) mod image_fetch;
 
 pub(in crate::app) mod open_url;

@@ -4,6 +4,12 @@ use crate::app::App;
 use crate::app::state::client_capabilities::ClientCapability;
 use mbv_ui_model::playback_target::NowPlayingStatus;
 
+/// The idle volume range end: while the shown Player owner is idle, the volume
+/// keys and the Speaker dropdown's slider work on `ui_volume`, clamped to
+/// `0..=IDLE_VOLUME_MAX`. The status's `volume_max` default (130) belongs to an
+/// active owner and does not apply while idle.
+pub const IDLE_VOLUME_MAX: i64 = 200;
+
 #[derive(Clone, Copy, Debug)]
 pub struct LocalPlaybackTarget;
 

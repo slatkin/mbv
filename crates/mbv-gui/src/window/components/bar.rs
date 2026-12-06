@@ -119,6 +119,10 @@ pub enum BarSlot {
     Search,
     /// The Queue header's playback-target control.
     PlaybackTarget,
+    /// The Queue header's Speaker control: the icon and its open dropdown,
+    /// which mounts its own store reads and its own popover
+    /// (`local-audio-output` design D8).
+    Speaker,
     /// A nested run of slots at one gap.
     Group(BarGroup),
 }

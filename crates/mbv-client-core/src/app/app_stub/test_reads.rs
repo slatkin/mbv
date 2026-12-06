@@ -19,6 +19,11 @@ use super::{
 /// point reaches (`split-tui-gui-clients` design D4b rule 5).
 mod actions;
 
+/// The Speaker control's worker stand-in and its snapshot and volume seeds
+/// (`local-audio-output` design D4 and D8) sit in their own child module so
+/// this file stays within its line ceiling.
+mod audio_output;
+
 /// The Audiobookshelf destinations' test seeds and their Owner admission
 /// (rows 9.1 and 10.1) live in their own child module so this file stays
 /// within its line ceiling.

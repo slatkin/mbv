@@ -224,8 +224,24 @@ pub(in crate::window) fn press_act(
     let link = link?;
     Some(Callback::new(move |()| {
         link.pointer_act(GuiPointerAct {
-            target,
+            target: target.clone(),
             gesture: GuiPointerGesture::Press,
+        });
+    }))
+}
+
+/// The slide one painted slider sends: the target it painted and the absolute
+/// value the pointer named on the slider's own range, so the core runs the
+/// per-target handling the press path runs. A tree with no link sends nothing.
+pub(in crate::window) fn slide_act(
+    link: Option<CoreLink>,
+    target: RegionTarget,
+) -> Option<Callback<i64>> {
+    let link = link?;
+    Some(Callback::new(move |value: i64| {
+        link.pointer_act(GuiPointerAct {
+            target: target.clone(),
+            gesture: GuiPointerGesture::Slide(value),
         });
     }))
 }
