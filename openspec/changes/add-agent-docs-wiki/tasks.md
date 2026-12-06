@@ -66,7 +66,7 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 - [x] 5.2 Specs `cast-*`, `daemon-*`, `local-daemon-*`, `local-owner-mpris`, `mbvd-*`,
   `owner-*`, `packaged-daemon-service-runtime`, `player-target-locality`, `remote-queue-disconnect`,
   and `headless-playback-memory-footprint`.
-- [ ] 5.3 Specs `queue-*`, `named-queues`, `unified-playback-queue`, `playback-*`,
+- [x] 5.3 Specs `queue-*`, `named-queues`, `unified-playback-queue`, `playback-*`,
   `canonical-media-lists`, `non-audio-fall-through`, `enqueue-feedback`, and `playlist-management`.
 - [ ] 5.4 Specs `gui-*`, `ui-design-*`, `pill-selector-presentation`, `toast-notification-semantics`,
   `panel-mode`, `pin-swap`, `pinned-launch`, and `right-panel-arrangements`.
