@@ -9,7 +9,6 @@ use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup;
 use crate::app::state::playback::HomeContent;
 use mbv_config::Service;
-use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::feed::IdleFeed;
 use std::time::Instant;
 
@@ -39,9 +38,9 @@ impl App {
     /// Start the workers of the enabled Services only (change
     /// `per-source-settings-pages`, design D3): each one starts when its
     /// `[services]` flag is on and its saved setup is present. A disabled
-    /// Service is seeded `Disabled` and starts nothing — no Emby or
-    /// Audiobookshelf connection attempt, no Snapcast worker, and no feed
-    /// fetch — whatever its stored setup says.
+    /// Service is seeded `Disabled` and starts nothing — no Emby,
+    /// Audiobookshelf, or Subsonic connection attempt, no Snapcast worker, and
+    /// no feed fetch — whatever its stored setup says.
     ///
     /// # Panics
     ///
@@ -85,8 +84,7 @@ impl App {
         // Subsonic starts after the first frame too, with `ping` and then the
         // Music folder list (change `add-subsonic-service`, task 8.2). A
         // disabled Service starts nothing and reports Disabled with its setup
-        // and credential kept; the runtime's own start and stop arms join row
-        // 8.4.
+        // and credential kept (task 8.4).
         if config.service_enabled(Service::Subsonic) {
             if let Some(request) = self.setup.subsonic_startup_request.take() {
                 self.setup.subsonic_startup_rx = Some(service_startup::start_subsonic_startup(
@@ -96,7 +94,7 @@ impl App {
             }
         } else {
             self.setup.subsonic_startup_request = None;
-            self.subsonic_runtime.state = ServiceState::Disabled;
+            self.stop_service_worker(Service::Subsonic);
         }
 
         // Auto-fetch configured feeds asynchronously so the Feeds tab and the

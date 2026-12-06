@@ -16,6 +16,21 @@ fn emby_config() -> crate::app::config::Config {
     }
 }
 
+/// The configured Subsonic setup the tests below start from. The URL is a
+/// closed loopback port, so the startup worker a toggle starts fails at once
+/// instead of reaching a server.
+fn subsonic_config() -> crate::app::config::Config {
+    crate::app::config::Config {
+        subsonic_setup: Some(mbv_config::SubsonicSetup::new("http://127.0.0.1:1", "ada")),
+        ..Default::default()
+    }
+}
+
+/// A saved Subsonic credential, so the Service counts as configured.
+fn save_subsonic_credential() {
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Subsonic, "secret").unwrap();
+}
+
 /// A saved Emby credential, so the Service counts as configured.
 fn save_emby_credential() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
@@ -163,6 +178,55 @@ fn enabling_a_service_starts_its_worker_from_the_saved_setup() {
         mbv_config::load_config()
             .unwrap()
             .service_enabled(Service::Emby)
+    );
+}
+
+/// Contract (spec `service-enablement`, "A flag is written"; design D9):
+/// disabling Subsonic stops its runtime, and the saved setup and credential it
+/// would start from again stay.
+#[test]
+fn disabling_subsonic_drops_its_runtime_keeping_the_setup() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = subsonic_config();
+    save_subsonic_credential();
+    app.subsonic_runtime.state = ServiceState::Ready;
+
+    app.set_service_enabled(Service::Subsonic, false);
+
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Disabled);
+    let committed = mbv_config::load_config().unwrap();
+    assert!(!committed.service_enabled(Service::Subsonic));
+    assert!(committed.subsonic_setup.is_some());
+    assert_eq!(
+        mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic),
+        Some("secret".into())
+    );
+}
+
+/// Contract (spec `service-enablement`, "Re-enabling a disabled Service";
+/// design D9): enabling Subsonic starts its startup worker from the saved
+/// setup, so the Service leaves Disabled and Connecting.
+#[test]
+fn enabling_subsonic_starts_it_from_the_saved_setup() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    *app.config.lock().unwrap() = subsonic_config();
+    save_subsonic_credential();
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Subsonic, false);
+    app.subsonic_runtime.state = ServiceState::Disabled;
+
+    app.set_service_enabled(Service::Subsonic, true);
+
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Connecting);
+    assert!(app.setup.subsonic_startup_rx.is_some());
+    assert!(
+        mbv_config::load_config()
+            .unwrap()
+            .service_enabled(Service::Subsonic)
     );
 }
 

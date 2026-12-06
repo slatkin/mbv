@@ -49,7 +49,8 @@ use mbv_config::Service;
 pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) -> bool {
     let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
         || (config.audiobookshelf_setup.is_some()
-            && config.service_enabled(Service::Audiobookshelf));
+            && config.service_enabled(Service::Audiobookshelf))
+        || (config.subsonic_setup.is_some() && config.service_enabled(Service::Subsonic));
     !remote_enabled && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
 }
 
@@ -114,6 +115,8 @@ mod tests {
     #[case::emby_enabled(Service::Emby, true, false)]
     #[case::audiobookshelf_disabled(Service::Audiobookshelf, false, true)]
     #[case::audiobookshelf_enabled(Service::Audiobookshelf, true, false)]
+    #[case::subsonic_disabled(Service::Subsonic, false, true)]
+    #[case::subsonic_enabled(Service::Subsonic, true, false)]
     fn a_remote_service_counts_once_it_is_enabled(
         #[case] service: Service,
         #[case] enabled: bool,
