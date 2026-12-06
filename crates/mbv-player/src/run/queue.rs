@@ -3,9 +3,9 @@ use mbv_audiobookshelf::{AudiobookshelfError, AudiobookshelfFailureClass};
 use super::active_item_state;
 use super::{
     ActiveItemLifecycle, EndFileReason, ExecSlot, ExecutionSequence, IntroState,
-    ItemLifecycleState, Mpv, NextUp, PlaybackRun, PlayerEvent, PreparedSource, ProgressGuard,
-    QueueItem, QueueSlotId, ReportJob, RunInit, RunLifecycle, StartupPause, StopReport,
-    StopReportContext, end_file_stop_report_context,
+    ItemLifecycleState, Mpv, NextUp, PlaybackEnd, PlaybackRun, PlayerEvent, PreparedSource,
+    ProgressGuard, QueueItem, QueueSlotId, ReportJob, RunInit, RunLifecycle, StartupPause,
+    StopReport, StopReportContext, end_file_stop_report_context,
 };
 use crate::{divergent_entry, prepare_source};
 use mbv_ids::ItemId;
@@ -331,7 +331,7 @@ impl PlaybackRun {
         // A new Audiobookshelf source opens a server session during preparation.
         // Finalize the current lifecycle first so normal transitions cannot
         // overlap the outgoing and incoming sessions.
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         prepare_source(
             item,
             &self.server_url,
@@ -369,7 +369,7 @@ impl PlaybackRun {
             )
             .is_err()
         {
-            self.close_prepared_source();
+            self.close_prepared_source(PlaybackEnd::Interrupted);
             prepared.close(0.0);
             self.status.lock().unwrap().active = false;
             return Err(AudiobookshelfError::from_class(
@@ -391,7 +391,7 @@ impl PlaybackRun {
                     )
                     .is_err()
                 {
-                    self.close_prepared_source();
+                    self.close_prepared_source(PlaybackEnd::Interrupted);
                     prepared.close(0.0);
                     self.status.lock().unwrap().active = false;
                     return Err(AudiobookshelfError::from_class(
@@ -405,10 +405,11 @@ impl PlaybackRun {
                 let _ = mpv.command("seek", &[&prepared.start_seconds.to_string(), "absolute"]);
             }
         }
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         let prepared_lifecycle = prepared.take_lifecycle();
         self.prepared_source = Some(prepared);
-        self.active_lifecycle = ActiveItemLifecycle::for_item(item, prepared_lifecycle);
+        self.active_lifecycle =
+            ActiveItemLifecycle::for_item(item, prepared_lifecycle, self.subsonic_context.as_ref());
         self.accept_replacement();
         self.pending_initial_playlist_layout = false;
         Ok(())
@@ -456,12 +457,16 @@ impl PlaybackRun {
         Ok(())
     }
 
-    pub(crate) fn close_prepared_source(&mut self) {
-        self.close_prepared_source_at(self.last_valid_pos);
+    pub(crate) fn close_prepared_source(&mut self, end: PlaybackEnd) {
+        self.close_prepared_source_at(self.last_valid_pos, end);
     }
 
-    pub(crate) fn close_prepared_source_at(&mut self, position_ticks: i64) {
-        self.active_lifecycle.close(position_ticks);
+    /// Close the active item's provider lifecycle at `position_ticks`. `end`
+    /// says why playback ended: only an end of file makes a Subsonic track a
+    /// completed occurrence (design D11) — every interrupted close says so
+    /// here rather than relying on a remembered reason.
+    pub(crate) fn close_prepared_source_at(&mut self, position_ticks: i64, end: PlaybackEnd) {
+        self.active_lifecycle.close(position_ticks, end);
         self.active_lifecycle = ActiveItemLifecycle::None;
         if let Some(mut prepared) = self.prepared_source.take() {
             prepared.close(mbv_emby_model::ticks_to_seconds(position_ticks));
@@ -548,6 +553,7 @@ impl PlaybackRun {
             prepared_source
                 .as_mut()
                 .and_then(PreparedSource::take_lifecycle),
+            subsonic_context.as_ref(),
         );
         let mut run = PlaybackRun {
             origin,
@@ -730,7 +736,7 @@ impl Drop for PlaybackRun {
         // This is the last-resort path for delayed quit, FIFO shutdown, and
         // panic unwinding. Keep the owner-known position for the lifecycle's
         // own Drop instead of falling back to zero.
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
     }
 }
 

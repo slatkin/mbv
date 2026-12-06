@@ -144,6 +144,19 @@ impl SubsonicPlayerContext {
     pub const fn generation(&self) -> SetupGeneration {
         self.generation
     }
+
+    /// The client a track's stream and scrobble requests go through, built from
+    /// this context. `None` only for a blank setup or credential, which
+    /// [`Self::new`] already refuses.
+    #[must_use]
+    pub(crate) fn client(&self) -> Option<mbv_subsonic::SubsonicClient> {
+        mbv_subsonic::SubsonicClient::new(
+            &self.setup.server_url,
+            &self.setup.username,
+            &self.credential,
+        )
+        .ok()
+    }
 }
 
 pub(crate) struct PreparedSource {

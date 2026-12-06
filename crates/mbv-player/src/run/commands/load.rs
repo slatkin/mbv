@@ -1,8 +1,8 @@
 use super::{
-    EmbyItem, ExecSlot, ExecutionSequence, Mpv, PlaybackOrigin, PlaybackRun, PlayerEvent,
-    ProgressGuard, QueueItem, QueueSlotId, StopOutcome, StopReport, mpv_load_opts, mpv_title_opt,
-    mpv_url_for_queue_item, queue_load_indices, queue_load_location, reassert_queue_layout,
-    send_ep_info, spawn_progress_reporter, start_queue_playback,
+    ActiveItemLifecycle, EmbyItem, ExecSlot, ExecutionSequence, Mpv, PlaybackEnd, PlaybackOrigin,
+    PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId, StopOutcome, StopReport,
+    mpv_load_opts, mpv_title_opt, mpv_url_for_queue_item, queue_load_indices, queue_load_location,
+    reassert_queue_layout, send_ep_info, spawn_progress_reporter, start_queue_playback,
 };
 use crate::resume::{EMBY_RESUME_RETRY_DELAYS, ResumeSeam, ResumeSource, resume_source};
 use crate::run::StopAction;
@@ -22,7 +22,7 @@ impl PlaybackRun {
         // the previous run identity already ended.
         self.run_lifecycle.submission_accepted();
         self.origin = PlaybackOrigin::Standalone;
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         // Loading a new item should always start playing it, even if mpv
         // was left paused on the previous item (reused-window fast path).
         let _ = mpv.set_property("pause", false);
@@ -140,7 +140,7 @@ impl PlaybackRun {
             return;
         }
         let start_idx = start_idx.min(items.len() - 1);
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         // The rebuild's own mpv surgery (the `stop`, then the no-play loads)
         // moves `playlist-count` while the run's queue copy still holds the
         // outgoing queue: the drift handler must read none of it as external
@@ -252,6 +252,15 @@ impl PlaybackRun {
             StopAction::NothingPlaying
         };
         self.begin_item_lifecycle(action);
+        // The submitted queue's start item opens its own provider lifecycle
+        // (design D11). The active-file projection installs it with the
+        // projection itself, so only the playlist one needs it here.
+        if !self.run_lifecycle.is_active_file()
+            && let Some(item) = self.active_item().cloned()
+        {
+            self.active_lifecycle =
+                ActiveItemLifecycle::for_item(&item, None, self.subsonic_context.as_ref());
+        }
         // New queue: rebuild the playback correlation span for the incoming
         // slot; the outgoing session's stop report above already ran under the
         // previous span (design D5).
@@ -301,7 +310,7 @@ impl PlaybackRun {
     ) {
         self.cancel_pending_quit();
         if items.is_empty() {
-            self.close_prepared_source();
+            self.close_prepared_source(PlaybackEnd::Interrupted);
             let _ = mpv.command("playlist-clear", &[]);
             self.queue.clear();
             self.current_idx = 0;

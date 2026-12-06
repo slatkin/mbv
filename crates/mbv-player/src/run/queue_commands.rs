@@ -1,4 +1,4 @@
-use super::{Mpv, PlaybackRun, QueueSlotId};
+use super::{Mpv, PlaybackEnd, PlaybackRun, QueueSlotId};
 use crate::shift_index_for_move;
 
 impl PlaybackRun {
@@ -20,7 +20,7 @@ impl PlaybackRun {
             .pending_append_count
             .map(|target| target.saturating_sub(1));
         if active_slot_id == Some(slot_id) {
-            self.close_prepared_source();
+            self.close_prepared_source(PlaybackEnd::Interrupted);
             self.queue.remove_active_slot_confirmed(slot_id);
         } else {
             self.queue.remove_slot(slot_id);
@@ -62,7 +62,7 @@ impl PlaybackRun {
             return;
         }
         let Some(next) = self.remove_neighbor_slot(idx) else {
-            self.close_prepared_source();
+            self.close_prepared_source(PlaybackEnd::Interrupted);
             self.queue.remove_active_slot_confirmed(slot_id);
             let _ = mpv.command("playlist-clear", &[]);
             self.sync_status_position();

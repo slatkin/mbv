@@ -1,8 +1,9 @@
 use super::{
-    Mpv, PlaybackOrigin, PlaybackRun, ProgressGuard, StopOutcome, StopReport, auto_select_tracks,
-    mpv_load_opts, mpv_title_opt, mpv_url_for_queue_item, queue_load_indices, queue_load_location,
-    reassert_queue_layout, refresh_tracks, reject_stale_jump, resolve_jump_target, seek_decision,
-    send_ep_info, spawn_progress_reporter, start_queue_playback, volume_decision,
+    ActiveItemLifecycle, Mpv, PlaybackEnd, PlaybackOrigin, PlaybackRun, ProgressGuard, StopOutcome,
+    StopReport, auto_select_tracks, mpv_load_opts, mpv_title_opt, mpv_url_for_queue_item,
+    queue_load_indices, queue_load_location, reassert_queue_layout, refresh_tracks,
+    reject_stale_jump, resolve_jump_target, seek_decision, send_ep_info, spawn_progress_reporter,
+    start_queue_playback, volume_decision,
 };
 use mbv_ctrl::player::{PlayerCommand, PlayerEvent};
 use mbv_emby_model::EmbyItem;

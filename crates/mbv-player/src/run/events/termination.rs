@@ -1,7 +1,7 @@
 use super::super::{
-    EndFileReason, FailurePhase, FailureVerdict, MpvFailure, PlaybackOrigin, PlaybackRun,
-    PlayerEvent, ProgressGuard, QueueItem, QueueSlotId, RunPosition, StopOutcome, StopReport,
-    is_near_end, retry_mark_played,
+    EndFileReason, FailurePhase, FailureVerdict, MpvFailure, PlaybackEnd, PlaybackOrigin,
+    PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId, RunPosition, StopOutcome,
+    StopReport, is_near_end, retry_mark_played,
 };
 use super::event_classifiers::{is_clocked_audio_error, provider_lifecycle_close_pos};
 use std::sync::{Arc, atomic::Ordering};
@@ -125,9 +125,9 @@ impl PlaybackRun {
         position_ticks: i64,
         error: String,
     ) -> bool {
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         progress.stop_and_join(Self::progress_join_budget());
-        self.close_prepared_source_at(self.last_valid_pos);
+        self.close_prepared_source_at(self.last_valid_pos, PlaybackEnd::Interrupted);
         self.end_run(StopOutcome {
             slot_id: failed_slot,
             position_ticks,
@@ -191,7 +191,9 @@ impl PlaybackRun {
         let lifecycle_pos = self.active_item().map_or(self.last_valid_pos, |item| {
             provider_lifecycle_close_pos(item, natural_end, runtime, self.last_valid_pos)
         });
-        self.close_prepared_source_at(lifecycle_pos);
+        // The one place a standalone entry's end reason reaches the completion
+        // verdict (design D11).
+        self.close_prepared_source_at(lifecycle_pos, PlaybackEnd::of_end_file(reason));
 
         self.retry_natural_mark_played(natural_end, completed_is_audio);
         self.end_run(StopOutcome {
@@ -210,7 +212,7 @@ impl PlaybackRun {
         // when mpv shut down with no prior end-file to capture from. This is
         // the observed active slot, not an mpv-index fallback.
         let stopped_slot = self.stop_slot.take().or_else(|| self.active_slot_id());
-        self.close_prepared_source();
+        self.close_prepared_source(PlaybackEnd::Interrupted);
         tracing::warn!(name: "player.shutdown.started", target: "player", last_valid_position = self.last_valid_pos, stop_report = ?self.stop_report(), "mpv shutdown");
         if self.is_unreported() {
             self.report_stop_now_or_background(progress);
