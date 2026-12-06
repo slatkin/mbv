@@ -19,7 +19,6 @@ mbv-config = { path = "../mbv-config" }
 mbv-music-model = { path = "../mbv-music-model" }
 mbv-net = { path = "../mbv-net" }
 mbv-queue = { path = "../mbv-queue" }
-percent-encoding.workspace = true
 rand.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

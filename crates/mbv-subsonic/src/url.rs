@@ -2,17 +2,7 @@
 //! the cover art. Every query value is percent-encoded, and no URL holds the
 //! password.
 
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-
 use crate::auth::{common_query_pairs, media_query_pairs};
-
-/// The characters a query value must escape: everything outside RFC 3986's
-/// unreserved set. An id, a version, and a size stay readable in the URL.
-const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
 
 /// The stream's own format value: the file as the server stores it, never a
 /// transcoded form and never the response envelope.
@@ -65,11 +55,12 @@ fn request_url(server_url: &str, method: &str, pairs: &[(&'static str, String)])
     format!("{server_url}/rest/{method}.view?{}", query(pairs))
 }
 
-/// The pairs as a query string, each value percent-encoded.
+/// The pairs as a query string, each value percent-encoded with the RFC 3986
+/// unreserved set that `mbv-net` already owns.
 fn query(pairs: &[(&'static str, String)]) -> String {
     let encoded = pairs
         .iter()
-        .map(|(name, value)| format!("{name}={}", utf8_percent_encode(value, QUERY_VALUE)))
+        .map(|(name, value)| format!("{name}={}", mbv_net::encode_path_segment(value)))
         .collect::<Vec<_>>();
     encoded.join("&")
 }
