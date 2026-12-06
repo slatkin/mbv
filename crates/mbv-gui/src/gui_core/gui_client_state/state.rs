@@ -95,6 +95,12 @@ pub struct GuiClientState {
     pub(crate) library_picks: std::collections::HashMap<(MusicDestination, String), String>,
     /// The chosen Music union-group key, by Music destination.
     pub(crate) music_union_picks: std::collections::HashMap<MusicDestination, String>,
+    /// The track a "Go to Library" landing selects in an album's tracklist, by
+    /// Music destination and album id (change `add-subsonic-service`, design
+    /// D13). The album id keys the pick, so a landing on one album never
+    /// selects a track of another, and the album's own pick decides whether
+    /// the row paints at all. Session state: nothing saves it.
+    pub(crate) music_track_picks: std::collections::HashMap<(MusicDestination, String), String>,
     /// The Music artist page pick, by Music destination (gui-music-artist-page
     /// design D1): the artist whose page the Hero shows while the union still
     /// holds it. The key names the Service, so an Emby library and a Subsonic
@@ -240,10 +246,10 @@ impl Default for GuiClientState {
 
 impl GuiClientState {
     /// Clear one destination's selection state, by its lead library index:
-    /// the collection selections, the group and union picks, and the artist
-    /// page. Every lead-keyed selection map is cleared here, so a new one
-    /// joins this list beside its field. The Music maps key by Music
-    /// destination, so every destination of the lead's index clears,
+    /// the collection selections, the group and union picks, the landed track
+    /// picks, and the artist page. Every lead-keyed selection map is cleared
+    /// here, so a new one joins this list beside its field. The Music maps key
+    /// by Music destination, so every destination of the lead's index clears,
     /// whichever Service it names (add-subsonic-service design D3).
     pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
         self.library_groups.retain(|dest, _| dest.lib_idx != lead);
@@ -252,6 +258,8 @@ impl GuiClientState {
             .retain(|(dest, _), _| dest.lib_idx != lead);
         self.music_union_picks
             .retain(|dest, _| dest.lib_idx != lead);
+        self.music_track_picks
+            .retain(|(dest, _), _| dest.lib_idx != lead);
         self.music_artist_pages
             .retain(|dest, _| dest.lib_idx != lead);
     }
@@ -262,6 +270,7 @@ impl GuiClientState {
         self.emby_library_sets.clear();
         self.library_picks.clear();
         self.music_union_picks.clear();
+        self.music_track_picks.clear();
         self.music_artist_pages.clear();
     }
 
@@ -276,6 +285,7 @@ impl GuiClientState {
             music_albums_refreshing: std::collections::HashSet::new(),
             library_picks: std::collections::HashMap::new(),
             music_union_picks: std::collections::HashMap::new(),
+            music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),

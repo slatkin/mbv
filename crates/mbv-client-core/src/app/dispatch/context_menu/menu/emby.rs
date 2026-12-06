@@ -64,6 +64,13 @@ impl App {
                     home_cw_selected,
                 );
             }
+        } else if let Some(cursor) = queue_cursor
+            && let Some(QueueItem::Subsonic(track)) = self.displayed_queue().item_at(cursor)
+        {
+            // A queued Subsonic track is no Emby item, so its menu carries the
+            // go-to entry alone (change `add-subsonic-service`, design D13);
+            // the queue's own Shuffle entry below joins it.
+            Self::push_subsonic_queue_context_actions(&mut entries, track);
         }
 
         // The Queue list Shuffle entry (queue-content-shuffle design D6):

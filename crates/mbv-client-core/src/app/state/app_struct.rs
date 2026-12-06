@@ -519,6 +519,10 @@ pub struct App {
     /// that maps libraries to its own destinations reads it once to present
     /// the item's own library.
     pub(in crate::app) navigated_library: Option<usize>,
+    /// The Subsonic Music landing a "Go to Library" resolved, until a Client
+    /// takes it with `App::take_music_landing` (change `add-subsonic-service`,
+    /// design D13).
+    pub(in crate::app) music_landing: Option<crate::app::state::events::MusicLanding>,
     /// Emby libraries whose Wide TV series Workspace the Client last painted
     /// wide. The breakpoint is terminal geometry, so only a Client computes
     /// it; this set is the Client's write-back, and the core reads it for the

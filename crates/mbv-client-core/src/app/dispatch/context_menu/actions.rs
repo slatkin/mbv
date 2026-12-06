@@ -458,6 +458,17 @@ impl App {
                     .collect();
                 self.spawn_navigate_to_item(item_id, item_type, libs);
             }
+            // A Subsonic queue item names its own folder, album, and track, so
+            // its landing needs no request (change `add-subsonic-service`,
+            // design D13).
+            Some(ContextAction::SubsonicGoToLibrary {
+                library_id,
+                group_id,
+                album_id,
+                track_id,
+            }) => {
+                self.navigate_to_subsonic_music(&library_id, &group_id, &album_id, &track_id);
+            }
             None
             | Some(
                 ContextAction::Play

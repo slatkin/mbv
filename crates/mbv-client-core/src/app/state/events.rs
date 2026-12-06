@@ -40,6 +40,27 @@ pub enum NavigateLanding {
     },
 }
 
+/// A Subsonic Music landing a "Go to Library" resolved (change
+/// `add-subsonic-service`, design D13): the queue item's own ids name the
+/// folder, the album, and the track, so the resolution needs no request. The
+/// core settles the tab on the folder and holds this for the Client, which
+/// presents the destination and selects the album and its track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicLanding {
+    /// The listed folder's index: the index its destination and its cache keys
+    /// carry.
+    pub folder_index: usize,
+    /// The folder's own library id, the member key of an aggregate
+    /// destination's member selection.
+    pub library_id: String,
+    /// The group the level was listed under; empty in the album-only shape.
+    pub group_id: String,
+    /// The album folder the track sits in.
+    pub album_id: String,
+    /// The track to select in the album's tracklist.
+    pub track_id: String,
+}
+
 /// A `NavigateLanding::Series` the target library's corpus could not satisfy
 /// yet (U2 correction): armed when the library has no loaded root level, the
 /// series sits outside the loaded page, or the whole-library `all_items`

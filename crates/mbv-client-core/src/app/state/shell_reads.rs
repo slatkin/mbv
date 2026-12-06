@@ -622,6 +622,14 @@ impl App {
         self.navigated_library.take()
     }
 
+    /// Take the Subsonic Music landing a "Go to Library" resolved, clearing
+    /// it (change `add-subsonic-service`, design D13). The core raises it where
+    /// it settles the tab on the item's own folder, so a Client reads each
+    /// landing exactly once and presents the album and its track from it.
+    pub fn take_music_landing(&mut self) -> Option<crate::app::state::events::MusicLanding> {
+        self.music_landing.take()
+    }
+
     /// Take the pending tab-strip reveal request, clearing it: the core raises
     /// it where the Client must scroll its tab strip onto the current tab.
     pub fn take_tab_reveal_request(&mut self) -> bool {

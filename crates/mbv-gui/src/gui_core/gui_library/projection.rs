@@ -169,6 +169,12 @@ pub struct GuiMusicProjection {
     /// page's artist row, or the picked album's row. The window fills that row
     /// from it, so the filled row and the Hero's subject cannot disagree.
     pub selected: Option<String>,
+    /// The track a "Go to Library" landing selects in the picked album's
+    /// tracklist (change `add-subsonic-service`, design D13): the landing's
+    /// own track id while the picked subject is the album it landed on, so the
+    /// Hero's tracklist fills that row once its tracks are available. `None`
+    /// for an artist page, and for an album no landing armed a track of.
+    pub track: Option<String>,
 }
 
 /// The de-duplicated union of the selected groups' albums, with each album's
@@ -248,6 +254,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     let artists = music_artists(app, dest, &union);
     let hero = music_hero(app, gui, dest, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
+    let track = music_picked_track(gui, dest, hero.as_ref());
     let projection = GuiMusicProjection {
         collections,
         loading: union.loading,
@@ -255,6 +262,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         artists,
         hero,
         selected,
+        track,
     };
     warm_music_hero_neighbours(app, dest, &projection);
     projection
@@ -613,6 +621,24 @@ fn music_picked_row(hero: Option<&GuiMusicHero>) -> Option<String> {
         GuiMusicHeroSubject::Artist(page) => Some(super::music::artist_row_id(&page.artist_key)),
         GuiMusicHeroSubject::Album(album) => Some(super::music::album_row_id(&album.album_id)),
     }
+}
+
+/// The track a landing armed for the picked album (change
+/// `add-subsonic-service`, design D13): the stored track whose album key names
+/// the picked subject's album, so a landing on one album never fills a row of
+/// another. `None` for an artist page, and for an album no landing named.
+fn music_picked_track(
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    hero: Option<&GuiMusicHero>,
+) -> Option<String> {
+    let GuiMusicHeroSubject::Album(album) = &hero?.subject else {
+        return None;
+    };
+    gui.music_track_picks
+        .iter()
+        .find(|((pick_dest, album_id), _)| *pick_dest == dest && album_id == &album.album_id)
+        .map(|(_, track_id)| track_id.clone())
 }
 
 /// The album ids of the shown artist page, in the union's order

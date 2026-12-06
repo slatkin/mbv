@@ -69,6 +69,8 @@ mod snapcast_setup;
 #[cfg(test)]
 mod split_browse_state_browse_level_tests;
 #[cfg(test)]
+mod subsonic_go_to_library;
+#[cfg(test)]
 mod subsonic_setup;
 #[cfg(test)]
 mod subsonic_startup;

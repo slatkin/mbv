@@ -188,7 +188,11 @@ fn hero_frame(
         actions: hero_actions(),
         menu: hero_menu(hero, menu),
         favourite: None,
-        body: GuiHeroBodyFrame::Workspace(hero_body(hero, playing_track_id)),
+        body: GuiHeroBodyFrame::Workspace(hero_body(
+            hero,
+            playing_track_id,
+            projection.track.as_deref(),
+        )),
     })
 }
 
@@ -518,15 +522,22 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
 
 /// The Hero's body band (design D5): the picked album's tracklist, or the
 /// artist page's tracks grouped by album. Both are one Workspace list, and
-/// `playing` names the track that plays at the playhead.
-fn hero_body(hero: &GuiMusicHero, playing: Option<&str>) -> GuiListFrame {
+/// `playing` names the track that plays at the playhead. `picked_track` is the
+/// track a "Go to Library" landing selected (change `add-subsonic-service`,
+/// design D13): the album body fills that row, and a track the body does not
+/// paint fills nothing.
+fn hero_body(
+    hero: &GuiMusicHero,
+    playing: Option<&str>,
+    picked_track: Option<&str>,
+) -> GuiListFrame {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", album_row_id(&album.album_id))),
             shape: GuiListShape::Flat,
-            // A Hero body paints no pick: the rows it marks are the ones the
-            // playhead plays.
-            selected: None,
+            // The album body fills the track a landing selected; every other
+            // row it marks is the one the playhead plays.
+            selected: picked_track.map(GuiRowKey::new),
             header: Box::new(workspace_header()),
             rows: Arc::from(
                 album

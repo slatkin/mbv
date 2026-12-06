@@ -18,7 +18,8 @@ impl GuiCore {
     /// slot); a single row takes the canvas's per-row entries: Play now,
     /// the mark entry the row's own state picks, the go-to entry, Remove,
     /// and Clear queue — the mark and go-to entries only for a non-music
-    /// Emby row, per the TUI queue menu's rules.
+    /// Emby row, per the TUI queue menu's rules, and the go-to entry alone
+    /// for a queued Subsonic track (change `add-subsonic-service`).
     pub(crate) fn open_gui_row_menu(&mut self, targets: &[QueueSlotId]) {
         if targets.len() > 1 {
             let Some(menu) = self.app.build_queue_selection_menu(targets) else {
@@ -67,6 +68,24 @@ impl GuiCore {
                     item.id.clone(),
                     item.item_type.clone(),
                 )),
+                key_hint: Some("g"),
+            });
+        }
+        // A queued Subsonic track is no Emby row, so it takes its own go-to
+        // entry (change `add-subsonic-service`, design D13): the item names its
+        // own folder, album, and track, so the landing resolves with no
+        // request.
+        if let Some(mbv_queue::QueueItem::Subsonic(track)) =
+            self.app.displayed_queue().item_at(index)
+        {
+            entries.push(ContextMenuEntry {
+                label: "Go to Library",
+                action: Some(ContextAction::SubsonicGoToLibrary {
+                    library_id: track.library_id.clone(),
+                    group_id: track.group_id.clone(),
+                    album_id: track.album_id.clone(),
+                    track_id: track.track_id.clone(),
+                }),
                 key_hint: Some("g"),
             });
         }

@@ -111,6 +111,17 @@ pub enum ContextAction {
     /// sends it; the TUI's row menu does not list it today.
     ClearQueue,
     GoToLibrary(String, String), // (item_id, item_type)
+    /// "Go to Library" on a queued Subsonic track (change
+    /// `add-subsonic-service`, design D13): the item carries its own library,
+    /// group, album, and track ids, so the landing resolves with no request.
+    /// `group_id` is empty in the album-only shape. A folder the server no
+    /// longer lists flashes the library error and leaves the view unchanged.
+    SubsonicGoToLibrary {
+        library_id: String,
+        group_id: String,
+        album_id: String,
+        track_id: String,
+    },
     FeedsPlay(Vec<FeedEntry>),
     FeedsShuffle(Vec<FeedEntry>),
     FeedsEnqueue(Vec<FeedEntry>),
@@ -175,6 +186,7 @@ impl ContextAction {
             | Self::RemoveFromQueue(_)
             | Self::ClearQueue
             | Self::GoToLibrary(..)
+            | Self::SubsonicGoToLibrary { .. }
             | Self::FeedsPlay(_)
             | Self::FeedsEnqueue(_)
             | Self::FeedsMarkPlayed(_)

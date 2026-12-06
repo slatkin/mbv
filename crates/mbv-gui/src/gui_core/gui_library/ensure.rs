@@ -127,10 +127,47 @@ impl GuiCore {
             super::aggregate::check_navigated_member(&mut self.app, &mut self.gui, landed);
             reanchor_landed_item(&mut self.app, &mut self.gui, landed);
         }
+        // A Subsonic item's "Go to Library" resolved from the item alone
+        // (change `add-subsonic-service`, design D13): the core settled the tab
+        // on the item's folder, and the landing names its album and track.
+        if let Some(landing) = self.app.take_music_landing() {
+            apply_music_landing(&mut self.app, &mut self.gui, landing);
+        }
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
     }
+}
+
+/// Present a Subsonic Music landing (change `add-subsonic-service`, design
+/// D13): the item's album becomes the destination's pick and its track the
+/// selected row of the album's tracklist, so the next frame paints the album
+/// the queue row named with that track filled.
+///
+/// An aggregate destination opens with the item's folder as its only checked
+/// member. A destination that names one folder already holds that folder, so
+/// its own collection selection stays as the user left it. The album's
+/// tracklist loads through the destination's Service, so the selected row
+/// paints once the tracks are available.
+pub(crate) fn apply_music_landing(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    landing: mbv_client_core::state::events::MusicLanding,
+) {
+    let member = MusicDestination::subsonic(landing.folder_index);
+    let dest = super::aggregate::music_destination_of(app, member);
+    if super::aggregate::music_aggregate_members(app, dest).is_some() {
+        super::store::install_library_collection(
+            app,
+            gui,
+            dest,
+            GuiCollectionSet::Checked(vec![landing.library_id.clone()]),
+        );
+    }
+    install_navigated_album(app, gui, dest, landing.album_id.clone());
+    gui.music_track_picks
+        .insert((dest, landing.album_id.clone()), landing.track_id.clone());
+    super::item_actions::load_music_album_tracks(app, member, vec![landing.album_id]);
 }
 
 /// Re-anchor the destination's own selection to the item an item-targeted

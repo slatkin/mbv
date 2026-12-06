@@ -35,6 +35,7 @@ mod projection;
 mod row_shuffle;
 mod search_hero_resolve;
 mod shows_resolve;
+mod subsonic_go_to_library;
 mod subsonic_music;
 
 const LIB_ID: &str = "lib-music";
