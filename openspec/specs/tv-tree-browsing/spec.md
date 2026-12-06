@@ -3,6 +3,20 @@
 ## Purpose
 TV show-browsing modes expose a nested show, season, and episode list while retaining the established Hero Workspace and keeping episode-oriented modes flat.
 
+## Related
+
+- [TV show tree](../../../CONTEXT.md#tv-show-tree)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [inline-library-search](../inline-library-search/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [tv-library-content-modes](../tv-library-content-modes/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+
 ## Requirements
 
 ### Requirement: Show-browsing modes expose the TV hierarchy

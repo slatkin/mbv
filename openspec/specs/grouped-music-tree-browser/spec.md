@@ -4,6 +4,29 @@
 
 Provide a shallow, directly navigable artist-and-album tree for Grouped Music, including local fuzzy filtering and group-scoped actions, without changing other library lists.
 
+## Related
+
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Inline Search](../../../CONTEXT.md#inline-search)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [inline-library-search](../inline-library-search/spec.md)
+- [item-library-navigation](../item-library-navigation/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [music-library-hero](../music-library-hero/spec.md)
+- [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+- [28 A playback intent always settles](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+- [29 Play activation resolves the autoload policy](../../../docs/invariants/29-play-activation-resolves-the-autoload-policy.md)
+
 ## Requirements
 
 ### Requirement: Grouped Music projects one stable shallow tree

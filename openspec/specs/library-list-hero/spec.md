@@ -6,6 +6,24 @@ Gives hero-bearing library lists one shared responsive selected-detail
 presentation: Wide hero when wide and selected-row replacement in the
 single-column browser otherwise.
 
+## Related
+
+- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Library list](../../../CONTEXT.md#library-list)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [home-latest-sections](../home-latest-sections/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [music-library-hero](../music-library-hero/spec.md)
+- [right-panel-arrangements](../right-panel-arrangements/spec.md)
+- [20 Resize drag never re-encodes images inline](../../../docs/invariants/20-resize-drag-never-reencodes-images-inline.md)
+- [27 No answer is not no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Inline replacement tracks the current selection independent of scroll position

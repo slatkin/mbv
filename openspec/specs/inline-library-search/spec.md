@@ -2,6 +2,22 @@
 
 ## Purpose
 Lets the user narrow the library list they are already looking at by typing a fuzzy query into a small input box above that list, so filtering a library never hides the library.
+
+## Related
+
+- [ADR 0025: Destination embedded inline search](../../../docs/adr/0025-destination-embedded-inline-search.md)
+- [Inline Search](../../../CONTEXT.md#inline-search)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library list](../../../CONTEXT.md#library-list)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Selected-row bar](../../../CONTEXT.md#selected-row-bar)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [item-library-navigation](../item-library-navigation/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [tv-tree-browsing](../tv-tree-browsing/spec.md)
+
 ## Requirements
 ### Requirement: The search key opens an inline input box above the library list
 

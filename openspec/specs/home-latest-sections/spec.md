@@ -4,6 +4,17 @@
 
 Defines Home's tab content as a Continue Watching destination: Home presents Continue Watching across libraries and retains no Latest selector, Latest rows, or Latest markers, which now live at each eligible destination under `destination-latest-modes`.
 
+## Related
+
+- [Home view](../../../CONTEXT.md#home-view)
+- [Recently added](../../../CONTEXT.md#recently-added)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+
 ## Requirements
 
 ### Requirement: Home is presented as Continue with no Selector row

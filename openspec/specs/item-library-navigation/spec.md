@@ -6,6 +6,24 @@ chosen item from another surface — the queue context menu's "Go to Library" an
 Search sidebar activation — landing on what that destination actually renders
 instead of a generic ancestor chain.
 
+## Related
+
+- [Library position](../../../CONTEXT.md#library-position)
+- [Aggregate destination](../../../CONTEXT.md#aggregate-destination)
+- [Member library](../../../CONTEXT.md#member-library)
+- [Search sidebar](../../../CONTEXT.md#search-sidebar)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [emby-library-aggregation](../emby-library-aggregation/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [tui-launch-state](../tui-launch-state/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+
 ## Requirements
 
 ### Requirement: Item navigation routes per destination kind

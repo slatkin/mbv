@@ -3,6 +3,13 @@
 ## Purpose
 
 Defines how modified PageUp and PageDown keys behave in library views, including the grouped music album view.
+
+## Related
+
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+
 ## Requirements
 ### Requirement: Only active in grouped album view
 Ctrl+PageUp and Ctrl+PageDown SHALL NOT select artist headers or page album rows. The modified keys SHALL remain consumed as unmapped no-ops in grouped and non-grouped library views.

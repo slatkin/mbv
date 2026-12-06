@@ -4,6 +4,26 @@
 
 Defines a Latest content mode at each eligible media destination so new additions are browsable there without requiring or duplicating Home sections.
 
+## Related
+
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [Home view](../../../CONTEXT.md#home-view)
+- [Recently added](../../../CONTEXT.md#recently-added)
+- [New-content marker](../../../CONTEXT.md#new-content-marker)
+- [Launch cutoff / launch window](../../../CONTEXT.md#launch-cutoff--launch-window)
+- [Media-list row](../../../CONTEXT.md#media-list-row)
+- [TV content mode](../../../CONTEXT.md#tv-content-mode)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [Watched filter](../../../CONTEXT.md#watched-filter)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [home-latest-sections](../home-latest-sections/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [tv-library-content-modes](../tv-library-content-modes/spec.md)
+
 ## Requirements
 
 ### Requirement: Every eligible destination offers Latest beside its existing selector choices
