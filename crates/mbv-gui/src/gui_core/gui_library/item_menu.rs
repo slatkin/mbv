@@ -12,12 +12,13 @@
 use mbv_queue::QueueItem;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::context_menu::ContextAction;
-use mbv_ui_model::context_menu::ContextMenu;
 use mbv_ui_model::context_menu::ContextMenuEntry;
 use mbv_ui_model::settings::PanelFocus;
 
 use super::GuiHomeRowId;
 use super::item_actions::GuiLibraryMenuTarget;
+use super::music::MusicRowTarget;
+use super::tabs::MusicDestination;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -34,6 +35,14 @@ pub enum GuiLibraryMenuRow {
     /// A row of an Emby destination (Music, Shows, Favourites, or a plain
     /// Emby library), by the row's Service id.
     Emby(String),
+    /// A Music row of the destination `dest` (add-subsonic-service design D3):
+    /// the neutral album or track `target` names, which that destination's own
+    /// album store holds. A Music row is no `EmbyItem`, so it never resolves
+    /// through the Emby stores.
+    Music {
+        dest: MusicDestination,
+        target: MusicRowTarget,
+    },
     /// An Audiobooks or Podcasts row, by the row's Service id.
     Audiobookshelf(String),
     /// A Feeds row, by the row's Service id.
@@ -88,11 +97,17 @@ impl GuiCore {
     /// execution rebuild — the Hero's More actions drops its own duplicate
     /// labels at paint time, never here. Empty when the item is gone, no menu
     /// applies, or another panel holds focus.
-    pub fn gui_library_menu(&mut self, item_id: &str) -> Vec<GuiLibraryMenuItem> {
-        let entries = library_item_menu(&mut self.app, &self.gui, item_id)
-            .map(|menu| menu.entries)
-            .unwrap_or_default();
-        Self::gui_library_menu_items(entries)
+    pub fn gui_library_menu(
+        &mut self,
+        dest: MusicDestination,
+        target: &MusicRowTarget,
+    ) -> Vec<GuiLibraryMenuItem> {
+        if !matches!(self.app.effective_panel_focus(), PanelFocus::Library)
+            || !super::item_actions::music_row_known(&self.gui, dest, target)
+        {
+            return Vec::new();
+        }
+        Self::gui_library_menu_items(music_entries())
     }
 
     /// The right-click item menu for the frame's `rowMenu` section: the
@@ -186,6 +201,20 @@ fn run_library_menu_entry(
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Library { item, .. }) => {
             super::item_actions::add_library_item(app, gui, &item.id);
         }
+        // A Music row's two entries run the Music seam's own intents
+        // (add-subsonic-service design D12): the album or track the row names,
+        // inside the library its destination names, and never the Emby item
+        // stores.
+        (Some(ContextAction::Play), GuiLibraryMenuTarget::Music { dest, target }) => {
+            super::item_actions::play_music_row(app, *dest, target, false);
+        }
+        (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Music { dest, target }) => {
+            super::item_actions::enqueue_music_row(app, *dest, target);
+        }
+        // A Music row offers no other entry: it carries no played state, no
+        // favourite flag, and no folder of its own, so the shared executor's
+        // remaining actions change nothing for it.
+        (_, GuiLibraryMenuTarget::Music { .. }) => {}
         // A music artist row's Play All, Shuffle, and Enqueue fetch the
         // artist's tracks through `get_artist_audio_tracks` (emby-favourites
         // design D8), so no path sends `ParentId=<artist id>`: the row menu's
@@ -270,6 +299,33 @@ fn library_menu_entries(
         GuiLibraryMenuTarget::Feed(entry) => {
             Some(App::build_feeds_menu_entries(std::slice::from_ref(entry)))
         }
+        // A Music row is a neutral row, so the Emby builder cannot build its
+        // menu: the seam's own two actions are its whole entry set
+        // (add-subsonic-service design D3, D12).
+        GuiLibraryMenuTarget::Music { .. } => Some(music_entries()),
+    }
+}
+
+/// The Music row's entries (add-subsonic-service design D3, D12): the two
+/// actions the Music seam answers for a neutral row, Play and Enqueue. Music
+/// ignores its played state everywhere, so no mark entry applies, and a
+/// Grouped Music destination is excluded from favourites everywhere
+/// (emby-favourites design D11), so no favourites entry applies either.
+fn music_entries() -> Vec<ContextMenuEntry> {
+    vec![
+        music_entry("Play", ContextAction::Play),
+        music_entry("Enqueue", ContextAction::Enqueue),
+    ]
+}
+
+/// One Music menu entry: the label the row menu paints, and the seam action a
+/// chosen entry sends. Music names no key hint, as the TUI's music menus do
+/// not.
+fn music_entry(label: &'static str, action: ContextAction) -> ContextMenuEntry {
+    ContextMenuEntry {
+        label,
+        action: Some(action),
+        key_hint: None,
     }
 }
 
@@ -285,6 +341,16 @@ fn menu_target(
 ) -> Option<GuiLibraryMenuTarget> {
     match row {
         GuiLibraryMenuRow::Emby(item_id) => emby_target(app, gui, item_id),
+        // A Music row resolves through its own destination's album store
+        // (add-subsonic-service design D3): a row the store no longer holds
+        // names nothing, so its menu, play, and enqueue change nothing.
+        GuiLibraryMenuRow::Music { dest, target } => super::item_actions::music_row_known(
+            gui, *dest, target,
+        )
+        .then_some(GuiLibraryMenuTarget::Music {
+            dest: *dest,
+            target: target.clone(),
+        }),
         GuiLibraryMenuRow::Audiobookshelf(item_id) => {
             super::item_actions::audiobookshelf_target(app, item_id)
                 .map(GuiLibraryMenuTarget::Audiobookshelf)
@@ -313,15 +379,4 @@ fn menu_target(
 fn emby_target(app: &App, gui: &GuiClientState, item_id: &str) -> Option<GuiLibraryMenuTarget> {
     let (lib_idx, item) = super::item_actions::library_item(app, gui, item_id)?;
     Some(GuiLibraryMenuTarget::Library { lib_idx, item })
-}
-
-/// The item's menu from the shared builder (design D8): the Library panel's
-/// focus and an Emby library tab are what both the builder's target
-/// resolution and the executor's library lookup need.
-fn library_item_menu(app: &mut App, gui: &GuiClientState, item_id: &str) -> Option<ContextMenu> {
-    if !matches!(app.effective_panel_focus(), PanelFocus::Library) {
-        return None;
-    }
-    let (_lib_idx, item) = super::item_actions::library_item(app, gui, item_id)?;
-    app.build_context_menu_for(Some(item), false, None)
 }

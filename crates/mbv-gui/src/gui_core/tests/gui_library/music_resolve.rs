@@ -36,8 +36,12 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[rstest]
 #[case::activate_track(
     GuiListAct::Activate(GuiRowKey::new("track:trk-2")),
-    Some(GuiLibraryCommand::Play {
-        item_id: "trk-2".to_string(),
+    Some(GuiLibraryCommand::PlayMusic {
+        dest: MusicDestination::emby(0),
+        target: MusicRowTarget::Track {
+            album_id: "alb-paul".to_string(),
+            track_id: "trk-2".to_string(),
+        },
     }),
 )]
 #[case::toggle_album(
@@ -49,7 +53,10 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[case::menu_album(
     GuiListAct::Menu(GuiRowKey::new("album:alb-paul")),
     Some(GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Emby("alb-paul".to_string()),
+        row: GuiLibraryMenuRow::Music {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Album("alb-paul".to_string()),
+        },
     }),
 )]
 fn music_list_acts_resolve_to_the_commands_their_rows_run(

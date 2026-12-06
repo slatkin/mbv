@@ -460,12 +460,11 @@ fn hiding_the_active_library_lands_on_a_presented_destination() {
     );
 }
 
-/// A Music item's right-click item menu offers the played-state entries no
-/// item kind (the context-menu spec's music rule, through the GUI's menu
-/// builder): music ignores its played state everywhere, so the mark entries
-/// would name changes the UI never shows. An album-folder music item carries
-/// the standard folder entries — Play All, Shuffle, Enqueue — and
-/// nothing else.
+/// A Music row's right-click item menu offers the played-state entries no
+/// item kind (the context-menu spec's music rule, through the Music seam): the
+/// destination is excluded from favourites everywhere, and a neutral album row
+/// carries no played state, so the row's menu is the seam's own Play and
+/// Enqueue and nothing else (add-subsonic-service design D3, D12).
 #[test]
 fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -483,7 +482,10 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby("alb-ill".into()),
+            row: GuiLibraryMenuRow::Music {
+                dest: MusicDestination::emby(0),
+                target: MusicRowTarget::Album("alb-ill".into()),
+            },
         },
     );
 

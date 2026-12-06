@@ -70,6 +70,15 @@ impl MusicDestination {
             ServiceKind::Audiobookshelf => None,
         }
     }
+
+    /// The identity of the list this destination paints (add-subsonic-service
+    /// design D3): the Service's own name and the library's index in that
+    /// Service's catalog, so two Services whose libraries share an index never
+    /// share a `ListStates` entry and the list's own interaction state.
+    #[must_use]
+    pub fn list_id(self) -> String {
+        format!("music:{}:{}", self.service.secret_name(), self.lib_idx)
+    }
 }
 
 /// The destination kind one tab position names (design D2, D12): the one

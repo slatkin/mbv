@@ -103,6 +103,7 @@ pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
+pub use self::music::MusicRowTarget;
 
 use self::podcasts::GuiPodcastsCollectionSite;
 
@@ -271,31 +272,47 @@ pub enum GuiLibraryCommand {
     Play { item_id: String },
     /// Add the item to the queue (design D8).
     AddToQueue { item_id: String },
-    /// Shuffle the artist whose albums are `album_ids` (design D8).
-    ShuffleArtist { album_ids: Vec<String> },
-    /// Show the artist's page in the Hero (gui-music-artist-page design D1,
-    /// D2): `lib_idx` is the Music library whose row was pressed, and
-    /// `artist_key` is the artist row's stable identity. The page pick
-    /// replaces any earlier one, the artist page's album track loads start,
-    /// and navigation is stamped as an album pick stamps it.
+    /// Play the Music row `target` of `dest` (add-subsonic-service design D12).
+    PlayMusic {
+        dest: MusicDestination,
+        target: MusicRowTarget,
+    },
+    /// Add the Music row `target` of `dest` to the queue (design D12).
+    EnqueueMusic {
+        dest: MusicDestination,
+        target: MusicRowTarget,
+    },
+    /// Shuffle the artist whose albums are `album_ids` in `dest` (design D8,
+    /// D3).
+    ShuffleArtist {
+        dest: MusicDestination,
+        album_ids: Vec<String>,
+    },
+    /// Show the artist's page in the Hero (gui-music-artist-page design D1):
+    /// `lib_idx` is the Music library whose row was pressed, and `artist_key`
+    /// is the artist row's stable identity. The page pick replaces any earlier
+    /// one and starts the page's album track loads.
     ShowArtist {
         lib_idx: usize,
         artist_key: mbv_ui_model::music_grouping::ArtistKey,
     },
     /// Play the artist whose albums are `album_ids` (gui-music-artist-page
-    /// design D2): the artist page's Play control, through the same blocking
-    /// album walk the Shuffle artist command runs with shuffle on. A stale
-    /// frame's album id is skipped and logged.
-    PlayArtist { album_ids: Vec<String> },
-    /// Add the artist whose albums are `album_ids` to the queue
-    /// (gui-music-artist-page design D2): the artist page's Enqueue
-    /// control, through the shared add path for each album in order.
-    AddArtistToQueue { album_ids: Vec<String> },
-    /// Play the artist page's track `track_id` (gui-music-artist-page design
-    /// D2, D4): the page's album ids in their shown order name the sequence
-    /// the core builds from the album track cache, and playback starts at
-    /// the track. A track the sequence does not hold plays nothing.
+    /// design D2): the artist page's Play control, through the blocking album
+    /// walk Shuffle artist runs with shuffle on, inside `dest` (design D3).
+    PlayArtist {
+        dest: MusicDestination,
+        album_ids: Vec<String>,
+    },
+    /// Add the artist whose albums are `album_ids` to the queue (D2, D12).
+    AddArtistToQueue {
+        dest: MusicDestination,
+        album_ids: Vec<String>,
+    },
+    /// Play the artist page's track `track_id` (gui-music-artist-page D2, D4)
+    /// inside `dest`: the page's albums in their shown order name the sequence
+    /// the core builds from the cache. A track it does not hold plays nothing.
     PlayArtistTrack {
+        dest: MusicDestination,
         album_ids: Vec<String>,
         track_id: String,
     },
@@ -484,8 +501,14 @@ impl GuiCore {
             GuiLibraryCommand::AddToQueue { item_id } => {
                 self.add_gui_library_item_to_queue(&item_id);
             }
-            GuiLibraryCommand::ShuffleArtist { album_ids } => {
-                self.shuffle_gui_artist(&album_ids);
+            GuiLibraryCommand::PlayMusic { dest, target } => {
+                self.play_gui_music_row(dest, &target);
+            }
+            GuiLibraryCommand::EnqueueMusic { dest, target } => {
+                self.add_gui_music_row_to_queue(dest, &target);
+            }
+            GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
+                self.play_gui_artist(dest, &album_ids, true);
             }
             GuiLibraryCommand::ShowArtist {
                 lib_idx,
@@ -493,24 +516,18 @@ impl GuiCore {
             } => {
                 self.show_gui_artist_page(lib_idx, artist_key);
             }
-            GuiLibraryCommand::PlayArtist { album_ids } => {
-                self.play_gui_artist(&album_ids);
+            GuiLibraryCommand::PlayArtist { dest, album_ids } => {
+                self.play_gui_artist(dest, &album_ids, false);
             }
-            GuiLibraryCommand::AddArtistToQueue { album_ids } => {
-                for album_id in &album_ids {
-                    item_actions::add_library_item(&mut self.app, &self.gui, album_id);
-                }
+            GuiLibraryCommand::AddArtistToQueue { dest, album_ids } => {
+                self.enqueue_gui_artist(dest, &album_ids);
             }
             GuiLibraryCommand::PlayArtistTrack {
+                dest,
                 album_ids,
                 track_id,
             } => {
-                item_actions::play_gui_artist_track(
-                    &mut self.app,
-                    &self.gui,
-                    &album_ids,
-                    &track_id,
-                );
+                item_actions::play_gui_artist_track(&mut self.app, dest, &album_ids, &track_id);
             }
             // Row 3.6 runs the menu entry the frame carried through the shared
             // context-action executor.

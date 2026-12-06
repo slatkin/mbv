@@ -157,7 +157,7 @@ fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection
 /// so a section minted for another destination fails the case.
 #[rstest]
 #[case::home(TabSelection::Home, "library:home")]
-#[case::music(TabSelection::EmbyLibrary(0), "music:0")]
+#[case::music(TabSelection::EmbyLibrary(0), "music:emby:0")]
 #[case::shows(TabSelection::EmbyLibrary(1), "shows:1")]
 #[case::emby(TabSelection::EmbyLibrary(2), "emby:2")]
 #[case::audiobooks(TabSelection::AudiobookshelfLibrary(0), "audiobooks:0")]

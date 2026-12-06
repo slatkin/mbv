@@ -15,7 +15,7 @@
 //!
 //! | projection fact | neutral field |
 //! | --- | --- |
-//! | `lib_idx` | the list's `GuiListId`, `music:{lib_idx}`; the index itself is the core's |
+//! | `lib_idx` | the list's `GuiListId`, `music:{service}:{lib_idx}`; the index and the Service are the destination's |
 //! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the checkbox its entries paint, the filter row that narrows them, the All row, and every collection with its checked flag) |
 //! | `loading` | the list's one notice, `Loading`, while no failure line outranks it |
 //! | `failure` | the notice, `Failed`, with the line's own text: the highest priority |
@@ -78,7 +78,7 @@ use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
-    MusicDestination,
+    MusicDestination, MusicRowTarget,
 };
 use mbv_ui_model::music_grouping::ArtistKey;
 
@@ -133,7 +133,7 @@ pub(in crate::gui_core::gui_library) fn section(
             Some(crate::art::GuiArtRef::from(
                 &core.gui_library_artwork(dest.service, &album.album),
             )),
-            core.gui_library_menu(&album.album_id),
+            core.gui_library_menu(dest, &MusicRowTarget::Album(album.album_id.clone())),
         ),
         Some(GuiMusicHeroSubject::Artist(page)) => (
             Some(crate::art::GuiArtRef::from(
@@ -157,9 +157,8 @@ pub(in crate::gui_core::gui_library) fn section(
 /// The Music list's neutral frame (design D6): the union's artist tree with
 /// its letter headings and rail, the header facts, and the one notice.
 fn list_frame(dest: MusicDestination, projection: &GuiMusicProjection) -> GuiListFrame {
-    let lib_idx = dest.lib_idx;
     GuiListFrame {
-        id: GuiListId::new(format!("music:{lib_idx}")),
+        id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(&projection.collections)),

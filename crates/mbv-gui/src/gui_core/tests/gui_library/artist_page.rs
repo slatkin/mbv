@@ -9,6 +9,29 @@
 use super::*;
 use rstest::rstest;
 
+/// A stub `App` whose Owner records the queue ops it receives and whose Emby
+/// runtime holds a client over `http`, with one Music library tab at index 0:
+/// `MusicDestination::emby(0)` names it, so a Music intent resolves a library
+/// and plays (add-subsonic-service design D3).
+fn music_app_with_owner(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
+    let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let mut config = app.config_for_test(|config| config.clone());
+    config.server_url = "http://127.0.0.1:1".into();
+    install_test_emby(&mut app, config);
+    let client = app
+        .cached_emby_client_for_test()
+        .expect("the installed setup holds a client")
+        .with_test_agent(http.agent());
+    app.adopt_ready_emby_client_for_test(client);
+    app.take_libraries_for_test();
+    let mut library = make_item("Music", "CollectionFolder");
+    library.id = LIB_ID.into();
+    library.collection_type = "music".into();
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    (app, cmd_rx)
+}
+
 /// The item ids and `start_idx` of the most recent `UnifiedQueueReplace`
 /// sent to the Owner. Drains the command channel; call once per assertion
 /// point.
@@ -98,7 +121,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
 #[test]
 fn play_artist_track_queues_the_spanning_sequence_from_the_picked_track() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let (mut app, cmd_rx) = music_app_with_owner(&MockHttp::new());
     app.seed_album_track_items_for_test(
         "alb-ill",
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
@@ -121,6 +144,7 @@ fn play_artist_track_queues_the_spanning_sequence_from_the_picked_track() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::PlayArtistTrack {
+            dest: MusicDestination::emby(0),
             album_ids: vec![
                 "alb-ill".to_string(),
                 "alb-paul".to_string(),
@@ -151,7 +175,7 @@ fn play_artist_track_queues_the_spanning_sequence_from_the_picked_track() {
 #[test]
 fn play_artist_track_skips_an_uncached_album_and_still_plays() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let (mut app, cmd_rx) = music_app_with_owner(&MockHttp::new());
     app.seed_album_track_items_for_test(
         "alb-ill",
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
@@ -164,6 +188,7 @@ fn play_artist_track_skips_an_uncached_album_and_still_plays() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::PlayArtistTrack {
+            dest: MusicDestination::emby(0),
             album_ids: vec![
                 "alb-ill".to_string(),
                 "alb-paul".to_string(),

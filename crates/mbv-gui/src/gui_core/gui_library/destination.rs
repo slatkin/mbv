@@ -71,6 +71,8 @@ impl GuiCore {
             | GuiLibraryCommand::OpenAlbum { .. }
             | GuiLibraryCommand::Play { .. }
             | GuiLibraryCommand::AddToQueue { .. }
+            | GuiLibraryCommand::PlayMusic { .. }
+            | GuiLibraryCommand::EnqueueMusic { .. }
             | GuiLibraryCommand::ShuffleArtist { .. }
             | GuiLibraryCommand::ShowArtist { .. }
             | GuiLibraryCommand::PlayArtist { .. }
