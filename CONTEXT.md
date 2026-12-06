@@ -5,12 +5,16 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 Service:
-One of the singleton media integrations in mbv. The four kinds are Emby, Audiobookshelf, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
+One of the singleton media integrations in mbv. The five kinds are Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
 _Avoid_: account, provider, backend, source, Source
 
 Remote Service:
-An Emby or Audiobookshelf Service at a configured server. It uses its own Service credential for authorization.
+An Emby, Audiobookshelf, or Subsonic Service at a configured server. It uses its own Service credential for authorization.
 _Avoid_: account, remote provider, backend
+
+Subsonic Service:
+The Remote Service that connects mbv to one Subsonic server for browsing and playing music. It is a singleton Service beside Emby and Audiobookshelf. Its setup is a server URL, a username, and a password. The password is its Service credential, carried on each request as the token that hashes the password with a fresh salt. Each of its music folders is a Music library destination of its own kind.
+_Avoid_: gonic, Navidrome, Airsonic (brand names; write Subsonic server), Subsonic provider, Subsonic backend
 
 Service setup:
 The act that establishes a Remote Service. It validates the server and the Service credential with success. mbv starts without Service setup.
@@ -37,7 +41,7 @@ The deletion of a Remote Service setup, credential, and local state. The Service
 _Avoid_: logout, disconnect, disable
 
 Service credential:
-A secret from Emby or Audiobookshelf that authorizes mbv to that Service. It belongs only to that Service. mbv stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`.
+A secret from Emby, Audiobookshelf, or Subsonic that authorizes mbv to that Service. It belongs only to that Service. mbv stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`.
 _Avoid_: account credential, mbv token, control token
 
 Control credential:
@@ -53,7 +57,7 @@ A per-Service counter that rises in order. It guards late async setup completion
 _Avoid_: setup version, auth generation, connection ID
 
 Service mark:
-The brand mark that names a Service destination in the GUI Library list header, in place of a text title. An Emby destination shows the Emby mark. An Audiobookshelf destination shows the Audiobookshelf mark. On the Feeds tab, the mark is the Feed platform's mark when every checked FeedSubscription shares one, and the RSS mark in every other case. Home and the Playlists screen show a text title instead. It is not the Multi-selection *Mark*.
+The brand mark that names a Service destination in the GUI Library list header, in place of a text title. An Emby destination shows the Emby mark. An Audiobookshelf destination shows the Audiobookshelf mark. A Subsonic destination shows the Subsonic mark. On the Feeds tab, the mark is the Feed platform's mark when every checked FeedSubscription shares one, and the RSS mark in every other case. Home and the Playlists screen show a text title instead. It is not the Multi-selection *Mark*.
 _Avoid_: Mark (that is Multi-selection membership), badge, logo
 
 Owner admission / Service eligibility:
@@ -398,11 +402,11 @@ A library-scoped search capability inside the selected searchable Emby destinati
 _Avoid_: global search, Search sidebar, search overlay
 
 Tab selection:
-The one selected destination in the left panel. It is Home, EmbyLibrary(index), AudiobookshelfLibrary(index), or Feeds. Tab positions are count-aware. Home is 0, Emby N libraries take 1 through N, Audiobookshelf M libraries follow, and Feeds is always last. This prevents Emby and Audiobookshelf from sharing the same numeric position. The Queue chooser is not a Tab and does not change Tab selection.
+The one selected destination in the left panel. It is Home, EmbyLibrary(index), AudiobookshelfLibrary(index), SubsonicLibrary(index), or Feeds. Tab positions are count-aware. Home is 0, Emby N libraries take 1 through N, Audiobookshelf M libraries follow, the Subsonic library destinations follow them, and Feeds is always last. This prevents Emby and Audiobookshelf from sharing the same numeric position. The Queue chooser is not a Tab and does not change Tab selection.
 _Avoid_: library tab, browse tab, panel tab
 
 Service browse dispatch / Browse target:
-The complete boundary that maps each left-panel action to exactly one of Home, Emby, Audiobookshelf, or Feeds. Keys, mouse, refresh, rendering, help, and context menu are examples. Emby-only handlers receive an explicitly selected Emby library and never infer one. No fall-through treats all other tabs as Emby. Provider browse models stay separate and meet only at QueueItem construction and owner admission (ADR 0018).
+The complete boundary that maps each left-panel action to exactly one of Home, Emby, Audiobookshelf, Subsonic, or Feeds. Keys, mouse, refresh, rendering, help, and context menu are examples. Emby-only handlers receive an explicitly selected Emby library and never infer one. No fall-through treats all other tabs as Emby. Provider browse models stay separate and meet only at QueueItem construction and owner admission (ADR 0018).
 _Avoid_: library routing (for this), provider dispatch, generic browse
 
 Browse level:
