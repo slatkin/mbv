@@ -278,6 +278,37 @@ fn clear_queue_is_gated_when_context_menu_is_open() {
     );
 }
 
+/// The Speaker control's keys (`local-audio-output` design D8, spec "Every
+/// Speaker control action has key and pointer paths"): the dropdown is the
+/// Client's blocking overlay, and the mute binding still resolves as a router
+/// command while it is open, so its mute row and the mute key take one path.
+#[test]
+fn the_mute_binding_still_resolves_while_the_speaker_dropdown_is_open() {
+    let mut menu = snapshot();
+    menu.overlays.focus = OverlayFocus::ContextMenu;
+
+    assert_eq!(
+        route(neutral_key(Key::Char('m'), KeyModifiers::NONE), &menu),
+        crate::app::input::router::RouterOutcome::Command(PlaybackIntent::ToggleMute.into())
+    );
+}
+
+/// The same gate carries the volume keys (spec `local-audio-output` "The key
+/// and the dropdown agree"): the configured volume-up chord still reaches the
+/// shown Player owner while the dropdown is the Client's blocking overlay.
+#[test]
+fn the_volume_key_still_resolves_while_the_speaker_dropdown_is_open() {
+    let mut menu = snapshot();
+    menu.overlays.focus = OverlayFocus::ContextMenu;
+
+    assert_eq!(
+        route(neutral_key(Key::Char('+'), KeyModifiers::NONE), &menu),
+        crate::app::input::router::RouterOutcome::Command(
+            PlaybackIntent::AdjustVolume(VOLUME_STEP).into()
+        )
+    );
+}
+
 #[test]
 fn exact_chord_narrowing_keeps_accidental_superset_chords_inert() {
     // Deliberate exact-chord semantics: only the declared

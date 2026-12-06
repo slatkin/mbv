@@ -8,7 +8,7 @@
 //! is `AudioOutputWorker`, and a test's value records the commands it receives,
 //! so no test opens a `PipeWire` connection.
 
-use super::super::App;
+use super::super::{App, AudioOutputAvailability};
 use mbv_audio_output::{
     AudioOutputCommand, AudioOutputError, AudioOutputSnapshot, AudioOutputWorker,
 };
@@ -122,6 +122,40 @@ impl App {
         self.audio_output_snapclient_match = Some(match_snapclient);
     }
 
+    /// Place mbv's streams on `sink_name`, or on the system default sink when
+    /// it is `None` (design D1 and D8 of `local-audio-output`): the Speaker
+    /// dropdown's device rows send this act, keyed by the sink's `node.name`.
+    ///
+    /// Nothing goes out unless the device part is enabled and a worker exists.
+    /// A named sink must be in the live snapshot's device list: a name whose
+    /// sink disappeared sends nothing, and with no snapshot no named device is
+    /// valid. The choice itself belongs to the worker, so this act keeps no
+    /// copy and the snapshot's `chosen` stays the one truth.
+    pub fn choose_audio_output(&mut self, sink_name: Option<String>) {
+        if !matches!(
+            self.audio_output_availability(),
+            AudioOutputAvailability::Local { .. }
+        ) {
+            return;
+        }
+        let Some(worker) = self.audio_output.as_ref() else {
+            return;
+        };
+        if let Some(name) = sink_name.as_deref()
+            && !self.live_sink_named(name)
+        {
+            return;
+        }
+        worker.send(AudioOutputCommand::Choose { sink_name });
+    }
+
+    /// Whether the live snapshot lists the sink `name` names.
+    fn live_sink_named(&self, name: &str) -> bool {
+        self.audio_output_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.sinks.iter().any(|sink| sink.name == name))
+    }
+
     /// Signal the worker to stop and forget what it told this App, so a latched
     /// failure keeps no stale device list and no half-written match.
     fn stop_audio_output(&mut self) {
@@ -138,7 +172,9 @@ mod tests {
     use super::{AudioOutputHandle, AudioOutputStartFn};
     use crate::app::App;
     use crate::app::dispatch::session::snapcast_service::PendingSnapcastPreference;
-    use mbv_audio_output::{AudioOutputCommand, AudioOutputError, AudioOutputSnapshot};
+    use mbv_audio_output::{
+        AudioOutputCommand, AudioOutputError, AudioOutputSnapshot, OutputDevice,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -196,6 +232,42 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// Forget the commands the stub worker already received, so a test reads
+    /// only what its act sent.
+    fn clear_sent(commands: &Arc<Mutex<Vec<AudioOutputCommand>>>) {
+        commands
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+
+    const FIIO: &str = "alsa_output.usb-fiio";
+    const BUILT_IN: &str = "alsa_output.pci-built-in";
+
+    /// An App whose stub worker runs and whose live snapshot lists this
+    /// machine's two sinks, the built-in one the system default.
+    fn started_app_with_snapshot() -> (App, Arc<Mutex<Vec<AudioOutputCommand>>>) {
+        let (mut app, _starts, commands) = app_with_stub_worker(false);
+        app.sync_audio_output();
+        clear_sent(&commands);
+        app.audio_output_snapshot = Some(AudioOutputSnapshot {
+            sinks: vec![
+                OutputDevice {
+                    name: FIIO.to_string(),
+                    description: "FiiO K7".to_string(),
+                },
+                OutputDevice {
+                    name: BUILT_IN.to_string(),
+                    description: "Built-in Audio".to_string(),
+                },
+            ],
+            default_sink: Some(BUILT_IN.to_string()),
+            chosen: None,
+            local_streams: 1,
+        });
+        (app, commands)
     }
 
     fn app_with_stub_worker(
@@ -296,5 +368,76 @@ mod tests {
             vec![AudioOutputCommand::SetSnapclientMatch(false)]
         );
         assert!(app.snapcast_service_read().play_here);
+    }
+
+    /// Spec `local-audio-output` "Choosing a device moves mbv's audio
+    /// streams": a listed sink's name reaches the worker as the choice.
+    #[test]
+    fn a_device_act_sends_the_chosen_sink() {
+        let (mut app, commands) = started_app_with_snapshot();
+
+        app.choose_audio_output(Some(FIIO.to_string()));
+
+        assert_eq!(
+            sent(&commands),
+            vec![AudioOutputCommand::Choose {
+                sink_name: Some(FIIO.to_string()),
+            }]
+        );
+    }
+
+    /// Spec "The system default row removes the choice": `None` is the
+    /// system default and needs no device in the list.
+    #[test]
+    fn the_system_default_act_sends_no_sink_name() {
+        let (mut app, commands) = started_app_with_snapshot();
+
+        app.choose_audio_output(None);
+
+        assert_eq!(
+            sent(&commands),
+            vec![AudioOutputCommand::Choose { sink_name: None }]
+        );
+    }
+
+    /// A name whose sink is not in the live snapshot sends nothing: the
+    /// core resolves the act against the list the frame painted, not against
+    /// a name the worker would have to reject.
+    #[test]
+    fn a_device_act_for_an_absent_sink_sends_nothing() {
+        let (mut app, commands) = started_app_with_snapshot();
+
+        app.choose_audio_output(Some("alsa_output.disconnected".to_string()));
+
+        assert_eq!(sent(&commands), Vec::new());
+    }
+
+    /// With no live snapshot no named device is valid, so the act is a no-op
+    /// until the worker has published one.
+    #[test]
+    fn a_named_device_needs_a_live_snapshot() {
+        let (mut app, commands) = started_app_with_snapshot();
+        app.audio_output_snapshot = None;
+
+        app.choose_audio_output(Some(FIIO.to_string()));
+
+        assert_eq!(sent(&commands), Vec::new());
+    }
+
+    /// Spec "The device part is disabled when the audio is not local": a
+    /// device act while the audio plays elsewhere sends no command, even for
+    /// a sink the snapshot lists.
+    #[test]
+    fn a_device_act_sends_nothing_while_the_audio_is_remote() {
+        let (mut app, commands) = started_app_with_snapshot();
+        app.playback_output = Some(mbv_ctrl::OutputState::Cast {
+            receiver_id: "receiver-9".to_string(),
+            name: "Living Room".to_string(),
+            connection: mbv_ctrl::OutputConnection::Connected,
+        });
+
+        app.choose_audio_output(Some(FIIO.to_string()));
+
+        assert_eq!(sent(&commands), Vec::new());
     }
 }
