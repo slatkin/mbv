@@ -57,7 +57,9 @@ impl MusicDestination {
             ServiceKind::Emby => app.emby_music_library_ref(self.lib_idx),
             // The Audiobookshelf Service holds books and podcasts, never
             // Music, so no destination of its kind names a Music library.
-            ServiceKind::Audiobookshelf => None,
+            // Subsonic names its music folders as destinations in tasks 9.1
+            // and 9.6 of add-subsonic-service.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
         }
     }
 
@@ -67,7 +69,9 @@ impl MusicDestination {
     pub fn emby_library_index(self) -> Option<usize> {
         match self.service {
             ServiceKind::Emby => Some(self.lib_idx),
-            ServiceKind::Audiobookshelf => None,
+            // Subsonic's library index names its own music folders, never an
+            // Emby library.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
         }
     }
 

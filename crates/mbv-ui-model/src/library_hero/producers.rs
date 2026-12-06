@@ -203,8 +203,9 @@ pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<Ar
     match service {
         ServiceKind::Emby => (!album.id.is_empty()).then(|| emby_album_source(&album.id)),
         // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // no album row of its kind has art.
-        ServiceKind::Audiobookshelf => None,
+        // no album row of its kind has art. Subsonic album art arrives with
+        // its `ImageSource` in task 9.5 of add-subsonic-service.
+        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
     }
 }
 

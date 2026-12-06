@@ -154,8 +154,10 @@ fn music_artist_source(
         ArtistKey::Service(id) => id.as_str(),
         ArtistKey::Fallback(name) => match service {
             ServiceKind::Emby => ArtistNameLookup::item_id(app, name)?,
-            // The Audiobookshelf Service holds no Music, so it names no artist.
-            ServiceKind::Audiobookshelf => return None,
+            // The Audiobookshelf Service holds no Music, so it names no
+            // artist. Subsonic resolves a fallback artist name once its folder
+            // listing feeds the artist cache (task 9.6).
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => return None,
         },
     };
     if id.is_empty() {
@@ -168,7 +170,9 @@ fn music_artist_source(
             image_types: vec!["Primary".to_owned()],
             cache_key: mbv_images::emby_card_cache_key(id, ""),
         }),
-        ServiceKind::Audiobookshelf => None,
+        // Subsonic album and artist art arrives with its `ImageSource` in
+        // task 9.5 of add-subsonic-service.
+        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
     }
 }
 

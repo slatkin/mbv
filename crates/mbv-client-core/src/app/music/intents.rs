@@ -42,8 +42,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no Music to play.
-            ServiceKind::Audiobookshelf => {}
+            // library, so it has no Music to play; Subsonic plays its album
+            // track listings in task 9.4 of add-subsonic-service.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => {}
         }
     }
 
@@ -55,8 +56,8 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle),
             // Audiobookshelf holds no Music library, so it has nothing to
-            // append.
-            ServiceKind::Audiobookshelf => {}
+            // append; Subsonic appends its album track listings in task 9.4.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => {}
         }
     }
 

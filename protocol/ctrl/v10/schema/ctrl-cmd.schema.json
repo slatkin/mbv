@@ -1098,6 +1098,11 @@
           "const": "Audiobookshelf",
           "description": "Reserved; not yet implemented. Added now to establish the pattern\nand the per-Service secret path. No Audiobookshelf auth, browsing,\nplayback, or credential logic is introduced here.",
           "type": "string"
+        },
+        {
+          "const": "Subsonic",
+          "description": "Reserved; the Subsonic Service identity only. Its setup, runtime, and\nqueue items arrive in the later tasks of `add-subsonic-service`\n(design D9).",
+          "type": "string"
         }
       ]
     },

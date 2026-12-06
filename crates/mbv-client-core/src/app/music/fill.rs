@@ -17,8 +17,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_fill_level(library, level),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no level to fill.
-            ServiceKind::Audiobookshelf => {}
+            // library, so it has no level to fill; Subsonic fills its own
+            // levels in task 9.3 of add-subsonic-service.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => {}
         }
     }
 }

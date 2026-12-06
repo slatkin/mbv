@@ -541,8 +541,9 @@ pub(crate) fn music_artist_row_art(app: &App, service: ServiceKind, key: &Artist
                 }),
         },
         // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // it names no artist row with art.
-        ServiceKind::Audiobookshelf => GuiRowArt::NoSource,
+        // it names no artist row with art. Subsonic artist row art arrives
+        // with its `ImageSource` in task 9.5.
+        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => GuiRowArt::NoSource,
     }
 }
 

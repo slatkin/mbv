@@ -456,6 +456,10 @@ impl App {
             mbv_queue::ServiceKind::Audiobookshelf => {
                 self.spawn_home_audiobookshelf_recently_added(epoch);
             }
+            // Subsonic's Home shelf arrives with its Client-core runtime in
+            // task 7.x of add-subsonic-service: no fetch goes out, so no
+            // pending mark is taken for it either.
+            mbv_queue::ServiceKind::Subsonic => {}
         }
     }
 

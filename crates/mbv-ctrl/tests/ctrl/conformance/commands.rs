@@ -34,6 +34,7 @@ enum CommandShape {
     RequestShutdown,
     ApplyServiceSetupEmby,
     ApplyServiceSetupAudiobookshelf,
+    ApplyServiceSetupSubsonic,
     ApplySnapclientSetup,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
@@ -78,6 +79,7 @@ impl CommandShape {
                 | CommandShape::RequestShutdown
                 | CommandShape::ApplyServiceSetupEmby
                 | CommandShape::ApplyServiceSetupAudiobookshelf
+                | CommandShape::ApplyServiceSetupSubsonic
                 | CommandShape::ApplySnapclientSetup
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
@@ -104,6 +106,7 @@ impl CommandShape {
             CommandShape::ApplyServiceSetupAudiobookshelf => {
                 "ApplyServiceSetup.Audiobookshelf".into()
             }
+            CommandShape::ApplyServiceSetupSubsonic => "ApplyServiceSetup.Subsonic".into(),
             CommandShape::ApplySnapclientSetup => "ApplySnapclientSetup".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
@@ -139,6 +142,10 @@ impl CommandShape {
             },
             CommandShape::ApplyServiceSetupAudiobookshelf => CtrlCmd::ApplyServiceSetup {
                 kind: ServiceKind::Audiobookshelf,
+                revision: REVISION,
+            },
+            CommandShape::ApplyServiceSetupSubsonic => CtrlCmd::ApplyServiceSetup {
+                kind: ServiceKind::Subsonic,
                 revision: REVISION,
             },
             CommandShape::ApplySnapclientSetup => {
@@ -376,6 +383,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::ApplyServiceSetup { kind, .. } => match kind {
             ServiceKind::Emby => CommandShape::ApplyServiceSetupEmby,
             ServiceKind::Audiobookshelf => CommandShape::ApplyServiceSetupAudiobookshelf,
+            ServiceKind::Subsonic => CommandShape::ApplyServiceSetupSubsonic,
         },
         CtrlCmd::ApplySnapclientSetup { .. } => CommandShape::ApplySnapclientSetup,
         CtrlCmd::RunOwnerAction(action) => match action {

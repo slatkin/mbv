@@ -19,8 +19,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_music_groups(library),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no group level to read.
-            ServiceKind::Audiobookshelf => Vec::new(),
+            // library, so it has no group level to read; Subsonic reads its
+            // folder listing in task 9.2 of add-subsonic-service.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => Vec::new(),
         }
     }
 
@@ -32,7 +33,8 @@ impl App {
         match key.service {
             ServiceKind::Emby => self.emby_music_album_tracks(key),
             // Audiobookshelf caches no album tracks: its books carry chapters.
-            ServiceKind::Audiobookshelf => Vec::new(),
+            // Subsonic reads its cached album listing in task 9.2.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => Vec::new(),
         }
     }
 
@@ -44,8 +46,9 @@ impl App {
     pub fn music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
         match library.service {
             ServiceKind::Emby => self.emby_music_album_artists(library),
-            // Audiobookshelf fills no album-artist rows.
-            ServiceKind::Audiobookshelf => HashMap::new(),
+            // Audiobookshelf fills no album-artist rows. Subsonic fills its
+            // own in task 9.3.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => HashMap::new(),
         }
     }
 

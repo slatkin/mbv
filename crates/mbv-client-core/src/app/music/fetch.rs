@@ -104,8 +104,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_fetch_group_albums(library, group),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no group album list to fetch.
-            ServiceKind::Audiobookshelf => {}
+            // library, so it has no group album list to fetch; Subsonic
+            // fetches its folder listing in task 9.2 of add-subsonic-service.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => {}
         }
     }
 

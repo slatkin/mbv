@@ -470,6 +470,9 @@ impl GuiCore {
                 self.app.emby_service_state() == mbv_core::service_runtime::ServiceState::Connecting
             }
             ServiceKind::Audiobookshelf => self.gui_abs_catalog_pending(),
+            // Subsonic publishes no catalog yet, so a saved destination of
+            // its kind has nothing to wait for (task 9.6).
+            ServiceKind::Subsonic => false,
         }
     }
 
@@ -484,6 +487,9 @@ impl GuiCore {
                 Some(self.app.audiobookshelf_library(lib_idx)?.id.clone())
             }
             ServiceKind::Emby => Some(self.app.emby_library_id(lib_idx)?.to_string()),
+            // Subsonic publishes its music folders as destinations in task
+            // 9.6, so no saved identity of its kind resolves yet.
+            ServiceKind::Subsonic => None,
         }
     }
 

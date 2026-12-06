@@ -164,6 +164,12 @@ impl DaemonLoop {
                         audiobookshelf: None,
                     },
                 ),
+                // The Owner has no Subsonic runtime to reread yet; its
+                // `SubsonicOwnerContext` and the reconcile arrive in task
+                // 7.1 of add-subsonic-service.
+                mbv_queue::ServiceKind::Subsonic => {
+                    Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService)
+                }
             }
         } else {
             Err(mbv_ctrl::ServiceSetupRejection::TransitionRejected)
