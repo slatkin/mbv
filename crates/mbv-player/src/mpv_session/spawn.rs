@@ -152,6 +152,10 @@ pub(crate) fn spawn_args(config: &MpvRunConfig, paths: &SpawnPaths<'_>) -> Vec<S
         "--input-default-bindings=yes".to_owned(),
         "--input-vo-keyboard=yes".to_owned(),
         "--wayland-app-id=mbv".to_owned(),
+        // The PipeWire output names the stream's `application.name` from this
+        // value, so the audio-output worker finds mbv's own streams (design D3
+        // of `local-audio-output`).
+        "--audio-client-name=mbv".to_owned(),
         "--gapless-audio=weak".to_owned(),
     ];
     if config.no_scripts || !config.use_mpv_config {
