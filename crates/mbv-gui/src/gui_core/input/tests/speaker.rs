@@ -61,7 +61,6 @@ fn snapshot(chosen: Option<&str>) -> AudioOutputSnapshot {
         ],
         default_sink: Some(BUILT_IN.to_string()),
         chosen: chosen.map(str::to_string),
-        local_streams: 1,
     }
 }
 
@@ -320,7 +319,6 @@ fn the_cursor_clamps_when_the_sink_list_shrinks() {
             sinks: Vec::new(),
             default_sink: None,
             chosen: None,
-            local_streams: 1,
         });
 
     gui_key(&mut core, Key::Enter);

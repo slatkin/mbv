@@ -120,17 +120,6 @@ fn another_application_stream_never_matches() {
 }
 
 #[test]
-fn matching_stream_is_counted_and_leaves() {
-    let mut state = RegistryState::default();
-
-    state.add_stream(11, &mbv_stream());
-    assert_eq!(state.snapshot().local_streams, 1);
-
-    assert!(!state.remove_global(11).metadata_removed);
-    assert_eq!(state.snapshot().local_streams, 0);
-}
-
-#[test]
 fn default_metadata_global_is_bound() {
     let props = map(&[(METADATA_NAME_KEY, DEFAULT_METADATA_NAME)]);
 
@@ -282,7 +271,6 @@ fn snapclient_stream_that_played_first_gets_the_chosen_sink() {
     state.mark_applied(&writes);
 
     assert_eq!(state.set_snapclient_match(true), vec![place(13, "4204")]);
-    assert_eq!(state.snapshot().local_streams, 3);
 }
 
 #[test]
@@ -318,7 +306,6 @@ fn turning_the_snapclient_match_off_clears_the_keys_it_wrote() {
     let mut state = with_matched_snapclient();
 
     assert_eq!(state.set_snapclient_match(false), vec![clear(13)]);
-    assert_eq!(state.snapshot().local_streams, 2);
 }
 
 #[test]

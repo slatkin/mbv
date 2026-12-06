@@ -45,8 +45,6 @@ pub struct AudioOutputSnapshot {
     pub default_sink: Option<String>,
     /// The sink mbv's streams are placed on, or `None` for the system default.
     pub chosen: Option<String>,
-    /// How many of mbv's own output streams the worker holds.
-    pub local_streams: usize,
 }
 
 /// A request for the worker, sent over the `pw::channel` command channel.

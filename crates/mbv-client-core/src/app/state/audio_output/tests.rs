@@ -69,7 +69,6 @@ fn snapshot(chosen: Option<&str>) -> AudioOutputSnapshot {
         sinks: vec![sink(FIIO, "FiiO K7"), sink(BUILT_IN, "Built-in Audio")],
         default_sink: Some(BUILT_IN.to_string()),
         chosen: chosen.map(str::to_string),
-        local_streams: 1,
     }
 }
 

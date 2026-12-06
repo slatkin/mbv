@@ -262,11 +262,6 @@ impl RegistryState {
             sinks: self.sinks.iter().map(|sink| sink.device.clone()).collect(),
             default_sink: self.default_sink.clone(),
             chosen: self.placement.chosen().map(str::to_string),
-            local_streams: self
-                .streams
-                .iter()
-                .filter(|stream| stream.applications.matches(self.snapclient_match))
-                .count(),
         }
     }
 

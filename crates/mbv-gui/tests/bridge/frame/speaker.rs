@@ -40,7 +40,6 @@ fn snapshot(chosen: Option<&str>) -> AudioOutputSnapshot {
         ],
         default_sink: Some(BUILT_IN.to_string()),
         chosen: chosen.map(str::to_string),
-        local_streams: 1,
     }
 }
 
@@ -271,6 +270,21 @@ fn the_frame_carries_the_played_volume_and_its_maximum() {
     assert_eq!(speaker.volume, 40);
     assert_eq!(speaker.volume_max, 100, "the shown owner's maximum");
     assert!(!speaker.muted);
+}
+
+/// Spec "The dropdown controls the player volume and mute": the range end stops
+/// at 255, the largest volume `SetVolume` can carry, so a drag never names a
+/// value the intent cannot send.
+#[test]
+fn the_volume_range_ends_at_the_u8_clamp() {
+    let mut app = stub_app_with_playing_queue(1);
+    app.seed_audio_output_snapshot_for_test(snapshot(None));
+    app.seed_played_volume_max_for_test(300);
+    let mut core = GuiCore::new(app);
+
+    let speaker = open_speaker(&mut core);
+
+    assert_eq!(speaker.volume_max, 255, "the clamp, not the owner's 300");
 }
 
 /// Spec "The playback-target chooser shows the local output device": the local

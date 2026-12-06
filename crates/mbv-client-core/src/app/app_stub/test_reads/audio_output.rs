@@ -65,4 +65,12 @@ impl App {
     pub fn seed_played_volume_for_test(&mut self, volume: i64) {
         self.player.update_status(|status| status.volume = volume);
     }
+
+    /// Hold `volume_max` as the shown Player owner's reported maximum, so a
+    /// test reads the range end the dropdown paints.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_played_volume_max_for_test(&mut self, volume_max: i64) {
+        self.player
+            .update_status(|status| status.volume_max = volume_max);
+    }
 }

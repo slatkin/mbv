@@ -282,9 +282,11 @@ impl GuiCore {
             // The range end follows the value's source: the shown owner's
             // `volume_max` while it is active, the idle clamp the volume keys
             // use while it is not (the status default of 130 does not apply
-            // to `ui_volume`).
+            // to `ui_volume`). An active maximum stops at 255, because
+            // `SetVolume` carries a `u8` and the intent clamps there: a longer
+            // range would paint a value no drag could send.
             volume_max: if status.active {
-                status.volume_max
+                status.volume_max.min(i64::from(u8::MAX))
             } else {
                 IDLE_VOLUME_MAX
             },

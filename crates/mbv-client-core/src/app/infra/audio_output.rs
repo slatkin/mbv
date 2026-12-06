@@ -265,7 +265,6 @@ mod tests {
             ],
             default_sink: Some(BUILT_IN.to_string()),
             chosen: None,
-            local_streams: 1,
         });
         (app, commands)
     }

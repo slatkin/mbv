@@ -35,7 +35,10 @@ pub struct GuiSpeaker {
     /// The shown Player owner's volume: the value the volume row paints, and 0
     /// while the owner is muted.
     pub volume: i64,
-    /// The shown Player owner's maximum volume: the volume row's range end.
+    /// The shown Player owner's maximum volume, clamped at 255: the volume
+    /// row's range end, so it names only values a drag can send. `SetVolume`
+    /// carries a `u8`, and the intent clamps an owner's larger maximum there,
+    /// so the frame reports the same limit the intent applies.
     pub volume_max: i64,
     /// Whether the shown Player owner is muted: the mute row's toggle state.
     pub muted: bool,
