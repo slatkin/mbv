@@ -7,7 +7,7 @@ that site. The ADRs and specs stay the source of the rationale. This file only
 lists the sites.
 
 Every recipe starts with an OpenSpec change (delta spec plus `tasks.md`) and
-ends with the gates in `AGENTS.md` (*Tooling*).
+ends with the gates in [`AGENTS.md`](../AGENTS.md) (*Tooling*).
 
 ## Add a ctrl protocol variant
 
@@ -20,14 +20,16 @@ or for a new field on an existing message.
    bump. A rename, a removal, or a change of meaning, units, nullability,
    handshake, or framing is a bump. A bump needs explicit user approval. Never
    bump as a ride-along.
-   *Proof:* the delta spec under `openspec/specs/ctrl-protocol/` states the
+   *Proof:* the delta spec under
+   [`openspec/specs/ctrl-protocol/`](../openspec/specs/ctrl-protocol/spec.md) states the
    choice.
 2. **Vocabulary.** Add the variant in `crates/mbv-ctrl/src/commands.rs`,
    `events.rs`, or `player.rs`. Pin the wire tag with `#[serde(rename = "...")]`.
    For a new `CtrlCmd`, add an arm to the exhaustive matches in
    `CtrlCmd::requires_owner` and `CtrlCmd::mutates_owner_queue`. `CtrlCmd` is
-   the ctrl wire vocabulary; it never becomes a *UI command* in the Client
-   application. The *Transport command* (`CONTEXT.md`) is a different type,
+   the ctrl wire vocabulary; it never becomes a
+   [*UI command*](../CONTEXT.md#ui-command) in the Client
+   application. The [*Transport command*](../CONTEXT.md#transport-command) is a different type,
    `TransportCommand`: the owner-resolved transport action (`Step`, `Player`,
    `Stop`).
    *Proof:* `cargo check -p mbv-ctrl`.
@@ -70,7 +72,8 @@ or for a new field on an existing message.
 ## Add a keybind action
 
 Use this recipe for a new configurable keyboard action. Read
-`openspec/specs/configurable-keybinds/spec.md` first.
+[`openspec/specs/configurable-keybinds/spec.md`](../openspec/specs/configurable-keybinds/spec.md)
+first.
 
 1. **Registry.** Add a `KeybindAction` to `KEYBIND_ACTIONS` in
    `crates/mbv-keybinds/src/registry.rs`: `id`, `section`, `default_chords`,
@@ -124,9 +127,12 @@ then still loads.
 ## Add a Service capability
 
 Use this recipe when a Service gets a new playable media kind (for example
-Audiobookshelf books after podcast episodes). Read ADR 0018 (exhaustive
-dispatch by destination), ADR 0019 (Player owners resolve Service playback),
-and `docs/invariants/06-queue-progress-application-sites.md` first.
+Audiobookshelf books after podcast episodes). Read
+[ADR 0018](adr/0018-service-independent-interactive-architecture.md) (exhaustive
+dispatch by destination),
+[ADR 0019](adr/0019-player-owners-resolve-service-playback.md) (Player owners
+resolve Service playback), and
+[invariant 06](invariants/06-queue-progress-application-sites.md) first.
 
 1. **Probe the API.** Confirm the endpoints and response shapes before the
    design (`AGENTS.md`, *Start here*).
@@ -150,15 +156,15 @@ and `docs/invariants/06-queue-progress-application-sites.md` first.
    `broadcast_state_gated` (`crates/mbv-daemon/src/ctrl.rs`).
 6. **Progress and lifecycle.** Resolve the source and report progress in the
    Owner (`crates/mbv-daemon/src/` Service module). Apply acknowledged
-   progress only at the sites that invariant 06 lists. Finalize the playback
+   progress only at the sites that [invariant 06](invariants/06-queue-progress-application-sites.md) lists. Finalize the playback
    session on completion, stop, skip, queue replace, and teardown.
 7. **Browse destination.** Add the destination to the exhaustive browse
    dispatch (input, refresh, hit testing). Do not inherit
    another destination's behavior through a default branch.
-   `docs/architecture/gui-client.md` lists the sites. Give the destination a
+   [`docs/architecture/gui-client.md`](architecture/gui-client.md) lists the sites. Give the destination a
    `GuiDestinationLoads` site; the driver `App::ensure_gui_active_destination`
    then runs its loads in the one fixed order — root list, then selection,
    then dependents — with a default no-op for a step that has no work. A
    surface the GUI does not present stays absent, never a stub (the
-   `gui-client` spec).
-8. **Vocabulary.** Add the new terms to `CONTEXT.md`.
+   [`gui-client` spec](../openspec/specs/gui-client/spec.md)).
+8. **Vocabulary.** Add the new terms to [`CONTEXT.md`](../CONTEXT.md).

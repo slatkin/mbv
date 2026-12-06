@@ -41,7 +41,7 @@ A secret from Emby or Audiobookshelf that authorizes mbv to that Service. It bel
 _Avoid_: account credential, mbv token, control token
 
 ### Control credential
-A secret owned by mbv. The Owner process uses it to admit Clients. It works apart from all Service credentials. It grants control access. It grants no identity and no login. Packaged mbvd does not use it. Unix-socket filesystem permissions and trusted-LAN reachability are its access boundaries (`ctrl-protocol` spec).
+A secret owned by mbv. The Owner process uses it to admit Clients. It works apart from all Service credentials. It grants control access. It grants no identity and no login. Packaged mbvd does not use it. Unix-socket filesystem permissions and trusted-LAN reachability are its access boundaries ([`ctrl-protocol`](openspec/specs/ctrl-protocol/spec.md) spec).
 _Avoid_: Emby token, API key, login token
 
 ### Service-owned state
@@ -103,7 +103,7 @@ The one process on a machine that holds the audio device. It holds the Bound que
 _Avoid_: instance, master, host
 
 ### Out-of-process owner
-A Player owner outside the terminal application process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere (`player-target-locality`).
+A Player owner outside the terminal application process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere ([`player-target-locality`](openspec/specs/player-target-locality/spec.md)).
 _Avoid_: remote owner (bare), background owner, external player
 
 ### Bare mode
@@ -115,7 +115,7 @@ The lifetime policy for the Owner process. It decides whether the Owner process 
 _Avoid_: daemon mode, background mode, alive mode, persistent mode
 
 ### Audio-only owner
-A Player owner started with `--audio-only`. Packaged mbvd ships in this form. It plays only audio. It never holds a video item. It accepts a mixed submission without the non-audio items. It refuses a fully non-audio submission. When a Client plays a video through an eligible ctrl attachment or a controlled Emby session, mbv prompts with the owner and the selection named. Confirmation stops the owner, ends the attachment, and plays locally. Decline changes nothing. The local Owner process is never audio-only. The shipped behavior is described in `openspec/changes/archive/2026-09-16-play-locally-when-owner-cannot`.
+A Player owner started with `--audio-only`. Packaged mbvd ships in this form. It plays only audio. It never holds a video item. It accepts a mixed submission without the non-audio items. It refuses a fully non-audio submission. When a Client plays a video through an eligible ctrl attachment or a controlled Emby session, mbv prompts with the owner and the selection named. Confirmation stops the owner, ends the attachment, and plays locally. Decline changes nothing. The local Owner process is never audio-only. The [`non-audio-fall-through`](openspec/specs/non-audio-fall-through/spec.md) spec owns this behavior.
 _Avoid_: audio daemon, headless audio owner, mbvd audio mode
 
 ### Playback run
@@ -149,7 +149,7 @@ _Avoid_: script source (bare), active script, script lookup
 ## Processes
 
 ### Owner program
-The `mbv-owner` program that hosts the Owner process. It is a separate program installed beside `mbv`. It carries no Client: its dependency graph holds no GUI toolkit. A Client that finds no Owner process starts it from beside its own program, else the `mbv-owner` name on `PATH`. For Pin and Open, it launches the sibling `mbv` (GUI Client) program of its own build; it holds that file open from start, so a package upgrade cannot change the build it launches (ADR 0044). It differs from `mbvd`, which is a separately packaged daemon.
+The `mbv-owner` program that hosts the Owner process. It is a separate program installed beside `mbv`. It carries no Client: its dependency graph holds no GUI toolkit. A Client that finds no Owner process starts it from beside its own program, else the `mbv-owner` name on `PATH`. For Pin and Open, it launches the sibling `mbv` (GUI Client) program of its own build; it holds that file open from start, so a package upgrade cannot change the build it launches ([ADR 0044](docs/adr/0044-the-owner-runs-from-its-own-program.md)). It differs from `mbvd`, which is a separately packaged daemon.
 _Avoid_: owner binary, the Owner in `mbv`, local daemon program, hidden daemon flag
 
 ### Owner process
@@ -164,7 +164,7 @@ _Avoid_: embedded mpv, libmpv handle, external player, mpv instance
 _Avoid_: Stay-alive process
 
 ### mbvd
-The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv, through the playback-target chooser. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with zero or more Services, and `mbvd --connect` administers its Services. The `packaged-daemon-service-runtime` and `ctrl-protocol` specs own its startup and ctrl authentication.
+The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv, through the playback-target chooser. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with zero or more Services, and `mbvd --connect` administers its Services. The [`packaged-daemon-service-runtime`](openspec/specs/packaged-daemon-service-runtime/spec.md) and [`ctrl-protocol`](openspec/specs/ctrl-protocol/spec.md) specs own its startup and ctrl authentication.
 _Avoid_: system daemon, the daemon
 
 ### Client
@@ -172,16 +172,16 @@ A GUI Client attached to an out-of-process Player owner over ctrl. Local Clients
 _Avoid_: thin client, terminal client, viewer, attachment
 
 ### GUI Client
-The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. It never touches mpv; video plays in mpv's own window. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own (ADR 0036). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core (ADR 0039), and translates its raw input into neutral events.
+The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. It never touches mpv; video plays in mpv's own window. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core ([ADR 0039](docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)), and translates its raw input into neutral events.
 _Avoid_: windowed client, desktop client, GUI (bare, for the app)
 
 ### Client core
-The crate `mbv-client-core`. It holds the state and behaviour the GUI Client shares with it: each interaction rule one time — `App`, dispatch, the neutral state and events, Surface state, the focus stack, the one Keyboard Router, list capacity, and the semantic hit map — together with the Client tick and the Client-side Owner find, start, and attach. It names no GUI toolkit, and no Client crate names another Client (ADR 0043). A Client owns only three things: painting, its own geometry, and the translation of raw input into neutral events, and it never reimplements an interaction rule. A surface the Client presents alone, such as the *GUI Library panel*, keeps its rules in that Client.
+The crate `mbv-client-core`. It holds the state and behaviour the GUI Client shares with it: each interaction rule one time — `App`, dispatch, the neutral state and events, Surface state, the focus stack, the one Keyboard Router, list capacity, and the semantic hit map — together with the Client tick and the Client-side Owner find, start, and attach. It names no GUI toolkit, and no Client crate names another Client ([ADR 0043](docs/adr/0043-clients-are-separate-crates-over-one-client-core.md)). A Client owns only three things: painting, its own geometry, and the translation of raw input into neutral events, and it never reimplements an interaction rule. A surface the Client presents alone, such as the *GUI Library panel*, keeps its rules in that Client.
 _Avoid_: core (bare), shared UI layer, interaction layer (bare)
 
 ### Client capability
 One thing a Client presents that the *Client core* reads as a neutral fact instead of a Client kind. The four values are TerminalPanelRules (one panel only and the hidden empty Queue column), VisualSlotControls (the visualizer and the visual-slot hide control), ShownQueueEntries (the shown entry the *Queue chooser* picks), and TransportChipKeys (the transport chips, the seek controls, the playback-target chooser, and queue rows moved by key). Each Client builds its own `ClientCapabilities` value and attaches with it; the attach step stores it, and the core reads it from the first frame. The core never names a Client and holds no flag that says which Client attached.
-_Avoid_: client kind, the deleted kind flag and GUI-fact field the capabilities replace (ADR 0042), gui client (one word)
+_Avoid_: client kind, the deleted kind flag and GUI-fact field the capabilities replace ([ADR 0042](docs/adr/0042-the-client-core-names-no-client.md)), gui client (one word)
 
 ### Surface state
 The interaction state of one interactive surface, held one time where both Clients share it. Cursor, selection, marks, viewport counted in items, local focus, and drafts are examples. It depends on no terminal library, no terminal UI framework, and no GUI toolkit. A Client's adapter forwards neutral events to it and paints from it. The adapter holds no copy of its values.
@@ -214,7 +214,7 @@ Preservation of on-screen client state across close and reopen. Cursor, scroll, 
 _Avoid_: terminal continuity, UI state
 
 ### Attach
-The act by which a Client establishes a ctrl connection to an existing Player owner. It is a control relation. It is not login or Service setup. Its handshake can present a Control or legacy Service credential for admission. It establishes no Client identity. Several Clients can attach at one time without displacement of each other. Connection never evicts existing clients (multi-connection model, ADR 0014).
+The act by which a Client establishes a ctrl connection to an existing Player owner. It is a control relation. It is not login or Service setup. Its handshake can present a Control or legacy Service credential for admission. It establishes no Client identity. Several Clients can attach at one time without displacement of each other. Connection never evicts existing clients (multi-connection model, [ADR 0014](docs/adr/0014-multi-connection-model.md)).
 _Avoid_: reattach, connect, resume, take over
 
 ### Build identity
@@ -394,7 +394,7 @@ The one selected destination in the left panel. It is Home, EmbyLibrary(index), 
 _Avoid_: library tab, browse tab, panel tab
 
 ### Service browse dispatch / Browse target
-The complete boundary that maps each left-panel action to exactly one of Home, Emby, Audiobookshelf, or Feeds. Keys, mouse, refresh, rendering, help, and context menu are examples. Emby-only handlers receive an explicitly selected Emby library and never infer one. No fall-through treats all other tabs as Emby. Provider browse models stay separate and meet only at QueueItem construction and owner admission (ADR 0018).
+The complete boundary that maps each left-panel action to exactly one of Home, Emby, Audiobookshelf, or Feeds. Keys, mouse, refresh, rendering, help, and context menu are examples. Emby-only handlers receive an explicitly selected Emby library and never infer one. No fall-through treats all other tabs as Emby. Provider browse models stay separate and meet only at QueueItem construction and owner admission ([ADR 0018](docs/adr/0018-service-independent-interactive-architecture.md)).
 _Avoid_: library routing (for this), provider dispatch, generic browse
 
 ### Browse level
@@ -414,7 +414,7 @@ The second group header of the Home view. It combines the Latest content of ever
 _Avoid_: Home Latest, Home new content, home feed
 
 ### Destination Latest mode
-The `Latest` pill and content mode at an eligible destination. Every visible Emby library except Music libraries, each Audiobookshelf podcast library, and the Feeds tab are eligible. It shows the newest additions of that destination from its own source. Emby and Audiobookshelf load it lazily, only when the mode is selected and on refresh while it is selected. Feeds derives it from the entries already loaded for the Feeds tab. It follows `destination-latest-modes`.
+The `Latest` pill and content mode at an eligible destination. Every visible Emby library except Music libraries, each Audiobookshelf podcast library, and the Feeds tab are eligible. It shows the newest additions of that destination from its own source. Emby and Audiobookshelf load it lazily, only when the mode is selected and on refresh while it is selected. Feeds derives it from the entries already loaded for the Feeds tab. It follows [`destination-latest-modes`](openspec/specs/destination-latest-modes/spec.md).
 _Avoid_: Home Latest, Latest section (for the destination mode)
 
 ### Launch cutoff / launch window
@@ -472,7 +472,7 @@ The launch flag that starts the GUI window pinned. It hands the window to the Pa
 _Avoid_: `--desktop`, pin setting, pinning option
 
 ### Pinned window
-The GUI Client's window while its Panel host docks it as a layer-shell panel. The Panel host runs pinwin's proxy on one thread in the `mbv` process, so the window is mbv's own toplevel and a Pin or Unpin press moves it without a restart. It has two views, the Queue view and the Full view. It is the only pinned surface (ADR 0045). It is not one of the root-composed Panel regions.
+The GUI Client's window while its Panel host docks it as a layer-shell panel. The Panel host runs pinwin's proxy on one thread in the `mbv` process, so the window is mbv's own toplevel and a Pin or Unpin press moves it without a restart. It has two views, the Queue view and the Full view. It is the only pinned surface ([ADR 0045](docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)). It is not one of the root-composed Panel regions.
 _Avoid_: pinned surface (reserved for the toggle abstraction), GUI panel, layer-shell panel, dock, sidebar
 
 ### Pinned surface
@@ -488,7 +488,7 @@ The expanded pinned state of the Pinned window. It shows the Library and the Que
 _Avoid_: expanded view, wide view, library view, panel mode
 
 ### Panel host
-The GUI Client's in-process panel host: pinwin's proxy, linked through pinwin's `embed` library, running on one thread in the `mbv` process (ADR 0045). It docks the Pinned window and applies its width, edge, gutters, reserve mode, and focus accent. It is not the external `pinwin` program.
+The GUI Client's in-process panel host: pinwin's proxy, linked through pinwin's `embed` library, running on one thread in the `mbv` process ([ADR 0045](docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)). It docks the Pinned window and applies its width, edge, gutters, reserve mode, and focus accent. It is not the external `pinwin` program.
 _Avoid_: pinwin (bare — the external program), proxy (bare), panel daemon, panel server
 
 ### Zebra stripe
@@ -516,11 +516,11 @@ The root-composed Panel that owns the shared Wide and Narrow library skeleton. D
 _Avoid_: destination panel, library screen
 
 ### GUI Library panel
-The GUI Client's Library panel, beside its Queue panel. The design canvas specifies it. The GUI front end holds its interaction state (hover, scroll, open tree nodes, filter text). It holds no cursor and no focus inside the panel. Its keys go to the *Pointer target* (ADR 0040). The Client core holds its data selection (destination, selected collections, the Hero's item), its Service data, and its actions (ADR 0036).
+The GUI Client's Library panel, beside its Queue panel. The design canvas specifies it. The GUI front end holds its interaction state (hover, scroll, open tree nodes, filter text). It holds no cursor and no focus inside the panel. Its keys go to the *Pointer target* ([ADR 0040](docs/adr/0040-gui-key-target-follows-the-pointer.md)). The Client core holds its data selection (destination, selected collections, the Hero's item), its Service data, and its actions ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)).
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 
 ### Settings screen
-The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions (ADR 0037). The rebindable function-key open actions reach it through the core's Keyboard Router.
+The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions ([ADR 0037](docs/adr/0037-gui-settings-screen-owns-its-interaction-state.md)). The rebindable function-key open actions reach it through the core's Keyboard Router.
 _Avoid_: Settings sidebar (for the GUI's), settings overlay, F2 screen, settings page, Sources
 
 ### Aggregate destination
@@ -568,7 +568,7 @@ The static title and optional context composed onto the queue card artwork for t
 _Avoid_: overlay (bare), artwork label, logo
 
 ### Resize drag hold
-The rule that no image composes or re-encodes on the sync thread while a pointer drag moves panel geometry. The two drags are the queue-column boundary drag and the Library wide-split drag. The component that owns each gesture holds the live bit (`is_resizing`); the shell never mirrors it. The shell resolves the two bits into one hold flag (`refresh_resize_drag_hold`) and passes it to every image projection keyed on panel geometry. While the hold is on, a changed artwork box shows the loading placeholder and builds nothing. The settle window (150 ms) debounces the re-encode: it runs once, after the drag has been quiet, at the settled box. Invariant 20 owns the rule and names the tests.
+The rule that no image composes or re-encodes on the sync thread while a pointer drag moves panel geometry. The two drags are the queue-column boundary drag and the Library wide-split drag. The component that owns each gesture holds the live bit (`is_resizing`); the shell never mirrors it. The shell resolves the two bits into one hold flag (`refresh_resize_drag_hold`) and passes it to every image projection keyed on panel geometry. While the hold is on, a changed artwork box shows the loading placeholder and builds nothing. The settle window (150 ms) debounces the re-encode: it runs once, after the drag has been quiet, at the settled box. [Invariant 20](docs/invariants/20-resize-drag-never-reencodes-images-inline.md) owns the rule and names the tests.
 _Avoid_: debounce (names the settle window only, not the rule), throttle, freeze, drag lock, image pause
 
 ### Selector row
@@ -624,11 +624,11 @@ The Wide Hero pane table of Movie people in the Main content box. It has one nam
 _Avoid_: credits list, cast list, detail table
 
 ### Keyboard Router
-The one keyboard routing authority, in the Client core (ADR 0023). It observes every chord without regard to focus. It resolves each chord against ordered policy to one of the ADR 0002 outcomes. They are `Command`, `Swallow`, `FallThrough`, or a `Deferred` context-sensitive candidate. `FallThrough` lets the typed request of the focused surface stand. Exactly one exists.
+The one keyboard routing authority, in the Client core ([ADR 0023](docs/adr/0023-one-central-keyboard-router.md)). It observes every chord without regard to focus. It resolves each chord against ordered policy to one of the [ADR 0002](docs/adr/0002-centralized-input-handling.md) outcomes. They are `Command`, `Swallow`, `FallThrough`, or a `Deferred` context-sensitive candidate. `FallThrough` lets the typed request of the focused surface stand. Exactly one exists.
 _Avoid_: input handler, dispatcher, context stack, key policy (the policy is data the router evaluates, not a second router)
 
 ### Arbitration fold
-The one central pure combination (`arbitrate_key`, ADR 0023 amendment). It combines the Keyboard Router outcome and the leaf disposition of the focused component for the same tick. It produces a final disposition and the requests to dispatch. It owns no policy and resolves no chord. It is not a second Keyboard Router. It is the only place where a local claim suppresses a context-sensitive candidate.
+The one central pure combination (`arbitrate_key`, [ADR 0023](docs/adr/0023-one-central-keyboard-router.md) amendment). It combines the Keyboard Router outcome and the leaf disposition of the focused component for the same tick. It produces a final disposition and the requests to dispatch. It owns no policy and resolves no chord. It is not a second Keyboard Router. It is the only place where a local claim suppresses a context-sensitive candidate.
 _Avoid_: second router, dispatcher, message filter
 
 ### Global chord
@@ -854,9 +854,9 @@ An item that the mbv queue holds and that cannot go to a cast receiver. It has n
 _Avoid_: unplayable (cast), unsupported item, skip reason
 
 ### TV content mode
-One selectable mode of the top-level pill row of a TV library. It is `Latest`, `Upcoming`, an alphabet range (`A-I`, `J-R`, or `S-Z`), or `All` (small libraries only). The row appears only at the top browse level while not searching. `Latest` is a flat episode list that plays directly. `Upcoming` is a flat list of *Upcoming premieres* that open their series. The selected mode is part of the sticky library position. It follows `tv-library-content-modes`.
+One selectable mode of the top-level pill row of a TV library. It is `Latest`, `Upcoming`, an alphabet range (`A-I`, `J-R`, or `S-Z`), or `All` (small libraries only). The row appears only at the top browse level while not searching. `Latest` is a flat episode list that plays directly. `Upcoming` is a flat list of *Upcoming premieres* that open their series. The selected mode is part of the sticky library position. It follows [`tv-library-content-modes`](openspec/specs/tv-library-content-modes/spec.md).
 _Avoid_: TV pill (for the mode), TV range (for the whole row), TV tab (for the mode)
 
 ### TV letter range
-The TV-only set of alphabet range pills. They are `A-I`, `J-R`, and `S-Z`. `A-I` sorts names before `J` and includes non-letter names under a `#` in-list header. `J-R` spans from `J` up to but not including `S`. `S-Z` spans from `S` onward. They are offered above the pill threshold instead of the movie library ranges. They follow `tv-library-content-modes`.
+The TV-only set of alphabet range pills. They are `A-I`, `J-R`, and `S-Z`. `A-I` sorts names before `J` and includes non-letter names under a `#` in-list header. `J-R` spans from `J` up to but not including `S`. `S-Z` spans from `S` onward. They are offered above the pill threshold instead of the movie library ranges. They follow [`tv-library-content-modes`](openspec/specs/tv-library-content-modes/spec.md).
 _Avoid_: TV alphabet (bare), letter pill (for the set), movie range (for TV)
