@@ -1,7 +1,8 @@
 use super::{
     ActiveItemLifecycle, Arc, AudiobookshelfPlayerContext, Duration, ExecutionSequence, Instant,
     IntroState, ItemId, ItemLifecycleState, MpvRunConfig, Mutex, NextUp, PlayerEvent, PlayerStatus,
-    PreparedSource, QueueSlotId, RunLifecycle, SessionReporter, StartupPause, SubtitlePrefs, mpsc,
+    PreparedSource, QueueSlotId, RunLifecycle, SessionReporter, StartupPause,
+    SubsonicPlayerContext, SubtitlePrefs, mpsc,
 };
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -28,6 +29,7 @@ pub(crate) struct RunInit {
     pub(crate) server_url: String,
     pub(crate) token: String,
     pub(crate) audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
+    pub(crate) subsonic_context: Option<SubsonicPlayerContext>,
     pub(crate) prepared_source: Option<PreparedSource>,
 }
 
@@ -74,6 +76,7 @@ pub(crate) struct PlaybackRun {
     pub(crate) token: String,
     pub(crate) queue: ExecutionSequence,
     pub(crate) audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
+    pub(crate) subsonic_context: Option<SubsonicPlayerContext>,
     pub(crate) active_lifecycle: ActiveItemLifecycle,
     /// Run-lifecycle facts: the "has playback begun" boundary,
     /// which projection feeds mpv, and the forced-jump arm. See the

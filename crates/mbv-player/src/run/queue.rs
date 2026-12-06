@@ -337,6 +337,7 @@ impl PlaybackRun {
             &self.server_url,
             &self.token,
             self.audiobookshelf_context.as_ref(),
+            self.subsonic_context.as_ref(),
         )
     }
 
@@ -516,6 +517,7 @@ impl PlaybackRun {
             server_url,
             token,
             audiobookshelf_context,
+            subsonic_context,
             prepared_source,
         } = init;
         let start_idx = start_idx.min(queue.slots().len().saturating_sub(1));
@@ -560,6 +562,7 @@ impl PlaybackRun {
             token,
             queue,
             audiobookshelf_context,
+            subsonic_context,
             run_lifecycle,
             prepared_source,
             active_lifecycle,

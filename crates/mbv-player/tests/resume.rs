@@ -4,8 +4,8 @@
 //! every later start keeps its per-medium source.
 
 use mbv_emby_model::{TICKS_PER_SECOND, test_support};
-use mbv_player::resume_ticks_for_replace_start;
-use mbv_queue::{FeedEntry, PlaybackQueue, QueueItem, QueueRevisionMint};
+use mbv_player::{resume_ticks_for_item, resume_ticks_for_replace_start};
+use mbv_queue::{FeedEntry, PlaybackQueue, QueueItem, QueueRevisionMint, SubsonicQueueItem};
 
 /// An Emby audio track: its per-medium source is the beginning, so only the
 /// carried override can start it mid-way.
@@ -57,5 +57,46 @@ fn the_carried_position_starts_the_handoff_slot_and_the_next_slot_keeps_its_own_
         resume_ticks_for_replace_start(&queue, feed_slot, None),
         Some(1800 * TICKS_PER_SECOND),
         "the next slot uses its per-medium source"
+    );
+}
+
+/// A Subsonic track to queue, part way through its length so a wrongly
+/// recorded position would be visible.
+fn subsonic_track() -> QueueItem {
+    QueueItem::Subsonic(Box::new(SubsonicQueueItem {
+        library_id: "music".into(),
+        group_id: String::new(),
+        album_id: "album-1".into(),
+        track_id: "track-1".into(),
+        title: "Song".into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: 210,
+        cover_id: None,
+        suffix: Some("flac".into()),
+    }))
+}
+
+/// Contract: a Subsonic track keeps no resume position, so it starts from its
+/// beginning however it is reached — including as a replacement's start slot
+/// with no carried position (change `add-subsonic-service`, design D11).
+#[test]
+fn a_subsonic_track_keeps_no_resume_position() {
+    let mut queue = PlaybackQueue::from_queue_items(
+        Vec::new(),
+        None,
+        std::sync::Arc::new(QueueRevisionMint::default()),
+    );
+    let slot = queue.append(subsonic_track());
+
+    assert_eq!(
+        resume_ticks_for_item(&subsonic_track()),
+        None,
+        "a track has no resume position"
+    );
+    assert_eq!(
+        resume_ticks_for_replace_start(&queue, slot, None),
+        None,
+        "a replacement's start slot starts the track from its beginning"
     );
 }

@@ -205,6 +205,7 @@ fn queue_session_for_pos_tests_with_client(
             server_url: "http://example.test".into(),
             token: "token".into(),
             audiobookshelf_context: None,
+            subsonic_context: None,
             prepared_source: None,
         },
     );

@@ -3,7 +3,7 @@ use std::os::unix::io::RawFd;
 use super::PlaybackOrigin;
 use super::{
     AudiobookshelfPlayerContext, EmbyClient, Mpv, MpvRunConfig, PlayerCommand, PlayerEvent,
-    PlayerStatus, SubtitlePrefs, init_mpv,
+    PlayerStatus, SubsonicPlayerContext, SubtitlePrefs, init_mpv,
 };
 use mbv_queue::QueueItem;
 use std::sync::atomic::AtomicBool;
@@ -95,6 +95,7 @@ impl QuitHandle {
 pub struct Player {
     pub(super) credentials: Arc<Mutex<Option<(String, String)>>>,
     pub(super) audiobookshelf_context: Arc<Mutex<Option<AudiobookshelfPlayerContext>>>,
+    pub(super) subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
     pub(super) show_audio_window: bool,
     pub(super) use_mpv_config: bool,
     pub(super) video_cache_forward_mb: u32,
@@ -175,6 +176,7 @@ impl Player {
                 (!server_url.is_empty() || !token.is_empty()).then_some((server_url, token)),
             )),
             audiobookshelf_context: Arc::new(Mutex::new(None)),
+            subsonic_context: Arc::new(Mutex::new(None)),
             show_audio_window,
             use_mpv_config,
             video_cache_forward_mb: mbv_config::DEFAULT_VIDEO_CACHE_FORWARD_MB,
@@ -287,6 +289,19 @@ impl Player {
     /// owner panicked while holding it.
     pub fn update_audiobookshelf_context(&self, context: Option<AudiobookshelfPlayerContext>) {
         *self.audiobookshelf_context.lock().unwrap() = context;
+    }
+
+    /// Replace or clear runtime-only Subsonic access, which a track's stream
+    /// request is built from when its slot is prepared (change
+    /// `add-subsonic-service`, design D11). This seam is deliberately
+    /// in-process and is not represented by PlayerCommand/ctrl.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `subsonic_context` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    pub fn update_subsonic_context(&self, context: Option<SubsonicPlayerContext>) {
+        *self.subsonic_context.lock().unwrap() = context;
     }
 
     /// Audiobookshelf admission belongs only to this in-process Player. The

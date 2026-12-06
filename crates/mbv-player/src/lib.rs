@@ -238,6 +238,7 @@ mod sources;
 #[doc(inline)]
 pub use sources::{
     AudiobookshelfBookProgressUpdate, AudiobookshelfPlayerContext, AudiobookshelfProgressUpdate,
+    SubsonicPlayerContext,
 };
 pub(crate) use sources::{PreparedSource, prepare_source};
 mod runtime;

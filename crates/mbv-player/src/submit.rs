@@ -1,9 +1,9 @@
 use super::{
     AudiobookshelfPlayerContext, EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin,
     PlaybackRun, Player, PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard,
-    QueueItem, QueueSlotId, RunInit, SessionReporter, SubtitlePrefs, active_file_load_location,
-    init_mpv, init_volume, make_wakeup_pipe, observe_properties, prepare_source,
-    queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
+    QueueItem, QueueSlotId, RunInit, SessionReporter, SubsonicPlayerContext, SubtitlePrefs,
+    active_file_load_location, init_mpv, init_volume, make_wakeup_pipe, observe_properties,
+    prepare_source, queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
     spawn_progress_reporter, start_queue_playback,
 };
 use crate::resume::{EMBY_RESUME_RETRY_DELAYS, ResumeSeam};
@@ -126,11 +126,11 @@ impl Player {
     /// Panics if any of the player's shared mutexes is poisoned, i.e. a previous
     /// owner panicked while holding it: the owner state read or seeded here
     /// (`status`, `origin`, `ws_tx`, `credentials`, `audiobookshelf_context`,
-    /// `stop_tx`, `shutdown_report_timeout`, `cmd_tx`, `wakeup_fd`,
-    /// `run_exited`, `pre_warmed_mpv`, `thread_handle`). An empty submission
-    /// returns before locking; a submission rejected for Audiobookshelf
-    /// admission still locks `audiobookshelf_context` to answer the admission
-    /// question.
+    /// `subsonic_context`, `stop_tx`, `shutdown_report_timeout`, `cmd_tx`,
+    /// `wakeup_fd`, `run_exited`, `pre_warmed_mpv`, `thread_handle`). An empty
+    /// submission returns before locking; a submission rejected for
+    /// Audiobookshelf admission still locks `audiobookshelf_context` to answer
+    /// the admission question.
     pub fn submit_queue_slots(
         &self,
         items: Vec<ExecSlot>,
@@ -179,6 +179,7 @@ impl Player {
         let shutdown_report_timeout = Arc::clone(&self.shutdown_report_timeout);
         let (server_url, token) = self.credentials.lock().unwrap().clone().unwrap_or_default();
         let audiobookshelf_context = self.audiobookshelf_context.lock().unwrap().clone();
+        let subsonic_context = self.subsonic_context.lock().unwrap().clone();
         let origin = if items.len() == 1 {
             PlaybackOrigin::Standalone
         } else {
@@ -244,6 +245,7 @@ impl Player {
                 server_url,
                 token,
                 audiobookshelf_context,
+                subsonic_context,
                 client,
                 ws_tx,
                 origin,
@@ -457,6 +459,7 @@ struct PlayerThreadStart {
     server_url: String,
     token: String,
     audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
+    subsonic_context: Option<SubsonicPlayerContext>,
     client: Option<Arc<EmbyClient>>,
     ws_tx: Option<mbv_ws::WsSender>,
     origin: PlaybackOrigin,
@@ -538,6 +541,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
         server_url,
         token,
         audiobookshelf_context,
+        subsonic_context,
         client,
         ws_tx,
         origin,
@@ -566,6 +570,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
             server_url,
             token,
             audiobookshelf_context,
+            subsonic_context,
             prepared_source: Some(active_prepared_source),
         },
     );
@@ -610,6 +615,7 @@ fn load_queue_sources(
             &start.server_url,
             &start.token,
             start.audiobookshelf_context.as_ref(),
+            start.subsonic_context.as_ref(),
         ) {
             Ok(source) => source,
             Err(error) => {

@@ -73,6 +73,7 @@ fn make_feed_session() -> (PlaybackRun, Arc<Mutex<PlayerStatus>>) {
             server_url: String::new(),
             token: String::new(),
             audiobookshelf_context: None,
+            subsonic_context: None,
             prepared_source: None,
         },
     );

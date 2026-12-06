@@ -7,10 +7,10 @@ use mbv_audiobookshelf::{
     AudiobookshelfAudioSource, AudiobookshelfClient, AudiobookshelfError,
     AudiobookshelfFailureClass, AudiobookshelfSourceMethod,
 };
-use mbv_config::AudiobookshelfSetup;
+use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, MpvUrlSource};
-use mbv_queue::{AudiobookshelfItem, QueueItem};
+use mbv_queue::{AudiobookshelfItem, QueueItem, SubsonicQueueItem};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudiobookshelfProgressUpdate {
@@ -94,6 +94,50 @@ impl AudiobookshelfPlayerContext {
     ) -> Self {
         self.book_progress_updates = Some(sender);
         self
+    }
+
+    #[must_use]
+    pub const fn generation(&self) -> SetupGeneration {
+        self.generation
+    }
+}
+
+/// In-process Subsonic access owned by a Player (change `add-subsonic-service`,
+/// design D11). The stream request is built from this context when a track
+/// becomes the active slot, so the password is redacted from Debug and absent
+/// from every serializable boundary.
+#[derive(Clone)]
+pub struct SubsonicPlayerContext {
+    generation: SetupGeneration,
+    setup: SubsonicSetup,
+    credential: String,
+}
+
+impl std::fmt::Debug for SubsonicPlayerContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubsonicPlayerContext")
+            .field("generation", &self.generation)
+            .field("setup", &self.setup)
+            .field("credential", &"<redacted>")
+            .finish_non_exhaustive()
+    }
+}
+
+impl SubsonicPlayerContext {
+    #[must_use]
+    pub fn new(
+        generation: SetupGeneration,
+        setup: SubsonicSetup,
+        credential: String,
+    ) -> Option<Self> {
+        (!setup.server_url.is_empty()
+            && !setup.username.trim().is_empty()
+            && !credential.trim().is_empty())
+        .then_some(Self {
+            generation,
+            setup,
+            credential,
+        })
     }
 
     #[must_use]
@@ -198,6 +242,7 @@ pub(super) fn prepare_source(
     server_url: &str,
     token: &str,
     context: Option<&AudiobookshelfPlayerContext>,
+    subsonic_context: Option<&SubsonicPlayerContext>,
 ) -> Result<PreparedSource, AudiobookshelfError> {
     match item {
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(episode)) => {
@@ -227,12 +272,34 @@ pub(super) fn prepare_source(
             token,
         )),
         // A track's stream URL comes from the Player owner's Subsonic setup,
-        // which task 7.2 adds. Until then the source is explicitly unsupported,
-        // so no slot plays a track with an empty URL.
-        QueueItem::Subsonic(_) => Err(AudiobookshelfError::from_class(
-            AudiobookshelfFailureClass::Unavailable,
-        )),
+        // built with a new salt each time the slot is prepared (design D11).
+        QueueItem::Subsonic(track) => prepare_subsonic_source(item, track, subsonic_context),
     }
+}
+
+/// A Subsonic track's source: the raw stream URL of the track, built from the
+/// owner's setup and credential with a new salt, starting at 0 because a track
+/// keeps no resume position (design D11).
+fn prepare_subsonic_source(
+    item: &QueueItem,
+    track: &SubsonicQueueItem,
+    context: Option<&SubsonicPlayerContext>,
+) -> Result<PreparedSource, AudiobookshelfError> {
+    let context = context
+        .ok_or_else(|| AudiobookshelfError::from_class(AudiobookshelfFailureClass::Unavailable))?;
+    Ok(PreparedSource {
+        url: mbv_subsonic::stream_url(
+            &context.setup.server_url,
+            &context.setup.username,
+            &context.credential,
+            &track.track_id,
+        ),
+        mpv_options: Vec::new(),
+        start_seconds: resume_start_pos(item),
+        book_extra_sources: Vec::new(),
+        merged_timeline: false,
+        lifecycle: None,
+    })
 }
 
 fn prepare_episode_source(
@@ -373,5 +440,76 @@ mod tests {
         let rendered = format!("{context:?}");
         assert!(rendered.contains("AudiobookshelfPlayerContext"));
         assert!(!rendered.contains("abs-secret-credential"));
+    }
+
+    /// One track to prepare: the identity its stream URL has to carry.
+    fn track() -> QueueItem {
+        QueueItem::Subsonic(Box::new(SubsonicQueueItem {
+            library_id: "music".into(),
+            group_id: String::new(),
+            album_id: "album-1".into(),
+            track_id: "track-1".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            duration_secs: 210,
+            cover_id: None,
+            suffix: Some("flac".into()),
+        }))
+    }
+
+    fn subsonic_context() -> SubsonicPlayerContext {
+        let Some(context) = SubsonicPlayerContext::new(
+            SetupGeneration::default(),
+            SubsonicSetup::new("https://music.example.test", "alice"),
+            "subsonic-secret-credential".to_string(),
+        ) else {
+            panic!("valid context");
+        };
+        context
+    }
+
+    fn prepare_track() -> PreparedSource {
+        prepare_source(&track(), "", "", None, Some(&subsonic_context()))
+            .expect("a track prepares from the owner's setup")
+    }
+
+    /// The `s` query value of a prepared URL.
+    fn salt_of(url: &str) -> String {
+        url.split("&s=")
+            .nth(1)
+            .and_then(|rest| rest.split('&').next())
+            .expect("a salted URL")
+            .to_string()
+    }
+
+    /// Contract: a Subsonic track prepares as the server's stored file, from
+    /// its beginning, with the password absent from the URL (design D11).
+    #[test]
+    fn subsonic_source_streams_the_stored_file_from_its_beginning() {
+        let prepared = prepare_track();
+        assert!(prepared.url.contains("/rest/stream.view?"));
+        assert!(prepared.url.contains("id=track-1"));
+        assert!(prepared.url.contains("format=raw"));
+        assert_eq!(prepared.start_seconds, 0.0);
+        assert!(!prepared.url.contains("subsonic-secret-credential"));
+    }
+
+    /// Contract: each preparation makes a new salt, so a token is never
+    /// replayed (design D5, D11).
+    #[test]
+    fn two_prepared_sources_carry_different_salts() {
+        assert_ne!(
+            salt_of(&prepare_track().url),
+            salt_of(&prepare_track().url),
+            "a fresh salt per preparation"
+        );
+    }
+
+    #[test]
+    fn subsonic_context_debug_redacts_its_credential() {
+        let rendered = format!("{:?}", subsonic_context());
+        assert!(rendered.contains("SubsonicPlayerContext"));
+        assert!(!rendered.contains("subsonic-secret-credential"));
     }
 }
