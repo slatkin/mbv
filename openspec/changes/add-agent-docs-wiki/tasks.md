@@ -44,7 +44,7 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
   with a link to the spec or ADR that holds the truth, or delete it when nothing holds it.
   Verify: `rg -n 'openspec/changes' docs/adr -g '!README.md'` prints nothing and
   `make docs-links` exits 0.
-- [ ] 4.2 Do the same in `docs/invariants/`. Verify: `rg -n 'ADR 0\d{3}' docs/invariants`
+- [x] 4.2 Do the same in `docs/invariants/`. Verify: `rg -n 'ADR 0\d{3}' docs/invariants`
   matches only text inside link labels, and `make docs-links` exits 0.
 - [ ] 4.3 Do the same in `docs/architecture/`, `docs/recipes.md`, and `CONTEXT.md` (including the
   archive citations at `CONTEXT.md:118` and `docs/architecture/gui-client.md:770`), and in the
