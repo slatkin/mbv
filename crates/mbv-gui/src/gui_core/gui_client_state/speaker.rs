@@ -235,7 +235,8 @@ impl GuiSpeakerDropdown {
 
 impl GuiCore {
     /// Toggle the Speaker dropdown (design D8 of `local-audio-output`): the
-    /// status row's icon press opens it, and the same press or Esc closes it.
+    /// Queue header bar's icon press opens it, and the same press or Esc
+    /// closes it.
     /// No key opens it — the icon's pointer act is the opener. The cursor
     /// starts on the checked device row while the audio is local, and on the
     /// volume row otherwise.

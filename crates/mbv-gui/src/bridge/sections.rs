@@ -62,8 +62,8 @@ pub struct GuiSectionBatch {
     pub status: Option<GuiSection<GuiStatusBar>>,
     /// The Speaker control's own facts, `local-audio-output` design D8: what
     /// the device part can do here and where the audio plays otherwise. The
-    /// status row's control reads them while its dropdown is closed; the open
-    /// dropdown's rows ride the `overlay` section.
+    /// Queue header bar's control reads them while its dropdown is closed; the
+    /// open dropdown's rows ride the `overlay` section.
     pub speaker: Option<GuiSection<GuiSpeakerControl>>,
     /// The live toasts the window paints as floating cards, oldest first
     /// (design D6 of `gui-floating-toasts`).

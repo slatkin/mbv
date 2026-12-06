@@ -198,8 +198,8 @@ pub struct SectionLedger {
     footer: Slot<GuiQueueFooter>,
     status: Slot<GuiStatusBar>,
     /// The Speaker control's own facts (`local-audio-output` design D8): the
-    /// status row's control reads them while its dropdown is closed, so its
-    /// tooltip names the device before any press.
+    /// Queue header bar's control reads them while its dropdown is closed, so
+    /// its tooltip names the device before any press.
     speaker: Slot<GuiSpeakerControl>,
     toasts: Slot<GuiToasts>,
     /// The Library section (design D6): the shown list and Hero, the

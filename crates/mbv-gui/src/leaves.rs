@@ -315,7 +315,7 @@ impl<'a> PlaybackLeaf<'a> {
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry) => {
                 Some(Msg::Playback(PlaybackRequest::PlayerMenuSelect))
             }
-            // The status row's Speaker control and its dropdown (design D8 of
+            // The Queue header bar's Speaker control and its dropdown (design D8 of
             // `local-audio-output`): the icon toggles the dropdown, the mute
             // row runs the mute toggle the plain mute key dispatches, and a
             // device row names the sink it painted by its stable `node.name` —

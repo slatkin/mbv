@@ -71,8 +71,8 @@ pub struct Sections {
     pub status: Signal<GuiStatusBar>,
     /// The Speaker control's own facts (`local-audio-output` design D8): what
     /// its dropdown's device part can do here, and where the audio plays
-    /// otherwise. The status row's control reads them for its tooltip while
-    /// the dropdown is closed.
+    /// otherwise. The Queue header bar's control reads them for its tooltip
+    /// while the dropdown is closed.
     pub speaker: Signal<GuiSpeakerControl>,
     /// The live toasts the toast stack paints as floating cards, oldest
     /// first (design D6 of `gui-floating-toasts`).

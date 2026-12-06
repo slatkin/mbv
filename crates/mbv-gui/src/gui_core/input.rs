@@ -273,7 +273,7 @@ impl GuiCore {
                 self.show_gui_queue_chooser_entry(*queue);
             }
             PlaybackRequest::OpenTrackPopover(chip) => self.toggle_gui_track_popover(*chip),
-            // The status row's Speaker control (design D8 of
+            // The Queue header bar's Speaker control (design D8 of
             // `local-audio-output`): the request's core arm is the documented
             // no-op, because the open fact is this Client's held overlay, so
             // the toggle runs here. A device row's choice closes the dropdown,

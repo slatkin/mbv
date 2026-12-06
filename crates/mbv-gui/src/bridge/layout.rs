@@ -127,8 +127,8 @@ impl RegionTarget {
 /// position now holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpeakerTargetId {
-    /// The status row's icon: a press opens the dropdown, and a second press
-    /// or Esc closes it.
+    /// The Queue header bar's icon: a press opens the dropdown, and a second
+    /// press or Esc closes it.
     Control,
     /// The volume row's slider: a slide carries the absolute volume the
     /// pointer names on the row's range.
