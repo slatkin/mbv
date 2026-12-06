@@ -12,6 +12,7 @@ use super::store::GuiGroupAlbums;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicAlbum;
 
 /// What one installed Client-only fetch result left in the store (design D8).
 /// A first load lands its value, and a refresh keeps the value the store
@@ -37,6 +38,9 @@ pub fn install_client_event(
     match event {
         LibraryFetchEvent::GroupAlbums {
             lib_idx,
+            // The library the rows came from, for the store key of task 3.6 of
+            // `add-subsonic-service`: this store still keys by the slot.
+            library: _,
             group_id,
             result,
         } => {
@@ -86,9 +90,12 @@ pub fn install_client_event(
 }
 
 /// The store mark one group's album fetch lands (design D5): a loaded list
-/// replaces the loading mark, and a failure marks only that group.
+/// replaces the loading mark, and a failure marks only that group. The rows
+/// are the neutral rows of the core's group album intent
+/// (`add-subsonic-service` design D2); the store takes them as its own rows at
+/// task 3.7 of that change.
 pub(crate) fn group_albums_mark(
-    result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
+    result: Result<Vec<MusicAlbum>, mbv_emby::EmbyError>,
 ) -> GuiGroupAlbums {
     match result {
         Ok(albums) => GuiGroupAlbums::Loaded(albums),

@@ -14,6 +14,7 @@ mod core_api {
     mod feeds_manage;
     mod forms;
     mod library_route;
+    mod music_fetch;
     mod owner_restart;
     mod queue_view;
     mod user_play_epoch;

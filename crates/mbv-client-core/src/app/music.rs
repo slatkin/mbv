@@ -8,7 +8,10 @@
 //! the owning Service is an exhaustive `match`, never a wildcard arm, so a
 //! Service added later must state what each read answers.
 
+pub(crate) mod fetch;
 mod reads;
+#[cfg(test)]
+mod tests;
 
 use crate::app::App;
 use mbv_music_model::{MusicKey, MusicLibraryRef};

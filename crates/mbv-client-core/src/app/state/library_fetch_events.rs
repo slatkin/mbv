@@ -25,11 +25,14 @@ use mbv_emby_model::EmbyItem;
 /// onto that channel, and because the core's channel carries it.
 #[derive(Debug)]
 pub enum LibraryFetchEvent {
-    /// One group's album list landed.
+    /// One group's album list landed, as neutral rows under the library that
+    /// read them (add-subsonic-service D2). The slot is the GUI Library index
+    /// the landing stores the list under.
     GroupAlbums {
         lib_idx: usize,
+        library: mbv_music_model::MusicLibraryRef,
         group_id: String,
-        result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
+        result: Result<Vec<mbv_music_model::MusicAlbum>, mbv_emby::EmbyError>,
     },
     /// One plain Emby library's root list landed.
     EmbyRootItems {

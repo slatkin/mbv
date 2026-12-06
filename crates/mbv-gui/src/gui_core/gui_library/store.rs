@@ -1,8 +1,9 @@
 //! The GUI Library's Music collection store (add-gui-library-panel design D5):
 //! per Grouped Music library, the selected collection set and the album list
-//! each group loaded. The fetch runs off the Client core thread and lands in
-//! the store rather than in `nav_stack`, so the TUI's navigation state and
-//! fetches do not change. The selection is All or a set of checked groups
+//! each group loaded. The fetch itself is the core's group album intent
+//! (add-subsonic-service design D2), which lands its neutral rows in the store
+//! rather than in `nav_stack`, so the TUI's navigation state and fetches do not
+//! change. The selection is All or a set of checked groups
 //! (gui-collection-dropdown design D1, D2, D11).
 
 use mbv_config::GuiGroupPick;
@@ -14,8 +15,7 @@ use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::emby_aggregate::member_keys;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
-use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
-use mbv_client_core::{App, PAGE_SIZE};
+use mbv_client_core::App;
 
 /// One group's album list in the store (design D5): a group's first selection
 /// starts its fetch, a loaded list lives for the session, and a failed list
@@ -172,7 +172,9 @@ fn collection_reject_reason(app: &App, lib_idx: usize, group_id: &str) -> Option
 
 /// Start `group_id`'s album fetch when the store holds no list for it over the
 /// `App` the GUI core owns (design D5): the Client core thread never fetches,
-/// and the completion lands in the store outside `nav_stack`.
+/// and the completion lands in the store outside `nav_stack`. The fetch itself
+/// is the core's group album intent, which names the library it reads
+/// (add-subsonic-service design D2).
 pub(crate) fn fetch_group_albums(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -187,7 +189,12 @@ pub(crate) fn fetch_group_albums(
     ) {
         return;
     }
-    let Some(client) = app.emby_snapshot() else {
+    let Some(library) = app.emby_music_library_ref(lib_idx) else {
+        // The library index names no tab (add-subsonic-service design D3), so
+        // there is no library to read and the store takes no mark.
+        return;
+    };
+    if app.emby_snapshot().is_none() {
         // The no-client condition is not a fetch failure (design D5): the
         // group stays un-fetched, with no store mark, and a later frame's
         // ensure starts the fetch once the client exists. A mark here would
@@ -195,12 +202,12 @@ pub(crate) fn fetch_group_albums(
         // synchronous store change inside the Library section's build would
         // change the built content between collects with no mark.
         return;
-    };
+    }
     gui.music_albums
         .entry(lib_idx)
         .or_default()
         .insert(group_id.clone(), GuiGroupAlbums::Loading);
-    spawn_group_albums_fetch(app, client, lib_idx, group_id);
+    app.music_fetch_group_albums(&library, &group_id);
 }
 
 /// Refetch `group_id`'s album list over the `App` the GUI core owns (design
@@ -215,11 +222,11 @@ pub(crate) fn refetch_group_albums(
     lib_idx: usize,
     group_id: String,
 ) {
-    let Some(client) = app.emby_snapshot() else {
+    if app.emby_snapshot().is_none() {
         // The no-client condition is not a fetch failure (design D5, D8): the
         // refetch stores no mark and starts nothing.
         return;
-    };
+    }
     let loaded = matches!(
         gui.music_albums
             .get(&lib_idx)
@@ -231,13 +238,18 @@ pub(crate) fn refetch_group_albums(
         fetch_group_albums(app, gui, lib_idx, group_id);
         return;
     }
+    let Some(library) = app.emby_music_library_ref(lib_idx) else {
+        // The library index names no tab (add-subsonic-service design D3), so
+        // nothing refreshes and the in-flight set takes no entry.
+        return;
+    };
     if !gui
         .music_albums_refreshing
         .insert((lib_idx, group_id.clone()))
     {
         return;
     }
-    spawn_group_albums_fetch(app, client, lib_idx, group_id);
+    app.music_fetch_group_albums(&library, &group_id);
 }
 
 /// Clear one group's failed mark (design D8): a refetch of a store with no
@@ -250,26 +262,6 @@ fn clear_failed_group_albums(gui: &mut GuiClientState, lib_idx: usize, group_id:
     if matches!(groups.get(group_id), Some(GuiGroupAlbums::Failed)) {
         groups.remove(group_id);
     }
-}
-
-/// Start `group_id`'s album fetch worker (design D5, D8): the one spawn body
-/// the first load and the refetch share, so both send the same result event,
-/// whose landing replaces the store's value or reports a failed refresh.
-fn spawn_group_albums_fetch(
-    app: &App,
-    client: mbv_emby::EmbyClient,
-    lib_idx: usize,
-    group_id: String,
-) {
-    let tx = app.library_fetch_event_sender();
-    std::thread::spawn(move || {
-        let result = fetch_all_pages(&client, &group_id, None);
-        tx.send(LibraryFetchEvent::GroupAlbums {
-            lib_idx,
-            group_id,
-            result,
-        });
-    });
 }
 
 /// The Grouped Music destination's collection-command site
@@ -379,36 +371,5 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
         // the aggregate's selected members and starts their fetches (change
         // `aggregate-libraries` design D3).
         install_library_collection(app, gui, self.0, set);
-    }
-}
-
-/// Fetch every page of `parent_id`'s listing (design D5, row 8.1): the
-/// `get_items_sorted` call `App::spawn_browse` makes with the given parent
-/// and item-type filter and the name sort, paged until the server's total is
-/// reached. The Music collection store and the plain Emby library's
-/// root-list store share it.
-pub(in crate::gui_core::gui_library) fn fetch_all_pages(
-    client: &mbv_emby::EmbyClient,
-    parent_id: &str,
-    item_types: Option<&str>,
-) -> Result<Vec<EmbyItem>, mbv_emby::EmbyError> {
-    let mut albums: Vec<EmbyItem> = Vec::new();
-    loop {
-        let (page, total) = client.get_items_sorted(
-            parent_id,
-            item_types,
-            false,
-            albums.len(),
-            PAGE_SIZE,
-            "SortName",
-            "Ascending",
-        )?;
-        if page.is_empty() {
-            return Ok(albums);
-        }
-        albums.extend(page);
-        if albums.len() >= total {
-            return Ok(albums);
-        }
     }
 }

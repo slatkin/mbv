@@ -57,6 +57,13 @@ pub use self::app::handoff_app;
 
 pub use self::app::LibraryFetchEvent;
 
+/// The shared Music flow's group album fetch (add-subsonic-service row 3.3):
+/// the paged listing the core fetches, and the landing rule a Client's store
+/// applies to the rows that arrive or to the list it already holds.
+pub use self::app::music::fetch::{
+    GroupAlbumsLanding, fetch_all_pages, music_group_albums_landing,
+};
+
 /// The core modules a Client reaches by their own path. The crate root
 /// re-exports them so that a Client names one crate for the whole core, and the
 /// move changes only paths (design D4c).

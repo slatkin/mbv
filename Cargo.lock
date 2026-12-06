@@ -3512,6 +3512,7 @@ dependencies = [
  "mbv-ids",
  "mbv-images",
  "mbv-keybinds",
+ "mbv-music-model",
  "mbv-net",
  "mbv-queue",
  "mbv-remote-player",

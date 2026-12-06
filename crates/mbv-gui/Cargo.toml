@@ -45,6 +45,9 @@ mbv-images = { path = "../mbv-images" }
 # The Settings screen's key rows list the keybinding registry's actions, and
 # the GUI Client state serializes one preference through `serde_json`.
 mbv-keybinds = { path = "../mbv-keybinds" }
+# The GUI Library's group album store takes the neutral Music rows the core's
+# group album intent delivers (add-subsonic-service design D2).
+mbv-music-model = { path = "../mbv-music-model" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-remote-player = { path = "../mbv-remote-player" }
 mbv-surfaces = { path = "../mbv-surfaces" }
