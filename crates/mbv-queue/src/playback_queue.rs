@@ -511,11 +511,13 @@ impl PlaybackQueue {
         let mut changed = false;
 
         for mut slot in old_slots {
-            // Feed, Twitch, and Audiobookshelf slots (both episode and book
-            // shapes) have no Emby server counterpart; keep them as-is
-            // (group_fetched_items_by_item_id is Emby-only).
-            if matches!(slot.item, QueueItem::Feed(_) | QueueItem::Twitch(_))
-                || slot.item.is_audiobookshelf()
+            // Feed, Twitch, Audiobookshelf, and Subsonic slots (both
+            // Audiobookshelf shapes) have no Emby server counterpart; keep
+            // them as-is (group_fetched_items_by_item_id is Emby-only).
+            if matches!(
+                slot.item,
+                QueueItem::Feed(_) | QueueItem::Twitch(_) | QueueItem::Subsonic(_)
+            ) || slot.item.is_audiobookshelf()
             {
                 if should_protect_missing_slot(&slot, active_slot_id) {
                     result.protected_slots.push(slot.slot_id);

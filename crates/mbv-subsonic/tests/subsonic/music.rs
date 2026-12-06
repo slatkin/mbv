@@ -143,7 +143,7 @@ fn an_album_with_no_tagged_artist_votes_for_nobody() {
     assert_eq!(vote_artist(&tracks), None);
 }
 
-/// The built queue fields hold the track's identity, its album, its cover, and
+/// The built queue item holds the track's identity, its album, its cover, and
 /// the child entry's suffix, so the Cast resolve can map the file's type.
 #[test]
 fn a_built_queue_item_carries_its_tracks_suffix() {

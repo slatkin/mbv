@@ -24,7 +24,7 @@ pub use dto::{
 };
 pub use error::SubsonicError;
 pub use music::{
-    ARTIST_VOTE_SAMPLE, SubsonicQueueFields, SubsonicTrack, album_tracks, music_album_from_entry,
+    ARTIST_VOTE_SAMPLE, SubsonicTrack, album_tracks, music_album_from_entry,
     music_album_from_folder, music_group, music_track, queue_item, vote_artist,
 };
 pub use url::{cover_art_url, stream_url};

@@ -1,7 +1,7 @@
 //! Maps folder-view entries to the Service-neutral Music rows of
 //! `mbv-music-model` (add-subsonic-service D1, D6): the group, album, and track
-//! rows, the album's track assembly, the five-track artist vote, and the fields
-//! of one queue slot.
+//! rows, the album's track assembly, the five-track artist vote, and the queue
+//! item of one track (D10).
 //!
 //! Folder view carries no album artist and no child count, so an album row is
 //! built from the folder's own tags alone and its artist is voted from its
@@ -9,6 +9,7 @@
 //! fetches the listings ([`crate::SubsonicClient`]) and this module shapes them.
 
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicLibraryRef, MusicTrack};
+use mbv_queue::SubsonicQueueItem;
 
 use crate::dto::{DirectoryChild, IndexChild};
 
@@ -153,49 +154,21 @@ pub fn vote_artist(tracks: &[SubsonicTrack]) -> Option<String> {
         .map(|(_, (artist, _))| artist.to_owned())
 }
 
-/// The fields of one Subsonic queue slot (design D10): the identity of the track
-/// inside its library, its presentation, and the extension the Cast resolve maps
-/// to a receiver content type.
-///
-/// `mbv-queue` owns the queue item itself and its serde identity. This is the
-/// shape the builder hands it, so the child entry's `suffix` reaches the item
-/// through one mapping and no Client repeats it. No credential, URL, or token
-/// is part of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubsonicQueueFields {
-    /// The Music folder the track was listed under.
-    pub library_id: String,
-    /// The group the album sits in, empty in the album-only shape.
-    pub group_id: String,
-    /// The album folder of the track.
-    pub album_id: String,
-    /// The track's own id.
-    pub track_id: String,
-    /// The track's title, as the file's tag reports it.
-    pub title: String,
-    /// The track's artist, as the file's tag reports it.
-    pub artist: String,
-    /// The album folder's name.
-    pub album: String,
-    /// The track's length in whole seconds.
-    pub duration_secs: u64,
-    /// The album's cover id, absent when the album has no cover.
-    pub cover_id: Option<String>,
-    /// The stored file's extension, with no dot.
-    pub suffix: Option<String>,
-}
-
-/// Builds the queue fields of one track of `album` in `library`, carrying the
+/// Builds the queue item of one track of `album` in `library`, carrying the
 /// track's own `suffix` onto the built item. `group_id` is empty in the
 /// album-only shape, which has no group level.
+///
+/// `mbv-queue` owns the queue item and its serde identity. Building it here
+/// keeps the child entry's `suffix` in one mapping, so no Client repeats it. No
+/// credential, URL, or token is part of it.
 #[must_use]
 pub fn queue_item(
     library: &MusicLibraryRef,
     group_id: &str,
     album: &MusicAlbum,
     track: &SubsonicTrack,
-) -> SubsonicQueueFields {
-    SubsonicQueueFields {
+) -> SubsonicQueueItem {
+    SubsonicQueueItem {
         library_id: library.library_id.clone(),
         group_id: group_id.to_owned(),
         album_id: album.id.clone(),
