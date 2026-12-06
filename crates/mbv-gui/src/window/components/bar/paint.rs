@@ -429,9 +429,23 @@ impl BarMark {
         Self { mark }
     }
 
+    /// The mark, then its name in the Settings title's heading look (user
+    /// request 2026-12-06): mono, 14 px, weight 400, 0.14em tracking, upper
+    /// case.
     fn paint(self) -> Element {
+        let label = self.mark.label();
         rsx! {
-            ServiceMarkIcon { mark: self.mark }
+            span {
+                class: "inline-flex items-center",
+                style: "gap: 12px;",
+                ServiceMarkIcon { mark: self.mark }
+                span {
+                    class: "font-mono",
+                    style: "font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                    "data-library-list-mark-name": "",
+                    "{label}"
+                }
+            }
         }
     }
 }

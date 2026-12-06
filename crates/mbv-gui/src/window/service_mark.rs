@@ -95,6 +95,13 @@ impl ServiceMark {
         platform.map_or(Self::Rss, Self::Feed)
     }
 
+    /// The Service or platform name, as the Library header paints it beside
+    /// the mark.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        self.paint().label
+    }
+
     /// Everything this mark paints.
     fn paint(self) -> MarkPaint {
         match self {
