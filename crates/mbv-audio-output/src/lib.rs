@@ -5,7 +5,9 @@
 //! `pw::channel` command channel. This crate owns the `PipeWire` side only: the queue, the
 //! player, and every painted control stay with the Client and the Player owner.
 
+use std::cell::RefCell;
 use std::error::Error;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, TryLockError};
 use std::thread::{self, JoinHandle};
@@ -14,6 +16,7 @@ use std::time::Duration;
 use pipewire as pw;
 
 mod error;
+mod placement;
 mod registry;
 
 #[doc(inline)]
@@ -210,8 +213,9 @@ fn try_startup_step<T>(
 /// The worker thread body.
 ///
 /// `_failure_tx` stays owned by this thread: the App's poll needs a live failure channel.
-/// The registry listener writes `snapshot`, and it publishes one empty snapshot at install,
-/// so the Client drains a paint before the first registry event.
+/// The session owns the snapshot, the registry fold, the held choice, and the writer, and it
+/// publishes one empty snapshot at install, so the Client drains a paint before the first
+/// registry event.
 fn run_worker<C>(
     control_rx: pw::channel::Receiver<Control>,
     startup_tx: &Sender<Startup>,
@@ -249,14 +253,17 @@ fn run_worker<C>(
         }
     };
 
+    let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
+
     let _control_listener = control_rx.attach(mainloop.loop_(), {
         let mainloop = mainloop.clone();
-        move |control| handle_control(control, &mainloop)
+        let session = Rc::clone(&session);
+        move |control| handle_control(control, &mainloop, &session)
     });
 
     // The listener installs before readiness, so its initial snapshot and the failure path
     // are both in place when the caller sees `Ready`.
-    let _registry = match registry::install(&core, snapshot) {
+    let _registry = match registry::install(&core, &session) {
         Ok(watch) => watch,
         Err(error) => {
             let _ = startup_tx.send(Startup::Failed(error));
@@ -269,13 +276,24 @@ fn run_worker<C>(
     mainloop.run();
 }
 
-/// One control channel message: stop the loop, or hand the command to the writer.
-fn handle_control(control: Control, mainloop: &pw::main_loop::MainLoopRc) {
+/// One control channel message: stop the loop, or fold a command into the session.
+///
+/// The session holds the registry fold, the choice, and the writer, so a command turns into
+/// metadata writes on this thread and the next paint carries the new state.
+fn handle_control(
+    control: Control,
+    mainloop: &pw::main_loop::MainLoopRc,
+    session: &Rc<RefCell<registry::Session>>,
+) {
     match control {
         Control::Stop => mainloop.quit(),
-        Control::Command(_command) => {
-            // The listener that reads the registry is installed, but the writer that turns a
-            // command into metadata writes is not; a command is a deliberate no-op.
+        Control::Command(AudioOutputCommand::Choose { sink_name }) => {
+            session.borrow_mut().choose(sink_name);
+            session.borrow().publish();
+        }
+        Control::Command(AudioOutputCommand::SetSnapclientMatch(on)) => {
+            session.borrow_mut().set_snapclient_match(on);
+            session.borrow().publish();
         }
     }
 }
