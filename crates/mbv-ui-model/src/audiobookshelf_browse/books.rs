@@ -169,9 +169,9 @@ fn surname_bucket_key(sort_key: &str) -> char {
 /// alphabetical ranges above, omitting any range with zero books rather than
 /// producing an empty, selectable pill (book-browsing spec: "a range with no
 /// books in the current library SHALL NOT produce an empty, selectable
-/// bucket"). Pure: no app state, mirrors `music_grouping::build_grouped_album_catalog`'s
-/// shape without sharing code — the grouping unit differs (fixed ranges, not
-/// runs of identical artist).
+/// bucket"). Pure: no app state, and it shares no code with the Music
+/// grouping — the grouping unit differs (fixed ranges, not runs of identical
+/// artist).
 #[must_use]
 pub fn build_surname_buckets(books: &[AudiobookshelfBook]) -> Vec<SurnameBucket> {
     let mut buckets = Vec::with_capacity(SURNAME_BUCKET_LABELS.len());

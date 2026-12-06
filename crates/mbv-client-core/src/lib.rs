@@ -75,11 +75,6 @@ pub use self::app::music::intents::MusicTarget;
 pub use self::app::{config, dispatch, input, open_token, owner_link};
 pub use self::app::{queue_playback_projection, state};
 
-/// The artist-artwork cache key a Client's test names when it asserts the shared
-/// image boundary's key for a typed artist artwork request.
-#[cfg(any(test, feature = "test"))]
-#[doc(hidden)]
-pub use self::app::artist_artwork_cache_key;
 /// The connect, session-load, and URL-open overrides a dependent Client's
 /// tests install (design D4e): the core reads them, and a Client's test target
 /// enables the `test` feature to name them.

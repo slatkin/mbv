@@ -136,37 +136,6 @@ impl App {
             MusicEvent::AlbumTracksRefreshFailed { album_id } => {
                 self.handle_album_tracks_refresh_failed(&album_id);
             }
-            MusicEvent::ArtistTracksFetched {
-                destination,
-                generation,
-                artist_id,
-                revision,
-                result,
-            } => {
-                let result: Result<Vec<mbv_emby_model::EmbyItem>, mbv_emby::EmbyError> = result;
-                self.handle_artist_tracks_fetched(
-                    &destination,
-                    generation,
-                    &artist_id,
-                    revision,
-                    result,
-                );
-            }
-            MusicEvent::ArtistArtworkFetched {
-                destination,
-                generation,
-                artist_id,
-                revision,
-                cache_key,
-                available,
-            } => self.handle_artist_artwork_fetched(
-                destination,
-                generation,
-                &artist_id,
-                revision,
-                &cache_key,
-                available,
-            ),
         }
     }
 
@@ -310,11 +279,8 @@ impl App {
             for (album_id, artist) in artists {
                 // An empty artist is never cached: an empty cache row
                 // is terminal for readers, and the album must stay
-                // free to settle via the fallback path instead. It
-                // still advances candidates (as a known-unknown) so
-                // one arrival resolves every waiting album at once.
+                // free to settle via the fallback path instead.
                 self.cache_nonempty_album_artist(&emby_music_key(&album_id), &artist);
-                self.advance_music_grouping_candidates(&album_id, &artist);
             }
             self.album_artist_levels
                 .insert(level_key, LevelFillState::Filled { orphan_risk });
@@ -364,18 +330,18 @@ impl App {
         album_id: String,
         mut tracks: Vec<mbv_emby_model::EmbyItem>,
     ) {
-        // A fallback artist fetch frees its bounded slot here, and the drain
-        // arms the next in-scope album so rows keep appearing progressively;
+        // A queued album fetch frees its bounded slot here, and the drain arms
+        // the next queued album so rows keep appearing progressively;
         // selection-driven fetches share the cache but hold no slot.
-        let fallback_completed = self.artist_album_track_fetches_in_flight.remove(&album_id);
+        let queued_completed = self.album_track_fetches_in_flight.remove(&album_id);
         self.album_tracks_loading.remove(&album_id);
         // The cache is also the cursor's source of truth while the album is
         // open, so normalize it once before rendering or resolving the
         // focused track for playback.
         sort_audio_tracks(&mut tracks);
         self.cache_album_tracks(album_id, tracks);
-        if fallback_completed {
-            self.drain_artist_album_track_fetches();
+        if queued_completed {
+            self.drain_album_track_fetches();
         }
     }
 

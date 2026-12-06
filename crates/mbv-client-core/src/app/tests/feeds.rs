@@ -24,6 +24,5 @@ fn youtube_root_level(rows: ServerRows, items: Vec<EmbyItem>, loading: bool) -> 
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }

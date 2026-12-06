@@ -54,12 +54,8 @@ impl App {
         self.level_artist_warmups_in_flight.clear();
         self.album_tracks_cache.clear();
         self.album_tracks_loading.clear();
-        self.pending_artist_album_track_fetches.clear();
-        self.artist_album_track_fetches_in_flight.clear();
-        self.artist_detail_cache.clear();
-        self.artist_detail_loading.clear();
-        self.artist_artwork_requests.clear();
-        self.artist_artwork_status.clear();
+        self.pending_album_track_fetches.clear();
+        self.album_track_fetches_in_flight.clear();
         self.series_detail_cache.clear();
         self.series_detail_loading.clear();
         self.series_detail_fetches_in_flight.clear();

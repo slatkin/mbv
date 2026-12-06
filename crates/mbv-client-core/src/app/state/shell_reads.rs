@@ -181,21 +181,6 @@ impl App {
             .find(|track| track.id == track_id)
     }
 
-    /// Whether the artist detail for `key` is in flight.
-    #[must_use]
-    pub fn artist_detail_pending(
-        &self,
-        key: &mbv_ui_model::music_artist_detail::ArtistDetailKey,
-    ) -> bool {
-        self.artist_detail_loading.contains(key)
-    }
-
-    /// Whether any artist detail is in flight.
-    #[must_use]
-    pub fn artist_detail_any_pending(&self) -> bool {
-        !self.artist_detail_loading.is_empty()
-    }
-
     /// The user's playlists, as the last load reported them.
     #[must_use]
     pub fn playlists(&self) -> &[EmbyItem] {

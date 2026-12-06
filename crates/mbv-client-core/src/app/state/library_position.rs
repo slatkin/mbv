@@ -221,7 +221,6 @@ impl App {
                 }
             }),
             tv_content_mode: root.tv_content_mode.clone(),
-            music_grouping: None,
         }
     }
 

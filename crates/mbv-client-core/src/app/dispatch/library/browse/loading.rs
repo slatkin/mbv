@@ -234,7 +234,6 @@ impl App {
                     all_items: None,
                     letter_filter,
                     tv_content_mode: root.tv_content_mode.clone(),
-                    music_grouping: None,
                 });
                 self.spawn_restore_library_position(idx, saved);
                 return;
@@ -258,7 +257,6 @@ impl App {
                 all_items: None,
                 letter_filter: None,
                 tv_content_mode: None,
-                music_grouping: None,
             });
             self.spawn_browse(
                 idx,
@@ -374,7 +372,6 @@ impl App {
                             all_items: None,
                             letter_filter: None,
                             tv_content_mode: None,
-                            music_grouping: None,
                         }),
                     }));
                 }

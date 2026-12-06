@@ -440,7 +440,6 @@ pub fn push_movies_library_for_test(app: &mut App) {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..mbv_ui_model::library_tab::LibraryTab::new(library)
     });
@@ -648,7 +647,6 @@ fn music_group_level(groups: Vec<mbv_emby_model::EmbyItem>) -> mbv_ui_model::bro
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

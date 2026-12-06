@@ -74,7 +74,6 @@ fn level(parent_id: &str, items: Vec<EmbyItem>) -> BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

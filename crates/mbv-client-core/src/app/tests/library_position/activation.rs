@@ -91,7 +91,6 @@ fn activate_library_position_leaves_music_nav_stack_untouched_on_tab_reentry() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });

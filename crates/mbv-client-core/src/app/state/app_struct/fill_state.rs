@@ -47,10 +47,9 @@ pub(in crate::app) fn insert_capped<V>(
     }
 }
 
-/// The single "should a level fill start?" decision both fill entry points
-/// consume — `start_or_supersede_music_grouping`'s dedupe and
-/// `music_fill_level`'s guard — so the two interpretations of a
-/// `LevelFillState` can never diverge again.
+/// The single "should a level fill start?" decision every fill entry point
+/// consumes — `music_fill_level`'s guard and the warm-up's — so the
+/// interpretations of a `LevelFillState` can never diverge again.
 pub(in crate::app) enum LevelFillAction {
     /// A fill is already in flight or has completed for this level.
     NoWork,

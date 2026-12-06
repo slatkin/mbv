@@ -297,7 +297,6 @@ impl App {
             last.loading = false;
         });
         self.normalize_current_browse_level_items(lib_idx);
-        self.start_or_supersede_music_grouping(lib_idx);
         self.complete_hidden_root_listing(lib_idx);
         self.maybe_fetch_next_page(
             lib_idx,
@@ -355,7 +354,6 @@ impl App {
             }
         }
         self.normalize_current_browse_level_items(lib_idx);
-        self.start_or_supersede_music_grouping(lib_idx);
         // A feed-view root listing refresh re-reads the folder listing (design
         // D2): the session cache drops, the counts re-query, and the current
         // selection refetches through the shown projection's lazy-fetch

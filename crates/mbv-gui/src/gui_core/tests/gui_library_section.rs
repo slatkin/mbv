@@ -28,7 +28,6 @@ fn level(parent_id: &str, title: &str, items: Vec<mbv_emby_model::EmbyItem>) -> 
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

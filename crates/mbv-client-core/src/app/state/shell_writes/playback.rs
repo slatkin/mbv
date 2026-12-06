@@ -67,17 +67,6 @@ impl App {
         self.home_content.loading = false;
     }
 
-    /// Drop the in-flight marker of the artist detail for `key` and hold `entry`
-    /// in its place: the key then names a settled result.
-    pub fn settle_artist_detail(
-        &mut self,
-        key: mbv_ui_model::music_artist_detail::ArtistDetailKey,
-        entry: mbv_ui_model::music_artist_detail::ArtistDetailCacheEntry,
-    ) {
-        self.artist_detail_loading.remove(&key);
-        self.artist_detail_cache.insert(key, entry);
-    }
-
     /// Drop the in-flight marker of the album tracks fetched for `album_id`
     /// without caching them: the fetch ended but holds no tracks, so the next
     /// push may ask for them again.

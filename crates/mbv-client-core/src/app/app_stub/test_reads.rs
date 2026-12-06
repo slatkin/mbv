@@ -184,7 +184,6 @@ impl App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
         self.libs = vec![tab];
         self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
@@ -291,7 +290,6 @@ impl App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
         tab.feed_home_video = Some(mbv_ui_model::feed::FeedHomeVideoState {
             folder_counts: [("folder-1".to_string(), 2_usize)].into_iter().collect(),

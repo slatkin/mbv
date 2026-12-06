@@ -351,7 +351,6 @@ impl App {
                             all_items: lvl.all_items.clone(),
                             letter_filter: lvl.letter_filter.clone(),
                             tv_content_mode: lvl.tv_content_mode.clone(),
-                            music_grouping: lvl.music_grouping.clone(),
                         })
                         .collect()
                 })

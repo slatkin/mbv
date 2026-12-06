@@ -24,7 +24,6 @@ fn handle_loaded_level_replaces_the_matching_loading_level() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });
@@ -44,7 +43,6 @@ fn handle_loaded_level_replaces_the_matching_loading_level() {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     };
 
     app.handle_loaded_level(0, "parent", level);
@@ -85,7 +83,6 @@ fn normalize_current_browse_level_items_sorts_episode_lists() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });

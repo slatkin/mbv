@@ -62,7 +62,6 @@ fn library_position_snapshot_captures_path_focus_and_feed_group() {
             all_items: Some(make_items(3)),
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         feed_home_video: Some(FeedHomeVideoState {
             selection: FeedHomeVideoSelection::Folder("folder-b".into()),
@@ -265,7 +264,6 @@ fn save_default_library_position_persists_focused_item() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });
@@ -302,7 +300,6 @@ fn trigger_lib_rescan_clears_only_active_scope() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });

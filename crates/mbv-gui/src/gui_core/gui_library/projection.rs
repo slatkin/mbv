@@ -441,7 +441,7 @@ fn extend_music_union<'a>(
     seen: &mut HashSet<&'a str>,
     albums: &'a [MusicAlbum],
 ) {
-    let (facts, keys) = group_album_plan(artists, albums, None);
+    let (facts, keys) = group_album_plan(artists, albums);
     for ((facts, key), album) in facts.into_iter().zip(keys).zip(albums) {
         if seen.insert(album.id.as_str()) {
             union.albums.push(album);

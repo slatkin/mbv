@@ -185,9 +185,7 @@ impl App {
         for target in targets {
             // The tree's duplicate-row targets are opaque `id\0index` strings;
             // the album ID before the occurrence suffix is what the `{id}:P`
-            // album-art chain keys on (the same split
-            // `music_artist_detail::target_album_id` performs for the track
-            // caches).
+            // album-art chain keys on.
             let album_id = target.split('\0').next().unwrap_or(target);
             if album_id.is_empty() {
                 continue;

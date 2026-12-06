@@ -114,8 +114,8 @@ impl App {
     /// Set `is_favorite` on every App-held `EmbyItem` with `item_id`
     /// (emby-favourites design D4): the TUI browse levels, the Home Continue
     /// Watching content and the Home Recently added store, the cached series details the Shows tree reads
-    /// (`series_detail_item`), the album track cache, and the artist detail
-    /// cache. Queue items stay untouched (design D2).
+    /// (`series_detail_item`), and the album track cache. Queue items stay
+    /// untouched (design D2).
     fn flip_favourite_held_copies(&mut self, item_id: &str, favourite: bool) {
         let flip = |item: &mut EmbyItem| {
             if item.id == item_id {
@@ -155,11 +155,6 @@ impl App {
         }
         for tracks in self.album_tracks_cache.values_mut() {
             for item in tracks {
-                flip(item);
-            }
-        }
-        for entry in self.artist_detail_cache.values_mut() {
-            for item in &mut entry.tracks {
                 flip(item);
             }
         }

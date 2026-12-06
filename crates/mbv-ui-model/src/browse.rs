@@ -217,9 +217,6 @@ pub struct BrowseLevel {
     /// Selected top-level TV content mode; absent means resolve the size
     /// default after the unfiltered capture load.
     pub tv_content_mode: Option<mbv_queue::TvContentMode>,
-    /// Grouping lifecycle state for a music album level (candidate +
-    /// settled catalog). `None` for non-music or non-album levels.
-    pub music_grouping: Option<crate::music_grouping::MusicGroupingState>,
 }
 
 /// The fetch key a spawned level (re)fetch must preserve: everything a
@@ -319,7 +316,6 @@ impl BrowseLevel {
                     saved.tv_content_mode.as_ref(),
                 )
             }),
-            music_grouping: None,
         }
     }
 

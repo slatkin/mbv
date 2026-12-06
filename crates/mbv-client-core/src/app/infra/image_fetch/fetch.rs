@@ -18,6 +18,12 @@ mod batch_tests;
 #[cfg(test)]
 mod emby_tests;
 
+/// At most this many per-album track fetches run at once. A Music album page's
+/// scope can be the whole album list, so arming every album on the page would
+/// issue one request per album in one burst; the queue arms the bound and each
+/// arrival frees a slot for the next album.
+const MAX_ALBUM_TRACK_FETCHES: usize = 6;
+
 impl App {
     /// Proactively fetches the full track list for `album_id` so the view's
     /// inline album detail pane (#145) can render it without the user
@@ -92,6 +98,59 @@ impl App {
             };
             let _ = tx.send(LibEvent::Music(event));
         });
+    }
+
+    /// Starts the per-album track loads of one Music album page (design D3).
+    /// The loads are bounded at `MAX_ALBUM_TRACK_FETCHES` and deduplicated
+    /// against the cache, the loading set, and the pending queue, so a repeat
+    /// call for albums already cached, loading, or queued starts nothing. The
+    /// intent holds no logic of its own; `enqueue_album_tracks` stays the one
+    /// implementation.
+    pub fn request_albums_tracks(&mut self, album_ids: Vec<String>) {
+        self.enqueue_album_tracks(album_ids);
+    }
+
+    /// Queues a page's per-album fetches (design D3). A page's scope can cover
+    /// a whole album list, so arming every album at once would flood the
+    /// Service. Albums already cached or already armed are skipped, repeats
+    /// dedupe against the pending queue, and the drain runs at most
+    /// `MAX_ALBUM_TRACK_FETCHES` at a time.
+    pub(in crate::app) fn enqueue_album_tracks(&mut self, album_ids: Vec<String>) {
+        for album_id in album_ids {
+            if album_id.is_empty()
+                || self.album_tracks_cache.contains_key(&album_id)
+                || self.album_tracks_loading.contains(&album_id)
+                || self
+                    .pending_album_track_fetches
+                    .iter()
+                    .any(|pending| pending == &album_id)
+            {
+                continue;
+            }
+            self.pending_album_track_fetches.push_back(album_id);
+        }
+        self.drain_album_track_fetches();
+    }
+
+    /// Starts queued fetches while the bounded fan-out has capacity.
+    /// `fetch_album_tracks` remains the sole gate for the actual request, so
+    /// an album the selection path already armed is skipped without consuming
+    /// a slot, and a request that could not start never occupies one.
+    pub(in crate::app) fn drain_album_track_fetches(&mut self) {
+        while self.album_track_fetches_in_flight.len() < MAX_ALBUM_TRACK_FETCHES {
+            let Some(album_id) = self.pending_album_track_fetches.pop_front() else {
+                break;
+            };
+            if self.album_tracks_cache.contains_key(&album_id)
+                || self.album_tracks_loading.contains(&album_id)
+            {
+                continue;
+            }
+            self.fetch_album_tracks(album_id.clone());
+            if self.album_tracks_loading.contains(&album_id) {
+                self.album_track_fetches_in_flight.insert(album_id);
+            }
+        }
     }
 
     /// Proactively fetches TV series detail (seasons + episodes) so the

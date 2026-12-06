@@ -252,7 +252,6 @@ fn library_autoplay_on_a_populated_queue_does_not_raise_the_replace_modal() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(anchor.clone())
     });

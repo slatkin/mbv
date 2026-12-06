@@ -24,7 +24,6 @@ fn mixed_services_app() -> App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });

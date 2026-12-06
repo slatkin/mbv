@@ -35,7 +35,6 @@ fn all_level(parent_id: &str, title: &str, items: Vec<EmbyItem>) -> BrowseLevel 
         all_items: None,
         letter_filter: None,
         tv_content_mode: Some(TvContentMode::All),
-        music_grouping: None,
     }
 }
 

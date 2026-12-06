@@ -582,33 +582,14 @@ pub struct App {
     /// session cannot keep every fetched list reachable.
     pub(in crate::app) album_tracks_cache: IndexMap<String, Vec<EmbyItem>>,
     pub(in crate::app) album_tracks_loading: std::collections::HashSet<String>,
-    /// Fallback artist per-album track fetches waiting for a bounded slot.
-    /// A fallback root's scope can be the whole
-    /// settled catalog, so `enqueue_artist_album_tracks` arms at most
-    /// `MAX_ARTIST_FALLBACK_TRACK_FETCHES` at a time and each arrival frees
-    /// a slot for the next album.
-    pub(in crate::app) pending_artist_album_track_fetches: std::collections::VecDeque<String>,
-    /// Fallback artist per-album fetches currently occupying a bounded slot.
-    /// Selection-driven album fetches share `album_tracks_cache` but not
-    /// these slots.
-    pub(in crate::app) artist_album_track_fetches_in_flight: std::collections::HashSet<String>,
-    /// Artist detail tracks keyed by destination, Service setup generation,
-    /// stable `ArtistItems` identity, and settled catalog revision. Shell-owned;
-    /// the component never sees the cache.
-    pub(in crate::app) artist_detail_cache: std::collections::HashMap<
-        mbv_ui_model::music_artist_detail::ArtistDetailKey,
-        mbv_ui_model::music_artist_detail::ArtistDetailCacheEntry,
-    >,
-    pub(in crate::app) artist_detail_loading:
-        std::collections::HashSet<mbv_ui_model::music_artist_detail::ArtistDetailKey>,
-    /// Typed identity hand-off for artist artwork fetched by the shared image
-    /// worker. The image cache itself remains provider/generic.
-    pub(in crate::app) artist_artwork_requests:
-        std::collections::HashMap<String, mbv_ui_model::music_artist_detail::ArtistDetailKey>,
-    pub(in crate::app) artist_artwork_status: std::collections::HashMap<
-        mbv_ui_model::music_artist_detail::ArtistDetailKey,
-        mbv_ui_model::music_artist_detail::ArtistArtworkStatus,
-    >,
+    /// Per-album track fetches waiting for a bounded slot. A Music album page
+    /// can cover a whole album list, so `enqueue_album_tracks` arms at most
+    /// `MAX_ALBUM_TRACK_FETCHES` at a time and each arrival frees a slot for
+    /// the next album.
+    pub(in crate::app) pending_album_track_fetches: std::collections::VecDeque<String>,
+    /// Per-album fetches currently occupying a bounded slot. Selection-driven
+    /// album fetches share `album_tracks_cache` but not these slots.
+    pub(in crate::app) album_track_fetches_in_flight: std::collections::HashSet<String>,
     /// TV series detail cache for inline rendering.
     /// When a Series is selected, we proactively fetch seasons and episodes
     /// so the inline detail pane can render without drilling in.

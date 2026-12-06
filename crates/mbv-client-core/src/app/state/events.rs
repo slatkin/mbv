@@ -205,27 +205,6 @@ pub enum MusicEvent {
     /// the view keeps painting the tracks it already had. A failure is never
     /// cached.
     AlbumTracksRefreshFailed { album_id: String },
-    /// Completion of the typed `ArtistItems`-ID Audio query (design D7,
-    /// task 6.1). The destination, Service setup generation, and settled
-    /// revision all ride the completion so the shell can reject a response
-    /// from a navigated-away or replaced source instead of painting it.
-    ArtistTracksFetched {
-        destination: mbv_ui_model::library::LibraryKey,
-        generation: mbv_core::service_runtime::SetupGeneration,
-        artist_id: String,
-        revision: u64,
-        result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
-    },
-    /// Completion notification emitted after the shared image/cache boundary
-    /// has stored an artist's stable-ID artwork (task 6.2).
-    ArtistArtworkFetched {
-        destination: mbv_ui_model::library::LibraryKey,
-        generation: mbv_core::service_runtime::SetupGeneration,
-        artist_id: String,
-        revision: u64,
-        cache_key: String,
-        available: bool,
-    },
 }
 
 #[derive(Debug)]
