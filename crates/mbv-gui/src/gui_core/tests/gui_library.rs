@@ -15,6 +15,7 @@ use super::*;
 use crate::gui_core::gui_library::GuiGroupAlbums;
 use crate::gui_core::gui_library::install_library_collection;
 use mbv_emby_model::TICKS_PER_SECOND;
+use mbv_music_model::MusicAlbum;
 use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
@@ -121,12 +122,16 @@ fn select_group(app: &mut App, group_id: &str) {
 
 /// One album as the store holds it, with the display artist and year the
 /// projection's facts come from.
-fn stored_album(id: &str, name: &str, artist: &str, year: u32) -> mbv_emby_model::EmbyItem {
-    let mut item = make_item(name, "MusicAlbum");
-    item.id = id.to_string();
-    item.artist = artist.to_string();
-    item.production_year = year;
-    item
+fn stored_album(id: &str, name: &str, artist: &str, year: u32) -> MusicAlbum {
+    MusicAlbum {
+        id: id.to_string(),
+        name: name.to_string(),
+        artist: artist.to_string(),
+        artist_refs: Vec::new(),
+        year,
+        child_count: None,
+        cover_id: None,
+    }
 }
 
 /// One cached track of an album, `seconds` long.
@@ -141,10 +146,7 @@ fn cached_track(id: &str, name: &str, number: i64, seconds: i64) -> mbv_emby_mod
 
 /// A stub `App` with Hip-Hop and Soul selected and both groups' album lists
 /// already in the store, so a projection test reads the projection alone.
-fn app_with_stored_groups(
-    hiphop: Vec<mbv_emby_model::EmbyItem>,
-    soul: Vec<mbv_emby_model::EmbyItem>,
-) -> App {
+fn app_with_stored_groups(hiphop: Vec<MusicAlbum>, soul: Vec<MusicAlbum>) -> App {
     let http = MockHttp::new();
     let app = app_with_music_groups(&http);
     crate::gui_core::test_support::stub_gui_state(|state| {

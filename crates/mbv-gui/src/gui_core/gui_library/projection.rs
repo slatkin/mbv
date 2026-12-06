@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
 use mbv_ui_model::music_grouping::{ArtistKey, group_album_plan, sorted_group_album_order};
 use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::fmt_duration_short;
@@ -167,7 +167,7 @@ pub struct GuiMusicProjection {
 /// D5), plus the groups that failed or are still loading.
 #[derive(Default)]
 struct GuiMusicUnion<'a> {
-    albums: Vec<&'a EmbyItem>,
+    albums: Vec<&'a MusicAlbum>,
     facts: Vec<(String, String, String)>,
     keys: Vec<ArtistKey>,
     failed: Vec<String>,
@@ -220,7 +220,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest.lib_idx));
     let sources = music_sources(app, dest, set.as_ref());
     let union = music_union(app, gui, dest, &sources);
-    let artists = music_artists(app, &union);
+    let artists = music_artists(app, dest, &union);
     let hero = music_hero(app, gui, dest, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
     let projection = GuiMusicProjection {
@@ -418,18 +418,15 @@ fn music_union<'a>(
 
 /// Append one loaded group's albums to the union, de-duplicated by album id,
 /// with the facts and stable identity `group_album_plan` derives from the
-/// album-artist rows the App read returned (design D5).
+/// album-artist rows the App read returned (design D5; add-subsonic-service
+/// design D2, D3).
 fn extend_music_union<'a>(
     artists: &HashMap<String, String>,
     union: &mut GuiMusicUnion<'a>,
     seen: &mut HashSet<&'a str>,
-    albums: &'a [EmbyItem],
+    albums: &'a [MusicAlbum],
 ) {
-    let (facts, keys) = group_album_plan(
-        artists,
-        &albums.iter().map(mbv_emby::music_album).collect::<Vec<_>>(),
-        None,
-    );
+    let (facts, keys) = group_album_plan(artists, albums, None);
     for ((facts, key), album) in facts.into_iter().zip(keys).zip(albums) {
         if seen.insert(album.id.as_str()) {
             union.albums.push(album);
@@ -442,7 +439,11 @@ fn extend_music_union<'a>(
 /// The union's artist rows in artist sort-name order (design D5): the
 /// `sorted_group_album_order` order of the union's facts, grouped into one row
 /// per `ArtistKey` at its first occurrence.
-fn music_artists(app: &App, union: &GuiMusicUnion<'_>) -> Vec<GuiMusicArtist> {
+fn music_artists(
+    app: &App,
+    dest: MusicDestination,
+    union: &GuiMusicUnion<'_>,
+) -> Vec<GuiMusicArtist> {
     let order = sorted_group_album_order(&union.facts);
     let mut artists: Vec<GuiMusicArtist> = Vec::new();
     let mut positions: HashMap<&ArtistKey, usize> = HashMap::new();
@@ -472,22 +473,40 @@ fn music_artists(app: &App, union: &GuiMusicUnion<'_>) -> Vec<GuiMusicArtist> {
         };
         artists[position]
             .albums
-            .push(music_album(app, album, year, name));
+            .push(music_album(app, dest, album, year, name));
     }
     artists
 }
 
-/// One album row of the union, with its cached tracklist when
-/// `album_tracks_cache` holds it (design D5). An opened album's fetch fills
-/// that cache, and its drain sorts it into disc and track order.
-fn music_album(app: &App, album: &EmbyItem, year: &str, name: &str) -> GuiMusicAlbum {
-    let tracks = app.album_tracks(&album.id);
+/// One album row of the union, with its cached tracklist when the Service's
+/// track cache holds it (design D5; add-subsonic-service design D2, D3). An
+/// opened album's fetch fills that cache, and its drain sorts it into disc and
+/// track order. The App read answers no track for an album whose list has not
+/// landed, and such an album paints no block.
+fn music_album(
+    app: &App,
+    dest: MusicDestination,
+    album: &MusicAlbum,
+    year: &str,
+    name: &str,
+) -> GuiMusicAlbum {
+    let tracks = app.music_album_tracks(&album_key(dest, &album.id));
+    let landed = (!tracks.is_empty()).then_some(tracks.as_slice());
     GuiMusicAlbum {
         album_id: album.id.clone(),
         name: name.to_string(),
         year: year.to_string(),
-        tracks: tracks.map(gui_music_tracks),
-        total: tracks.map(track_total),
+        total: landed.map(track_total),
+        tracks: landed.map(gui_music_tracks),
+    }
+}
+
+/// The identity one album row's Service cache is read by: the destination's
+/// Service and the album's own id (add-subsonic-service design D3).
+fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
+    MusicKey {
+        service: dest.service,
+        id: album_id.to_string(),
     }
 }
 
@@ -583,7 +602,7 @@ fn music_hero(
             artist: artist.name.clone(),
             collections: collections.selected_names(),
             album_count: artist.albums.len(),
-            artist_tracks: artist_tracks(app, artist),
+            artist_tracks: artist_tracks(app, dest, artist),
             subject: GuiMusicHeroSubject::Artist(GuiMusicArtistPage {
                 artist_key: artist.artist_key.clone(),
                 albums: artist.albums.clone(),
@@ -603,7 +622,7 @@ fn music_hero(
         artist: artist.name.clone(),
         collections: collections.selected_names(),
         album_count: artist.albums.len(),
-        artist_tracks: artist_tracks(app, artist),
+        artist_tracks: artist_tracks(app, dest, artist),
         subject: GuiMusicHeroSubject::Album(album.clone()),
     })
 }
@@ -634,7 +653,7 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     let set = effective_music_set(app, gui, dest);
     let sources = music_sources(app, dest, set.as_ref());
     let union = music_union(app, gui, dest, &sources);
-    let artists = music_artists(app, &union);
+    let artists = music_artists(app, dest, &union);
     artists
         .iter()
         .find(|artist| &artist.artist_key == key)
@@ -663,32 +682,44 @@ fn artist_years(artist: &GuiMusicArtist) -> Option<(String, String)> {
 }
 
 /// The picked artist's track count and total time, once every one of its union
-/// albums holds a cached tracklist (design D5).
-fn artist_tracks(app: &App, artist: &GuiMusicArtist) -> Option<GuiMusicTrackTotal> {
+/// albums holds a cached tracklist (design D5; add-subsonic-service design D2).
+fn artist_tracks(
+    app: &App,
+    dest: MusicDestination,
+    artist: &GuiMusicArtist,
+) -> Option<GuiMusicTrackTotal> {
     let mut count = 0;
-    let mut ticks = 0;
+    let mut secs: i64 = 0;
     for album in &artist.albums {
-        let tracks = app.album_tracks(&album.album_id)?;
+        let tracks = app.music_album_tracks(&album_key(dest, &album.album_id));
+        if tracks.is_empty() {
+            return None;
+        }
         count += tracks.len();
-        ticks += tracks.iter().map(|track| track.runtime_ticks).sum::<i64>();
+        secs += tracks.iter().map(duration_secs).sum::<i64>();
     }
     Some(GuiMusicTrackTotal {
         count,
-        duration: fmt_duration_short(ticks / TICKS_PER_SECOND),
+        duration: fmt_duration_short(secs),
     })
 }
 
-/// The album's tracklist rows (design D5, D7).
-fn gui_music_tracks(tracks: &[EmbyItem]) -> Vec<GuiMusicTrack> {
+/// One track's runtime in whole seconds, clamped to the formatter's range.
+fn duration_secs(track: &MusicTrack) -> i64 {
+    i64::try_from(track.duration_secs).unwrap_or(i64::MAX)
+}
+
+/// The album's tracklist rows (design D5, D7; add-subsonic-service design D2).
+fn gui_music_tracks(tracks: &[MusicTrack]) -> Vec<GuiMusicTrack> {
     tracks
         .iter()
         .enumerate()
         .map(|(position, track)| GuiMusicTrack {
             track_id: track.id.clone(),
-            name: track.name.clone(),
+            name: track.title.clone(),
             number: track_number(track, position),
-            duration: if track.runtime_ticks > 0 {
-                fmt_duration_short(track.runtime_ticks / TICKS_PER_SECOND)
+            duration: if track.duration_secs > 0 {
+                fmt_duration_short(duration_secs(track))
             } else {
                 String::new()
             },
@@ -698,9 +729,9 @@ fn gui_music_tracks(tracks: &[EmbyItem]) -> Vec<GuiMusicTrack> {
 
 /// The track number a row paints: the Service's index number, or the track's
 /// position when the Service holds none (the TUI's row rule).
-fn track_number(track: &EmbyItem, position: usize) -> i64 {
-    if track.index_number > 0 {
-        track.index_number
+fn track_number(track: &MusicTrack, position: usize) -> i64 {
+    if track.number > 0 {
+        i64::from(track.number)
     } else {
         i64::try_from(position)
             .unwrap_or(i64::MAX)
@@ -709,11 +740,11 @@ fn track_number(track: &EmbyItem, position: usize) -> i64 {
 }
 
 /// An album's track count and total time.
-fn track_total(tracks: &[EmbyItem]) -> GuiMusicTrackTotal {
-    let ticks: i64 = tracks.iter().map(|track| track.runtime_ticks).sum();
+fn track_total(tracks: &[MusicTrack]) -> GuiMusicTrackTotal {
+    let secs: i64 = tracks.iter().map(duration_secs).sum();
     GuiMusicTrackTotal {
         count: tracks.len(),
-        duration: fmt_duration_short(ticks / TICKS_PER_SECOND),
+        duration: fmt_duration_short(secs),
     }
 }
 

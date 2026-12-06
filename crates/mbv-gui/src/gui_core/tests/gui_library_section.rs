@@ -105,7 +105,10 @@ fn destinations_app() -> App {
         gui.music_albums
             .entry(MusicDestination::emby(0))
             .or_default()
-            .insert(GROUP.to_string(), GuiGroupAlbums::Loaded(vec![album]));
+            .insert(
+                GROUP.to_string(),
+                GuiGroupAlbums::Loaded(vec![mbv_emby::music_album(&album)]),
+            );
         gui.emby_roots.insert(
             2,
             GuiEmbyRootItems::Loaded(vec![item("movie-a", "A Movie", "Movie")]),

@@ -7,15 +7,15 @@
 //! fetch channel and no request leaves the process (design D13).
 
 use mbv_client_core::{ClientTickHost, LibraryFetchEvent, stub_app_with_queue_and_cmd_rx};
-use mbv_emby_model::EmbyItem;
-use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use mbv_gui::bridge::frame::library::GuiLibrarySection;
 use mbv_gui::bridge::frame::list::GuiListFrame;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::GuiLibraryCommand;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
+use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use crate::{TestCore, test_core_with, test_emby_client};
@@ -23,23 +23,30 @@ use crate::{TestCore, test_core_with, test_emby_client};
 /// The checked group the fixtures load, as the Music library seeds it.
 const HIPHOP: &str = "grp-hiphop";
 
+/// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
+const MUSIC_LIB: &str = "lib-music";
+
 /// One cached album tracklist: the album's id and its `(id, name, number,
 /// seconds)` tracks.
 type TrackSeed<'a> = (&'a str, &'a [(&'a str, &'a str, i64, i64)]);
 
 /// One album as the union reads it, with the display artist and release year
 /// its row facts come from.
-fn album(id: &str, name: &str, artist: &str, year: u32) -> EmbyItem {
-    let mut item = make_item(name, "MusicAlbum");
-    item.id = id.to_string();
-    item.artist = artist.to_string();
-    item.production_year = year;
-    item
+fn album(id: &str, name: &str, artist: &str, year: u32) -> MusicAlbum {
+    MusicAlbum {
+        id: id.to_string(),
+        name: name.to_string(),
+        artist: artist.to_string(),
+        artist_refs: Vec::new(),
+        year,
+        child_count: None,
+        cover_id: None,
+    }
 }
 
 /// Two artists under two letters: Beastie Boys (`B`) with one album, and De La
 /// Soul (`D`) with two.
-fn two_artists() -> Vec<EmbyItem> {
+fn two_artists() -> Vec<MusicAlbum> {
     vec![
         album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
         album("alb-3ft", "3 Feet High and Rising", "De La Soul", 1989),
@@ -64,7 +71,7 @@ const DEAD_TRACKS: [(&str, &str, i64, i64); 1] = [("trk-talkin", "Talkin' Bout H
 /// albums land on the App's Client-only fetch channel and that tick drains
 /// them, so the section carries the union the frames are minted from.
 fn music_frames_core(
-    albums: Vec<EmbyItem>,
+    albums: Vec<MusicAlbum>,
     tracks: &[TrackSeed<'_>],
 ) -> (TestCore, GuiLibrarySection) {
     let http = MockHttp::new();
@@ -79,6 +86,10 @@ fn music_frames_core(
     }
     core.send_library_fetch_event_for_test(LibraryFetchEvent::GroupAlbums {
         lib_idx: 0,
+        library: MusicLibraryRef {
+            service: ServiceKind::Emby,
+            library_id: MUSIC_LIB.to_string(),
+        },
         group_id: HIPHOP.to_owned(),
         result: Ok(albums),
     });

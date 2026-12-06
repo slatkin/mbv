@@ -18,6 +18,7 @@ use mbv_client_core::App;
 use mbv_client_core::handoff_app;
 #[cfg(test)]
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
+use mbv_music_model::MusicAlbum;
 
 /// The GUI Client's own state beside the stub `App` a test holds. The state
 /// lives in `GuiCore` (design D4), and these helpers drive the `App` alone, so
@@ -471,11 +472,14 @@ impl GuiStateSeams for App {
     ) {
         let albums = albums
             .iter()
-            .map(|(id, name)| {
-                let mut album = mbv_emby_model::test_support::make_item(name, "MusicAlbum");
-                album.id = (*id).to_string();
-                album.is_folder = true;
-                album
+            .map(|(id, name)| MusicAlbum {
+                id: (*id).to_string(),
+                name: (*name).to_string(),
+                artist: String::new(),
+                artist_refs: Vec::new(),
+                year: 0,
+                child_count: None,
+                cover_id: None,
             })
             .collect();
         gui(self, |gui| {

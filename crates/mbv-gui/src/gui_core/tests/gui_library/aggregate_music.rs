@@ -114,10 +114,7 @@ fn a_single_music_library_still_lists_its_groups() {
 /// A stub `App` whose aggregate Music destination holds both members' loaded
 /// album lists, each keyed by its member library index and library id (the
 /// member's implicit group id once it is album-only).
-fn app_with_aggregate_albums(
-    first: Vec<mbv_emby_model::EmbyItem>,
-    second: Vec<mbv_emby_model::EmbyItem>,
-) -> App {
+fn app_with_aggregate_albums(first: Vec<MusicAlbum>, second: Vec<MusicAlbum>) -> App {
     let http = MockHttp::new();
     let app = app_with_aggregate_music(&http);
     crate::gui_core::test_support::stub_gui_state(|state| {

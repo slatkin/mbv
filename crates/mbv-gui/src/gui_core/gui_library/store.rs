@@ -7,7 +7,7 @@
 //! (gui-collection-dropdown design D1, D2, D11).
 
 use mbv_config::GuiGroupPick;
-use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicAlbum;
 
 use super::aggregate::{aggregate_members, member_scopes};
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
@@ -26,8 +26,9 @@ use mbv_client_core::App;
 pub(crate) enum GuiGroupAlbums {
     /// The group's album fetch is in flight.
     Loading,
-    /// The whole album list, paged to completion.
-    Loaded(Vec<EmbyItem>),
+    /// The whole album list, paged to completion, as the Service's neutral
+    /// rows (add-subsonic-service design D2, D3).
+    Loaded(Vec<MusicAlbum>),
     /// The group's fetch failed.
     Failed,
 }

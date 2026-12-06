@@ -86,7 +86,7 @@ fn each_pill_reopens_on_its_own_last_pick() {
 /// A stub `App` whose Music store holds `albums` and whose Emby runtime holds
 /// no client: a warm's fetch reservation stays visible, and no fetch leaves
 /// the process.
-fn app_with_warm_albums(albums: Vec<mbv_emby_model::EmbyItem>) -> App {
+fn app_with_warm_albums(albums: Vec<MusicAlbum>) -> App {
     let mut app = app_with_stored_groups(albums, Vec::new());
     app.clear_emby_runtime_for_test();
     app.configure_image_protocol_for_test(Some("kitty".to_string()), true);
@@ -95,7 +95,7 @@ fn app_with_warm_albums(albums: Vec<mbv_emby_model::EmbyItem>) -> App {
 
 /// Six albums of one artist, named so the projection's sort order is the
 /// declared `alb-0` .. `alb-5` order.
-fn six_warm_albums() -> Vec<mbv_emby_model::EmbyItem> {
+fn six_warm_albums() -> Vec<MusicAlbum> {
     (0..6)
         .map(|index| {
             stored_album(

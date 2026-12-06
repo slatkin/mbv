@@ -25,7 +25,6 @@ use mbv_ui_model::ui_util::{is_playable, natural_sort_key};
 
 use super::GuiEmbyHero;
 use super::GuiEmbyRow;
-use super::GuiGroupAlbums;
 use super::emby::GuiEmbyRootItems;
 use super::library_view::GuiLibraryView;
 use super::list_sort::gui_title_sort_key;
@@ -221,10 +220,12 @@ fn start_favourites_fetch(
 /// Flip this Client's own copies of `item_id` after a favourite write landed,
 /// then refetch the favourites list of a library whose open view is Favourites
 /// and whose list holds the row (emby-favourites design D4): the plain
-/// library's root lists, the Shows New rows, the Music album store, and the
-/// favourites store take the new value by id, and an unfavourited row leaves an
-/// open Favourites list through its refetch. App-held copies are the core
-/// helper's work; this is the GUI's own state.
+/// library's root lists, the Shows New rows, and the favourites store take the
+/// new value by id, and an unfavourited row leaves an open Favourites list
+/// through its refetch. App-held copies are the core helper's work; this is the
+/// GUI's own state. The Music album store holds the Service's neutral rows,
+/// which carry no favourite flag (add-subsonic-service design D1), so an album
+/// row's mark is the App's own.
 pub(crate) fn apply_favourite_change(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -246,13 +247,6 @@ pub(crate) fn apply_favourite_change(
     for request in gui.shows_new.values_mut() {
         if let GuiSectionRequest::Landed(items) = request {
             flip(items);
-        }
-    }
-    for groups in gui.music_albums.values_mut() {
-        for state in groups.values_mut() {
-            if let GuiGroupAlbums::Loaded(items) = state {
-                flip(items);
-            }
         }
     }
     for request in gui.favourites.values_mut() {
