@@ -3306,6 +3306,7 @@ dependencies = [
  "image",
  "indexmap",
  "libc",
+ "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
  "mbv-client-core",
