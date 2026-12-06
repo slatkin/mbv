@@ -10,6 +10,8 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
+use mbv_queue::ServiceKind;
+use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::music_grouping::{ArtistKey, group_album_plan, sorted_group_album_order};
 use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::fmt_duration_short;
@@ -47,6 +49,10 @@ pub struct GuiMusicArtist {
 /// One album row of the Music list, and the Hero's picked album (design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiMusicAlbum {
+    /// The Service-neutral row this album is built from (add-subsonic-service
+    /// design D1, D2): the Hero art and the track reads address it, so a
+    /// display field and the row it came from cannot disagree.
+    pub album: MusicAlbum,
     /// The album's stable Service id: a command names it, and the track
     /// fetch and the artwork are keyed by it.
     pub album_id: String,
@@ -231,7 +237,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         hero,
         selected,
     };
-    warm_music_hero_neighbours(app, &projection);
+    warm_music_hero_neighbours(app, dest, &projection);
     projection
 }
 
@@ -240,7 +246,11 @@ pub(in crate::gui_core::gui_library) fn music_projection(
 /// the TUI's grouped-Music neighbour window over the GUI's own projection,
 /// through the shared navigation-idle gate. The pick's own art is the frame's
 /// fetch, so the picked album is never warmed here.
-fn warm_music_hero_neighbours(app: &mut App, projection: &GuiMusicProjection) {
+fn warm_music_hero_neighbours(
+    app: &mut App,
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+) {
     let Some(picked) = projection.hero.as_ref() else {
         return;
     };
@@ -249,20 +259,25 @@ fn warm_music_hero_neighbours(app: &mut App, projection: &GuiMusicProjection) {
     let GuiMusicHeroSubject::Album(picked_album) = &picked.subject else {
         return;
     };
-    let albums: Vec<&str> = projection
+    let albums: Vec<&MusicAlbum> = projection
         .artists
         .iter()
         .flat_map(|artist| &artist.albums)
-        .map(|album| album.album_id.as_str())
+        .map(|album| &album.album)
         .collect();
     let Some(picked_index) = albums
         .iter()
-        .position(|album_id| *album_id == picked_album.album_id)
+        .position(|album| album.id == picked_album.album_id)
     else {
         return;
     };
-    super::artwork::warm_hero_neighbours(app, &albums, picked_index, |_app, album_id| {
-        Some(super::artwork::music_album_source(album_id))
+    let ids: Vec<&str> = albums.iter().map(|album| album.id.as_str()).collect();
+    super::artwork::warm_hero_neighbours(app, &ids, picked_index, |_app, album_id| {
+        albums
+            .iter()
+            .copied()
+            .find(|album| album.id == album_id)
+            .and_then(|album| music_album_source(album, dest.service))
     });
 }
 
@@ -464,7 +479,7 @@ fn music_artists(
                 name: artist.clone(),
                 sort_letter: sort_letter(artist),
                 albums: Vec::new(),
-                art: music_artist_row_art(app, key),
+                art: music_artist_row_art(app, dest.service, key),
                 media: GuiRowMediaKind::Audio,
             });
             let position = artists.len() - 1;
@@ -493,6 +508,7 @@ fn music_album(
     let tracks = app.music_album_tracks(&album_key(dest, &album.id));
     let landed = (!tracks.is_empty()).then_some(tracks.as_slice());
     GuiMusicAlbum {
+        album: album.clone(),
         album_id: album.id.clone(),
         name: name.to_string(),
         year: year.to_string(),
@@ -510,16 +526,23 @@ fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
     }
 }
 
-/// One artist row's art (gui-delineated-rows design D5): a Service-named
-/// artist shows its own `Primary` image, read from the row cache alone, and
-/// the fallback identity — a name the Service never named — has no source.
-pub(crate) fn music_artist_row_art(app: &App, key: &ArtistKey) -> GuiRowArt {
-    match key {
-        ArtistKey::Service(id) => row_art(app, Some(&artist_row_source(id))),
-        ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
-            .map_or(GuiRowArt::NoSource, |id| {
-                row_art(app, Some(&artist_row_source(id)))
-            }),
+/// One artist row's art (gui-delineated-rows design D5; add-subsonic-service
+/// design D2): a Service-named artist shows its own `Primary` image, read from
+/// the row cache alone, and the fallback identity — a name the Service never
+/// named — has no source. The Service owns the source, so an artist of a
+/// Service that holds no Music paints no art.
+pub(crate) fn music_artist_row_art(app: &App, service: ServiceKind, key: &ArtistKey) -> GuiRowArt {
+    match service {
+        ServiceKind::Emby => match key {
+            ArtistKey::Service(id) => row_art(app, Some(&artist_row_source(id))),
+            ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
+                .map_or(GuiRowArt::NoSource, |id| {
+                    row_art(app, Some(&artist_row_source(id)))
+                }),
+        },
+        // The Audiobookshelf Service holds books and podcasts, never Music, so
+        // it names no artist row with art.
+        ServiceKind::Audiobookshelf => GuiRowArt::NoSource,
     }
 }
 

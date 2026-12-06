@@ -292,13 +292,14 @@ pub(crate) fn gui_home_projection(app: &mut App) -> crate::gui_core::GuiHomeProj
     with_stub_gui(app, GuiCore::gui_home_projection)
 }
 
-/// One music artist row's art over a stub `App` a test holds.
+/// One music artist row's art over a stub `App` a test holds, as the Emby
+/// Music library projects it.
 #[cfg(test)]
 pub(crate) fn music_artist_row_art(
     app: &App,
     key: &mbv_ui_model::music_grouping::ArtistKey,
 ) -> crate::gui_core::GuiRowArt {
-    crate::gui_core::gui_library::music_artist_row_art(app, key)
+    crate::gui_core::gui_library::music_artist_row_art(app, mbv_queue::ServiceKind::Emby, key)
 }
 
 /// One flat list's active sort over a stub `App` a test holds, read from the

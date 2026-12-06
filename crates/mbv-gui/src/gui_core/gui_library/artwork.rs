@@ -7,9 +7,11 @@
 //! `rows` holds the top-level row art model (gui-delineated-rows design D4): the
 //! art state each row paints, its Hero artwork source, and the row cache read.
 
+use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
+use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource, painted_shape_for_pixels};
 use mbv_ui_model::music_grouping::ArtistKey;
-use mbv_ui_model::playback::MUSIC_ALBUM_IMAGE_TYPES;
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
@@ -33,24 +35,6 @@ pub(crate) use self::rows::{
 /// one and three ahead of it, never the picked entry itself.
 const HERO_WARM_BEHIND: usize = 1;
 const HERO_WARM_AHEAD: usize = 3;
-
-/// The Music Hero's artwork source for `album_id`: the shared album chain
-/// under the album's `{id}:P` key, as the shared hero policy's album arm
-/// declares it (`music_album_artwork`,
-/// `crates/mbv-components/src/library_panel/hero.rs`). One derivation for the
-/// Hero's own fetch and the neighbour warm, so a warmed entry is the entry
-/// the Hero reads.
-pub(super) fn music_album_source(album_id: &str) -> ArtworkSource {
-    ArtworkSource::Emby {
-        item_id: album_id.to_owned(),
-        series_id: String::new(),
-        image_types: MUSIC_ALBUM_IMAGE_TYPES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        cache_key: mbv_images::emby_card_cache_key(album_id, ""),
-    }
-}
 
 /// The Emby-side fetch parts of a Hero source — `(cache_key, item_id,
 /// series_id, image_types)` — or `None` for a source this Client's Emby fetch
@@ -104,17 +88,26 @@ impl GuiCore {
         backdrop_source(&self.app, cache_key)
     }
 
-    /// Project the Hero's artwork for the album `album_id` (design D5).
+    /// Project the Hero's artwork for the Service-neutral album `album` of
+    /// `service` (design D5; add-subsonic-service design D2).
     #[must_use]
-    pub fn gui_library_artwork(&mut self, album_id: &str) -> GuiLibraryArtwork {
-        library_artwork(&mut self.app, album_id)
+    pub fn gui_library_artwork(
+        &mut self,
+        service: ServiceKind,
+        album: &MusicAlbum,
+    ) -> GuiLibraryArtwork {
+        library_artwork(&mut self.app, service, album)
     }
 
     /// Project the artist page's artwork for `artist_key`
     /// (gui-music-artist-page design D5).
     #[must_use]
-    pub fn gui_artist_artwork(&mut self, artist_key: &ArtistKey) -> GuiLibraryArtwork {
-        artist_artwork(&mut self.app, artist_key)
+    pub fn gui_artist_artwork(
+        &mut self,
+        service: ServiceKind,
+        artist_key: &ArtistKey,
+    ) -> GuiLibraryArtwork {
+        artist_artwork(&mut self.app, service, artist_key)
     }
 }
 
@@ -145,15 +138,37 @@ fn backdrop_source(app: &App, cache_key: &str) -> Option<(String, SourceImage)> 
     }
 }
 
-/// The artist page's artwork source for a Service artist id
-/// (gui-music-artist-page design D5): the artist's own `Primary` image under
-/// the artist's `{id}:P` card key, through the shared Hero art path.
-fn music_artist_source(artist_id: &str) -> ArtworkSource {
-    ArtworkSource::Emby {
-        item_id: artist_id.to_owned(),
-        series_id: String::new(),
-        image_types: vec!["Primary".to_owned()],
-        cache_key: mbv_images::emby_card_cache_key(artist_id, ""),
+/// The artist page's artwork source for one Service artist identity
+/// (gui-music-artist-page design D5; add-subsonic-service design D2): the
+/// artist's own `Primary` image under the artist's `{id}:P` card key, through
+/// the shared Hero art path. The source follows the Service that owns the
+/// artist, as the album art does; a fallback name resolves its Emby artist id
+/// through `ArtistNameLookup`, and no other Service names a Music artist this
+/// path can resolve.
+fn music_artist_source(
+    app: &App,
+    service: ServiceKind,
+    artist_key: &ArtistKey,
+) -> Option<ArtworkSource> {
+    let id = match artist_key {
+        ArtistKey::Service(id) => id.as_str(),
+        ArtistKey::Fallback(name) => match service {
+            ServiceKind::Emby => ArtistNameLookup::item_id(app, name)?,
+            // The Audiobookshelf Service holds no Music, so it names no artist.
+            ServiceKind::Audiobookshelf => return None,
+        },
+    };
+    if id.is_empty() {
+        return None;
+    }
+    match service {
+        ServiceKind::Emby => Some(ArtworkSource::Emby {
+            item_id: id.to_owned(),
+            series_id: String::new(),
+            image_types: vec!["Primary".to_owned()],
+            cache_key: mbv_images::emby_card_cache_key(id, ""),
+        }),
+        ServiceKind::Audiobookshelf => None,
     }
 }
 
@@ -165,20 +180,14 @@ fn music_artist_source(artist_id: &str) -> ArtworkSource {
 #[must_use]
 pub(in crate::gui_core::gui_library) fn artist_artwork(
     app: &mut App,
+    service: ServiceKind,
     artist_key: &ArtistKey,
 ) -> GuiLibraryArtwork {
-    let id = match artist_key {
-        ArtistKey::Service(id) => Some(id.clone()),
-        ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name).map(str::to_owned),
-    };
-    let Some(id) = id.filter(|id| !id.is_empty()) else {
-        return GuiLibraryArtwork::Placeholder;
-    };
     if !app.image_cache().protocol_enabled() {
         return GuiLibraryArtwork::Placeholder;
     }
     let Some((cache_key, item_id, series_id, image_types)) =
-        emby_fetch_parts(music_artist_source(&id))
+        music_artist_source(app, service, artist_key).and_then(emby_fetch_parts)
     else {
         return GuiLibraryArtwork::Placeholder;
     };
@@ -228,21 +237,24 @@ pub(in crate::gui_core::gui_library) fn warm_hero_neighbours(
     }
 }
 
-/// Project the Hero's artwork for the album `album_id` (design D5): the
-/// `AudioChild` album chain under the album's `{id}:P` key, fetched here and
-/// read from the image cache. A Client that paints no terminal protocols reads
-/// this state and hands the server's bytes to its own presentation, as
-/// `App::queue_card_artwork` does for the visual slot.
+/// Project the Hero's artwork for the Service-neutral album `album` of
+/// `service` (design D5; add-subsonic-service design D2): the Service's own
+/// album art source, fetched here and read from the image cache. The Emby arm
+/// keeps the `AudioChild` chain under the album's `{id}:P` key. A Client that
+/// paints no terminal protocols reads this state and hands the server's bytes
+/// to its own presentation, as `App::queue_card_artwork` does for the visual
+/// slot.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn library_artwork(
     app: &mut App,
-    album_id: &str,
+    service: ServiceKind,
+    album: &MusicAlbum,
 ) -> GuiLibraryArtwork {
-    if album_id.is_empty() || !app.image_cache().protocol_enabled() {
+    if !app.image_cache().protocol_enabled() {
         return GuiLibraryArtwork::Placeholder;
     }
     let Some((cache_key, item_id, series_id, image_types)) =
-        emby_fetch_parts(music_album_source(album_id))
+        music_album_source(album, service).and_then(emby_fetch_parts)
     else {
         return GuiLibraryArtwork::Placeholder;
     };

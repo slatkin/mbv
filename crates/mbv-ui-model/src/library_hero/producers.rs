@@ -7,9 +7,10 @@
 //! truncates and wraps).
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_music_model::MusicAlbum;
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FeedKind, QueueItem,
-    TwitchItem,
+    ServiceKind, TwitchItem,
 };
 
 use crate::library_hero::{
@@ -172,23 +173,39 @@ pub fn feed_artwork_policy(entry: &FeedEntry) -> HeroArtwork {
     }
 }
 
-/// The shared album art source (design D5): the `AudioChild` chain under the
-/// album's `{id}:P` key. One constructor for every album-shaped caller — the
-/// typed `MusicAlbum` arm here and grouped Music's `music_album_artwork`
-/// (whose rows are Emby `Folder` items) — so the chain and key cannot drift.
-fn album_source(item: &EmbyItem) -> Option<ArtworkSource> {
-    if item.id.is_empty() {
-        return None;
-    }
-    Some(ArtworkSource::Emby {
-        item_id: item.id.clone(),
+/// The Emby album art source (design D5): the `AudioChild` chain under the
+/// album's `{id}:P` key. One constructor for every album-shaped caller — an
+/// Emby item's own music arm and the Service-neutral album arm — so the chain
+/// and key cannot drift.
+fn emby_album_source(album_id: &str) -> ArtworkSource {
+    ArtworkSource::Emby {
+        item_id: album_id.to_owned(),
         series_id: String::new(),
         image_types: MUSIC_ALBUM_IMAGE_TYPES
             .iter()
             .map(ToString::to_string)
             .collect(),
-        cache_key: format!("{}:P", item.id),
-    })
+        cache_key: format!("{album_id}:P"),
+    }
+}
+
+fn album_source(item: &EmbyItem) -> Option<ArtworkSource> {
+    (!item.id.is_empty()).then(|| emby_album_source(&item.id))
+}
+
+/// The Hero and row art source of one Service-neutral album row (design D5;
+/// add-subsonic-service design D2): each Service addresses its own artwork, so
+/// the source follows the Service that owns the album. The Emby arm keeps the
+/// shared `AudioChild` chain under the album's `{id}:P` key, so an album that
+/// has painted its Emby art keeps the same cache entry.
+#[must_use]
+pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<ArtworkSource> {
+    match service {
+        ServiceKind::Emby => (!album.id.is_empty()).then(|| emby_album_source(&album.id)),
+        // The Audiobookshelf Service holds books and podcasts, never Music, so
+        // no album row of its kind has art.
+        ServiceKind::Audiobookshelf => None,
+    }
 }
 
 /// Music's image chain and cache key (design D5): albums use the shared
@@ -215,18 +232,17 @@ fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
     })
 }
 
-/// The artwork policy for a grouped-Music album row (design D5): always
-/// Square, always the shared album art chain under the album's `{id}:P` key.
-/// Album rows in a folder-view music library (`[library.music] levels =
-/// ["group", "album"]`) are Emby `Folder` items with no `MusicAlbum`/audio
-/// type, so `emby_artwork_policy`'s type dispatch cannot recognise them: the
-/// Music destination knows its rows are albums and asks for the music arm
-/// directly (the pre-panel music painters' unconditional chain).
+/// The artwork policy for a Music album row (design D5): always Square, always
+/// the Service's own album art source ([`music_album_source`]). Album rows are
+/// Service-neutral `MusicAlbum`s with no Emby content type, so
+/// `emby_artwork_policy`'s type dispatch cannot recognise them: the Music
+/// destination knows its rows are albums and asks for the music arm directly
+/// (the pre-panel music painters' unconditional chain).
 #[must_use]
-pub fn music_album_artwork(item: &EmbyItem) -> HeroArtwork {
+pub fn music_album_artwork(album: &MusicAlbum, service: ServiceKind) -> HeroArtwork {
     HeroArtwork {
         shape: ArtworkShape::Square,
-        source: album_source(item),
+        source: music_album_source(album, service),
         decoration: None,
         image: HeroImageState::None,
     }
@@ -516,15 +532,39 @@ pub fn seasons_label(seasons: usize) -> String {
     }
 }
 
-/// The Music album producer (design D5): the `EmbyItem` producer's facts with
-/// the album arm's artwork (`music_album_artwork`) instead of the type-based
-/// policy. Grouped Music's album rows are Emby `Folder` items, so their
-/// artwork cannot be derived from `item_type`.
+/// The Music album producer (design D5; add-subsonic-service design D1, D2):
+/// the Service-neutral album row's facts — its display name, its album artist,
+/// and its release year — with the Service's own album artwork
+/// ([`music_album_artwork`]). The row carries no content type and no overview,
+/// so neither is read here.
 #[must_use]
-pub fn hero_content_music_album(item: &EmbyItem) -> HeroContentData {
-    let mut data = hero_content_emby(item);
-    data.facts.artwork = music_album_artwork(item);
-    data
+pub fn hero_content_music_album(album: &MusicAlbum, service: ServiceKind) -> HeroContentData {
+    let mut meta_rows = Vec::new();
+    if !album.artist.is_empty() {
+        meta_rows.push(vec![MetaSegment::new(
+            album.artist.clone(),
+            MetaKind::Secondary,
+        )]);
+    }
+    if album.year > 0 {
+        meta_rows.push(vec![MetaSegment::new(
+            album.year.to_string(),
+            MetaKind::Date,
+        )]);
+    }
+    let facts = HeroFacts {
+        title: album.name.clone(),
+        meta_rows,
+        duration_row: None,
+        progress_row: None,
+        links: Vec::new(),
+        artwork: music_album_artwork(album, service),
+    };
+    HeroContentData {
+        facts,
+        overview: None,
+        credits: None,
+    }
 }
 
 /// The queue-item producer (design D5): dispatches to the item kind's

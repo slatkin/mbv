@@ -147,3 +147,31 @@ fn episode_hero_art_leads_with_its_own_still() {
         ]
     );
 }
+
+/// The Emby arm of the Service-neutral album source keeps the shared
+/// `AudioChild` chain under the album's `{id}:P` key (add-subsonic-service
+/// design D2): a row retyped to a neutral album row fetches the art the
+/// Emby-typed row fetched, so its cache entry is the one that already painted.
+#[test]
+fn an_emby_album_row_keeps_the_album_card_key() {
+    let album = MusicAlbum {
+        id: "album-1".into(),
+        name: "Licensed to Ill".into(),
+        artist: "Beastie Boys".into(),
+        artist_refs: Vec::new(),
+        year: 1986,
+        child_count: Some(13),
+        cover_id: Some("album-1".into()),
+    };
+
+    let Some(ArtworkSource::Emby {
+        cache_key,
+        image_types,
+        ..
+    }) = music_album_source(&album, ServiceKind::Emby)
+    else {
+        panic!("emby album source");
+    };
+    assert_eq!(cache_key, "album-1:P");
+    assert_eq!(image_types, vec!["AudioChild".to_string()]);
+}
