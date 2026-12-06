@@ -28,3 +28,4 @@ ureq.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
+mbv-net = { path = "../mbv-net", features = ["test"] }

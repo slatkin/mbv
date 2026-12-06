@@ -8,6 +8,7 @@
 //! Shared HTTP primitives live in `mbv-net`.
 
 mod auth;
+mod client;
 mod dto;
 mod error;
 mod url;
@@ -15,6 +16,7 @@ mod url;
 pub use auth::{
     API_VERSION, CLIENT_NAME, JSON_FORMAT, common_query_pairs, media_query_pairs, salt, token,
 };
+pub use client::{MINIMUM_API_VERSION, SubsonicClient};
 pub use dto::{
     Directory, DirectoryChild, IndexChild, IndexSection, Indexes, MusicFolder, MusicFolders,
     Response, ResponseError, SubsonicResponse, parse_response,

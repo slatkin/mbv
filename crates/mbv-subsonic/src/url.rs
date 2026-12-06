@@ -4,7 +4,7 @@
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::auth::media_query_pairs;
+use crate::auth::{common_query_pairs, media_query_pairs};
 
 /// The characters a query value must escape: everything outside RFC 3986's
 /// unreserved set. An id, a version, and a size stay readable in the URL.
@@ -41,6 +41,21 @@ pub fn cover_art_url(
     pairs.push(("id", cover_id.to_string()));
     pairs.push(("size", size.to_string()));
     request_url(server_url, "getCoverArt", &pairs)
+}
+
+/// The URL of one call that answers with the response envelope: the common
+/// pairs plus `extra`, which names what the call asks for (a folder id, a track
+/// id, a submission flag).
+pub(crate) fn call_url(
+    server_url: &str,
+    method: &str,
+    username: &str,
+    password: &str,
+    extra: &[(&'static str, String)],
+) -> String {
+    let mut pairs = common_query_pairs(username, password);
+    pairs.extend(extra.iter().cloned());
+    request_url(server_url, method, &pairs)
 }
 
 /// `<server>/rest/<method>.view?<query>`. A trailing slash on the server URL is
