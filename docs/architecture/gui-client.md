@@ -1229,6 +1229,11 @@ pointer zone, so a key pressed over it routes as over the Library column.
 A destination press closes the Settings screen if it shows
 (`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
 of a window the user cannot see.
+A Subsonic music folder is one Music destination tab (change
+`add-subsonic-service` design D13): its tab sits after every Audiobookshelf
+library and before Feeds, in the server's folder order, and its label is the
+folder's name — or the `[subsonic.music]` `aggregate_name` when two or more
+folders aggregate.
 The Search control sits at its right end, before the Connect-to-Snapserver
 shortcut and the Settings control
 (`src/window/components/library_search_control.rs`, user request
@@ -1273,7 +1278,9 @@ window's open-node state and send no command (design D4). Music,
 Podcasts, Feeds, an Emby feed-group library, and a non-Music aggregate
 destination paint their collection dropdown on the header line, over the
 shared `LibraryDropdown` presentation — an aggregate's collections are its
-member libraries (change `aggregate-libraries` design D4); Shows paints its
+member libraries (change `aggregate-libraries` design D4), and an aggregated
+Subsonic Music destination's collections are its member folders (change
+`add-subsonic-service` design D13); Shows paints its
 single-choice view dropdown over the same presentation (no filter strip), and
 an aggregate Shows destination paints its member selector beside that view
 dropdown. A single-library Emby, Audiobooks, or Home destination paints no
@@ -1308,7 +1315,9 @@ The collection dropdown is one component for every destination that has
 collections (gui-collection-dropdown design D6; change `aggregate-libraries`
 design D4): Music, Podcasts, Feeds, an Emby library in feed-group mode, and a
 non-Music aggregate destination paint it — the aggregate's member libraries
-are its collections — and no other destination does.
+are its collections, as an aggregated Subsonic Music destination's member
+folders are (change `add-subsonic-service` design D13) — and no other
+destination does.
 Every non-music Emby destination paints a separate single-choice view dropdown through
 the same prop-driven dropdown presentation — All, New, Upcoming, Favourite
 Shows, and Favourite Episodes on Shows, All and Favourites on every plain
@@ -1368,7 +1377,14 @@ does. Its list id is `music:{service}:{lib_idx}`, so two Services whose
 libraries share an index never share a `ListStates` entry or a collection
 store. Every Music command names the `MusicLibraryRef` and resolves its ids
 only inside that Service's library; a stale `MusicLibraryRef` logs and
-changes nothing.
+changes nothing. A Subsonic Music destination is one music folder of the
+server, or the one aggregate of two or more of them (change
+`add-subsonic-service` design D13). Its shape comes from `[subsonic.music]`'s
+`levels`: `["album"]` makes the folder's children the albums of one implicit
+group, and `["group", "album"]` makes the folder's children the groups and
+each group's children the albums. Its artist roots are keyed by their display
+name, because folder view supplies no artist id, and an album's artwork is
+its folder's cover art.
 
 The Playlists screen is a separate top-level screen. Its own section carries
 a `GuiListFrame` of the TREE shape, and its projection lives in
@@ -1445,14 +1461,18 @@ sends with no press behind it.
 The collection commands serve every destination that has a dropdown, and
 their `target` is a `GuiCollectionTarget`: the Grouped Music library, a
 Podcasts library, a feed-group Emby library, or a non-Music aggregate
-destination at its lead library index, or the Feeds tab. An aggregate's `key`
-names a member library's stable id, as a Grouped Music target's names a group
+destination at its lead library index, or the Feeds tab. A Grouped Music
+destination is of either Service: an Emby library, or a Subsonic folder with
+an aggregate at its lead folder's index (change `add-subsonic-service` design
+D13). An aggregate's `key` names a member library's stable id — a Subsonic
+member's folder id (change `add-subsonic-service` design D13) — as a Grouped
+Music target's names a group
 id. `collectionToggle` checks or unchecks the collection whose stable
 Service id `key` names, and a selection that ends with none checked falls
 back to All, and `collectionAll` selects All. Each command stores the
 selection and then starts the loads the new selection needs through the
-destination's own loaders, so one dictionary of two commands serves all five
-destinations. A `key` the destination's catalog no longer holds, or a target
+destination's own loaders, so one dictionary of two commands serves all of
+them. A `key` the destination's catalog no longer holds, or a target
 that names no presented destination, logs and changes nothing.
 
 The sort command `listSort` names the flat list by its `GuiSortTarget` — the

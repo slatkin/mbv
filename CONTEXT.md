@@ -123,7 +123,7 @@ A Player owner started with `--audio-only`. Packaged mbvd ships in this form. It
 _Avoid_: audio daemon, headless audio owner, mbvd audio mode
 
 Playback run:
-The local mpv playback loop. One run exists per mpv invocation. A Player owner owns it. It differs from Session. Session is the Emby-tracked record and exists apart from mbv. It differs from an Audiobookshelf playback session. The owner canonical queue stays authoritative. It stays authoritative whether mpv mirrors it at once or loads only the active file. Active-file projection applies once a lifecycle-backed source enters the run, for example an Audiobookshelf episode or book.
+The local mpv playback loop. One run exists per mpv invocation. A Player owner owns it. It differs from Session. Session is the Emby-tracked record and exists apart from mbv. It differs from an Audiobookshelf playback session. The owner canonical queue stays authoritative. It stays authoritative whether mpv mirrors it at once or loads only the active file. Active-file projection applies once a source the Owner builds at the active slot enters the run: a lifecycle-backed source, for example an Audiobookshelf episode or book, or a Subsonic track, which carries no lifecycle of its own.
 _Avoid_: session, playback session
 
 Clocked audio output:
