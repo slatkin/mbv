@@ -1,0 +1,13 @@
+{
+  "album": "Conformance Album",
+  "album_id": "subsonic-album-1",
+  "artist": "Conformance Artist",
+  "cover_id": "subsonic-cover-1",
+  "duration_secs": 180,
+  "group_id": "",
+  "kind": "Subsonic",
+  "library_id": "subsonic-library-1",
+  "suffix": "flac",
+  "title": "Conformance Track",
+  "track_id": "subsonic-track-1"
+}

@@ -182,3 +182,19 @@ fn snapclient_setup_rejected_round_trips(
         CtrlEvent::SnapclientSetupRejected { revision: 7, reason: decoded } if decoded == reason
     ));
 }
+
+// add-subsonic-service task 6.3: the capability's wire string is pinned so a
+// constant rename cannot move it, and a hello that carries it round-trips —
+// the corpus pins the hello shapes it builds, and `current()` is not one.
+#[test]
+fn subsonic_queue_capability_wire_string_is_pinned() {
+    assert_eq!(CTRL_CAP_SUBSONIC_QUEUE, "subsonic-queue");
+    let hello = CtrlHello::current();
+    let wire = serde_json::to_string(&hello).expect("the hello encodes");
+    assert!(
+        wire.contains(r#""subsonic-queue""#),
+        "{wire} carries the pinned subsonic-queue capability"
+    );
+    let decoded: CtrlHello = serde_json::from_str(&wire).unwrap();
+    assert!(decoded.supports_subsonic_queue());
+}
