@@ -41,15 +41,7 @@ pub fn music_group(entry: &IndexChild) -> Option<MusicGroup> {
 /// carries no year and no album artist.
 #[must_use]
 pub fn music_album_from_entry(entry: &IndexChild) -> MusicAlbum {
-    MusicAlbum {
-        id: entry.id.clone(),
-        name: entry.name.clone().unwrap_or_default(),
-        artist: String::new(),
-        artist_refs: Vec::new(),
-        year: 0,
-        child_count: None,
-        cover_id: entry.cover_art.clone(),
-    }
+    bare_album(&entry.id, entry.name.as_deref(), entry.cover_art.as_deref())
 }
 
 /// The neutral album row of one album-level folder.
@@ -59,14 +51,23 @@ pub fn music_album_from_entry(entry: &IndexChild) -> MusicAlbum {
 /// D6). The folder's cover id is the server's cover tag of the folder itself.
 #[must_use]
 pub fn music_album_from_folder(child: &DirectoryChild) -> MusicAlbum {
+    bare_album(
+        &child.id,
+        child.title.as_deref(),
+        child.cover_art.as_deref(),
+    )
+}
+
+/// An album row that folder view fills with a name and a cover id only.
+fn bare_album(id: &str, name: Option<&str>, cover_id: Option<&str>) -> MusicAlbum {
     MusicAlbum {
-        id: child.id.clone(),
-        name: child.title.clone().unwrap_or_default(),
+        id: id.to_owned(),
+        name: name.unwrap_or_default().to_owned(),
         artist: String::new(),
         artist_refs: Vec::new(),
         year: 0,
         child_count: None,
-        cover_id: child.cover_art.clone(),
+        cover_id: cover_id.map(str::to_owned),
     }
 }
 
