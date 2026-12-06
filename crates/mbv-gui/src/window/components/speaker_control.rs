@@ -79,19 +79,14 @@ fn speaker_heading(availability: &AudioOutputAvailability) -> String {
 }
 
 /// The volume row's range: the shown Player owner's volume over its own
-/// maximum, in percent. A slide and a typed value both send the absolute
-/// volume the row names, through the clamped intent the plain volume keys
-/// reach.
+/// maximum, in percent. The row's slider is its one control — the value paints
+/// as text beside the label — and a slide sends the absolute volume the row
+/// names, through the clamped intent the plain volume keys reach.
 fn volume_range(speaker: &GuiSpeaker, link: Option<CoreLink>) -> MenuRange {
     let max = speaker.volume_max.max(0);
     let value = speaker.volume.clamp(0, max);
     let on_slide = slide_act(link, RegionTarget::Speaker(SpeakerTargetId::Volume))
         .unwrap_or_else(|| Callback::new(|_value: i64| {}));
-    let on_input = Callback::new(move |text: String| {
-        if let Ok(value) = text.trim().parse::<i64>() {
-            on_slide.call(value);
-        }
-    });
     MenuRange {
         label: "Volume".to_owned(),
         value,
@@ -100,7 +95,7 @@ fn volume_range(speaker: &GuiSpeaker, link: Option<CoreLink>) -> MenuRange {
         text: value.to_string(),
         unit: "%".to_owned(),
         on_slide,
-        on_input,
+        on_input: None,
         on_commit: None,
         on_cancel: None,
     }

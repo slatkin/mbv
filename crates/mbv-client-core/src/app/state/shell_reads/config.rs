@@ -236,11 +236,13 @@ impl App {
 
     /// Whether the audio-output worker includes `snapclient` streams in its
     /// placement writes (design D3 of `local-audio-output`): the Snapcast
-    /// Service has a saved setup and its play-here setting is on.
+    /// Service is enabled and its play-here setting is on.
     ///
-    /// This reads the committed setup only. [`Self::snapcast_service_read`]
+    /// This reads the committed facts only. [`Self::snapcast_service_read`]
     /// paints the pending Settings value, so a half-typed toggle would move a
-    /// live stream; the worker follows the saved facts instead.
+    /// live stream; the worker follows the saved facts instead. The enabled
+    /// flag is one of those facts: a disabled Service keeps its saved setup,
+    /// and a `snapclient` this machine runs for another purpose stays its own.
     ///
     /// # Panics
     ///
@@ -248,12 +250,12 @@ impl App {
     /// of it already does.
     #[must_use]
     pub fn snapcast_client_match(&self) -> bool {
-        self.config
-            .lock()
-            .unwrap()
-            .snapcast_setup
-            .as_ref()
-            .is_some_and(|setup| setup.play_here)
+        let config = self.config.lock().unwrap();
+        config.service_enabled(mbv_config::Service::Snapcast)
+            && config
+                .snapcast_setup
+                .as_ref()
+                .is_some_and(|setup| setup.play_here)
     }
 
     /// The Snapcast setup form's draft, while Settings shows one.

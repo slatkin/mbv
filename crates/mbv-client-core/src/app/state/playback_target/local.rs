@@ -148,6 +148,24 @@ impl LocalPlaybackTarget {
         app.save_prefs();
     }
 
+    /// The volume level the Speaker dropdown paints and steps from.
+    ///
+    /// This is the shown Player owner's reported volume while it is active and
+    /// the stored preference while it is not, and it ignores the mute: the
+    /// dropdown carries the mute in its own row, and its Left and Right steps
+    /// stay the ones the volume keys take (spec `local-audio-output` "The
+    /// dropdown controls the player volume and mute"). A muted owner therefore
+    /// paints its level, where [`LocalPlaybackTarget::displayed_volume`] reads
+    /// 0 so the status indicator agrees with the mute it shows.
+    pub fn volume_level(app: &App) -> i64 {
+        let s = app.shown_playback_status();
+        if s.active {
+            s.volume
+        } else {
+            i64::from(app.ui_volume)
+        }
+    }
+
     pub fn displayed_volume(app: &App) -> i64 {
         let s = app.shown_playback_status();
         if s.active {

@@ -279,7 +279,7 @@ impl GuiCore {
             // The list is live, so a sink that left since the last frame can
             // leave the cursor past its end: it clamps against what is painted.
             cursor: dropdown.cursor.min(rows.len().saturating_sub(1)),
-            volume: LocalPlaybackTarget::displayed_volume(self.app()),
+            volume: LocalPlaybackTarget::volume_level(self.app()),
             // The range end follows the value's source: the shown owner's
             // `volume_max` while it is active, the idle clamp the volume keys
             // use while it is not (the status default of 130 does not apply

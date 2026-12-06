@@ -198,6 +198,23 @@ fn left_and_right_step_the_volume_by_five() {
     assert_eq!(volumes(&cmd_rx), vec![45, 40]);
 }
 
+// Spec "The dropdown controls the player volume and mute": Left and
+// Right step the level while the owner is muted too, as the volume keys do.
+// The mute is its own row, so the steps start from the reported volume and
+// not from the 0 a muted owner would otherwise paint (review finding, PR
+// 1097: the row read 0, so a step changed nothing the user could see).
+#[test]
+fn left_and_right_step_the_level_while_the_owner_is_muted() {
+    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    core.app_mut().seed_played_volume_for_test(40);
+    core.app_mut().seed_played_mute_for_test(true);
+    core.toggle_gui_speaker_dropdown();
+
+    gui_key(&mut core, Key::Right);
+
+    assert_eq!(volumes(&cmd_rx), vec![45]);
+}
+
 // The dropdown's own `m` rule, the path a rebound mute key falls through to:
 // the default binding resolves as a router command first, so this calls the
 // overlay's key entry itself.

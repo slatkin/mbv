@@ -531,10 +531,12 @@ impl GuiCore {
                 let availability = self.app.audio_output_availability();
                 facts.speaker_device_part = device_part_enabled(&availability);
                 facts.speaker_rows = speaker_rows(self.app.audio_output_snapshot());
-                // The same displayed volume the frame paints (ui_volume while
-                // idle, 0 while muted), so the Left/Right key steps agree with
-                // the slider instead of the raw owner value.
-                facts.volume = LocalPlaybackTarget::displayed_volume(&self.app);
+                // The same level the frame paints (the owner's reported volume
+                // while it is active, `ui_volume` while it is not), so the
+                // Left/Right key steps agree with the slider and with the
+                // volume keys. The mute never zeroes it: the mute row carries
+                // that fact.
+                facts.volume = LocalPlaybackTarget::volume_level(&self.app);
             }
             GuiOverlay::QueueChooser(_) => {
                 facts.queue_entries = self.queue_chooser_entries();

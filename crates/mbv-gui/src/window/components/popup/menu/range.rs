@@ -1,5 +1,5 @@
 //! MENU's range row (`add-snapcast-service` design D6, D14, `design-slider.md`
-//! S1, S7): a label, a slider, an editable value beside it, and the range's
+//! S1, S7): a label, its value, a slider that fills the card, and the range's
 //! ends, painted above the entries.
 //!
 //! The row is data, like [`MenuFilter`](super::MenuFilter): the label, the
@@ -17,12 +17,16 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
-use crate::window::input::{capture_pointer, primary_pointer, slider_key_step, slider_value_at};
+use crate::window::input::{
+    capture_pointer, f32_from_f64, primary_pointer, slider_key_step, slider_value_at,
+};
 
-/// The slider track's width, in logical pixels: the slider maps a pointer's
-/// offset from its left edge over this width, so no layout is read. The canvas
-/// menu card holds it inside its padding.
-const TRACK_PX: f32 = 196.0;
+/// The track's width before the first measure, in logical pixels: the chooser
+/// card's least width (260) less its own padding and the row's, which is where
+/// the track lands on the first frame. The painted track fills the row, so
+/// every press maps over the width the window measured, and this value only
+/// answers a press that arrives before that measure.
+const TRACK_PX: f32 = 232.0;
 
 /// The track's thickness, in logical pixels.
 const TRACK_HEIGHT_PX: f32 = 4.0;
@@ -50,8 +54,10 @@ pub struct MenuRange {
     pub unit: String,
     /// A slider press or drag: the value the pointer names.
     pub on_slide: Callback<i64>,
-    /// A keystroke in the value field: the new text.
-    pub on_input: Callback<String>,
+    /// A keystroke in the value field: the new text. `None` paints the value as
+    /// plain text, for a row whose slider is its one control (the Speaker
+    /// control's volume, `local-audio-output` design D8).
+    pub on_input: Option<Callback<String>>,
     /// A bare Enter in the value field.
     pub on_commit: Option<Callback<()>>,
     /// A bare Esc in the value field.
@@ -93,11 +99,51 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
     let label = range.label.clone();
     let value_text = range.text.clone();
     let unit = range.unit.clone();
-    // The value field's hook, the value text itself, as the rename field's
-    // hook carries its draft: a test reads the painted value through it.
+    // The value's hook, the value text itself, as the rename field's hook
+    // carries its draft: a test reads the painted value through it.
     let value_attr = Attribute::new("data-menu-range-value", value_text.clone(), None, false);
     let max_label = format!("{max} {unit}");
     let value_label = format!("{} in {unit}", range.label);
+    // The value the label line carries: the editable field the consumer asked
+    // for through `on_input`, or plain text for a row whose slider is its one
+    // control. Both carry `data-menu-range-value`, so a test reads the value
+    // once whatever the row's consumer chose.
+    let value = match range.on_input {
+        Some(on_input) => rsx! {
+            div {
+                style: "width: {VALUE_WIDTH_PX}px; display: flex; flex: none;",
+                Field {
+                    value: value_text.clone(),
+                    look: FieldLook::Filter,
+                    aria_label: value_label,
+                    on_input,
+                    on_commit: range.on_commit,
+                    on_cancel: range.on_cancel,
+                    input_attrs: vec![value_attr],
+                }
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 11px; color: var(--canvas-muted);",
+                "data-menu-range-unit": "",
+                "{unit}"
+            }
+        },
+        None => rsx! {
+            span {
+                class: "font-mono",
+                style: "flex: none; font-size: 11px; color: var(--canvas-ink);",
+                "data-menu-range-value": "{value_text}",
+                "{value_text}"
+            }
+            span {
+                class: "font-mono",
+                style: "font-size: 11px; color: var(--canvas-muted);",
+                "data-menu-range-unit": "",
+                "{unit}"
+            }
+        },
+    };
     rsx! {
         div {
             "data-menu-range": "{label}",
@@ -105,24 +151,7 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
             div {
                 style: "display: flex; align-items: center; gap: 10px;",
                 span { style: "flex: 1;", "{label}" }
-                div {
-                    style: "width: {VALUE_WIDTH_PX}px; display: flex; flex: none;",
-                    Field {
-                        value: value_text,
-                        look: FieldLook::Filter,
-                        aria_label: value_label,
-                        on_input: range.on_input,
-                        on_commit: range.on_commit,
-                        on_cancel: range.on_cancel,
-                        input_attrs: vec![value_attr],
-                    }
-                }
-                span {
-                    class: "font-mono",
-                    style: "font-size: 11px; color: var(--canvas-muted);",
-                    "data-menu-range-unit": "",
-                    "{unit}"
-                }
+                {value}
             }
             {range_slider(range)}
             div {
@@ -136,15 +165,18 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
 }
 
 /// The row's slider: the track, its fill and thumb, the arrow-key steps, and
-/// the press and the captured drag that report through `on_slide`.
+/// the press and the captured drag that report through `on_slide`. The track
+/// fills the card, so a press maps over the width the window measured.
 fn range_slider(range: &MenuRange) -> Element {
     let value = range.value;
     let min = range.min;
     let max = range.max;
     let percent = percent(value, min, max);
     let slide = range.on_slide;
+    let mut track_width = use_signal(|| TRACK_PX);
     let slide_at = move |event: PointerEvent| {
-        let value = slider_value_at(event.data.element_coordinates().x, TRACK_PX, min, max);
+        let width = *track_width.peek();
+        let value = slider_value_at(event.data.element_coordinates().x, width, min, max);
         slide.call(value);
     };
     // The drag the press arms (design D4), as the volume slider's press does
@@ -164,7 +196,7 @@ fn range_slider(range: &MenuRange) -> Element {
             "aria-valuemin": "{min}",
             "aria-valuemax": "{max}",
             "aria-valuenow": "{value}",
-            style: "position: relative; width: {TRACK_PX}px; height: 16px; cursor: pointer;",
+            style: "position: relative; width: 100%; height: 16px; cursor: pointer;",
             // A focused slider takes the arrow keys as a native range
             // control does (`add-snapcast-service` task 7.8): one step per
             // press, inside the range.
@@ -177,7 +209,28 @@ fn range_slider(range: &MenuRange) -> Element {
             },
             onmounted: move |event: Event<MountedData>| {
                 let mut mounted = mounted;
-                mounted.set(Some(event));
+                mounted.set(Some(event.clone()));
+                // The first measure: the painted track fills the card, so the
+                // press mapping reads its laid-out width rather than a
+                // constant beside it.
+                spawn(async move {
+                    if let Ok(rect) = event.get_client_rect().await {
+                        let width = f32_from_f64(rect.width());
+                        if width > 0.0 {
+                            track_width.set(width);
+                        }
+                    }
+                });
+            },
+            // A resize re-measures the track, so a card that grew for a long
+            // heading or a window that changed scale keeps the mapping true.
+            onresize: move |event: Event<ResizeData>| {
+                if let Ok(border) = event.data().get_border_box_size() {
+                    let width = f32_from_f64(border.width);
+                    if width > 0.0 {
+                        track_width.set(width);
+                    }
+                }
             },
             onpointerdown: move |event: PointerEvent| {
                 if !primary_pointer(&event) {

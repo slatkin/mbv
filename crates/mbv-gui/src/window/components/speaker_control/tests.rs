@@ -592,13 +592,62 @@ fn the_card_opens_below_the_control_within_the_window() {
     );
 }
 
+/// Spec "The dropdown controls the player volume and mute", user request
+/// 2026-12-06: the volume row's slider is its one control. The value paints as
+/// text beside the label, and the row holds no field to type in.
+#[test]
+fn the_volume_row_takes_no_typed_value() {
+    let availability = AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    };
+    let mut fixture = Fixture::new(availability.clone());
+    fixture.show(
+        GuiSpeakerControl { availability },
+        Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
+    );
+
+    assert!(
+        !fixture.presents("[data-menu-range] input"),
+        "the volume row paints no text field beside its slider"
+    );
+    assert_eq!(
+        fixture.attr_of("[data-menu-range-value]", "data-menu-range-value"),
+        Some("40".to_owned()),
+        "the value still paints as text"
+    );
+}
+
+/// Spec "The dropdown controls the player volume and mute", user request
+/// 2026-12-06: the slider fills the card, so the track spans the row rather
+/// than a fixed fraction of it.
+#[test]
+fn the_volume_slider_fills_the_row() {
+    let availability = AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    };
+    let mut fixture = Fixture::new(availability.clone());
+    fixture.show(
+        GuiSpeakerControl { availability },
+        Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
+    );
+
+    let style = fixture
+        .attr_of("[data-menu-range-slider]", "style")
+        .unwrap_or_default();
+
+    assert!(
+        style.contains("width: 100%"),
+        "the track spans its row: {style}"
+    );
+}
+
 /// Spec "The dropdown controls the player volume and mute", review defect of
 /// 2026-12-06: the card stops a press at itself. The window root closes the open
 /// overlay on every press it receives, so without the card's inside press a
-/// press on the volume value's field would arrive as an outside press and
-/// dismiss the dropdown before the field could take the typed value.
+/// press on the value's label would arrive as an outside press and dismiss the
+/// dropdown.
 #[test]
-fn a_press_on_the_value_field_does_not_dismiss_the_dropdown() {
+fn a_press_on_the_value_label_does_not_dismiss_the_dropdown() {
     let availability = AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
     };

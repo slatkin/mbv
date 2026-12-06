@@ -32,8 +32,8 @@ pub struct GuiSpeakerControl {
 pub struct GuiSpeaker {
     /// The cursor's index in [`Self::rows`], clamped to the live list.
     pub cursor: usize,
-    /// The shown Player owner's volume: the value the volume row paints, and 0
-    /// while the owner is muted.
+    /// The shown Player owner's volume: the level the volume row paints and
+    /// steps from. The mute never zeroes it — the mute row carries the mute.
     pub volume: i64,
     /// The shown Player owner's maximum volume, clamped at 255: the volume
     /// row's range end, so it names only values a drag can send. `SetVolume`

@@ -272,6 +272,24 @@ fn the_frame_carries_the_played_volume_and_its_maximum() {
     assert!(!speaker.muted);
 }
 
+/// Spec "The dropdown controls the player volume and mute": a muted owner
+/// still paints the level it reports, and the mute row carries the mute (review
+/// finding, PR 1097: the volume row read 0 while muted, so a drag changed
+/// nothing the user could see).
+#[test]
+fn a_muted_owner_still_paints_its_level() {
+    let mut app = stub_app_with_playing_queue(1);
+    app.seed_audio_output_snapshot_for_test(snapshot(None));
+    app.seed_played_volume_for_test(40);
+    app.seed_played_mute_for_test(true);
+    let mut core = GuiCore::new(app);
+
+    let speaker = open_speaker(&mut core);
+
+    assert_eq!(speaker.volume, 40, "the level the owner reports");
+    assert!(speaker.muted, "the mute row carries the mute");
+}
+
 /// Spec "The dropdown controls the player volume and mute": the range end stops
 /// at 255, the largest volume `SetVolume` can carry, so a drag never names a
 /// value the intent cannot send.

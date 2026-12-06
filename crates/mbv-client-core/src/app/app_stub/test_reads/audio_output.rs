@@ -73,4 +73,13 @@ impl App {
         self.player
             .update_status(|status| status.volume_max = volume_max);
     }
+
+    /// Hold the shown Player owner as muted, as its mute key leaves it: the
+    /// held preference and the reported state both, so the mute row paints
+    /// checked and the volume row still reads the level it changes.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_played_mute_for_test(&mut self, muted: bool) {
+        self.mute_on = muted;
+        self.player.update_status(|status| status.muted = muted);
+    }
 }

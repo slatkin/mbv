@@ -346,6 +346,27 @@ mod tests {
         );
     }
 
+    /// Spec "Choosing a device moves mbv's audio streams": a disabled Snapcast
+    /// Service keeps its saved setup, and mbv's own match follows the enabled
+    /// fact too, so the worker is told to move no Snapclient stream (review
+    /// finding, PR 1097: only the saved play-here fact was read).
+    #[test]
+    fn a_disabled_snapcast_service_matches_no_snapclient_stream() {
+        let (mut app, _starts, commands) = app_with_stub_worker(false);
+        committed_play_here(&mut app, true);
+        app.config
+            .lock()
+            .unwrap()
+            .set_service_enabled(mbv_config::Service::Snapcast, false);
+
+        app.sync_audio_output();
+
+        assert_eq!(
+            sent(&commands),
+            vec![AudioOutputCommand::SetSnapclientMatch(false)]
+        );
+    }
+
     #[test]
     fn a_pending_settings_edit_never_moves_a_stream() {
         let (mut app, _starts, commands) = app_with_stub_worker(false);
