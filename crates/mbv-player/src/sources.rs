@@ -291,8 +291,9 @@ pub(super) fn prepare_source(
 }
 
 /// A Subsonic track's source: the raw stream URL of the track, built from the
-/// owner's setup and credential with a new salt, starting at 0 because a track
-/// keeps no resume position (design D11).
+/// owner's setup and credential with a new salt. It starts at 0 because a track
+/// keeps no resume position: the one per-kind decision (`resume_source`) puts
+/// it at the beginning (design D11), so `resume_start_pos` yields 0 here.
 fn prepare_subsonic_source(
     item: &QueueItem,
     track: &SubsonicQueueItem,

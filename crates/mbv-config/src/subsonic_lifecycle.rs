@@ -15,8 +15,8 @@
 
 use super::{
     ConfigError, ServiceKind, SubsonicSetup, audiobookshelf_lifecycle::rollback,
-    audiobookshelf_lifecycle::snapshot_file, clear_service_secret_result, config_path, load_config,
-    save::read_config_doc_if_present, save_service_secret_at, service_secret_path,
+    audiobookshelf_lifecycle::snapshot_file, clear_service_secret_result, config_path,
+    parse_config, save::read_config_doc_if_present, save_service_secret_at, service_secret_path,
     snapcast_setup::lock_config_at, write_config_text_at,
 };
 
@@ -145,20 +145,29 @@ where
     Ok(())
 }
 
-/// Compute the next persisted revision for a committed Subsonic setup: `1`
-/// for a first setup, otherwise one more than the currently persisted
-/// revision. Distinct from the in-memory `SetupGeneration`.
+/// Compute the next persisted revision for a committed Subsonic setup from the
+/// `config.toml` at `config`: `1` for a first setup, otherwise one more than
+/// the persisted revision. Distinct from the in-memory `SetupGeneration`.
 ///
-/// ponytail: read-modify-write is not atomic across processes. Safe in
-/// practice because mbvd serializes Subsonic administration and a Client's
-/// bare-mode write targets its own (non-system) config file; add a
-/// cross-process lock if concurrent same-file writers ever appear.
-fn next_subsonic_revision() -> Result<u64, ConfigError> {
-    let existing = load_config()
-        .ok()
-        .and_then(|config| config.subsonic_setup)
-        .map(|setup| setup.revision);
-    match existing {
+/// The caller holds the shared config lock ([`subsonic_transaction_at`]), so
+/// the revision read and the save that supersedes it share one critical
+/// section: two writers cannot commit the same revision. The read is the
+/// file at `config`, not `load_config`, which the tests' injected paths
+/// cannot reach.
+fn next_subsonic_revision_at(config: &std::path::Path) -> Result<u64, ConfigError> {
+    let revision = match std::fs::read_to_string(config) {
+        Ok(text) => parse_config(&text)?
+            .subsonic_setup
+            .map(|setup| setup.revision),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(ConfigError::lifecycle(format!(
+                "read {}: {error}",
+                config.display()
+            )));
+        }
+    };
+    match revision {
         None => Ok(1),
         Some(revision) => revision
             .checked_add(1)
@@ -176,14 +185,13 @@ pub fn persist_subsonic_setup_and_secret(
     if password.is_empty() {
         return Err(ConfigError::lifecycle("Subsonic setup requires a password"));
     }
-    let revision = next_subsonic_revision()?;
     let mut setup = setup.clone();
-    setup.revision = revision;
     subsonic_transaction(|config, secret| {
+        setup.revision = next_subsonic_revision_at(config)?;
         save_subsonic_setup_unlocked_at(&setup, config)?;
         save_service_secret_at(password, secret)
     })?;
-    Ok(revision)
+    Ok(setup.revision)
 }
 
 /// Remove Subsonic files without touching Emby, Feeds, or control state.
@@ -233,10 +241,9 @@ where
     if password.is_empty() {
         return Err(ConfigError::lifecycle("Subsonic setup requires a password"));
     }
-    let revision = next_subsonic_revision()?;
     let mut setup = setup.clone();
-    setup.revision = revision;
     let result = subsonic_transaction(|config, secret| {
+        setup.revision = next_subsonic_revision_at(config)?;
         clear_subsonic_setup_unlocked_at(config)?;
         clear_service_secret_result(ServiceKind::Subsonic)
             .map_err(|error| ConfigError::lifecycle(format!("remove Subsonic secret: {error}")))?;
@@ -247,5 +254,5 @@ where
     if result.is_err() {
         restore_owned_state();
     }
-    result.map(|()| revision)
+    result.map(|()| setup.revision)
 }

@@ -171,7 +171,9 @@ impl std::fmt::Debug for CastLoadedItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CastLoadedItem")
             .field("slot", &self.slot)
-            .field("content_id", &self.content_id)
+            // Path only: a Subsonic stream URL carries its replayable token,
+            // salt, and user in the query string.
+            .field("content_id", &mbv_core::applog::UrlPath(&self.content_id))
             .field("progress", &self.progress)
             .field("end_handled", &self.end_handled)
             .field("reporting", &self.reporting.is_some())

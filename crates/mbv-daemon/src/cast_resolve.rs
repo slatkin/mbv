@@ -480,7 +480,7 @@ fn load_resolved_source(
         name: "daemon.cast_output.load",
         target: "daemon",
         slot = ?slot,
-        url = %source.media.url,
+        url.path = %mbv_core::applog::UrlPath(source.media.url.as_str()),
         start_seconds,
         "loading the resolved cast source on the receiver"
     );
